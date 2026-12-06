@@ -1123,6 +1123,34 @@ export const rfqBoardAnswer = z.object({
 
 export const signalWebhooksAnswer = z.array(z.object(signalWebhookFields));
 
+export const optionsCatalogueAnswer = z.object({
+  rows: z.array(
+    z.object({
+      marketId: z.string(),
+      symbol: z.string(),
+      underlying: z.string(),
+      expiry: z.string(),
+      strike: z.string(),
+      type: z.enum(['call', 'put']),
+      style: z.string(),
+      settlement: z.string(),
+      bid: z.string().nullable(),
+      ask: z.string().nullable(),
+      iv: z.string().nullable(),
+      openInterest: z.string().nullable(),
+      volume: z.string().nullable(),
+      chanceOfProfit: z.object({ buy: z.string(), sell: z.string() }).nullable(),
+      /** Signed: a put's is below zero. */
+      delta: z.string().nullable(),
+      test: z.boolean(),
+      quoteReason: z.literal('no_quote_feed'),
+    }),
+  ),
+  nextCursor: z.string().nullable(),
+  reason: z.literal('trade.options_settlement_law_unset').nullable(),
+  quoteReason: z.literal('no_quote_feed'),
+});
+
 export const optionsPolicyAnswer = z.object({
   socket: z.literal('socket.options-settlement-asset-law'),
   settlementLawUnsetCode: z.literal('trade.options_settlement_law_unset'),
@@ -1150,3 +1178,6 @@ export const optionsPolicyAnswer = z.object({
   liveOrdersStillRefuse: z.literal(true),
   paperEngine: z.literal(true),
 });
+
+/** `copy.setProfitShare` and `copy.setMaxRatio`: both always refuse, so neither ever answers (`z.never()`, as every always-refused record writes it). */
+export const refusedAlwaysAnswer = z.never();

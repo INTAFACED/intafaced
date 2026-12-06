@@ -6,9 +6,14 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   ISSUE_LABELS,
   LOST_SHARD_TITLE,
+  MONEY_WORKFLOW_FILE,
+  browserCheckSteps,
+  failingBrowserChecks,
+  moneyBisectDispatch,
   breakingCommitLines,
   checkRedShas,
   commitLines,
@@ -565,4 +570,96 @@ test('#11160: a flaky issue names its steps and where it was filed', () => {
   assert.deepEqual(flakyIssueSteps({ body: mine }), ['J-x-01#2']);
   assert.deepEqual(flakyIssueBase({ body: mine }), { sha: 'abcdef1234567' });
   assert.deepEqual(flakyIssueBase({ body: 'no mark', created_at: '2026-11-27T14:00:30Z' }), { at: '2026-11-27T14:00:30Z' });
+});
+
+test('#12784: a red or lost-shard run superseded by a newer finished green main run opens no break issue and asks no re-run', () => {
+  // 3 Dec 2026: run 47120319720 on e8148738ab (created 13:52:26Z) finished attempt 3 at 15:43:02Z with 90 lost shards,
+  // after newer main runs 47127349099 (14:29:59Z) and 47132233214 (14:54:58Z) had already finished green.
+  const newerGreen = trustRun(10, 'success', '2026-11-20T01:00:00Z');
+  const olderGreen = trustRun(8, 'success', '2026-11-19T00:00:00Z');
+  const newerPrGreen = { ...newerGreen, id: 11, event: 'pull_request' };
+  const newerRed = trustRun(12, 'failure', '2026-11-20T02:00:00Z');
+  const newerRunning = { ...newerGreen, id: 13, status: 'in_progress', conclusion: null };
+  eq(typeof trust.newerGreenRun, 'function', 'newerGreenRun is exported');
+  eq(
+    trust.newerGreenRun([olderGreen, newerPrGreen, newerRed, newerRunning], 9, '2026-11-20T00:00:00Z'),
+    null,
+    'no newer completed main green',
+  );
+  eq(trust.newerGreenRun([olderGreen, newerGreen, newerRed], 9, '2026-11-20T00:00:00Z')?.id, 10, 'finds newer completed main green');
+
+  const withWorkflowRuns = (runs, extra = {}) =>
+    trustRoutes({ previous: olderGreen, ...extra }).map((r) =>
+      r.path === '^/repos/o/r/actions/workflows/1/runs' ? { ...r, json: { workflow_runs: runs } } : r,
+    );
+
+  // Superseded lost-shard run (attempt 3, and attempt 1): no re-run, no lost-shard or time-limit issue.
+  for (const attempt of ['1', '3']) {
+    const res = mainTrust(
+      { WORKFLOW_NAME: 'Real-app journeys', CONCLUSION: 'failure', RUN_ATTEMPT: attempt },
+      withWorkflowRuns([newerGreen, olderGreen], {
+        jobs: [{ id: 5, name: 'Journeys (shard 1 of 1)', conclusion: 'failure' }],
+        annotations: [{ message: 'The job has exceeded the maximum execution time of 30m0s' }],
+      }),
+    );
+    eq(res.status, 0, `superseded journeys attempt ${attempt} exits clean: ${res.stderr}`);
+    eq(res.writes, [], `superseded journeys attempt ${attempt} writes nothing (no re-run, no issue): ${res.stdout}`);
+    assert.match(res.stdout, /Superseded by newer green \[run 10\]/);
+  }
+
+  // Superseded whole-run check (attempt 1 and 2): no re-run, no break issue.
+  for (const attempt of ['1', '2']) {
+    const res = mainTrust(
+      { WORKFLOW_NAME: 'PR checks', CONCLUSION: 'failure', RUN_ATTEMPT: attempt },
+      withWorkflowRuns([newerGreen, olderGreen]),
+    );
+    eq(res.status, 0, `superseded whole-run attempt ${attempt} exits clean: ${res.stderr}`);
+    eq(res.writes, [], `superseded whole-run attempt ${attempt} writes nothing: ${res.stdout}`);
+  }
+
+  // Planted fault: with only a newer red run or newer PR green run (no newer main green), the lost-shard issue STILL opens.
+  const unsuperseded = mainTrust(
+    { WORKFLOW_NAME: 'Real-app journeys', CONCLUSION: 'failure', RUN_ATTEMPT: '2' },
+    withWorkflowRuns([newerPrGreen, newerRed, olderGreen], {
+      jobs: [{ id: 5, name: 'Journeys (shard 1 of 1)', conclusion: 'failure' }],
+    }),
+  );
+  eq(
+    opened(unsuperseded),
+    [[LOST_SHARD_TITLE, ['regression']]],
+    `without a newer main green, lost-shard issue still opens: ${unsuperseded.stdout}`,
+  );
+});
+
+test("a money check break is bisected on its failed steps' configs, read from the workflow itself (intafaced#13596)", () => {
+  const steps = browserCheckSteps(readFileSync(MONEY_WORKFLOW_FILE, 'utf8'));
+  assert.ok(steps.size >= 6, `every harness step of the money check is found (${steps.size})`);
+  for (const [name, cfg] of steps) assert.ok(existsSync(cfg), `${name}: ${cfg} exists`);
+  const coin = steps.get('Coin room in the harness');
+  assert.equal(coin, 'apps/customer/src/features/coin/screen/coin.playwright.config.mjs');
+  const job = (...failed) => [
+    {
+      name: 'Money browser checks',
+      steps: [...steps.keys(), 'Install', 'Build the packages the customer app imports'].map((name) => ({
+        name,
+        conclusion: failed.includes(name) ? 'failure' : 'success',
+      })),
+    },
+  ];
+  assert.deepEqual(failingBrowserChecks(job('Coin room in the harness'), steps), [coin], 'only the failed step is probed');
+  assert.deepEqual(
+    failingBrowserChecks(job('Build the packages the customer app imports'), steps),
+    [...new Set(steps.values())],
+    'a build red probes every config (the probe builds first)',
+  );
+  assert.deepEqual(failingBrowserChecks(job(), steps), [...new Set(steps.values())], 'no step marked failed (a time limit): every config');
+  assert.deepEqual(
+    moneyBisectDispatch({ good: 'a'.repeat(40), bad: 'b'.repeat(40), configs: [coin], runId: 47 }),
+    { ref: 'main', inputs: { good: 'a'.repeat(40), bad: 'b'.repeat(40), tests: coin, red_run: '47' } },
+    "main-bisect's own inputs: no new input, the configs ride `tests`",
+  );
+  const quoted = browserCheckSteps(
+    "      - name: 'A step'\n        run: pnpm exec playwright test --config apps/customer/src/a.playwright.config.mjs\n",
+  );
+  assert.equal(quoted.get('A step'), 'apps/customer/src/a.playwright.config.mjs', 'a quoted step name');
 });

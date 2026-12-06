@@ -28,9 +28,18 @@ export function decodeKillExecute(result: ToggleResult): ExecuteDecoded {
   return { ok: false, refusal: explainRefusal(result.code ?? null, result.status, result.uncertain !== false) };
 }
 
+/**
+ * svc-ledger's `guarded` catch-all on an operator door: 400 with whatever was thrown, before or after the commit. It is
+ * also the answer when a freeze committed and its publish then failed (`crates/svc-ledger/tests/freeze_pg.rs`), so it
+ * never says nothing changed.
+ */
+const LEDGER_CATCH_ALL = 'ledger.operator_request_failed';
+
 export type RawFreezeAnswer =
   | { readonly reached: true; readonly status: number; readonly body: unknown }
-  | { readonly reached: false; readonly sent: boolean; readonly detail: string };
+  | { readonly reached: false; readonly sent: true; readonly detail: string }
+  /** Nothing went out: `refusal` says why (a missing setting, or the credential is another founder's). */
+  | { readonly reached: false; readonly sent: false; readonly detail: string; readonly refusal: RefusalView; readonly status: number };
 
 function textField(body: unknown, keys: readonly string[]): string | null {
   if (!body || typeof body !== 'object') return null;
@@ -45,9 +54,7 @@ function textField(body: unknown, keys: readonly string[]): string | null {
  */
 export function decodeFreezeExecute(answer: RawFreezeAnswer, frozen: boolean): ExecuteDecoded {
   if (!answer.reached) {
-    return answer.sent
-      ? { ok: false, refusal: explainRefusal(null, 0, true) }
-      : { ok: false, refusal: explainRefusal('admin.ledger_unconfigured', 503, false) };
+    return answer.sent ? { ok: false, refusal: explainRefusal(null, 0, true) } : { ok: false, refusal: answer.refusal };
   }
   if (answer.status >= 200 && answer.status < 300) {
     const state = decodeFreezeState(answer.body);
@@ -61,5 +68,6 @@ export function decodeFreezeExecute(answer: RawFreezeAnswer, frozen: boolean): E
   }
   const code = codeInText(textField(answer.body, ['message', 'error', 'detail'])) ?? textField(answer.body, ['code']);
   // A typed approval/edge refusal happens before the ledger changes anything; an untyped 5xx may not have.
+  if (code === LEDGER_CATCH_ALL) return { ok: false, refusal: explainRefusal(code, answer.status, true) };
   return { ok: false, refusal: explainRefusal(code, answer.status, isKnownCode(code) ? false : answer.status >= 500) };
 }

@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +14,7 @@ import {
   recipes,
   rewardOwedAccount,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -94,7 +95,7 @@ async function live(def: CampaignDefinitionInput) {
 }
 
 /** svc-ledger with the custodial layer off: a post that touches a customer account is refused. */
-function custodyOff(inner: MemoryLedger): LedgerClient {
+function custodyOff(inner: MemoryLedger): MemoryLedgerBook {
   return {
     post: async (request: PostRequest) => {
       if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
@@ -186,7 +187,7 @@ if (!db) {
       book = new MemoryLedger();
       saga = new PayoutSaga({
         sql: db.sql,
-        ledger: custodyOff(book),
+        ledger: campaignsLedgerOver(custodyOff(book)),
         reconcileAfterSeconds: 1,
         rewardCeiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
       });
@@ -258,6 +259,22 @@ if (!db) {
       await rebates.accrueFor(ME, new Date(Date.now() - 3 * HOUR));
       const [v] = await mine();
       expect(v!.feeRebate!.accruals).toEqual([]);
+      await invariant();
+    });
+
+    it('keeps a rebate payable when the coupon face caps the accrual', async () => {
+      // A face finer than the paying token (0.0010005 USDC, six decimals): the cap is the face's payable part, 0.001,
+      // and the half-unit rest can never be paid, so nothing more accrues on it.
+      const coupon = await claimed({ rebateBps: 5000, delaySeconds: 3600 }, '0.0010005');
+      venue.fills.push(fill('0.004'));
+      await rebates.tick();
+
+      const current = (await mine()).find((v) => v.id === coupon.id)!;
+      expect(current.redemptions.map((r) => r.amount)).toEqual(['0.001']);
+      // A later fill accrues nothing more on it.
+      venue.fills.push(fill('0.004'));
+      await rebates.tick();
+      expect((await mine()).find((v) => v.id === coupon.id)!.redemptions).toHaveLength(1);
       await invariant();
     });
 

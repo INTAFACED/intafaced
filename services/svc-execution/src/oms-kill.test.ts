@@ -212,6 +212,20 @@ describe('killInFlightExecution', () => {
     });
   });
 
+  it.each(['expired', 'rejected'] as const)('a child the venue already ended (%s) is stopped, not unknown', async (status) => {
+    const store = new InMemoryEmsOrderStore();
+    seedAck(store);
+    const street = new FakeCancel(venueOrder({ status }));
+    const result = await killInFlightExecution({
+      session: 'sess-1',
+      cancelByVenue: { street: street.fn },
+      emsStore: store,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.children).toEqual([{ clientOrderId: 'child-1', venueId: 'street', outcome: 'stopped', status }]);
+  });
+
   it('SUBMIT_UNKNOWN with no cancel injection is unknown', async () => {
     const store = new InMemoryEmsOrderStore();
     seedAck(store, { state: 'SUBMIT_UNKNOWN' });

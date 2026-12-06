@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -185,7 +186,7 @@ if (!db) {
       ]);
       book = new MemoryLedger();
       clock = null;
-      const saga = new PayoutSaga({ sql: db.sql, ledger: book, reconcileAfterSeconds: 1 });
+      const saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(book), reconcileAfterSeconds: 1 });
       tasks = new TaskService({
         sql: db.sql,
         participants,
@@ -389,7 +390,7 @@ if (!db) {
       expect(first.reward.state).toBe('pending_funding');
       await fundPot('10');
       await db.sql`UPDATE campaigns.reward_intents SET last_attempt_at = now() - interval '1 minute'`;
-      const saga = new PayoutSaga({ sql: db.sql, ledger: book, reconcileAfterSeconds: 1 });
+      const saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(book), reconcileAfterSeconds: 1 });
       await saga.reconcile();
       await saga.reconcile();
       const key = rewardKeyOf(c.id, ME, welcomePeriodOf('identity.verified'));
@@ -482,7 +483,7 @@ if (!db) {
       tasks = new TaskService({
         sql: db.sql,
         participants,
-        saga: new PayoutSaga({ sql: db.sql, ledger: book, reconcileAfterSeconds: 1 }),
+        saga: new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(book), reconcileAfterSeconds: 1 }),
         markets: null,
         timeZone: () => 'UTC',
         rollbackWindowSeconds: 86_400,

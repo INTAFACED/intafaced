@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { assertProductionPosture } from './production-posture.js';
 import { assertBetaPosture } from './beta-posture.js';
+import { assertNoLocalTestFixtures } from './local-test-guard.js';
 
 /**
  * Typed environment loader.
@@ -197,6 +198,7 @@ export function loadEnv<T extends z.ZodTypeAny>(schema: T, source: Record<string
   assertProductionPosture(source);
   // The beta posture (staging on TEST networks) refuses with any mainnet, real bank or real card route configured.
   assertBetaPosture(source);
+  assertNoLocalTestFixtures(source);
   const result = schema.safeParse(source);
   if (result.success) return result.data;
 

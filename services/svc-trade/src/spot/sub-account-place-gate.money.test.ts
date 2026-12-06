@@ -14,6 +14,7 @@ import { TradeError } from './types.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
 import { parseFeeScheduleJson } from './fee-schedule.js';
 import type { SubAccountOwnershipSource } from './sub-account-ownership.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * The sub-account ownership gate at placement (§4.1 sub_accounts), on Postgres and the ledger. placeOrder may label an
@@ -80,7 +81,7 @@ describe('svc-trade placeOrder sub-account ownership gate', () => {
   };
 
   const service = () =>
-    new TradeService(sql, ledger, new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
+    new TradeService(sql, tradeLedgerOver(ledger), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       feeSchedule: FEES,

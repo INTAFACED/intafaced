@@ -1,0 +1,71 @@
+/*
+ * Accessible colours: a loss is drawn in the palette's violet instead of red, so a gain (lime) and a loss differ for a
+ * person who cannot tell red from green. Re-valued on the desk root, where the palette is declared, so every widget
+ * inside (and the desk's dialogs, drawn in place) takes it. The volume bars are the same pair, dimmed.
+ */
+.pd[data-accessible-colours='on'] {
+  --lit-down: var(--lit-link-2);
+  --lit-down-text: var(--lit-link-2);
+  --if-vol-up: color-mix(in srgb, var(--if-up) 45%, var(--lit-page));
+  --if-vol-down: color-mix(in srgb, var(--if-down) 45%, var(--lit-page));
+}
+
+/* Chart colours (S07a): a row's name or check, then its up and down squares; a square opens the palette's grid under it. */
+:where(.pd) .lo-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5714rem;
+  min-height: 2.5rem;
+}
+:where(.pd) .lo-color-label {
+  color: var(--lo-soft);
+  font-size: 0.9286rem;
+}
+:where(.pd) .lo-swatches {
+  display: flex;
+  gap: 0.5714rem;
+}
+:where(.pd) .lo-swatch-slot {
+  position: relative;
+}
+:where(.pd) .lo-swatch,
+:where(.pd) .lo-color-token {
+  display: grid;
+  place-items: center;
+  inline-size: 2.2857rem;
+  block-size: 2.2857rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-solid-bg-raised);
+}
+:where(.pd) .lo-color-token {
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+:where(.pd) .lo-color-token[aria-pressed='true'] {
+  border-color: var(--lit-text-1);
+}
+:where(.pd) .lo-color-token:disabled,
+:where(.pd) .lo-swatch:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+:where(.pd) .lo-swatch-chip {
+  inline-size: 0.8571rem;
+  block-size: 0.8571rem;
+  border-radius: 0.1429rem;
+}
+:where(.pd) .lo-color-popover {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: calc(100% + 0.2857rem);
+  inset-inline-end: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 2rem);
+  gap: 0.2857rem;
+  padding: 0.5714rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-solid-bg-raised);
+}

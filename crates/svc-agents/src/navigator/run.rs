@@ -72,16 +72,17 @@ fn refuse(reason: &str, key: &str, unanswered: Vec<Json>, metering: Json) -> Jso
     ])
 }
 
-/// `settleAndClose`: every open window settled, then the session closed.
+/// `settleAndClose`: every open window settled, then the session closed. Once settlement confirms, a close
+/// failure preserves the known original settlement with `sessionClosed: false` rather than discarding it.
 fn settle_and_close(x: &Rt<'_>, session_id: &str, fee: &str) -> Result<Json, RunError> {
     let results = settle::settle_session(x.m, x.pool, session_id, x.now)?;
-    let closed = runtime::close_session(x, session_id)?;
+    let closed = runtime::close_session(x, session_id).is_ok_and(|s| s.status == "closed");
     let total: service_kit::money::Amount = results.iter().map(|r| r.amount).sum();
     Ok(metering(
         Some(session_id),
         &format_amount(total),
         fee,
-        closed.status == "closed",
+        closed,
         Json::Array(
             results
                 .iter()

@@ -5,10 +5,12 @@ import { fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
+  connectVenueWallet,
   continueInWallet,
   startVenueSession,
   hyperliquidForThisFile,
   openVenueDesk,
+  recordPerpDesk,
   sameDecimal,
   testDeposit,
   venueRecord,
@@ -75,6 +77,8 @@ test.beforeAll(async ({ browser }) => {
   }
 });
 
+recordPerpDesk(test, venue, run, `/trade/perps?symbol=${SYMBOL}`);
+
 function state() {
   const s = run.read();
   const walletKey = venue.key ?? s.walletKey;
@@ -84,6 +88,7 @@ function state() {
 
 async function desk(page) {
   const s = state();
+  await connectVenueWallet(s.account, s.walletKey);
   const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
   await expect(page.getByTestId('venue-contract-strip').getByRole('heading')).toContainText(SYMBOL, { timeout: 30_000 });
   return { ...s, wallet, owner: wallet.address.toLowerCase() };
@@ -134,6 +139,7 @@ async function flatten(page, owner, exits) {
   const close = row(page).getByTestId('venue-close');
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await signed(page);
   await expect.poll(async () => positionOf(owner), { timeout: 30_000, message: 'the position closed' }).toBeNull();
 }
@@ -189,7 +195,7 @@ test(`${J} #1 sets a stop loss and a take profit for the whole position: both re
   stepPicture,
 }) => {
   test.setTimeout(360_000);
-  const { owner } = await desk(page);
+  const { account, walletKey, owner } = await desk(page);
   // TEST funding on the simulator only: on the test network the trader's own account already holds TEST USDC.
   if (!sessionVenue) await fundOnSimulator(owner);
   // TEST setup: whatever an earlier run cut short left on the funded account (exit orders, a position) is cleared first;
@@ -207,6 +213,8 @@ test(`${J} #1 sets a stop loss and a take profit for the whole position: both re
   const takeProfit = times(toUnits(ask), 15_000, market.tickSize, true);
   const stopLoss = times(toUnits(bid), 6_000, market.tickSize, false);
 
+  // Refresh the 60 s TEST venue-wallet connection right before the signed actions, in case flattening an earlier run used part of it.
+  await connectVenueWallet(account, walletKey);
   // The journey's start: a trading session where the venue needs one, a leverage, and a TEST long open on the venue.
   if (sessionVenue) await startVenueSession(page);
   const margin = page.getByTestId('venue-margin');
@@ -217,7 +225,8 @@ test(`${J} #1 sets a stop loss and a take profit for the whole position: both re
 
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill(worst);
   await ticket.getByRole('button', { name: 'Review long', exact: true }).click();

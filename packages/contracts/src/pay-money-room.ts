@@ -16,8 +16,6 @@ const stamp = z.string().datetime({ offset: true });
 const amount = z.string().regex(/^0*\d{1,20}(\.\d{1,18})?$/);
 const destination = z.object({ kind: z.string(), ref: z.string() });
 
-// ── Withdrawals ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /** svc-pay's customer vocabulary for a withdrawal (`withdrawals/status.ts`). */
 export const PAY_WITHDRAWAL_SHOWN = [
   'requested',
@@ -133,8 +131,6 @@ export const payWithdrawDestinationSchema = z.union([
   z.object({ kind: z.literal('unavailable'), reason: z.enum(['expired', 'unavailable']) }),
 ]);
 
-// ── Team approval of a withdrawal (`withdrawalApproval.*`) ─────────────────────────────────────────────────────────────
-
 export const PAY_APPROVAL_STATUSES = ['pending', 'approved', 'executed', 'rejected', 'expired', 'canceled', 'failed'] as const;
 
 /** The published requestView: the ask and its tally, not proof that money was sent. */
@@ -145,6 +141,8 @@ export const payApprovalRequestSchema = z.object({
   amount,
   rail: z.string(),
   destination,
+  /** The network a send out of the platform goes out on; null for a withdrawal on any other rail. */
+  networkId: z.string().nullable(),
   clientRef: z.string(),
   teamAccountId: id,
   requiredApprovals: z.number().int().min(1),
@@ -158,7 +156,6 @@ export const payApprovalRequestSchema = z.object({
   decidedAt: stamp.nullable(),
 });
 
-// ── The withdrawal allowlist (`allowlist.*`) ────────────────────────────────────────────────────────────────────────────
 // The list says where money MAY go; it is not a balance and moves nothing.
 
 export const payAllowlistEntrySchema = z.object({
@@ -208,7 +205,6 @@ export const payAllowlistChangeSchema = z.object({
   decidedAt: stamp.nullable(),
 });
 
-/** `allowlist.mode`. */
 export const payAllowlistModeSchema = z.object({ userId: id, enabled: z.boolean(), setAt: stamp.nullable() });
 
 /** `allowlist.policy`: the one-time send policy. */

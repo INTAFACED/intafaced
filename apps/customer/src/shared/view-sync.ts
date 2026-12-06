@@ -12,14 +12,33 @@ import { z } from 'zod';
 import type { ApiClient, ApiResult } from './api';
 import type { Preferences } from './preferences';
 import { callAs } from './api';
-import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferences-procedures';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 const storedSchema = uiViewPreferenceSchema.extend({ outcome: z.literal('stored') });
 
 export type ViewSyncStatus = 'idle' | 'synced' | 'not-saved';
 
-type SyncedFields = 'layoutMode' | 'hideBalances' | 'displayCurrency' | 'theme' | 'activeProfile';
-const SYNCED: readonly SyncedFields[] = ['layoutMode', 'hideBalances', 'displayCurrency', 'theme', 'activeProfile'];
+type SyncedFields =
+  | 'layoutMode'
+  | 'hideBalances'
+  | 'displayCurrency'
+  | 'theme'
+  | 'activeProfile'
+  | 'accessibleColours'
+  | 'soundLoading'
+  | 'soundTrading'
+  | 'deskKeys';
+const SYNCED: readonly SyncedFields[] = [
+  'layoutMode',
+  'hideBalances',
+  'displayCurrency',
+  'theme',
+  'activeProfile',
+  'accessibleColours',
+  'soundLoading',
+  'soundTrading',
+  'deskKeys',
+];
 type Fields = Pick<Preferences, SyncedFields>;
 
 /** The fields of the device copy that live on the account. */
@@ -30,7 +49,33 @@ export function accountFields(preferences: Preferences): Fields {
     displayCurrency: preferences.displayCurrency,
     theme: preferences.theme,
     activeProfile: preferences.activeProfile,
+    accessibleColours: preferences.accessibleColours,
+    soundLoading: preferences.soundLoading,
+    soundTrading: preferences.soundTrading,
+    deskKeys: preferences.deskKeys,
   };
+}
+
+/** The two sound switches are flat on the device and one `sounds` object on the account. */
+const SOUND = { soundLoading: 'loading', soundTrading: 'trading' } as const;
+
+/** One device field as the account record holds it (undefined: the account never set it). */
+function heldOnAccount(record: UiViewValue, field: SyncedFields): unknown {
+  return field === 'soundLoading' || field === 'soundTrading' ? record.sounds?.[SOUND[field]] : record[field];
+}
+
+/** The account record with this device's changed fields written into it. */
+function withChanges(record: UiViewValue, patch: Partial<Fields>): UiViewValue {
+  const { soundLoading, soundTrading, ...flat } = patch;
+  const next: UiViewValue = { ...record, ...flat };
+  if (soundLoading !== undefined || soundTrading !== undefined) {
+    next.sounds = {
+      ...record.sounds,
+      ...(soundLoading !== undefined ? { loading: soundLoading } : {}),
+      ...(soundTrading !== undefined ? { trading: soundTrading } : {}),
+    };
+  }
+  return next;
 }
 
 const CONFLICTS = ['preferences.version_conflict', 'identity.preferences_idempotency_conflict'] as const;
@@ -83,13 +128,14 @@ export function createViewSync(options: {
     const during = accountFields(local());
     const patch: Partial<Fields> = {};
     for (const field of SYNCED) {
-      const value = record[field];
+      const value = heldOnAccount(record, field);
       if (value !== undefined) (patch as Record<string, unknown>)[field] = value;
     }
     if (Object.keys(patch).length) applyRemote(patch);
     agreed = accountFields(local());
     for (const field of SYNCED) {
-      if (record[field] === undefined && during[field] !== asked[field]) (agreed as Record<string, unknown>)[field] = asked[field];
+      if (heldOnAccount(record, field) === undefined && during[field] !== asked[field])
+        (agreed as Record<string, unknown>)[field] = asked[field];
     }
   }
 
@@ -112,12 +158,12 @@ export function createViewSync(options: {
     for (let attempt = 0; attempt < 2; attempt++) {
       const patch = changed();
       if (Object.keys(patch).length === 0) return 'synced';
-      const result = await options.api().mutate(
-        'identity',
-        'preferences.set',
+      const result = await callAs(
+        options.api(),
+        IDENTITY_PREFERENCES_SET,
         {
           namespace: UI_VIEW_NAMESPACE,
-          value: { ...record, ...patch },
+          value: withChanges(record, patch),
           ifVersion: version,
           clientRequestId: uiViewRequestId(userId, version),
         },

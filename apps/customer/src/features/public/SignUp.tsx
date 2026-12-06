@@ -1,5 +1,10 @@
 // volt-room: /register
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMounted, useTimeout } from '../../shared/outside';
+import { useFocusStep } from '../../shared/focus-step';
+import { useKept } from '../../shared/kept';
+import { useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import {
   Button,
   ChoiceTile,
@@ -18,8 +23,10 @@ import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
 import { singleFlight } from '../../shared/password';
 import { useSession } from '../session';
+import { isHiddenPath } from '../../app/feature-registry';
 import { navigate } from '../../app/location';
 import { publicAuthContext, publicAuthHref } from './auth-context';
+import './auth-layout.css';
 import { validAuthSession } from './public-auth-guards';
 import { countryOptions, secondsLeft, signUpCode, signUpConfirmedSchema, todayIso, type AccountType, type Channel } from './sign-up';
 import { signUpCopy } from './sign-up-copy';
@@ -29,7 +36,10 @@ import {
   IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
   IDENTITY_AUTH_SIGN_UP_START,
   IDENTITY_AUTH_SIGN_UP_RESEND,
+  IDENTITY_AUTH_SIGN_UP_CONFIRM,
 } from '@intafaced/contracts/identity-auth-procedures';
+import { callAs } from '../../shared/api';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -63,38 +73,23 @@ export function SignUp() {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [resent, setResent] = useState(false);
-  const [screening, setScreening] = useState<'on' | 'unset' | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const flight = useRef(singleFlight()).current;
   const form = useRef<HTMLFormElement | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const problemId = useId();
   const countries = useMemo(() => countryOptions(requestedLocale), [requestedLocale]);
   const provinces = useMemo(() => subdivisionOptions(country), [country]);
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    form.current?.querySelector<HTMLInputElement>('input:not([type=radio])')?.focus();
-  }, [pending?.flowId]);
+  useFocusStep([pending?.flowId], () => form.current?.querySelector<HTMLInputElement>('input:not([type=radio])'));
   // Whether the owner's breached-password list is set: when it is not, the page says so beside the password rule.
-  useEffect(() => {
-    const controller = new AbortController();
-    void api.call(IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING, undefined, { signal: controller.signal }).then((answer) => {
-      if (!controller.signal.aborted && answer.ok) setScreening(answer.data.breachedList);
-    });
-    return () => controller.abort();
-  }, [api]);
+  const screeningRead = useResource(
+    (signal) => api.call(IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING, undefined, { signal }),
+    `sign-up-screening:${keyOf(api)}`,
+  ).resource;
+  const screening = useKept(screeningRead.status === 'ready' ? screeningRead.data.breachedList : null);
   // The resend clock: one tick a second while a code step is open and the wait is not over.
-  useEffect(() => {
-    if (!pending || secondsLeft(pending.resendAt, now) === 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), 1000);
-    return () => clearTimeout(timer);
-  }, [pending, now]);
+  useTimeout(() => setNow(Date.now()), pending && secondsLeft(pending.resendAt, now) !== 0 ? 1000 : null, now);
 
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -150,7 +145,7 @@ export function SignUp() {
     await flight.run(async () => {
       setBusy(true);
       setRefusal(null);
-      const answer = await api.mutate('identity', 'auth.signUpConfirm', { flowId: pending.flowId, code }, signUpConfirmedSchema);
+      const answer = await callAs(api, IDENTITY_AUTH_SIGN_UP_CONFIRM, { flowId: pending.flowId, code }, signUpConfirmedSchema);
       if (!mounted.current) return;
       setBusy(false);
       if (!answer.ok) {
@@ -232,7 +227,13 @@ export function SignUp() {
                     checked={accountType === kind}
                     onSelect={() => setAccountType(kind)}
                     title={t(kind)}
-                    detail={t(kind === 'individual' ? 'individualHint' : 'businessHint')}
+                    detail={t(
+                      kind === 'individual'
+                        ? 'individualHint'
+                        : isHiddenPath('/pay/onboarding/business')
+                          ? 'businessHintNotHere'
+                          : 'businessHint',
+                    )}
                   />
                 ))}
               </fieldset>
@@ -401,11 +402,7 @@ export function SignUp() {
           {problem ? (
             <div id={problemId} className="lt-refusal" role="alert">
               <p className="lt-refusal-body">{problem}</p>
-              {refusal?.code && refusal.code !== 'codeMissing' && (
-                <small className="lt-ref" lang="zxx">
-                  {refusal.code}
-                </small>
-              )}
+              {refusal?.code && refusal.code !== 'codeMissing' && <RefusalReference code={refusal.code} />}
               {/* A channel that cannot send is never swapped for another by itself: the person picks the other one. Email is
                   offered when phone fails; phone is not offered when email fails, since this build connects no text-message
                   provider, but its choice above stays open. */}

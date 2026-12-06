@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import {
   TOKEN_BUYBACK_RUNS,
@@ -169,7 +169,7 @@ export function EmissionScheduleView({ schedule, minted }: { schedule: Loaded<Em
 }
 
 /** This account's weekly real-yield share per window (J-more-catalogue-20 #2), each amount read from its ledger posting. */
-export function YieldHistory() {
+function YieldHistory() {
   const api = useApi();
   const { userId } = useSession();
   const first = useResource(
@@ -179,10 +179,14 @@ export function YieldHistory() {
   const [later, setLater] = useState<YieldHistoryRead | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failed | null>(null);
-  useEffect(() => {
+  const firstAnswer =
+    first.resource.status === 'ready' ? first.resource.data : first.resource.status === 'failed' ? first.resource.failure : null;
+  const [seenFirst, setSeenFirst] = useState(firstAnswer);
+  if (seenFirst !== firstAnswer) {
+    setSeenFirst(firstAnswer);
     setLater(null);
     setFailure(null);
-  }, [first.resource]);
+  }
   async function more(cursor: string) {
     setBusy(true);
     setFailure(null);

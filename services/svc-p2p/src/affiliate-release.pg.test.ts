@@ -16,6 +16,7 @@ import type { AffiliatePayoutPort } from './affiliate-payout.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
@@ -57,6 +58,8 @@ describe('a P2P release pays the affiliate legs after the ledger post', () => {
   let order: string[];
   let accrued: AffiliateP2pFeeLeg[];
   let paid: string[];
+  let failAccrueAttempts: number;
+  let ledger: MemoryLedger;
   let p2p: P2pService;
 
   beforeEach(async () => {
@@ -65,7 +68,8 @@ describe('a P2P release pays the affiliate legs after the ledger post', () => {
     order = [];
     accrued = [];
     paid = [];
-    const ledger = new MemoryLedger();
+    failAccrueAttempts = 0;
+    ledger = new MemoryLedger();
     const post = ledger.post.bind(ledger);
     ledger.post = async (recipe) => {
       order.push(`ledger:${recipe.idempotencyKey}`);
@@ -73,6 +77,11 @@ describe('a P2P release pays the affiliate legs after the ledger post', () => {
     };
     const accrue: AffiliateAccruePort = {
       async accrueP2pFee(leg) {
+        if (failAccrueAttempts > 0) {
+          failAccrueAttempts -= 1;
+          order.push(`accrue-fail:${leg.feeEventId}`);
+          throw new Error('identity restarting (503)');
+        }
         order.push(`accrue:${leg.feeEventId}`);
         accrued.push(leg);
       },
@@ -100,7 +109,7 @@ describe('a P2P release pays the affiliate legs after the ledger post', () => {
       instrumentId: '66666666-6666-4666-8666-666666666666',
     });
     await ledger.post(recipes.deposit({ userId: SELLER, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: 'affiliate-fund' }));
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
       referencePrices: { price: async () => null },
@@ -147,5 +156,86 @@ describe('a P2P release pays the affiliate legs after the ledger post', () => {
     expect(order.some((step) => step.startsWith('ledger:'))).toBe(true);
     expect(accrued).toEqual([]);
     expect(paid).toEqual([]);
+  });
+
+  it('holds a failed accrual as a durable owed row without unwinding the release, and accrues it later exactly once', async () => {
+    failAccrueAttempts = 1;
+    await p2p.markFiatSent(TRADE_ID, BUYER);
+    await p2p.confirmFiatReceived(TRADE_ID, SELLER);
+
+    const feeEventId = `p2p.release:${TRADE_ID}`;
+    const settledTrade = await p2p.getTrade(TRADE_ID);
+    expect(settledTrade.status).toBe('released');
+    expect(settledTrade.settledAt).not.toBeNull();
+    expect(ledger.reconcile()).toEqual({ ok: true });
+    expect(accrued).toEqual([]);
+    expect(paid).toEqual([]);
+
+    // Identity is back up: recovery sweeps deliver the owed accrual, once, then payout.
+    await p2p.sweepSettlements(100);
+    const sweepAccruals = Reflect.get(p2p, 'sweepAffiliateAccruals') as
+      ((limit?: number) => Promise<{ accrued: number; handed: string[]; failures: unknown[] }>) | undefined;
+    if (typeof sweepAccruals === 'function') {
+      const first = await sweepAccruals.call(p2p, 100);
+      expect(first).toEqual({ accrued: 1, handed: [feeEventId], failures: [] });
+      const second = await sweepAccruals.call(p2p, 100);
+      expect(second).toEqual({ accrued: 0, handed: [], failures: [] });
+    }
+
+    expect(accrued).toEqual([{ userId: SELLER, feeAmount: amt('1'), feeAsset: 'USDT', feeEventId }]);
+    expect(paid).toEqual([feeEventId]);
+    expect(order).toEqual([
+      `ledger:p2p.escrow.release:${TRADE_ID}`,
+      `accrue-fail:${feeEventId}`,
+      `accrue:${feeEventId}`,
+      `payout:${feeEventId}`,
+    ]);
+
+    const rows = await db!.sql<Array<{ fee_event_id: string; accrued_at: Date | null; attempts: number; last_error: string | null }>>`
+      SELECT fee_event_id, accrued_at, attempts, last_error
+        FROM p2p.affiliate_accruals
+       WHERE fee_event_id = ${feeEventId}
+    `;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.accrued_at).not.toBeNull();
+    expect(rows[0]!.attempts).toBe(2);
+    expect(rows[0]!.last_error).toBeNull();
+  });
+
+  it('keeps the owed row when retry also fails, then accrues once after identity recovers', async () => {
+    const sweepAccruals = Reflect.get(p2p, 'sweepAffiliateAccruals') as
+      ((limit?: number) => Promise<{ accrued: number; handed: string[]; failures: Array<{ tradeId: string; error: string }> }>) | undefined;
+    expect(typeof sweepAccruals).toBe('function');
+
+    failAccrueAttempts = 2;
+    await p2p.markFiatSent(TRADE_ID, BUYER);
+    await p2p.confirmFiatReceived(TRADE_ID, SELLER);
+
+    const feeEventId = `p2p.release:${TRADE_ID}`;
+    expect((await p2p.getTrade(TRADE_ID)).settledAt).not.toBeNull();
+
+    const failedSweep = await sweepAccruals!.call(p2p, 100);
+    expect(failedSweep.accrued).toBe(0);
+    expect(failedSweep.handed).toEqual([]);
+    expect(failedSweep.failures).toHaveLength(1);
+    expect(failedSweep.failures[0]!.error).toContain('identity restarting (503)');
+
+    const owedBeforeRecovery = await db!.sql<
+      Array<{ accrued_at: Date | null; attempts: number; last_error: string | null }>
+    >`SELECT accrued_at, attempts, last_error FROM p2p.affiliate_accruals WHERE fee_event_id = ${feeEventId}`;
+    expect(owedBeforeRecovery).toHaveLength(1);
+    expect(owedBeforeRecovery[0]!.accrued_at).toBeNull();
+    expect(owedBeforeRecovery[0]!.attempts).toBe(2);
+    expect(owedBeforeRecovery[0]!.last_error).toContain('identity restarting (503)');
+
+    const recoveredSweep = await sweepAccruals!.call(p2p, 100);
+    expect(recoveredSweep).toEqual({ accrued: 1, handed: [feeEventId], failures: [] });
+    expect(accrued).toEqual([{ userId: SELLER, feeAmount: amt('1'), feeAsset: 'USDT', feeEventId }]);
+    expect(paid).toEqual([feeEventId]);
+
+    // Subsequent sweeps are no-ops.
+    expect(await sweepAccruals!.call(p2p, 100)).toEqual({ accrued: 0, handed: [], failures: [] });
+    expect(accrued).toHaveLength(1);
+    expect(paid).toHaveLength(1);
   });
 });

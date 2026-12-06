@@ -12,7 +12,7 @@ export const IDENTITY_SUB_ACCOUNTS_CREATE = defineProcedure({
   name: 'identity.subAccounts.create',
   kind: 'mutation',
   path: 'subAccounts.create',
-  access: { caller: 'scope', scope: 'identity:write' },
+  access: { caller: 'person', scope: 'identity:write' },
   refusals: {},
   input: z.object({
     label: z.string().min(1).max(64),
@@ -23,25 +23,6 @@ export const IDENTITY_SUB_ACCOUNTS_CREATE = defineProcedure({
   output: z.object({ id: z.string().guid() }),
   samples: [
     { verdict: 'accept', input: { label: 'USDC' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-/**
- * Soft-disable. Self-only via principal.userId → parent_user_id.
- * No ledger posts — balances under this id are untouched.
- */
-export const IDENTITY_SUB_ACCOUNTS_REVOKE = defineProcedure({
-  ...base,
-  name: 'identity.subAccounts.revoke',
-  kind: 'mutation',
-  path: 'subAccounts.revoke',
-  access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
-  input: z.object({ subAccountId: z.string().guid() }),
-  output: z.object({ revoked: z.boolean() }),
-  samples: [
-    { verdict: 'accept', input: { subAccountId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

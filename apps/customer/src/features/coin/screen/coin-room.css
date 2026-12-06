@@ -1,0 +1,289 @@
+/*
+ * The coin page (/coin/:asset) in the new look (issue 12075): one layout pass in the redesign's grammar. Density,
+ * panel radii, type scale and spacing are set once on the room's wrapper through the kit's role tokens, so no kit part
+ * is restyled here. Each block (price and chart, your coin, about, recent activity, buy card, key stats) sits in its
+ * own dense panel with a hairline head and quieter row rules. Data, words and actions stay as they were; every colour
+ * is a role token.
+ */
+.coin-room {
+  --lit-radius-panel: 0.5714rem;
+  --lit-radius-tile: 0.5714rem;
+  --lit-radius-control: 0.2857rem;
+  --lit-type-hero-weight: 500;
+  --lit-type-hero-tracking: -0.025em;
+  --lit-type-title-size: 1.2143rem;
+  --lit-type-title-line: 1.5714rem;
+  --lit-type-title-tracking: -0.015em;
+  --lit-type-heading-size: 0.9286rem;
+  --lit-type-heading-line: 1.4286rem;
+  --lit-type-heading-tracking: 0;
+  --lit-type-body-size: 0.8571rem;
+  --lit-type-body-line: 1.1429rem;
+  --lit-row-h: var(--if-space-12);
+  --lit-gap-section: var(--if-space-3);
+  --lit-gap-item: var(--if-space-2);
+  --lit-pad-panel: var(--if-space-4);
+}
+
+.coin-room [data-mode='pro'] {
+  --lit-row-h: var(--if-space-10);
+}
+
+.coin-room > .lt-room {
+  padding-block: 0.75rem 2rem;
+}
+
+/* The sticky coin bar: one dense strip on a hairline, name bold over quiet ticker, compact section tabs at the end. */
+.coin-room [data-testid='coin-name'] {
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
+  font-weight: 600;
+  color: var(--lit-text-1);
+}
+.coin-room [data-testid='coin-bar__ticker'] {
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+}
+.coin-room [data-testid='coin-bar__tabs'] .lt-tab {
+  min-block-size: 2.5rem;
+  font-size: var(--lit-type-body-size);
+  font-weight: 600;
+}
+
+/* Room title row: compact title at the start, pair tag in mono at the end. */
+.coin-room > .lt-room > header.lt-title-row {
+  align-items: baseline;
+}
+.coin-room [data-testid='pair'] {
+  font-family: var(--lit-font-mono);
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+  color: var(--lit-text-3);
+}
+
+/* Regions that hold their own panels draw no outer box, avoiding card-inside-a-card on Buy and one blob on Details. */
+.coin-room .lt-region:is([data-region='chart'], [data-region='panels'], [data-region='related']):not(:has(> .lt-ghost, > .lt-locked)) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.coin-room .lt-region:is([data-region='chart'], [data-region='panels'], [data-region='related']):has(> .lt-ghost, > .lt-locked) {
+  background: var(--lit-solid-bg);
+  border-radius: var(--lit-radius-tile);
+  box-shadow: none;
+}
+.coin-room [data-region='panels'] > .lt-stack,
+.coin-room [data-region='related'] > .lt-stack {
+  gap: var(--lit-gap-section);
+}
+
+/* Each logical block is one dense flat panel on the panel ground with a hairline edge. */
+.coin-room
+  :is(
+    [data-testid='coin-price-card'],
+    [data-testid='coin-nomarket'],
+    [data-testid='coin-problem'],
+    [data-region='chart'] > section:not([data-testid]),
+    [data-testid='your-coin'],
+    [data-testid='about'],
+    [data-testid='recent'],
+    [data-testid='coin-stats']
+  ) {
+  background: var(--lit-solid-bg);
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-tile);
+  box-shadow: none;
+}
+
+.coin-room :is([data-testid='coin-nomarket'], [data-testid='coin-problem'], [data-region='chart'] > section:not([data-testid])) {
+  padding: var(--lit-pad-panel);
+}
+
+/* Every panel title inside the room takes the small heading scale. */
+.coin-room [data-testid='coin-h2'] {
+  margin: 0;
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--lit-text-1);
+}
+.coin-room [data-testid='coin-position'] > h3 {
+  margin: 0;
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
+  font-weight: 600;
+  color: var(--lit-text-2);
+}
+
+/* Price and chart panel: hairline head with hero price and quote picker, plot, then compact range and timestamp foot. */
+.coin-room [data-testid='coin-price-card'] {
+  gap: 0;
+}
+.coin-room [data-testid='coin-price-card'] > .lt-title-row {
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding-block: 0.875rem;
+  padding-inline: 1rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.coin-room [data-testid='coin-price-card__figure'] {
+  gap: 0.25rem;
+}
+.coin-room [data-testid='price-label'] {
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+  color: var(--lit-text-3);
+}
+.coin-room [data-testid='coin-price-card'] > .lt-title-row > .lt-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+.coin-room [data-testid='coin-price-card'] > .lt-title-row > .lt-field > span {
+  white-space: nowrap;
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+  color: var(--lit-text-3);
+}
+.coin-room [data-testid='coin-price-card'] > [data-testid='chart-area'] {
+  padding-inline: 0.5rem;
+}
+.coin-room .coin-chart-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-block: 0.5rem;
+  padding-inline: 1rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+.coin-room [data-testid='updated'] {
+  margin: 0;
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+  color: var(--lit-text-3);
+}
+.coin-room [data-testid='updated']:empty {
+  display: none;
+}
+
+/* Your coin panel: summary head, hairline balance rows, separated position block, and action foot. */
+.coin-room [data-testid='your-coin'] {
+  gap: 0;
+}
+.coin-room [data-testid='your-coin'] > .lt-lines {
+  gap: 0.25rem;
+  padding-block: 0.875rem;
+  padding-inline: 1rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.coin-room [data-testid='your-coin'] > .lt-kv {
+  padding-inline: 1rem;
+}
+.coin-room [data-testid='your-coin'] .lt-kv > div {
+  border-block-end-color: var(--lit-grid-line);
+}
+.coin-room [data-testid='your-coin'] .lt-kv > :last-child {
+  border-block-end: 0;
+}
+.coin-room [data-testid='coin-position'] {
+  gap: 0.5rem;
+  padding-block: 0.875rem;
+  padding-inline: 1rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+.coin-room [data-testid='your-coin'] > .lt-actions {
+  padding-block: 0.75rem 0.875rem;
+  padding-inline: 1rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+
+/* About panel: hairline title strip over compact reading paragraphs. */
+.coin-room [data-testid='about'] {
+  gap: 0;
+}
+.coin-room [data-testid='about'] > h2 {
+  padding-block: 0.75rem;
+  padding-inline: 1rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.coin-room [data-testid='about'] > .lt-prose {
+  padding-block: 0.875rem;
+  padding-inline: 1rem;
+  color: var(--lit-text-2);
+  line-height: 1.55;
+}
+.coin-room [data-testid='about'] > .lt-prose p {
+  margin: 0;
+}
+.coin-room [data-testid='about'] > .lt-prose p + p {
+  margin-block-start: 0.625rem;
+}
+
+/* Recent activity panel: hairline head with View all link at the end, dense table below. */
+.coin-room [data-testid='recent'] {
+  gap: 0;
+}
+.coin-room [data-testid='recent'] > .lt-title-row {
+  align-items: center;
+  padding-block: 0.75rem;
+  padding-inline: 1rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.coin-room [data-testid='coin-recent__all'] {
+  font-size: var(--lit-type-body-size);
+  font-weight: 600;
+}
+.coin-room [data-testid='recent'] > div:not(.lt-title-row) {
+  padding-block: 0.25rem 0.5rem;
+  padding-inline: 1rem;
+}
+.coin-room [data-testid='recent'] .lt-table th {
+  font-size: var(--lit-type-micro-size);
+  color: var(--lit-text-3);
+}
+.coin-room [data-testid='recent'] .lt-table td {
+  font-size: var(--lit-type-body-size);
+  border-block-end-color: var(--lit-grid-line);
+}
+.coin-room [data-testid='recent'] .lt-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+/* Side column: the buy card is the desk's ticket (screens/trade/buy/buy.css); Key stats is its own dense panel. */
+.coin-room [data-testid='coin-stats'] {
+  gap: 0;
+  padding-block: 0.25rem;
+  padding-inline: 1rem;
+}
+.coin-room [data-testid='coin-stats'] .lt-kv > div {
+  border-block-end-color: var(--lit-grid-line);
+}
+.coin-room [data-testid='coin-stats'] .lt-kv > :last-child {
+  border-block-end: 0;
+}
+.coin-room [data-testid='stat-young'] {
+  margin: 0;
+  padding-block: 0.5rem 0.625rem;
+  border-block-start: 1px solid var(--lit-line);
+  font-size: var(--lit-type-micro-size);
+}
+
+@media (max-width: 40rem) {
+  .coin-room > .lt-room {
+    padding-inline: 0.875rem;
+    padding-block-start: 0.5rem;
+  }
+  .coin-room [data-testid='coin-price-card'] > .lt-title-row {
+    align-items: flex-start;
+  }
+  .coin-room [data-testid='coin-price-card'] > .lt-title-row > .lt-field {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+}

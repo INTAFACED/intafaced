@@ -269,7 +269,7 @@ function MarketBoard({
       </TabPanel>
       <footer className="ld-board-foot">
         <span>{t('boardFootNote')}</span>
-        <a href="/trade/markets">{t('boardAll', { count: String(lines.length) })} →</a>
+        <a href="/trade">{t('boardAll', { count: String(lines.length) })} →</a>
       </footer>
     </section>
   );
@@ -323,7 +323,7 @@ function Moving({ lines, t }: { lines: Line[]; t: T }) {
   return (
     <section className="ld-moving" aria-labelledby="ld-moving-title">
       <PanelHead title={<span id="ld-moving-title">{t('movingTitle')}</span>} aside={<span className="ld-aside">{t('movingNote')}</span>} />
-      <TileRow>
+      <TileRow label={t('movingTitle')}>
         {movers.map((line) => (
           <MoverTile
             key={line.market.symbol}
@@ -357,7 +357,7 @@ const BPS = 10_000n;
  */
 function DeskSection({ line, takerBps, t }: { line: Line | undefined; takerBps: number | null; t: T }) {
   const doors = [
-    { href: '/trade/markets', name: t('doorTrade'), line: t('doorTradeLine') },
+    { href: '/trade', name: t('doorTrade'), line: t('doorTradeLine') },
     { href: '/register', name: t('doorWallet'), line: t('doorWalletLine') },
     { href: '/register', name: t('doorAgents'), line: t('doorAgentsLine') },
     { href: '/developers', name: t('doorApi'), line: t('doorApiLine') },

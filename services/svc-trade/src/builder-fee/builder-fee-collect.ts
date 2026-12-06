@@ -1,4 +1,5 @@
-import { recipes, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, type Amount } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { ledgerRefusalCode } from './builder-fee-poster.js';
 
 /**
@@ -38,7 +39,8 @@ export interface BuilderFeeCollectDeps {
   readonly reader: BuilderFeeClaimReader | null;
   /** Our builder address at the venue (`TRADE_USER_VENUE_BUILDER_ADDRESS`); blank refuses to run. */
   readonly builder: string;
-  readonly ledger: Pick<LedgerClient, 'post'>;
+  /** The ledger's `postRecipe` door: the collector names `builderFeeReceive` and its inputs, and the ledger builds the post. */
+  readonly ledger: RecipePoster;
 }
 
 export type BuilderFeeCollectRun =
@@ -68,7 +70,10 @@ export async function collectBuilderFees(deps: BuilderFeeCollectDeps): Promise<B
       continue;
     }
     try {
-      await deps.ledger.post(recipes.builderFeeReceive({ venueId, claimId: claim.claimId, assetId: claim.assetId, amount: claim.amount }));
+      await deps.ledger.postRecipe({
+        recipe: 'builderFeeReceive',
+        input: { venueId, claimId: claim.claimId, assetId: claim.assetId, amount: formatAmount(claim.amount) },
+      });
       posted += 1;
     } catch (error) {
       const code = ledgerRefusalCode(error);

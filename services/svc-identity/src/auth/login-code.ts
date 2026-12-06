@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { flowSubjectHash, type PasswordResetMail } from './password-reset.js';
+import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
 
 /**
  * Sign-in with a one-time code by email instead of a password (I-signin-sessions-19 with the code rules of
@@ -52,6 +53,8 @@ export interface LoginCodePolicy {
   /** Codes per identifier inside the window, first sends and resends together. */
   readonly requestMax?: number | undefined;
   readonly requestWindowSeconds?: number | undefined;
+  /** Codes per caller IP inside the window, first sends and resends together. Blank refuses (`auth.codes_unwired`). */
+  readonly sourceRequestMax?: number | undefined;
 }
 
 export interface LoginCodeDeps extends LoginCodePolicy {
@@ -78,6 +81,7 @@ type Budget = {
   readonly resendSeconds: number;
   readonly requestMax: number;
   readonly requestWindowSeconds: number;
+  readonly sourceRequestMax: number;
   readonly subjectKey: string;
 };
 
@@ -93,6 +97,7 @@ function requireBudget(deps: LoginCodeDeps): Budget {
   const resendSeconds = intIn(deps.resendSeconds, 1, MAX_TTL_SECONDS);
   const requestMax = intIn(deps.requestMax, 1, 1_000);
   const requestWindowSeconds = intIn(deps.requestWindowSeconds, 1, MAX_TTL_SECONDS);
+  const sourceRequestMax = publishedSourceRateMax(deps.sourceRequestMax);
   const subjectKey = deps.subjectKey && deps.subjectKey.length >= 32 ? deps.subjectKey : undefined;
   const missing = [
     ttlSeconds === undefined && 'code-ttl',
@@ -100,21 +105,32 @@ function requireBudget(deps: LoginCodeDeps): Budget {
     resendSeconds === undefined && 'resend',
     requestMax === undefined && 'request-max',
     requestWindowSeconds === undefined && 'request-window',
+    sourceRequestMax === undefined && 'source-request-max',
     subjectKey === undefined && 'subject-key',
   ].filter(Boolean);
-  if (missing.length > 0) {
+  if (
+    missing.length > 0 ||
+    ttlSeconds === undefined ||
+    maxAttempts === undefined ||
+    resendSeconds === undefined ||
+    requestMax === undefined ||
+    requestWindowSeconds === undefined ||
+    sourceRequestMax === undefined ||
+    subjectKey === undefined
+  ) {
     deps.log.warn({ missing }, 'auth.login_codes_unwired');
     throw new LoginCodeError('Sign-in by code is not available: its settings are not published.', 'auth.codes_unwired');
   }
   if (!deps.mail)
     throw new LoginCodeError('Email delivery is switched off in this build, so a sign-in code cannot be sent.', 'vendor.email');
   return {
-    ttlSeconds: ttlSeconds!,
-    maxAttempts: maxAttempts!,
-    resendSeconds: resendSeconds!,
-    requestMax: requestMax!,
-    requestWindowSeconds: requestWindowSeconds!,
-    subjectKey: subjectKey!,
+    ttlSeconds,
+    maxAttempts,
+    resendSeconds,
+    requestMax,
+    requestWindowSeconds,
+    sourceRequestMax,
+    subjectKey,
   };
 }
 
@@ -143,7 +159,7 @@ async function activeAccount(sql: Sql, identifier: string): Promise<Account | un
   const rows = await sql<Array<{ id: string; email: string; status: string; email_code_signin: boolean }>>`
     SELECT id, email, status, email_code_signin FROM users WHERE handle = ${identifier} OR email = ${identifier}
   `;
-  const user = rows[0];
+  const user = rows.length === 1 ? rows[0] : undefined;
   return user && user.status === 'active' && user.email_code_signin ? { id: user.id, email: user.email } : undefined;
 }
 
@@ -194,8 +210,17 @@ function overCap(budget: Budget, oldest: Date | null, now: Date): LoginCodeError
   });
 }
 
+function overSourceCap(retryAfterSeconds: number): LoginCodeError {
+  return new LoginCodeError('Too many code requests from this connection. Try again later.', 'auth.too_many_attempts', {
+    retryAfterSeconds,
+  });
+}
+
 /** Step 1. One flow and one mail job for any name under the cap; the same answer for every name. */
-export async function requestLoginCode(deps: LoginCodeDeps, input: { identifier: string }): Promise<LoginCodeAccepted> {
+export async function requestLoginCode(
+  deps: LoginCodeDeps,
+  input: { identifier: string; sourceIp?: string | undefined },
+): Promise<LoginCodeAccepted> {
   const identifier = input.identifier.trim();
   // A phone number needs a text-message provider. Refused for every number alike, before any lookup.
   if (!looksLikeEmail(identifier) && looksLikePhone(identifier)) {
@@ -207,6 +232,7 @@ export async function requestLoginCode(deps: LoginCodeDeps, input: { identifier:
   const budget = requireBudget(deps);
   const now = deps.now();
   const subjectHash = flowSubjectHash(budget.subjectKey, identifier);
+  const sourceHash = mailSourceHash(budget.subjectKey, input.sourceIp);
   const account = await activeAccount(deps.sql, identifier);
   const code = newCode();
   const expiresAt = new Date(now.getTime() + budget.ttlSeconds * 1000);
@@ -215,8 +241,17 @@ export async function requestLoginCode(deps: LoginCodeDeps, input: { identifier:
   const flowId = await transaction(
     deps.sql,
     async (tx) => {
+      await lockMailSource(tx, 'login_code', sourceHash);
       const recent = await recentSends(tx, subjectHash, account?.id ?? null, since);
       if (recent.n >= budget.requestMax) throw overCap(budget, recent.oldest, now);
+      const sourceCap = await checkMailSourceCap(tx, {
+        door: 'login_code',
+        sourceHash,
+        max: budget.sourceRequestMax,
+        windowSeconds: budget.requestWindowSeconds,
+        now,
+      });
+      if (!sourceCap.allowed) throw overSourceCap(sourceCap.retryAfterSeconds);
       const flow = await tx<Array<{ id: string }>>`
         INSERT INTO auth_flows (kind, subject_hash, user_id, code_hash, status, expires_at, created_at)
         VALUES ('login_code', ${subjectHash}, ${account?.id ?? null}, ${'0'.repeat(64)}, ${account ? 'code_sent' : 'suppressed'}, ${expiresAt}, ${now})
@@ -229,6 +264,7 @@ export async function requestLoginCode(deps: LoginCodeDeps, input: { identifier:
         WHERE id = ${id}
       `;
       await queueMail(tx, deps, { id, identifier, account, code, expiresAt });
+      await recordMailSourceAttempt(tx, { door: 'login_code', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
       return id;
     },
     { isolation: 'read committed' },
@@ -268,10 +304,14 @@ const tooMany = (flow: OpenFlow, now: Date) =>
   });
 
 /** Step 1b. A new code for the same flow once the resend interval has passed; the old code stops working. */
-export async function resendLoginCode(deps: LoginCodeDeps, input: { flowId: string }): Promise<LoginCodeAccepted> {
+export async function resendLoginCode(
+  deps: LoginCodeDeps,
+  input: { flowId: string; sourceIp?: string | undefined },
+): Promise<LoginCodeAccepted> {
   const budget = requireBudget(deps);
   const now = deps.now();
   const since = new Date(now.getTime() - budget.requestWindowSeconds * 1000);
+  const sourceHash = mailSourceHash(budget.subjectKey, input.sourceIp);
   const code = newCode();
   await transaction(
     deps.sql,
@@ -289,8 +329,17 @@ export async function resendLoginCode(deps: LoginCodeDeps, input: { flowId: stri
           retryAfterSeconds: secondsUntil(due, now),
         });
       }
+      await lockMailSource(tx, 'login_code', sourceHash);
       const recent = await recentSends(tx, flow.subject_hash, flow.user_id, since);
       if (recent.n >= budget.requestMax) throw overCap(budget, recent.oldest, now);
+      const sourceCap = await checkMailSourceCap(tx, {
+        door: 'login_code',
+        sourceHash,
+        max: budget.sourceRequestMax,
+        windowSeconds: budget.requestWindowSeconds,
+        now,
+      });
+      if (!sourceCap.allowed) throw overSourceCap(sourceCap.retryAfterSeconds);
       const account = flow.user_id
         ? (
             await tx<
@@ -313,7 +362,7 @@ export async function resendLoginCode(deps: LoginCodeDeps, input: { flowId: stri
       const prior = await tx<
         Array<{ recipient: string }>
       >`SELECT recipient FROM mail_outbox WHERE flow_id = ${flow.id} ORDER BY created_at LIMIT 1`;
-      return queueMail(
+      await queueMail(
         tx,
         { ...deps, notifyUnknown: false },
         {
@@ -324,6 +373,7 @@ export async function resendLoginCode(deps: LoginCodeDeps, input: { flowId: stri
           expiresAt,
         },
       );
+      await recordMailSourceAttempt(tx, { door: 'login_code', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
     },
     { isolation: 'read committed' },
   );

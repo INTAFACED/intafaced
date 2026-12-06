@@ -3,12 +3,14 @@
  * inputs, colour and the intervals it shows on). Apply is disabled while an input is blank: nothing is filled in for it.
  */
 import { useMemo, useState } from 'react';
-import { Button, Dialog, DialogContent, DialogTitle } from '../deps';
+import { Button, Dialog } from '../deps';
 import { ALL_INTERVALS, intervalLabel } from '../workbench';
 import type { ChartInterval } from '../../trade/chart/candles';
 import {
-  PALETTE,
+  COLOUR_NAMES,
+  colourVar,
   RATING_SIGNALS,
+  weightKey,
   groupByCategory,
   searchStudies,
   studyDef,
@@ -40,6 +42,7 @@ export function IndicatorDialog({
   onOpenChange,
   onAdd,
   groupSize = 0,
+  leftOut,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -47,15 +50,19 @@ export function IndicatorDialog({
   onAdd: (kind: StudyKind, toGroup: boolean) => void;
   /** Charts in this chart's sync group, this one included; the group option shows only above one. */
   groupSize?: number;
+  /** The studies this chart does not offer: left out of the list. */
+  leftOut?: readonly StudyKind[];
 }) {
   const { t, word } = useWords();
   const [query, setQuery] = useState('');
   const [toGroup, setToGroup] = useState(false);
-  const groups = useMemo(() => groupByCategory(searchStudies(query)), [query]);
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="st-dialog" closeLabel={t('Cancel')}>
-        <DialogTitle>{t('Add an indicator')}</DialogTitle>
+  const groups = useMemo(
+    () => groupByCategory(searchStudies(query).filter((def) => !(leftOut ?? []).includes(def.kind))),
+    [query, leftOut],
+  );
+  return open ? (
+    <Dialog title={t('Add an indicator')} closeLabel={t('Cancel')} onClose={() => onOpenChange(false)}>
+      <div className="st-dialog">
         <input
           type="search"
           className="st-search"
@@ -80,7 +87,7 @@ export function IndicatorDialog({
                   <span>{word(def.name)}</span>
                   <Button
                     type="button"
-                    variant="secondary"
+                    tone="secondary"
                     aria-label={t('Add {name}', { name: word(def.name) })}
                     onClick={() => {
                       onAdd(def.kind, toGroup && groupSize > 1);
@@ -94,9 +101,9 @@ export function IndicatorDialog({
             </ul>
           </section>
         ))}
-      </DialogContent>
+      </div>
     </Dialog>
-  );
+  ) : null;
 }
 
 export interface StudyChanges {
@@ -130,15 +137,14 @@ export function StudySettings({
   const toggle = (interval: ChartInterval) =>
     setHidden((now) => (now.includes(interval) ? now.filter((i) => i !== interval) : [...now, interval]));
 
-  const fieldLabel = (input: { key: string; label: string }) =>
-    input.key.startsWith('w.')
-      ? t('Weight for {signal}', { signal: RATING_SIGNALS.find((s) => `w.${s.id}` === input.key)?.label ?? input.key })
-      : word(input.label);
+  const fieldLabel = (input: { key: string; label: string }) => {
+    const signal = RATING_SIGNALS.find((s) => weightKey(s.id) === input.key);
+    return signal ? t('Weight for {signal}', { signal: signal.label }) : word(input.label);
+  };
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="st-dialog" closeLabel={t('Cancel')}>
-        <DialogTitle>{word(def.name)}</DialogTitle>
+    <Dialog title={word(def.name)} closeLabel={t('Cancel')} onClose={onClose}>
+      <div className="st-dialog">
         <form
           className="lt-stack"
           onSubmit={(event) => {
@@ -195,10 +201,15 @@ export function StudySettings({
           })}
           <label className="st-field">
             <span>{t('Colour')}</span>
-            <select value={color} onChange={(event) => setColor(event.target.value as PaletteToken)}>
-              {PALETTE.map((token, n) => (
-                <option key={token} value={token}>
-                  {t('Colour {n}', { n: String(n + 1) })}
+            <select
+              className="st-colours"
+              style={{ color: `var(${colourVar(color)})` }}
+              value={color === 'lime' ? 'fg' : color}
+              onChange={(event) => setColor(event.target.value as PaletteToken)}
+            >
+              {Object.entries(COLOUR_NAMES).map(([token, name]) => (
+                <option key={token} value={token} style={{ color: `var(${colourVar(token)})` }}>
+                  {t(name)}
                 </option>
               ))}
             </select>
@@ -223,15 +234,15 @@ export function StudySettings({
             </p>
           )}
           <div className="st-actions">
-            <Button type="button" variant="ghost" onClick={onRemove}>
+            <Button type="button" tone="quiet" onClick={onRemove}>
               {t('Remove study')}
             </Button>
-            <Button type="submit" variant="primary" disabled={refusal !== null}>
+            <Button type="submit" tone="primary" disabled={refusal !== null}>
               {t('Apply')}
             </Button>
           </div>
         </form>
-      </DialogContent>
+      </div>
     </Dialog>
   );
 }

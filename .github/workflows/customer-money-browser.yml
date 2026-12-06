@@ -1,5 +1,6 @@
-# Money screen browser checks (Playwright, mocked API, no services), on each pull request and push to main that touches
-# the customer app or what it is built from; the merge seal waits for them when they run and fails on their red (#8708).
+# Money, notifications, coin room, account settings, perp desk and phone menu browser checks (Playwright, mocked API, no services), on
+# each pull request and push to main that touches the customer app or what it is built from; the merge seal waits for them
+# when they run and fails on their red (#8708).
 name: Customer Money browser checks
 
 # Both path lists are ci-jobs-seal.mjs MONEY_PATHS, which the seal reads to know a run is owed (ci-jobs-seal.test.mjs keeps
@@ -56,7 +57,33 @@ jobs:
         uses: ./.github/actions/browser
 
       - name: Money screen in the harness
-        run: pnpm exec playwright test --config apps/customer/src/screens/money/money.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/money/screen/money.playwright.config.mjs
+
+      # The bell and Notifications centre, and the coin page, in their harnesses: run here so a red shows on the pull request
+      # that causes it, instead of rotting unseen (#6467).
+      - name: Notifications room in the harness
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/screens/notifications/notifications.playwright.config.mjs
+
+      - name: Coin room in the harness
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs
+
+      # The account settings screen (Account, Security, Verification, Display) in its harness: it rotted while only run by
+      # hand (#12178).
+      - name: Account settings in the harness
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs
+
+      # The perp desk's docked frame on the demo world: the whole chart shows above the positions panel (#12036).
+      - name: Perp desk frame on the demo world
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs
+
+      # The top bar's account menu at phone size on the demo world: every control in it stays clear of the bottom dock (#12627).
+      - name: Phone menus clear of the bottom dock on the demo world
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/app/phone-dock-fit.playwright.config.mjs
 
   # A pull request in this repository ends here: it starts merge-seal.yml's seal, or re-runs its verdict, once every input
   # on the head has finished (journey-seal.mjs --recheck, START_JOB), as CI's, the CI review's and the journeys' last job
@@ -66,7 +93,7 @@ jobs:
     needs: [money]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 6 # healthy run: seconds; waiting out a seal that is already running takes up to 4 minutes
+    timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
     permissions:
       contents: read
       actions: write # start or re-run merge-seal.yml's seal on this head through the Actions API
@@ -78,6 +105,7 @@ jobs:
           persist-credentials: false
       - name: Start the seal
         env:
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.pull_request.head.sha }}

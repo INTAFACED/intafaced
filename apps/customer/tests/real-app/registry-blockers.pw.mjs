@@ -27,14 +27,13 @@ const SWEEP = {
   'bank-recovery-claim': { proof: 'its reason is that its journey does not yet prove the claim' },
   'bank-direct-debits': { at: '/bank/direct-debits', shows: 'not a scheme, not a creditor anyone knows' },
   'bank-rules': { at: '/bank/rules', shows: 'Not connected in this build, so nothing is sent here.' },
-  'bank-loan-apply': { silent: 'the room says no loan is offered but not that the fee table and rate tiers are unset' },
+  'bank-loan-apply': { at: '/bank/loans/apply', shows: 'The bank has published no rate tiers and no fixed terms' },
   'bank-loan-detail': {
     proof: 'a loan detail names its unset payoff fee only for an open loan, and none can be opened (bank-loan-apply, bank-loans)',
   },
   'bank-statements': { silent: 'the past-balance refusal shows only after Download is pressed' },
   'bank-calendar': { at: '/bank/calendar', shows: 'no bill payment partner is connected' },
-  'bank-earn': { at: '/bank/earn', shows: 'No earn rates are configured' },
-  'bank-loans': { at: '/bank/loans', shows: 'Borrowing requires a configured open product' },
+  'bank-loans': { at: '/bank/loans', shows: 'The bank has published no rate tiers and no fixed terms' },
   'bank-cards': { at: '/bank/cards', shows: 'no live card issuer is connected' },
   'bank-ramps': { at: '/bank/ramps', shows: 'No payment provider is connected.' },
   'bank-analytics': { proof: 'its reason is that no journey proves the room' },
@@ -66,6 +65,9 @@ const SWEEP = {
   // Status components and support hours are set by other journeys on the shared stack; no journey publishes a rulebook.
   'owner-blank-pages': { at: '/rulebook', shows: 'The venue has not published its rules, so none are shown here.' },
   'more-rooms': { proof: 'its reason is that it is not a first-release customer path' },
+  quant: { proof: 'its reason is that it is not a first-release customer path' },
+  // This TEST stack runs the pool; the beta's launch-desk profile does not (tooling/scripts/local-stack-profile.mjs).
+  mining: { proof: 'its reason is that the beta, where it is hidden, does not run the mining pool service' },
   'promotions-dividends': { proof: 'its reason is that the room is not redesigned' },
   'strategy-subaccounts': { noRoute: true },
   'public-extras': { at: '/lab', shows: 'No Lab entry is published' },
@@ -81,7 +83,7 @@ const routes = (feature) =>
       path
         .replace(/:asset\b/g, 'BTC')
         // A well-formed id that names no record: rooms that route only a uuid show their honest not-found state.
-        .replace(/:agentId\b/g, '00000000-0000-4000-8000-000000000000')
+        .replace(/:(agentId|runId)\b/g, '00000000-0000-4000-8000-000000000000')
         .replace(/:campaignId\b/g, 'cmp_TEST-not-a-record')
         .replace(/:[A-Za-z]+/g, 'TEST-not-a-record'),
     );

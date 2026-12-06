@@ -25,15 +25,8 @@
  * Default: call site / ops enables. This module is pure orchestration with
  * injected ports — no wall-clock job here.
  */
-import {
-  formatAmount,
-  marketMakerOrderHoldAccount,
-  mul,
-  parseAmount,
-  recipes,
-  type Amount,
-  type LedgerClient,
-} from '@intafaced/ledger-client';
+import { formatAmount, marketMakerOrderHoldAccount, mul, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import { mmSeedOrderIdFor } from '../spot/ids.js';
 import { assertTradable } from '../spot/risk.js';
@@ -65,7 +58,8 @@ export interface SeedMarketSpec extends SeedPlanInput {
 }
 
 export interface SeedMarketDeps {
-  ledger: Pick<LedgerClient, 'post'>;
+  /** The ledger's `postRecipe` door: the house holds and releases name their recipe, and the ledger builds the post. */
+  ledger: RecipePoster;
   matching: Pick<MatchingClient, 'submit'>;
   /**
    * Catalog row for assertTradable (kind / status / symbol). Required —
@@ -217,13 +211,10 @@ export async function seedMarket(spec: SeedMarketSpec, deps: SeedMarketDeps): Pr
     const hold = holdForSeed(intent.side, price, qty, spec.baseAsset, spec.quoteAsset);
 
     try {
-      await deps.ledger.post(
-        recipes.marketMakerOrderHold({
-          orderId,
-          assetId: hold.assetId,
-          amount: hold.amount,
-        }),
-      );
+      await deps.ledger.postRecipe({
+        recipe: 'marketMakerOrderHold',
+        input: { orderId, assetId: hold.assetId, amount: formatAmount(hold.amount) },
+      });
     } catch {
       placements.push({
         orderId,
@@ -265,13 +256,10 @@ export async function seedMarket(spec: SeedMarketSpec, deps: SeedMarketDeps): Pr
     const honesty = classifySeedSubmitResult(result);
     if (!honesty.ok) {
       try {
-        await deps.ledger.post(
-          recipes.marketMakerOrderHoldRelease({
-            orderId,
-            assetId: hold.assetId,
-            amount: hold.amount,
-          }),
-        );
+        await deps.ledger.postRecipe({
+          recipe: 'marketMakerOrderHoldRelease',
+          input: { orderId, assetId: hold.assetId, amount: formatAmount(hold.amount), sequence: 0 },
+        });
         placements.push({
           orderId,
           intent,
@@ -342,8 +330,6 @@ export function summarizeSeedMarket(result: SeedMarketResult): string {
   return `seed ok mid=${result.mid} resting=${resting}/${result.placements.length}`;
 }
 
-// ── Cancel / reseed lifecycle ────────────────────────────────────────────────
-
 export interface CancelSeedSpec {
   marketId: string;
   baseAsset: string;
@@ -355,7 +341,7 @@ export interface CancelSeedSpec {
 }
 
 export interface CancelSeedDeps {
-  ledger: Pick<LedgerClient, 'post' | 'balance'>;
+  ledger: Pick<LedgerClient, 'balance'> & RecipePoster;
   matching: Pick<MatchingClient, 'cancel'>;
   /** Override order id generation (tests) — must match seed. */
   orderIdFor?: (side: 'buy' | 'sell', level: number) => string;
@@ -492,14 +478,10 @@ export async function cancelSeedMarket(spec: CancelSeedSpec, deps: CancelSeedDep
       }
       if (amount <= 0n) continue;
       try {
-        await deps.ledger.post(
-          recipes.marketMakerOrderHoldRelease({
-            orderId: ref.orderId,
-            assetId,
-            amount,
-            sequence: 0,
-          }),
-        );
+        await deps.ledger.postRecipe({
+          recipe: 'marketMakerOrderHoldRelease',
+          input: { orderId: ref.orderId, assetId, amount: formatAmount(amount), sequence: 0 },
+        });
         released = { asset: assetId, amount: formatAmount(amount) };
         break;
       } catch {

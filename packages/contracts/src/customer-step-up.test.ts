@@ -571,4 +571,77 @@ describe('customer step-up binding', () => {
       customerStepUpPayloadHash('identity.step_up.email_change', { actor: ACTOR, newEmail: 'next@example.com' }),
     );
   });
+
+  it('binds passkey_add (named or unnamed), passkey_remove and totp_add', () => {
+    const unnamed = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.passkey_add',
+      purpose: 'account.passkey.add',
+      target: 'req-1',
+      fields: { label: '', clientRequestId: 'req-1' },
+    });
+    expect(unnamed.ok).toBe(true);
+    const named = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.passkey_add',
+      purpose: 'account.passkey.add',
+      target: 'req-1',
+      fields: { label: 'Laptop', clientRequestId: 'req-1' },
+    });
+    expect(named.ok).toBe(true);
+    if (unnamed.ok && named.ok) expect(unnamed.payloadHash).not.toBe(named.payloadHash);
+
+    const remove = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.passkey_remove',
+      purpose: 'account.passkey.remove',
+      target: 'cred-1',
+      fields: { credentialId: 'cred-1', clientRequestId: 'req-2' },
+    });
+    expect(remove.ok).toBe(true);
+
+    const totpAdd = bindCustomerStepUp(ACTOR, {
+      scope: 'identity.step_up.totp_add',
+      purpose: 'account.totp.add',
+      target: 'req-3',
+      fields: { clientRequestId: 'req-3' },
+    });
+    expect(totpAdd.ok).toBe(true);
+    if (totpAdd.ok) {
+      expect(totpAdd.payloadHash).toBe(customerStepUpPayloadHash('identity.step_up.totp_add', { actor: ACTOR, clientRequestId: 'req-3' }));
+    }
+  });
+
+  it('binds a receiving wallet save to the business, network family and extended public key', () => {
+    const fields = {
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      family: 'evm',
+      extendedPublicKey: 'xpub6DQtdq8yBjiNZxNyghkDYJLTtV4zCreP6KWyugmbRwxQ5444xkbsMmrkgj5UoR1x7T7VWcsdnF3wgiGUJ2XWQ8VDcpVZJp52RZsrMRNVACi',
+    };
+    const bound = bindCustomerStepUp(ACTOR, {
+      scope: 'pay.step_up.receivingWallet.save',
+      purpose: 'receivingWallet.save',
+      target: fields.extendedPublicKey,
+      fields,
+    });
+    expect(bound).toMatchObject({
+      ok: true,
+      scope: 'pay.step_up.receivingWallet.save',
+      target: fields.extendedPublicKey,
+      payloadHash: customerStepUpPayloadHash('pay.step_up.receivingWallet.save', { actor: ACTOR, ...fields }),
+    });
+    expect(
+      bindCustomerStepUp(ACTOR, {
+        scope: 'pay.step_up.receivingWallet.save',
+        purpose: 'receivingWallet.save',
+        target: 'xpub-different',
+        fields,
+      }),
+    ).toEqual({ ok: false, code: 'step_up.target' });
+    expect(
+      bindCustomerStepUp(ACTOR, {
+        scope: 'pay.step_up.receivingWallet.save',
+        purpose: 'payoutDestination.set',
+        target: fields.extendedPublicKey,
+        fields,
+      }),
+    ).toEqual({ ok: false, code: 'step_up.purpose' });
+  });
 });

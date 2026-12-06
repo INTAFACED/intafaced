@@ -21,7 +21,6 @@
         "svc-campaigns",
         "svc-dex",
         "svc-execution",
-        "svc-fix",
         "svc-identity",
         "svc-indexer",
         "svc-ledger",
@@ -43,7 +42,6 @@
       "calledBy": []
     },
     "svc-execution": { "calls": ["svc-identity", "svc-matching", "svc-trade"], "calledBy": ["svc-edge"] },
-    "svc-fix": { "calls": ["svc-matching", "svc-trade"], "calledBy": ["svc-edge"] },
     "svc-identity": {
       "calls": ["svc-bank", "svc-ledger", "svc-p2p", "svc-pay", "svc-trade"],
       "calledBy": [
@@ -91,7 +89,7 @@
     "svc-market": { "calls": ["svc-identity", "svc-ledger", "svc-token", "svc-trade"], "calledBy": ["svc-edge"] },
     "svc-matching": {
       "calls": ["svc-identity", "svc-ledger"],
-      "calledBy": ["svc-dex", "svc-edge", "svc-execution", "svc-fix", "svc-notify", "svc-trade", "svc-ws"]
+      "calledBy": ["svc-dex", "svc-edge", "svc-execution", "svc-notify", "svc-trade", "svc-ws"]
     },
     "svc-mining-pool": { "calls": ["svc-ledger"], "calledBy": ["svc-edge"] },
     "svc-notify": {
@@ -107,7 +105,10 @@
       "calls": ["svc-bank", "svc-identity", "svc-ledger"],
       "calledBy": ["svc-agents", "svc-bank", "svc-edge", "svc-identity", "svc-ops", "svc-support"]
     },
-    "svc-protocol": { "calls": ["svc-dex", "svc-identity", "svc-indexer"], "calledBy": ["svc-campaigns", "svc-edge", "svc-p2p"] },
+    "svc-protocol": {
+      "calls": ["svc-dex", "svc-identity", "svc-indexer"],
+      "calledBy": ["svc-campaigns", "svc-edge", "svc-p2p", "svc-trade"]
+    },
     "svc-quant": { "calls": ["svc-trade"], "calledBy": ["svc-edge", "svc-trade"] },
     "svc-support": {
       "calls": ["svc-bank", "svc-identity", "svc-notify", "svc-pay", "svc-trade"],
@@ -127,6 +128,7 @@
         "svc-ledger",
         "svc-matching",
         "svc-notify",
+        "svc-protocol",
         "svc-quant",
         "svc-token"
       ],
@@ -137,7 +139,6 @@
         "svc-campaigns",
         "svc-edge",
         "svc-execution",
-        "svc-fix",
         "svc-identity",
         "svc-market",
         "svc-notify",

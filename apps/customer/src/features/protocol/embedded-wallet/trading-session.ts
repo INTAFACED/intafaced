@@ -1,11 +1,13 @@
 import {
   builderFeeApprovalSchema,
   tradingDoorStatusSchema,
+  tradingOrderByKeySchema,
   tradingPreparedSchema,
   tradingSessionPreparedSchema,
   tradingSessionStatusSchema,
   tradingSubmitSchema,
   type TradingDoorStatus,
+  type TradingOrderByKey,
   type TradingPrepared,
   type TradingSessionState,
   type TradingSessionStatus,
@@ -14,8 +16,8 @@ import {
 } from '@intafaced/contracts/protocol-trading-session';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { ApiClient } from '../../../shared/api';
-import { DEVICE_SESSION_KEY_PREFIX } from '../../../shared/device-session-key';
-import { heldSchema, keyAskSchema, keyGiveSchema, keyGivenSchema, lanesGivenSchema } from './held-key';
+import { DEVICE_SESSION_KEY_PREFIX, tabKeyStore } from '../../../shared/device-session-key';
+import { heldSchema, keyAskSchema, keyGiveSchema, keyGivenSchema, lanesGivenSchema, uncertainOrderSchema } from './held-key';
 
 /**
  * The trading session (J-wallet-22 #8, slice D-venue-09): one approval per session, signed by the person's wallet after
@@ -23,8 +25,9 @@ import { heldSchema, keyAskSchema, keyGiveSchema, keyGivenSchema, lanesGivenSche
  * trade on the venue and can never withdraw or approve; orders in the session are signed by it with no passkey.
  *
  * The key never leaves this browser in a form that can sign: svc-trade is told its address only
- * (`POST /api/v1/venue/session/start`), and the key itself is kept in each tab's sessionStorage, which the browser
- * clears when the tab closes, and which a sign-out empties at once (shared/device-session-key.ts). The venue keeps one
+ * (`POST /api/v1/venue/session/start`), and the key itself is kept in each tab's memory only, never where page script can
+ * read it back (no sessionStorage or localStorage); a reload or closed tab loses it, and a sign-out drops it at once
+ * (shared/device-session-key.ts). The venue keeps one
  * key per account, so the person's other tabs share it rather than each approving its own: a tab that sees the live
  * session under a key it does not hold asks the browser's other tabs for it over a same-origin channel
  * (`keyFromOtherTab`, answered by `answerSessionKeyAsks`). It is used only
@@ -34,6 +37,7 @@ import { heldSchema, keyAskSchema, keyGiveSchema, keyGivenSchema, lanesGivenSche
 
 export type {
   TradingDoorStatus as DoorStatus,
+  TradingOrderByKey as OrderByKey,
   TradingPrepared as Prepared,
   TradingSessionState as SessionState,
   TradingSessionStatus as SessionStatus,
@@ -64,11 +68,11 @@ export function createTradingSessionApi(api: ApiClient) {
     prepare: (body: unknown) => api.rest('/venue/prepare', tradingPreparedSchema, { method: 'POST', body }),
     submit: (actionKey: string, signature: VenueSignature) =>
       api.rest('/venue/submit', tradingSubmitSchema, { method: 'POST', body: { actionKey, signature } }),
+    orderByKey: (actionKey: string, signal?: AbortSignal) =>
+      api.rest('/venue/orders/by-key', tradingOrderByKeySchema, { query: { actionKey }, signal }),
   };
 }
 export type TradingSessionApi = ReturnType<typeof createTradingSessionApi>;
-
-// ── the session key, on this device only ────────────────────────────────────────────────────────────────────────────
 
 /** An order sent with no definite answer yet: the next press re-sends this same order, whatever the form now says. */
 export interface PendingOrder {
@@ -79,7 +83,7 @@ export interface PendingOrder {
 export interface HeldKey {
   readonly address: string;
   readonly privateKey: `0x${string}`;
-  /** The session ticket's next order count: kept with the key, so a reload never reuses an order's business key. */
+  /** The session ticket's next order count: kept with the key, so no order in this tab reuses a business key; a reload loses both, and the tab's next key is a new lane or session. */
   readonly nextTicket: number;
   readonly pendingOrder: PendingOrder | null;
   /** This tab's own ticket lane under the key ('' for the tab that made it), so two tabs never number one order alike. */
@@ -91,11 +95,7 @@ export interface HeldKey {
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const storeKey = (userId: string) => `${DEVICE_SESSION_KEY_PREFIX}${userId}`;
 function storage(): Storage | null {
-  try {
-    return typeof window === 'undefined' ? null : window.sessionStorage;
-  } catch {
-    return null;
-  }
+  return tabKeyStore();
 }
 
 /** The key this tab holds for the person, if any. */
@@ -109,7 +109,7 @@ export function heldKey(userId: string, store: Storage | null = storage()): Held
   }
 }
 
-/** A fresh key, made here and kept in this tab. Never sent anywhere; its address is what svc-trade is told. */
+/** A fresh key, made here and kept in this tab's memory. Never sent anywhere or stored; its address is what svc-trade is told. */
 export function freshKey(userId: string, store: Storage | null = storage(), make: () => `0x${string}` = generatePrivateKey): HeldKey {
   const privateKey = make();
   return keepKey(
@@ -119,7 +119,7 @@ export function freshKey(userId: string, store: Storage | null = storage(), make
   );
 }
 
-/** Keep the key's ticket state in this tab. */
+/** Keep the key and its ticket state in this tab's memory. */
 export function keepKey(userId: string, key: HeldKey, store: Storage | null = storage()): HeldKey {
   try {
     store?.setItem(storeKey(userId), JSON.stringify(key));
@@ -164,8 +164,6 @@ export async function signWithSessionKey(key: HeldKey, prepared: TradingPrepared
  */
 export const orderKey = (userId: string, sessionId: string, ticket: number, lane = '') =>
   `order:${userId}:session:${sessionId}:${lane ? `${lane}-` : ''}${ticket}`;
-
-// ── the one key, shared by the person's tabs ────────────────────────────────────────────────────────────────────────
 
 /** The browser's same-origin channel between this person's tabs: nothing on it reaches a server. */
 export type KeyChannel = {
@@ -328,4 +326,52 @@ export function joinLiveSession(
 ): Promise<HeldKey | null> {
   if (current?.state !== 'live' || keyFor(current, held) === 'use') return Promise.resolve(null);
   return join(current.agentAddress, current.actionKey);
+}
+
+/**
+ * The business key and owner address of an order whose answer was not definite: kept in this tab's sessionStorage under
+ * its own prefix (never the session key's), with zero key material, so a reload that drops the in-memory session key
+ * still reads back the order's real outcome by its business key instead of offering a second order.
+ */
+export interface UncertainOrder {
+  readonly key: string;
+  readonly owner: string;
+}
+
+const UNCERTAIN_ORDER_PREFIX = 'intafaced.venue-pending-order:';
+const uncertainOrderKey = (userId: string) => `${UNCERTAIN_ORDER_PREFIX}${userId}`;
+function tabSessionStorage(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function readUncertainOrder(userId: string, store: Storage | null = tabSessionStorage()): UncertainOrder | null {
+  try {
+    const raw = store?.getItem(uncertainOrderKey(userId));
+    const parsed = raw ? uncertainOrderSchema.safeParse(JSON.parse(raw)) : null;
+    return parsed?.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function keepUncertainOrder(userId: string, order: UncertainOrder, store: Storage | null = tabSessionStorage()): UncertainOrder {
+  const clean: UncertainOrder = { key: order.key, owner: order.owner.toLowerCase() };
+  try {
+    store?.setItem(uncertainOrderKey(userId), JSON.stringify(clean));
+  } catch {
+    return clean;
+  }
+  return clean;
+}
+
+export function dropUncertainOrder(userId: string, store: Storage | null = tabSessionStorage()): void {
+  try {
+    store?.removeItem(uncertainOrderKey(userId));
+  } catch {
+    return;
+  }
 }

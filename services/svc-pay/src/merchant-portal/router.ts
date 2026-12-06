@@ -2,16 +2,12 @@ import type { Principal } from '@intafaced/auth';
 import { AuthError, hasScope, requireMfa, requireScope } from '@intafaced/auth';
 import type { Sql } from 'postgres';
 import {
-  merchantAnalyticsDeclinesInputSchema,
-  merchantAnalyticsDeclinesSchema,
   merchantBusinessProfileReviewInputSchema,
   merchantBusinessProfileReviewResultSchema,
-  merchantBusinessProfileSubmitInputSchema,
-  merchantBusinessProfileSubmitResultSchema,
   merchantPortalMerchantInputSchema,
 } from '@intafaced/contracts/merchant-portal';
 import { merchantRoomAccessSchema } from '@intafaced/contracts/merchant-room-access';
-import { anyScopeProcedure, router, scopedProcedure, TRPCError, type OwnerPayGrantRecheck } from '@intafaced/contracts/trpc';
+import { router, scopedProcedure, TRPCError, type OwnerPayGrantRecheck } from '@intafaced/contracts/trpc';
 import { consumePayApproval, unwiredApprovalConsumer, type ActionApprovalConsumer } from '../action-approval-consume.js';
 import { merchantProfileReviewFields } from '../approval-bindings.js';
 import { createMerchantCustomerEmails } from '../customer-emails/router.js';
@@ -41,10 +37,15 @@ import {
   PAY_MERCHANT_BUSINESS_PROFILE_HISTORY,
   PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM,
   PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL,
+  PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT,
 } from '@intafaced/contracts/pay-merchant-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
-import { PAY_MERCHANT_ANALYTICS_FEES, PAY_MERCHANT_ANALYTICS_VOLUME } from '@intafaced/contracts/pay-merchant-analytics-procedures';
+import {
+  PAY_MERCHANT_ANALYTICS_FEES,
+  PAY_MERCHANT_ANALYTICS_VOLUME,
+  PAY_MERCHANT_ANALYTICS_DECLINES,
+} from '@intafaced/contracts/pay-merchant-analytics-procedures';
 
 /**
  * Merchant portal procedures.
@@ -83,12 +84,6 @@ export function merchantPortalExtensions(deps: {
     }
   };
   const read = ownMerchantRead();
-  /**
-   * Profile writes take `pay:write` or `pay:onboard`, and say which one the session still holds, so the
-   * service can let the owner of a business that is not verified yet fill in its details (J-merchant-02 #1)
-   * and an admin of a verified one change them (`ProfileWriter`).
-   */
-  const profileWrite = anyScopeProcedure(['pay:write', 'pay:onboard'], { module: 'pay' });
   /** The scope the session still holds is read in the handler, not by a `.use()` on the guard: it refuses nothing. */
   const writer = async (ctx: {
     principal: Principal | null | undefined;
@@ -141,10 +136,11 @@ export function merchantPortalExtensions(deps: {
         ({ ctx, input }) => wrapPortal(async () => profile.history(ctx.principal?.userId, input)),
         payRefusal,
       ),
-      submit: profileWrite
-        .input(merchantBusinessProfileSubmitInputSchema)
-        .output(merchantBusinessProfileSubmitResultSchema)
-        .mutation(({ ctx, input }) => wrapPortal(async () => profile.submit(await writer(ctx), input))),
+      submit: mountRecord(
+        PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT,
+        ({ ctx, input }) => wrapPortal(async () => profile.submit(await writer(ctx), input)),
+        payRefusal,
+      ),
       confirm: mountRecord(
         PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM,
         ({ ctx, input }) => wrapPortal(async () => profile.decide(await writer(ctx), input)),
@@ -278,10 +274,11 @@ export function merchantPortalExtensions(deps: {
         ({ ctx, input }) => wrapPortal(async () => analytics.fees(ctx.principal?.userId, input)),
         payRefusal,
       ),
-      declines: read
-        .input(merchantAnalyticsDeclinesInputSchema)
-        .output(merchantAnalyticsDeclinesSchema)
-        .query(({ ctx, input }) => wrapPortal(async () => analytics.declines(ctx.principal?.userId, input))),
+      declines: mountRecord(
+        PAY_MERCHANT_ANALYTICS_DECLINES,
+        ({ ctx, input }) => wrapPortal(async () => analytics.declines(ctx.principal?.userId, input)),
+        payRefusal,
+      ),
     }),
   };
 }

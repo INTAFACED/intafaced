@@ -616,6 +616,7 @@ test(`${J} #7 picks good-till-date with an expiry, then a past time: the review 
   // and the venue's lock is released, once.
   await expect.poll(async () => (await openOrders(owner)).length, { timeout: 180_000, intervals: [2000] }).toBe(0);
   expect(Date.now(), 'it left the venue no earlier than its expiry').toBeGreaterThanOrEqual(at);
+  await expect.poll(async () => (await orderOf(owner, order.venueClientOrderId))?.status, { timeout: 20_000 }).toBe('canceled');
   const ended = await orderOf(owner, order.venueClientOrderId);
   expect(ended).toMatchObject({ status: 'canceled' });
   expect(toUnits(ended.filled)).toBe(0n);

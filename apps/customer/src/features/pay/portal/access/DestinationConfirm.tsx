@@ -6,7 +6,15 @@ import type { DestinationProof } from './destination-step-up';
  * Inside the destination review: the authenticator code, or a passkey instead. The review's own button then confirms
  * and saves in one go. The code is the owner's to type each time: it is cleared after every try, right or wrong.
  */
-export function DestinationConfirm({ proof, onChange }: { proof: DestinationProof; onChange: (proof: DestinationProof) => void }) {
+export function DestinationConfirm({
+  proof,
+  onChange,
+  hint,
+}: {
+  proof: DestinationProof;
+  onChange: (proof: DestinationProof) => void;
+  hint?: string;
+}) {
   const { t } = stepUpCopy.useCopy();
   if (!('code' in proof))
     return (
@@ -26,7 +34,7 @@ export function DestinationConfirm({ proof, onChange }: { proof: DestinationProo
         autoComplete="one-time-code"
         maxLength={6}
         value={proof.code}
-        hint={t('suWhyDestination')}
+        hint={hint ?? t('suWhyDestination')}
         onChange={(event) => onChange({ code: event.target.value.replace(/\D/g, '').slice(0, 6) })}
         data-security-sensitive="true"
       />

@@ -26,8 +26,9 @@ import {
   recipes,
   userAvailable,
   houseFees,
-  type PostRequest,
 } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { tradeLedgerOver } from '../trade-ledger.js';
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { TradeError } from '../spot/types.js';
 import { DATED_FUTURES_FIXING_UNCONFIGURED, resolveDatedFuturesListing } from './dated-futures.js';
@@ -117,6 +118,15 @@ async function seedMarginAndProfitPot(ledger: MemoryLedger) {
   );
 }
 
+/** A door that records each call and books nothing: what the mill names, in order. */
+const recordingLedger = (posted: PostRecipeCall[]): RecipePoster => ({
+  async postRecipe(call) {
+    posted.push(call);
+    const key = postRecipeRequest(call).request.idempotencyKey;
+    return { id: key, idempotencyKey: key } as never;
+  },
+});
+
 describe('dated futures settlement hitch (source)', () => {
   it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
     const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
@@ -136,7 +146,7 @@ describe('dated futures settlement hitch (source)', () => {
       ['500', '600'],
       [null, null],
     ] as const) {
-      const posted: PostRequest[] = [];
+      const posted: PostRecipeCall[] = [];
       const result = await runDatedFuturesSettlementJob({
         style: 'dated',
         expiryAt: EXPIRY,
@@ -145,12 +155,7 @@ describe('dated futures settlement hitch (source)', () => {
         lastTradePrice,
         markPrice,
         positions: [longPosition()],
-        ledger: {
-          async post(req) {
-            posted.push(req);
-            return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
-          },
-        },
+        ledger: recordingLedger(posted),
       });
       expect(result).toMatchObject({
         status: 'settled',
@@ -158,7 +163,7 @@ describe('dated futures settlement hitch (source)', () => {
         source: 'owner_fixing',
         settlementIds: [`dated-settle:${POS}`],
       });
-      expect(posted).toEqual(expected.close ? expected.recipes : []);
+      expect(posted).toEqual(expected.close ? expected.calls : []);
     }
     // No owner fixing: last trade and mark never stand in, nothing is posted.
     for (const ownerSettlementPrice of [null, undefined, '']) {
@@ -172,12 +177,12 @@ describe('dated futures settlement hitch (source)', () => {
           markPrice: '2',
           positions: [longPosition()],
           ledger: {
-            post: async () => {
+            postRecipe: async () => {
               throw new Error('must not post');
             },
           },
         }),
-      ).toEqual({ status: 'refused', reason: 'settlement_price_unset', code: DATED_FUTURES_SETTLEMENT_PRICE_UNSET, posts: [] });
+      ).toEqual({ status: 'refused', reason: 'settlement_price_unset', code: DATED_FUTURES_SETTLEMENT_PRICE_UNSET, calls: [] });
     }
     // The listing refuses a dated contract with no fixing named, naming TRADE_FUTURES_SETTLEMENT_FIXING.
     try {
@@ -198,7 +203,7 @@ describe('dated futures settlement hitch (source)', () => {
 
 describe('dated futures settlement mill (hermetic)', () => {
   it('owner decimal fixing settles; posts balanced planClose recipes; never last trade 1 or mark 2', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await seedMarginAndProfitPot(ledger);
     const before = ledger.journal().length;
     const result = await runDatedFuturesSettlementJob({
@@ -217,8 +222,9 @@ describe('dated futures settlement mill (hermetic)', () => {
       source: 'owner_fixing',
       settlementIds: [datedSettlementIdFor(POS)],
     });
-    expect(result.posts.map((p) => p.reason)).toEqual(['futures.profit.realized', 'futures.margin.release']);
-    expect(result.posts[0]!.idempotencyKey).toBe(`futures.profit:${datedSettlementIdFor(POS)}:profit`);
+    const booked = result.calls.map((c) => postRecipeRequest(c).request);
+    expect(booked.map((p) => p.reason)).toEqual(['futures.profit.realized', 'futures.margin.release']);
+    expect(booked[0]!.idempotencyKey).toBe(`futures.profit:${datedSettlementIdFor(POS)}:profit`);
     expect(ledger.journal().length).toBe(before + 2);
     expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', POS))).amount)).toBe('0');
     // 1000 - 20 lock + 10 profit + 20 release = 1010. Clearing pot 50 - 10 = 40.
@@ -230,7 +236,7 @@ describe('dated futures settlement mill (hermetic)', () => {
   });
 
   it('blank ownerSettlementPrice refuses dated_futures_settlement_price_unset; posts empty', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await seedMarginAndProfitPot(ledger);
     const before = ledger.journal().length;
     const result = await runDatedFuturesSettlementJob({
@@ -247,7 +253,7 @@ describe('dated futures settlement mill (hermetic)', () => {
       status: 'refused',
       reason: 'settlement_price_unset',
       code: DATED_FUTURES_SETTLEMENT_PRICE_UNSET,
-      posts: [],
+      calls: [],
     });
     expect(ledger.journal()).toHaveLength(before);
     expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', POS))).amount)).toBe('20');
@@ -291,19 +297,13 @@ describe('svc-trade dated futures settlement F3 money', () => {
 
 describe('every export of the dated settlement mill settles only at the owner price', () => {
   const shortPosition = () => ({ ...longPosition(), positionId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', side: 'short' as const });
-  const recordingLedger = (posted: PostRequest[]) => ({
-    async post(req: PostRequest) {
-      posted.push(req);
-      return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
-    },
-  });
   const expiredMarket = { listExpiredDated: async () => [{ marketId: MARKET, style: 'dated' as const, expiryAt: EXPIRY }] };
 
   it('runDatedFuturesSettlementScan posts planClose at the owner decimal for each position, whatever last trade and mark say', async () => {
     const positions = [longPosition(), shortPosition()];
     const expected = positions.flatMap((position) => {
       const plan = planClose({ closeId: datedSettlementIdFor(position.positionId), position, exitPrice: '90' });
-      return plan.close ? plan.recipes : [];
+      return plan.close ? plan.calls : [];
     });
     expect(expected.length).toBeGreaterThan(0);
     for (const [lastTradePrice, markPrice] of [
@@ -312,7 +312,7 @@ describe('every export of the dated settlement mill settles only at the owner pr
       [null, null],
       [undefined, undefined],
     ] as const) {
-      const posted: PostRequest[] = [];
+      const posted: PostRecipeCall[] = [];
       const results = await runDatedFuturesSettlementScan({
         now: AFTER,
         settlementFixingConfigured: 'owner-stamp',
@@ -348,26 +348,26 @@ describe('every export of the dated settlement mill settles only at the owner pr
         markets: expiredMarket,
         positions: { listOpenForMarket: async () => [longPosition(), shortPosition()] },
         ledger: {
-          post: async () => {
+          postRecipe: async () => {
             throw new Error('must not post');
           },
         },
       });
       expect(results).toEqual([
-        { status: 'refused', reason: 'settlement_price_unset', code: DATED_FUTURES_SETTLEMENT_PRICE_UNSET, posts: [] },
+        { status: 'refused', reason: 'settlement_price_unset', code: DATED_FUTURES_SETTLEMENT_PRICE_UNSET, calls: [] },
       ]);
     }
   });
 
   it('runDatedFuturesSettlementJob answers the same for a long and a short whatever last trade and mark say', async () => {
     for (const position of [longPosition(), shortPosition()]) {
-      const answers: Array<{ result: unknown; posted: PostRequest[] }> = [];
+      const answers: Array<{ result: unknown; posted: PostRecipeCall[] }> = [];
       for (const [lastTradePrice, markPrice] of [
         ['1', '2'],
         ['5000', '6000'],
         [null, null],
       ] as const) {
-        const posted: PostRequest[] = [];
+        const posted: PostRecipeCall[] = [];
         const result = await runDatedFuturesSettlementJob({
           style: 'dated',
           expiryAt: EXPIRY,
@@ -383,7 +383,7 @@ describe('every export of the dated settlement mill settles only at the owner pr
       expect(answers[1]).toEqual(answers[0]);
       expect(answers[2]).toEqual(answers[0]);
       const plan = planClose({ closeId: datedSettlementIdFor(position.positionId), position, exitPrice: '90' });
-      expect(answers[0]!.posted).toEqual(plan.close ? plan.recipes : []);
+      expect(answers[0]!.posted).toEqual(plan.close ? plan.calls : []);
     }
   });
 });

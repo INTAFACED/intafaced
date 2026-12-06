@@ -33,6 +33,7 @@ import { principalFor } from '../spot/testing.js';
 import { bootTrade } from '../__tests__/entry.js';
 import { loadsRefusing, recordingBase } from './testing/module-fence.js';
 import { tradeRouterPaths } from './testing/doors.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredPositionService = layeredPositionService(withPositionModeOpen);
@@ -406,7 +407,7 @@ describe('svc-trade position-mode (H8a PG-hard)', () => {
       ledger = new MemoryLedger();
       bus = new MemoryEventBus('svc-trade');
       marks = memoryMarkBook();
-      positions = new LayeredPositionService(sql, ledger, {
+      positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
         marks: marks.source(),
         profitSource: profitSourceFromConfig(PROFIT_SOURCE),
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

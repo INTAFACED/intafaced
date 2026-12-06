@@ -1,41 +1,127 @@
 // World: stack, restart
+import { readFileSync } from 'node:fs';
 import { test, expect } from './journey.mjs';
-import { signIn, signUp } from './desk.mjs';
-import { nextCode } from './identity-factors.mjs';
-import { businessReadyPerson, openBusiness, uuidOf, verifiedBusiness } from './merchant.mjs';
-import { DEVICE_KEY, EDGE, ORIGIN, restartService } from './stack.mjs';
+import { signIn, signUp, verify } from './desk.mjs';
+import { uuidOf } from './merchant.mjs';
+import { api, EDGE, ORIGIN, restartService } from './stack.mjs';
 import { ADMIN } from './admin.mjs';
-import { rooms } from '../../src/app/navigation.ts';
+import { chooseLayout, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
+import { venueForThisFile } from './venue.mjs';
+import { findRoom, rooms } from '../../src/app/navigation.ts';
 import { isHiddenPath } from '../../src/app/feature-registry.ts';
+import { betaHides, betaRoomList, setBetaAccess } from '../../src/app/beta-volt.ts';
 
 // J-home-ia-02, in the running app (docs/roadmap/journeys.json): I find any room I need. Tests titled "J-home-ia-02 #<n>"
-// prove a whole step. One TEST person, signed up once; the signed-out step uses a fresh browser. #7's Business half makes
-// its own verified TEST merchant with one TEST card payment, and a TEST business profile to search from.
+// prove a whole step. One TEST person, signed up once; the signed-out step uses a fresh browser; #7 has a verified TEST
+// person who owns a TEST business account at the bank, to search from in Personal and in Business.
 // Each step takes its picture with `stepPicture()` on the screen its words name, before it moves on.
+//
+// The hosted beta: steps 1 to 4 and 7 test only the doors, More
+// tiles and search results the hosted beta shows; the parked and blocked rooms are J-home-ia-13's. The beta's build differs
+// from the stack's in two ways: vite.config.ts `betaVolt` defines `__BETA_VOLT_ROOMS__`, the rooms list made by
+// `betaRoomList(beta-screens.json's rooms, the route table)`, and every menu, More tile, search result and room route reads
+// it at run time (apps/customer/src/app/beta-volt.ts `betaRooms`). Each page here is given that same value, made the same
+// way from the same files, before the app loads, so the app in the browser draws the beta's own doors, rows, tiles and
+// search and sends a hidden room's address to the nearest room it shows, or Home, as the hosted beta does. The other
+// difference, the beta's JSX runtime that drops in-room links to hidden rooms (beta-links.ts), is not applied: a room here
+// may still draw such a link, so a press on one would land on another address and fail, which makes these steps stricter
+// than the beta.
 const J = 'J-home-ia-02';
 const RUN = Date.now().toString(36);
 // A published help article in the platform's own catalogue (svc-support kb-catalog, kb-account-access).
 const ARTICLE = 'Sign-in and account access';
 
+/** The hosted beta's rooms list, as vite.config.ts `betaVoltDefine` makes it for the beta's build. */
+const betaScreens = JSON.parse(readFileSync(new URL('../../src/app/beta-screens.json', import.meta.url), 'utf8'));
+const BETA = betaRoomList(betaScreens.rooms, rooms);
+const BETA_ROOMS = new Set(betaScreens.rooms);
+
+/** Runs the app as the hosted beta's build: the beta's rooms list is defined before any of the app's code runs. */
+async function asBeta(context) {
+  await context.addInitScript((list) => {
+    window.__BETA_VOLT_ROOMS__ = list;
+  }, BETA);
+}
+
+/**
+ * What the beta's own code answers, here in the test, for an account that can use `access` (beta-volt.ts BetaNeed): the
+ * same list defined for the length of `fn` only, so no other test file in this worker sees it.
+ */
+function inBeta(access, fn) {
+  globalThis.__BETA_VOLT_ROOMS__ = BETA;
+  setBetaAccess(access);
+  try {
+    return fn();
+  } finally {
+    delete globalThis.__BETA_VOLT_ROOMS__;
+    setBetaAccess({});
+  }
+}
+
+/**
+ * What the beta's menus let this account use, read where the app reads it (BetaAccess.ts): a business when the bank lists
+ * one it belongs to, and the venue when svc-trade's user-venue door answers enabled. Staking and vaults are left no: no
+ * room of theirs is in the beta's list, so the beta hides them whatever the venue answers.
+ */
+async function accessOf(person) {
+  const own = await api(person);
+  const venue = await own.get('/api/v1/venue/status');
+  const businesses = await own.get(`/api/bank/trpc/business.list?input=${encodeURIComponent(JSON.stringify({ limit: 50 }))}`);
+  const list = businesses.status === 200 ? (businesses.body?.result?.data ?? []) : [];
+  return {
+    venue: venue.status === 200 && venue.body?.enabled === true,
+    business: list.some((row) => row.status === 'active'),
+  };
+}
+
+/** Whether the hosted beta shows `href`'s room: a room of its list, or a room of an area the beta never hides (public pages). */
+function betaShows(href) {
+  const path = href.split(/[?#]/)[0];
+  const room = findRoom(path);
+  return (
+    Boolean(room) &&
+    !betaHides(path, BETA) &&
+    (BETA_ROOMS.has(room.path) || !['home', 'money', 'trade', 'pay', 'more', 'person', 'web3'].includes(room.area))
+  );
+}
+
+/** The page opened its room: the address is `href`'s (the beta sends a hidden room's address elsewhere), the room drew, and it is not a sign-in wall. */
+async function openedRoom(page, href, label) {
+  const path = href.split(/[?#]/)[0];
+  await expect(page, `${label}: ${href} opens`).toHaveURL((url) => url.pathname === path);
+  await expect(page.locator('main').first(), `${label}: ${href} draws its room`).not.toBeEmpty();
+  await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true }), `${label}: ${href} needs no sign-in`).toHaveCount(
+    0,
+  );
+}
+
 // Not serial: a step that is not built yet fails alone and the next worker signs a new person up and goes on.
 test.describe.configure({ mode: 'default' });
+// The launch-desk stack runs custody off and test markets off, as the hosted beta does: our own book's listings stay
+// paused and TEST fixtures stay hidden, so svc-trade's user-venue door is on for this file (venueForThisFile) to serve
+// the beta's live Markets rows (#8) and venue-gated rooms (#1, #2).
+venueForThisFile(test);
 
 let who;
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(120_000);
-  const page = await browser.newPage();
+  const context = await browser.newContext({ baseURL: ORIGIN });
+  await asBeta(context);
+  const page = await context.newPage();
   who = await signUp(page, 'nav');
-  await page.close();
+  await context.close();
 });
 
 const mainNav = (page) => page.getByRole('navigation', { name: 'Main navigation', exact: true });
-
-/** The rows of one top-bar door's dropdown, as { href, group } (group is the Advanced heading when the row sits under it). */
-async function dropdown(page, door) {
-  const item = mainNav(page)
+const doorItem = (page, door) =>
+  mainNav(page)
     .getByTestId('tb-item')
     .filter({ has: page.locator('[data-testid="tb-tab"]', { hasText: new RegExp(`^${door}$`) }) });
+
+/** The rows of one top-bar door's dropdown, as { href, title, advanced } (advanced: the row sits under the Advanced heading). */
+async function dropdown(page, door) {
+  const item = doorItem(page, door);
   await item.hover();
   const menu = item.getByRole('group', { name: door });
   await expect(menu).toBeVisible();
@@ -61,164 +147,137 @@ async function withOpsValueBlank(key, fn) {
   }
 }
 
-/** Type into the header search and return its open results panel. */
-async function search(page, words) {
-  const box = page.getByRole('combobox', { name: 'Search markets', exact: true });
-  await box.fill(words);
-  const panel = page.getByTestId('tb-search-panel');
-  await expect(panel).toBeVisible();
-  return panel;
+const DOORS = ['Home', 'Money', 'Trade', 'Pay', 'More'];
+
+/**
+ * The full app's top bar for `who` in `mode` (the stack's build, no beta list): each door's own address and its dropdown's
+ * rows, read from a browser of its own, so what the beta keeps of it is judged against the menu as built, not a copy.
+ */
+async function fullMenu(browser, mode) {
+  const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
+  try {
+    const page = await context.newPage();
+    await signIn(page, who);
+    await chooseLayout(page, mode);
+    await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
+    const doors = [];
+    for (const door of DOORS) {
+      const tab = doorItem(page, door).getByTestId('tb-tab');
+      const href = await tab.getAttribute('href');
+      const rows = (await tab.getAttribute('aria-expanded')) === null ? [] : await dropdown(page, door);
+      doors.push({ door, href, rows: rows.map((row) => row.href) });
+    }
+    return doors;
+  } finally {
+    await context.close();
+  }
 }
 
-/** One group of the open search panel ("Pages", "Help", "Payments"): its heading and the rows under it. */
-const searchGroup = (panel, name) => panel.locator(`xpath=.//ul[@role="listbox"]/li[div[normalize-space()="${name}"]]`);
-
-/** Pick Simple or Pro in Settings (a choice kept on this device). */
-async function chooseLayout(page, mode) {
-  await page.goto('/view');
-  const option = page.getByRole('group', { name: 'Default view', exact: true }).getByRole('button', { name: mode, exact: true });
-  await option.click();
-  await expect(option).toHaveAttribute('aria-pressed', 'true');
-  await page.goto('/home');
+/**
+ * What the hosted beta keeps of the full menu, by the beta's own rule (feature-registry.ts isHiddenPath with the beta's
+ * list, for this account): each row whose room it shows; a door's own address, or its first kept row when the beta hides
+ * the door's own room; a door left with neither is dropped.
+ */
+function betaMenu(full, access) {
+  const hidden = (href) => inBeta(access, () => isHiddenPath(href.split(/[?#]/)[0]));
+  return full.flatMap(({ door, href, rows }) => {
+    const kept = rows.filter((row) => !hidden(row));
+    if (!hidden(href)) return [{ door, href, own: href, rows: kept }];
+    return kept.length ? [{ door, href: kept[0], own: href, rows: kept }] : [];
+  });
 }
 
-test(`${J} #1 the top bar has five doors with full dropdowns, the same five on the phone bar; /bank is its own room; Simple groups Advanced, Pro lists every row`, async ({
+test(`${J} #1 the top bar has five doors, the same five on the phone bar; every door and row opens a room the hosted beta shows, a door whose room it hides opens its first shown row, and Simple and Pro list the same rooms`, async ({
+  browser,
   page,
   stepPicture,
 }) => {
-  test.setTimeout(300_000);
-  // Every row of each door's dropdown for a signed-in person, in order (the app's menu table, apps/customer/src/app/menus.ts);
-  // `true` marks a row that sits under the Advanced heading in Simple.
-  const MENUS = {
-    Money: [
-      ['/money'],
-      ['/uc/recharge'],
-      ['/uc/withdraw'],
-      ['/bank/transfers'],
-      ['/bank/spaces'],
-      ['/bank/cards'],
-      ['/bank/earn'],
-      ['/bank/loans'],
-      ['/money/activity'],
-      ['/money/pnl', true],
-      ['/uc/withdraw/address', true],
-      ['/bank/ramps', true],
-      ['/bank/analytics', true],
-      ['/bank/business', true],
-    ],
-    Trade: [
-      ['/trade'],
-      ['/trade/spot/BTC-USDT'],
-      ['/trade/buy'],
-      ['/trade/convert'],
-      ['/trade/margin', true],
-      ['/trade/futures', true],
-      ['/trade/options', true],
-      ['/trade/copy', true],
-      ['/trade/bots', true],
-      ['/otc', true],
-      ['/execution', true],
-      ['/quant', true],
-      ['/quant/editor', true],
-      ['/trade/orders', true],
-    ],
-    Pay: [['/pay/send'], ['/pay/receive'], ['/pay/request'], ['/pay/bills'], ['/pay/global'], ['/p2p'], ['/pay/merchant']],
-    More: [['/academy'], ['/more'], ['/support'], ['/view']],
-  };
-  const hrefs = (door) => MENUS[door].map(([href]) => href);
-  const advancedOf = (door) => MENUS[door].filter(([, advanced]) => advanced).map(([href]) => href);
+  test.setTimeout(600_000);
+  const access = await accessOf(who);
+  const expected = {};
+  for (const mode of ['Pro', 'Simple']) expected[mode] = betaMenu(await fullMenu(browser, mode), access);
+  await asBeta(page.context());
   await signIn(page, who);
-  await chooseLayout(page, 'Pro');
-  // Five doors (owner decision 2026-10-26, "One Money door"): Assets and Bank are one Money door.
-  const DOORS = ['Home', 'Money', 'Trade', 'Pay', 'More'];
-  await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
 
-  // Pro: every door lists every one of its rows, in order, flat (no Advanced group); Home is a plain link.
-  const pro = {};
-  for (const door of Object.keys(MENUS)) {
-    pro[door] = await dropdown(page, door);
+  const seen = {};
+  for (const mode of ['Pro', 'Simple']) {
+    await chooseLayout(page, mode);
+    const tabs = expected[mode];
+    // Five doors (one Money door), each one the beta keeps.
     expect(
-      pro[door].map((row) => row.href),
-      `${door} in Pro`,
-    ).toEqual(hrefs(door));
+      tabs.map((tab) => tab.door),
+      `the beta's doors in ${mode}`,
+    ).toEqual(DOORS);
+    await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
+    seen[mode] = {};
+    for (const tab of tabs) {
+      const tabLink = doorItem(page, tab.door).getByTestId('tb-tab');
+      // Every door opens a room the beta shows. A door whose own room the beta hides (Pay's /pay) opens its first row
+      // the beta shows instead.
+      await expect(tabLink, `${tab.door}'s door in ${mode} (its own room ${tab.own})`).toHaveAttribute('href', tab.href);
+      expect(betaShows(tab.href), `${tab.door}'s door ${tab.href} opens a room the beta shows`).toBe(true);
+      if (!tab.rows.length) continue;
+      // Its dropdown lists exactly the rows the beta keeps, in order, each a room the beta shows.
+      await expect
+        .poll(async () => (await dropdown(page, tab.door)).map((row) => row.href), { message: `${tab.door}'s rows in ${mode}` })
+        .toEqual(tab.rows);
+      seen[mode][tab.door] = await dropdown(page, tab.door);
+      for (const row of seen[mode][tab.door]) expect(betaShows(row.href), `${row.href} in ${tab.door} is a room the beta shows`).toBe(true);
+    }
+  }
+  // Simple and Pro list the same shown rooms in each door; Simple only sets the advanced ones under their own heading.
+  for (const door of Object.keys(seen.Pro)) {
+    expect(seen.Simple[door].map((row) => row.href).sort(), `${door}: Simple lists Pro's rooms`).toEqual(
+      seen.Pro[door].map((row) => row.href).sort(),
+    );
     expect(
-      pro[door].some((row) => row.advanced),
-      `${door} in Pro has an Advanced group`,
+      seen.Pro[door].some((row) => row.advanced),
+      `${door} in Pro has no Advanced group`,
     ).toBe(false);
   }
-  // Money holds the holdings and the bank's rooms alike, the portfolio first.
-  expect(pro.Money[0].href).toBe('/money');
-  expect(pro.Money.map((row) => row.href)).toEqual(
-    expect.arrayContaining(['/uc/recharge', '/uc/withdraw', '/bank/spaces', '/bank/earn', '/bank/loans', '/bank/cards']),
-  );
 
-  // /bank opens the Bank's own overview and stays there: not the Money page.
-  await page.goto('/bank');
-  await expect(page).toHaveURL(/\/bank$/);
-  await expect(page.locator('main h1').first()).toHaveText('Bank');
-  await page.goto('/money');
-  await expect(page).toHaveURL(/\/money$/);
-  await expect(page.locator('main h1').first()).not.toHaveText('Bank');
-
-  // Simple: the same rows in every door, the advanced ones under their own Advanced heading.
-  await chooseLayout(page, 'Simple');
-  const advanced = [];
-  for (const door of Object.keys(MENUS)) {
-    const simple = await dropdown(page, door);
-    expect(simple.map((row) => row.href).sort(), `${door} in Simple`).toEqual([...hrefs(door)].sort());
-    expect(
-      simple.filter((row) => row.advanced).map((row) => row.href),
-      `${door}'s Advanced group`,
-    ).toEqual(advancedOf(door));
-    advanced.push(...simple.filter((row) => row.advanced));
-  }
-
-  // Every room in Simple is still reachable by its address and by the header search, the advanced ones included. A
-  // Business-only room (Business approvals, /bank/business) is the exception for search in Personal mode, as #7 says; it
-  // is still reached by its address here.
-  const BUSINESS_ONLY = new Set(['/bank/business']);
-  // Search lists a room by its name in the route table (apps/customer/src/app/navigation.ts). Two rows carry a menu label of
-  // their own: the room they open is named here.
-  const ROOM_NAME = { '/quant/editor': 'Code editor', '/trade/orders': 'Order history' };
-  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  for (const { href, title } of advanced) {
-    expect(title, `${href} has a title in its row`).not.toBe('');
-    await page.goto(href);
-    await expect(page, `${href} by address`).toHaveURL(new RegExp(`${escape(href.split('?')[0])}(\\?|$)`));
-    await expect(page.locator('main'), `${href} by address`).not.toBeEmpty();
-    if (BUSINESS_ONLY.has(href)) continue;
+  // Every door and every row, pressed in the top bar, opens its room, never one the beta sends elsewhere.
+  const tabs = expected.Simple;
+  for (const tab of tabs) {
     await page.goto('/home');
-    const name = ROOM_NAME[href] ?? title;
-    const panel = await search(page, name);
-    await expect(panel.getByRole('option', { name: new RegExp(escape(name)) }).first(), `${name} (${href}) by search`).toBeVisible();
+    await doorItem(page, tab.door).getByTestId('tb-tab').click();
+    await openedRoom(page, tab.href, `the ${tab.door} door`);
+    for (const row of seen.Simple[tab.door] ?? []) {
+      await page.goto('/home');
+      const item = doorItem(page, tab.door);
+      await item.hover();
+      await item.getByRole('group', { name: tab.door }).locator(`a[href="${row.href}"]`).click();
+      await openedRoom(page, row.href, `${tab.door} > ${row.title || row.href}`);
+    }
   }
 
-  // On a phone the same five doors sit in the bottom bar, in the same order, More included.
+  // On a phone the same five doors sit in the bottom bar, in the same order and to the same rooms, More included.
+  await page.goto('/home');
   await page.setViewportSize({ width: 390, height: 844 });
   const phoneBar = page.getByRole('navigation', { name: 'Customer doors on phone', exact: true });
   await expect(phoneBar.getByRole('link')).toHaveText(DOORS);
+  expect(await phoneBar.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href')))).toEqual(
+    tabs.map((tab) => tab.href),
+  );
+  const pay = tabs.find((tab) => tab.door === 'Pay');
+  await phoneBar.getByRole('link', { name: 'Pay', exact: true }).click();
+  await openedRoom(page, pay.href, 'the phone Pay door');
   await phoneBar.getByRole('link', { name: 'More', exact: true }).click();
-  await expect(page).toHaveURL(/\/more$/);
+  await openedRoom(page, '/more', 'the phone More door');
 
   // Back on the computer, in Simple: the five doors, and Trade's dropdown open with its Advanced group under its heading.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/home');
   await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
   const trade = await dropdown(page, 'Trade');
-  expect(
-    trade.filter((row) => row.advanced).map((row) => row.href),
-    "Trade's Advanced group in Simple",
-  ).toEqual(advancedOf('Trade'));
-  await expect(
-    mainNav(page).getByRole('group', { name: 'Trade', exact: true }).getByRole('list', { name: 'Advanced', exact: true }),
-  ).toBeVisible();
+  expect(trade.map((row) => row.href)).toEqual(seen.Simple.Trade.map((row) => row.href));
   await stepPicture();
 });
 
-// #2's route table: the app's one list of rooms (apps/customer/src/app/navigation.ts), read here as the app reads it.
-// A room is a page of its own when it is no alias, no parameter route, not hidden from search, not a founder desk and not
-// one of the merchant portal's inner pages (reached from Merchant home; Merchant home and Business approvals are the way in).
-// It is listed under its door, or under Web3, Account or Information for the rooms outside every door.
+// #2's route table: the app's one list of rooms (apps/customer/src/app/navigation.ts), read here as the app reads it, with
+// the beta's rule. A room is a page of its own when it is no alias, no parameter route, not hidden (in the beta: not hidden
+// by the beta), not a founder desk and not one of the merchant portal's inner pages. It is listed under its door, or under
+// Web3, Account or Information for the rooms outside every door.
 const ownPage = (room) =>
   !room.alias &&
   !room.hidden &&
@@ -228,137 +287,122 @@ const ownPage = (room) =>
   !isHiddenPath(room.path);
 const groupOf = (room) =>
   room.area === 'public' ? 'Information' : room.area === 'web3' ? 'Web3' : room.area === 'person' ? 'Account' : room.door;
-// What each Web3 tile's blocker words mean, and where its room lists that blocker in full: the room tab and the action.
-const WEB3 = [
-  {
-    href: '/dex',
-    name: 'DEX',
-    words: { 'nothing submits trades': ['/dex', 'swap', 'no_execution_path'], 'not audited': ['/dex', 'swap', 'not_audited'] },
-  },
-  {
-    href: '/chain',
-    name: 'Chain',
-    words: {
-      'no chain service': ['/chain/validators', 'stake', 'no_chain_service'],
-      'not audited': ['/chain/validators', 'stake', 'not_audited'],
-    },
-  },
-  {
-    href: '/protocol',
-    name: 'Protocol',
-    words: {
-      'not audited': ['/protocol', 'smartAccount', 'not_audited'],
-      'no bridge service': ['/protocol/rails', 'bridge', 'no_bridge_service'],
-    },
-  },
-];
 
-test(`${J} #2 More and All services list every room from the one route table, with the Web3 rooms and their blockers`, async ({
+test(`${J} #2 More and All services have a tile for every room of the one route table that the hosted beta shows, and every tile opens its room`, async ({
   page,
   stepPicture,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(600_000);
+  const access = await accessOf(who);
+  await asBeta(page.context());
   await signIn(page, who);
   await page.goto('/more');
   const main = page.locator('main');
   await expect(main.getByRole('heading', { level: 1, name: 'More', exact: true })).toBeVisible();
 
-  // All services: one link for every room of the route table that is a page of its own, under its group, and nothing else.
+  // All services: one link for every room of the route table that is a page of its own and that the beta shows, under its
+  // group, and nothing else.
   const index = main.locator('section[aria-labelledby="more-all-services"]');
   await expect(index.getByRole('heading', { name: 'All services', exact: true })).toBeVisible();
-  const expected = new Map();
-  for (const room of rooms.filter(ownPage)) {
-    const group = groupOf(room);
-    if (!group) throw new Error(`${room.path} has no door or area group`);
-    if (![...expected.values()].some((paths) => paths.includes(room.path)))
-      expected.set(group, [...(expected.get(group) ?? []), room.path]);
-  }
-  expect([...expected.values()].flat().length, 'rooms in the route table that are pages of their own').toBeGreaterThan(100);
-  const shown = await index.locator('section[aria-labelledby^="more-index-"]').evaluateAll((groups) =>
-    groups.map((group) => ({
-      id: group.getAttribute('aria-labelledby').replace('more-index-', ''),
-      links: [...group.querySelectorAll('a')].map((link) => ({ href: link.getAttribute('href'), text: link.textContent.trim() })),
-    })),
-  );
-  expect(shown.map((group) => group.id).sort(), 'the groups').toEqual([...expected.keys()].sort());
-  for (const group of shown) {
-    expect(group.links.map((link) => link.href).sort(), `${group.id}: a link for every room, and only those`).toEqual(
-      [...expected.get(group.id)].sort(),
-    );
-    for (const link of group.links) expect(link.text, `${link.href} is named`).not.toBe('');
-  }
-
-  // No hand-edited list: the index follows the route table, so rooms with no More tile are listed all the same. A room added
-  // to the table is in `expected` on the next run and must show here, with no tile edit.
-  const tiles = new Set(await main.getByTestId('more-tile').evaluateAll((links) => links.map((link) => link.getAttribute('href'))));
-  const untiled = [...expected.values()].flat().filter((path) => !tiles.has(path));
-  expect(untiled.length, 'rooms listed with no tile of their own').toBeGreaterThan(50);
-  for (const path of untiled) await expect(index.locator(`a[href="${path}"]`), `${path} listed without a tile`).toHaveCount(1);
-
-  // Web3: /dex, /chain and /protocol are tiles in the Web3 section, each naming its blockers, and are listed under Web3.
-  const web3 = main.locator('section[aria-labelledby="more-web3"]');
-  await expect(web3.getByRole('heading', { name: 'Web3', exact: true })).toBeVisible();
-  const web3Index = index.locator('section[aria-labelledby="more-index-Web3"]');
-  for (const { href, name, words } of WEB3) {
-    const tile = web3.locator(`a[href="${href}"]`);
-    await expect(tile, `${href} tile under Web3`).toHaveCount(1);
-    await expect(tile.getByTestId('more-tile__title')).toHaveText(name);
-    const line = tile.getByTestId('more-tile__line');
-    await expect(line, `${href} names its blockers`).toHaveText(`Blocked: ${Object.keys(words).join(' · ')}`);
-    expect(await line.evaluate((node) => node.scrollWidth <= node.clientWidth), `${href}'s blockers are read whole`).toBe(true);
-    await expect(web3Index.locator(`a[href="${href}"]`), `${href} listed under Web3`).toHaveText(name);
-  }
-  await expect(index.getByRole('link', { name: 'chain', exact: true })).toHaveCount(0);
-
-  // Each blocker a tile names is one its room lists in full, for the room's own action.
-  for (const { href, words } of WEB3) {
-    for (const [word, [at, action, code]] of Object.entries(words)) {
-      await page.goto(at);
-      const row = page.locator(`main [data-action="${action}"]`);
-      await expect(row.getByRole('button').first(), `${href}: ${action} is refused`).toBeDisabled();
-      await row.locator('summary').click();
-      await expect(row.locator(`[data-blocker="${code}"]`).first(), `${href} "${word}": its room lists ${code}`).toBeVisible();
+  const expected = inBeta(access, () => {
+    const groups = new Map();
+    for (const room of rooms.filter(ownPage)) {
+      const group = groupOf(room);
+      if (!group) throw new Error(`${room.path} has no door or area group`);
+      if (![...groups.values()].some((paths) => paths.includes(room.path))) groups.set(group, [...(groups.get(group) ?? []), room.path]);
     }
-  }
+    return groups;
+  });
+  expect([...expected.values()].flat().length, 'rooms of the route table the beta shows as pages of their own').toBeGreaterThan(20);
+  for (const path of [...expected.values()].flat()) expect(betaShows(path), `${path} is a room the beta shows`).toBe(true);
+  const readIndex = () =>
+    index.locator('section[aria-labelledby^="more-index-"]').evaluateAll((groups) =>
+      groups.map((group) => ({
+        id: group.getAttribute('aria-labelledby').replace('more-index-', ''),
+        links: [...group.querySelectorAll('a')].map((link) => ({ href: link.getAttribute('href'), text: link.textContent.trim() })),
+      })),
+    );
+  const byGroup = (shown) => Object.fromEntries(shown.map((group) => [group.id, group.links.map((link) => link.href).sort()]));
+  const want = Object.fromEntries([...expected].map(([id, paths]) => [id, [...paths].sort()]));
+  // The index follows the route table and the beta's rule, so no list of tiles is kept by hand: a room added to the table
+  // is in `expected` on the next run and must show here.
+  await expect
+    .poll(async () => byGroup(await readIndex()), { message: 'All services: a link for every room the beta shows, and only those' })
+    .toEqual(want);
+  const shown = await readIndex();
+  for (const group of shown) for (const link of group.links) expect(link.text, `${link.href} is named`).not.toBe('');
+  // The parked and blocked rooms are J-home-ia-13's: the beta lists none of them.
+  for (const parked of ['/chain', '/dex', '/protocol']) await expect(index.locator(`a[href="${parked}"]`), parked).toHaveCount(0);
 
-  // A tile opens its room, which is all there with honest labels: never INTACHAIN, never "coming soon".
-  await page.goto('/more');
-  await expect(web3.locator('a[href="/chain"]').getByTestId('more-tile__line')).toHaveText(
-    `Blocked: ${Object.keys(WEB3[1].words).join(' · ')}`,
-  );
-  await expect(index.getByRole('heading', { name: 'All services', exact: true })).toBeVisible();
+  // Every tile More shows is a room the beta shows.
+  const tiles = await main.getByTestId('more-tile').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  expect(tiles.length, 'More shows tiles').toBeGreaterThan(0);
+  for (const href of tiles) expect(betaShows(href), `the ${href} tile is a room the beta shows`).toBe(true);
   await stepPicture();
-  await web3.locator('a[href="/chain"]').click();
-  await expect(page).toHaveURL(/\/chain$/);
-  await expect(page.locator('main h1')).toHaveText('Chain');
-  await expect(page.locator('main')).toContainText('Not INTACHAIN · not audited');
-  await expect(page.locator('main')).not.toContainText(/coming soon/i);
+
+  // Every tile and every link of All services, pressed, opens its room, never one the beta sends elsewhere.
+  const links = [...new Set([...tiles, ...shown.flatMap((group) => group.links.map((link) => link.href))])];
+  for (const href of links) {
+    await page.goto('/more');
+    await main.locator(`a[href="${href}"]`).first().click();
+    await openedRoom(page, href, 'More');
+  }
 });
 
-test(`${J} #3 typing "earn" in the header search shows Money > Earn, and Enter opens it`, async ({ page, stepPicture }) => {
+test(`${J} #3 typing "convert" in the header search shows the Trade > Convert row with its path, and Enter opens /trade/convert`, async ({
+  page,
+  stepPicture,
+}) => {
+  await asBeta(page.context());
   await signIn(page, who);
   await page.goto('/home');
-  const panel = await search(page, 'earn');
-  const row = panel.getByRole('option').filter({ hasText: 'Money > Earn' });
+  const panel = await search(page, 'convert');
+  const row = panel.getByRole('option').filter({ hasText: 'Trade > Convert' });
   await expect(row).toBeVisible();
-  await expect(row).toContainText('Earn');
-  // The first page row is Earn; Enter opens the active row.
-  await expect(panel.getByRole('option').first()).toContainText('Earn');
+  await expect(row).toContainText('Convert');
+  // The first row is Convert; Enter opens the active row.
+  await expect(panel.getByRole('option').first()).toContainText('Trade > Convert');
   await stepPicture();
   await page.getByRole('combobox', { name: 'Search markets', exact: true }).press('Enter');
-  await expect(page).toHaveURL(/\/bank\/earn/);
+  await openedRoom(page, '/trade/convert', 'Enter on Convert');
 });
 
-test(`${J} #4 typing "chain" lists the parked room and says it opens to its blockers`, async ({ page, stepPicture }) => {
+test(`${J} #4 typing "chain", a room the hosted beta does not show, finds no result for it, and no result opens "Not in this beta"`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  await asBeta(page.context());
   await signIn(page, who);
   await page.goto('/home');
-  const panel = await search(page, 'chain');
-  const row = panel.getByRole('option').filter({ hasText: 'More > Chain' });
-  await expect(row).toBeVisible();
-  await expect(row).toContainText('Opens to its blockers');
+  // The room: Chain (/chain), which the beta hides.
+  expect(findRoom('/chain')?.path, '/chain is a room of the route table').toBe('/chain');
+  expect(betaShows('/chain'), '/chain is a room the beta hides').toBe(false);
+  const panel = await settledSearch(page, 'chain');
+  await expect(
+    panel
+      .getByRole('option')
+      .filter({ hasText: /Chain/ })
+      .filter({ hasText: / > Chain/ }),
+  ).toHaveCount(0);
+  await expect(searchGroup(panel, 'Pages')).toHaveCount(0);
   await stepPicture();
-  await row.click();
-  await expect(page).toHaveURL(/\/chain$/);
+
+  // Whatever the search does offer (markets, Help) opens a room the beta shows: each result, pressed in turn.
+  const count = await panel.getByRole('option').count();
+  expect(count, 'the search offers at least Help').toBeGreaterThan(0);
+  for (let i = 0; i < count; i++) {
+    await page.goto('/home');
+    const again = await settledSearch(page, 'chain');
+    await expect(again.getByRole('option')).toHaveCount(count);
+    const option = again.getByRole('option').nth(i);
+    const words = (await option.innerText()).replace(/\s+/g, ' ').trim();
+    await option.click();
+    await expect(page, `"${words}" leaves Home`).not.toHaveURL((url) => url.pathname === '/home');
+    const path = new URL(page.url()).pathname;
+    expect(betaShows(path), `"${words}" opens ${path}, a room the beta shows`).toBe(true);
+    await openedRoom(page, path, `"${words}"`);
+  }
 });
 
 test(`${J} #5 typing a help article's title lists it under Help and opens it; with no help result limit set the search says so and still offers Help`, async ({
@@ -366,6 +410,7 @@ test(`${J} #5 typing a help article's title lists it under Help and opens it; wi
   stepPicture,
 }) => {
   test.setTimeout(240_000);
+  await asBeta(page.context());
   await signIn(page, who);
   // The result limit is an owner value. With it blank on the running stack (svc-ops restarted without it), Help says
   // why it lists no articles and still offers Help itself.
@@ -414,6 +459,7 @@ test(`${J} #6 a search that finds nothing says so plainly, and one miss is count
   // The founders' count before this person's miss, read where the founders read it.
   const { page: desk } = await founders.console('a');
   const before = await founderMisses(desk);
+  await asBeta(page.context());
   await signIn(page, who);
   await page.goto('/home');
   const counted = [];
@@ -462,128 +508,78 @@ test(`${J} #6 a search that finds nothing says so plainly, and one miss is count
   await expect(after.panel).not.toContainText(who.handle);
 });
 
-/** One authenticated call through Edge as `who`; the answer's data, or an error naming the refusal. */
-async function call(route, token, body) {
-  const res = await fetch(`${EDGE}${route}`, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: {
-      origin: ORIGIN,
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  const json = (() => {
-    try {
-      return JSON.parse(text);
-    } catch {
-      return null;
-    }
-  })();
-  if (!res.ok || !json?.result) throw new Error(`${route} refused: ${res.status} ${text.slice(0, 300)}`);
-  return json.result.data;
-}
+// #7's Business-only rooms: the route table's rooms marked `business` that a search can offer, Merchant home aside (it is
+// not Business-only: it is how a Personal account finds the merchant set-up, navigation.ts searchRooms). The hosted beta's
+// are those it shows an account that has a business.
+const businessOnly = (hidden) =>
+  rooms.filter(
+    (room) =>
+      room.business &&
+      room.path !== '/pay/merchant' &&
+      !room.alias &&
+      !room.hidden &&
+      room.area !== 'team' &&
+      !/[:*]/.test(room.path) &&
+      !hidden(room.path),
+  );
 
-// #7's Business-only rooms: the route table's rooms marked `business` that a search can offer, Merchant home aside.
-const businessOnly = rooms.filter(
-  (room) =>
-    room.business &&
-    room.path !== '/pay/merchant' &&
-    !room.alias &&
-    !room.hidden &&
-    room.area !== 'team' &&
-    !/[:*]/.test(room.path) &&
-    !isHiddenPath(room.path),
-);
-
-/** A header search once its answers are in: Help has answered (it is always offered) and nothing is still loading. */
-async function settledSearch(page, words) {
-  const panel = await search(page, words);
-  await expect(panel.getByRole('option', { name: 'Open Help', exact: true })).toBeVisible();
-  await expect(panel.getByRole('status').filter({ hasText: /^(Searching Help|Finding markets|Looking up the payment)/ })).toHaveCount(0);
-  return panel;
-}
-
-/** A room's row under Pages: its title and where it lives ("Pay > Payouts"), as the search shows it. */
-const pageRow = (panel, room) =>
-  panel
-    .getByRole('option')
-    .filter({ has: panel.page().getByText(room.title, { exact: true }) })
-    .filter({ hasText: `${room.door} > ${room.title}` });
-
-test(`${J} #7 in Business mode a merchant payment id finds the payment; in Personal mode Business-only rooms are absent from search`, async ({
+test(`${J} #7 in Business mode "developer" finds the merchant Developer room under Pay and opens /pay/developer; in Personal mode Business-only rooms are absent from search`, async ({
   browser,
-  page,
   stepPicture,
 }) => {
-  test.setTimeout(900_000);
-  // Personal: no Business-only room is offered. Every one is searched by its own title: the route table's Business rooms
-  // a search can offer at all (no alias, detail route, hidden page or founder desk). Merchant home is left out: it is not
-  // Business-only, it is how a Personal account finds the merchant set-up (navigation.ts searchRooms).
-  expect(businessOnly.length, 'the route table has Business-only rooms to search for').toBeGreaterThan(20);
-  await signIn(page, who);
-  await page.goto('/home');
-  for (const room of businessOnly) {
-    const personal = await settledSearch(page, room.title);
-    await expect(pageRow(personal, room), `${room.path} is absent in Personal`).toHaveCount(0);
-  }
-
-  // Business: a verified TEST merchant takes one TEST card payment, and its owner, in a browser of its own, switches to a
-  // TEST business profile.
+  test.setTimeout(600_000);
+  // A verified TEST person who owns a TEST business account at the bank (svc-bank business.create), so the account menu
+  // offers its Business profile.
   const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
   try {
-    const owner = await context.newPage();
-    const person = await businessReadyPerson(owner, 'nav7', '/pay/onboarding');
-    const merchantId = await openBusiness(owner, person, `TEST Search ${RUN}`);
-    await verifiedBusiness(owner, person, merchantId);
-    const { code, step } = await nextCode(person.totp, person.secret, person.step);
-    person.step = step;
-    const login = await call('/api/identity/trpc/auth.login', null, {
-      deviceKey: DEVICE_KEY,
-      identifier: person.email,
-      password: person.password,
-      totpCode: code,
-    });
-    const payment = await call('/api/pay/trpc/payment.create', login.accessToken, {
-      requestId: uuidOf(`${J}:payment:${RUN}`),
-      merchantId,
-      amount: '12.00',
-      assetId: 'USDT',
-      method: 'card',
-      railAdapter: 'card-sandbox',
-      customerRef: `TEST-${RUN}`,
-      metadata: { reference: `${J}-${RUN}` },
-      instrument: { kind: 'card', token: 'tok_ok' },
-    });
-    await call('/api/bank/trpc/business.create', login.accessToken, {
+    await asBeta(context);
+    const page = await context.newPage();
+    const owner = await signUp(page, 'nav7');
+    await verify(page, owner);
+    const name = `TEST Search ${RUN}`;
+    const opened = await (
+      await api(owner)
+    ).post('/api/bank/trpc/business.create', {
       accountId: uuidOf(`${J}:business:${RUN}`),
-      name: `TEST Search ${RUN}`,
+      name,
       assetId: 'USDT',
       spendThreshold: '10',
     });
-    await owner.goto('/home');
-    await owner.getByRole('button', { name: 'Account menu', exact: true }).click();
-    await owner
-      .getByTestId('profile-business')
-      .filter({ hasText: `TEST Search ${RUN}` })
-      .click();
-    await expect(owner).toHaveURL(/\/pay\/merchant/);
-    // The merchant portal has no header search; Home does, and the profile stays Business.
-    await owner.goto('/home');
+    expect(opened.status, `business.create: ${JSON.stringify(opened.body).slice(0, 300)}`).toBe(200);
+    const access = await accessOf(owner);
+    expect(access.business, 'the bank lists the business').toBe(true);
+    // The Business-only rooms the beta shows this person, the Developer room among them.
+    const offered = inBeta(access, () => businessOnly((path) => isHiddenPath(path)));
+    expect(offered.map((room) => room.path)).toContain('/pay/developer');
+    for (const room of offered) expect(betaShows(room.path), `${room.path} is a room the beta shows`).toBe(true);
+    const developer = offered.find((room) => room.path === '/pay/developer');
 
-    // The same searches in Business offer every one of those rooms, so their absence above was the mode's doing, and the
-    // payment is found by its id and opens its record.
-    for (const room of businessOnly) {
-      const business = await settledSearch(owner, room.title);
+    // Personal: none of them is offered, each searched by its own title, "developer" among them.
+    await signIn(page, owner);
+    await page.goto('/home');
+    for (const room of offered) {
+      const personal = await settledSearch(page, room.title);
+      await expect(pageRow(personal, room), `${room.path} is absent in Personal`).toHaveCount(0);
+    }
+    const personalDeveloper = await settledSearch(page, 'developer');
+    await expect(pageRow(personalDeveloper, developer), '/pay/developer for "developer" in Personal').toHaveCount(0);
+
+    // Business: the owner picks the business profile in the account menu.
+    await page.getByRole('button', { name: 'Account menu', exact: true }).click();
+    await page.getByTestId('profile-business').filter({ hasText: name }).click();
+    await page.goto('/home');
+    // The same searches in Business offer every one of those rooms, so their absence above was the mode's doing.
+    for (const room of offered) {
+      const business = await settledSearch(page, room.title);
       await expect(pageRow(business, room), `${room.path} is offered in Business`).toBeVisible();
     }
-    const found = await search(owner, payment.id);
-    const row = searchGroup(found, 'Payments').getByRole('option').filter({ hasText: payment.id });
+    const found = await settledSearch(page, 'developer');
+    const row = pageRow(found, developer);
     await expect(row).toBeVisible();
-    await stepPicture(owner);
+    await expect(row).toContainText('Pay > Developer');
+    await stepPicture(page);
     await row.click();
-    await expect(owner).toHaveURL(new RegExp(payment.id));
+    await openedRoom(page, '/pay/developer', 'the Developer row');
   } finally {
     await context.close();
   }
@@ -595,6 +591,7 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
 }) => {
   test.setTimeout(120_000);
   const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
+  await asBeta(context);
   const page = await context.newPage();
   // Public rooms open as they are, with their own content: Help's heading and answer search, the Markets list's rows.
   const main = page.getByRole('main');
@@ -606,18 +603,32 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   await page.goto('/trade');
   await expect(page).toHaveURL(/\/trade$/);
   const markets = page.getByRole('grid', { name: 'Markets', exact: true });
+  const marketRow = markets
+    .getByRole('row')
+    .filter({ has: page.getByTestId('mkt-name__ticker') })
+    .first();
   await expect(markets).toBeVisible();
-  await expect(
-    markets
-      .getByRole('row')
-      .filter({ has: page.getByTestId('mkt-name__ticker') })
-      .first(),
-  ).toBeVisible();
+  await expect(marketRow).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
+  // The landing page's own Markets door opens the same Markets list, not "Page not found".
+  await page.goto('/');
+  await page
+    .getByRole('navigation', { name: 'Public navigation', exact: true })
+    .first()
+    .getByRole('link', { name: 'Markets', exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/trade$/);
+  await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toHaveCount(0);
+  await expect(markets).toBeVisible();
+  await expect(marketRow).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
   // A private room, with its query, asks to sign in and then opens exactly that room.
   const target = '/money?asset=BTC';
   await page.goto(target);
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toBeVisible();
+  // Signed out, the private room draws nothing of its own: no Assets heading, no wallet region.
+  await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toHaveCount(0);
+  await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toHaveCount(0);
   await page.locator('main').getByRole('link', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(/\/login\?redirect=/);
   await page.fill('input[name=identifier]', who.email);
@@ -625,8 +636,10 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page).toHaveURL(new RegExp(`${target.replace('?', '\\?')}$`));
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
-  // It is the Money room itself, signed in: its actions show, and no sign-in form or link is left.
-  await expect(main.getByRole('navigation', { name: 'Actions', exact: true })).toBeVisible();
+  // It is the Money room itself (Assets on the launch model, WhereItSits), signed in: its own heading and wallet region,
+  // and no sign-in form or link is left.
+  await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toBeVisible();
+  await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toBeVisible();
   await expect(page.locator('input[name=password]')).toHaveCount(0);
   await expect(main.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);
   await stepPicture(page);

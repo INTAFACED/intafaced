@@ -21,6 +21,7 @@ import { TradeOpsAdmin } from './service.js';
 import { tradeOpsAdminRouter } from './router.js';
 import { withBracketPlace } from '../spot/bracket-place.js';
 import { withOcoPlace } from '../spot/oco-place.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
@@ -127,7 +128,7 @@ describe('futures contract families, expiry schedule and pre-market', () => {
   }, 60_000);
 
   function tradeService(extra: { futuresSettleAssets?: readonly string[] } = {}): TradeService {
-    return new LayeredTradeService(db.sql, ledger, new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
+    return new LayeredTradeService(db.sql, tradeLedgerOver(ledger), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       marketSlippageCapBps: 150,
@@ -465,9 +466,16 @@ describe('futures contract families, expiry schedule and pre-market', () => {
       expect(await marketCount()).toBe(0);
 
       // Blank fixing config refuses on the existing listing path; the approval is spent but nothing is listed.
-      const noFixing = new LayeredTradeService(db.sql, ledger, new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-        marketLifecycle: READY_MARKET_LIFECYCLE,
-      });
+      const noFixing = new LayeredTradeService(
+        db.sql,
+        tradeLedgerOver(ledger),
+        new StubMatching(),
+        new StubPerks(),
+        new MemoryEventBus('svc-trade'),
+        {
+          marketLifecycle: READY_MARKET_LIFECYCLE,
+        },
+      );
       const bare = new TradeOpsAdmin({
         sql: db.sql,
         approvals: book,

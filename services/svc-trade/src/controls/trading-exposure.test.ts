@@ -22,6 +22,7 @@ import { TradingControls } from './trading-controls.js';
 import { CopyService } from '../copy/copy-service.js';
 import { withNativeQtyUpAmend } from '../spot/qty-up-amend.js';
 import { layered } from '../layered.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layered(TradeService, withNativeQtyUpAmend);
@@ -64,7 +65,7 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
     },
   };
   function build(admission = controls) {
-    return new LayeredTradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    return new LayeredTradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       emailProof: new StubEmailProof(),
       allowUnpublishedPairRules: true,
       accountAdmission: admission,
@@ -198,7 +199,7 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
     await expect(trade.placeOrder(principalFor(user), { ...input, qty: amt('2') })).rejects.toThrow();
   });
   it('production class without an admission port refuses before any new order hold', async () => {
-    const absent = new LayeredTradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    const absent = new LayeredTradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       emailProof: new StubEmailProof(),
       allowUnpublishedPairRules: true,
       marketLifecycle: READY_MARKET_LIFECYCLE,
@@ -217,7 +218,7 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
       min_notional, maker_bps, taker_bps, status, display_name, listed_at) VALUES (${marketId}, ${symbol}, 'BTC', 'USDT', 'futures', '0.01', '0.01', '0.01', '1', 10, 20, 'active', 'BTC perpetual', ${now})`;
     const marks = memoryMarkBook();
     marks.set({ marketId, symbol, price: '100', quality: 'mid', asOfMs: now.getTime() });
-    const positions = new PositionService(db.sql, ledger, {
+    const positions = new PositionService(db.sql, tradeLedgerOver(ledger), {
       emailProof: new StubEmailProof(),
       accountAdmission: controls,
       marks: marks.source(),

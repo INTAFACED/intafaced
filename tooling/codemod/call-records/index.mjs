@@ -44,7 +44,10 @@ import { checkedTool, toolCall, toolChecked, toolFormsIn, toolInput, toolItem, t
 
 const REPO = resolve(new URL('../../..', import.meta.url).pathname);
 const CONTRACTS = join(REPO, 'packages/contracts/src');
-const MARK = '// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.';
+// A file the codemod wrote says so in its first doc comment; a file an earlier run marked with a line comment is read by
+// the same words.
+const MARK_WORDS = 'Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.';
+const MARK = `/** ${MARK_WORDS} */`;
 
 export const recordName = (mod, path) =>
   [mod, ...path.split('.').filter((seg, i) => !(i === 0 && seg === mod && path.includes('.')))]
@@ -92,6 +95,7 @@ function refusalReaders(serviceDir) {
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src'], {
     cwd: serviceDir,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
@@ -367,7 +371,7 @@ function recordFile(opts, path, depth = 1) {
   const seg =
     depth > 1 && segs.length <= depth ? `${kebab(segs[0])}-${depth - segs.length + 2}` : segs.slice(0, depth).map(kebab).join('-');
   const primary = join(CONTRACTS, `${opts.module}-${seg}-procedures.ts`);
-  if (!existsSync(primary) || readFileSync(primary, 'utf8').includes(MARK)) return primary;
+  if (!existsSync(primary) || readFileSync(primary, 'utf8').includes(MARK_WORDS)) return primary;
   return join(CONTRACTS, `${opts.module}-${seg}-records.ts`);
 }
 

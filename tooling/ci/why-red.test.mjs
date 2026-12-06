@@ -13,6 +13,7 @@ import {
   RERUN_STATUS,
   SEAL,
   annotationLine,
+  collect,
   orphanLines,
   runIdOf,
   staleLines,
@@ -488,4 +489,41 @@ test("project-state#4141 planted: a step the PR touches, or a money step, never 
   });
   assert.equal(mixed.filter((l) => l.startsWith("MAIN'S   ")).length, 1);
   assert.match(last(mixed), /^RED: /);
+});
+
+test("collect reads the seal job's own check run, not the seal App's copy of its verdict, across pages", () => {
+  const job = { ...red(11, SEAL), app: { slug: 'github-actions' }, details_url: 'https://github.com/o/r/actions/runs/7/job/11' };
+  const mirror = { ...red(12, SEAL), app: { slug: 'intafaced-merge-seal' }, started_at: '2099-01-01T00:00:00Z' };
+  const pages = { 1: [mirror], 2: [job], 3: [] };
+  const gh = (args) => {
+    const path = args[1];
+    const page = /check-runs\?per_page=100&page=(\d+)/.exec(path)?.[1];
+    if (page) return { status: 0, stdout: JSON.stringify({ total_count: 2, check_runs: pages[page] }), stderr: '' };
+    if (/\/status\?/.test(path)) return { status: 0, stdout: '{"statuses":[]}', stderr: '' };
+    if (/check-runs\/11\/annotations/.test(path)) return { status: 0, stdout: JSON.stringify([fail('a step failed')]), stderr: '' };
+    if (path.endsWith('/actions/runs/7')) return { status: 0, stdout: '{"id":7}', stderr: '' };
+    throw new Error(`unexpected gh call: ${args.join(' ')}`);
+  };
+  const c = collect(gh, 'o/r', sha);
+  assert.deepEqual(
+    c.checks.map((x) => x.id),
+    [11],
+  );
+  assert.equal(c.appSeal.id, 12, "the App's newest seal is kept apart");
+  assert.equal(c.annotations[11].length, 1);
+});
+
+test('a green head whose seal App check is not green says so, never GREEN', () => {
+  const app = (over) => ({ id: 30, name: SEAL, status: 'completed', conclusion: 'success', details_url: 'https://x/runs/7', ...over });
+  const checks = [ok(1, 'CI jobs'), ok(2, SEAL)];
+  assert.equal(last(summarize({ ...base, checks, appSeal: app() })), 'GREEN: every check passed on this head.');
+  assert.equal(last(summarize({ ...base, checks })), 'GREEN: every check passed on this head.', 'no App check yet: as before');
+  for (const [over, said] of [
+    [{ conclusion: 'failure' }, 'failure'],
+    [{ status: 'in_progress', conclusion: null }, 'in_progress'],
+  ]) {
+    const line = last(summarize({ ...base, checks, appSeal: app(over) }));
+    assert.match(line, /^APP SEAL: /);
+    assert.match(line, new RegExp(`is ${said};`));
+  }
 });

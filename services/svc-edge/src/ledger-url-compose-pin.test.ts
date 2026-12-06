@@ -10,10 +10,11 @@
  *    LEDGER_URL: http://svc-ledger:4001
  * 4. Class N
  * 5. Paths: docker-compose.apps.yml (svc-edge block only)
- * 6. RED: pin fails if the unique key drops, value drifts, EDGE_TRUST_PROXY /
+ * 6. RED: pin fails if the unique key drops, value drifts,
  *    EDGE_GEO_COUNTRY_HEADER / screening lists appear, or sibling JWT /
  *    rate-limit / body-limit / kill-state / timeout / region / IDENTITY_URL
- *    lines are restamped
+ *    lines are restamped (EDGE_TRUST_PROXY is pinned to vendor-shell's fixed IP
+ *    in trust-proxy-compose-pin.test.ts)
  * 7. Collision: jwt-ttl-kill-state / rate-limit / body-limit compose pins —
  *    this pin does not restamp those keys
  */
@@ -63,8 +64,8 @@ describe('compose LEDGER_URL for svc-edge operator forward', () => {
     expect(new Set(envKeys).size).toBe(envKeys.length);
   });
 
-  it('does not invent trust-proxy, geo header, or screening lists, and does not restamp siblings', () => {
-    expect(block).not.toMatch(/EDGE_TRUST_PROXY:/);
+  it('pins EDGE_TRUST_PROXY to vendor-shell, does not invent a geo header or screening lists, and does not restamp siblings', () => {
+    expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);
     expect(block).not.toMatch(/EDGE_GEO_COUNTRY_HEADER:/);
     // Operator-provided screening configuration passes through; no list/source is invented.
     const screening = block

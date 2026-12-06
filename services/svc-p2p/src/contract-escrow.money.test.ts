@@ -3,11 +3,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount, recipes, type LedgerClient } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { contractUnitsOf, P2pError, P2pService, type ContractDealRead } from './p2p-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * RC-p2p-02 (J-p2p-21): a contract-escrow order beside the ledger escrow. The seller's coins sit in the SovereignEscrow
@@ -63,14 +64,14 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     posts = [];
     // Every post the service sends, by its business key: a contract order must add none.
     const post = ledger.post.bind(ledger);
-    ledger.post = (tx: Parameters<LedgerClient['post']>[0]) => {
+    ledger.post = (tx: Parameters<MemoryLedger['post']>[0]) => {
       posts.push(tx.idempotencyKey);
       return post(tx);
     };
     const counting = ledger;
     const instruments = new InstrumentService(sql);
     build = (over = {}) =>
-      new P2pService(sql, counting, new MemoryEventBus('svc-p2p'), {
+      new P2pService(sql, p2pLedgerOver(counting), new MemoryEventBus('svc-p2p'), {
         instruments,
         feeBps: 30,
         deadlines: {
@@ -240,6 +241,31 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     expect(posts).toEqual([]);
   });
 
+  it('keeps ledger integrity clean while a contract holds escrow', async () => {
+    const ad = await offer();
+    const trade = await takeContract(ad.id);
+    expect(await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() })).toMatchObject({
+      status: 'escrowed',
+    });
+
+    expect(posts).toEqual([]);
+    expect(await p2p.escrowIntegrity()).toEqual({ ok: true });
+  });
+
+  it('ledger money in a contract order’s escrow pot is drift: the contract order holds nothing in the ledger', async () => {
+    const ad = await offer();
+    const trade = await takeContract(ad.id);
+    await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
+    await ledger.post(
+      recipes.escrowLock({ tradeId: trade.id, sellerId: SELLER, buyerId: BUYER, assetId: ASSET, amount: parseAmount('20') }),
+    );
+
+    expect(await p2p.escrowIntegrity()).toEqual({
+      ok: false,
+      drift: [{ tradeId: trade.id, sellerId: SELLER, asset: ASSET, expected: '0', actual: '20' }],
+    });
+  });
+
   it('the contract’s release completes the order once, with no ledger post', async () => {
     const { id } = await offer();
     const trade = await takeContract(id);
@@ -277,6 +303,27 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     });
     expect(disputed).toMatchObject({ status: 'disputed', resolution: null });
     expect(disputed.deadlineAt?.getTime()).toBe(deadline * 1000);
+    expect(posts).toEqual([]);
+  });
+
+  it('syncs a contract refund after recording the dispute', async () => {
+    const ad = await offer();
+    const trade = await takeContract(ad.id);
+    await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
+    await p2p.markFiatSent(trade.id, BUYER);
+    const disputeDeadline = Math.floor(Date.now() / 1000) - 1;
+    const disputedDeal = deal({ state: 'disputed', disputeDeadline });
+    const sync = (chainDeal: ContractDealRead) => p2p.syncContractDeal({ tradeId: trade.id, actorId: BUYER, deal: chainDeal });
+
+    expect(await sync(disputedDeal)).toMatchObject({ status: 'disputed' });
+    // Caught, not thrown: on the code before the fix the trigger's refusal is the value this expect reads.
+    const refunded = await sync({ ...disputedDeal, state: 'refunded' }).catch((e: unknown) => e);
+    expect(refunded).toMatchObject({
+      status: 'cancelled',
+      resolution: 'refunded',
+      settledAt: expect.any(Date),
+    });
+    expect((await p2p.getOffer(ad.id, SELLER)).remainingAmt).toBe(ad.totalAmt);
     expect(posts).toEqual([]);
   });
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { type AcademyReviewState, type AcademyReviewTask } from '@intafaced/contracts/academy-courses';
 import { Button, Radio } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../shared/api';
@@ -128,7 +128,11 @@ export function AcademyPeerReview({ itemId, handedIn }: { itemId: string; handed
   const [answered, setAnswered] = useState<AcademyReviewState | null>(null);
   const inFlight = useRef(false);
   const ready = view.resource.status === 'ready' ? view.resource.data : null;
-  useEffect(() => setAnswered(null), [ready]);
+  const [seenReady, setSeenReady] = useState(ready);
+  if (seenReady !== ready) {
+    setSeenReady(ready);
+    setAnswered(null);
+  }
   const state = answered ?? ready;
 
   if (view.resource.status === 'failed' && !answered)

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ACADEMY_MY_CERTS } from '@intafaced/contracts/academy-my-certs-procedures';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { createMinimalOriginalJournal, type JournalPorts } from '../../shared/minimal-original-journal';
-
+import { pendingSchema, grantRecord } from '@intafaced/contracts/customer-more-academy-grant-api';
 export type AcademyPending = { id: string; title: string; reference?: string; kind?: string };
 export type GrantRecord = { userId: string; certId: string; grantedAt: string; idempotencyKey: string };
 export type AcademyKnown = Readonly<{ raw: string; result: ApiResult<unknown>; grant: Readonly<GrantRecord> | null }>;
@@ -12,20 +12,7 @@ export type AcademySnapshot =
   | { status: 'grant' | 'other'; raw: string; marker: AcademyPending; certId: string | null; known: AcademyKnown | null };
 export type GrantOperation = { certId: string; dispatched: () => boolean };
 export const academyPendingKey = (owner: string) => `intafaced:more:pending:${owner}:academy`;
-const pendingSchema = z
-  .object({ id: z.string().min(1), title: z.string(), reference: z.string().optional(), kind: z.string().optional() })
-  .strict();
-const timestamp = z
-  .string()
-  .datetime({ offset: true })
-  .refine((value) => Number.isFinite(Date.parse(value)));
-export const grantRecord = z.object({
-  userId: z.string().guid(),
-  certId: z.string().min(1).max(64),
-  grantedAt: timestamp,
-  idempotencyKey: z.string().min(1),
-});
-export function grantCertificate(marker: AcademyPending, owner: string): string | null {
+function grantCertificate(marker: AcademyPending, owner: string): string | null {
   if (marker.kind !== undefined && marker.kind !== 'grant') return null;
   const prefix = `cert:${owner}:`;
   if (!marker.reference?.startsWith(prefix)) return null;

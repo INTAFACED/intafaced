@@ -1,5 +1,6 @@
 import { roomWords } from '../rooms/refusals';
-import { Button, KeyValue } from '../rooms/ui';
+import { Button } from '@intafaced/ui/lit';
+import { KeyValue } from '@intafaced/ui/lit/templates';
 import { buildCsv, CSV_COLUMNS, csvFileName, type ReadQuote } from './model';
 import { otcCopy } from './copy';
 
@@ -20,7 +21,7 @@ export function ExportTab({ read, now }: { read: readonly ReadQuote[]; now: numb
       <p className="m-0 text-sm text-fg">{t('Export label')}</p>
       <p className="lt-hint">{t('Export columns', { columns: CSV_COLUMNS.join(', ') })}</p>
       <div className="lt-toolbar">
-        <Button variant="secondary" size={32} disabled={read.length === 0} onClick={() => download(csvFileName(now), buildCsv(read))}>
+        <Button size="sm" disabled={read.length === 0} onClick={() => download(csvFileName(now), buildCsv(read))}>
           {t('Download CSV')}
         </Button>
         <span className="lt-hint">{read.length === 0 ? t('Export none') : t('Export count', { count: read.length })}</span>
@@ -70,5 +71,9 @@ export function RulesTab({ routed }: { routed: boolean }) {
     { label: t('Rule whole'), value: t('Rule whole body') },
     { label: t('Rule expire'), value: t('Rule expire body') },
   ];
-  return <KeyValue layout="stacked" density="dense" items={items} className="max-w-2xl" />;
+  return (
+    <div className="max-w-2xl">
+      <KeyValue rows={items} />
+    </div>
+  );
 }

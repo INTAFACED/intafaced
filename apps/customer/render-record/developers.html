@@ -63,11 +63,9 @@
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -135,45 +133,69 @@
 <small>Trade and read market data from your own program.</small>
 </p>
 <p data-testid="developers-access">Public market data needs no key. Your own orders, balances and positions need a key from your signed-in account, and a key does only what its permissions allow. Withdrawals are never reachable with a key.</p>
-<ul>
-<li data-section-state="page">
+<ul class="lt-list lt-list-rule dev-sections">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/permissions">Permissions</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/authentication">Authentication</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/rest">REST conventions</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/reference">API reference</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/websocket">WebSocket streams</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/rate-limits">Rate limits</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/errors">Errors</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/order-types">Order types</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/bot-policy">Bot policy</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/idempotency">Idempotency</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="waiting" data-waits-for="DV-versioning-01">
-<a class="lt-link" href="/developers/versioning">Versioning</a> <small>Not published — waiting on the API versioning guide</small>
+<li class="lt-row lt-row-between" data-section-state="waiting" data-waits-for="DV-versioning-01">
+<a class="lt-link" href="/developers/versioning">Versioning</a> <small class="lt-hint">Not published — waiting on the API versioning guide</small>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/changelog">Changelog</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/data-terms">Market data terms</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
 </ul>
 </section>
@@ -183,15 +205,17 @@
 <small>Order routing and market data over FIX and other protocols.</small>
 </p>
 <p data-testid="developers-access">FIX sessions are not opened from this portal: FIX access is waiting on onboarding and session policy. The connectivity options say what is available today.</p>
-<ul>
-<li data-section-state="page">
+<ul class="lt-list lt-list-rule dev-sections">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/connectivity">Connectivity</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="waiting" data-waits-for="DV-fix-01">
-<a class="lt-link" href="/developers/fix">FIX</a> <small>Not published — waiting on FIX onboarding and session policy</small>
+<li class="lt-row lt-row-between" data-section-state="waiting" data-waits-for="DV-fix-01">
+<a class="lt-link" href="/developers/fix">FIX</a> <small class="lt-hint">Not published — waiting on FIX onboarding and session policy</small>
 </li>
-<li data-section-state="waiting" data-waits-for="DV-websocket-01">
-<a class="lt-link" href="/developers/protocols">Choosing a protocol</a> <small>Not published — waiting on the protocol comparison guide</small>
+<li class="lt-row lt-row-between" data-section-state="waiting" data-waits-for="DV-websocket-01">
+<a class="lt-link" href="/developers/protocols">Choosing a protocol</a> <small class="lt-hint">Not published — waiting on the protocol comparison guide</small>
 </li>
 </ul>
 </section>
@@ -201,15 +225,15 @@
 <small>Take payments from your own product.</small>
 </p>
 <p data-testid="developers-access">For merchant accounts: payment keys and webhooks are made inside the merchant portal, and sandboxes in the developer sandbox.</p>
-<ul>
-<li data-section-state="published">
-<a class="lt-link" href="/developers/webhooks">Webhooks</a> <small>Published</small>
+<ul class="lt-list lt-list-rule dev-sections">
+<li class="lt-row lt-row-between" data-section-state="published">
+<a class="lt-link" href="/developers/webhooks">Webhooks</a> <small class="lt-hint">Published</small>
 </li>
-<li data-section-state="published">
-<a class="lt-link" href="/developers/sandbox">Sandbox</a> <small>Published</small>
+<li class="lt-row lt-row-between" data-section-state="published">
+<a class="lt-link" href="/developers/sandbox">Sandbox</a> <small class="lt-hint">Published</small>
 </li>
-<li data-section-state="published">
-<a class="lt-link" href="/developers/business-cards">Business cards API</a> <small>Published</small>
+<li class="lt-row lt-row-between" data-section-state="published">
+<a class="lt-link" href="/developers/business-cards">Business cards API</a> <small class="lt-hint">Published</small>
 </li>
 </ul>
 </section>
@@ -219,9 +243,9 @@
 <small>Apps that act for other people, with their consent.</small>
 </p>
 <p data-testid="developers-access">A registered app acts for a person only after that person consents to the permissions it asks for.</p>
-<ul>
-<li data-section-state="published">
-<a class="lt-link" href="/developers/apps">Registered apps</a> <small>Published</small>
+<ul class="lt-list lt-list-rule dev-sections">
+<li class="lt-row lt-row-between" data-section-state="published">
+<a class="lt-link" href="/developers/apps">Registered apps</a> <small class="lt-hint">Published</small>
 </li>
 </ul>
 </section>
@@ -231,33 +255,45 @@
 <small>Quick starts, libraries and tools.</small>
 </p>
 <p data-testid="developers-access">Open to everyone: reading these pages needs no account.</p>
-<ul>
-<li data-section-state="page">
+<ul class="lt-list lt-list-rule dev-sections">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/quickstart">Quickstart</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="waiting" data-waits-for="DV-tools-01">
-<a class="lt-link" href="/developers/sdks">Libraries</a> <small>Not published — waiting on official client libraries</small>
+<li class="lt-row lt-row-between" data-section-state="waiting" data-waits-for="DV-tools-01">
+<a class="lt-link" href="/developers/sdks">Libraries</a> <small class="lt-hint">Not published — waiting on official client libraries</small>
 </li>
-<li data-section-state="waiting" data-waits-for="DV-tools-02">
-<a class="lt-link" href="/developers/cli">Command line</a> <small>Not published — waiting on the command-line tool</small>
+<li class="lt-row lt-row-between" data-section-state="waiting" data-waits-for="DV-tools-02">
+<a class="lt-link" href="/developers/cli">Command line</a> <small class="lt-hint">Not published — waiting on the command-line tool</small>
 </li>
-<li data-section-state="waiting" data-waits-for="DV-tools-02">
-<a class="lt-link" href="/developers/mcp">Assistant tools</a> <small>Not published — waiting on assistant tools</small>
+<li class="lt-row lt-row-between" data-section-state="waiting" data-waits-for="DV-tools-02">
+<a class="lt-link" href="/developers/mcp">Assistant tools</a> <small class="lt-hint">Not published — waiting on assistant tools</small>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/quant">Strategy API</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/explorer">API explorer</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/openapi">Machine-readable specs</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/support">Developer support</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
-<li data-section-state="page">
+<li class="lt-row lt-row-between" data-section-state="page">
 <a class="lt-link" href="/developers/status">Service status</a>
+<span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
 </li>
 </ul>
 </section>
@@ -267,6 +303,13 @@
 <h2 id="dev-merchant">Taking payments?</h2>
 <p>Merchant developer tools (keys, webhooks, sandbox) are inside the merchant portal.</p>
 <a class="lt-link lt-link-alone" href="/pay/developer">Open merchant developer tools <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</section>
+<section aria-labelledby="dev-downloads">
+<h2 id="dev-downloads">Market data files</h2>
+<p>Historical tick, book and trade files with their checksums, to download.</p>
+<a class="lt-link lt-link-alone" href="/trade/markets/downloads">Open data downloads <span class="lt-arrow lt-arrow-go" aria-hidden="true">
 </span>
 </a>
 </section>
@@ -342,5 +385,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

@@ -19,6 +19,7 @@ import { displayedAmount, openExitOrders } from './venue-exits.mjs';
 import { venueStatus } from './venue-reads.mjs';
 import { ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { connectWhenAsked } from './dex.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-34, "I size a trade from what I am willing to lose and tick my checklist before I open it", in the running
 // app against the stack's TEST venue simulator. One test per step, titled "J-derivatives-34 #<n>", run in order on one
@@ -47,6 +48,12 @@ const TP_SIZE = '0.01';
 const ITEMS = ['TEST: the trend on the hour agrees', 'TEST: my stop sits past the last swing', 'TEST: no news in the next hour'];
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const S = 10n ** 18n;
+/** A USDC amount as the ticket writes it: rounded up to the cent, both places shown. */
+const inCents = (v) => {
+  const cent = 10n ** 16n;
+  const [whole, fraction = ''] = fromUnits(((toUnits(v) + cent - 1n) / cent) * cent).split('.');
+  return `${whole}.${fraction.padEnd(2, '0')}`;
+};
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
@@ -135,7 +142,9 @@ const row = (page) => page.getByTestId('venue-positions').locator(`tr[data-symbo
 async function sizeFromRisk(page, { risk = RISK, stop = STOP } = {}) {
   const t = ticket(page);
   await t.getByRole('button', { name: 'Long', exact: true }).click();
-  await t.getByRole('button', { name: 'Market', exact: true }).click();
+  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await t.getByRole('option', { name: 'Market', exact: true }).click();
+  await moreOrderOptions(t);
   const on = t.getByRole('switch', { name: 'Size from my risk', exact: true });
   if ((await on.getAttribute('aria-checked')) !== 'true') await on.click();
   await expect(on).toHaveAttribute('aria-checked', 'true');
@@ -162,10 +171,12 @@ async function review(page, name) {
 /** The ticket filled for a TEST limit long of `size` ETH at `price` (an opening order resting under the book). */
 async function reviewLimitLong(page, size, price) {
   const t = ticket(page);
+  await moreOrderOptions(t);
   const risk = t.getByRole('switch', { name: 'Size from my risk', exact: true });
   if ((await risk.getAttribute('aria-checked')) === 'true') await risk.click();
   await t.getByRole('button', { name: 'Long', exact: true }).click();
-  await t.getByRole('button', { name: 'Limit', exact: true }).click();
+  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await t.getByRole('option', { name: 'Limit', exact: true }).click();
   await t.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(size);
   await t.getByRole('textbox', { name: 'Price', exact: true }).fill(price);
   await t.getByRole('textbox', { name: 'Stop loss (optional)', exact: true }).fill('');
@@ -215,15 +226,16 @@ test(`${J} #1 turns on "Size from my risk" in the order ticket, types a TEST los
   expect(toUnits(loss) * 10_000n * S * S >= exact).toBe(true);
   expect(toUnits(loss) * 10_000n * S * S - exact < 10_000n * S * S).toBe(true); // within one unit
   expect(toUnits(loss) <= toUnits(RISK)).toBe(true);
+  expect(toUnits(inCents(loss)) <= toUnits(RISK)).toBe(true);
   await expect(ticketNow.getByRole('textbox', { name: 'Size (ETH)', exact: true })).toHaveValue(size);
   await expect(note).toHaveText(
-    `Size ${size} ETH, worked out from a loss of ${RISK} USDC at a stop of ${shown(STOP)} USDC and rounded down to the venue’s step of ${t.m.lotSize} ETH. At the stop it loses ${shown(loss)} USDC, after the venue’s fee and our builder fee on the way in and out.`,
+    `Size ${size} ETH, worked out from a loss of ${RISK} USDC at a stop of ${shown(STOP)} USDC and rounded down to the venue’s step of ${t.m.lotSize} ETH. At the stop it loses ${shown(inCents(loss))} USDC, after the venue’s fee and our builder fee on the way in and out.`,
   );
 
   const sheet = await review(page, 'Review long');
   const lossLine = sheet.locator('[data-line="risk-loss"]');
   await expect(lossLine).toHaveAttribute('data-loss', loss);
-  await expect(lossLine).toHaveText(`${shown(loss)} USDC at ${shown(STOP)} USDC, no more than your ${RISK} USDC`);
+  await expect(lossLine).toHaveText(`${shown(inCents(loss))} USDC at ${shown(STOP)} USDC, no more than your ${RISK} USDC`);
   // Margin and liquidation are the venue's own preview of this order, digit for digit.
   const clientId = (await sheet.locator('[data-line="client-id"]').innerText()).trim();
   const p = (
@@ -375,6 +387,7 @@ test(`${J} #4 opens the ticket's checklist settings, writes three items and turn
   const { owner } = state();
   await openDesk(page);
   const tk = ticket(page);
+  await moreOrderOptions(tk);
   await tk.getByRole('button', { name: 'Checklist settings', exact: true }).click();
   const settings = tk.getByTestId('checklist-settings');
   for (const [i, item] of ITEMS.entries()) await settings.getByRole('textbox', { name: `Checklist item ${i + 1}`, exact: true }).fill(item);
@@ -464,23 +477,61 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   expect(before).not.toBeNull();
   const startedAt = new Date().toISOString();
 
-  // Its stop moved: the old trigger cancelled and the new one placed, each sent once, no checklist on the way.
+  // Part of the position closed from the ticket: a reduce-only market sell of half, which no checklist meets; one
+  // signed close, filled.
+  const half = fromUnits((toUnits(before.size) / 2n / toUnits(LOT)) * toUnits(LOT));
+  let mark = { signed: signatures(wallet), sent: sent.length };
+  const tk = ticket(page);
+  await moreOrderOptions(tk);
+  const risk = tk.getByRole('switch', { name: 'Size from my risk', exact: true });
+  if ((await risk.getAttribute('aria-checked')) === 'true') await risk.click();
+  await tk.getByRole('button', { name: 'Short', exact: true }).click();
+  await tk.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await tk.getByRole('option', { name: 'Market', exact: true }).click();
+  await tk.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(half);
+  await tk.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill('2800');
+  await tk.getByRole('textbox', { name: 'Stop loss (optional)', exact: true }).fill('');
+  await tk.getByRole('checkbox', { name: 'Reduce-only', exact: true }).check();
+  const sheet = await review(page, 'Review short');
+  await expect(sheet.getByTestId('pre-trade-checklist')).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Open short', exact: true }).click();
+  await continueInWallet(page);
+  await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
+  await expect(sheet.getByTestId('checklist-wait')).toHaveCount(0);
+  expect(signatures(wallet) - mark.signed).toBe(1);
+  expect(sent.length - mark.sent).toBe(1);
+  // The venue's own record: the close was reduce-only, and the position is that much smaller.
+  const after = await positionOf(owner);
+  expect(sameDecimal(after.size, fromUnits(toUnits(before.size) - toUnits(half)))).toBe(true);
+  const fills = (await venueRecord(owner, '/fills', { since: startedAt })).value.filter((f) => f.symbol === SYMBOL && f.side === 'sell');
+  const closeIds = [...new Set(fills.map((f) => f.venueClientOrderId))];
+  expect(closeIds).toHaveLength(1);
+  const closed = (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: closeIds[0] })).value;
+  expect(closed).toMatchObject({ reduceOnly: true, side: 'sell', status: 'filled' });
+  expect(sameDecimal(closed.filled, half)).toBe(true);
+  await sheet.getByRole('button', { name: 'Back', exact: true }).click();
+
+  // Its stop moved after the partial close: the new stop placed on what the position holds now and the old one
+  // cancelled, each sent once, no checklist on the way.
   const stopAt = async (price) => (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, price));
   expect(await stopAt(STOP)).toHaveLength(1);
   const dialog = await exitOrders(page);
   const armed = dialog.locator('li[data-kind="stop_loss"][data-status="armed"]');
   await expect(armed).toHaveCount(1, { timeout: 15_000 });
-  let mark = { signed: signatures(wallet), sent: sent.length };
+  mark = { signed: signatures(wallet), sent: sent.length };
   await armed.getByTestId('protection-move').getByRole('textbox', { name: 'New trigger price', exact: true }).fill('2950');
   await armed.getByTestId('protection-move').getByRole('button', { name: 'Move', exact: true }).click();
   await continueInWallet(page);
   await continueInWallet(page);
   await expect.poll(async () => (await stopAt('2950')).length, { timeout: 20_000 }).toBe(1);
-  expect(await stopAt(STOP)).toHaveLength(0);
+  // The new stop rests before the old one is cancelled (a move never leaves the position without one): the old one goes next.
+  await expect.poll(async () => (await stopAt(STOP)).length, { timeout: 20_000 }).toBe(0);
   await expect(dialog.getByTestId('protection-refusal')).toHaveCount(0);
   await expect(page.getByTestId('pre-trade-checklist')).toHaveCount(0);
   expect(signatures(wallet) - mark.signed).toBe(2);
   expect(sent.length - mark.sent).toBe(2);
+  const [moved] = await stopAt('2950');
+  expect(sameDecimal(moved.amount, after.size)).toBe(true);
 
   // A resting order cancelled: a TEST take profit resting on the venue as a trigger order, then cancelled; one signed
   // cancel, and the venue no longer holds it.
@@ -504,37 +555,6 @@ test(`${J} #6 closes part of the position, moves its stop and cancels a resting 
   expect(sent.length - mark.sent).toBe(1);
   await dialog.getByRole('button', { name: 'Close dialog', exact: true }).click();
 
-  // Part of the position closed from the ticket: a reduce-only market sell of half, which no checklist meets; one
-  // signed close, filled.
-  const half = fromUnits((toUnits(before.size) / 2n / toUnits(LOT)) * toUnits(LOT));
-  mark = { signed: signatures(wallet), sent: sent.length };
-  const tk = ticket(page);
-  const risk = tk.getByRole('switch', { name: 'Size from my risk', exact: true });
-  if ((await risk.getAttribute('aria-checked')) === 'true') await risk.click();
-  await tk.getByRole('button', { name: 'Short', exact: true }).click();
-  await tk.getByRole('button', { name: 'Market', exact: true }).click();
-  await tk.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(half);
-  await tk.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill('2800');
-  await tk.getByRole('textbox', { name: 'Stop loss (optional)', exact: true }).fill('');
-  await tk.getByRole('checkbox', { name: 'Reduce-only', exact: true }).check();
-  const sheet = await review(page, 'Review short');
-  await expect(sheet.getByTestId('pre-trade-checklist')).toHaveCount(0);
-  await sheet.getByRole('button', { name: 'Open short', exact: true }).click();
-  await continueInWallet(page);
-  await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
-  await expect(sheet.getByTestId('checklist-wait')).toHaveCount(0);
-  expect(signatures(wallet) - mark.signed).toBe(1);
-  expect(sent.length - mark.sent).toBe(1);
-  // The venue's own record: the close was reduce-only, and the position is that much smaller.
-  const after = await positionOf(owner);
-  expect(sameDecimal(after.size, fromUnits(toUnits(before.size) - toUnits(half)))).toBe(true);
-  const fills = (await venueRecord(owner, '/fills', { since: startedAt })).value.filter((f) => f.symbol === SYMBOL && f.side === 'sell');
-  const closeIds = [...new Set(fills.map((f) => f.venueClientOrderId))];
-  expect(closeIds).toHaveLength(1);
-  const closed = (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: closeIds[0] })).value;
-  expect(closed).toMatchObject({ reduceOnly: true, side: 'sell', status: 'filled' });
-  expect(sameDecimal(closed.filled, half)).toBe(true);
-  await sheet.getByRole('button', { name: 'Back', exact: true }).click();
   await stepPicture();
   // Nothing moved through INTAFACED: the ledger posted nothing for the person since the journey started.
   await ledgerUntouched(state());

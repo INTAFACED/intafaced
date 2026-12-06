@@ -50,7 +50,7 @@ export interface ComplianceStore {
   list(q: CaseQuery): Promise<CaseList>;
   /** The oldest open, unassigned, awake case of the inbox; null when none. */
   nextUnassigned(inboxId: string, filter: ComplianceInboxFilter, now: string): Promise<ComplianceCase | null>;
-  openCount(inboxId: string, now: string): Promise<number>;
+  openCount(inboxId: string, filter: ComplianceInboxFilter, now: string): Promise<number>;
 }
 
 /** The inbox's own filter and the request's filter both apply. The request's single values win; tags must all be present. */
@@ -155,8 +155,8 @@ export function createMemoryComplianceStore(outbox?: { enqueue(entry: OutboxEntr
       const f = { ...filter, unassignedOnly: true };
       return [...cases.values()].filter((c) => matchesCase(c, inboxId, f, now)).sort(oldestFirst)[0] ?? null;
     },
-    async openCount(inboxId, now) {
-      return [...cases.values()].filter((c) => matchesCase(c, inboxId, {}, now)).length;
+    async openCount(inboxId, filter, now) {
+      return [...cases.values()].filter((c) => matchesCase(c, inboxId, filter, now)).length;
     },
   };
 }
@@ -351,8 +351,8 @@ export function createPgComplianceStore(sql: Sql): ComplianceStore {
       const [row] = await sql<CaseRow[]>`SELECT * FROM ops.compliance_cases WHERE ${w} ORDER BY created_at ASC, id ASC LIMIT 1`;
       return row ? toCase(row) : null;
     },
-    async openCount(inboxId, now) {
-      const [row] = await sql<{ n: string }[]>`SELECT count(*) AS n FROM ops.compliance_cases WHERE ${where(inboxId, {}, now)}`;
+    async openCount(inboxId, filter, now) {
+      const [row] = await sql<{ n: string }[]>`SELECT count(*) AS n FROM ops.compliance_cases WHERE ${where(inboxId, filter, now)}`;
       return Number(row?.n ?? 0);
     },
   };

@@ -35,8 +35,11 @@ const INVALID_PARAMS = -32602;
 /** EIP-1474's "limit exceeded": the provider's own signing limit, which the desk names as such. */
 const LIMIT_EXCEEDED = -32005;
 
-/** A provider client's failure as the EIP-1193 error a dapp reads: a passkey that did not pass is the person's no. */
-function failureError(failure: ClientFailure): ProviderRpcError {
+/**
+ * A provider client's failure as the EIP-1193 error a dapp reads: a passkey that did not pass is the person's no. A
+ * provider that stopped answering after the passkey is never said to have signed or sent nothing.
+ */
+function failureError(failure: ClientFailure, nothingSent = false): ProviderRpcError {
   switch (failure) {
     case 'passkey':
       return new ProviderRpcError(USER_REJECTED, 'The passkey check did not pass. Nothing was signed or sent.');
@@ -45,7 +48,17 @@ function failureError(failure: ClientFailure): ProviderRpcError {
     case 'unsupported':
       return new ProviderRpcError(UNSUPPORTED_METHOD, 'This wallet cannot sign or send here yet. Nothing was signed or sent.');
     case 'down':
-      return new ProviderRpcError(DISCONNECTED, 'The wallet provider is not answering. Nothing was signed or sent.');
+      return new ProviderRpcError(
+        DISCONNECTED,
+        nothingSent
+          ? 'The wallet provider is not answering. Nothing was signed or sent.'
+          : 'The wallet provider stopped answering after the passkey: whether it signed or sent is not known.',
+      );
+    case 'in_doubt':
+      return new ProviderRpcError(
+        INTERNAL,
+        'An earlier transaction from this wallet got no answer and may already be on the chain. Nothing more was sent.',
+      );
     case 'chain':
       return new ProviderRpcError(INTERNAL, 'The chain refused this transaction before it was sent. Nothing was sent.');
     case 'spent':
@@ -80,6 +93,8 @@ export interface EmbeddedProviderOptions {
   authorised?: boolean;
   /** Called when the page connects it, so a later room's restore finds it connected. */
   onAuthorised?: () => void;
+  /** Called when a room switches it to another chain, so a reload in the same tab starts it there, as an extension wallet keeps its own. */
+  onChain?: (chainId: number) => void;
 }
 
 type Listener = (...args: unknown[]) => void;
@@ -142,6 +157,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         if (asked === null || asked <= 0) throw new ProviderRpcError(INVALID_PARAMS, 'Name the chain to switch to as a hex chain id.');
         if (asked !== chainId) {
           chainId = asked;
+          options.onChain?.(chainId);
           emit('chainChanged', toHexChainId(chainId));
         }
         return null;
@@ -157,7 +173,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         if (!typedData || typeof typedData !== 'object')
           throw new ProviderRpcError(INVALID_PARAMS, 'No typed data to sign. Nothing was signed.');
         const signed = await client.signTypedData(walletId, typedData);
-        if (!signed.ok) throw failureError(signed.failure);
+        if (!signed.ok) throw failureError(signed.failure, signed.nothingSent);
         if (!sameAddress(signed.data.address, address))
           throw new ProviderRpcError(INTERNAL, 'The wallet provider signed with another address. The signature was not used.');
         return signed.data.signature;
@@ -166,7 +182,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         requireAccount(args[1]);
         if (!isHex(args[0])) throw new ProviderRpcError(INVALID_PARAMS, 'The message must be hex-encoded. Nothing was signed.');
         const signed = await client.signMessage(walletId, utf8Of(args[0]));
-        if (!signed.ok) throw failureError(signed.failure);
+        if (!signed.ok) throw failureError(signed.failure, signed.nothingSent);
         if (!sameAddress(signed.data.address, address))
           throw new ProviderRpcError(INTERNAL, 'The wallet provider signed with another address. The signature was not used.');
         return signed.data.signature;
@@ -197,7 +213,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
           value: (tx.value as string | undefined) ?? '0x0',
           nonce: count,
         });
-        if (!sent.ok) throw failureError(sent.failure);
+        if (!sent.ok) throw failureError(sent.failure, sent.nothingSent);
         return sent.data.hash;
       }
       default: {

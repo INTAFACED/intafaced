@@ -1216,6 +1216,74 @@ mod gtd_amend_clock {
         assert!(recovered_bus.emitted("orderFilled").is_empty());
     }
 
+    /// #11543: the cancel an amend causes (here the expired maker it cleared) is announced again on a cold start under
+    /// its original key, as fills, triggers and hold cancels are: a crash after the amend is journalled and before it is
+    /// emitted must not lose the `orderCancelled` for good. The second engine reads the same journal with a bus that
+    /// heard nothing, which is that crash.
+    #[test]
+    fn a_cold_start_announces_again_the_cancel_an_amend_caused_11543() {
+        set_now(BEFORE);
+        let (mut live, live_bus) = engine_with(MemoryJournal::new(), now_clock);
+        live.submit(MARKET, &maker(Tif::Gtd), None).unwrap();
+        live.submit(MARKET, &bid(), None).unwrap();
+        set_now(AFTER);
+        live.amend(MARKET, &reprice(), None).unwrap();
+        let live_cancels = live_bus.emitted("orderCancelled");
+        assert_eq!(live_cancels.len(), 1);
+
+        let (mut recovered, recovered_bus) = engine_with(same_journal(&live), after_clock);
+        recovered.recover().unwrap();
+        let cancels = recovered_bus.emitted("orderCancelled");
+        let keyed = |events: &[Published]| -> Vec<(String, String, String)> {
+            events
+                .iter()
+                .map(|e| {
+                    (
+                        e.key.clone(),
+                        text(&e.payload, "orderId"),
+                        text(&e.payload, "reason"),
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(keyed(&cancels), keyed(&live_cancels));
+        assert_eq!(text(&cancels[0].payload, "orderId"), MAKER);
+        assert_eq!(text(&cancels[0].payload, "reason"), "expired");
+    }
+
+    /// #11543, the same class on a submit: the expired order a submit cleared is announced again on a cold start.
+    #[test]
+    fn a_cold_start_announces_again_the_cancel_a_submit_caused_11543() {
+        set_now(BEFORE);
+        let (mut live, live_bus) = engine_with(MemoryJournal::new(), now_clock);
+        live.submit(MARKET, &maker(Tif::Gtd), None).unwrap();
+        set_now(AFTER);
+        live.submit(MARKET, &bid(), None).unwrap();
+        let live_cancels = live_bus.emitted("orderCancelled");
+        assert_eq!(
+            payload_pairs(&live_cancels, "orderId", "reason"),
+            vec![(MAKER.to_owned(), "expired".to_owned())]
+        );
+
+        let (mut recovered, recovered_bus) = engine_with(same_journal(&live), after_clock);
+        recovered.recover().unwrap();
+        let keys = |events: &[Published]| -> Vec<String> {
+            events.iter().map(|e| e.key.clone()).collect()
+        };
+        assert_eq!(
+            keys(&recovered_bus.emitted("orderCancelled")),
+            keys(&live_cancels)
+        );
+        assert_eq!(
+            payload_pairs(
+                &recovered_bus.emitted("orderCancelled"),
+                "orderId",
+                "reason"
+            ),
+            vec![(MAKER.to_owned(), "expired".to_owned())]
+        );
+    }
+
     #[test]
     fn an_amend_after_expire_at_does_not_print_the_expired_gtd_and_does_not_leave_it_resting() {
         an_amend_after_expire_at_does_not_print_the_expired_order_and_does_not_leave_it_resting(

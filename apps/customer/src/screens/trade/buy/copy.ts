@@ -9,8 +9,8 @@ const messages = {
   'Buy crypto in a few steps': 'Buy crypto in a few steps',
   'Sell crypto': 'Sell crypto',
   'Sell crypto in a few steps': 'Sell crypto in a few steps',
-  'Sell crypto intro': 'Sell Bitcoin, Ether and more for USDT or USDC, added to your balance.',
-  'Buy crypto intro': 'Bitcoin, Ether and more, paid from your USDT or USDC balance.',
+  'Sell crypto intro': 'Sell a coin offered here for USDT or USDC, added to your balance.',
+  'Buy crypto intro': 'Buy a coin offered here, paid from your USDT or USDC balance.',
   // Card
   'Buy or sell': 'Buy or sell',
   Buy: 'Buy',

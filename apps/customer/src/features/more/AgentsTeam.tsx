@@ -1,16 +1,6 @@
 // volt-room: /agents/team
 import { BANK_BUSINESS_LIST } from '@intafaced/contracts/bank-business-procedures';
-import {
-  Children,
-  cloneElement,
-  isValidElement,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactElement,
-  type ReactNode,
-} from 'react';
+import { Children, cloneElement, isValidElement, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { AGENTS_TEAM_ROLES, type AgentsTeamRole, type AgentsTeamView } from '@intafaced/contracts/agents-team';
 import { AGENTS_OWN_LIST } from '@intafaced/contracts/agents-own-procedures';
 import {
@@ -267,10 +257,9 @@ function TeamOf({ businessId, picker }: { businessId: string; picker: ReactNode 
   const team = useResource((signal) => api.call(AGENTS_TEAM_VIEW, { businessId }, { signal }), `agents-team:${userId}:${businessId}`);
   // The last team read stays on screen while it is read again, so a form keeps what was typed.
   const [shown, setShown] = useState<Team | null>(null);
-  useEffect(() => {
-    if (team.resource.status === 'ready') setShown(team.resource.data);
-    if (team.resource.status === 'failed') setShown(null);
-  }, [team.resource]);
+  const answer = team.resource.status === 'ready' ? team.resource.data : null;
+  if (answer && answer !== shown) setShown(answer);
+  if (team.resource.status === 'failed' && shown !== null) setShown(null);
 
   if (team.resource.status === 'failed')
     return (

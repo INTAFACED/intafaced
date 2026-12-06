@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Field, Select } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
+import { useLifetime } from '../../../shared/lifetime';
 import { p2pInstrumentDetailsDigest } from '@intafaced/contracts/p2p-rule-class';
 import type { StepUpBegin } from '../../account';
 import { StepUpInline } from '../../money';
@@ -141,8 +142,7 @@ function fieldsOf(resource: ReturnType<typeof useResource<Method[]>>['resource']
 function SavedDetails({ pay, instrumentId, fields }: { pay: PersonalPayApi; instrumentId: string; fields: MethodField[] | null }) {
   const { t } = methodsCopy.useCopy();
   const [shown, setShown] = useState<ApiResult<{ details: Record<string, string> }> | 'loading' | null>(null);
-  const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
+  const alive = useLifetime();
   async function show() {
     setShown('loading');
     const result = await pay.maskedInstrument(instrumentId);
@@ -248,9 +248,12 @@ function RemoveMethod({ pay, instrumentId, onRemoved }: { pay: PersonalPayApi; i
 
 /** Reads what the removal does to the person's ads each time the review opens, and shows it. */
 function ImpactRead({ pay, instrumentId, onRead }: { pay: PersonalPayApi; instrumentId: string; onRead: (impact: Impact | null) => void }) {
-  const impact = useResource((signal) => pay.methodRemovalImpact(instrumentId, signal), `pay:method-removal:${instrumentId}`);
-  const data = impact.resource.status === 'ready' ? impact.resource.data : null;
-  useEffect(() => onRead(data), [data, onRead]);
+  const impact = useResource(async (signal) => {
+    onRead(null);
+    const result = await pay.methodRemovalImpact(instrumentId, signal);
+    if (!signal.aborted) onRead(result.ok ? result.data : null);
+    return result;
+  }, `pay:method-removal:${instrumentId}`);
   return (
     <MethodsLoad resource={impact.resource} retry={impact.reload}>
       {(read) => <RemovalImpact impact={read} />}

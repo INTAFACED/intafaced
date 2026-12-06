@@ -74,8 +74,12 @@ export interface BridgeTransferRecord {
 export type NewBridgeTransfer = Omit<BridgeTransferRecord, 'id' | 'state' | 'burnTx' | 'attestation' | 'createdAt'>;
 
 export interface BridgeTransferStore {
-  /** Inserts the intent, or answers the row already stored under its wallet and key (never a second row). */
-  insert(row: NewBridgeTransfer): Promise<BridgeTransferRecord>;
+  /**
+   * Inserts the intent, or answers the row already stored under its wallet and key (never a second row). A new row is
+   * stored only while the wallet has fewer than `maxWaiting` transfers waiting for their burn, counted and inserted as
+   * one step so two starts at once cannot both pass the count; else `'full'`.
+   */
+  insert(row: NewBridgeTransfer, maxWaiting: number): Promise<BridgeTransferRecord | 'full'>;
   findByKey(wallet: Address, key: string): Promise<BridgeTransferRecord | null>;
   get(wallet: Address, id: string): Promise<BridgeTransferRecord | null>;
   list(wallet: Address): Promise<BridgeTransferRecord[]>;
@@ -257,20 +261,23 @@ export async function startTransfer(
     if (!terms(prior)) throw new BridgeTransferError(BRIDGE_KEY_CONFLICT, 'this key was used for a transfer with other terms');
     return toWire(prior, routes, provider);
   }
-  if ((await deps.store.countWaiting(wallet)) >= MAX_WAITING_PER_WALLET)
+  const row = await deps.store.insert(
+    {
+      wallet,
+      key: input.clientKey,
+      intentId: bridgeIntentId(wallet, input.clientKey),
+      fromChainId: input.fromChainId,
+      toChainId: input.toChainId,
+      token: input.asset,
+      amountUnits,
+    },
+    MAX_WAITING_PER_WALLET,
+  );
+  if (row === 'full')
     throw new BridgeTransferError(
       BRIDGE_TOO_MANY_WAITING,
       `this wallet has ${MAX_WAITING_PER_WALLET} transfers waiting for their burn; sign or leave one before starting another`,
     );
-  const row = await deps.store.insert({
-    wallet,
-    key: input.clientKey,
-    intentId: bridgeIntentId(wallet, input.clientKey),
-    fromChainId: input.fromChainId,
-    toChainId: input.toChainId,
-    token: input.asset,
-    amountUnits,
-  });
   if (!terms(row)) throw new BridgeTransferError(BRIDGE_KEY_CONFLICT, 'this key was used for a transfer with other terms');
   return toWire(row, routes, provider);
 }
@@ -342,8 +349,14 @@ async function refresh(provider: BridgeProvider, store: BridgeTransferStore, row
     const burnTx = row.burnTx;
     if (burnTx === null) return row;
     const tx = await source.transaction(burnTx);
-    if (tx?.status === 'reverted' || (tx === null && !(await source.burned(token.address, row.intentId))))
-      return move({ state: 'awaiting_burn', burnTx: null, attestation: null });
+    if (tx?.status === 'reverted') return move({ state: 'awaiting_burn', burnTx: null, attestation: null });
+    if (tx === null) {
+      if (!(await source.burned(token.address, row.intentId))) return move({ state: 'awaiting_burn', burnTx: null, attestation: null });
+      const minedReplacement = await source.burnTx(token.address, row.intentId);
+      return minedReplacement && lowerHex(minedReplacement) !== lowerHex(burnTx)
+        ? move({ state: 'burn_submitted', burnTx: minedReplacement, attestation: null })
+        : row;
+    }
     if (tx?.status !== 'success') return row;
     const attested = await provider.attestation(row.fromChainId, burnTx);
     return attested.status === 'ready' ? move({ state: 'mint_ready', burnTx, attestation: attested.attestation }) : row;

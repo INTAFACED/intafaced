@@ -1,12 +1,22 @@
 /**
  * Owner: lane B2 (templates). Components the templates need first: EqualChoice, Stepper, Skeleton, KeyValue,
- * StatusChip, FreshnessChip, Tabs, SectionTabs, TabList, Disclosure, Checkbox, Dialog, Sheet, Select, DecimalInput. They read only `--lit-*` roles (styles in `../templates/templates.css`).
+ * StatusChip, FreshnessChip, Tabs, SectionTabs, TabList, Disclosure, Dialog, Sheet, ListSelect (a listbox
+ * combobox; the native Select is in `./index.tsx`), DecimalInput. The kit's one Segmented and one
+ * Checkbox are in `./index.tsx`. They read only `--lit-*` roles (styles in `../templates/templates.css`).
  */
 import * as React from 'react';
 import type { MoneyStatus } from '../contracts.js';
 import { asOfIso, formatAsOf, freshnessOf, type AsOf, type Freshness } from '../../components/freshness.js';
 import { useFreshnessClock } from '../../components/use-freshness-clock.js';
-import { blurDecimalValue, nextDecimalValue, pastedDecimalValue, stepValueForKey } from '../../components/input-logic.js';
+import {
+  blurDecimalValue,
+  decimalRefusalWords,
+  pastedDecimalValue,
+  readTypedDecimal,
+  stepValueForKey,
+  type DecimalRefusal,
+} from '../../components/input-logic.js';
+import { draftAfterTyping, keepCaretAfterRefusedKey, useDecimalDraft, type DecimalDraft } from '../../components/decimal-draft.js';
 import { stepDecimal } from '../../components/amount-input-logic.js';
 import { moveFocusByArrow } from './arrow-focus.js';
 import type { DataMarks } from './b2-table.js';
@@ -29,39 +39,6 @@ export function EqualChoice({ choices }: { choices: readonly { label: string; on
           </button>
         ),
       )}
-    </div>
-  );
-}
-
-/**
- * One choice of two or more that stays selected (Buy or Sell on a ticket): a radio group drawn as one switch. The
- * options keep equal size and style; only the selected one is marked, by a state the switch shows, not by colour.
- */
-export function Segmented({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly { value: string; label: string }[];
-  value: string;
-  onChange?: (value: string) => void;
-}) {
-  return (
-    <div className="lt-segmented" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          className="lt-segment"
-          onClick={() => onChange?.(o.value)}
-        >
-          {o.label}
-        </button>
-      ))}
     </div>
   );
 }
@@ -519,35 +496,37 @@ export function Disclosure({
   );
 }
 
-/** A tick with its words, one row: the box, then the label. Every other attribute goes to the native checkbox. */
-export function Checkbox({ label, ...input }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: React.ReactNode }) {
-  return (
-    <label className="lt-field">
-      <input {...input} type="checkbox" />
-      <span>{label}</span>
-    </label>
-  );
-}
+/** What had focus as each open dialog opened: it gets it back once the dialog is gone. */
+const dialogOpeners = new WeakMap<HTMLDialogElement, HTMLElement | null>();
 
 /**
  * A modal dialog in the middle of the screen: a review before a step that cannot be undone, or one short task. It is
  * open while it is drawn (the caller decides when it shows and owns its own submission), keeps focus inside, and closes
- * on Escape or its Close button by calling `onClose`. Built on the native <dialog> element, named by its title.
- * `alert` marks a confirmation that interrupts (send money, delete): it is announced as an alert dialog.
+ * on Escape or its Close button by calling `onClose`; once it is gone, focus goes back to `returnTo` when given (the
+ * key of a menu whose item opened it), else to what had it when it opened. Built on the native <dialog> element, named by
+ * its title. `alert` marks a confirmation that interrupts (send money, delete): it is announced as an alert dialog.
+ * An element inside marked `data-autofocus` takes the focus when it opens, its text selected when it is a field;
+ * otherwise the browser gives it to the first key, the Close button.
  */
 export function Dialog({
   title,
   onClose,
   closeLabel,
   alert = false,
+  pressOutside = false,
+  returnTo,
   children,
   'data-testid': testId,
 }: {
   title: React.ReactNode;
   onClose: () => void;
   closeLabel: string;
+  /** Where focus goes once the dialog is gone, for an opener that does not stay (an item of a menu, which closes). */
+  returnTo?: () => HTMLElement | null;
   /** A confirmation before a step that cannot be undone: role `alertdialog`. */
   alert?: boolean;
+  /** A press beside the dialog closes it: only where closing loses nothing. */
+  pressOutside?: boolean;
   children: React.ReactNode;
   'data-testid'?: string;
 }) {
@@ -555,11 +534,24 @@ export function Dialog({
   const titleId = React.useId();
   React.useEffect(() => {
     const d = ref.current;
-    if (!d || d.open) return;
-    // A host without modal dialogs (an older engine, a test DOM) still shows it, in the flow.
-    if (typeof d.showModal === 'function') d.showModal();
-    else d.setAttribute('open', '');
-  }, []);
+    if (!d) return;
+    if (!d.open) {
+      const now = document.activeElement;
+      dialogOpeners.set(d, now instanceof HTMLElement && now !== document.body ? now : null);
+      // A host without modal dialogs (an older engine, a test DOM) still shows it, in the flow.
+      if (typeof d.showModal === 'function') d.showModal();
+      else d.setAttribute('open', '');
+      const first = d.querySelector<HTMLElement>('[data-autofocus]');
+      first?.focus();
+      if (first instanceof HTMLInputElement || first instanceof HTMLTextAreaElement) first.select();
+    }
+    return () => {
+      const stillShown = d.isConnected;
+      if (stillShown) return;
+      const target = returnTo?.() ?? dialogOpeners.get(d) ?? null;
+      if (target?.isConnected) target.focus();
+    };
+  }, [returnTo]);
   return (
     <dialog
       ref={ref}
@@ -571,6 +563,12 @@ export function Dialog({
       onCancel={(event) => {
         event.preventDefault();
         onClose();
+      }}
+      onPointerDown={(event) => {
+        if (!pressOutside || event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        const { clientX: x, clientY: y } = event;
+        if (x < box.left || x > box.right || y < box.top || y > box.bottom) onClose();
       }}
     >
       <header className="lt-sheet-head">
@@ -668,7 +666,7 @@ export function Sheet({
       aria-describedby={description ? descriptionId : undefined}
       onClose={alert ? undefined : onClose}
       onCancel={(e) => {
-        if (alert) e.preventDefault();
+        e.preventDefault();
         onClose();
       }}
     >
@@ -695,7 +693,7 @@ export function Sheet({
   );
 }
 
-export interface SelectOption {
+export interface ListSelectOption {
   value: string;
   label: string;
   /** Listed but not choosable (`aria-disabled`): a choice the room shows and refuses, with its reason in the label. */
@@ -711,7 +709,7 @@ export interface SelectOption {
  * the button; the arrow keys, Home and End move through the open list, Enter or Space picks, Escape and Tab close.
  * A value not among the options is shown as itself, so a choice in force is never hidden; an empty one shows `placeholder`.
  */
-export function Select({
+export function ListSelect({
   label,
   labelledBy,
   describedBy,
@@ -732,7 +730,7 @@ export function Select({
   /** sm: a dense desk control. */
   size?: 'sm' | 'md';
   className?: string;
-  options: readonly SelectOption[];
+  options: readonly ListSelectOption[];
   value: string;
   /** Leave it out for a list that only shows a choice in force (every other option disabled). */
   onChange?: (value: string) => void;
@@ -821,7 +819,7 @@ export function Select({
 
 type SelectStep = 'open' | 'close' | 'pick' | 'next' | 'previous' | 'first' | 'last';
 
-/** What a key does to a Select, closed or open; null for a key it leaves alone. */
+/** What a key does to a ListSelect, closed or open; null for a key it leaves alone. */
 export function selectKey(key: string, open: boolean): SelectStep | null {
   if (!open) return key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter' || key === ' ' ? 'open' : null;
   if (key === 'Escape' || key === 'Tab') return 'close';
@@ -842,9 +840,10 @@ export function nextOptionIndex(index: number, step: 'next' | 'previous' | 'firs
 }
 
 /**
- * A text box for an amount or a quantity: the value is a decimal string ("0.1", never a number). A keystroke that
- * would make it invalid or longer than `precision` decimals is refused, a paste is cleaned and cut down to it, and an
- * unfinished "." is dropped on blur. Put it in an `lt-field` with its label, or give it a `label` and it draws its own
+ * A text box for an amount or a quantity: the value is a decimal string ("0.1", never a number). A "," types the
+ * decimal point. Text that is not an amount it takes (more than `precision` decimals, a second mark, a letter) stays
+ * as typed, marks the box invalid and says why, and the value is "" until it is fixed: never a different number. A
+ * paste is cleaned and cut down to `precision`, and an unfinished "." is dropped on blur. Put it in an `lt-field` with its label, or give it a `label` and it draws its own
  * field: the label names the box, the `unit` sits after it (not part of its name), the hint and the error describe it.
  * With a `tick` (a market's tick size) the arrow keys step by it (Shift, PageUp and PageDown: ten ticks) and the field
  * draws two steppers; `onMax` and `onBbo` add the Max and BBO keys after the unit. Stepping is bigint work, never a float.
@@ -860,10 +859,13 @@ export function DecimalInput({
   maxLabel = 'Max',
   onBbo,
   bboLabel = 'BBO',
-  ...props
+  refusalWords = decimalRefusalWords,
+  figure,
+  ...given
 }: DecimalBoxProps & {
   /** Draws the field around the box, this its label. */
   label?: string;
+  figure?: boolean;
   hint?: string;
   error?: string;
   /** The unit after the value ("USDT"). */
@@ -875,12 +877,28 @@ export function DecimalInput({
   maxLabel?: string;
   onBbo?: () => void;
   bboLabel?: string;
+  /** The words for text the box does not take, when `error` gives none; English by default. */
+  refusalWords?: (refused: DecimalRefusal, precision: number) => string;
 }) {
   const auto = React.useId();
-  if (label === undefined) return <DecimalBox {...props} />;
+  const props = figure ? { ...given, readOnly: true, tabIndex: -1 } : given;
+  const { draft, setDraft, refusesKey } = useDecimalDraft(props.value);
+  const refusal = draft?.refused ? refusalWords(draft.refused, props.precision) : undefined;
+  if (label === undefined)
+    return (
+      <DecimalBox
+        {...props}
+        draft={draft}
+        setDraft={setDraft}
+        refusesKey={refusesKey}
+        aria-invalid={refusal ? true : props['aria-invalid']}
+        title={refusal ?? props.title}
+      />
+    );
   const id = props.id ?? auto;
+  const shownError = error ?? refusal;
   const describedBy =
-    [props['aria-describedby'], hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
+    [props['aria-describedby'], hint ? `${id}-hint` : null, shownError ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
   const { tick, value, onValueChange, precision, min, max, disabled, readOnly } = props;
   const showSteppers = (steppers ?? true) && tick !== undefined && !readOnly;
   const step = (direction: 1 | -1) => {
@@ -889,10 +907,19 @@ export function DecimalInput({
     if (next !== value) onValueChange(next);
   };
   return (
-    <div className="lt-field" data-unit={unit ? '' : undefined}>
+    <div className="lt-field" data-unit={unit ? '' : undefined} data-figure={figure ? '' : undefined}>
       <label htmlFor={id}>{label}</label>
-      <div className="lt-field-row">
-        <DecimalBox {...props} id={id} dir="ltr" aria-invalid={error ? true : props['aria-invalid']} aria-describedby={describedBy} />
+      <div className="lt-field-row lt-field-row-decimal">
+        <DecimalBox
+          {...props}
+          draft={draft}
+          setDraft={setDraft}
+          refusesKey={refusesKey}
+          id={id}
+          dir="ltr"
+          aria-invalid={shownError ? true : props['aria-invalid']}
+          aria-describedby={describedBy}
+        />
         {unit ? <span className="lt-field-unit">{unit}</span> : null}
         {showSteppers ? (
           <span className="lt-field-steps">
@@ -920,9 +947,9 @@ export function DecimalInput({
         ) : null}
       </div>
       {hint ? <small id={`${id}-hint`}>{hint}</small> : null}
-      {error ? (
+      {shownError ? (
         <small id={`${id}-error`} role="alert">
-          {error}
+          {shownError}
         </small>
       ) : null}
     </div>
@@ -940,7 +967,24 @@ type DecimalBoxProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value'
   max?: string;
 };
 
-function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, onKeyDown, ...rest }: DecimalBoxProps) {
+function DecimalBox({
+  value,
+  onValueChange,
+  precision,
+  tick,
+  min,
+  max,
+  onBlur,
+  onKeyDown,
+  draft,
+  setDraft,
+  refusesKey,
+  ...rest
+}: DecimalBoxProps & {
+  draft: DecimalDraft | null;
+  setDraft: (draft: DecimalDraft | null) => void;
+  refusesKey: ReturnType<typeof useDecimalDraft>['refusesKey'];
+}) {
   const ref = React.useRef<HTMLInputElement>(null);
   const caret = React.useRef<number | null>(null);
   // After a cleaned keystroke the value changes and the box draws again: put the caret back where the person typed.
@@ -965,20 +1009,32 @@ function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, o
       inputMode="decimal"
       autoComplete="off"
       spellCheck={false}
-      value={value}
+      value={draft?.text ?? value}
       onChange={(e) => {
         const box = e.currentTarget;
         const raw = box.value;
-        const next = nextDecimalValue(value, raw, { precision });
+        const read = readTypedDecimal(raw, { precision });
+        const shown = draft?.text ?? value;
+        if (refusesKey({ read, raw, shown, caret: box.selectionStart ?? raw.length })) {
+          keepCaretAfterRefusedKey(box, raw, shown);
+          return;
+        }
+        const kept = draftAfterTyping(raw, read, { precision });
+        setDraft(kept);
+        if ('refused' in read) {
+          if (value !== '') onValueChange('');
+          return;
+        }
+        const next = read.value;
         // What was refused or cleaned away sat before the caret: the caret keeps its place in what stays.
-        const at = Math.max(0, (box.selectionStart ?? raw.length) - (raw.length - next.length));
+        const at = Math.max(0, (box.selectionStart ?? raw.length) - (raw.length - (kept?.text ?? next).length));
         if (next !== value) {
           caret.current = at;
           onValueChange(next);
           return;
         }
-        // A refused keystroke changes no value, so nothing draws again; React puts the old text back once this event
-        // is done, which sends the caret to the end. Put it back after that.
+        // A cleaned keystroke ("05" is 5) that changes no value draws nothing again; React puts the old text back once
+        // this event is done, which sends the caret to the end. Put it back after that.
         queueMicrotask(() => {
           if (box.isConnected && box.value === value) placeCaret(box, at);
         });
@@ -986,6 +1042,7 @@ function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, o
       onPaste={(e) => {
         if (rest.readOnly || rest.disabled) return;
         e.preventDefault();
+        setDraft(null);
         const next = pastedDecimalValue(value, e.clipboardData.getData('text'), { precision });
         if (next !== value) onValueChange(next);
       }}

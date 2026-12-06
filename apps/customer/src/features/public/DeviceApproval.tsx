@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { useInterval } from '../../shared/outside';
+import { useFocusStep } from '../../shared/focus-step';
 import { Button, Field } from '@intafaced/ui/lit';
 import type { ApiResult, DeviceAuthorisation } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
@@ -6,6 +8,8 @@ import { useSession, type Session } from '../session';
 import { validAuthSession } from './public-auth-guards';
 import { deviceApprovalCopy } from './device-approval-copy';
 import { IDENTITY_AUTH_DEVICE_COMPLETE, IDENTITY_AUTH_DEVICE_APPROVE } from '@intafaced/contracts/identity-auth-procedures';
+import { localeTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -52,7 +56,7 @@ export function DeviceApproval({
   const done = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => heading.current?.focus(), []);
+  useFocusStep([], () => heading.current);
 
   function finish(answer: ApiResult<Session>, quiet: boolean): void {
     if (done.current) return;
@@ -94,14 +98,10 @@ export function DeviceApproval({
     }
   }
 
-  useEffect(() => {
-    if (final) return;
-    const timer = setInterval(() => {
-      void call(() => api.call(IDENTITY_AUTH_DEVICE_COMPLETE, { flowId: waiting.flowId, secret: waiting.secret }), true);
-    }, POLL_MS);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one poll per waiting request
-  }, [waiting.flowId, final]);
+  useInterval(
+    () => void call(() => api.call(IDENTITY_AUTH_DEVICE_COMPLETE, { flowId: waiting.flowId, secret: waiting.secret }), true),
+    final ? null : POLL_MS,
+  );
 
   function approve(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,7 +115,7 @@ export function DeviceApproval({
     void call(() => api.call(IDENTITY_AUTH_DEVICE_APPROVE, { flowId: waiting.flowId, secret: waiting.secret, code }));
   }
 
-  const expires = new Date(waiting.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const expires = localeTime(new Date(waiting.expiresAt), { hour: '2-digit', minute: '2-digit' });
   return (
     <section className="lt-stack" aria-labelledby="device-approval-title">
       <h2 id="device-approval-title" ref={heading} tabIndex={-1}>
@@ -162,11 +162,7 @@ export function DeviceApproval({
         (refusal.code === 'codeMissing' || worded(refusal.code) ? (
           <div className="lt-refusal" role="alert">
             <p className="lt-refusal-body">{refusal.code === 'codeMissing' ? t('codeMissing') : t(refusal.code as Worded)}</p>
-            {refusal.code !== 'codeMissing' && (
-              <small className="lt-ref" lang="zxx">
-                {refusal.code}
-              </small>
-            )}
+            {refusal.code !== 'codeMissing' && <RefusalReference code={refusal.code} />}
           </div>
         ) : (
           <FailureNote result={refusal} />

@@ -1,5 +1,5 @@
 import { Suspense, type ComponentType } from 'react';
-import { BrandLockup, BrandWordmark } from '@intafaced/ui';
+import { BrandLockup, BrandWordmark } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Page, EmptyState } from '../../shared/ui';
 import { AuthForm } from './AuthForm';
@@ -66,7 +66,7 @@ export function PublicHeader({ path }: { path: string }) {
     <header className="public-header" data-layer="nav">
       <Brand />
       <nav aria-label={t('Public navigation')}>
-        <a href="/trade/markets">{t('Markets')}</a>
+        <a href="/trade">{t('Markets')}</a>
         <a href="/fees">{t('Fees')}</a>
         <a href="/help">{t('Help')}</a>
       </nav>
@@ -74,7 +74,7 @@ export function PublicHeader({ path }: { path: string }) {
       <details className="public-menu">
         <summary>{t('Menu')}</summary>
         <nav aria-label={t('Public navigation')}>
-          <a href="/trade/markets">{t('Markets')}</a>
+          <a href="/trade">{t('Markets')}</a>
           <a href="/fees">{t('Fees')}</a>
           <a href="/help">{t('Help')}</a>
         </nav>

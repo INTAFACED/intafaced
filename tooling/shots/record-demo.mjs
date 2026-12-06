@@ -25,7 +25,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { owner as TEST_OWNER } from '../../apps/customer/src/screens/account/account.fixtures.mjs';
+import { owner as TEST_OWNER } from '../../apps/customer/src/features/account/screen/account.fixtures.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BETA = join(homedir(), '.intafaced', 'beta');
@@ -68,7 +68,7 @@ export const NEVER_TRPC = /auth\.|session|apikey|webauthn|passkey|token|secret|r
 const CARRIES_TOKEN = /eyJ[A-Za-z0-9_-]{10,}|bearer\s/i;
 
 /** The public feed recorded per venue market: each read as the desks ask it, and every chart interval they offer. */
-export const FEED = { bookDepth: [10, 20], tradeLimit: [30, 50], candleIntervals: ['15m', '1h', '4h', '1d'], candleLimit: 240 };
+export const FEED = { bookDepth: [10, 20], tradeLimit: [30, 50], candleIntervals: ['5m', '15m', '1h', '4h', '1d'], candleLimit: 240 };
 
 /** The venue's own fee schedule and a fresh account's rates, read from the venue for the shared zero address. */
 async function venueFeeTier() {

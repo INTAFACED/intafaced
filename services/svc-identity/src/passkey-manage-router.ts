@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import {
   normalizePasskeyLabel,
@@ -11,11 +10,12 @@ import {
 } from './auth/passkey-manage.js';
 import { encodePurposes, parsePurposes } from './auth/passkey-purposes.js';
 import { toSecurityStepUpTrpc, type SecurityStepUp } from './auth/security-step-up.js';
-import { row, IDENTITY_LIST_PASSKEYS } from '@intafaced/contracts/identity-list-passkeys-procedures';
+import { IDENTITY_LIST_PASSKEYS } from '@intafaced/contracts/identity-list-passkeys-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
 import { IDENTITY_SET_PASSKEY_PURPOSES } from '@intafaced/contracts/identity-set-passkey-purposes-procedures';
 import { IDENTITY_SET_PASSKEY_SECOND_STEP } from '@intafaced/contracts/identity-set-passkey-second-step-procedures';
+import { IDENTITY_RENAME_PASSKEY } from '@intafaced/contracts/identity-rename-passkey-procedures';
 
 function mapManage(err: unknown): never {
   if (err instanceof PasskeyManageError) {
@@ -50,19 +50,9 @@ export function createPasskeyManageRouter(sql: Sql, stepUp: SecurityStepUp, limi
       },
       codedRefusal,
     ),
-    renamePasskey: scopedProcedure('identity:write')
-      .input(
-        z
-          .object({
-            credentialId: z.string().min(1).max(1024),
-            label: z.string().max(256),
-            clientRequestId: z.string().min(1).max(128),
-            stepUpApprovalId: z.string().min(1).max(128).nullish(),
-          })
-          .strict(),
-      )
-      .output(row)
-      .mutation(async ({ ctx, input }) => {
+    renamePasskey: mountRecord(
+      IDENTITY_RENAME_PASSKEY,
+      async ({ ctx, input }) => {
         try {
           const label = normalizePasskeyLabel(input.label);
           await stepUp.require(
@@ -75,7 +65,9 @@ export function createPasskeyManageRouter(sql: Sql, stepUp: SecurityStepUp, limi
         } catch (err) {
           return mapManage(err);
         }
-      }),
+      },
+      codedRefusal,
+    ),
     /**
      * Bind one passkey to the actions it answers for (I-signin-sessions-10): `signin`, `money_out`, `security_change`.
      * Sent sorted and comma-joined, the same string the step-up hashed; '' answers for every action.

@@ -63,11 +63,9 @@
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -355,6 +353,7 @@
 </button>
 </div>
 <div class="lt-row">
+<a class="lt-link" data-testid="dk-open-workbench" href="/charts/BTC-USDT">Full chart</a>
 <button type="button" aria-pressed="false" data-testid="dk-open-dom">Open DOM</button>
 <div role="group" class="lt-chips" aria-label="Chart style">
 <button type="button" aria-pressed="true">Candles</button>
@@ -386,6 +385,8 @@
 <span data-testid="pc-ohlc">L <b>66,000.00</b>
 </span>
 <span data-testid="pc-ohlc">C <b>67,812.40</b>
+</span>
+<span data-testid="pc-volume">Vol <b>1</b>
 </span>
 <span class="lt-signed" data-direction="up">Change +1,812.40 (+2.75%)</span>
 <span class="lt-line-key">
@@ -538,7 +539,7 @@
 </div>
 <span class="lt-note" id="dk-stp-note">Only this choice is offered here: your resting order is the one cancelled.</span>
 </div>
-<label class="lt-field" title="Your own label. It shows on the order and in your history.">
+<label class="lt-field lt-grow" title="Your own label. It shows on the order and in your history.">
 <span class="lt-label">Tag</span>
 <input class="lt-grow" maxlength="16" placeholder="Optional, up to 16 characters" aria-label="Tag" type="text" value="">
 </label>
@@ -578,7 +579,7 @@
 <form data-testid="dk-form" class="lt-stack" data-side="buy" aria-label="Buy BTC">
 <div class="lt-field" data-unit="">
 <label for="_r_12_">Price</label>
-<div class="lt-field-row">
+<div class="lt-field-row lt-field-row-decimal">
 <input placeholder="0.00" aria-label="Price" id="_r_12_" dir="ltr" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
 <span class="lt-field-unit">USDT</span>
 <span class="lt-field-steps">
@@ -599,7 +600,7 @@
 </div>
 <div class="lt-field" data-unit="">
 <label for="_r_13_">Amount</label>
-<div class="lt-field-row">
+<div class="lt-field-row lt-field-row-decimal">
 <input placeholder="0" aria-label="Amount" id="_r_13_" dir="ltr" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
 <span class="lt-field-unit">BTC</span>
 </div>
@@ -612,7 +613,7 @@
 </div>
 <div class="lt-field" data-unit="">
 <label for="_r_14_">Total</label>
-<div class="lt-field-row">
+<div class="lt-field-row lt-field-row-decimal">
 <input placeholder="0" aria-label="Total" id="_r_14_" dir="ltr" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
 <span class="lt-field-unit">USDT</span>
 </div>
@@ -629,7 +630,7 @@
 <dd class="lt-num">—</dd>
 </div>
 </dl>
-<p data-testid="dk-fees" class="lt-row lt-row-between lt-small lt-num">
+<p data-testid="dk-fees" class="lt-row lt-row-between lt-small">
 <span>Fee —</span>
 </p>
 <div class="lt-row lt-small" data-fee-currency="BTC" data-fee-token="no_terms">
@@ -644,7 +645,7 @@
 <form data-testid="dk-form" class="lt-stack" data-side="sell" aria-label="Sell BTC">
 <div class="lt-field" data-unit="">
 <label for="_r_15_">Price</label>
-<div class="lt-field-row">
+<div class="lt-field-row lt-field-row-decimal">
 <input placeholder="0.00" aria-label="Price" id="_r_15_" dir="ltr" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
 <span class="lt-field-unit">USDT</span>
 <span class="lt-field-steps">
@@ -665,7 +666,7 @@
 </div>
 <div class="lt-field" data-unit="">
 <label for="_r_16_">Amount</label>
-<div class="lt-field-row">
+<div class="lt-field-row lt-field-row-decimal">
 <input placeholder="0" aria-label="Amount" id="_r_16_" dir="ltr" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
 <span class="lt-field-unit">BTC</span>
 <button type="button" class="lt-field-key">Max</button>
@@ -679,7 +680,7 @@
 </div>
 <div class="lt-field" data-unit="">
 <label for="_r_17_">Total</label>
-<div class="lt-field-row">
+<div class="lt-field-row lt-field-row-decimal">
 <input placeholder="0" aria-label="Total" id="_r_17_" dir="ltr" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
 <span class="lt-field-unit">USDT</span>
 </div>
@@ -696,7 +697,7 @@
 <dd class="lt-num">0.1 BTC</dd>
 </div>
 </dl>
-<p data-testid="dk-fees" class="lt-row lt-row-between lt-small lt-num">
+<p data-testid="dk-fees" class="lt-row lt-row-between lt-small">
 <span>Fee —</span>
 </p>
 <div class="lt-row lt-small" data-fee-currency="USDT" data-fee-token="no_terms">
@@ -845,5 +846,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

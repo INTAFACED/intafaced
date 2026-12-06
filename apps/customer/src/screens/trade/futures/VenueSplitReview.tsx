@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
@@ -24,7 +24,7 @@ import {
   type RunAction,
   type VenueAccount,
 } from '../../../features/trade/venue/VenueKit';
-import { builderApprovalLine, builderApproved, carriesBuilderFee } from '../../../features/trade/venue/VenueReview';
+import { builderApprovalLine, builderApproved, carriesBuilderFee, fillsNothing } from '../../../features/trade/venue/VenueReview';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { venueRiskCopy } from './venue-risk-copy';
@@ -32,6 +32,8 @@ import { bpsToPercent, percentOf, type ProjectedVenueTier } from './venue-risk-l
 import { VenueTierConfirm } from './VenueTierConfirm';
 import { useChecklistHold } from './PreTradeChecklist';
 import type { Checklist } from './pre-trade-checklist';
+import { DailyLossConfirm, DailyLossRefused, dailyLossRefusal } from '../../../features/trade/risk/DailyLossParts';
+import { advisoryReached, type CountedDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 
 export interface SplitReviewData {
   actionKey: string;
@@ -48,7 +50,7 @@ export interface SplitReviewData {
  */
 export function VenueSplitReview({
   data,
-  side,
+  size,
   market,
   status,
   account,
@@ -56,11 +58,12 @@ export function VenueSplitReview({
   run,
   result,
   checklist,
+  dailyLoss,
   onConfirm,
   onClose,
 }: {
   data: SplitReviewData;
-  side: 'buy' | 'sell';
+  size?: ReactNode;
   market: VenueMarket;
   status: VenueUp;
   account: VenueAccount;
@@ -69,6 +72,11 @@ export function VenueSplitReview({
   result: ActionResult | null;
   /** The person's pre-trade checklist: it holds the split's opening orders at Confirm until every item is ticked. */
   checklist: Checklist;
+  /**
+   * The person's daily loss limit (J-derivatives-35): past an advisory limit the split's opening orders wait at Confirm for
+   * the same "open it anyway" a single order asks; closes are never held.
+   */
+  dailyLoss: CountedDailyLoss | null;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -80,11 +88,12 @@ export function VenueSplitReview({
   const [approving, setApproving] = useState<ActionResult | null>(null);
   const [approvalDraft] = useState(() => draftId());
   const [busy, setBusy] = useState(false);
+  const [lossAccepted, setLossAccepted] = useState(false);
   // Every part of a split shares the ticket's reduce-only choice: the checklist holds all of them or none.
   const hold = useChecklistHold(checklist, data.orders[0]!);
 
   const first = data.previews[0]!;
-  const carries = data.previews.some((p) => carriesBuilderFee(p.value.builderFee));
+  const carries = data.previews.some((p) => carriesBuilderFee(p.value));
   const approved = carries ? builderApproved(account, status) : true;
   const lockTotal = sumDecimals(data.previews.map((p) => p.value.lock.amount));
   const venueFeeTotal = sumKnown(
@@ -114,13 +123,17 @@ export function VenueSplitReview({
     account.reload();
   }
 
+  const side = data.orders[0]!.side;
+  const type = data.orders[0]!.type;
+  const needsLossConfirm = !data.orders[0]!.reduceOnly && advisoryReached(dailyLoss) !== null;
+  const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
   const sideWord = side === 'buy' ? f('Long').toLowerCase() : f('Short').toLowerCase();
   const confirmLabel = side === 'buy' ? f('Open long') : f('Open short');
 
   return (
     <Sheet
       open
-      title={t('Split review title', { parts: String(data.orders.length), side: sideWord })}
+      title={t('Split review title', { count: String(data.orders.length), side: sideWord })}
       onClose={onClose}
       closeLabel={ui('closeDialog')}
       closeLang={uiLanguage('closeDialog')}
@@ -132,10 +145,17 @@ export function VenueSplitReview({
             <dt>{t('Split review row')}</dt>
             <dd data-line="split">
               {t('Split review value', {
-                parts: String(data.orders.length),
+                count: String(data.orders.length),
                 venue: status.venue.displayName,
                 sizes: data.orders.map((o) => `${o.amount} ${market.baseAsset}`).join(', '),
               })}
+            </dd>
+          </div>
+          {size}
+          <div>
+            <dt>{type === 'limit' ? f('Limit price') : f('Worst price')}</dt>
+            <dd className="lt-num" data-line={type === 'limit' ? 'limit-price' : 'worst-price'} data-price={data.orders[0]!.price}>
+              {f('Worst price value', { price: displayAmount(data.orders[0]!.price), quote: market.quoteAsset })}
             </dd>
           </div>
           {data.priceCorrected ? (
@@ -184,7 +204,14 @@ export function VenueSplitReview({
           <div>
             <dt>{v('Our builder fee')}</dt>
             <dd className="lt-num" data-line="builder-fee">
-              <Known value={builderFeeTotal === null ? { known: false } : { known: true, value: builderFeeTotal }} /> {market.quoteAsset}
+              {data.previews.every((p) => fillsNothing(p.value)) ? (
+                v('Builder none no fill')
+              ) : (
+                <>
+                  <Known value={builderFeeTotal === null ? { known: false } : { known: true, value: builderFeeTotal }} />{' '}
+                  {market.quoteAsset}
+                </>
+              )}
             </dd>
           </div>
           {data.tier ? (
@@ -212,7 +239,7 @@ export function VenueSplitReview({
             {v('Approve in wallet')}
           </Button>
         ) : null}
-        <OutcomeLine result={approving} owner={owner} />
+        <OutcomeLine result={approving} owner={owner} approval={{ confirm: confirmLabel }} />
         {needsTier && data.tier && perp ? (
           <VenueTierConfirm
             symbol={market.symbol}
@@ -222,12 +249,14 @@ export function VenueSplitReview({
             onAccept={setTierAccepted}
           />
         ) : null}
+        {needsLossConfirm && dailyLoss ? <DailyLossConfirm view={dailyLoss} accepted={lossAccepted} onAccept={setLossAccepted} /> : null}
         {hold.ticks}
         <Button
           tone="primary"
           disabled={
             approved !== true ||
             (needsTier && !tierAccepted) ||
+            (needsLossConfirm && !lossAccepted) ||
             (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
           }
           onClick={() => {
@@ -240,6 +269,7 @@ export function VenueSplitReview({
           {v('Close review')}
         </Button>
         <OutcomeLine result={result} owner={owner} />
+        {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
       </div>
     </Sheet>
   );

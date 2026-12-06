@@ -695,7 +695,7 @@ test(`${J} #7: a restriction on another screen gives its reason in plain words a
   await expect(restrictions.getByTestId('verification__restrictions-none')).toHaveCount(0);
 
   // On another screen, the account status: the reason in the owner's plain words, the next step, what it stops today
-  // (a new request for the level that grants it) and what it does not (orders and transfers), and that nothing lifts it.
+  // (new orders and any new request for the level that grants it), and that nothing lifts it.
   await restrictions.getByRole('link', { name: 'See your account status', exact: true }).click();
   await expect(page).toHaveURL(/\/uc\/account/);
   const status = page.getByTestId('account-status');
@@ -706,10 +706,11 @@ test(`${J} #7: a restriction on another screen gives its reason in plain words a
   await expect(off).toContainText(`Next: ${CAPABILITY_REASON.guidance}`);
   // In plain words: the owner's sentence, never the code behind it.
   await expect(off).not.toContainText(CAPABILITY_REASON.code);
-  await expect(off).toContainText('It stops a new request for the level that grants it.');
-  await expect(off).toContainText('it does not stop your orders or transfers.');
+  await expect(off).toContainText('It stops new orders and any new request for the level that grants it.');
+  await expect(off).toContainText('You can still cancel open orders and withdraw.');
   await expect(off).toContainText('It cannot be switched back on.');
   await expect(status.getByTestId('account-status__cannot').locator('li')).toHaveText([
+    'Trade',
     'Ask for the verification level that grants a switched-off capability',
   ]);
 

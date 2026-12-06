@@ -3,7 +3,7 @@
 // measured with every answer held (a return visit: the Get started list was closed last time), and every block's box
 // must match within TOLERANCE. Section heads and the label row are text-wide in Home, so only their top and height count.
 import { expect, test } from '@playwright/test';
-import { trpc } from '../screens/home/home.fixtures.mjs';
+import { trpc } from '../shared/wire.fixtures.mjs';
 
 const TOLERANCE = 4;
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -16,15 +16,20 @@ const BLOCKS = [
   ['figure', '.bf-total > *', '[data-testid="home-total"] > *'],
   ['figure bar', '.bf-total .lt-ghost-item', '[data-testid="home-total"] .lt-ghost-item'],
   ['change', '.bf-change > *', '[data-testid="home-change"] > *'],
-  ['ranges', '.bf-ranges', '.hm-hero .lt-segmented'],
+  ['ranges', '.bf-ranges', '.hm-hero .lit-segmented'],
   ['chart', '.hm-chart', '.hm-chart'],
   ['keys tray', '.bf-keys', '[data-testid="home-actions"]'],
   ['key', '.bf-keys .lt-ghost-item', '[data-testid="home-actions"] .lt-ghost-item', true],
   // the markets panel's head: its title is for screen readers only, so the view switch is what it draws
-  ['markets view', '.bf-markets-view', '.hm-markets > .lt-panel-head .lt-segmented'],
+  ['markets view', '.bf-markets-view', '.hm-markets > .lt-panel-head .lit-segmented'],
   // the rail's sections, each one's visible title and its loading bars (the frame draws no words, so a title is a bar)
+  // the centre's sections under the markets (open positions and orders, recent activity), drawn as the rail's are
+  ['centre section', '.bf-centre > .hm-rail-sec', '[data-testid="home-centre"] > .hm-rail-sec', true],
+  ['centre bar', '.bf-centre .lt-ghost-item', '[data-testid="home-centre"] .lt-ghost-item', true],
   ['side section', '.bf-side > .hm-rail-sec', '[data-testid="home-side"] > .hm-rail-sec', true],
-  ['side head', '.bf-side-head', '[data-testid="home-side"] > .hm-rail-sec h2:not([data-sr-only])', true],
+  ['side head', '.bf-side .bf-side-head', '[data-testid="home-side"] > .hm-rail-sec h2:not([data-sr-only])', true],
+  ['centre head', '.bf-centre .bf-side-head', '[data-testid="home-centre"] > .hm-rail-sec h2:not([data-sr-only])', true],
+  ['markets', '.hm-markets', '.hm-markets'],
   ['side bar', '.bf-side .lt-ghost-item', '[data-testid="home-side"] .lt-ghost-item', true],
 ];
 

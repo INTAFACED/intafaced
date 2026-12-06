@@ -63,11 +63,9 @@
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -93,18 +91,18 @@
 <main id="main" tabindex="-1">
 <div class="if-business">
 <div lang="en" style="display: contents;">
-<div data-slot="page" data-width="content" data-density="comfortable" class="w-full min-w-0 px-(--if-gutter) text-fg py-6 mx-auto max-w-(--if-container-max)">
-<header data-slot="page-header" data-density="comfortable" class="flex flex-col gap-3 pb-4">
-<div data-slot="page-header-breadcrumbs">
-<p class="m-0 text-sm font-medium text-fg-2">Personal Pay</p>
-</div>
-<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-<div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-<h1 data-slot="page-header-title" class="m-0 text-xl font-semibold text-fg">P2P order</h1>
-</div>
+<div class="pay-p2p">
+<div class="lt-page" data-scale="auto">
+<div data-slot="page" class="lt-page-grid" data-layout="full">
+<div class="lt-page-col" data-span="all">
+<header class="lt-title-row">
+<div>
+<p class="lt-hint">Personal Pay</p>
+<h1 class="lt-title">P2P order</h1>
 </div>
 </header>
-<div data-slot="page-body" data-density="comfortable" class="flex min-w-0 flex-col gap-8 pt-4">
+</div>
+<div class="lt-page-col" data-span="all">
 <div data-testid="p2p-rooms" data-order="true">
 <nav class="lt-tabs" aria-label="P2P rooms" data-region="section-tabs">
 <a href="/p2p" class="lt-tab">Offers</a>
@@ -114,13 +112,15 @@
 <a href="/p2p/access" class="lt-tab">Trading access</a>
 </nav>
 </div>
-<div data-slot="empty-state">
-<div data-slot="state-block" data-kind="empty" class="flex flex-col items-center justify-center gap-1 px-4 py-8 text-center">
-<h3 class="text-md font-medium text-fg">Choose an order</h3>
-<p class="text-base text-fg-2">Order chat opens from one of your orders. Pick an order to read and write messages, and to see its status, payment details and dispute options.</p>
+<div data-slot="empty-state" class="lt-stack">
+<div data-slot="state-block" data-kind="empty" class="lt-state">
+<h3 class="lt-state-title">Choose an order</h3>
+<p class="lt-state-body">Order chat opens from one of your orders. Pick an order to read and write messages, and to see its status, payment details and dispute options.</p>
 </div>
-<div class="mb-8 flex justify-center">
+<div class="lt-actions justify-center">
 <a class="lt-button lt-button-primary" href="/uc/order">Go to Your orders</a>
+</div>
+</div>
 </div>
 </div>
 </div>
@@ -173,5 +173,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

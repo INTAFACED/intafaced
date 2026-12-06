@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { useResource } from '../../shared/resource';
 import { Button } from '../../shared/ui';
 import { ServiceOffNotice, NOT_CONNECTED_CODES, type NotConnectedCode } from '../../shared/service-off';
 import { useSession } from '../session';
@@ -68,25 +69,18 @@ export function TaxStatements() {
   const { api } = useSession();
   const thisYear = new Date().getUTCFullYear();
   const [year, setYear] = useState(thisYear);
-  const [tax, setTax] = useState<Tax>({ kind: 'loading' });
-  // The copy function is new on every render; reading it through a ref keeps the read from restarting each render,
-  // which left the panel on "Opening tax statements…" for good (J-bank-16 #3).
-  const words = useRef(t);
-  words.current = t;
-
-  useEffect(() => {
-    let live = true;
-    setTax({ kind: 'loading' });
-    void api.call(BANK_STATEMENTS_TAX_LIST, { year }).then((result) => {
-      if (!live) return;
-      if (result.ok) return setTax({ kind: 'list', count: result.data.items.length });
-      const code = outside(result.code);
-      setTax(code ? { kind: 'off', code } : { kind: 'refused', words: words.current('taxRefused'), code: result.code ?? null });
-    });
-    return () => {
-      live = false;
-    };
-  }, [api, year]);
+  // The read restarts only for another year: the copy function, new on every render, is read when drawing, so the panel
+  // never stays on "Opening tax statements…" (J-bank-16 #3).
+  const read = useResource(() => api.call(BANK_STATEMENTS_TAX_LIST, { year }), `tax-statements:${year}`);
+  const off = read.resource.status === 'failed' ? outside(read.resource.failure.code) : null;
+  const tax: Tax =
+    read.resource.status === 'loading'
+      ? { kind: 'loading' }
+      : read.resource.status === 'ready'
+        ? { kind: 'list', count: read.resource.data.items.length }
+        : off
+          ? { kind: 'off', code: off }
+          : { kind: 'refused', words: t('taxRefused'), code: read.resource.failure.code ?? null };
 
   return (
     <DepthPanel title={t('taxTitle')} lead={t('taxLead')}>

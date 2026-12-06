@@ -13,8 +13,8 @@ import {
   tokenVoteChoiceSchema as voteChoice,
   tokenVotingTypeSchema as votingType,
 } from '@intafaced/contracts/token-governance';
-import { InsufficientFundsError, LedgerError, formatAmount, parseAmount } from '@intafaced/ledger-client';
-import { hasScope } from '@intafaced/auth';
+import { LedgerError, formatAmount, parseAmount } from '@intafaced/ledger-client';
+import { AuthError, hasScope, requireScope, type Principal, type Scope } from '@intafaced/auth';
 import {
   ActionApprovalConsumeError,
   consumeTokenApproval,
@@ -200,7 +200,8 @@ function toTrpcError(err: unknown): TRPCError {
   if (err instanceof DualControlError || err instanceof ActionApprovalConsumeError) {
     return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
   }
-  if (err instanceof InsufficientFundsError || err instanceof LedgerError) {
+  // Words only: `userCopy` is a table keyed by the ledger's code, and its words never say whether anything booked.
+  if (err instanceof LedgerError) {
     return new TRPCError({ code: 'BAD_REQUEST', message: userCopy(err.code), cause: err });
   }
   if (err instanceof TokenError) {
@@ -291,6 +292,48 @@ function toTrpcError(err: unknown): TRPCError {
     }
   }
   return new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: userCopy('error.generic'), cause: err });
+}
+
+/**
+ * Operator rights on governance, granted only as `requireScope` grants `admin:write` or `admin:treasury`: never from an
+ * API key, and `admin:treasury` only from a two-factor session. Holding the scope string alone grants nothing.
+ */
+function operatorRights(principal: Principal): boolean {
+  return OPERATOR_SCOPES.some((scope) => {
+    if (!hasScope(principal.scopes, scope)) return false;
+    try {
+      requireScope(principal, scope);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+const OPERATOR_SCOPES: readonly Scope[] = ['admin:write', 'admin:treasury'];
+
+/**
+ * Who writes a proposal: an operator (`true`, see `operatorRights`) or a staker holding `token:stake` as `requireScope`
+ * grants it (`false`). Anyone else is refused: UNAUTHORIZED when a second factor would let them in, else FORBIDDEN.
+ */
+function proposalWriter(principal: Principal, call: string): boolean {
+  let refused: AuthError | null = null;
+  for (const scope of [...OPERATOR_SCOPES, 'token:stake'] as const) {
+    if (!hasScope(principal.scopes, scope)) continue;
+    try {
+      requireScope(principal, scope);
+      return scope !== 'token:stake';
+    } catch (err) {
+      if (!(err instanceof AuthError)) throw err;
+      if (refused === null || err.code === 'mfa.required') refused = err;
+    }
+  }
+  if (refused?.code === 'mfa.required') throw new TRPCError({ code: 'UNAUTHORIZED', message: refused.message, cause: refused });
+  throw new TRPCError({
+    code: 'FORBIDDEN',
+    message: refused?.message ?? `${call} requires token:stake or admin:write`,
+    ...(refused ? { cause: refused } : {}),
+  });
 }
 
 async function guard<T>(fn: () => Promise<T>): Promise<T> {
@@ -514,7 +557,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         }),
       ),
 
-    // ── Staking (live path) ────────────────────────────────────────────────
     // Jurisdiction matrix on every custodial mutation (L2-TOKEN-JURIS).
 
     stake: scopedProcedure('token:stake', { module: 'token' })
@@ -571,8 +613,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         return stakes.map(stakeToWire);
       }),
     ),
-
-    // ── Emissions ──────────────────────────────────────────────────────────
 
     mintEpoch: mountRecord(
       TOKEN_MINT_EPOCH,
@@ -645,7 +685,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         }),
       ),
 
-    // ── Yield aggregation job + operator settlement + burn ────────────────
     // `yield.runWindow` is the §4.3 weekly job: `{ windowId }` only, amounts
     // from ledger.balance(houseFees). Unset/off → token.yield_job_unset.
     // `distributeRevenue` stays a treasury mutation that still binds first-
@@ -946,8 +985,6 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       })),
     ),
 
-    // ── Governance — ballots + close tally (§4.3) ──────────────────────────
-    //
     // `closeProposal` writes passed|rejected from the tally vs owner env bps.
     // Blank env → token.governance_quorum_unset. Grant/listing do not execute
     // (token.governance_execute_unwired). No executeProposal.
@@ -1064,13 +1101,7 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         const userId = ctx.principal.userId;
         if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
 
-        const asAdmin = hasScope(ctx.principal.scopes, 'admin:write') || hasScope(ctx.principal.scopes, 'admin:treasury');
-        if (!asAdmin && !hasScope(ctx.principal.scopes, 'token:stake')) {
-          throw new TRPCError({
-            code: 'FORBIDDEN',
-            message: 'createProposal requires token:stake or admin:write',
-          });
-        }
+        const asAdmin = proposalWriter(ctx.principal, 'createProposal');
 
         const proposal = await token.createProposal({
           kind: input.kind,
@@ -1203,13 +1234,11 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       guard(async () => {
         const userId = ctx.principal.userId;
         if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
-        const asAdmin = hasScope(ctx.principal.scopes, 'admin:write') || hasScope(ctx.principal.scopes, 'admin:treasury');
-        if (!asAdmin && !hasScope(ctx.principal.scopes, 'token:stake')) {
-          throw new TRPCError({ code: 'FORBIDDEN', message: 'editProposal requires token:stake or admin:write' });
-        }
+        const asAdmin = proposalWriter(ctx.principal, 'editProposal');
         const proposal = await token.editProposal({
           proposalId: input.proposalId,
           authorId: userId,
+          asAdmin,
           title: input.title,
           bodyMd: input.bodyMd,
           discussionLink: input.discussionLink,
@@ -1233,8 +1262,7 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       guard(async () => {
         const userId = ctx.principal.userId;
         if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
-        const asAdmin = hasScope(ctx.principal.scopes, 'admin:write') || hasScope(ctx.principal.scopes, 'admin:treasury');
-        return token.governanceHome(userId, asAdmin);
+        return token.governanceHome(userId, operatorRights(ctx.principal));
       }),
     ),
     ...(options.launch ? { launch: createLaunchRouter(options.launch.service, { ...options.launch, approvals }) } : {}),

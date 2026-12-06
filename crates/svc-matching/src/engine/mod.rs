@@ -18,6 +18,8 @@ pub mod reconcile;
 pub mod venue;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -524,6 +526,9 @@ pub struct MatchingEngine {
     /// keeps failing (a full disk, a permission error) would otherwise show only as a journal that keeps growing.
     failed_cuts: u64,
     last_cut_error: Option<String>,
+    /// The venue halt as the door reads it without the engine's lock (#12973): stored with every switch and replay,
+    /// so `/health` answers it while a slow book write holds the lock. The engine's own refusal still reads `modes`.
+    venue_halt_flag: Arc<AtomicBool>,
 }
 
 impl MatchingEngine {
@@ -554,7 +559,19 @@ impl MatchingEngine {
             unannounced: false,
             failed_cuts: 0,
             last_cut_error: None,
+            venue_halt_flag: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// The venue halt, readable without the engine's lock: the same value [`is_venue_halted`](Self::is_venue_halted)
+    /// reads, stored each time a switch or a replay sets it.
+    pub fn venue_halt_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.venue_halt_flag)
+    }
+
+    fn store_venue_halt(&self) {
+        self.venue_halt_flag
+            .store(self.modes.venue_halted, Ordering::SeqCst);
     }
 
     // ── spreads ─────────────────────────────────────────────────────────
@@ -1757,7 +1774,7 @@ impl MatchingEngine {
     // ── cold start ──────────────────────────────────────────────────────
 
     /// Rebuild every book and mode from the journal alone, then announce again what replay printed (the fills, the
-    /// hold cancels and the stops that fired), each under its original key. Stops at a record this port cannot
+    /// cancels and the stops that fired), each under its original key. Stops at a record this port cannot
     /// rebuild, and at state a later slice owns.
     pub fn recover(&mut self) -> Result<Recovered, EngineError> {
         // Read from disk for this start alone, and dropped when it ends: the journal keeps none in memory (#9577). After
@@ -1815,6 +1832,7 @@ impl MatchingEngine {
         }
         self.books = into.books;
         self.modes = replay_modes(&control);
+        self.store_venue_halt();
         self.spreads = spreads;
         self.evidence = venue::Evidence::from_journal(&control);
         for market in self.markets() {
@@ -1857,7 +1875,7 @@ impl MatchingEngine {
         for (market, at, fill) in &into.fills {
             announced.push(fill_event(market, fill, at));
         }
-        for (market, c) in &into.hold_cancels {
+        for (market, c) in into.hold_cancels.iter().chain(&into.cancels) {
             announced.push(cancelled_event(market, c));
         }
         for (market, at, order_id, sequence, t) in &into.triggers {
@@ -2115,6 +2133,9 @@ struct Rebuild {
     books: HashMap<String, OrderBook>,
     fills: Vec<(String, String, Fill)>,
     hold_cancels: Vec<(String, CancelledRef)>,
+    /// The cancels a submit, amend or mark caused (an expired order it cleared, a reduce-only it displaced, a stop's OCO
+    /// sibling), announced again as the live call announced them (#11543).
+    cancels: Vec<(String, CancelledRef)>,
     triggers: Vec<(String, String, String, u64, TriggerFact)>,
     /// The first record that does not rebuild here; replay goes no further once it is set.
     error: Option<WireError>,
@@ -2131,14 +2152,27 @@ impl Rebuild {
         }
     }
 
-    /// `collectFills`: each fill once, in sequence order, and each stop that fired.
+    /// `collectFills`: each fill once, in sequence order, each cancel once, and each stop that fired.
     fn collect(
         &mut self,
         market_id: &str,
         at: &str,
         fills: &[Fill],
+        cancels: &[CancelledRef],
         triggered: &[crate::book::types::TriggerOutcome],
     ) {
+        // An amend that fires its own stop reports that stop's cancels on the result and on its trigger outcome: each
+        // key once, as `events_for_amend` keeps it.
+        let mut seen = HashSet::new();
+        let mut add_cancel = |c: &CancelledRef| {
+            if seen.insert(c.sequence) {
+                self.cancels.push((market_id.to_owned(), c.clone()));
+            }
+        };
+        cancels.iter().for_each(&mut add_cancel);
+        for t in triggered {
+            t.cancellations.iter().for_each(&mut add_cancel);
+        }
         let mut chunk: Vec<Fill> = Vec::new();
         let mut add = |f: &Fill| {
             if !chunk.contains(f) {
@@ -2200,7 +2234,13 @@ impl ReplayBooks for Rebuild {
             return;
         }
         let at = js_string(record.field("at"));
-        self.collect(market_id, &at, &result.fills, &result.triggered);
+        self.collect(
+            market_id,
+            &at,
+            &result.fills,
+            &result.cancellations,
+            &result.triggered,
+        );
         self.drop_if_never_traded(market_id);
     }
 
@@ -2232,7 +2272,13 @@ impl ReplayBooks for Rebuild {
         };
         let result = book.amend(&cmd, clock);
         let at = js_string(record.field("at"));
-        self.collect(market_id, &at, &result.fills, &result.triggered);
+        self.collect(
+            market_id,
+            &at,
+            &result.fills,
+            &result.cancellations,
+            &result.triggered,
+        );
         self.drop_if_never_traded(market_id);
     }
 
@@ -2261,7 +2307,7 @@ impl ReplayBooks for Rebuild {
         let walked = book.apply_mark(Some(mark));
         let at = js_string(record.field("at"));
         for r in &walked.amended {
-            self.collect(market_id, &at, &r.fills, &r.triggered);
+            self.collect(market_id, &at, &r.fills, &r.cancellations, &r.triggered);
         }
     }
 

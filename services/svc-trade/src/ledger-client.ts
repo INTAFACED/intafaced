@@ -1,4 +1,5 @@
-import { createHttpLedgerClient, type LedgerClient } from '@intafaced/ledger-client';
+import { createHttpLedgerClient } from '@intafaced/ledger-client';
+import type { TradeLedger } from './trade-ledger.js';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { installPreTradeCredit } from './futures/pretrade-credit.js';
@@ -16,21 +17,25 @@ installPreTradeCredit();
  * goes over this client into svc-ledger, which owns the balance graph. It implements the same `LedgerClient`
  * interface the in-memory reference implements, so the money paths in `spot/trade-service.ts` are written once.
  *
- * 25s is the caller deadline inside HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS (hold-outcome.ts), so one call, retries
- * included, never outlasts it. A timeout has no cause.code, so classifyHoldPostError returns unknown and the order
+ * 25s is the caller deadline inside POST_IN_FLIGHT_BOUND_SECONDS (@intafaced/ledger-client), so one call, retries
+ * included, never outlasts it. A timeout proves nothing (`provesPostNotCommitted` is false), so the order
  * stays. A timeout is never a refusal. A retried post is safe: the ledger answers a reused key with the original.
  */
 export const LEDGER_CALL_DEADLINE_MS = 25_000;
+
+export type { TradeLedger } from './trade-ledger.js';
+export { tradeLedgerOver } from './trade-ledger.js';
 
 export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
-): LedgerClient {
-  return createHttpLedgerClient({
+): TradeLedger {
+  const options = {
     baseUrl,
     sign: serviceCallSigner({ service: 'svc-trade', audience: 'svc-ledger', legacySecret: internalSecret, s2s }),
     timeoutMs: LEDGER_CALL_DEADLINE_MS,
     deadlineMs: LEDGER_CALL_DEADLINE_MS,
-  });
+  };
+  return createHttpLedgerClient(options);
 }

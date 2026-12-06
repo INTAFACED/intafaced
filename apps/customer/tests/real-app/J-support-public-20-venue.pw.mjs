@@ -16,6 +16,7 @@ import {
   testDeposit,
   testVenue,
   venueBalance,
+  venueAccount,
   venueForThisFile,
   venueRecord,
 } from './venue.mjs';
@@ -165,120 +166,131 @@ test(`${J} #1 only a record that already belongs to the ticket's customer can be
   // deposit, under its own id) and nothing on our ledger, with their own TEST wallet connected in the app.
   const who = await signUp(page, 'j20l');
   await verify(page, who);
+  // Their passkey first: adding it ends the account's other sessions.
+  const passkey = await testPasskey(await api(who));
   const walletKey = testWalletKey();
   const owner = privateKeyToAccount(walletKey).address.toLowerCase();
-  const depositRef = `deposit:${J}:${owner}:${RUN}:link`;
-  expect(await testDeposit(owner, 'USDC', '50', depositRef)).toBe(true);
-  await openVenuePage(page, who, '/trade/convert', walletKey);
-  const client = await api(who);
-  const runs = { label: `${J} ${RUN} link`, key: `j20l:${RUN}` };
-  const ticket = await openRequest(who, runs, 'linked');
-  await lead('mutation', 'claim', { ticketId: ticket.id }).catch(() => null);
-  const link = (kind, recordId, ticketId = ticket.id) => asDesk('lead', 'mutation', 'linkRecord', { ticketId, kind, recordId });
-
-  // The customer's own order: it rests on the file's own TEST market, on their own venue account, signed by their wallet.
-  const { symbol } = await ownSpotMarket(J, 'JSP', 'L');
-  const own = await venueOrderOf(who, walletKey, symbol, 'lo');
-  expect(own.outcome, JSON.stringify(own.outcome).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
-  expect((await venueRecord(owner, '/open-orders')).value.map((o) => o.venueClientOrderId)).toContain(own.cloid);
-  // Their own withdrawal, signed by their wallet, and the venue's own id for the deposit that credited their account.
-  const { withdrawalKey } = await venueWithdrawalOf(who, walletKey, 'lw');
-  const arrivals = (await venueRecord(owner, '/arrivals')).value;
-  expect(arrivals.map((a) => [a.arrivalId, a.kind])).toContainEqual([depositRef, 'deposit']);
-
-  // Each links, as svc-trade answers it is theirs; none is marked recovery-required; linking again is the same link.
-  const mine = [];
-  for (const [kind, recordId] of [
-    ['order', own.actionKey],
-    ['withdrawal', withdrawalKey],
-    ['deposit', depositRef],
-  ]) {
-    const res = await link(kind, recordId);
-    expect(res.status, `linkRecord ${kind}: ${res.text.slice(0, 300)}`).toBe(200);
-    expect(res.json.result.data).toMatchObject({ ticketId: ticket.id, kind, recordId, recoveryRequired: false });
-    expect((await link(kind, recordId)).json.result.data).toEqual(res.json.result.data);
-    mine.push(res.json.result.data);
-  }
-
-  // Another customer's real order, withdrawal and deposit, on their own venue account, and keys that hold nothing, are
-  // refused the same way; nothing is linked for them.
-  const other = await visitor(browser);
-  const stranger = await signUp(other, 'j20m');
-  await verify(other, stranger);
-  const strangerKey = testWalletKey();
-  const strangerOwner = privateKeyToAccount(strangerKey).address.toLowerCase();
-  const strangerDeposit = `deposit:${J}:${strangerOwner}:${RUN}:link`;
-  expect(await testDeposit(strangerOwner, 'USDC', '50', strangerDeposit)).toBe(true);
-  await openVenuePage(other, stranger, '/trade/convert', strangerKey);
-  await other.context().close();
-  const theirs = await venueOrderOf(stranger, strangerKey, symbol, 'mo');
-  expect(theirs.outcome).toMatchObject({ definite: true, accepted: true });
-  const theirWithdrawal = (await venueWithdrawalOf(stranger, strangerKey, 'mw')).withdrawalKey;
-  for (const [kind, recordId] of [
-    ['order', theirs.actionKey],
-    ['withdrawal', theirWithdrawal],
-    ['deposit', strangerDeposit],
-    ['order', `order:${owner}:jsp:j20none${RUN}`],
-    ['withdrawal', `withdraw:${owner}:j20none${RUN}`],
-    ['deposit', `deposit:${J}:${owner}:${RUN}:none`],
-    // The customer's own withdrawal named as an order, and their own order named as a deposit: of no such kind.
-    ['order', withdrawalKey],
-    ['deposit', own.actionKey],
-  ]) {
-    const res = await link(kind, recordId);
-    expect(res.status, `linkRecord ${kind}: ${res.text.slice(0, 300)}`).not.toBe(404);
-    expect(res.json?.result?.data, res.text.slice(0, 300)).toBeUndefined();
-    expect(res.text, `${kind} ${recordId}`).toContain('support.link_record_not_owned');
-  }
-  const links = await asDesk('lead', 'query', 'ticketLinks', { ticketId: ticket.id });
-  expect(links.json?.result?.data, links.text.slice(0, 300)).toHaveLength(mine.length);
-  expect(links.json.result.data).toEqual(expect.arrayContaining(mine));
-
-  // The ranking half. Two unclaimed withdrawal requests from the customer, the plain one made first: on age alone it is
-  // read first. The later one is linked to an order whose outcome is not known, made for real: the venue applies the
-  // send and its answer is lost on the way back (a timeout), and then stops answering for this account, so the order
-  // read can learn neither way whether the order is live.
-  const plain = await openRequest(who, runs, 'plain');
-  const flagged = await openRequest(who, runs, 'flagged');
-  let down = false;
+  // Deposit-record linking requires a venue that reports `/arrivals` (strict real-venue mode refuses arrivals
+  // `not_offered` by default); enable arrivals for this step only and restore in finally.
+  const prevSwitches = (await testVenue('/test/switches', {})).body;
+  if (prevSwitches.arrivalsNotOffered) expect((await testVenue('/test/switches', { arrivalsNotOffered: false })).status).toBe(200);
   try {
-    await accountSwitch(owner, { loseAnswers: 1 });
-    const lost = await venueOrderOf(who, walletKey, symbol, 'lu');
-    // Marked first, so a switch that fails after it landed still brings the account back.
-    down = true;
-    await accountSwitch(owner, { down: true });
-    expect(lost.outcome, JSON.stringify(lost.outcome).slice(0, 300)).toMatchObject({ definite: false });
-    const order = doorOk(await client.get(`/api/v1/venue/orders/by-key?actionKey=${encodeURIComponent(lost.actionKey)}`));
-    expect(order.state, JSON.stringify(order).slice(0, 300)).toBe('unknown');
-    const flaggedLink = await lead('mutation', 'linkRecord', { ticketId: flagged.id, kind: 'order', recordId: lost.actionKey });
-    expect(flaggedLink).toMatchObject({ ticketId: flagged.id, kind: 'order', recordId: lost.actionKey, recoveryRequired: true });
+    const depositRef = `deposit:${J}:${owner}:${RUN}:link`;
+    expect(await testDeposit(owner, 'USDC', '50', depositRef)).toBe(true);
+    await openVenuePage(page, who, '/trade/convert', walletKey);
+    const client = await api(who);
+    const runs = { label: `${J} ${RUN} link`, key: `j20l:${RUN}` };
+    const ticket = await openRequest(who, runs, 'linked');
+    await lead('mutation', 'claim', { ticketId: ticket.id }).catch(() => null);
+    const link = (kind, recordId, ticketId = ticket.id) => asDesk('lead', 'mutation', 'linkRecord', { ticketId, kind, recordId });
 
-    // Same category, same age band: the request linked to the unresolved order is read before the older plain one.
-    const ranked = await queueOrder(plain.id, flagged.id);
-    expect(ranked.flagged.score, JSON.stringify(ranked)).toBeGreaterThan(ranked.plain.score);
-    expect(ranked.flagged.at, JSON.stringify(ranked)).toBeLessThan(ranked.plain.at);
-    // On the support desk in the console, the lead's queue of this customer's requests shows it first.
-    const { page: desk } = await founders.console('a');
-    await desk.goto(`${ADMIN}/support?q=${encodeURIComponent(client.userId)}`);
-    const rows = desk.getByRole('region', { name: 'Support queue', exact: true }).locator('tbody tr');
-    const subjects = async () => (await rows.locator('td').allTextContents()).filter((t) => t === plain.subject || t === flagged.subject);
-    await expect.poll(subjects, { timeout: 30_000 }).toEqual([flagged.subject, plain.subject]);
-    await stepPicture(desk);
+    // The customer's own order: it rests on the file's own TEST market, on their own venue account, signed by their wallet.
+    const { symbol } = await ownSpotMarket(J, 'JSP', 'L');
+    const own = await venueOrderOf(who, walletKey, symbol, 'lo');
+    expect(own.outcome, JSON.stringify(own.outcome).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
+    expect((await venueRecord(owner, '/open-orders')).value.map((o) => o.venueClientOrderId)).toContain(own.cloid);
+    // Their own withdrawal, signed by their wallet, and the venue's own id for the deposit that credited their account.
+    const { withdrawalKey } = await venueWithdrawalOf(who, walletKey, passkey, 'lw');
+    const arrivals = (await venueRecord(owner, '/arrivals')).value;
+    expect(arrivals.map((a) => [a.arrivalId, a.kind])).toContainEqual([depositRef, 'deposit']);
+
+    // Each links, as svc-trade answers it is theirs; none is marked recovery-required; linking again is the same link.
+    const mine = [];
+    for (const [kind, recordId] of [
+      ['order', own.actionKey],
+      ['withdrawal', withdrawalKey],
+      ['deposit', depositRef],
+    ]) {
+      const res = await link(kind, recordId);
+      expect(res.status, `linkRecord ${kind}: ${res.text.slice(0, 300)}`).toBe(200);
+      expect(res.json.result.data).toMatchObject({ ticketId: ticket.id, kind, recordId, recoveryRequired: false });
+      expect((await link(kind, recordId)).json.result.data).toEqual(res.json.result.data);
+      mine.push(res.json.result.data);
+    }
+
+    // Another customer's real order, withdrawal and deposit, on their own venue account, and keys that hold nothing, are
+    // refused the same way; nothing is linked for them.
+    const other = await visitor(browser);
+    const stranger = await signUp(other, 'j20m');
+    await verify(other, stranger);
+    const strangerPasskey = await testPasskey(await api(stranger));
+    const strangerKey = testWalletKey();
+    const strangerOwner = privateKeyToAccount(strangerKey).address.toLowerCase();
+    const strangerDeposit = `deposit:${J}:${strangerOwner}:${RUN}:link`;
+    expect(await testDeposit(strangerOwner, 'USDC', '50', strangerDeposit)).toBe(true);
+    await openVenuePage(other, stranger, '/trade/convert', strangerKey);
+    await other.context().close();
+    const theirs = await venueOrderOf(stranger, strangerKey, symbol, 'mo');
+    expect(theirs.outcome).toMatchObject({ definite: true, accepted: true });
+    const theirWithdrawal = (await venueWithdrawalOf(stranger, strangerKey, strangerPasskey, 'mw')).withdrawalKey;
+    for (const [kind, recordId] of [
+      ['order', theirs.actionKey],
+      ['withdrawal', theirWithdrawal],
+      ['deposit', strangerDeposit],
+      ['order', `order:${owner}:jsp:j20none${RUN}`],
+      ['withdrawal', `withdraw:${owner}:j20none${RUN}`],
+      ['deposit', `deposit:${J}:${owner}:${RUN}:none`],
+      // The customer's own withdrawal named as an order, and their own order named as a deposit: of no such kind.
+      ['order', withdrawalKey],
+      ['deposit', own.actionKey],
+    ]) {
+      const res = await link(kind, recordId);
+      expect(res.status, `linkRecord ${kind}: ${res.text.slice(0, 300)}`).not.toBe(404);
+      expect(res.json?.result?.data, res.text.slice(0, 300)).toBeUndefined();
+      expect(res.text, `${kind} ${recordId}`).toContain('support.link_record_not_owned');
+    }
+    const links = await asDesk('lead', 'query', 'ticketLinks', { ticketId: ticket.id });
+    expect(links.json?.result?.data, links.text.slice(0, 300)).toHaveLength(mine.length);
+    expect(links.json.result.data).toEqual(expect.arrayContaining(mine));
+
+    // The ranking half. Two unclaimed withdrawal requests from the customer, the plain one made first: on age alone it is
+    // read first. The later one is linked to an order whose outcome is not known, made for real: the venue applies the
+    // send and its answer is lost on the way back (a timeout), and then stops answering for this account, so the order
+    // read can learn neither way whether the order is live.
+    const plain = await openRequest(who, runs, 'plain');
+    const flagged = await openRequest(who, runs, 'flagged');
+    let down = false;
+    try {
+      await accountSwitch(owner, { loseAnswers: 1 });
+      const lost = await venueOrderOf(who, walletKey, symbol, 'lu');
+      // Marked first, so a switch that fails after it landed still brings the account back.
+      down = true;
+      await accountSwitch(owner, { down: true });
+      expect(lost.outcome, JSON.stringify(lost.outcome).slice(0, 300)).toMatchObject({ definite: false });
+      const order = doorOk(await client.get(`/api/v1/venue/orders/by-key?actionKey=${encodeURIComponent(lost.actionKey)}`));
+      expect(order.state, JSON.stringify(order).slice(0, 300)).toBe('unknown');
+      const flaggedLink = await lead('mutation', 'linkRecord', { ticketId: flagged.id, kind: 'order', recordId: lost.actionKey });
+      expect(flaggedLink).toMatchObject({ ticketId: flagged.id, kind: 'order', recordId: lost.actionKey, recoveryRequired: true });
+
+      // Same category, same age band: the request linked to the unresolved order is read before the older plain one.
+      const ranked = await queueOrder(plain.id, flagged.id);
+      expect(ranked.flagged.score, JSON.stringify(ranked)).toBeGreaterThan(ranked.plain.score);
+      expect(ranked.flagged.at, JSON.stringify(ranked)).toBeLessThan(ranked.plain.at);
+      // On the support desk in the console, the lead's queue of this customer's requests shows it first.
+      const { page: desk } = await founders.console('a');
+      await desk.goto(`${ADMIN}/support?q=${encodeURIComponent(client.userId)}`);
+      const rows = desk.getByRole('region', { name: 'Support queue', exact: true }).locator('tbody tr');
+      const subjects = async () => (await rows.locator('td').allTextContents()).filter((t) => t === plain.subject || t === flagged.subject);
+      await expect.poll(subjects, { timeout: 30_000 }).toEqual([flagged.subject, plain.subject]);
+      await stepPicture(desk);
+    } finally {
+      if (down) await accountSwitch(owner, { down: false });
+    }
+
+    // Once the venue answers again, the order read finds the order live and settles it, and the queue, which reads each
+    // linked order again as it ranks, stops ranking the linked request first: the plain one is read first again.
+    await expect
+      .poll(
+        async () => {
+          const now = await queueOrder(plain.id, flagged.id);
+          return now.plain.at < now.flagged.at && now.plain.score === now.flagged.score;
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
   } finally {
-    if (down) await accountSwitch(owner, { down: false });
+    if (prevSwitches.arrivalsNotOffered) await testVenue('/test/switches', { arrivalsNotOffered: true });
   }
-
-  // Once the venue answers again, the order read finds the order live and settles it, and the queue, which reads each
-  // linked order again as it ranks, stops ranking the linked request first: the plain one is read first again.
-  await expect
-    .poll(
-      async () => {
-        const now = await queueOrder(plain.id, flagged.id);
-        return now.plain.at < now.flagged.at && now.plain.score === now.flagged.score;
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(true);
 });
 
 test(`${J} #7 an account freeze asked from the request is recorded by the identity service with an audit row; the customer's new orders are refused and their agent permissions stopped; their own funds are untouched; a status change never lifts it`, async ({
@@ -745,17 +757,16 @@ test(`${J} #8 the customer reads a plain status, no promised time and no staff-o
 });
 
 /**
- * One TEST venue withdrawal of `who`'s own, through our door as the app makes it: confirmed with their TEST passkey
+ * One TEST venue withdrawal of `who`'s own, through our door as the app makes it: confirmed with their TEST `passkey`
  * (identity's step-up for `trade.step_up.venue.withdraw`), prepared, signed by their own wallet and sent, to their own
  * wallet. Its key and the venue's nonce for it, once the venue reports it done.
  */
-async function venueWithdrawalOf(who, walletKey, tag) {
+async function venueWithdrawalOf(who, walletKey, passkey, tag) {
   const session = await api(who);
   const key = privateKeyToAccount(walletKey);
   const owner = key.address.toLowerCase();
   const withdrawalKey = `withdraw:${owner}:j20${tag}${RUN}`;
   const fields = { withdrawalKey, owner, subAccount: '', asset: 'USDC', amount: '5', destination: owner };
-  const passkey = await testPasskey(session);
   const stepUpApprovalId = await confirmStepUp(session, passkey, {
     scope: 'trade.step_up.venue.withdraw',
     purpose: 'venue.withdraw',
@@ -778,6 +789,11 @@ async function venueWithdrawalOf(who, walletKey, tag) {
   );
   expect(sent.outcome, JSON.stringify(sent.outcome).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
   const nonce = prepared.prepared.nonce;
+  // The account was funded by the TEST venue's deposit control, so no tokens on the TEST chain stand behind it and the
+  // venue's chain payer never pays it (packages/venue-sim/src/chain-deposits.ts): the venue's own TEST settle control
+  // settles this one withdrawal, and no other journey's (a no-op if the chain payer already paid it).
+  const settled = await testVenue('/test/settle-withdrawals', { account: await venueAccount(owner), nonce });
+  expect(settled.status, JSON.stringify(settled.body)).toBe(200);
   await expect
     .poll(async () => (await venueRecord(owner, '/withdrawal', { nonce })).value?.status, { timeout: 60_000, intervals: [2_000] })
     .toBe('done');
@@ -794,13 +810,15 @@ test(`${J} #2 reading the customer's balance or withdrawal destination is refuse
   // their own TEST wallet connected in the app (signed in on `page`).
   const who = await signUp(page, 'j20g');
   await verify(page, who);
+  // Their passkey first: adding it ends the account's other sessions.
+  const passkey = await testPasskey(await api(who));
   const walletKey = testWalletKey();
   const owner = privateKeyToAccount(walletKey).address.toLowerCase();
   await testDeposit(owner, 'USDC', '50', `deposit:${J}:${owner}:${RUN}:read-grant`);
   await openVenuePage(page, who, '/trade/convert', walletKey);
   const client = await api(who);
   // Their withdrawal that "has not arrived": TEST 5 USDC from their venue account to their own wallet, signed by it.
-  const { withdrawalKey, nonce } = await venueWithdrawalOf(who, walletKey, 'g');
+  const { withdrawalKey, nonce } = await venueWithdrawalOf(who, walletKey, passkey, 'g');
   const subject = `TEST ${J} ${RUN} where did my withdrawal go`;
   const made = await client.post('/api/support/trpc/create', {
     category: 'deposit_withdraw',

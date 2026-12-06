@@ -1,5 +1,5 @@
 import { Button } from '@intafaced/ui/lit';
-import { DecimalInput, Select } from '@intafaced/ui/lit/templates';
+import { DecimalInput, ListSelect } from '@intafaced/ui/lit/templates';
 import { deskCopy } from './desk-copy';
 
 const none = () => undefined;
@@ -14,7 +14,7 @@ export function EmptyContract() {
   const why = t('Empty desk reason');
   return (
     <section data-testid="futures-empty-desk" aria-label={t('Contract')} className="lt-row">
-      <Select disabled label={t('Choose a contract')} options={[]} value="" placeholder={t('No contract')} />
+      <ListSelect disabled label={t('Choose a contract')} options={[]} value="" placeholder={t('No contract')} />
       <span className="lt-note">{why}</span>
     </section>
   );

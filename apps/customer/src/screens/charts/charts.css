@@ -4,151 +4,194 @@
  */
 @layer theme, base, components, utilities;
 @layer components {
+  /* The workbench as a working surface across the window, in the desk's grammar (issue 12079): a slim gutter, panels with
+     a one-line head, dense type. Only --lit-* roles and rem. */
   .cw-page {
     display: flex;
     flex-direction: column;
-    gap: var(--if-space-4);
-    min-width: 0;
-    padding: var(--if-space-4);
+    gap: 0.5rem;
+    min-inline-size: 0;
+    padding-block: 0.5rem 0.75rem;
+    padding-inline: 0.75rem;
+    color: var(--lit-text-1);
+    font-family: var(--lit-font-ui);
   }
   .cw-page--state {
-    min-height: 320px;
+    min-block-size: 20rem;
   }
+  /* The page's head is one strip, the panel head of the whole workbench: name and lead at the start, the market and
+     its actions at the end. */
   .cw-head {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
-    gap: var(--if-space-3);
+    gap: 0.5rem 1rem;
+    min-block-size: 3rem;
+    padding-block: 0.375rem;
+    padding-inline: 0.875rem;
+    border: 1px solid var(--lit-line);
+    border-radius: var(--lit-radius-tile);
+    background: var(--lit-solid-bg);
+  }
+  .cw-head > div:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    min-inline-size: 0;
   }
   .cw-head h1 {
     margin: 0;
-    font: 600 var(--if-text-lg)/var(--if-leading-lg) var(--if-font-ui);
-    color: var(--if-fg);
+    font-size: var(--lit-type-heading-size);
+    line-height: var(--lit-type-heading-line);
+    font-weight: 600;
+    color: var(--lit-text-1);
   }
   .cw-head p {
     margin: 0;
-    font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-fg-2);
+    font-size: var(--lit-type-label-size);
+    line-height: var(--lit-type-label-line);
+    color: var(--lit-text-2);
   }
   .cw-head-actions {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--if-space-3);
+    align-items: center;
+    gap: 0.5rem;
   }
   .cw-select {
     display: flex;
     flex-direction: column;
-    gap: var(--if-space-0-5);
-    font: 500 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
-    color: var(--if-fg-2);
+    gap: 0.125rem;
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
+    color: var(--lit-text-2);
+  }
+  .cw-head .cw-select {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
   }
   .cw-select select {
-    min-height: 32px;
-    padding: 0 var(--if-space-2);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-sm);
-    background: var(--if-field);
-    color: var(--if-fg);
-    font: 500 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
+    min-block-size: 2rem;
+    padding-block: 0;
+    padding-inline: 0.5rem;
+    border: 1px solid var(--lit-line);
+    border-radius: var(--lit-radius-control);
+    background: var(--lit-field);
+    color: var(--lit-text-1);
+    font: inherit;
+    font-size: var(--lit-type-label-size);
+    font-weight: 600;
   }
   .cw-link {
     display: inline-flex;
     align-items: center;
-    min-height: 32px;
-    color: var(--if-fg);
-    font: 500 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
+    min-block-size: 2rem;
+    padding-inline: 0.75rem;
+    border: 1px solid var(--lit-line);
+    border-radius: var(--lit-radius-control);
+    background: var(--lit-solid-bg-sunken);
+    color: var(--lit-text-1);
+    font: inherit;
+    font-size: var(--lit-type-label-size);
+    font-weight: 600;
+    text-decoration: none;
   }
+  /* The chart panel: one bordered surface, its head (the market and its state) on one line over the toolbars. */
   .cw {
     display: flex;
     flex-direction: column;
-    min-width: 0;
-    background: var(--if-bg);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-md);
+    min-inline-size: 0;
+    background: var(--lit-solid-bg);
+    border: 1px solid var(--lit-line);
+    border-radius: var(--lit-radius-tile);
     overflow: hidden;
   }
   .cw-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--if-space-3);
-    padding: var(--if-space-1-5) var(--if-space-3);
+    gap: 0.75rem;
+    min-block-size: 2.5rem;
+    padding-block: 0.25rem;
+    padding-inline: 0.875rem;
+    border-block-end: 1px solid var(--lit-line);
     overflow-x: auto;
     flex-shrink: 0;
   }
   .cw-chips {
     display: flex;
     align-items: center;
-    gap: var(--if-space-2);
+    gap: 0.125rem;
   }
-  .cw-chips button,
-  .cw-more {
-    height: 28px;
-    padding: 0 var(--if-space-2);
+  .cw-chips button {
+    block-size: 1.75rem;
+    padding-block: 0;
+    padding-inline: 0.5rem;
     border: 0;
-    border-radius: var(--if-r-xs);
+    border-radius: var(--lit-radius-control);
     background: transparent;
-    color: var(--if-fg-2);
-    font: 500 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
+    color: var(--lit-text-2);
+    font: inherit;
+    font-size: var(--lit-type-label-size);
+    font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
   }
-  .cw-chips button:hover,
-  .cw-more:hover {
-    color: var(--if-fg);
+  .cw-chips button:hover {
+    color: var(--lit-text-1);
   }
-  .cw-chips button[aria-pressed='true'],
-  .cw-more[data-active] {
-    background: var(--if-field);
-    color: var(--if-fg);
+  .cw-chips button[aria-pressed='true'] {
+    background: var(--lit-solid-bg-sunken);
+    color: var(--lit-accent-text);
   }
   .cw-canvas {
     position: relative;
     /* Grows with the add-ons (drawings dock, studies bar) below the chart stage; the stage keeps its own floor. */
-    height: auto;
-    min-height: clamp(260px, 52vh, 520px);
+    block-size: auto;
+    min-block-size: clamp(16rem, 60vh, 44rem);
   }
   .cw-canvas > [data-slot='state-block'] {
     height: 100%;
   }
-  .cw-skeleton {
-    width: 100%;
-    height: 100%;
-    border-radius: 0;
-  }
   .cw-feed {
     margin: 0;
-    padding: var(--if-space-1-5) var(--if-space-3);
-    border-top: 1px solid var(--if-line);
-    font: 400 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
-    color: var(--if-fg-2);
+    padding-block: 0.375rem;
+    padding-inline: 0.875rem;
+    border-block-start: 1px solid var(--lit-line);
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
+    color: var(--lit-text-2);
   }
   .cw-more-charts {
     display: flex;
   }
   .cw-title {
     margin: 0;
-    padding: var(--if-space-2) var(--if-space-3) 0;
-    font: 600 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
-    color: var(--if-fg);
+    font-size: var(--lit-type-label-size);
+    line-height: var(--lit-type-label-line);
+    font-weight: 600;
+    color: var(--lit-text-1);
   }
   /* The chart's tools under one line that opens and closes them. */
   .cw-tools-summary {
     display: flex;
     align-items: center;
     min-block-size: 2rem;
-    padding-inline: var(--if-space-3);
-    border-block-start: 1px solid var(--if-line);
-    color: var(--if-fg-2);
-    font: 500 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
+    padding-inline: 0.875rem;
+    border-block-end: 1px solid var(--lit-line);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-label-size);
+    line-height: var(--lit-type-label-line);
+    font-weight: 600;
     cursor: pointer;
   }
   .cw-bar--options {
     flex-wrap: wrap;
     justify-content: flex-start;
-    border-top: 1px solid var(--if-line);
+    background: var(--lit-solid-bg-sunken);
   }
   .cw-select--inline {
     flex-direction: row;
@@ -203,7 +246,7 @@
     cursor: pointer;
   }
   .cw-templates-btn[aria-expanded='true'] {
-    border-color: var(--if-accent);
+    border-color: var(--lit-accent);
   }
   .cw-templates {
     display: grid;
@@ -323,6 +366,8 @@
     pointer-events: none;
     font: 400 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-mono);
     color: var(--if-fg-2);
+    /* The chart's own background behind the figures, so a candle under them never takes their contrast. */
+    background: var(--if-bg);
   }
   .wc-legend b {
     font-weight: 500;
@@ -361,17 +406,21 @@
     accent-color: var(--if-lime);
   }
   .cw-option {
-    min-height: 32px;
-    padding: 0 var(--if-space-3);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-sm);
+    min-block-size: 1.75rem;
+    padding-block: 0;
+    padding-inline: 0.625rem;
+    border: 1px solid var(--lit-line);
+    border-radius: var(--lit-radius-control);
     background: transparent;
-    color: var(--if-fg);
-    font: 500 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
+    color: var(--lit-text-1);
+    font: inherit;
+    font-size: var(--lit-type-label-size);
+    font-weight: 500;
     cursor: pointer;
   }
   .cw-option[aria-pressed='true'] {
-    background: var(--if-field);
+    border-color: var(--lit-accent);
+    background: var(--lit-solid-bg-sunken);
   }
   .cw-compare-list {
     display: flex;
@@ -434,14 +483,21 @@
   .cg {
     display: flex;
     flex-direction: column;
-    gap: var(--if-space-3);
-    min-width: 0;
+    gap: 0.5rem;
+    min-inline-size: 0;
   }
+  /* The grid's own toolbar: a slim strip in the panel grammar above the charts. */
   .cg-bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--if-space-3);
+    gap: 0.5rem 0.75rem;
+    min-block-size: 2.5rem;
+    padding-block: 0.25rem;
+    padding-inline: 0.875rem;
+    border: 1px solid var(--lit-line);
+    border-radius: var(--lit-radius-tile);
+    background: var(--lit-solid-bg);
   }
   .cg-sync {
     display: flex;
@@ -515,8 +571,11 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--if-space-2);
-    padding: var(--if-space-2) var(--if-space-3) 0;
+    gap: 0.5rem;
+    min-block-size: 3rem;
+    padding-block: 0.25rem;
+    padding-inline: 0.875rem;
+    border-block-end: 1px solid var(--lit-line);
   }
   .cw-titlerow .cw-title {
     padding: 0;
@@ -664,7 +723,7 @@
   }
   @media (max-width: 760px) {
     .cw-page {
-      padding: var(--if-space-4);
+      padding-inline: 0.5rem;
     }
     .cw-head {
       align-items: stretch;
@@ -678,7 +737,7 @@
       flex-basis: 100%;
     }
     .cw-canvas {
-      min-height: clamp(240px, 46vh, 420px);
+      min-block-size: clamp(15rem, 46vh, 26rem);
     }
     /* On a phone the intervals and the chart styles wrap onto rows instead of running past the card's edge (issue 10320). */
     .cw-bar,
@@ -689,18 +748,55 @@
       justify-content: flex-start;
       overflow-x: visible;
     }
+    /* On a phone the OHLC and change legend wraps to two lines, too wide to lie over the plot: it sits in flow above the
+       chart, which takes the stage's height under it, so it never covers the price axis or the chart's top edge. */
+    .wc-stage {
+      display: flex;
+      flex-direction: column;
+    }
+    .wc-legend {
+      position: static;
+      padding-block: var(--if-space-1);
+      padding-inline: var(--if-space-2);
+    }
+    .wc-host {
+      position: relative;
+      inset: auto;
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: hidden;
+    }
   }
 }
 
-/* The workbench page: the chart on the left, the watchlist panel on the right (one column when narrow). */
+/* The workbench page: the chart panel, the watchlist panel beside it at the desk's column width (one column when narrow). */
 .cw-split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
-  gap: var(--if-space-3);
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 0.5rem;
   align-items: start;
 }
 .cw-split-chart {
-  min-width: 0;
+  min-inline-size: 0;
+}
+/* While a watchlist row is dragged onto the chart, keep the drop zone itself as the hit target so a child loading or
+   remounting under the pointer never detaches the browser's drag target before drop. */
+.cw-split-chart[data-watchlist-drag='true'] * {
+  pointer-events: none;
+}
+/* The watchlist takes the panel grammar beside the chart: the same surface, rim and corner, a dense head. */
+.cw-split > .wl {
+  gap: 0.5rem;
+  padding-block: 0.625rem;
+  padding-inline: 0.875rem;
+  border-color: var(--lit-line);
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-solid-bg);
+  font-size: var(--lit-type-label-size);
+}
+.cw-split > .wl > .wl-head h2 {
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
 }
 @media (max-width: 960px) {
   .cw-split {

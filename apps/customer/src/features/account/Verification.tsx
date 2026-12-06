@@ -1,7 +1,7 @@
 // volt-room: /verification
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Field, PageColumn, PageGrid, Surface } from '@intafaced/ui/lit';
-import { Dialog, FlowTemplate, StatusChip } from '@intafaced/ui/lit/templates';
+import { Dialog, FlowTemplate, SelectField, StatusChip } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { Empty, Failure, Loading } from './kit-parts';
 import { uiCopy } from '../../shared/ui-copy';
@@ -13,7 +13,7 @@ import { VerificationLadder } from './VerificationLadder';
 import { VerificationCases } from './VerificationCases';
 import { VerificationCapabilities } from './VerificationCapabilities';
 import { VerificationCapabilityRefused, VerificationRestrictions } from './VerificationRestrictions';
-import { VerificationAttempts } from './VerificationAttempts';
+import { VerificationAttempts, useVerificationLock } from './VerificationAttempts';
 import { VerificationGuided } from './VerificationGuided';
 import { VerificationProofOfAddress } from './VerificationProofOfAddress';
 import { VerificationSelfie } from './VerificationSelfie';
@@ -39,10 +39,12 @@ import {
   type VerificationRecord,
   type VerificationStatus,
 } from './verification-guards';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { callAs } from '../../shared/api';
 import { IDENTITY_KYC_SUBMIT, IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
+import { useMounted, useEventListener } from '../../shared/outside';
+import { useLifetime } from '../../shared/lifetime';
 
 type Original = { owner: string; client: ApiClient; token: string; tier: RequestedTier; country: string; mount: object; path: string };
 type Known = {
@@ -90,14 +92,13 @@ export function Verification() {
   const [problem, setProblem] = useState<Problem | null>(null),
     [selected, setSelected] = useState<VerificationRecord | null>(null);
   // At the owner's limit on rejected requests the form holds until the lockout ends (I-kyc-compliance-10).
-  const [locked, setLocked] = useState(false),
-    [lockRefusals, setLockRefusals] = useState(0);
+  const [lockRefusals, setLockRefusals] = useState(0);
   const [stored, setStored] = useState<{ owner: string | null; value: VerificationJournal }>(() => ({
     owner: userId,
     value: userId ? readVerification(userId) : emptyJournal,
   }));
-  const mounted = useRef(true),
-    mount = useRef({}),
+  const mounted = useMounted();
+  const mount = useRef({}),
     original = useRef<Original | null>(null),
     running = useRef<Original | null>(null);
   const abort = useRef<AbortController | null>(null),
@@ -125,20 +126,16 @@ export function Verification() {
   if (resource.status === 'ready') lastCasesKey.current = resource.data.records.map((row) => `${row.id}.${row.status}`).join(',');
   // A status read that failed still lets the history read on its own.
   const casesKey = lastCasesKey.current ?? (resource.status === 'failed' ? 'status-unread' : null);
-  useEffect(() => {
-    mounted.current = true;
-    const changed = (event: StorageEvent) => {
-      if (userId && (event.key === verificationKey(userId) || event.key === null))
-        setStored({ owner: userId, value: readVerification(userId) });
-    };
-    window.addEventListener('storage', changed);
-    return () => {
-      mounted.current = false;
-      abort.current?.abort();
-      window.removeEventListener('storage', changed);
-    };
-  }, [userId]);
-  useEffect(() => {
+  const attempts = useVerificationLock(userId && casesKey !== null ? `${casesKey}:${lockRefusals}` : null);
+  const locked = attempts.locked;
+  useLifetime(() => abort.current?.abort(), userId);
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (userId && (event.key === verificationKey(userId) || event.key === null))
+      setStored({ owner: userId, value: readVerification(userId) });
+  });
+  const [seenActor, setSeenActor] = useState({ api, userId });
+  if (seenActor.api !== api || seenActor.userId !== userId) {
+    setSeenActor({ api, userId });
     privateContext.current = { api, userId };
     original.current = null;
     abort.current?.abort();
@@ -152,7 +149,7 @@ export function Verification() {
     setBankRoute(BANK_ROUTE_OPEN);
     setLimit(50);
     setStored({ owner: userId, value: userId ? readVerification(userId) : emptyJournal });
-  }, [api, userId]);
+  }
   const sameActor = (intent: Original) =>
     mounted.current &&
     intent.mount === mount.current &&
@@ -544,7 +541,7 @@ export function Verification() {
               <p className="lt-muted">
                 <Copy k="requestBody" />
               </p>
-              {casesKey !== null && <VerificationAttempts recordsKey={`${casesKey}:${lockRefusals}`} onLocked={setLocked} />}
+              {casesKey !== null && <VerificationAttempts attempts={attempts} />}
               {offeredTiers.length > 0 ? (
                 <form
                   ref={form}
@@ -554,25 +551,16 @@ export function Verification() {
                     open();
                   }}
                 >
-                  <label className="lt-field">
-                    <span>
-                      <Copy k="tier" />
-                    </span>
-                    <select
-                      value={privateVisible ? chosenTier : (offeredTiers[0] ?? 'basic')}
-                      disabled={blocked}
-                      onChange={(event) => {
-                        const parsed = requestedTier.safeParse(event.target.value);
-                        if (parsed.success) setTier(parsed.data);
-                      }}
-                    >
-                      {offeredTiers.map((level) => (
-                        <option key={level} value={level}>
-                          {t(level)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <SelectField
+                    label={<Copy k="tier" />}
+                    value={privateVisible ? chosenTier : (offeredTiers[0] ?? 'basic')}
+                    disabled={blocked}
+                    onChange={(value) => {
+                      const parsed = requestedTier.safeParse(value);
+                      if (parsed.success) setTier(parsed.data);
+                    }}
+                    options={offeredTiers.map((level) => ({ value: level, label: t(level) }))}
+                  />
                   <Field
                     label={t('country')}
                     name="kyc-country"

@@ -9,6 +9,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { parseVerificationLimits, type VerificationLimitConfig } from './verification-limits.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-ads-merchant-02 / J-p2p-03 #4: a buy ad's per-order range fits its maker's verification level, refused at post and
@@ -68,7 +69,7 @@ describe('svc-p2p per-order limits by level and the balance on edit (P-ads-merch
   }, 30_000);
 
   const service = (verificationLimits: VerificationLimitConfig = TABLE) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       verificationLimits,

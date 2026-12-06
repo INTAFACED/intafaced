@@ -26,7 +26,7 @@ const J = 'J-charts-desk-01';
 const CHART = '/charts/BTC-USDT';
 
 const title = (page) => page.getByTestId('chart-title').first();
-const canvas = (page) => page.getByRole('img', { name: 'Price chart of BTC/USDT' }).first();
+const canvas = (page) => page.getByRole('application', { name: 'Price chart of BTC/USDT' }).first();
 const pressedInterval = (page) => page.getByRole('group', { name: 'Chart intervals' }).first().locator('button[aria-pressed="true"]');
 
 const view = (page) => viewOf(canvas(page));
@@ -413,7 +413,7 @@ test(`${J}, part of #7, checked on today's engine chart: reads the numbers the c
     const tick = (await marketOf(pair)).precision.price;
     expect(tick).toBe(digits === 2 ? '0.01' : '0.0001');
     if (path !== CHART) await page.goto(`${path}?interval=1m`);
-    const chart = page.getByRole('img', { name: `Price chart of ${pair}` }).first();
+    const chart = page.getByRole('application', { name: `Price chart of ${pair}` }).first();
     await expect(chart).toHaveAttribute('data-drawn-format', `0.${'0'.repeat(digits)}`);
     await expect(chart).toHaveAttribute('data-drawn-min-move', String(Number(tick)));
     const shown = page.getByTestId('chart-legend').first().locator('b');

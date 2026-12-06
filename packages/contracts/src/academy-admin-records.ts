@@ -1672,6 +1672,7 @@ export const ACADEMY_ADMIN_SAVE_CUSTOM_ROLE = defineProcedure({
   access: { caller: 'scope', scope: 'admin:write', module: 'academy' },
   refusals: {
     'academy.cert_invalid': 'BAD_REQUEST',
+    'academy.permission_denied': 'FORBIDDEN',
     'academy.reason_required': 'BAD_REQUEST',
     'academy.role_escalation': 'FORBIDDEN',
     'academy.role_limit_reached': 'PRECONDITION_FAILED',

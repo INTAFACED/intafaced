@@ -1,0 +1,578 @@
+/*
+ * The new perp desk (/trade/perps): Desk 1's docked columns with the redesign's flat panels. Every colour is a role
+ * token; the root's data-palette='lime-a' re-values them to Lime A for everything inside, dialogs included (the kit's
+ * dialogs are native <dialog> elements drawn in place, so they keep the scope).
+ */
+
+/* The desk is the whole page, edge to edge: the room's own gutters and gaps go. */
+:root :is(.if-app, .public-shell) > main [data-screen='perps'] .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
+  max-inline-size: none;
+  padding: 0;
+  gap: 0;
+}
+
+/* The desk is calm as the redesign's is: overlays move, data does not, so its loading bars stand still. */
+.pd .lt-ghost .lt-ghost-item {
+  animation: none;
+}
+
+/* The frame fills the window below where it starts, less the space the page keeps under it (PerpsFrame's fitToWindow sets
+   --pd-top and --pd-below); each panel scrolls alone. */
+.pd-room {
+  position: relative;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  block-size: calc(100dvh - var(--pd-top, 0rem) - var(--pd-below, 0rem));
+  min-block-size: 36rem;
+}
+.pd-frame {
+  flex: 1;
+  min-block-size: 0;
+}
+/* The redesign's frame: each panel its own tile with 2px corners, the tiles 4px apart and 4px in from the
+   window's sides, the page's glow between them. The border between two tiles is the 1px track the kit draws, clear here,
+   with 1.5px either side of it; it still takes the drag, and its hover tint stays. */
+.pd-room > .pd-frame {
+  padding: 0 0.285714286rem 0.214285714rem;
+}
+.pd-frame.lt-split,
+.pd-frame .lt-split {
+  gap: 0.107142857rem;
+}
+.pd-frame[data-hairline] > .lt-split-border:not(:hover, :focus-visible),
+.pd-frame [data-hairline] > .lt-split-border:not(:hover, :focus-visible) {
+  background: transparent;
+}
+/* The redesign draws a computer's desk only: a phone keeps its solid bar over a flat page. */
+@container room (max-width: 1023px) {
+  .pd-room.rd {
+    background: var(--bg);
+  }
+  /* Stacked, a panel shows all it holds: nothing in it is cut at its edge. */
+  .pd-room .pd-panel {
+    overflow: visible;
+  }
+  :where(.pd-room) > .topbar {
+    background: var(--panel);
+    border-block-end: 1px solid var(--border);
+  }
+}
+.pd-frame .lt-split,
+.pd-frame .lt-split-cell {
+  min-block-size: 0;
+}
+.pd-frame .lt-split-cell {
+  overflow: hidden;
+}
+/* A part that is itself split fills its cell, so every panel down the tree takes the height its share gives it. */
+.pd-frame .lt-split-cell > .lt-split,
+.pd-frame .lt-split-cell > :is(.pd-slot, .pd-column) {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+/* A panel's place, and the box it is drawn in: both the size of the cell. While a panel is dragged over it, the part it
+   would take is lit (.pd-drop). While panels settle into a new layout (desk-settle.ts), each is drawn whole. */
+.pd-slot {
+  position: relative;
+  min-inline-size: 0;
+}
+.pd-box {
+  block-size: 100%;
+}
+/* A column with a panel below the window: it scrolls from the docked panels to it, and comes to rest on a whole one
+   (PerpsFrame's restWhole), so the ticket's keys at its foot are never left just under the window. Not a scroll snap: one
+   turn of a wheel sprang back, and the ticket was out of its reach. */
+.pd-column {
+  flex: 1 1 0;
+  min-block-size: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.pd-column-window {
+  block-size: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.pd-column-window > * {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+.pd-column-window + .pd-column-window {
+  margin-block-start: 0.285714286rem;
+}
+/* A panel the widget keys (Shift with an arrow) moved to holds the focus itself: its ring is drawn inside its edge, which
+   the cell would clip. */
+.pd-slot .pd-panel:focus-visible {
+  outline: 0.1429rem solid var(--lit-focus);
+  outline-offset: -0.1429rem;
+}
+.pd-slot .pd-panel:focus:not(:focus-visible) {
+  outline: none;
+}
+.pd-room[data-settling] .lt-split-cell {
+  overflow: visible;
+}
+/* Where a dragged panel would land (PerpsFrame's DropTarget): one lit box over the desk, at the place or the half of it
+   the pointer is over (--pd-drop-x, -y, -w, -h, the window's pixels), gliding from one place to the next in 100ms on the
+   long curve (0 under reduced motion). */
+.pd-drop {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 20;
+  box-sizing: border-box;
+  inline-size: calc(var(--pd-drop-w) * 1px);
+  block-size: calc(var(--pd-drop-h) * 1px);
+  translate: calc(var(--pd-drop-x) * 1px) calc(var(--pd-drop-y) * 1px);
+  border: 1px solid var(--lit-up);
+  background: var(--lit-header-tint);
+  opacity: 0.7;
+  pointer-events: none;
+  transition-property: translate, inline-size, block-size;
+  transition-duration: var(--if-dur-100);
+  transition-timing-function: var(--if-ease-long);
+}
+
+/* The layout tabs (S10): their look is frame.css's; + opens the new-layout popover.
+   The tabs scroll sideways in their own strip; + stays outside it, since a scrolling box clips both ways and would hide
+   the popover. */
+.pd-layouts {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-inline-size: 0;
+}
+.workspace-tabs {
+  overflow-x: auto;
+  padding-inline-end: 0.0714rem;
+}
+/* A strip longer than its room shows that it continues: a shade over its far end while there is more (the kit's .lt-tabs
+   shade), drawn without an animation so reduced motion keeps it. Elsewhere lt-scroll-row's fade stands in. */
+@supports (container-type: scroll-state) {
+  .workspace-tabs.lt-scroll-row,
+  [dir='rtl'] .workspace-tabs.lt-scroll-row {
+    container-type: scroll-state;
+    animation: none;
+  }
+  @container scroll-state(scrollable: inline-end) {
+    .workspace-tabs::after {
+      content: '';
+      flex: none;
+      position: sticky;
+      inset-inline-end: 0;
+      inline-size: 2.5rem;
+      margin-inline-start: -2.5rem;
+      align-self: stretch;
+      pointer-events: none;
+      background: linear-gradient(to right, transparent, var(--panel)); /* look-drift-allow: LTR end of the strip */
+    }
+    [dir='rtl'] .workspace-tabs::after {
+      background: linear-gradient(to left, transparent, var(--panel)); /* look-drift-allow: RTL end of the strip */
+    }
+  }
+}
+.pd-add {
+  position: relative;
+  flex: none;
+}
+/* A layout's panels drawn from its own grid: 24 columns by 24 rows. */
+.pd-preset-art {
+  flex: 1;
+  min-block-size: 0;
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  grid-template-rows: repeat(24, 1fr);
+  gap: 1px;
+  margin-block: 0.7143rem;
+  margin-inline: 0.2857rem;
+  overflow: hidden;
+  border: 1px solid var(--lit-line);
+  border-radius: 0.2857rem;
+  background: var(--lit-line);
+}
+.pd-preset-art > span {
+  display: flex;
+  min-inline-size: 0;
+  min-block-size: 0;
+  background: var(--lit-page);
+}
+.pd-preset-art svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* Rename and delete: the field, then the keys at the end. */
+.pd-rename {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.pd-dialog-keys {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-block-start: 0.75rem;
+}
+/* The beta's closing question (BetaMoveQuestion): a strip above the panels, which give it the height it takes,
+   so it sits on none of them. */
+.pd-room > .bmq-strip {
+  flex: none;
+  margin: 0;
+  padding-block: 0.5rem;
+  padding-inline: 1rem;
+  gap: 0.5rem;
+  border-radius: 0;
+  border-inline: 0;
+  border-block-start: 0;
+}
+.pd-room > .bmq-strip h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.pd-room > .bmq-strip form {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 1rem;
+}
+.pd-room > .bmq-strip form > .lt-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+.pd-room > .bmq-strip form > :not(.lt-hint) {
+  margin: 0;
+}
+.pd-unkept {
+  margin: 0;
+  padding-block: 0.25rem;
+  padding-inline: 1rem;
+  color: var(--lit-warn-text);
+  font-size: 0.857rem;
+}
+
+/* A panel: the redesign's thin row, its title, then its body scrolling on its own. */
+.pd-panel {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
+  overflow: hidden;
+  border-radius: var(--lit-radius-mark);
+  background: var(--panel);
+}
+/* The panel in use is ringed along its tile's edge (its cell clips anything outside it). */
+.pd-panel:focus-within {
+  outline: 1px solid var(--lit-line-strong);
+  outline-offset: -1px;
+}
+[data-type='order-entry'] > .widget-title,
+[data-type='scanner'] > .widget-title {
+  margin-block-end: 0.5714rem;
+}
+/* The orders title's TEST mark hangs a pixel below its line: room enough to keep it off the note under it, the table
+   still starting where chart-fills-panel-until-book-fits expects it. */
+[data-type='orders'] > .widget-title {
+  margin-block-end: 0.2857rem;
+}
+/* The head's cells, as the redesign draws them: the link square in a cell 45 wide, its square 17 in from the tile's
+   edge, then the market search in a cell as wide as what it shows; each closed by a divider the head's full height. */
+.pd-panel-head > .pd-head-cell {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  box-sizing: border-box;
+  border-inline-end: 1px solid var(--lit-line);
+}
+.pd-panel-head > .pd-head-link {
+  inline-size: 3.2143rem;
+  padding-inline-start: 1.2143rem;
+}
+.pd-panel-head > .pd-head-search {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  padding-inline: 0.6429rem 0.8571rem;
+}
+/* The row's market search: the redesign's magnifier, opening into a field when it has focus. On the chart the field is
+   the market's name itself. */
+.pd-panel-head:where(:not(.chart-header)) .pd-panel-search {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+.pd .pd-panel-search [data-part='box'] {
+  inline-size: 1rem;
+  min-block-size: 1.7143rem;
+  padding-inline: 0;
+  gap: 0.5rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.pd .pd-panel-search [data-part='box'] input {
+  min-block-size: 1.7143rem;
+  inline-size: 100%;
+}
+/* The asset panel and the options chain name their market beside the search key. */
+.pd :is([data-type='asset'], [data-type='option-chain']) .pd-panel-search [data-part='box'] {
+  inline-size: 8.5714rem;
+}
+.pd :is([data-type='asset'], [data-type='option-chain']) .pd-panel-search [data-part='box'] input {
+  padding: 0;
+  color: var(--text);
+  font-size: 0.9286rem;
+  font-weight: 700;
+}
+.pd .pd-panel-search:focus-within [data-part='box'] {
+  inline-size: 9rem;
+  padding-inline: 0.3571rem;
+  border-color: var(--border);
+}
+.pd-panel-search [data-part='before'] {
+  display: flex;
+}
+/* The magnifier is the field's label, so a press opens the field. */
+.pd-panel-search [data-part='before'] label {
+  display: flex;
+  cursor: pointer;
+}
+/* A list panel narrowed to one market by its search key: "BTC ×", which shows every market again. */
+.pd .pd-head-search .pd-narrowed {
+  flex: none;
+  margin-inline-start: 0.3571rem;
+}
+.pd-panel-search svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.pd-panel-body {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  padding-inline: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+/* These panels bring the redesign's own insets. */
+[data-type='account'] > .pd-panel-body {
+  padding: 0;
+  gap: 0;
+}
+[data-type='account'] > .pd-panel-body > .lt-note {
+  padding-inline: 1rem;
+}
+/* A panel's own TEST mark, small enough to sit between its title and its figures. */
+.pd-room [data-testid='venue-test'] {
+  padding: 0 0.4286rem;
+  font-size: 0.7143rem;
+  line-height: 1.0714rem;
+}
+
+/* The widgets' own cards lie flat in their panel: the panel is the box, so no card sits inside another. */
+.pd-panel-body > .lt-panel,
+.pd-panel-body > .lt-stack > .lt-panel {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+/* A contract's result keeps its figures in tight rows, so its line shows with them. */
+.pd-panel:is([data-type='option-payoff'], [data-type='option-chain']) .lt-kv > div {
+  min-block-size: 0;
+  padding-block: 0.25rem;
+}
+.pd-panel[data-type='option-payoff'] svg[role='img'] {
+  block-size: 8rem;
+}
+
+/* The top bar and, on a phone, the bar of the desk's parts under it: one head. A computer draws only the top bar. */
+.pd-head {
+  display: contents;
+}
+
+/* A phone, or a narrow window: the panels stack and the page scrolls. */
+@container room (max-width: 1023px) {
+  .pd-room {
+    block-size: auto;
+  }
+  /* One part of the layout at a time: the head stays at the top, the shown part under it, Long and Short at the foot. */
+  .pd-head {
+    position: sticky;
+    inset-block-start: var(--if-banner-offset, 0rem);
+    z-index: 45;
+    display: block;
+    background: var(--panel);
+  }
+  :where(.rd) .pd-head > .topbar {
+    position: relative;
+    inset-block-start: auto;
+  }
+  /* A layout with more parts than the window is wide scrolls its bar, never the page. */
+  .pd-phone-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pd-phone-part[hidden] {
+    display: none !important;
+  }
+  /* The spot desk's market strip (its pair, mode and session lines) above every part, so the part shown names it. */
+  .pd-room > .pd-phone-ticker {
+    flex: none;
+    padding-block: 0.5rem;
+    padding-inline: 1rem;
+  }
+  .pd-room:has(> .pd-foot-pair) {
+    padding-block-end: 5rem;
+  }
+  .pd-room > .pd-foot-pair {
+    position: fixed;
+    inset-inline: 0.75rem;
+    inset-block-end: calc(env(safe-area-inset-bottom, 0rem) + 0.5rem);
+    z-index: 44;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  /* A phone draws the app's dock at the foot: the bar stands over it. */
+  @media (max-width: 767px) {
+    .pd-room > .pd-foot-pair {
+      inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem) + 0.5rem);
+    }
+  }
+  .pd-room:has(:is(input, textarea, select, [contenteditable='true']):focus) > .pd-foot-pair {
+    display: none;
+  }
+  /* A panel not drawn yet holds a panel's height, so the ones after it stay below the screen until it is drawn. */
+  .pd-later {
+    min-block-size: 20rem;
+  }
+  .pd-later[data-tall] {
+    min-block-size: 28rem;
+  }
+  .pd-frame,
+  .pd-split {
+    display: flex !important;
+    flex-direction: column;
+  }
+  .pd-frame .lt-split-border {
+    display: none;
+  }
+  .pd-column {
+    overflow: visible;
+  }
+  .pd-column-window {
+    display: block;
+    block-size: auto;
+  }
+  /* Stacked, each panel shows all it holds and the page scrolls: a wide table scrolls in its own box, as on today's desk. */
+  .pd-frame .lt-split-cell,
+  .pd-panel-body {
+    display: block;
+    overflow: visible;
+  }
+  .pd-panel-body > * + * {
+    margin-block-start: 0.5rem;
+  }
+  [data-type='order-entry'] > .pd-panel-body {
+    padding-inline: 0.5rem;
+  }
+  /* The Order part: the ticket's foot (the estimate, Clear and Review) rests on the window's foot, over the dock, from the
+     moment Long shows the part until the order is reviewed, with a keyboard up too, and the fields scroll under it (issue
+     13370). It stays inside the ticket's own card, so the card keeps its look and the sections after it scroll on. */
+  .pd-phone-part [data-type='order-entry'],
+  .pd-phone-part [data-type='order-entry'] [data-testid='venue-ticket'] {
+    overflow: visible;
+  }
+  .pd-phone-part [data-type='order-entry'] .xd-ticket-go {
+    position: sticky;
+    inset-block-end: env(safe-area-inset-bottom, 0rem);
+    z-index: 1;
+  }
+  @media (max-width: 767px) {
+    .pd-phone-part [data-type='order-entry'] .xd-ticket-go {
+      inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem));
+    }
+  }
+  .pd-panel-head:where(:not(.chart-header)) {
+    flex: none;
+    height: auto;
+    flex-wrap: wrap;
+  }
+  /* The bar is one row, kept in view: the app's links, the layouts and the menu that holds the rest. */
+  :where(.rd) .topbar {
+    position: sticky;
+    inset-block-start: var(--if-banner-offset, 0rem);
+    z-index: 45;
+    display: flex;
+    flex: none;
+    height: auto;
+    gap: 0.2857rem;
+    padding-block: 0.2857rem;
+    padding-inline: 0.5714rem;
+  }
+  :where(.rd) .topbar-left {
+    flex: 1;
+  }
+  :where(.rd) .topbar-more {
+    flex: none;
+  }
+  :where(.rd) .topbar-rest {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.2857rem;
+    padding-block: 0.2857rem;
+    padding-inline: 1rem 0.5714rem;
+    border-block-end: 1px solid var(--border);
+    background: var(--panel);
+  }
+  :where(.rd) .topbar-account {
+    margin-inline-start: 0.2857rem;
+  }
+  :where(.rd) .plus-btn {
+    margin-inline-start: 0;
+  }
+  :where(.rd) .market-closed {
+    height: auto;
+    min-height: 2.5714rem;
+    flex-wrap: wrap;
+    padding: 0;
+    background: none;
+    white-space: normal;
+  }
+  :where(.rd) .topbar-right {
+    gap: 0;
+  }
+  /* + may sit at the bar's end edge here, so the new-layout chooser opens from the bar's start edge, under the whole
+     bar, and narrows its two columns to fit the window. */
+  .pd-add {
+    position: static;
+  }
+}
+/* The link square as a key (issue 13829): the whole 44 by 43 cell is the key, its square where the mark stood, 17 in from
+   the tile's edge; the desk's one reaction to the pointer and a press (redesign/shell.css) changes its fill alone, at once. */
+.pd-panel-head > .pd-head-link[data-key] {
+  padding-inline-start: 0;
+}
+.pd-panel-head .pd-link-key {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  inline-size: 3.1429rem;
+  block-size: 100%;
+  min-block-size: 0;
+  padding: 0 0 0 1.2143rem;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: inherit;
+  transition: none;
+}

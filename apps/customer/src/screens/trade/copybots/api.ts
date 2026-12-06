@@ -44,10 +44,9 @@ import {
   signalWebhookSchema,
   studioListSchema,
   studioStrategySchema,
-  venueFollowCheckSchemaOf,
 } from '@intafaced/contracts/trade-copy-room';
 import { parsesAs, type ApiClient, callAs } from '../../../shared/api';
-import { copyFollowSchema, createToolApi } from '../../../features/trade/tool-api';
+import { createToolApi } from '../../../features/trade/tool-api';
 import {
   TRADE_COPY_MY_LEAD,
   TRADE_COPY_LEADER_TRADES,
@@ -71,6 +70,8 @@ import {
   TRADE_COPY_FOLLOW_POSITIONS,
   TRADE_COPY_COPIED_POSITIONS,
   TRADE_COPY_FLATTEN,
+  TRADE_COPY_SET_PROFIT_SHARE,
+  TRADE_COPY_SET_MAX_RATIO,
 } from '@intafaced/contracts/trade-copy-records';
 import { TRADE_SIGNALS_WEBHOOKS_CREATE, TRADE_SIGNALS_WEBHOOKS_LIST } from '@intafaced/contracts/trade-signals-procedures';
 import {
@@ -87,29 +88,6 @@ import {
 } from '@intafaced/contracts/trade-bots-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { TRADE_ALGO_POLICY, TRADE_ALGO_CREATE_TWAP, TRADE_ALGO_LIST } from '@intafaced/contracts/trade-algo-procedures';
-
-export {
-  copyDeskSchema,
-  signalWebhookSchema,
-  platformPausesSchema,
-  algoPolicySchema,
-  botListRowSchema,
-  studioStrategySchema,
-  LEADER_MODES,
-  leaderRowSchema,
-  leaderProfileSchema,
-  leaderTradeSchema,
-  copyPositionSchema,
-  gridBotSchema,
-  gridWithdrawalSchema,
-  gridTopUpSchema,
-  gridSetupSchema,
-  copiedPositionSchema,
-  copiedMarketSchema,
-  leadEarningsSchema,
-  leadLevelSchema,
-  copySkipSchema,
-} from '@intafaced/contracts/trade-copy-room';
 
 export type CopyDesk = z.infer<typeof copyDeskSchema>;
 
@@ -128,7 +106,7 @@ export type SignalPublishRequest = {
   periodSeconds: number | null;
 };
 /** Signals a list read asks for at a time; the service refuses a read without a limit and lists at most 50. */
-export const SIGNAL_PAGE = 50;
+const SIGNAL_PAGE = 50;
 
 export type PlatformPauses = ProcedureOutput<typeof TRADE_COPY_PLATFORM_PAUSES>;
 
@@ -180,7 +158,7 @@ export type CopiedPosition = z.infer<typeof copiedPositionSchema>;
 export type CopiedMarket = z.infer<typeof copiedMarketSchema>;
 
 export type LeadEarnings = ProcedureOutput<typeof TRADE_COPY_LEAD_EARNINGS>;
-export const LEAD_EARNINGS_PAGE = 50;
+const LEAD_EARNINGS_PAGE = 50;
 
 export type LeadLevel = ProcedureOutput<typeof TRADE_COPY_LEAD_LEVEL>;
 
@@ -197,8 +175,8 @@ export type LeadCopier = ProcedureOutput<typeof TRADE_COPY_LEAD_COPIERS>[number]
 export type CopySkip = z.infer<typeof copySkipSchema>;
 
 /** Leaders per directory page and trades per lead page. The service refuses a read without one. */
-export const LEADER_PAGE = 50;
-export const LEADER_TRADES_PAGE = 20;
+const LEADER_PAGE = 50;
+const LEADER_TRADES_PAGE = 20;
 
 export type FollowRequest = {
   leaderId?: string;
@@ -234,7 +212,6 @@ export type TwapRequest = {
   participationBps?: number;
 };
 
-export const venueFollowCheckSchema = venueFollowCheckSchemaOf(copyFollowSchema);
 export type VenueFollowCheck = ProcedureOutput<typeof TRADE_COPY_CHECK_VENUE_FOLLOW>;
 
 export function createRoomApi(api: ApiClient) {
@@ -308,10 +285,10 @@ export function createRoomApi(api: ApiClient) {
     leadMissions: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_MISSIONS, undefined, { signal }),
     leadTrades: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_TRADES, undefined, { signal }),
     leadCopiers: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_COPIERS, undefined, { signal }),
-    /** Always refused `trade.copy_pnl_fee_forbidden`: a profit share is never offered. */
-    setProfitShare: (percent: string) => api.mutate('trade', 'copy.setProfitShare', { percent }, z.unknown()),
-    /** Always refused `trade.copy_pnl_fee_forbidden`: the platform sets no maximum ratio. */
-    setMaxRatio: (ratio: string) => api.mutate('trade', 'copy.setMaxRatio', { ratio }, z.unknown()),
+    /** Always refused `trade.copy_pnl_fee_forbidden`, whatever the person typed: a profit share is never offered, so nothing is sent. */
+    setProfitShare: () => api.call(TRADE_COPY_SET_PROFIT_SHARE, undefined),
+    /** Always refused `trade.copy_pnl_fee_forbidden`, whatever the person typed: the platform sets no maximum ratio. */
+    setMaxRatio: () => api.call(TRADE_COPY_SET_MAX_RATIO, undefined),
     platformPauses: (signal?: AbortSignal) => api.call(TRADE_COPY_PLATFORM_PAUSES, undefined, { signal }),
     createTwap: (input: TwapRequest) => api.call(TRADE_ALGO_CREATE_TWAP, input),
     algoList: (limit: number, signal?: AbortSignal) => api.call(TRADE_ALGO_LIST, { limit }, { signal }),
@@ -322,6 +299,7 @@ export function createRoomApi(api: ApiClient) {
     gridPresets: (signal?: AbortSignal) => api.call(TRADE_BOTS_GRID_PRESETS, undefined, { signal }),
     gridCreate: (input: GridRequest) => callAs(api, TRADE_BOTS_GRID_CREATE, input, gridBotSchema),
     gridGet: (botId: string, signal?: AbortSignal) => callAs(api, TRADE_BOTS_GRID_GET, { botId }, gridBotSchema, { signal }),
+    gridPrepare: (botId: string) => callAs(api, TRADE_BOTS_GRID_GET, { botId, prepare: true }, gridBotSchema),
     gridList: (signal?: AbortSignal) => callAs(api, TRADE_BOTS_GRID_LIST, undefined, z.array(gridBotSchema), { signal }),
     gridStop: (botId: string) => api.call(TRADE_BOTS_GRID_STOP, { botId }),
     gridSubmitPermission: (input: {
@@ -339,6 +317,7 @@ export function createRoomApi(api: ApiClient) {
     recurringCreate: (input: z.input<typeof RECURRING_CREATE.input>) => api.call(RECURRING_CREATE, input),
     recurringSubmitPermission: (input: z.input<typeof RECURRING_SUBMIT_PERMISSION.input>) => api.call(RECURRING_SUBMIT_PERMISSION, input),
     recurringGet: (ruleId: string, signal?: AbortSignal) => api.call(RECURRING_GET, { ruleId }, { signal }),
+    recurringPrepare: (ruleId: string) => api.call(RECURRING_GET, { ruleId, prepare: true }),
     recurringList: (signal?: AbortSignal) => api.call(RECURRING_LIST, {}, { signal }),
     recurringUpdate: (input: z.input<typeof RECURRING_UPDATE.input>) => api.call(RECURRING_UPDATE, input),
     recurringTerminate: (ruleId: string) => api.call(RECURRING_TERMINATE, { ruleId }),

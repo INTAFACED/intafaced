@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { customerRecipeCalls, judgeCustodyLayer, runCustodyLayerCheck, switchDefaultProblems } from './custody-layer-check.mjs';
 
-const CUSTOMER = ['deposit', 'feeCharge', 'rewardPay'];
+const CUSTOMER = ['deposit', 'feeCharge', 'orderHold', 'rewardPay'];
 const ROOT = process.cwd();
 
 test('finds a recipe posted through recipes., an alias, a named import and a dynamic call; ignores platform recipes', () => {
@@ -34,6 +34,40 @@ test('finds a recipe posted through recipes., an alias, a named import and a dyn
   assert.deepEqual(
     customerRecipeCalls(`import { recipes } from '@intafaced/ledger-client';\nconst r = recipes;\nr.feeCharge(a);`, CUSTOMER),
     ['feeCharge'],
+  );
+});
+
+test('finds a customer-balance recipe named on the postRecipe door, and only in a file that imports the door', () => {
+  const door = `import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';\n`;
+  assert.deepEqual(
+    customerRecipeCalls(
+      `${door}const a = { recipe: 'sweepFeesToRewards', input };\nconst b = doorCall({\n  recipe: 'rewardPay',\n  input });`,
+      CUSTOMER,
+    ),
+    ['rewardPay'],
+  );
+  assert.deepEqual(customerRecipeCalls(`const b = { recipe: 'rewardPay', input };`, CUSTOMER), []);
+});
+
+test('finds a customer-balance recipe in a postRecipe call through any client type, with no door import', () => {
+  // svc-token holds its client as its own `TokenLedger`; its door calls are postings all the same.
+  assert.deepEqual(
+    customerRecipeCalls(
+      `await this.ledger.postRecipe({\n  recipe: 'feeCharge',\n  input });\nawait l.postRecipe({ recipe: 'rewardPay', input });`,
+      CUSTOMER,
+    ),
+    ['feeCharge', 'rewardPay'],
+  );
+});
+
+test('finds a customer-balance recipe named in a file that calls postRecipe, however the call reaches the door', () => {
+  // svc-trade's spot holds pass the call through `withCallAttribution` before the door: a posting all the same.
+  assert.deepEqual(
+    customerRecipeCalls(
+      `await svc.ledger.postRecipe(\n  withCallAttribution(\n    { recipe: 'orderHold', input },\n    attribution,\n  ),\n);`,
+      CUSTOMER,
+    ),
+    ['orderHold'],
   );
 });
 

@@ -1,3 +1,4 @@
+import { liquidationPriceOf, maintenanceMarginOf } from '@intafaced/venue-contracts';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 
@@ -26,6 +27,8 @@ export interface VenueCalcInput {
   entryPrice: string;
   exitPrice?: string;
   leverage: string;
+  /** Cross margin: what the account's cross positions can lose before the venue liquidates them; absent for isolated. */
+  crossAvailable?: string;
 }
 
 export interface VenueCalcResult {
@@ -34,6 +37,8 @@ export interface VenueCalcResult {
   tier: { index: number; maxLeverageBps: number; maintenanceRate: string } | null;
   maintenanceRate: string | null;
   maintenanceMargin: string | null;
+  /** True where the venue takes the maintenance requirement on the position's value at the mark, not at its entry. */
+  maintenanceAtMark: boolean;
   liquidationPrice: string | null;
   pnl: string | null;
   roePercent: string | null;
@@ -45,11 +50,13 @@ export interface VenueCalcResult {
 /**
  * Pure exact-bigint margin, liquidation price and P&L calculator for a venue perpetual (J-derivatives-02 #1), driven
  * solely by the venue's published market figures (`marginTiers`, `maintenanceMarginRate`, `maxLeverageBps`,
- * `takerFeeBps`) and our published builder fee (never invented rates). Matches `TestVenueSimulator`'s isolated margin
- * and liquidation formulas unit-for-unit.
+ * `takerFeeBps`) and our published builder fee (never invented rates). On a venue whose tiers carry a deduction the
+ * liquidation price is the order review's own, the opening fee taken from what backs the position (`position-liquidation.ts`); on the others it matches
+ * `TestVenueSimulator`'s isolated margin and liquidation formulas unit-for-unit.
  */
 export function calculateVenueMargin(
-  market: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'takerFeeBps'>,
+  market: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'takerFeeBps'> &
+    Partial<Pick<VenueMarket, 'tickSize'>>,
   input: VenueCalcInput,
   builderFeeBps: string | null,
 ): VenueCalcResult | null {
@@ -89,7 +96,22 @@ export function calculateVenueMargin(
 
   let maintenanceMargin: bigint | null = null;
   let liquidationPrice: bigint | null = null;
-  if (maintenanceRate !== null) {
+  const deducted = (tiers ?? []).flatMap((x) =>
+    x.maintenanceDeduction === undefined
+      ? []
+      : [{ maintenanceRate: parseAmount(x.maintenanceRate), maintenanceDeduction: parseAmount(x.maintenanceDeduction) }],
+  );
+  const feeBps = market.takerFeeBps.known
+    ? parseAmount(market.takerFeeBps.value) + (builderFeeBps !== null ? parseAmount(builderFeeBps) : 0n)
+    : null;
+  if (deducted.length > 0) {
+    maintenanceMargin = maintenanceMarginOf(deducted, notional);
+    const backing = input.crossAvailable === undefined ? initialMargin : parseAmount(input.crossAvailable);
+    const fee = feeBps === null ? 0n : divCeil(mulCeil(notional, feeBps), BPS);
+    const cash = backing - fee + (input.side === 'long' ? -notional : notional);
+    const step = market.tickSize ? parseAmount(market.tickSize) : 1n;
+    liquidationPrice = liquidationPriceOf({ tiers: deducted, size: input.side === 'long' ? size : -size, cash, step });
+  } else if (maintenanceRate !== null) {
     maintenanceMargin = mulFloor(notional, maintenanceRate);
     // Exact simulator formula: cushion = floor((margin - maintenance) / size), long = max(0, entry - cushion), short = entry + cushion.
     const diff = initialMargin - maintenanceMargin;
@@ -117,14 +139,11 @@ export function calculateVenueMargin(
     if (initialMargin > 0n) {
       roePercent = (pnl * 100n * ONE) / initialMargin;
     }
-    if (market.takerFeeBps.known) {
-      const venueRate = parseAmount(market.takerFeeBps.value);
-      const bRate = builderFeeBps !== null ? parseAmount(builderFeeBps) : 0n;
-      const totalBps = venueRate + bRate;
+    if (feeBps !== null) {
       const entryNotional = mulCeil(entry, size);
       const exitNotional = mulCeil(exit, size);
-      const entryFee = divCeil(mulCeil(entryNotional, totalBps), BPS);
-      const exitFee = divCeil(mulCeil(exitNotional, totalBps), BPS);
+      const entryFee = divCeil(mulCeil(entryNotional, feeBps), BPS);
+      const exitFee = divCeil(mulCeil(exitNotional, feeBps), BPS);
       estimatedFees = entryFee + exitFee;
       netPnl = pnl - estimatedFees;
     }
@@ -136,6 +155,7 @@ export function calculateVenueMargin(
     tier,
     maintenanceRate: maintenanceRate === null ? null : formatAmount(maintenanceRate),
     maintenanceMargin: maintenanceMargin === null ? null : formatAmount(maintenanceMargin),
+    maintenanceAtMark: deducted.length > 0,
     liquidationPrice: liquidationPrice === null ? null : formatAmount(liquidationPrice),
     pnl: pnl === null ? null : formatAmount(pnl),
     roePercent: roePercent === null ? null : formatAmount(roePercent),

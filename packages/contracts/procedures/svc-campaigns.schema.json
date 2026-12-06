@@ -161,8 +161,7 @@
                     "properties": {
                       "name": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 120
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                       },
                       "revision": {
                         "type": "integer",
@@ -266,8 +265,7 @@
                       "properties": {
                         "title": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 120
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                         },
                         "event": {
                           "type": "string",
@@ -396,8 +394,7 @@
                                 "properties": {
                                   "title": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 120
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                   },
                                   "event": {
                                     "type": "string",
@@ -813,7 +810,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                        "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                       },
                       {
                         "type": "null"
@@ -1258,8 +1255,7 @@
                           "properties": {
                             "name": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 120
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                             },
                             "revision": {
                               "type": "integer",
@@ -1363,8 +1359,7 @@
                             "properties": {
                               "title": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 120
+                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                               },
                               "event": {
                                 "type": "string",
@@ -1493,8 +1488,7 @@
                                       "properties": {
                                         "title": {
                                           "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 120
+                                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                         },
                                         "event": {
                                           "type": "string",
@@ -1910,7 +1904,7 @@
                           "anyOf": [
                             {
                               "type": "string",
-                              "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                              "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                             },
                             {
                               "type": "null"
@@ -3867,8 +3861,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 120
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
           },
           "type": {
             "type": "string",
@@ -3978,8 +3971,7 @@
                         "properties": {
                           "name": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 120
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                           },
                           "revision": {
                             "type": "integer",
@@ -4079,8 +4071,7 @@
                       "properties": {
                         "title": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 120
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                         },
                         "event": {
                           "type": "string",
@@ -4208,8 +4199,7 @@
                                 "properties": {
                                   "title": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 120
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                   },
                                   "event": {
                                     "type": "string",
@@ -4361,8 +4351,7 @@
                   "properties": {
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                     },
                     "trigger": {
                       "type": "string",
@@ -4382,8 +4371,7 @@
                     },
                     "formula": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                     },
                     "effect": {
                       "type": "string",
@@ -4960,7 +4948,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                        "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                       },
                       {
                         "type": "null"
@@ -5299,8 +5287,7 @@
                         "properties": {
                           "name": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 120
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                           },
                           "revision": {
                             "type": "integer",
@@ -5409,8 +5396,7 @@
                       "properties": {
                         "title": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 120
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                         },
                         "event": {
                           "type": "string",
@@ -5539,8 +5525,7 @@
                                 "properties": {
                                   "title": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 120
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                   },
                                   "event": {
                                     "type": "string",
@@ -6152,7 +6137,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                        "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                       },
                       {
                         "type": "null"
@@ -6274,8 +6259,7 @@
               "properties": {
                 "name": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 80
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                 },
                 "trigger": {
                   "type": "string",
@@ -6295,8 +6279,7 @@
                 },
                 "formula": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                 },
                 "effect": {
                   "type": "string",
@@ -6352,8 +6335,7 @@
                     "properties": {
                       "name": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 120
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                       },
                       "type": {
                         "type": "string",
@@ -6464,8 +6446,7 @@
                                     "properties": {
                                       "name": {
                                         "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 120
+                                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                       },
                                       "revision": {
                                         "type": "integer",
@@ -6568,8 +6549,7 @@
                                   "properties": {
                                     "title": {
                                       "type": "string",
-                                      "minLength": 1,
-                                      "maxLength": 120
+                                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                     },
                                     "event": {
                                       "type": "string",
@@ -6698,8 +6678,7 @@
                                             "properties": {
                                               "title": {
                                                 "type": "string",
-                                                "minLength": 1,
-                                                "maxLength": 120
+                                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                               },
                                               "event": {
                                                 "type": "string",
@@ -6852,8 +6831,7 @@
                               "properties": {
                                 "name": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 80
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                                 },
                                 "trigger": {
                                   "type": "string",
@@ -6873,8 +6851,7 @@
                                 },
                                 "formula": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 200
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                                 },
                                 "effect": {
                                   "type": "string",
@@ -7453,7 +7430,7 @@
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                    "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                                   },
                                   {
                                     "type": "null"
@@ -7972,8 +7949,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["campaignId", "reason"],
@@ -8641,8 +8617,7 @@
                         "properties": {
                           "name": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 120
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                           },
                           "revision": {
                             "type": "integer",
@@ -8751,8 +8726,7 @@
                       "properties": {
                         "title": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 120
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                         },
                         "event": {
                           "type": "string",
@@ -8881,8 +8855,7 @@
                                 "properties": {
                                   "title": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 120
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                   },
                                   "event": {
                                     "type": "string",
@@ -9494,7 +9467,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                        "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                       },
                       {
                         "type": "null"
@@ -9616,8 +9589,7 @@
               "properties": {
                 "name": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 80
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                 },
                 "trigger": {
                   "type": "string",
@@ -9637,8 +9609,7 @@
                 },
                 "formula": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                 },
                 "effect": {
                   "type": "string",
@@ -9694,8 +9665,7 @@
                     "properties": {
                       "name": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 120
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                       },
                       "type": {
                         "type": "string",
@@ -9806,8 +9776,7 @@
                                     "properties": {
                                       "name": {
                                         "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 120
+                                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                       },
                                       "revision": {
                                         "type": "integer",
@@ -9910,8 +9879,7 @@
                                   "properties": {
                                     "title": {
                                       "type": "string",
-                                      "minLength": 1,
-                                      "maxLength": 120
+                                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                     },
                                     "event": {
                                       "type": "string",
@@ -10040,8 +10008,7 @@
                                             "properties": {
                                               "title": {
                                                 "type": "string",
-                                                "minLength": 1,
-                                                "maxLength": 120
+                                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                               },
                                               "event": {
                                                 "type": "string",
@@ -10194,8 +10161,7 @@
                               "properties": {
                                 "name": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 80
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                                 },
                                 "trigger": {
                                   "type": "string",
@@ -10215,8 +10181,7 @@
                                 },
                                 "formula": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 200
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                                 },
                                 "effect": {
                                   "type": "string",
@@ -10795,7 +10760,7 @@
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                    "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                                   },
                                   {
                                     "type": "null"
@@ -11211,8 +11176,7 @@
                           "properties": {
                             "name": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 120
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                             },
                             "revision": {
                               "type": "integer",
@@ -11321,8 +11285,7 @@
                         "properties": {
                           "title": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 120
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                           },
                           "event": {
                             "type": "string",
@@ -11451,8 +11414,7 @@
                                   "properties": {
                                     "title": {
                                       "type": "string",
-                                      "minLength": 1,
-                                      "maxLength": 120
+                                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                     },
                                     "event": {
                                       "type": "string",
@@ -12064,7 +12026,7 @@
                       "anyOf": [
                         {
                           "type": "string",
-                          "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                          "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                         },
                         {
                           "type": "null"
@@ -12186,8 +12148,7 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 80
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                   },
                   "trigger": {
                     "type": "string",
@@ -12207,8 +12168,7 @@
                   },
                   "formula": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                   },
                   "effect": {
                     "type": "string",
@@ -12264,8 +12224,7 @@
                       "properties": {
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 120
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                         },
                         "type": {
                           "type": "string",
@@ -12376,8 +12335,7 @@
                                       "properties": {
                                         "name": {
                                           "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 120
+                                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                         },
                                         "revision": {
                                           "type": "integer",
@@ -12480,8 +12438,7 @@
                                     "properties": {
                                       "title": {
                                         "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 120
+                                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                       },
                                       "event": {
                                         "type": "string",
@@ -12610,8 +12567,7 @@
                                               "properties": {
                                                 "title": {
                                                   "type": "string",
-                                                  "minLength": 1,
-                                                  "maxLength": 120
+                                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                                 },
                                                 "event": {
                                                   "type": "string",
@@ -12764,8 +12720,7 @@
                                 "properties": {
                                   "name": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 80
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                                   },
                                   "trigger": {
                                     "type": "string",
@@ -12785,8 +12740,7 @@
                                   },
                                   "formula": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 200
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                                   },
                                   "effect": {
                                     "type": "string",
@@ -13365,7 +13319,7 @@
                                   "anyOf": [
                                     {
                                       "type": "string",
-                                      "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                      "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                                     },
                                     {
                                       "type": "null"
@@ -13794,8 +13748,7 @@
                         "properties": {
                           "name": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 120
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                           },
                           "revision": {
                             "type": "integer",
@@ -13904,8 +13857,7 @@
                       "properties": {
                         "title": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 120
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                         },
                         "event": {
                           "type": "string",
@@ -14034,8 +13986,7 @@
                                 "properties": {
                                   "title": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 120
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                   },
                                   "event": {
                                     "type": "string",
@@ -14647,7 +14598,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                        "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                       },
                       {
                         "type": "null"
@@ -14769,8 +14720,7 @@
               "properties": {
                 "name": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 80
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                 },
                 "trigger": {
                   "type": "string",
@@ -14790,8 +14740,7 @@
                 },
                 "formula": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                 },
                 "effect": {
                   "type": "string",
@@ -14847,8 +14796,7 @@
                     "properties": {
                       "name": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 120
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                       },
                       "type": {
                         "type": "string",
@@ -14959,8 +14907,7 @@
                                     "properties": {
                                       "name": {
                                         "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 120
+                                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                       },
                                       "revision": {
                                         "type": "integer",
@@ -15063,8 +15010,7 @@
                                   "properties": {
                                     "title": {
                                       "type": "string",
-                                      "minLength": 1,
-                                      "maxLength": 120
+                                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                     },
                                     "event": {
                                       "type": "string",
@@ -15193,8 +15139,7 @@
                                             "properties": {
                                               "title": {
                                                 "type": "string",
-                                                "minLength": 1,
-                                                "maxLength": 120
+                                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                               },
                                               "event": {
                                                 "type": "string",
@@ -15347,8 +15292,7 @@
                               "properties": {
                                 "name": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 80
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                                 },
                                 "trigger": {
                                   "type": "string",
@@ -15368,8 +15312,7 @@
                                 },
                                 "formula": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 200
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                                 },
                                 "effect": {
                                   "type": "string",
@@ -15948,7 +15891,7 @@
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                    "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                                   },
                                   {
                                     "type": "null"
@@ -16223,8 +16166,7 @@
             "properties": {
               "name": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 120
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
               },
               "type": {
                 "type": "string",
@@ -16334,8 +16276,7 @@
                             "properties": {
                               "name": {
                                 "type": "string",
-                                "minLength": 1,
-                                "maxLength": 120
+                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                               },
                               "revision": {
                                 "type": "integer",
@@ -16435,8 +16376,7 @@
                           "properties": {
                             "title": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 120
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                             },
                             "event": {
                               "type": "string",
@@ -16564,8 +16504,7 @@
                                     "properties": {
                                       "title": {
                                         "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 120
+                                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                       },
                                       "event": {
                                         "type": "string",
@@ -16717,8 +16656,7 @@
                       "properties": {
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 80
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                         },
                         "trigger": {
                           "type": "string",
@@ -16738,8 +16676,7 @@
                         },
                         "formula": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                         },
                         "effect": {
                           "type": "string",
@@ -17316,7 +17253,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                            "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                           },
                           {
                             "type": "null"
@@ -17659,8 +17596,7 @@
                         "properties": {
                           "name": {
                             "type": "string",
-                            "minLength": 1,
-                            "maxLength": 120
+                            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                           },
                           "revision": {
                             "type": "integer",
@@ -17769,8 +17705,7 @@
                       "properties": {
                         "title": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 120
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                         },
                         "event": {
                           "type": "string",
@@ -17899,8 +17834,7 @@
                                 "properties": {
                                   "title": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 120
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                   },
                                   "event": {
                                     "type": "string",
@@ -18512,7 +18446,7 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                        "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                       },
                       {
                         "type": "null"
@@ -18634,8 +18568,7 @@
               "properties": {
                 "name": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 80
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                 },
                 "trigger": {
                   "type": "string",
@@ -18655,8 +18588,7 @@
                 },
                 "formula": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                 },
                 "effect": {
                   "type": "string",
@@ -18712,8 +18644,7 @@
                     "properties": {
                       "name": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 120
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                       },
                       "type": {
                         "type": "string",
@@ -18824,8 +18755,7 @@
                                     "properties": {
                                       "name": {
                                         "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 120
+                                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                       },
                                       "revision": {
                                         "type": "integer",
@@ -18928,8 +18858,7 @@
                                   "properties": {
                                     "title": {
                                       "type": "string",
-                                      "minLength": 1,
-                                      "maxLength": 120
+                                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                     },
                                     "event": {
                                       "type": "string",
@@ -19058,8 +18987,7 @@
                                             "properties": {
                                               "title": {
                                                 "type": "string",
-                                                "minLength": 1,
-                                                "maxLength": 120
+                                                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                               },
                                               "event": {
                                                 "type": "string",
@@ -19212,8 +19140,7 @@
                               "properties": {
                                 "name": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 80
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                                 },
                                 "trigger": {
                                   "type": "string",
@@ -19233,8 +19160,7 @@
                                 },
                                 "formula": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 200
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                                 },
                                 "effect": {
                                   "type": "string",
@@ -19813,7 +19739,7 @@
                                 "anyOf": [
                                   {
                                     "type": "string",
-                                    "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                    "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                                   },
                                   {
                                     "type": "null"
@@ -22218,8 +22144,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["accountId", "outcome", "reason"]
@@ -22650,8 +22575,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["accountId", "reason"]
@@ -22981,8 +22905,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["rewardKey", "reason"]
@@ -23491,8 +23414,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 120
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
           },
           "tree": {
             "type": "object",
@@ -24360,8 +24282,7 @@
                               "properties": {
                                 "name": {
                                   "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 120
+                                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                 },
                                 "revision": {
                                   "type": "integer",
@@ -24465,8 +24386,7 @@
                                 "properties": {
                                   "title": {
                                     "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 120
+                                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                   },
                                   "event": {
                                     "type": "string",
@@ -24595,8 +24515,7 @@
                                           "properties": {
                                             "title": {
                                               "type": "string",
-                                              "minLength": 1,
-                                              "maxLength": 120
+                                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                                             },
                                             "event": {
                                               "type": "string",
@@ -25012,7 +24931,7 @@
                               "anyOf": [
                                 {
                                   "type": "string",
-                                  "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                                  "pattern": "^\\s*(?:[A-Za-z0-9_.-]{1,64})\\s*$"
                                 },
                                 {
                                   "type": "null"

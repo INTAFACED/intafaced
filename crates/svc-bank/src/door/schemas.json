@@ -6513,7 +6513,7 @@
     },
     {
       "t": "array",
-      "el": 1555,
+      "el": 1899,
       "checks": [
         { "k": "min_length", "n": 1 },
         { "k": "max_length", "n": 32 }
@@ -7960,7 +7960,45 @@
         ["fee", 665]
       ],
       "catchall": "strict"
-    }
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["from", 30],
+        ["to", 30]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "enum", "values": ["mldsa65+p256.v1"] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9_-]{2603}$/" }] },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9_-]{4412}$/" }] },
+    {
+      "t": "object",
+      "shape": [
+        ["alg", 1893],
+        ["mldsa", 1894],
+        ["p256", 1556]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["alg", 1893],
+        ["mldsa", 1895],
+        ["p256", 1560]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["publicKey", 1896],
+        ["signature", 1897]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "union", "options": [1898, 1555] }
   ],
   "inputs": {
     "accountDetails.get": 0,
@@ -8295,6 +8333,7 @@
     "ops.limitRequests": 1224,
     "ops.onrampFeesNotKnown": 1227,
     "ops.onrampQuotes": 1230,
+    "ops.partnerPayInRecon": 1892,
     "ops.partnerRefusals": 1233,
     "ops.partnerStops": 1235,
     "ops.publishTransferTerms": 1241,

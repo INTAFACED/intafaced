@@ -1,7 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '../volt/parts';
+import { useIdleTimeout } from '../../../shared/idle';
+import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
+import { useDiscoveredWallets } from '../../../shared/wallet-discovery';
+import { useWalletEvents } from '../../../shared/wallet-events';
 import { walletCopy } from './copy';
 import {
   APP_CHAIN_ID,
@@ -9,7 +13,6 @@ import {
   describeRequest,
   payloadText,
   refuseReason,
-  discoverWallets,
   firstAddress,
   isRejection,
   parseChainId,
@@ -18,7 +21,6 @@ import {
   toHexChainId,
   type ChainGuard,
   type DiscoveredWallet,
-  type Eip1193Provider,
   type SignRequest,
   type SignResult,
   type TypedDataDocument,
@@ -239,11 +241,10 @@ export function WalletProvider({
 }) {
   const { language } = usePreferences();
   const { t } = walletCopy.forLocale(language);
-  const [wallets, setWallets] = useState<DiscoveredWallet[]>([]);
   const store = useMemo(browserStore, []);
   const [status, setStatus] = useState<WalletStatus>(() => (remembered(store) ? 'restoring' : 'disconnected'));
-  // Every wallet this page will see has answered discovery: the request was made once the page had loaded.
-  const [discovered, setDiscovered] = useState(!discovery);
+  // `discovered`: every wallet this page will see has answered discovery, the request made once the page had loaded.
+  const { wallets, discovered } = useDiscoveredWallets(discovery);
   const [connected, setConnected] = useState<DiscoveredWallet | null>(null);
   const [address, setAddress] = useState<string | null>(null);
   const [chainId, setChainId] = useState<number | null>(null);
@@ -251,25 +252,8 @@ export function WalletProvider({
   const [pending, setPending] = useState<Pending | null>(null);
   const [sequence, setSequence] = useState<PendingSequence | null>(null);
   const [idleMinutes, setIdleMinutes] = useState<number | null>(null);
+  const [restoreStarted, setRestoreStarted] = useState(false);
   const restored = useRef(false);
-
-  useEffect(() => {
-    if (!discovery || typeof window === 'undefined') {
-      setDiscovered(true);
-      return;
-    }
-    const stop = discoverWallets(window, setWallets);
-    if (document.readyState === 'complete') {
-      setDiscovered(true);
-      return stop;
-    }
-    const loaded = () => setDiscovered(true);
-    window.addEventListener('load', loaded, { once: true });
-    return () => {
-      window.removeEventListener('load', loaded);
-      stop();
-    };
-  }, [discovery]);
 
   const adopt = useCallback((wallet: DiscoveredWallet, accounts: unknown, chain: unknown) => {
     const next = firstAddress(accounts);
@@ -315,15 +299,14 @@ export function WalletProvider({
   );
 
   // A wallet that is still authorised comes back without a prompt (eth_accounts never asks).
-  useEffect(() => {
-    if (restored.current || status !== 'restoring') return;
-    const rdns = remembered(store);
-    const wallet = rdns ? wallets.find((entry) => entry.info.rdns === rdns) : undefined;
-    if (!wallet) {
-      if (discovered) setStatus('disconnected');
-      return;
-    }
+  const restoring = !restoreStarted && status === 'restoring';
+  const rememberedRdns = restoring ? remembered(store) : null;
+  const restoreFrom = rememberedRdns ? (wallets.find((entry) => entry.info.rdns === rememberedRdns) ?? null) : null;
+  if (restoring && !restoreFrom && discovered) setStatus('disconnected');
+  useWhenSet(restoreFrom, (wallet) => {
+    if (restored.current) return;
     restored.current = true;
+    setRestoreStarted(true);
     let answered = false;
     const unanswered = setTimeout(() => {
       answered = true;
@@ -346,79 +329,52 @@ export function WalletProvider({
         clearTimeout(unanswered);
       }
     })();
-  }, [wallets, discovered, status, store, adopt]);
+  });
 
   // A move to another room cancels a sheet that is still open: the room that asked for it is gone.
-  const scopeRef = useRef(scope);
-  useEffect(() => {
-    if (scopeRef.current === scope) return;
-    scopeRef.current = scope;
-    setPending((current) => {
-      if (current) {
-        current.started = true;
-        current.resolve({ status: 'rejected' });
-      }
-      return null;
-    });
-    setSequence((current) => {
-      if (current) {
-        current.started = true;
-        current.resolve({ status: 'rejected', sent: [] });
-      }
-      return null;
-    });
-  }, [scope]);
+  const [scopeSeen, setScopeSeen] = useState(scope);
+  if (scopeSeen !== scope) {
+    setScopeSeen(scope);
+    if (pending) {
+      pending.started = true;
+      pending.resolve({ status: 'rejected' });
+      setPending(null);
+    }
+    if (sequence) {
+      sequence.started = true;
+      sequence.resolve({ status: 'rejected', sent: [] });
+      setSequence(null);
+    }
+  }
 
   // Account and chain changes made inside the wallet.
-  useEffect(() => {
-    const provider: Eip1193Provider | undefined = connected?.provider;
-    if (!provider?.on) return;
-    // A change made in the wallet while the sheet is open voids the sheet: what it showed is no longer what would be signed.
-    const closeOpenRequest = (result: SignResult) => {
-      setPending((current) => {
-        current?.resolve(result);
-        return null;
-      });
-      // A sheet of several steps is void too; nothing in it was sent.
-      setSequence((current) => {
-        current?.resolve(
-          result.status === 'failed' ? { status: 'failed', step: 0, sent: [], message: result.message } : { status: 'rejected', sent: [] },
-        );
-        return null;
-      });
-    };
-    const onAccounts = (accounts: unknown) => {
-      closeOpenRequest({ status: 'rejected' });
-      if (!firstAddress(accounts)) disconnect();
-      else setAddress(firstAddress(accounts));
-    };
-    const onChain = (chain: unknown) => {
-      closeOpenRequest({ status: 'failed', reason: 'chain_mismatch', message: t('signWrongNetwork') });
-      setChainId(parseChainId(chain));
-    };
-    provider.on('accountsChanged', onAccounts);
-    provider.on('chainChanged', onChain);
-    return () => {
-      provider.removeListener?.('accountsChanged', onAccounts);
-      provider.removeListener?.('chainChanged', onChain);
-    };
-  }, [connected, disconnect, t]);
+  // A change made in the wallet while the sheet is open voids the sheet: what it showed is no longer what would be signed.
+  const closeOpenRequest = (result: SignResult) => {
+    setPending((current) => {
+      current?.resolve(result);
+      return null;
+    });
+    // A sheet of several steps is void too; nothing in it was sent.
+    setSequence((current) => {
+      current?.resolve(
+        result.status === 'failed' ? { status: 'failed', step: 0, sent: [], message: result.message } : { status: 'rejected', sent: [] },
+      );
+      return null;
+    });
+  };
+  const onAccounts = (accounts: unknown) => {
+    closeOpenRequest({ status: 'rejected' });
+    if (!firstAddress(accounts)) disconnect();
+    else setAddress(firstAddress(accounts));
+  };
+  const onChain = (chain: unknown) => {
+    closeOpenRequest({ status: 'failed', reason: 'chain_mismatch', message: t('signWrongNetwork') });
+    setChainId(parseChainId(chain));
+  };
+  useWalletEvents(connected?.provider, { accountsChanged: onAccounts, chainChanged: onChain });
 
   // Disconnect on idle: the person sets the time; blank means never.
-  useEffect(() => {
-    if (status !== 'connected' || idleMinutes === null || typeof window === 'undefined') return;
-    let timer = setTimeout(disconnect, idleMinutes * 60_000);
-    const touch = () => {
-      clearTimeout(timer);
-      timer = setTimeout(disconnect, idleMinutes * 60_000);
-    };
-    const events = ['pointerdown', 'keydown'] as const;
-    for (const name of events) window.addEventListener(name, touch);
-    return () => {
-      clearTimeout(timer);
-      for (const name of events) window.removeEventListener(name, touch);
-    };
-  }, [status, idleMinutes, disconnect]);
+  useIdleTimeout(status === 'connected' && idleMinutes !== null ? idleMinutes * 60_000 : null, disconnect);
 
   const switchNetwork = useCallback(async () => {
     if (!connected) return;
@@ -665,7 +621,7 @@ export function WalletProvider({
 }
 
 /** The plain-words sheet that comes before every wallet prompt: what, which contract, amount, spender and expiry. */
-export function SignSheet({
+function SignSheet({
   request,
   account,
   chainId,
@@ -722,7 +678,7 @@ export function SignSheet({
 }
 
 /** The plain-words sheet for several transactions: every step listed in order, each with its exact data, one Continue. */
-export function SequenceSheet({
+function SequenceSheet({
   sequence,
   account,
   chainId,

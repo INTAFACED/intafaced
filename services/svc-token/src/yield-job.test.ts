@@ -31,6 +31,7 @@ function deps(overrides: Partial<YieldJobDeps> & { ledger: MemoryLedger }): Yiel
     yieldJobEnabled: true,
     yieldDistributionCronHours: 168,
     assetId: 'IFC',
+    claimedSources: async () => null,
     distributeRevenue: vi.fn(async (input) => ({
       windowId: input.windowId,
       distributed: input.sources.reduce((acc: Amount, s: { amount: Amount }) => acc + s.amount, 0n),

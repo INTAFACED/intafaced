@@ -513,6 +513,14 @@ const isPlaceholder = (value) => PLACEHOLDER_VALUES.some((p) => p.test(value.tri
  *     at most 24 characters (`fees`, `jurisdiction_rules`: svc-bank's `ops.cardProgrammeConfigure` takes one): no digit,
  *     capital or symbol, so no token, hex, base64 or PEM fits it; a passphrase of plain words under that length is what
  *     it leaves open, only in these files, which `procedures:write` writes from the records' samples;
+ *   · a sample input whose field is `key` and whose value is a BUSINESS KEY with nothing in it: a lowercase prefix, a
+ *     colon, and one hex digit said 8 to 64 times; the prefix, like a setting name, is at most 24 characters, so no
+ *     passphrase hides in it (`announcement:0000000000000000`: svc-ops's `ops.announcements.save`
+ *     takes one). A key that repeats one character carries no information, so no key material fits it; any second
+ *     character in the run is a finding again;
+ *   · a sample input whose field is `token` and whose value is the NIL UUID (`00000000-0000-0000-0000-000000000000`): a
+ *     capability token's sample (svc-identity's `affiliates.shareHits` takes one). Every digit is zero, so it carries no
+ *     information; any other uuid there is a finding;
  *   · a refusal code (`amm.identical_tokens`: a dotted `<area>.<code>` name) mapped to the tRPC status it is sent with,
  *     matched whole against the fixed set tRPC sends, never a prefix or a pattern.
  * Every other file, and every other key, is judged as before.
@@ -522,6 +530,8 @@ const RECORD_ADDRESS_FIELDS = new Set(['token', 'key']);
 const REFUSAL_CODE_KEY = /^[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9_]+)+$/;
 const EVM_ADDRESS_VALUE = /^0x[0-9a-fA-F]{40}$/;
 const SETTING_NAME_VALUE = /^(?=.{1,24}$)[a-z]+(?:_[a-z]+)*$/;
+const NIL_UUID_VALUE = /^0{8}-0{4}-0{4}-0{4}-0{12}$/;
+const EMPTY_BUSINESS_KEY_VALUE = /^(?=[a-z._-]{1,24}:)[a-z]+(?:[._-][a-z]+)*:([0-9a-f])\1{7,63}$/;
 const TRPC_STATUS_WORDS = new Set([
   'BAD_REQUEST',
   'UNAUTHORIZED',
@@ -549,7 +559,8 @@ const isRecordSchemaPublic = (rel, key, value) => {
   const v = jsonText(value);
   return (
     (RECORD_ADDRESS_FIELDS.has(name) && EVM_ADDRESS_VALUE.test(v)) ||
-    (name === 'key' && SETTING_NAME_VALUE.test(v)) ||
+    (name === 'token' && NIL_UUID_VALUE.test(v)) ||
+    (name === 'key' && (SETTING_NAME_VALUE.test(v) || EMPTY_BUSINESS_KEY_VALUE.test(v))) ||
     (REFUSAL_CODE_KEY.test(name) && TRPC_STATUS_WORDS.has(v))
   );
 };

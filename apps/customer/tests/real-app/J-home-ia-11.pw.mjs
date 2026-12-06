@@ -428,7 +428,12 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   await stepPicture();
 });
 
-test(`${J} #4 the same image started as staging or production: the seed service exits with an error and creates nothing`, async () => {
+test(`${J} #4 the same image started as staging or production: the seed service exits with an error and creates nothing`, async ({
+  page,
+  stepPicture,
+}) => {
+  // The refused starts (each a node run) and then the founder's sign-in and Home: as long as #3's own budget.
+  test.setTimeout(240_000);
   const secrets = path.join(ROOT, '.env.founder-secrets.local');
   const secretsAt = () => (existsSync(secrets) ? statSync(secrets).mtimeMs : null);
   const founderVault = path.join(STATE, FOUNDER_VAULT_NAME);
@@ -470,6 +475,25 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   expect(secretsAt()).toBe(secretsBefore);
   expect(vaultText()).toBe(vaultBefore);
   expect(content()).toBe(contentBefore);
+
+  // In the app: the founder signs in with the same details as before the refused starts (the vault is unchanged) and Home
+  // shows only what the test build's seed made in #3, one inbox row labelled TEST: the refused starts added nothing.
+  const founder = vault().founders[0];
+  const ctx = await makeContext({ log: () => {} });
+  await page.goto('/login?redirect=%2Fhome');
+  await page.fill('input[name=identifier]', founder.handle ?? founder.email);
+  await page.fill('input[name=password]', founder.password);
+  await page.fill('input[name=totp]', await founderTotp(ctx, 'a', founder.totpSecret));
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  const inbox = page.getByTestId('home-inbox');
+  await expect(inbox.getByTestId('nf-row')).toHaveCount(1);
+  const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
+  await expect(row).toHaveCount(1);
+  await expect(row.getByTestId('nf-test')).toHaveText('TEST');
+  // Read again after the page: still exactly the one row the test build's seed filed.
+  expect(content()).toBe(contentBefore);
+  await stepPicture();
 });
 
 /** `pnpm local:stack restart customer`, with `env` on top; the stack re-runs its LOCAL TEST host check as it starts. */

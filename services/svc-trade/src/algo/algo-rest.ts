@@ -32,7 +32,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client';
-import { invalidOrder, toCcxtError } from '../ccxt-errors.js';
+import { invalidOrder, logMappedUpstreamError, toCcxtError } from '../ccxt-errors.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 import { TradeError } from '../spot/types.js';
 import type { TradeService } from '../spot/trade-service.js';
@@ -42,7 +42,7 @@ import { DeskError } from '../desk/errors.js';
 import { ALGO_KINDS, algoCreateInputSchema } from './create-input.js';
 import { SpotConditionalError } from '../venue/spot-conditionals.js';
 import { UserVenueDoorError } from '../venue/user-venue-door.js';
-import { refusedAgentKey, venueRefusalReply, type UserVenueRestDeps } from '../venue/user-venue-rest.js';
+import { venueRefusalReply } from '../venue/user-venue-rest.js';
 import type { VenueAlgoOrders } from '../venue/venue-algo.js';
 
 export type AlgoRestPort = Pick<TradeService, 'createTwap' | 'getAlgo' | 'algoProgress' | 'algoList' | 'cancelAlgo' | 'amendAlgo'>;
@@ -56,7 +56,6 @@ export interface AlgoRestDeps {
    * the user-venue door off: such a create refuses `trade.user_venue_off`.
    */
   venueAlgo?: VenueAlgoOrders | null;
-  agentKeyConfined?: UserVenueRestDeps['agentKeyConfined'];
   regionOf?: (req: FastifyRequest) => string;
 }
 
@@ -84,6 +83,7 @@ function refuse(reply: FastifyReply, error: unknown) {
   const mapped = toCcxtError(error);
   // The venue's own refusals (a venue down, a door error) answer as every venue route answers them.
   if (!mapped) return venueRefusalReply(reply, error);
+  logMappedUpstreamError(reply.log, error, mapped);
   const data = error instanceof TradeError ? error.data : undefined;
   return reply.code(mapped.status).send({ ...mapped.body, ...(data ? { data } : {}) });
 }
@@ -167,7 +167,6 @@ export function attachAlgoRestRoutes(app: FastifyInstance, algo: AlgoRestPort | 
     const raw = (req.body ?? {}) as { kind?: unknown; owner?: unknown };
     // A body that names the person's venue account is a TWAP our engine runs there (J-cex-spot-15 #6).
     if (raw.owner !== undefined) {
-      if (await refusedAgentKey(reply, principal, deps)) return;
       return answerVenue(reply, (v) => v.create(principal, raw, deps.regionOf?.(req) ?? ''));
     }
     // Left out means twap, as in the web; any other non-string kind is malformed, never quietly a twap.

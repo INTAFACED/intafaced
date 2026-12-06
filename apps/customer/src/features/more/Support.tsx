@@ -8,7 +8,7 @@ import { FlowTemplate, ReadingTemplate, RecordListTemplate, SelectField, TextAre
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
 import { isHiddenPath } from '../../app/feature-registry';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { useApi, useSession } from '../session';
 import { t as copyText } from './copy';
 import { categoryLabel, topicFromAddress } from './support-category';
@@ -38,6 +38,7 @@ import { readRatedTicketIds } from './support-calls';
 import { CATEGORY_VALUES, type Ticket } from './support-schemas';
 import type { SupportField, SupportFieldValue } from '@intafaced/contracts/support-forms';
 import { SUPPORT_MESSAGE_HEADERS_MAX } from '@intafaced/contracts/support-categories';
+import { localeNumber } from '@intafaced/i18n/display';
 import {
   SUPPORT_CATEGORIES,
   SUPPORT_CREATE,
@@ -484,8 +485,8 @@ function NewRequest({
             {headersTooLong && (
               <p className="lt-refusal" role="alert" data-testid="support__headers-cap">
                 {copy.t('headersTooLong', {
-                  max: SUPPORT_MESSAGE_HEADERS_MAX.toLocaleString('en-US'),
-                  count: headers.trim().length.toLocaleString('en-US'),
+                  max: localeNumber(SUPPORT_MESSAGE_HEADERS_MAX, undefined, 'en-US'),
+                  count: localeNumber(headers.trim().length, undefined, 'en-US'),
                 })}
               </p>
             )}

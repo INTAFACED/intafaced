@@ -120,8 +120,6 @@ export class CompetitionService {
     this.log = options.log ?? (() => undefined);
   }
 
-  // ── Reads ──────────────────────────────────────────────────────────────────
-
   private async row(campaignId: string): Promise<CompetitionRow> {
     const [row] = await this.sql<CompetitionRow[]>`
       SELECT id, type, state, starts_at, ends_at, budget_asset, budget_limit::text AS budget_limit, competition
@@ -163,8 +161,6 @@ export class CompetitionService {
       GROUP BY e.account_id, e.seat, e.pay_to_wallet, e.joined_at, e.read_at, e.unread
       ORDER BY sum(f.notional) DESC NULLS LAST, e.seat ASC`;
   }
-
-  // ── Volume ─────────────────────────────────────────────────────────────────
 
   /**
    * Reads one entrant's fills from the venue and keeps each new one once. Only fills from the later of the period's start
@@ -284,8 +280,6 @@ export class CompetitionService {
     }
   }
 
-  // ── Settlement ─────────────────────────────────────────────────────────────
-
   /**
    * Settles a closed period once. Every entrant is read a last time up to the close; while any is unread, nothing is
    * settled and the next pass tries again. Returns true when this call wrote the settlement.
@@ -373,8 +367,6 @@ export class CompetitionService {
       }
     }
   }
-
-  // ── The board ──────────────────────────────────────────────────────────────
 
   /**
    * The competition as the caller sees it. In the caller's own request their connected wallet is noted on their entry

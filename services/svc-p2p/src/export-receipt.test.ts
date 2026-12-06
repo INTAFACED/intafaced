@@ -12,6 +12,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
 import { csvCell } from './customer-depth.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-trade-orders-14: capped CSV export with audit, and receipts under owner quotas.
@@ -49,7 +50,7 @@ describe('svc-p2p export caps and receipts (P-trade-orders-14)', () => {
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
     instruments = new InstrumentService(sql);
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       exportPolicy: policy,
@@ -170,7 +171,7 @@ describe('svc-p2p export caps and receipts (P-trade-orders-14)', () => {
   // `policy` is read in beforeEach; tests that need caps rebuild the service.
   function rebuild(next: typeof policy) {
     policy = next;
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       exportPolicy: policy,

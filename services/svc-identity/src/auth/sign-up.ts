@@ -3,6 +3,7 @@ import { checkAccess, checkCitizenship, hasSubdivisionRows, isSubdivisionCode, r
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { flowSubjectHash, type PasswordResetMail } from './password-reset.js';
+import { checkMailSourceCap, lockMailSource, mailSourceHash, publishedSourceRateMax, recordMailSourceAttempt } from './mail-source-cap.js';
 import { sealBirthDate } from '../kyc/birth-date.js';
 import { assertPasswordNotBreached, assertPasswordNotIdentity, assertPasswordShape, hashPassword, WeakPasswordError } from './passwords.js';
 import { ACCOUNT_TYPES } from '@intafaced/contracts/identity-call-schemas';
@@ -62,6 +63,8 @@ export interface SignUpPolicy {
   /** Sign-ups (and resends) per address inside the window. */
   readonly requestMax?: number | undefined;
   readonly requestWindowSeconds?: number | undefined;
+  /** Sign-ups (and resends) per caller IP inside the window. Blank refuses (`identity.signup_unwired`). */
+  readonly sourceRequestMax?: number | undefined;
   /** The owner's per-country off switch for sign-up. Blank closes none: sign-up is open where screening allows. */
   readonly closedCountries?: readonly string[] | undefined;
   /** The KYC document key: the date of birth is kept sealed under it. Null keeps none. */
@@ -101,6 +104,8 @@ export interface SignUpStart {
   readonly dateOfBirth: string;
   readonly accountType: AccountType;
   readonly referrerId?: string | undefined;
+  /** Caller address forwarded by the edge (`requestIpAls`), used for the per-source cap. */
+  readonly sourceIp?: string | undefined;
 }
 
 export interface SignUpAccepted {
@@ -127,6 +132,7 @@ type Budget = {
   readonly resendSeconds: number;
   readonly requestMax: number;
   readonly requestWindowSeconds: number;
+  readonly sourceRequestMax: number;
   readonly subjectKey: string;
   readonly mail: PasswordResetMail;
 };
@@ -144,6 +150,7 @@ function requireBudget(deps: SignUpDeps): Budget {
   const resendSeconds = intIn(deps.resendSeconds, 1, MAX_TTL_SECONDS);
   const requestMax = intIn(deps.requestMax, 1, 1_000);
   const requestWindowSeconds = intIn(deps.requestWindowSeconds, 1, MAX_TTL_SECONDS);
+  const sourceRequestMax = publishedSourceRateMax(deps.sourceRequestMax);
   const subjectKey = deps.subjectKey && deps.subjectKey.length >= 32 ? deps.subjectKey : undefined;
   const missing = [
     ttlSeconds === undefined && 'code-ttl',
@@ -151,19 +158,30 @@ function requireBudget(deps: SignUpDeps): Budget {
     resendSeconds === undefined && 'resend',
     requestMax === undefined && 'request-max',
     requestWindowSeconds === undefined && 'request-window',
+    sourceRequestMax === undefined && 'source-request-max',
     subjectKey === undefined && 'subject-key',
   ].filter(Boolean);
-  if (missing.length > 0) {
+  if (
+    missing.length > 0 ||
+    ttlSeconds === undefined ||
+    maxAttempts === undefined ||
+    resendSeconds === undefined ||
+    requestMax === undefined ||
+    requestWindowSeconds === undefined ||
+    sourceRequestMax === undefined ||
+    subjectKey === undefined
+  ) {
     deps.log.warn({ missing }, 'identity.signup_unwired');
     throw new SignUpError('Sign-up is not available yet.', 'identity.signup_unwired');
   }
   return {
-    ttlSeconds: ttlSeconds!,
-    maxAttempts: maxAttempts!,
-    resendSeconds: resendSeconds!,
-    requestMax: requestMax!,
-    requestWindowSeconds: requestWindowSeconds!,
-    subjectKey: subjectKey!,
+    ttlSeconds,
+    maxAttempts,
+    resendSeconds,
+    requestMax,
+    requestWindowSeconds,
+    sourceRequestMax,
+    subjectKey,
     mail: deps.mail,
   };
 }
@@ -318,6 +336,7 @@ export async function startSignUp(deps: SignUpDeps, input: SignUpStart): Promise
   const passwordHash = await hashPassword(input.password);
   const birth = deps.birthDateKey ? sealBirthDate(deps.birthDateKey, input.dateOfBirth.trim()) : null;
   const subjectHash = flowSubjectHash(budget.subjectKey, email);
+  const sourceHash = mailSourceHash(budget.subjectKey, input.sourceIp);
   const code = newCode();
   const expiresAt = new Date(now.getTime() + budget.ttlSeconds * 1000);
   const since = new Date(now.getTime() - budget.requestWindowSeconds * 1000);
@@ -325,6 +344,7 @@ export async function startSignUp(deps: SignUpDeps, input: SignUpStart): Promise
   const flowId = await transaction(
     deps.sql,
     async (tx) => {
+      await lockMailSource(tx, 'signup', sourceHash);
       await tx`SELECT pg_advisory_xact_lock(hashtext(${subjectHash}))`;
       const recent = await tx<Array<{ n: number; oldest: Date | null }>>`
         SELECT count(*)::int AS n, min(created_at) AS oldest FROM auth_flows
@@ -334,6 +354,18 @@ export async function startSignUp(deps: SignUpDeps, input: SignUpStart): Promise
         const oldest = recent[0]!.oldest ? new Date(recent[0]!.oldest) : now;
         throw new SignUpError('Too many sign-ups for this address. Try again later.', 'auth.too_many_attempts', {
           retryAfterSeconds: secondsUntil(new Date(oldest.getTime() + budget.requestWindowSeconds * 1000), now),
+        });
+      }
+      const sourceCap = await checkMailSourceCap(tx, {
+        door: 'signup',
+        sourceHash,
+        max: budget.sourceRequestMax,
+        windowSeconds: budget.requestWindowSeconds,
+        now,
+      });
+      if (!sourceCap.allowed) {
+        throw new SignUpError('Too many sign-ups from this connection. Try again later.', 'auth.too_many_attempts', {
+          retryAfterSeconds: sourceCap.retryAfterSeconds,
         });
       }
       // Abandoned drafts hold a password hash; drop them once their code can no longer be used.
@@ -360,6 +392,7 @@ export async function startSignUp(deps: SignUpDeps, input: SignUpStart): Promise
         INSERT INTO mail_outbox (flow_id, purpose, recipient, code, handle, expires_at, status)
         VALUES (${id}, ${owner ? 'signup-existing' : 'signup-code'}, ${owner ? owner.email : email}, ${owner ? null : code}, NULL, ${expiresAt}, 'pending')
       `;
+      await recordMailSourceAttempt(tx, { door: 'signup', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
       return id;
     },
     { isolation: 'read committed' },
@@ -402,10 +435,11 @@ async function readFlow(sql: Queryable, flowId: string, lock = false): Promise<O
 const EXPIRED = 'This sign-up has expired. Start again.';
 
 /** Step 1b. A new code for the same sign-up, once the resend interval has passed. A known address gets the notice again. */
-export async function resendSignUp(deps: SignUpDeps, input: { flowId: string }): Promise<SignUpAccepted> {
+export async function resendSignUp(deps: SignUpDeps, input: { flowId: string; sourceIp?: string | undefined }): Promise<SignUpAccepted> {
   const budget = requireBudget(deps);
   const now = deps.now();
   const since = new Date(now.getTime() - budget.requestWindowSeconds * 1000);
+  const sourceHash = mailSourceHash(budget.subjectKey, input.sourceIp);
   const code = newCode();
   await transaction(
     deps.sql,
@@ -423,6 +457,7 @@ export async function resendSignUp(deps: SignUpDeps, input: { flowId: string }):
       if (due > now) {
         throw new SignUpError('A code was sent a moment ago.', 'identity.resend_too_soon', { retryAfterSeconds: secondsUntil(due, now) });
       }
+      await lockMailSource(tx, 'signup', sourceHash);
       await tx`SELECT pg_advisory_xact_lock(hashtext(${flow.subject_hash}))`;
       const recent = await tx<Array<{ n: number; oldest: Date | null }>>`
         SELECT count(*)::int AS n, min(m.created_at) AS oldest FROM mail_outbox m JOIN auth_flows f ON f.id = m.flow_id
@@ -432,6 +467,18 @@ export async function resendSignUp(deps: SignUpDeps, input: { flowId: string }):
         const oldest = recent[0]!.oldest ? new Date(recent[0]!.oldest) : now;
         throw new SignUpError('Too many codes for this address. Try again later.', 'auth.too_many_attempts', {
           retryAfterSeconds: secondsUntil(new Date(oldest.getTime() + budget.requestWindowSeconds * 1000), now),
+        });
+      }
+      const sourceCap = await checkMailSourceCap(tx, {
+        door: 'signup',
+        sourceHash,
+        max: budget.sourceRequestMax,
+        windowSeconds: budget.requestWindowSeconds,
+        now,
+      });
+      if (!sourceCap.allowed) {
+        throw new SignUpError('Too many sign-ups from this connection. Try again later.', 'auth.too_many_attempts', {
+          retryAfterSeconds: sourceCap.retryAfterSeconds,
         });
       }
       // A resend renews the code's lifetime, never past one day from the sign-up's start, so a draft cannot be kept alive.
@@ -452,6 +499,7 @@ export async function resendSignUp(deps: SignUpDeps, input: { flowId: string }):
         INSERT INTO mail_outbox (flow_id, purpose, recipient, code, handle, expires_at, status)
         VALUES (${flow.id}, ${known ? 'signup-existing' : 'signup-code'}, ${owner?.email ?? flow.email}, ${known ? null : code}, NULL, ${expiresAt}, 'pending')
       `;
+      await recordMailSourceAttempt(tx, { door: 'signup', sourceHash, windowSeconds: budget.requestWindowSeconds, now });
     },
     { isolation: 'read committed' },
   );
@@ -536,4 +584,3 @@ export async function confirmSignUp(
   if (outcome instanceof SignUpError) throw outcome;
   return outcome;
 }
-export { ACCOUNT_TYPES };

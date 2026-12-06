@@ -1,0 +1,109 @@
+/*
+ * Pay in the new look (issue 12076): one layout pass in the redesign's grammar. Each region is a dense panel; its tab row
+ * is the panel's head on a hairline; each part inside it is a small titled block on a hairline; the other Pay rooms are a
+ * compact row at the card's foot. The words, data, actions and their order stay as they were. Colour, type and radius
+ * come only from the kit's role tokens.
+ */
+
+/* Dense panels: tighter padding, the tile radius and the panel ground. */
+.pay-hub
+  .lt-region:is([data-region='hero'], [data-region='needs-you'], [data-region='watching'], [data-region='step'], [data-region='summary']) {
+  padding-block: 1rem;
+  padding-inline: 1.25rem;
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-solid-bg);
+}
+
+/* The card's tab row is its panel head: on a hairline, with the tab's bar sitting on it. */
+.pay-hub [data-testid='pay-card'] > .lt-tabs {
+  margin-block-start: -0.5rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+
+/* Every heading inside a panel is a small panel title: body size, heading weight, no extra air. */
+.pay-hub .lt-region :is(h2, h3) {
+  margin: 0;
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
+  font-weight: var(--lit-type-heading-weight);
+  letter-spacing: 0;
+  color: var(--lit-text-1);
+}
+.pay-hub .lt-region h4 {
+  margin: 0;
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
+  font-weight: var(--lit-type-heading-weight);
+  color: var(--lit-text-2);
+}
+
+/* A panel's head: its title and its one quiet action on one line. */
+.pay-hub [data-testid='recent-payments'] > .lt-title-row {
+  align-items: center;
+}
+
+/* Receive's parts (your handle, finding you, ways to receive, people not in your contacts, your code and link) each
+   start on a hairline, so the long tab reads as a stack of small blocks. */
+.pay-hub [data-testid='receive-card'] > * + * {
+  padding-block-start: var(--lit-gap-item);
+  border-block-start: 1px solid var(--lit-line);
+}
+
+/* A fieldset part keeps its hairline at its top edge with its legend under it as the block's title, never on the line. */
+.pay-hub [data-testid='receive-card'] > fieldset {
+  margin: 0;
+  padding-inline: 0;
+  padding-block-end: 0;
+  border: 0;
+  border-block-start: 1px solid var(--lit-line);
+}
+.pay-hub [data-testid='receive-card'] > fieldset > legend {
+  float: inline-start;
+  inline-size: 100%;
+  padding: 0;
+  font-weight: var(--lit-type-heading-weight);
+}
+
+/* Recent payments and recent recipients: two blocks of one panel, split by a hairline; their empty words sit at the
+   block's start in the label size, not centred (the kit's data-lit-empty='inline', set in RecentPanel). */
+.pay-hub [data-testid='pay-recent'] > * + * {
+  padding-block-start: var(--lit-gap-item);
+  border-block-start: 1px solid var(--lit-line);
+}
+
+/* The other Pay rooms: a compact row at the card's foot on a hairline, under a small label. Each link keeps a full
+   touch target. */
+.pay-hub [data-testid='pay-rooms'] {
+  gap: 0.5rem;
+  padding-block-start: var(--lit-gap-item);
+  border-block-start: 1px solid var(--lit-line);
+}
+.pay-hub [data-testid='pay-rooms'] > .lt-hint {
+  margin: 0;
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pay-hub [data-testid='pay-rooms'] > .lt-actions {
+  gap: 0.375rem;
+}
+.pay-hub [data-testid='pay-rooms'] .lt-button {
+  min-block-size: 2.75rem;
+  padding-inline: 0.875rem;
+  font-size: var(--lit-type-label-size);
+  border-radius: var(--lit-radius-control);
+}
+
+@media (max-width: 40rem) {
+  .pay-hub
+    .lt-region:is(
+      [data-region='hero'],
+      [data-region='needs-you'],
+      [data-region='watching'],
+      [data-region='step'],
+      [data-region='summary']
+    ) {
+    padding-inline: 1rem;
+  }
+}

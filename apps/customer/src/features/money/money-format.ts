@@ -1,6 +1,6 @@
 import { t as copyText } from './copy';
 import { currentPreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { displayAmount } from '../../shared/money';
 
 /** An amount and its asset in the app's one look, or the words for none. */

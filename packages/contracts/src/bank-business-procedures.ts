@@ -44,6 +44,8 @@ export const BANK_BUSINESS_PENDING = defineProcedure({
     z.object({
       id: z.string(),
       accountId: z.string(),
+      makerUserId: z.string(),
+      checkerUserId: z.string().nullable(),
       makerHandle: z.string().nullable(),
       makerHandleReason: z.enum(['handle_unresolved']).nullable(),
       receiverOwnerHandle: z.string().nullable(),

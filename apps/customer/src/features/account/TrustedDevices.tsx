@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { confirmWithStepUp, type StepUpMethod } from './security-step-up';
 import { trustedDevicesCopy as copy } from './trusted-devices-copy';
@@ -15,6 +15,10 @@ import {
   IDENTITY_TRUSTED_DEVICES_APPROVE,
   IDENTITY_TRUSTED_DEVICES_CONFIRM_SIGN_IN,
 } from '@intafaced/contracts/identity-trusted-devices-procedures';
+import { useMounted } from '../../shared/outside';
+import { deviceName } from './devices-api';
+
+const named = (label: string) => deviceName({ userAgent: label, device: label }) ?? label;
 
 type Pending = { kind: 'remove'; id: string; label: string } | { kind: 'approve'; id: string; label: string };
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -35,13 +39,7 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
   const [problem, setProblem] = useState<'invalidOtp' | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const { resource, reload } = useResource(
     (signal) =>
       userId ? api.call(IDENTITY_TRUSTED_DEVICES_LIST, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null }),
@@ -142,12 +140,12 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
           <ul data-testid="security__rows">
             {state.waiting.map((row) => (
               <li key={row.flowId} data-testid="security__row">
-                <span>{t('waitingRow', { device: row.label, time: stamp(row.createdAt, timeZone) })}</span>
+                <span>{t('waitingRow', { device: named(row.label), time: stamp(row.createdAt, timeZone) })}</span>
                 <Button
                   tone="secondary"
                   disabled={busy}
-                  aria-label={t('approveLabel', { device: row.label })}
-                  onClick={() => open({ kind: 'approve', id: row.flowId, label: row.label })}
+                  aria-label={t('approveLabel', { device: named(row.label) })}
+                  onClick={() => open({ kind: 'approve', id: row.flowId, label: named(row.label) })}
                 >
                   {t('approve')}
                 </Button>
@@ -163,7 +161,7 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
           {state.devices.map((device) => (
             <li key={device.id} data-testid="security__row">
               <div>
-                <strong>{device.label}</strong>{' '}
+                <strong>{named(device.label)}</strong>{' '}
                 {device.current && (
                   <span data-testid="security__ref" className="lt-ref">
                     {t('thisDevice')}
@@ -188,7 +186,7 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
                 <Button
                   tone="secondary"
                   disabled={busy}
-                  aria-label={t('confirmLabel', { device: device.label })}
+                  aria-label={t('confirmLabel', { device: named(device.label) })}
                   onClick={() => void confirmSignIn(device.id)}
                 >
                   {t('confirm')}
@@ -197,8 +195,8 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
               <Button
                 tone="secondary"
                 disabled={busy}
-                aria-label={t('removeLabel', { device: device.label })}
-                onClick={() => open({ kind: 'remove', id: device.id, label: device.label })}
+                aria-label={t('removeLabel', { device: named(device.label) })}
+                onClick={() => open({ kind: 'remove', id: device.id, label: named(device.label) })}
               >
                 {t('remove')}
               </Button>

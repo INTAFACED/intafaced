@@ -2,7 +2,7 @@
 import { test, expect } from './journey.mjs';
 import { api, bestPrices, journeyState, toUnits, tool } from './stack.mjs';
 import { awayBid, fundedTrader, openOrders, signIn } from './desk.mjs';
-import { followOnScreen, leadFill, listLeader, takeBest } from './copy.mjs';
+import { followOnScreen, listLeader, takeBest } from './copy.mjs';
 import { HOLD_MAX_MS } from '../../../../tooling/scripts/local-test-market.mjs';
 
 // J-copy-bots-otc-30, in the running app (docs/roadmap/journeys.json): see my orders, positions, history and depth in one
@@ -80,7 +80,7 @@ test(`${J} #1 opens positions and history: orders and fills listed with statuses
   // Timed from before the ask, as the hold's own lapse is (it is asked, then waits for a cycle to pass).
   const heldAt = Date.now();
   hold();
-  await leadFill(leader, 'buy', '0.001', `${J}-lead-${tag}`);
+  await takeBest(leader, 'buy', '0.001', `${J}-lead-${tag}`);
   // The copy fills while the maker is held: its position is open on the trader's book before the hold ends.
   let copied = [];
   await expect

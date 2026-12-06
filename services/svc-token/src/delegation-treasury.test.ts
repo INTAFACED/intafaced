@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { MemoryEventBus } from '@intafaced/events';
-import { burnAccount, parseAmount, type LedgerClient } from '@intafaced/ledger-client';
+import { burnAccount, parseAmount, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { recordingSql } from './sql-recorder.testkit.js';
@@ -11,6 +11,7 @@ import { createTokenRouter } from './router.js';
 import { TokenError, TokenService } from './token-service.js';
 import { reportLastBuyback, reportTreasury, type TreasurySums } from './treasury-view.js';
 import { userCopy } from './user-copy.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * MC-token-04. Delegation is unavailable because there is no chain service
@@ -194,7 +195,7 @@ describe('treasury view', () => {
       },
     ]);
     const asked: string[] = [];
-    const ledger = new Proxy({} as LedgerClient, {
+    const ledger = new Proxy({} as MemoryLedgerBook, {
       get: (_target, method: string) =>
         method === 'balance'
           ? async (account: unknown) => {
@@ -206,7 +207,7 @@ describe('treasury view', () => {
               throw new Error(`treasuryView must not call ledger.${method}`);
             },
     });
-    const token = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+    const token = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
       assetId: 'IFC',
       emission: DEFAULT_EMISSION_PARAMS,
       buyback: DEFAULT_BUYBACK_PARAMS,

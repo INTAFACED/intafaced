@@ -11,6 +11,8 @@ import {
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { collectBuilderFees, type BuilderFeeClaim, type BuilderFeeClaimReader } from './builder-fee-collect.js';
+import { tradeLedgerOver } from '../ledger-client.js';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
 /**
  * Collect (J-derivatives-17; launch money model, rule 5): one `builderFeeReceive` per claim the venue records for our
@@ -23,9 +25,9 @@ const OURS = '0x00000000000000000000000000000000000000B7';
 const THEIRS = '0x00000000000000000000000000000000000000c8';
 const USER = '11111111-1111-4111-8111-1111111111c0';
 
-let ledger: MemoryLedger;
+let ledger: MemoryLedger & RecipePoster;
 beforeEach(() => {
-  ledger = new MemoryLedger();
+  ledger = tradeLedgerOver(new MemoryLedger());
 });
 const bal = async (ref: Parameters<MemoryLedger['balance']>[0]) => formatAmount((await ledger.balance(ref)).amount);
 const claim = (claimId: string, amount: string, over: Partial<BuilderFeeClaim> = {}): BuilderFeeClaim => ({
@@ -100,7 +102,11 @@ describe('collectBuilderFees', () => {
         return ledger.post(req);
       },
     };
-    const run = await collectBuilderFees({ reader: reader([claim('bad', '1'), claim('c2', '1')]), builder: OURS, ledger: picky });
+    const run = await collectBuilderFees({
+      reader: reader([claim('bad', '1'), claim('c2', '1')]),
+      builder: OURS,
+      ledger: tradeLedgerOver(picky),
+    });
     expect(run).toMatchObject({ status: 'ran', posted: 1, refused: [{ claimId: 'bad', code: 'ledger.asset_unknown' }] });
 
     const frozen = {
@@ -108,12 +114,18 @@ describe('collectBuilderFees', () => {
         throw new LedgerError('posting is frozen', 'ledger.frozen');
       },
     };
-    await expect(collectBuilderFees({ reader: reader([claim('c3', '1')]), builder: OURS, ledger: frozen })).rejects.toThrow('frozen');
+    await expect(
+      collectBuilderFees({ reader: reader([claim('c3', '1')]), builder: OURS, ledger: tradeLedgerOver(frozen) }),
+    ).rejects.toThrow('frozen');
   });
 
   it('a claim of zero, or with a claim id the key cannot carry, never posts', async () => {
     const run = await collectBuilderFees({ reader: reader([claim('c:1', '1'), claim('c2', '0')]), builder: OURS, ledger });
-    expect(run).toMatchObject({ status: 'ran', posted: 0, refused: [{ code: 'ledger.invalid_entry' }, { code: 'ledger.invalid_entry' }] });
+    expect(run).toMatchObject({
+      status: 'ran',
+      posted: 0,
+      refused: [{ code: 'ledger.recipe_input_invalid' }, { code: 'ledger.recipe_input_invalid' }],
+    });
     expect(ledger.journal()).toHaveLength(0);
   });
 });

@@ -72,7 +72,6 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   'Price in': 'Price ({asset})',
   'Size in': 'Size ({asset})',
 
-  // Chart
   Chart: 'Chart',
   'Chart intervals': 'Chart intervals',
   'Chart style': 'Chart style',
@@ -93,6 +92,7 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   L: 'L',
   C: 'C',
   Change: 'Change',
+  Vol: 'Vol',
 
   // Risk summary
   'Risk summary': 'Risk',

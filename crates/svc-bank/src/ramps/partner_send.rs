@@ -6,7 +6,8 @@
 //! partner's own fee on top and what leaves their balance, and moves nothing. The start asks again, refuses if the
 //! partner's fee is no longer the one the person read, and hands the partner one send under the request's business key
 //! (`bank.partner-send:<user>:<request>`): the amount out to the address, and the partner's fee, in one step. A retry
-//! under the same request answers the send already made; the ledger posts nothing.
+//! under the same request answers the send already made, and one asking other terms under it is a conflict; the ledger
+//! posts nothing.
 //!
 //! Every check comes before the partner is asked: the money must be at the partner, the security lock and the owner's
 //! self-freeze open, the network one the registry lists for the coin, the address an address on it and clear of the
@@ -22,7 +23,9 @@ use service_kit::trpc::TrpcError;
 
 use crate::door::Ctx;
 use crate::errors::{Refusal, to_trpc};
-use crate::partner::{AccountRef, SendOutRequest, SentTo, balance_not_known, refuse};
+use crate::partner::{
+    AccountRef, Move, SendOutRequest, SentTo, balance_not_known, move_conflict, refuse,
+};
 use crate::spaces::space::with;
 use crate::transfers::ports::assert_holds_open;
 
@@ -242,6 +245,18 @@ pub fn send_key(user_id: &str, request_id: &str) -> String {
     format!("bank.partner-send:{user_id}:{request_id}")
 }
 
+/// Whether a retry asks the coin, network, address and amount of the send already made under its request, read as
+/// `quote` reads them.
+fn asks_what_was_made(ask: &Ask<'_>, made: &Move) -> bool {
+    let Some(to) = &made.sent_to else {
+        return false;
+    };
+    js_trim(ask.asset_id).to_uppercase() == made.from.asset_id
+        && js_trim(ask.network_id).to_lowercase() == to.network_id
+        && js_trim(ask.address).eq_ignore_ascii_case(&to.address)
+        && parse_amount(js_trim(ask.amount)).ok() == Some(made.amount)
+}
+
 /// `start`: the same checks, the fee the person read, the locks open, then one send at the partner under the request.
 pub fn start(
     d: &Deps<'_>,
@@ -254,8 +269,14 @@ pub fn start(
         return Err(not_held());
     };
     let key = send_key(ask.user_id, request_id);
-    // A retry of a send already made answers it, whatever has changed since (the balance it took, the fee now).
+    // A retry of a send already made answers it, whatever has changed since (the balance it took, the fee now); a
+    // retry asking other terms under its request is a conflict, and moves nothing.
     let made = bank.move_by_key(&key);
+    if let Some(m) = &made
+        && !asks_what_was_made(ask, m)
+    {
+        return Err(move_conflict(&key));
+    }
     let q = match &made {
         Some(m) => Quote {
             asset_id: m.from.asset_id.clone(),
@@ -281,6 +302,12 @@ pub fn start(
         None => {
             let hold = d.transfers.lock.read(ask.user_id)?;
             assert_holds_open(&hold, "a withdrawal")?;
+            crate::kyc_gates::assert_capability_active(
+                d.transfers.kyc_gates.as_deref(),
+                ask.user_id,
+                "transfer_crypto",
+                "a withdrawal",
+            )?;
             quote(d, ask)?
         }
     };
@@ -362,4 +389,78 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcEr
             service_kit::approvals::random_uuid().unwrap_or_default()
         })
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ADDRESS: &str = "0x52908400098527886E0F7030069857D2E4169EE7";
+
+    fn made() -> Move {
+        Move {
+            id: "m1".to_owned(),
+            key: send_key("u1", "r1"),
+            from: AccountRef::main("u1", "USDT"),
+            to: AccountRef::main("partner", "USDT"),
+            amount: parse_amount("25").unwrap_or(Amount::ZERO),
+            moved_at: service_kit::time::Instant::start_of_year(2026),
+            label: "TEST partner bank",
+            payees: None,
+            sent_to: Some(SentTo {
+                network_id: "base".to_owned(),
+                address: ADDRESS.to_owned(),
+            }),
+        }
+    }
+
+    fn ask<'a>(
+        asset_id: &'a str,
+        network_id: &'a str,
+        address: &'a str,
+        amount: &'a str,
+    ) -> Ask<'a> {
+        Ask {
+            user_id: "u1",
+            asset_id,
+            network_id,
+            address,
+            amount,
+        }
+    }
+
+    #[test]
+    fn a_retry_of_the_terms_made_is_the_same_send_as_quote_reads_them() {
+        let m = made();
+        assert!(asks_what_was_made(&ask("USDT", "base", ADDRESS, "25"), &m));
+        assert!(asks_what_was_made(
+            &ask(" usdt ", "BASE", &ADDRESS.to_lowercase(), "25.00"),
+            &m
+        ));
+    }
+
+    #[test]
+    fn a_retry_with_another_amount_address_network_or_coin_is_not_the_send_made() {
+        let m = made();
+        for other in [
+            ask("USDT", "base", ADDRESS, "30"),
+            ask(
+                "USDT",
+                "base",
+                "0x000000000000000000000000000000000000dEaD",
+                "25",
+            ),
+            ask("USDT", "ethereum", ADDRESS, "25"),
+            ask("USDC", "base", ADDRESS, "25"),
+            ask("USDT", "base", ADDRESS, "not a number"),
+        ] {
+            assert!(!asks_what_was_made(&other, &m));
+        }
+        let mut no_send_out = m;
+        no_send_out.sent_to = None;
+        assert!(!asks_what_was_made(
+            &ask("USDT", "base", ADDRESS, "25"),
+            &no_send_out
+        ));
+    }
 }

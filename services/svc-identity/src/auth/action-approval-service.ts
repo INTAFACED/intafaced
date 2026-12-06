@@ -39,6 +39,7 @@ import {
   newApprovalIds,
   toActionApproval,
 } from './action-approval-store.js';
+import { stepUpPurposeOf } from './passkey-purposes.js';
 
 export const ACTION_APPROVAL_TTL_UNSET = 'action_approval.ttl_unset' as const;
 
@@ -160,7 +161,7 @@ export class ActionApprovalService {
     principal: { readonly userId: string; readonly sessionId: string },
     input: { readonly actionType: string; readonly payloadHash: string },
   ): Promise<ActionApproval> {
-    if (!isSamePersonActionType(input.actionType)) {
+    if (!isSamePersonActionType(input.actionType) || stepUpPurposeOf(input.actionType) !== 'money_out') {
       throw new ActionApprovalError('this action type does not take a same-person step-up', 'action_approval.type_not_same_person');
     }
     const now = this.clock();
@@ -298,18 +299,7 @@ export class ActionApprovalService {
     if (row.targetId !== input.targetId || row.expectedVersion !== input.expectedVersion || row.operationId !== input.operationId) {
       throw new ActionApprovalError('target, version, or operation id does not match', 'action_approval.target_mismatch');
     }
-    const samePerson = row.kind === 'same_person';
-    const hasPrincipal = input.principalUserId !== undefined || input.principalSessionId !== undefined;
-    if (samePerson !== hasPrincipal) {
-      // A same-person row is consumed only with the consumer's principal, and a four-eyes row never is.
-      throw new ActionApprovalError('approval kind does not match this consume', 'action_approval.target_mismatch');
-    }
-    if (samePerson && (row.requesterId !== input.principalUserId || row.sessionId !== input.principalSessionId)) {
-      throw new ActionApprovalError(
-        'only the user and session that proved the factor can consume this approval',
-        'action_approval.not_requester',
-      );
-    }
+    this.requireConsumer(row, input);
     // Governed: the policy row is read again, must be the one the request was proposed under, and names the applier.
     const governed = this.governedPolicyOf(row);
     if (governed && callerService !== governed.applier) {
@@ -338,6 +328,24 @@ export class ActionApprovalService {
   }
 
   /**
+   * A same-person row is consumed only with the consumer's principal, and only by the user and session that proved
+   * the factor; a four-eyes row never carries a principal. Checked on the first consume and on every replay.
+   */
+  private requireConsumer(row: StoredApproval, input: ActionApprovalConsumeInput): void {
+    const samePerson = row.kind === 'same_person';
+    const hasPrincipal = input.principalUserId !== undefined || input.principalSessionId !== undefined;
+    if (samePerson !== hasPrincipal) {
+      throw new ActionApprovalError('approval kind does not match this consume', 'action_approval.target_mismatch');
+    }
+    if (samePerson && (row.requesterId !== input.principalUserId || row.sessionId !== input.principalSessionId)) {
+      throw new ActionApprovalError(
+        'only the user and session that proved the factor can consume this approval',
+        'action_approval.not_requester',
+      );
+    }
+  }
+
+  /**
    * A second consume. The same request id, caller and binding returns the original row so a retry
    * after a lost reply is not the same refusal as someone else's use.
    */
@@ -359,6 +367,7 @@ export class ActionApprovalService {
     if (callerService !== input.targetService || callerService !== row.targetService) {
       throw new ActionApprovalError('consume is only for the target service', 'action_approval.service_mismatch');
     }
+    this.requireConsumer(row, input);
     return {
       ...toActionApproval(row),
       ...approvalProvenance(row),

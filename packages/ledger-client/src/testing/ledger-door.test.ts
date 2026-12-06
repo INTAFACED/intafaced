@@ -71,4 +71,16 @@ describe('fakeLedgerDoor answers as svc-ledger s2s-http does', () => {
     expect((await call(door, '/trpc/nothing', {})).status).toBe(404);
     expect(await (await call(door, '/trpc/txByKey', { idempotencyKey: 'absent' })).json()).toEqual({ found: false });
   });
+
+  it('returns booked metadata on /trpc/txById', async () => {
+    const ledger = new MemoryLedger();
+    const door = fakeLedgerDoor(ledger, 'secret', accept);
+    const posted = await (await call(door, '/trpc/post', deposit('door-meta-1', '2'))).json();
+    const res = await call(door, '/trpc/txById', { txId: (posted as { txId: string }).txId });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      found: true,
+      meta: { rail: 'test', railRef: 'door-meta-1' },
+    });
+  });
 });

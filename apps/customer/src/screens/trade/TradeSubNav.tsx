@@ -1,7 +1,11 @@
 import { Tabs } from '@intafaced/ui/lit/templates';
+import { defaultDeskPair, markMenuSpotNavigation } from '../../app/navigation';
+import { useEventListener } from '../../shared/outside';
+
+const SPOT_HREF = `/trade/spot/${defaultDeskPair}`;
 
 const ROOMS = [
-  { label: 'Spot', href: '/trade/spot/BTC-USDT', match: ['/trade/spot'] },
+  { label: 'Spot', href: SPOT_HREF, match: ['/trade/spot'] },
   { label: 'Margin', href: '/trade/margin' },
   { label: 'Futures', href: '/trade/futures' },
   { label: 'Options', href: '/trade/options' },
@@ -17,5 +21,14 @@ const ROOMS = [
  * kit's section tab bar, its lit tab the route's own (a room it does not list, such as the terminal, lights none).
  */
 export function TradeSubNav() {
+  useEventListener<MouseEvent>(
+    typeof document === 'undefined' ? null : document,
+    'click',
+    (event) => {
+      if (event.target instanceof Element && event.target.closest(`[data-region="section-tabs"] a[href="${SPOT_HREF}"]`))
+        markMenuSpotNavigation();
+    },
+    true,
+  );
   return <Tabs label="Trading rooms" items={ROOMS} />;
 }

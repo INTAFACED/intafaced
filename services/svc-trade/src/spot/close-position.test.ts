@@ -14,7 +14,8 @@ import {
   recipes,
   userAvailable,
   orderHoldAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
+  stampPostAttempts,
 } from '@intafaced/ledger-client';
 
 import { CloseNotFundedError, closeSpotPosition, withClosePosition } from './close-position.js';
@@ -23,6 +24,8 @@ import type { EngineSubmitRequest } from './matching-client.js';
 import { decideMarketAction, type MarketLifecyclePort } from '../market-lifecycle.js';
 import type { Market } from './types.js';
 import { withReduceOnlyPlace } from './reduce-only-place.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withReduceOnlyPlace, withClosePosition);
@@ -103,12 +106,12 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
   }, 30_000);
 
   describe('close-position: hold first, then a protected reduce-only order (#4591)', () => {
-    let ledger: MemoryLedger;
+    let ledger: MemoryLedger & RecipePoster;
     let matching: StubMatchingNet;
     let trade: TradeService;
     let btcusdt: Market;
 
-    async function fund(userId: string, assetId: string, amount: string, into: { post: LedgerClient['post'] } = ledger) {
+    async function fund(userId: string, assetId: string, amount: string, into: { post: MemoryLedgerBook['post'] } = ledger) {
       await into.post(
         recipes.deposit({
           userId,
@@ -128,13 +131,20 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
         SELECT id, status::text, type::text, price::text, qty::text, protection_price::text
           FROM trade.orders WHERE client_order_id = ${clientOrderId}`;
 
-    function service(over: { ledger?: LedgerClient; lifecycle?: MarketLifecyclePort; capBps?: number | null } = {}) {
-      return new LayeredTradeService(sql, over.ledger ?? ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
-        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-        marketLifecycle: over.lifecycle ?? READY_MARKET_LIFECYCLE,
-        spotEnabled: true,
-        ...(over.capBps === null ? {} : { marketSlippageCapBps: over.capBps ?? 200 }),
-      });
+    function service(over: { ledger?: MemoryLedgerBook; lifecycle?: MarketLifecyclePort; capBps?: number | null } = {}) {
+      return new LayeredTradeService(
+        sql,
+        over.ledger ? tradeLedgerOver(over.ledger) : ledger,
+        matching,
+        new StubPerks(),
+        new MemoryEventBus('svc-trade'),
+        {
+          feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+          marketLifecycle: over.lifecycle ?? READY_MARKET_LIFECYCLE,
+          spotEnabled: true,
+          ...(over.capBps === null ? {} : { marketSlippageCapBps: over.capBps ?? 200 }),
+        },
+      );
     }
 
     /** What the engine was sent for one close, and the close's own hold at that moment. */
@@ -148,7 +158,7 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
 
     beforeEach(async () => {
       await sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
-      ledger = new MemoryLedger();
+      ledger = tradeLedgerOver(new MemoryLedger());
       matching = new StubMatchingNet();
       trade = service();
       btcusdt = await trade.listMarket({
@@ -335,9 +345,14 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
 
     it('a hold the ledger refuses by name sends nothing and leaves no row', async () => {
       const inner = new MemoryLedger();
-      const client: LedgerClient = {
+      const client: MemoryLedgerBook = {
         post: async (req) => {
-          if (req.reason === 'order.hold') throw new LedgerError('insufficient funds', 'ledger.insufficient_funds');
+          if (req.reason === 'order.hold') {
+            // One attempt, refused by name: stamped as the HTTP client stamps it.
+            const err = new LedgerError('insufficient funds', 'ledger.insufficient_funds');
+            stampPostAttempts(err, 1);
+            throw err;
+          }
           return inner.post(req);
         },
         balance: (ref) => inner.balance(ref),
@@ -363,7 +378,7 @@ describe('svc-trade close-position (H8a PG-hard)', () => {
     it('a hold reply lost after booking keeps the row and the hold, sends nothing, and the retry finishes the close once', async () => {
       const inner = new MemoryLedger();
       let armed = false;
-      const client: LedgerClient = {
+      const client: MemoryLedgerBook = {
         post: async (req) => {
           if (armed && req.reason === 'order.hold') {
             await inner.post(req);

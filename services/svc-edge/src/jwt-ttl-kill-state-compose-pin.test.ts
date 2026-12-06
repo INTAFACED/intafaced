@@ -13,7 +13,8 @@
  * 4. Class N
  * 5. Paths: docker-compose.apps.yml (svc-edge block only)
  * 6. RED: pin fails if a unique key drops, defaults drift from env.ts, or
- *    EDGE_TRUST_PROXY / EDGE_GEO_COUNTRY_HEADER / screening lists appear
+ *    EDGE_GEO_COUNTRY_HEADER / screening lists appear (EDGE_TRUST_PROXY is
+ *    pinned to vendor-shell's fixed IP in trust-proxy-compose-pin.test.ts)
  * 7. Collision: none — this pin does not restamp EDGE_RATE_LIMIT_* /
  *    EDGE_BODY_LIMIT_BYTES / JWT_ACCESS_SECRET / ISSUER / AUDIENCE /
  *    UPSTREAM_TIMEOUT_MS
@@ -56,8 +57,8 @@ describe('compose access-token TTL and kill-state path for svc-edge', () => {
     expect(block.match(KILL_PATH)).toHaveLength(1);
   });
 
-  it('does not invent trust-proxy, geo header, or screening lists', () => {
-    expect(block).not.toMatch(/EDGE_TRUST_PROXY:/);
+  it('pins EDGE_TRUST_PROXY to vendor-shell and does not invent a geo header or screening lists', () => {
+    expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);
     expect(block).not.toMatch(/EDGE_GEO_COUNTRY_HEADER:/);
     // Operator-provided screening configuration passes through; no list/source is invented.
     const screening = block

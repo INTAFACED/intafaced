@@ -51,12 +51,17 @@ function store(rows: PerkRow[]) {
   };
   const sql = fn as typeof fn & {
     json: (value: unknown) => unknown;
+    begin: <T>(optionsOrFn: unknown, fn?: (tx: unknown) => Promise<T>) => Promise<T>;
     writes: number;
     loads: number;
     rows: PerkRow[];
     loadTiers(): Promise<void>;
   };
   sql.json = (value: unknown) => value;
+  sql.begin = async <T>(optionsOrFn: unknown, cb?: (tx: unknown) => Promise<T>): Promise<T> => {
+    const run = typeof optionsOrFn === 'function' ? (optionsOrFn as (tx: unknown) => Promise<T>) : cb!;
+    return run(sql);
+  };
   sql.rows = rows;
   sql.loadTiers = async () => {
     state.loads += 1;

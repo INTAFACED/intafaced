@@ -694,6 +694,73 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     return { original: presentManifest(orig, corrections.get(orig.id) ?? []), superseding };
   }
 
+  /**
+   * Distinct UTC days (newest first, at most 31) whose own-book dataset still needs building: either no file exists yet,
+   * or the window has closed (`window_end <= now()`) and its source rows changed (`last_sequence` / `row_count`).
+   */
+  async daysToBuildForMarket(marketId: string, symbol: string): Promise<{ tradeDays: string[]; candleDays: string[]; bookDays: string[] }> {
+    const tradesPrefix = `history:${symbol}:trades:`;
+    const candlesPrefix = `history:${symbol}:candles:`;
+    const booksPrefix = `history:${symbol}:book_snapshots:`;
+    const [rawTrades, rawBooks] = await Promise.all([
+      this.sql`
+        WITH days AS (
+          SELECT to_char(f.ts AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+                 MAX(f.sequence) AS max_seq,
+                 COUNT(*)::int AS cnt
+            FROM trade.fills f
+            INNER JOIN trade.orders o ON o.id = f.order_id
+            INNER JOIN trade.orders c ON c.id = f.counter_order_id
+           WHERE f.market_id = ${marketId}
+             AND f.liquidity = 'taker'
+             AND o.seeded = false
+             AND c.seeded = false
+           GROUP BY 1
+           ORDER BY 1 DESC
+           LIMIT 31
+        )
+        SELECT d.day,
+               (dt.dataset_key IS NULL OR (dt.window_end <= now() AND (dt.last_sequence IS DISTINCT FROM d.max_seq OR dt.row_count IS DISTINCT FROM d.cnt))) AS need_trades,
+               (dc.dataset_key IS NULL OR (dc.window_end <= now() AND dc.last_sequence IS DISTINCT FROM d.max_seq)) AS need_candles
+          FROM days d
+          LEFT JOIN trade.history_datasets dt ON dt.dataset_key = ${tradesPrefix} || d.day
+          LEFT JOIN trade.history_datasets dc ON dc.dataset_key = ${candlesPrefix} || d.day
+         WHERE dt.dataset_key IS NULL
+            OR dc.dataset_key IS NULL
+            OR (dt.window_end <= now() AND (dt.last_sequence IS DISTINCT FROM d.max_seq OR dt.row_count IS DISTINCT FROM d.cnt))
+            OR (dc.window_end <= now() AND dc.last_sequence IS DISTINCT FROM d.max_seq)
+         ORDER BY d.day DESC
+      `,
+      this.bookIntervalMs !== null
+        ? this.sql`
+            WITH days AS (
+              SELECT to_char(captured_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+                     MAX(sequence) AS max_seq,
+                     COUNT(*)::int AS cnt
+                FROM trade.history_book_snapshots
+               WHERE market_id = ${marketId}
+               GROUP BY 1
+               ORDER BY 1 DESC
+               LIMIT 31
+            )
+            SELECT d.day
+              FROM days d
+              LEFT JOIN trade.history_datasets db ON db.dataset_key = ${booksPrefix} || d.day
+             WHERE db.dataset_key IS NULL
+                OR (db.window_end <= now() AND (db.last_sequence IS DISTINCT FROM d.max_seq OR db.row_count IS DISTINCT FROM d.cnt))
+             ORDER BY d.day DESC
+          `
+        : Promise.resolve([]),
+    ]);
+    const tradeRows = z.object({ day: z.string(), need_trades: z.boolean(), need_candles: z.boolean() }).array().parse(rawTrades);
+    const bookRows = dayRecordSchema.array().parse(rawBooks);
+    return {
+      tradeDays: tradeRows.filter((r) => r.need_trades).map((r) => r.day),
+      candleDays: tradeRows.filter((r) => r.need_candles).map((r) => r.day),
+      bookDays: bookRows.map((r) => r.day),
+    };
+  }
+
   /** Find distinct UTC days that have non-seeded fills or book snapshots for a market. */
   async activeDaysForMarket(marketId: string): Promise<{ tradeDays: string[]; bookDays: string[] }> {
     const [rawTrades, rawBooks] = await Promise.all([

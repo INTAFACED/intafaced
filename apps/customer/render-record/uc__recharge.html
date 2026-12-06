@@ -63,11 +63,9 @@
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -169,7 +167,7 @@
 <option value="">No networks available</option>
 </select>
 <small id="_r_5_">We could not load the networks. Try again.</small>
-<button type="button" class="button button--ghost ">Try again</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Try again</button>
 </label>
 </section>
 <section class="bd-panel" aria-labelledby="_r_6_">
@@ -218,10 +216,9 @@
 <section class="bd-panel" aria-labelledby="_r_9_">
 <h3 id="_r_9_">On its way</h3>
 <p class="lt-muted">Deposits seen on the network that are waiting to be credited.</p>
-<div class="empty-state">
-<span class="empty-mark" aria-hidden="true">↗</span>
-<h3>We could not load your deposit records.</h3>
-<button type="button" class="button button--secondary ">Try again</button>
+<div class="lt-empty">
+<h3 class="lt-empty-title">We could not load your deposit records.</h3>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 </section>
 <section class="bd-panel" aria-labelledby="_r_10_">
@@ -267,10 +264,9 @@
 <input value="">
 </label>
 </div>
-<div class="empty-state">
-<span class="empty-mark" aria-hidden="true">↗</span>
-<h3>We could not load your deposit records.</h3>
-<button type="button" class="button button--secondary ">Try again</button>
+<div class="lt-empty">
+<h3 class="lt-empty-title">We could not load your deposit records.</h3>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 </section>
 <section class="bd-panel" aria-labelledby="_r_11_">
@@ -278,7 +274,7 @@
 <p class="lt-muted">Money credited to your account, newest first.</p>
 <div class="bd-filter">
 <span class="lt-muted">Showing USDT only</span>
-<button type="button" class="button button--ghost ">Show all assets</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Show all assets</button>
 </div>
 <table class="bd-table">
 <thead>
@@ -315,7 +311,7 @@
 <p class="lt-muted">
 <span lang="en" dir="ltr" data-i18n="customer.bank.deposit.total">Total shown: 5,000 USDT</span>
 </p>
-<button type="button" class="button button--secondary ">Load more</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Load more</button>
 </section>
 </div>
 </div>
@@ -368,5 +364,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

@@ -20,6 +20,7 @@
 import { MINUS, PLUS, fmtAmount, fmtPct } from '../../../../data/format';
 import { dec, ratio, str } from '../../../../data/decimal';
 import { displayAmount } from '../../../../shared/money';
+import { localeDate, localeDateTime } from '@intafaced/i18n/display';
 
 export const UTC = 'UTC';
 const FIAT = new Set(['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'CHF', 'JPY', 'SGD', 'USDT', 'USDC', 'DAI', 'PYUSD', 'EURC']);
@@ -82,16 +83,20 @@ export function formatDateTime(value: string, locale: string, timeZone?: string)
   const date = parse(value);
   if (!date) return null;
   return {
-    short: date.toLocaleString(locale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZoneName: 'short',
-      ...zoneOf(timeZone),
-    }),
-    full: date.toLocaleString(locale, { dateStyle: 'full', timeStyle: 'long', ...zoneOf(timeZone) }),
+    short: localeDateTime(
+      date,
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZoneName: 'short',
+        ...zoneOf(timeZone),
+      },
+      locale,
+    ),
+    full: localeDateTime(date, { dateStyle: 'full', timeStyle: 'long', ...zoneOf(timeZone) }, locale),
   };
 }
 
@@ -99,5 +104,5 @@ export function formatDateTime(value: string, locale: string, timeZone?: string)
 export function formatDay(value: string, locale: string, timeZone?: string): string | null {
   const date = parse(value);
   if (!date) return null;
-  return date.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric', ...zoneOf(timeZone) });
+  return localeDate(date, { year: 'numeric', month: 'short', day: 'numeric', ...zoneOf(timeZone) }, locale);
 }

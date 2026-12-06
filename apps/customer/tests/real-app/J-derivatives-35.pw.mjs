@@ -17,6 +17,7 @@ import {
 } from './venue.mjs';
 import { ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { connectWhenAsked } from './dex.mjs';
+import { clearOfDayTurn, dayTurnWait, MINUTE } from './clock.mjs';
 
 // J-derivatives-35, "I set a daily loss limit that warns me or stops new trades, can't be loosened for 24 hours, and never
 // stops an exit", in the running app against the stack's TEST venue simulator. One test per step, titled
@@ -72,6 +73,16 @@ const shown = (v) => {
 const nextUtcMidnight = (sinceIso) => new Date(Date.parse(sinceIso) + DAY_MS).toISOString();
 const positionOf = async (owner) => (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === SYMBOL) ?? null;
 const openOrders = async (owner) => (await venueRecord(owner, '/open-orders')).value.filter((o) => o.symbol === SYMBOL);
+/** Today's loss from the TEST venue's own fills since svc-trade's start of day: realised results less every fee (each in USDC on this perp). */
+async function venueLoss(owner, since) {
+  let result = 0n;
+  for (const f of (await venueRecord(owner, '/fills', { since: new Date(Date.parse(since)).toISOString() })).value) {
+    expect(f.feeAsset).toBe('USDC');
+    if (f.realisedPnl !== null) result += toUnits(f.realisedPnl);
+    result -= toUnits(f.venueFee) + toUnits(f.builderFee);
+  }
+  return result < 0n ? -result : 0n;
+}
 const signatures = (wallet) => wallet.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
 
 /** Every POST to the venue door's submit from this page from now on: one per action the venue was sent. */
@@ -142,7 +153,8 @@ async function saveRule(page, { mode, limit }) {
 async function reviewLong(page, size, price = null) {
   const t = ticket(page);
   await t.getByRole('button', { name: 'Long', exact: true }).click();
-  await t.getByRole('button', { name: price ? 'Limit' : 'Market', exact: true }).click();
+  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await t.getByRole('option', { name: price ? 'Limit' : 'Market', exact: true }).click();
   await t.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(size);
   await t.getByRole('textbox', { name: price ? 'Price' : 'Worst price (slippage limit)', exact: true }).fill(price ?? '3100');
   await t.getByRole('button', { name: 'Review long', exact: true }).click();
@@ -213,7 +225,11 @@ test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trade
   page,
   stepPicture,
 }) => {
-  test.setTimeout(480_000);
+  // #2's losing trades and every read of today's loss through #6 (about 2 minutes on CI) must fall in one UTC day, as
+  // svc-trade counts it: start only when the day has this long left, or today's loss resets to zero under #3 to #6.
+  const sameDay = 15 * MINUTE;
+  test.setTimeout(480_000 + dayTurnWait(Date.now(), sameDay));
+  await clearOfDayTurn(page, sameDay);
   const { owner } = state();
   await openRules(page);
   await rules(page).getByRole('button', { name: 'Turn on', exact: true }).click();
@@ -240,23 +256,24 @@ test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trade
   const close = row(page).getByTestId('venue-close');
   await close.getByRole('textbox').fill('50');
   await close.getByRole('button', { name: 'Close 50%', exact: true }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await continueInWallet(page);
   await expect(close.getByTestId('venue-close-outcome')).toContainText('Close of 0.3 ETH: Filled on the venue.', { timeout: 15_000 });
 
-  // Today's loss is the venue's own realised result less every fee: more than the TEST 100 USDC limit.
-  const since = new Date(Date.parse((await limitView()).today.since)).toISOString();
-  const fills = (await venueRecord(owner, '/fills', { since })).value;
-  const realised = fills.reduce((sum, f) => sum + (f.realisedPnl === null ? 0n : toUnits(f.realisedPnl)), 0n);
-  expect(realised < -toUnits('100')).toBe(true);
+  // Today's loss is the venue's own realised result less every fee: more than the TEST 100 USDC limit, and the figure
+  // svc-trade counts is the venue's to the last unit.
   const view = await limitView();
+  const onVenue = await venueLoss(owner, view.today.since);
+  expect(onVenue > toUnits('100')).toBe(true);
+  expect(toUnits(view.today.loss)).toBe(onVenue);
   expect(view.today.reached).toBe(true);
-  expect(toUnits(view.today.loss) > toUnits('100')).toBe(true);
 
   // The desk warns, naming both figures.
   const warning = page.getByTestId('daily-loss-desk');
   await expect(warning).toHaveAttribute('data-state', 'advisory', { timeout: 20_000 });
   const lossNow = await warning.getAttribute('data-loss');
   expect(lossNow).toBe((await limitView()).today.loss);
+  expect(toUnits(lossNow)).toBe(await venueLoss(owner, view.today.since));
   await expect(warning).toContainText(`you have lost ${shown(lossNow)} USDC today, reaching your limit of 100 USDC`);
 
   // An opening order (a TEST limit long of 0.1 ETH at 2000, resting under the book) asks a confirm naming the limit; it
@@ -286,6 +303,7 @@ test(`${J} #2 sets a TEST limit of 100 USDC with "Warn me" and closes TEST trade
   const shownLoss = await today.getAttribute('data-loss', { timeout: 20_000 });
   const read = await limitView();
   expect(shownLoss).toBe(read.today.loss);
+  expect(toUnits(shownLoss)).toBe(await venueLoss(owner, read.today.since));
   await expect(today).toContainText(`Today’s realised loss from`);
   await expect(today).toContainText(`${shown(shownLoss)} USDC of your 100 USDC limit.`);
   await expect(today).toContainText('As of');
@@ -364,14 +382,30 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   await expect.poll(async () => (await stopAt('2300')).length, { timeout: 15_000 }).toBe(1);
   const armed = dialog.locator('li[data-kind="stop_loss"][data-status="armed"]');
   await expect(armed).toHaveCount(1, { timeout: 15_000 });
+  // A move to a trigger above the mark (a long's stop must rest below it) is refused before the old stop is cancelled:
+  // nothing is signed or sent, and the stop at 2300 still rests on the venue.
+  const beforeWrongMove = { signed: signatures(wallet), sent: sent.length };
+  await armed.getByTestId('protection-move').getByRole('textbox', { name: 'New trigger price', exact: true }).fill('5000');
+  await armed.getByTestId('protection-move').getByRole('button', { name: 'Move', exact: true }).click();
+  const wrongMove = armed.getByTestId('protection-refusal');
+  await expect(wrongMove).toContainText('it must be below it. Nothing was cancelled: your stop loss at 2300 still rests.', {
+    timeout: 15_000,
+  });
+  await expect(wrongMove).toContainText('trade.protection_wrong_side');
+  expect(signatures(wallet) - beforeWrongMove.signed).toBe(0);
+  expect(sent.length - beforeWrongMove.sent).toBe(0);
+  expect(await stopAt('2300')).toHaveLength(1);
+  await expect(dialog.locator('li[data-kind="stop_loss"][data-status="armed"]')).toHaveCount(1);
   const beforeMove = { signed: signatures(wallet), sent: sent.length };
   await armed.getByTestId('protection-move').getByRole('textbox', { name: 'New trigger price', exact: true }).fill('2400');
   await armed.getByTestId('protection-move').getByRole('button', { name: 'Move', exact: true }).click();
   await continueInWallet(page);
   await continueInWallet(page);
   await expect.poll(async () => (await stopAt('2400')).length, { timeout: 20_000 }).toBe(1);
-  expect(await stopAt('2300')).toHaveLength(0);
+  // The new stop rests before the old one is cancelled (a move never leaves the position without one): the old one goes next.
+  await expect.poll(async () => (await stopAt('2300')).length, { timeout: 20_000 }).toBe(0);
   await expect(dialog.locator('li[data-kind="stop_loss"][data-status="armed"]')).toHaveCount(1, { timeout: 15_000 });
+  await expect(dialog.locator('li[data-kind="stop_loss"][data-status="armed"]')).toContainText('2400', { timeout: 15_000 });
   await expect(dialog.getByTestId('protection-refusal')).toHaveCount(0);
   expect(signatures(wallet) - beforeMove.signed).toBe(2);
   expect(sent.length - beforeMove.sent).toBe(2);
@@ -402,6 +436,7 @@ test(`${J} #4 closes a position, moves its stop and cancels an order while stopp
   const close = row(page).getByTestId('venue-close');
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 20_000 });
   expect(await positionOf(owner)).toBeNull();
@@ -487,6 +522,7 @@ test(`${J} #5 raises the limit to TEST 300 USDC, then switches back to "Warn me"
 
 test(`${J} #6 lowers the limit to TEST 50 USDC: takes effect at once`, async ({ page, stepPicture }) => {
   test.setTimeout(300_000);
+  const { owner } = state();
   await openRules(page);
   await expect(await saveRule(page, { mode: 'Warn me', limit: '50' })).toHaveText('Saved. It applies now.');
   await expect(rules(page).getByTestId('daily-loss-state')).toHaveText('On: warn me once today’s loss reaches 50 USDC');
@@ -494,8 +530,14 @@ test(`${J} #6 lowers the limit to TEST 50 USDC: takes effect at once`, async ({ 
   await expect(rules(page).getByTestId('daily-loss-pending')).toHaveCount(0);
   const view = await limitView();
   expect(view).toMatchObject({ active: { mode: 'advisory', limit: '50' }, pending: null });
-  // At once: today's loss already passes 50, so the limit is reached now.
+  // At once: today's loss on the venue's own fills already passes 50, so the limit is reached now, against that figure.
+  const onVenue = await venueLoss(owner, view.today.since);
+  expect(onVenue > toUnits('50')).toBe(true);
+  expect(toUnits(view.today.loss)).toBe(onVenue);
   expect(view.today.reached).toBe(true);
+  const today = rules(page).getByTestId('daily-loss-today');
+  await expect(today).toHaveAttribute('data-loss', view.today.loss, { timeout: 20_000 });
+  await expect(today).toContainText(`${shown(view.today.loss)} USDC of your 50 USDC limit.`);
   await expect(rules(page).getByTestId('daily-loss-reached')).toContainText('has reached your limit of 50 USDC');
   await stepPicture();
 });

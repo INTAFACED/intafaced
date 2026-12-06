@@ -1,5 +1,7 @@
 /** Routing: which execution doors exist, and the three capabilities that are blocked, each with the service's own reason. */
-import { Badge, Button, Table, refusalSupportCode, type TableColumn } from '../rooms/ui';
+import { ButtonLink, Tag } from '@intafaced/ui/lit';
+import { Table, type Column } from '@intafaced/ui/lit/templates';
+import { refusalSupportCode } from '../rooms/ui';
 import { Freshness } from '../rooms/RoomNotices';
 import { execCopy } from './copy';
 import { useSpine, type Spine } from './data';
@@ -15,14 +17,14 @@ export function RoutingTab() {
   const { t } = execCopy.useCopy();
   const spine = useSpine();
 
-  const doorColumns: TableColumn<Door>[] = [
-    { id: 'operation', header: t('Operation'), pin: 'start', value: (d) => d.kind },
+  const doorColumns: Column<Door>[] = [
+    { key: 'operation', label: t('Operation'), cell: (d) => d.kind },
     {
-      id: 'source',
-      header: t('How it runs'),
+      key: 'source',
+      label: t('How it runs'),
       cell: (d) => (d.callerSubmit ? t('Needs an authorised venue submit port') : t('Planning or observation only')),
     },
-    { id: 'ref', header: t('Reference'), cell: (d) => <span className="text-xs text-fg-2 font-mono">{d.module}</span> },
+    { key: 'ref', label: t('Reference'), ltr: true, cell: (d) => <span className="text-xs text-fg-2">{d.module}</span> },
   ];
 
   const ready = spine.status === 'ready' ? spine.data : null;
@@ -38,21 +40,21 @@ export function RoutingTab() {
     { id: 'arbitrage', blocker: `${reason} ${t('Arbitrage extra')}` },
     { id: 'making', blocker: `${reason} ${t('Making extra')}` },
   ];
-  const capColumns: TableColumn<Capability>[] = [
-    { id: 'name', header: t('Capability'), pin: 'start', value: (c) => t(`Capability ${c.id}`) },
-    { id: 'state', header: t('Status'), cell: () => <Badge tone="warn">{t('Blocked')}</Badge> },
-    { id: 'why', header: t('Why'), cell: (c) => <span className="whitespace-normal">{c.blocker}</span>, value: (c) => c.blocker },
+  const capColumns: Column<Capability>[] = [
+    { key: 'name', label: t('Capability'), cell: (c) => t(`Capability ${c.id}`) },
+    { key: 'state', label: t('Status'), cell: () => <Tag tone="warn">{t('Blocked')}</Tag> },
+    { key: 'why', label: t('Why'), cell: (c) => <span className="whitespace-normal">{c.blocker}</span> },
   ];
 
   return (
     <div className="lt-stack">
       <div className="lt-toolbar">
         {ready && spine.status === 'ready' ? <Freshness asOf={spine.asOf} /> : null}
-        <Button variant="secondary" size={32} nativeButton={false} render={<a href="/quant/studio" />}>
+        <ButtonLink size="sm" href="/quant/studio">
           {t('Open Quant Studio')}
-        </Button>
+        </ButtonLink>
       </div>
-      <Table label={t('Capabilities')} density="dense" columns={capColumns} rows={rows} minWidth={720} getRowId={(c) => c.id} />
+      <Table caption={t('Capabilities')} dense scroll columns={capColumns} rows={rows} rowKey={(c) => c.id} />
       {spine.status === 'refused' && spine.code === 'scope.denied' ? (
         <div className="lt-stack">
           <p role="note" className="lt-hint">
@@ -62,16 +64,7 @@ export function RoutingTab() {
         </div>
       ) : (
         <Gate load={spine}>
-          {(data) => (
-            <Table
-              label={t('Execution doors')}
-              density="dense"
-              columns={doorColumns}
-              rows={data.doors}
-              minWidth={720}
-              getRowId={(d) => d.id}
-            />
-          )}
+          {(data) => <Table caption={t('Execution doors')} dense scroll columns={doorColumns} rows={data.doors} rowKey={(d) => d.id} />}
         </Gate>
       )}
     </div>

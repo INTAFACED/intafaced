@@ -11,8 +11,8 @@ import type { VenueMode } from '../use-venue-mode';
 import { draftId, keys, type VenuePosition, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { DeskSessionLine, DeskSessionProvider } from '../venue/VenueSession';
-import { OutcomeLine, TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
-import { keepsDraft, useOwner, useVenueActions, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
+import { OutcomeLine, TestMark, VenueFrame } from '../venue/volt/VoltVenue';
+import { WalletBar, keepsDraft, useOwner, useVenueActions, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
 import {
   cancelBatches,
   isLiveVenueOrder,

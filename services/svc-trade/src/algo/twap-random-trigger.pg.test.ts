@@ -14,6 +14,7 @@ import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, PUBLISHED_TEST_FEE_SCH
 import { SqlTwapParentStore } from './parent-store.js';
 import { planTwapSlices } from './schedule.js';
 import type { TwapParent } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -85,12 +86,19 @@ describe('TWAP random sizes and trigger in the parent store (shared test postgre
 
   beforeEach(async () => {
     await sql`TRUNCATE trade.fills, trade.orders, trade.algo_parents, trade.markets RESTART IDENTITY CASCADE`;
-    const trade = new TradeService(sql, new MemoryLedger(), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled: true,
-      marketSlippageCapBps: 200,
-    });
+    const trade = new TradeService(
+      sql,
+      tradeLedgerOver(new MemoryLedger()),
+      new StubMatching(),
+      new StubPerks(),
+      new MemoryEventBus('svc-trade'),
+      {
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        marketSlippageCapBps: 200,
+      },
+    );
     const market = await trade.listMarket({
       symbol: 'BTC/USDT',
       baseAsset: 'BTC',

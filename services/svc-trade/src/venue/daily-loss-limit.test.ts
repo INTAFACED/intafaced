@@ -4,9 +4,10 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { compare, parseAmount } from '@intafaced/ledger-client/money';
 import { type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { partial } from '@intafaced/service-kit/testing';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -163,6 +164,21 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
       },
     );
 
+  /** The door on the TEST venue, its guard reading the limit from `limitStore`. */
+  const doorOn = (limitStore: InMemoryDailyLossLimitStore) =>
+    new UserVenueDoor({
+      connect: () => HttpUserVenue.connect({ baseUrl: venue.url, timeoutMs: 5000 }),
+      appEnv: 'test',
+      store: actions,
+      stepUp: noStepUp,
+      builder: BUILDER,
+      now,
+      listings: new StoreVenueRoutingGate(listedTestStore(['ETH-PERP'])),
+      slippageCapBps: 1000,
+      closeSlippageBps: 1000,
+      dailyLoss: new DailyLossGuard({ store: limitStore, now }),
+    });
+
   beforeAll(async () => {
     venue = await startTestVenueServer({
       host: '127.0.0.1',
@@ -174,18 +190,7 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     });
     await seedTestVenue(venue.sim);
     venue.sim.deposit(account(), 'USDC', a('100000'), 'deposit:test:daily-loss');
-    d = new UserVenueDoor({
-      connect: () => HttpUserVenue.connect({ baseUrl: venue.url, timeoutMs: 5000 }),
-      appEnv: 'test',
-      store: actions,
-      stepUp: noStepUp,
-      builder: BUILDER,
-      now,
-      listings: new StoreVenueRoutingGate(listedTestStore(['ETH-PERP'])),
-      slippageCapBps: 1000,
-      closeSlippageBps: 1000,
-      dailyLoss: new DailyLossGuard({ store, now }),
-    });
+    d = doorOn(store);
     limits = new VenueDailyLossLimits({ door: d, store, now });
     await run({ kind: 'approve_builder_fee', builder: BUILDER.address, maxFeeBps: a('1') }, `builder:${owner}:dl`);
     await run({ kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' }, `leverage:${owner}:dl`);
@@ -339,5 +344,148 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
         kindOf: async () => 'perpetual',
       }),
     ).toEqual([]);
+  });
+  it('a fill today whose fee is in a third asset leaves the loss uncounted: blocking refuses an opening order, advisory warns, the view shows no figure', async () => {
+    const own = new InMemoryDailyLossLimitStore();
+    const mine = new VenueDailyLossLimits({ door: d, store: own, now });
+    await mine.set(principal, { owner, limit: '50', mode: 'blocking' });
+    const guard = new DailyLossGuard({ store: own, now });
+    const v = await d.venue();
+    // The venue's own fills today, plus a copy of one that paid its fee in USDT on a USDT market: USDT has no USDC price
+    // here, and the fill's price is the base asset's, not USDT's.
+    const third = {
+      ...v,
+      fills: async (acc: Parameters<typeof v.fills>[0], since: Date) => {
+        const read = await v.fills(acc, since);
+        const [first] = read.value;
+        if (!first) throw new Error('TEST: the venue holds no fill today');
+        return { ...read, value: [...read.value, { ...first, fillId: `${first.fillId}:usdt`, symbol: 'BTC-USDT', feeAsset: 'USDT' }] };
+      },
+    } as typeof v;
+    const refused = await refusalOf(
+      guard.admit({ principal, venue: third, account: account(), intent: order(), kindOf: async () => 'perpetual' }),
+    );
+    expect(refused).toMatchObject({ code: 'trade.daily_loss_unreadable', status: 422 });
+    expect(refused?.message).toContain("can't be counted in USDC");
+    // An advisory limit (its own store: turning one on applies at once) prepares it with the warning, naming no loss.
+    const soft = new InMemoryDailyLossLimitStore();
+    await new VenueDailyLossLimits({ door: d, store: soft, now }).set(principal, { owner, limit: '50' });
+    const warned = await new DailyLossGuard({ store: soft, now }).admit({
+      principal,
+      venue: third,
+      account: account(),
+      intent: order(),
+      kindOf: async () => 'perpetual',
+    });
+    expect(warned).toEqual([expect.objectContaining({ code: 'trade.daily_loss_unreadable', loss: null, limit: '50' })]);
+    // The person's own view of today shows no loss figure, never one counted at the wrong price.
+    const thirdDoor = partial<UserVenueDoor>({ account: (o: string) => d.account(o), venue: async () => third });
+    const view = await new VenueDailyLossLimits({ door: thirdDoor, store: soft, now }).get(principal, owner);
+    expect(todayOf(view).loss).toBeNull();
+  });
+
+  it('an opening order prepared before the limit is reached is refused at its send and at its prepare again once it is; a close still goes through (#12955)', async () => {
+    // The next UTC day: today's loss starts at zero. Each door here reads its own limit, so nothing set above applies.
+    at(DAY1 + 2 * 86_400_000);
+    const blockingStore = new InMemoryDailyLossLimitStore();
+    const advisoryStore = new InMemoryDailyLossLimitStore();
+    const blockingDoor = doorOn(blockingStore);
+    const advisoryDoor = doorOn(advisoryStore);
+    const blocking = new VenueDailyLossLimits({ door: blockingDoor, store: blockingStore, now });
+    const advisory = new VenueDailyLossLimits({ door: advisoryDoor, store: advisoryStore, now });
+    expect(await blocking.set(principal, { owner, limit: '100', mode: 'blocking' })).toMatchObject({
+      active: { mode: 'blocking', limit: '100' },
+      today: { loss: '0', reached: false },
+    });
+    expect(await advisory.set(principal, { owner, limit: '1000', mode: 'advisory' })).toMatchObject({ today: { reached: false } });
+
+    // Below the limit, an opening order of each is prepared, with no warning, and left at the wallet prompt.
+    const early = order();
+    const earlyAnswer = await blockingDoor.prepare(principal, { owner, signer, intent: early });
+    expect(earlyAnswer.warnings).toBeUndefined();
+    const earlyAdvisory = order();
+    const earlyAdvisoryAnswer = await advisoryDoor.prepare(principal, { owner, signer, intent: earlyAdvisory });
+    expect(earlyAdvisoryAnswer.warnings).toBeUndefined();
+
+    // TEST: a TEST counterparty takes what the ladder still bids and bids 2 ETH-PERP at 2850. This account buys 1.5 at the
+    // ladder's ask and sells 1 of it reduce-only into that bid: a realised loss past 150 USDC, on the venue's own fills.
+    const taker = { venueId: venue.sim.venue.id, owner: '0x00000000000000000000000000000000000c1955', subAccount: null };
+    const takerSigner = { role: 'owner' as const, address: taker.owner };
+    venue.sim.deposit(taker, 'USDC', a('100000'), 'deposit:test:daily-loss-taker');
+    venue.sim.testApplyUnsigned(taker, takerSigner, {
+      kind: 'update_leverage',
+      symbol: 'ETH-PERP',
+      leverageBps: 50_000,
+      marginMode: 'isolated',
+    });
+    const takerOrder = (over: Partial<PlaceUserOrderIntent>) => order({ clientOrderKey: `order:${taker.owner}:dl-${++n}`, ...over });
+    venue.sim.testApplyUnsigned(
+      taker,
+      takerSigner,
+      takerOrder({ side: 'sell', type: 'market', timeInForce: 'IOC', amount: a('5'), price: a('2900') }),
+    );
+    expect(venue.sim.testApplyUnsigned(taker, takerSigner, takerOrder({ amount: a('2'), price: a('2850') }))).toMatchObject({
+      accepted: true,
+    });
+    const buy = order({ type: 'market', timeInForce: 'IOC', amount: a('1.5'), price: a('3100') });
+    const bought = await blockingDoor.prepare(principal, { owner, signer, intent: buy });
+    expect((await blockingDoor.submit(principal, bought.actionKey, await sign(bought.prepared))).outcome).toMatchObject({
+      accepted: true,
+      order: { status: 'filled' },
+    });
+    const loss = order({ side: 'sell', type: 'market', timeInForce: 'IOC', amount: a('1'), price: a('2800'), reduceOnly: true });
+    const lost = await blockingDoor.prepare(principal, { owner, signer, intent: loss });
+    expect((await blockingDoor.submit(principal, lost.actionKey, await sign(lost.prepared))).outcome).toMatchObject({
+      accepted: true,
+      order: { status: 'filled' },
+    });
+    const today = todayOf(await blocking.get(principal, owner));
+    expect(today.reached).toBe(true);
+    expect(compare(a(today.loss!), a('150'))).toBeGreaterThanOrEqual(0);
+
+    // Blocking: the order prepared before is refused at its send, before its signature is kept or anything reaches the venue.
+    const refused = await refusalOf(blockingDoor.submit(principal, earlyAnswer.actionKey, await sign(earlyAnswer.prepared)));
+    expect(refused).toMatchObject({ code: 'trade.daily_loss_limit_reached', status: 422 });
+    expect(refused!.message).toContain('reaching your daily loss limit of 100 USDC');
+    expect((await actions.find(USER, earlyAnswer.actionKey))?.signature).toBeNull();
+    expect((await venue.sim.orderByClientId(account(), earlyAnswer.prepared.venueClientOrderId!)).value).toBeNull();
+    // ...and so is the same draft prepared again.
+    expect(await refusalOf(blockingDoor.prepare(principal, { owner, signer, intent: early }))).toMatchObject({
+      code: 'trade.daily_loss_limit_reached',
+      status: 422,
+    });
+
+    // A close still goes through: the 0.5 left is sold reduce-only into the counterparty's bid.
+    const close = order({ side: 'sell', type: 'market', timeInForce: 'IOC', amount: a('0.5'), price: a('2800'), reduceOnly: true });
+    const closing = await blockingDoor.prepare(principal, { owner, signer, intent: close });
+    expect(closing.warnings).toBeUndefined();
+    expect((await blockingDoor.submit(principal, closing.actionKey, await sign(closing.prepared))).outcome).toMatchObject({
+      accepted: true,
+      order: { status: 'filled' },
+    });
+
+    // Advisory: tightened to 100 (stricter applies at once), the order prepared before is warned at its prepare again and
+    // kept as warned before its send, which the venue takes.
+    const tightened = await advisory.set(principal, { owner, limit: '100', mode: 'advisory' });
+    expect(tightened).toMatchObject({ active: { mode: 'advisory', limit: '100' }, today: { reached: true } });
+    const lossNow = todayOf(tightened).loss!;
+    const key = { userId: USER, venueId: venue.sim.venue.id, owner };
+    expect(await advisoryStore.warned(key)).toEqual([]);
+    const again = await advisoryDoor.prepare(principal, { owner, signer, intent: earlyAdvisory });
+    expect(again).toMatchObject({ reused: true, signed: false });
+    expect(again.warnings).toEqual([
+      expect.objectContaining({ code: 'trade.daily_loss_limit_reached', asset: 'USDC', limit: '100', loss: lossNow }),
+    ]);
+    const sent = await advisoryDoor.submit(principal, again.actionKey, await sign(again.prepared));
+    expect(sent.outcome).toMatchObject({ accepted: true });
+    expect(await advisoryStore.warned(key)).toEqual([
+      {
+        venueClientOrderId: earlyAdvisoryAnswer.prepared.venueClientOrderId,
+        asset: 'USDC',
+        limit: a('100'),
+        loss: a(lossNow),
+        warnedAt: expect.any(Date),
+      },
+    ]);
   });
 });

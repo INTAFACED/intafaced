@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { NOTICE_CATEGORY_ID, STATUS_COMPONENTS_MAX } from './status-page.js';
+import { alertMarketSchema } from './notify-room.js';
 import {
   ALERT_CONDITIONS,
   alertEvaluationOutput,
@@ -450,6 +451,18 @@ export const NOTIFY_CREATE_ALERT = defineProcedure({
   access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
   refusals: {},
   input: z.union([
+    /**
+     * A price alert on a typed market: one of ours by id, or a market the venue door lists by its symbol. Only kind `price`
+     * names a venue market; an unlisted symbol refuses `alert.venue_market_unlisted`.
+     */
+    z.object({
+      kind: z.literal('price').optional(),
+      market: alertMarketSchema,
+      direction: z.enum(['above', 'below']),
+      /** Decimal string. Optional so a blank price reaches `notify.price_unset`. */
+      targetPrice: z.string().max(64).optional(),
+      ...alertExtras,
+    }),
     z.object({
       kind: z.literal('price').optional(),
       marketId: z.string().min(1).max(64),
@@ -483,6 +496,7 @@ export const NOTIFY_CREATE_ALERT = defineProcedure({
   output: z.object({ alert: priceAlertOutput, evaluation: alertEvaluationOutput }),
   samples: [
     { verdict: 'accept', input: { marketId: 'USDC', direction: 'above' } },
+    { verdict: 'accept', input: { market: { kind: 'venue', symbol: 'BTC-PERP' }, direction: 'above', targetPrice: '100000' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

@@ -13,6 +13,7 @@ import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '.
 import { parseFeeScheduleJson, UNPUBLISHED_FEE_SCHEDULE } from './fee-schedule.js';
 import { tradeRouterPaths } from '../__tests__/entry.js';
 import { MM_MATCHING_ACCOUNT_ID } from '../mm/seed-market.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * H8a money proof — unpublished TRADE_FEE_SCHEDULE refuses before hold/fill.
@@ -164,7 +165,7 @@ describe('svc-trade fee-schedule B1 money', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     perks = new StubPerks();
-    trade = new TradeService(sql, ledger, matching, perks, bus, {
+    trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       marketSlippageCapBps: 150,
@@ -188,7 +189,7 @@ describe('svc-trade fee-schedule B1 money', () => {
   describe('unpublished TRADE_FEE_SCHEDULE refuses before hold/fill', () => {
     it('unpublished place refuses trade.fee_schedule_blank before orderHold', async () => {
       await fund(ALICE, 'USDT', '1000');
-      const closed = new TradeService(sql, ledger, matching, perks, bus, {
+      const closed = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         feeSchedule: UNPUBLISHED_FEE_SCHEDULE,
@@ -223,7 +224,7 @@ describe('svc-trade fee-schedule B1 money', () => {
       const holdsBefore = postsWithReason('order.hold').length;
       expect(holdsBefore).toBe(2);
 
-      const closed = new TradeService(sql, ledger, matching, perks, bus, {
+      const closed = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         feeSchedule: UNPUBLISHED_FEE_SCHEDULE,
@@ -251,7 +252,7 @@ describe('svc-trade fee-schedule B1 money', () => {
       await fund(ALICE, 'USDT', '1000');
       const taker = await rest(ALICE, btcusdt, 'buy', '2', '100', 'alice-rest-b1-mm');
       const holdsBefore = postsWithReason('order.hold').length;
-      const closed = new TradeService(sql, ledger, matching, perks, bus, {
+      const closed = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         feeSchedule: UNPUBLISHED_FEE_SCHEDULE,
@@ -288,7 +289,7 @@ describe('svc-trade fee-schedule B1 money', () => {
         }),
       );
       await fund(ALICE, 'USDT', '1000');
-      const blankRow = new TradeService(sql, ledger, matching, perks, bus, {
+      const blankRow = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         feeSchedule: rows,
@@ -324,7 +325,7 @@ describe('svc-trade fee-schedule B1 money', () => {
           rows: [{ pairGroup: 'all-others', tierId: 'regular', zeroFee: false, makerBps: '3', takerBps: '7', minFee: null }],
         } as never)}, ${effectiveAt.toISOString()}, 'op-a', 'op-b', 'blank BTC/USDT', 'appr-race')`;
       await fund(ALICE, 'USDT', '1000');
-      const early = new TradeService(sql, ledger, matching, perks, bus, {
+      const early = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         feeSchedule: OWNER_PUBLISHED_B1,

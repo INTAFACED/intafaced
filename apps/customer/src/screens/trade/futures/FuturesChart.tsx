@@ -24,9 +24,6 @@ interface Props {
  */
 export function FuturesChart({ market, positions }: Props) {
   const { t } = deskCopy.useCopy();
-  const { timeZone } = usePreferences();
-  const [interval, setInterval] = useState<ChartInterval>('15m');
-  const candles = useChartCandles(market.symbol, interval);
   const mine = useMemo(
     () => (positions.status === 'ready' ? positions.data.filter((p) => isLive(p) && p.symbol === market.symbol) : []),
     [positions, market.symbol],
@@ -35,6 +32,42 @@ export function FuturesChart({ market, positions }: Props) {
     () => mine.map((p) => ({ price: p.entryPrice, side: p.side === 'long' ? 'buy' : 'sell' })),
     [mine],
   );
+  const price = (v: string | null) => fmtPrice(v, market.precision.price);
+  return (
+    <ContractCandles symbol={market.symbol} tickSize={market.precision.price} lines={lines}>
+      {mine.length > 0 ? (
+        <ul aria-label={t('Position lines')} className="lt-list lt-note">
+          {mine.map((p) => (
+            <li key={p.id ?? p.symbol} className="lt-num">
+              {p.side === 'long' ? '▲' : '▼'} {t('Entry line', { price: price(p.entryPrice) })} ·{' '}
+              {t('Mark line', { price: price(p.markPrice) })} · {t('Liquidation line', { price: price(p.liquidationPrice) })}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </ContractCandles>
+  );
+}
+
+const NO_LINES: readonly ChartOrderLine[] = [];
+
+export function ContractCandles({
+  symbol,
+  tickSize,
+  lines = NO_LINES,
+  testId,
+  children,
+}: {
+  symbol: string;
+  tickSize: string;
+  lines?: readonly ChartOrderLine[];
+  testId?: string;
+  children?: React.ReactNode;
+}) {
+  const { t } = deskCopy.useCopy();
+  const { timeZone } = usePreferences();
+  const [interval, setInterval] = useState<ChartInterval>('15m');
+  const candles = useChartCandles(symbol, interval);
   const labels = useMemo(
     () => ({
       buy: t('Side_buy'),
@@ -43,12 +76,12 @@ export function FuturesChart({ market, positions }: Props) {
       high: t('H'),
       low: t('L'),
       close: t('C'),
+      volume: t('Vol'),
       change: t('Change'),
-      chart: t('Chart of contract', { contract: market.symbol }),
+      chart: t('Chart of contract', { contract: symbol }),
     }),
-    [t, market.symbol],
+    [t, symbol],
   );
-  const price = (v: string | null) => fmtPrice(v, market.precision.price);
   let body: React.ReactNode;
   if (candles.status === 'loading') body = <Skeleton shape="chart" />;
   else if (candles.status === 'empty' || candles.status === 'refused')
@@ -61,8 +94,8 @@ export function FuturesChart({ market, positions }: Props) {
         candles={candles.data}
         mode="candles"
         interval={interval}
-        resetKey={`${market.symbol}:${interval}`}
-        tickSize={market.precision.price}
+        resetKey={`${symbol}:${interval}`}
+        tickSize={tickSize}
         orderLines={lines}
         fills={[]}
         timeZone={zoneName(timeZone)}
@@ -71,7 +104,7 @@ export function FuturesChart({ market, positions }: Props) {
     );
   return (
     // The desk template's own Chart region names this panel; a second region of the same name would hide which is which.
-    <div className="lt-panel">
+    <div className="lt-panel" data-testid={testId} data-market={symbol}>
       <div className="lt-row">
         <Segmented
           label={t('Chart intervals')}
@@ -81,16 +114,7 @@ export function FuturesChart({ market, positions }: Props) {
         />
       </div>
       <div className="lt-canvas">{body}</div>
-      {mine.length > 0 ? (
-        <ul aria-label={t('Position lines')} className="lt-list lt-note">
-          {mine.map((p) => (
-            <li key={p.id ?? p.symbol} className="lt-num">
-              {p.side === 'long' ? '▲' : '▼'} {t('Entry line', { price: price(p.entryPrice) })} ·{' '}
-              {t('Mark line', { price: price(p.markPrice) })} · {t('Liquidation line', { price: price(p.liquidationPrice) })}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {children}
     </div>
   );
 }

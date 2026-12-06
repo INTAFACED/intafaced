@@ -1,6 +1,7 @@
 // World: book, gates, restart, stack
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import {
   api,
@@ -12,15 +13,20 @@ import {
   nextMailedCode,
   ORIGIN,
   restartService,
+  ROOT,
   signOutBrowser,
+  signUpInBrowser,
   stackFile,
+  textedCodes,
   tool,
 } from './stack.mjs';
+import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { reviewSheet, verify } from './desk.mjs';
 import { ownSpotMarket } from './own-market.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { connectWhenAsked } from './dex.mjs';
 import { testWalletKey } from './test-wallet.mjs';
+import { ageRecord } from './test-age.mjs';
 import { continueInWallet, openVenueDesk, testDeposit, venueBalance, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
 
 // J-identity-01, in the running app (docs/roadmap/journeys.json): sign up with an email, get the code, land signed in.
@@ -160,7 +166,7 @@ test(`${J} #1 fills the form with channel, country, birth date and account type;
   expect(young.message).toBe('You must be at least 18 to open an account.');
   await details(page, who, { dateOfBirth: '2015-01-01' });
   await expect(notice(page)).toContainText('You are under the minimum age to open an account. Nothing was created.');
-  await expect(notice(page).locator('small')).toHaveText('identity.underage');
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.underage');
   await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
   expect((await gainedSince(page, first)).filter((line) => line.includes(who.email) || line.includes(who.handle))).toEqual([]);
   await noAccount(who);
@@ -173,7 +179,7 @@ test(`${J} #1 fills the form with channel, country, birth date and account type;
   expect(blocked.message).toBe('We cannot open accounts for this country right now.');
   await details(page, who, { country: 'AQ' });
   await expect(notice(page)).toContainText('We cannot open accounts for this country right now. Nothing was created.');
-  await expect(notice(page).locator('small')).toHaveText('identity.region_blocked');
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.region_blocked');
   await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
   expect((await gainedSince(page, first)).filter((line) => line.includes(who.email) || line.includes(who.handle))).toEqual([]);
   await noAccount(who);
@@ -223,7 +229,7 @@ test(`${J} #1 fills the form with channel, country, birth date and account type;
   try {
     await details(page, who);
     await expect(notice(page)).toContainText('Sign-up is closed right now. Nothing was created.', { timeout: 15_000 });
-    await expect(notice(page).locator('small')).toHaveText('identity.registration_closed');
+    await expect(notice(page).locator('small')).toHaveText('Reference · identity.registration_closed');
     await expect(page.getByRole('heading', { name: /Check your email/i })).toHaveCount(0);
     await noAccount(who);
 
@@ -233,7 +239,7 @@ test(`${J} #1 fills the form with channel, country, birth date and account type;
     await restartService('identity', { LOCAL_STACK_IDENTITY_REGISTRATION: 'closed', LOCAL_STACK_IDENTITY_INVITED: invited.email });
     await details(page, who);
     await expect(notice(page)).toContainText('Sign-up is closed right now. Nothing was created.', { timeout: 15_000 });
-    await expect(notice(page).locator('small')).toHaveText('identity.registration_closed');
+    await expect(notice(page).locator('small')).toHaveText('Reference · identity.registration_closed');
     await noAccount(who);
     await details(page, invited);
     await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toBeVisible();
@@ -431,7 +437,9 @@ async function unprovedAccount() {
     body: JSON.stringify({ deviceKey: DEVICE_KEY, handle: who.handle, email: who.email, password: who.password, region: 'DE' }),
   });
   expect(res.status).toBe(200);
-  return who;
+  const userId = (await res.json()).result?.data?.userId;
+  expect(userId).toMatch(/^[0-9a-f-]{36}$/);
+  return { ...who, userId };
 }
 
 async function signIn(page, who) {
@@ -454,6 +462,15 @@ async function nextLink(email, seen) {
 
 /** The stack's TEST interval between two confirmation mails (tooling/scripts/local-stack-services/identity.mjs). */
 const CONFIRM_RESEND_SECONDS = 10;
+
+/**
+ * The interval between two confirmation mails passes for this one person, through identity's TEST age door, instead of
+ * being waited out: their requests are made a little more than the interval older, all their times together.
+ */
+async function intervalPassed(who) {
+  const aged = await ageRecord('identity', 'email_confirmation', who.userId, CONFIRM_RESEND_SECONDS * 1000 + 1_000);
+  expect(Date.parse(aged.newestRequestAt)).toBeLessThan(Date.now() - CONFIRM_RESEND_SECONDS * 1000);
+}
 
 test(`${J} #7 Account shows "verify your email", sends a code and the person types it: the email shows verified; an early resend says the seconds left`, async ({
   page,
@@ -515,6 +532,88 @@ test(`${J} #7 with email delivery switched off, sending the code from Account sa
   }
 });
 
+/** Identity restarted with no text transport, as a build without an SMS provider runs, or back on the stack's outbox. */
+async function texts(on) {
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SMS: on ? undefined : 'off' });
+}
+
+/** Security's phone row: the number typed and "Text me a code" pressed, as the person does it. */
+async function askPhoneCode(page, phone) {
+  await page.goto('/uc/safe');
+  const card = page.getByTestId('security__signin-methods');
+  const row = card.getByRole('listitem', { name: 'Phone number', exact: true });
+  await row.getByRole('button', { name: 'Link a phone number', exact: true }).click();
+  await row.getByLabel('Phone number, starting with +', { exact: true }).fill(phone);
+  await row.getByRole('button', { name: 'Text me a code', exact: true }).click();
+  return { card, row };
+}
+
+test(`${J} #7 a phone: the code texted to it, typed back, shows the number added; an early new code says the seconds left`, async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { totp } = await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
+  const who = person();
+  await signUpInBrowser(page, who);
+  // Adding a way to sign in is confirmed with a second factor (I-account-lifecycle-07), so the account sets up an
+  // authenticator app first, as J-identity-02 #1 does.
+  let { secret, step } = await addAuthenticator(page, totp);
+  const phone = `+4479${String(Date.now()).slice(-8)}`;
+  const { card, row } = await askPhoneCode(page, phone);
+  await expect(card.getByRole('status')).toContainText(`We texted a 6-digit code to ${phone}.`);
+  await expect.poll(() => textedCodes(phone).length, { timeout: 20_000 }).toBe(1);
+
+  // Asking again before the interval is refused with the seconds left, and nothing more is texted: identity answers only
+  // after it would have written the text.
+  const again = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/linkSigninMethod'));
+  await row.getByRole('button', { name: 'Text a new code', exact: true }).click();
+  await again;
+  const early = card.getByRole('alert');
+  await expect(early).toContainText(/A code was texted a moment ago\. You can ask for a new one in \d+ s\./);
+  const left = Number(/in (\d+) s\./.exec(await early.innerText())?.[1]);
+  expect(left).toBeGreaterThan(0);
+  expect(left).toBeLessThanOrEqual(30);
+  expect(textedCodes(phone)).toHaveLength(1);
+
+  // The texted code, typed back and confirmed with the authenticator, adds the number: shown on the row, and still there
+  // when Security is read again from the service.
+  await row.getByLabel('6-digit code from the text', { exact: true }).fill(textedCodes(phone)[0]);
+  await row.getByRole('button', { name: 'Confirm phone number', exact: true }).click();
+  const confirm = card.getByRole('form', { name: 'Confirm it is you', exact: true });
+  let code;
+  ({ code, step } = await nextCode(totp, secret, step));
+  await confirm.getByLabel('6-digit code from your authenticator app', { exact: true }).fill(code);
+  await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(card.getByRole('status')).toContainText(`Phone number ${phone} added.`);
+  await expect(row).toContainText(phone);
+  await page.reload();
+  await expect(page.getByTestId('security__signin-methods').getByRole('listitem', { name: 'Phone number', exact: true })).toContainText(
+    phone,
+  );
+});
+
+test(`${J} #7 a phone with text messages switched off: asking for the code says so by name and nothing is texted`, async ({ page }) => {
+  test.setTimeout(180_000);
+  const who = person();
+  await signUpInBrowser(page, who);
+  const phone = `+4479${String(Date.now()).slice(-8)}`;
+  await texts(false);
+  try {
+    const asked = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/linkSigninMethod'));
+    const { card, row } = await askPhoneCode(page, phone);
+    await asked;
+    const off = card.locator('[data-not-connected="vendor.sms"]');
+    await expect(off).toBeVisible({ timeout: 15_000 });
+    await expect(off).toContainText('Texting a sign-in code needs an SMS delivery provider. It is switched off in this build.');
+    await expect(off).toContainText('vendor.sms');
+    await expect(row.getByLabel('6-digit code from the text', { exact: true })).toHaveCount(0);
+    await expect(row).toContainText('No phone number linked.');
+    expect(textedCodes(phone)).toHaveLength(0);
+  } finally {
+    await texts(true);
+  }
+});
+
 test(`${J} #6 an old link from a mail shows "link expired" and a used one "link used", each with the next step and no raw code`, async ({
   page,
 }) => {
@@ -553,7 +652,7 @@ test(`${J} #6 an old link from a mail shows "link expired" and a used one "link 
   await expect(page.getByRole('alert')).toContainText('runs out after a while');
 
   // A used link: a new one (after the interval), used once to verify, then opened again from the same mail.
-  await page.waitForTimeout(CONFIRM_RESEND_SECONDS * 1000 + 500);
+  await intervalPassed(who);
   await page.goto('/uc/account');
   await page
     .getByRole('region', { name: 'Verify your email address', exact: true })
@@ -601,14 +700,19 @@ test(`${J} #7b asking for more confirmation emails than the hour allows says how
   await page.goto('/uc/account');
   const banner = page.getByRole('region', { name: /Verify your email address/i });
   for (let i = 0; i < 5; i++) {
-    // Each ask waits out the interval between two mails, so only the hourly budget refuses the sixth.
-    if (i > 0) await page.waitForTimeout(CONFIRM_RESEND_SECONDS * 1000 + 500);
+    // Before each ask the interval between two mails has passed, so only the hourly budget refuses the sixth.
+    if (i > 0) await intervalPassed(who);
     await banner.getByRole('button', { name: 'Send confirmation email', exact: true }).click();
+    // "On its way" stays up from the first mail, so the outbox, not the banner, says this ask was answered before the
+    // next ages the requests (an ask still in flight would be written after the ageing and refuse the next as too soon).
+    await expect.poll(() => mailedConfirmLinks(who.email).length, { timeout: 15_000 }).toBe(i + 1);
     await expect(banner.getByRole('status')).toContainText('on its way');
+    // The status stays up from the last ask, so this ask's own mail is awaited: aging the requests before it is
+    // written would leave it inside the interval, and the next ask would be refused as too soon.
+    await expect.poll(() => mailedConfirmLinks(who.email).length).toBe(i + 1);
     await expect(banner.getByRole('alert')).toHaveCount(0);
   }
-  await page.waitForTimeout(CONFIRM_RESEND_SECONDS * 1000 + 500);
-  await expect.poll(() => mailedConfirmLinks(who.email).length).toBe(5);
+  await intervalPassed(who);
   await banner.getByRole('button', { name: 'Send confirmation email', exact: true }).click();
   await expect(banner.getByRole('alert')).toContainText(/You can ask again in \d+ min\./);
   await expect(banner.getByRole('alert')).toContainText('auth.email_confirm_rate_limited');
@@ -783,7 +887,7 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
   await expect(page.getByLabel(/^Province or territory you live in/).locator('option', { hasText: 'Quebec' })).toHaveCount(1);
   await details(page, who, { country: 'CA' });
   await expect(notice(page)).toContainText('Choose the province or territory you live in from the list. Nothing was created.');
-  await expect(notice(page).locator('small')).toHaveText('identity.subdivision_required');
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.subdivision_required');
   await nothingMade(page, who, first);
 
   // A blocked province (Ontario, on the shipped launch list): refused identity.region_blocked with its reason in plain
@@ -797,7 +901,7 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
   await expect(notice(page)).toContainText(
     'We cannot open an account where you live. Ontario, Canada is not served at launch. Nothing was created.',
   );
-  await expect(notice(page).locator('small')).toHaveText('identity.region_blocked');
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.region_blocked');
   await nothingMade(page, who, first);
 
   // A US person living in Germany, where the owner's list blocks US persons: refused from their own answer.
@@ -810,7 +914,7 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
   await expect(notice(page)).toContainText(
     'We cannot open accounts for US persons (US citizens, green-card holders and US residents, wherever they live). This is from your own answer. Nothing was created.',
   );
-  await expect(notice(page).locator('small')).toHaveText('identity.us_person_blocked');
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.us_person_blocked');
   await nothingMade(page, who, first);
 
   // The question left unanswered: refused, never taken as no, by identity and on the page.
@@ -822,7 +926,7 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
   await expect(page.getByRole('radio', { name: /Yes, I am a US person/i })).not.toBeChecked();
   await expect(page.getByRole('radio', { name: /No, I am not a US person/i })).not.toBeChecked();
   await expect(notice(page)).toContainText('Answer whether you are a US person. We never take a blank answer as no. Nothing was created.');
-  await expect(notice(page).locator('small')).toHaveText('identity.us_person_unanswered');
+  await expect(notice(page).locator('small')).toHaveText('Reference · identity.us_person_unanswered');
   await nothingMade(page, who, first);
 
   // With the owner's blocked list blank, sign-up refuses and says the list is not set; nothing is made.
@@ -833,7 +937,7 @@ test(`${J} #9 a blocked province is refused with its reason, a US person from th
     await expect(notice(page)).toContainText('Sign-up is paused: the blocked-countries list is not set. Nothing was created.', {
       timeout: 15_000,
     });
-    await expect(notice(page).locator('small')).toHaveText('identity.screening_unset');
+    await expect(notice(page).locator('small')).toHaveText('Reference · identity.screening_unset');
     // No code step and nothing mailed. Sign-in is refused too while the list is blank (J-identity-22 #1), so whether an
     // account exists is asked once the list is back.
     await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toHaveCount(0);

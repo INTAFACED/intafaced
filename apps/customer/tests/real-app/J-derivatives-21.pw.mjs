@@ -6,6 +6,8 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
+  expectVenuePrice,
+  marketTick,
   openVenueDesk,
   sameDecimal,
   testDeposit,
@@ -14,6 +16,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-21: I trade a gold perpetual around the clock, on the user's own venue account, in the running app against
 // the stack's TEST venue simulator. Its TEST gold perpetual XAU-PERP is listed by a TEST HIP-3 deployer and priced by the
@@ -106,9 +109,11 @@ async function ledgerOf(userId) {
 async function reviewLong(page) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (XAU)' }).fill(OPEN.size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill(OPEN.worst);
+  await moreOrderOptions(ticket);
   await ticket.getByRole('combobox', { name: 'Margin asset' }).selectOption('USDC');
   await ticket.getByRole('button', { name: 'Review long' }).click();
   return ticket;
@@ -217,10 +222,11 @@ test(`${J} #2 opens a position within the cap: the venue position with entry, ma
 
   const row = page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
   await expect(row).toBeVisible({ timeout: 15_000 });
-  await expect(row.locator('[data-cell="entry"]')).toHaveText(p.entryPrice);
-  await expect(row.locator('[data-cell="mark"]')).toHaveText(p.markPrice);
+  const tick = await marketTick(owner, SYMBOL);
+  await expectVenuePrice(row.locator('[data-cell="entry"]'), p.entryPrice, tick);
+  await expectVenuePrice(row.locator('[data-cell="mark"]'), p.markPrice, tick);
   expect(p.liquidationPrice.known).toBe(true);
-  await expect(row.locator('[data-cell="liquidation"]')).toHaveText(p.liquidationPrice.value);
+  await expectVenuePrice(row.locator('[data-cell="liquidation"]'), p.liquidationPrice.value, tick);
   run.write({ opened: { entry: p.entryPrice, mark: p.markPrice } });
 });
 
@@ -240,9 +246,13 @@ test(`${J} #3 tries an open above the venue's leverage cap: refused with the cap
   await margin.getByRole('textbox', { name: 'Leverage (times)' }).fill(String(cap * 2));
   await margin.getByRole('button', { name: 'Sign this leverage setting' }).click();
   // The venue's own refusal, naming its cap, before the wallet is asked.
-  const outcome = margin.getByTestId('venue-outcome');
-  await expect(outcome).toContainText('The venue refused it:', { timeout: 15_000 });
-  await expect(outcome).toContainText(`${SYMBOL} allows at most ${cap}x`);
+  // Refused before the wallet, a session or the venue is asked, naming the cap the venue publishes beside the box.
+  await expect(margin.getByTestId('venue-leverage-cap')).toHaveText(`Up to ${cap}x: the cap the venue publishes for ${SYMBOL}.`);
+  await expect(margin.getByRole('alert')).toHaveText(
+    `${cap * 2}x is above the venue’s cap: ${SYMBOL} allows at most ${cap}x. Nothing was signed or sent.`,
+    { timeout: 15_000 },
+  );
+  await expect(margin.getByTestId('venue-outcome')).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Check before you sign' })).toHaveCount(0);
   // The open itself above the cap: on this venue an order carries no leverage of its own (its leverage is the account's
   // signed setting, as on Hyperliquid), so the venue lowers its cap (TEST control) below the leverage the person holds,
@@ -311,7 +321,11 @@ test(`${J} #4 the venue's feed goes stale: the venue's own rule and state shown;
     // The mark the venue reports is the desk's, and it held.
     const [p] = (await venueRecord(owner, '/positions')).value;
     expect(p.markPrice).toBe(markBefore);
-    await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"] [data-cell="mark"]`)).toHaveText(p.markPrice);
+    await expectVenuePrice(
+      page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"] [data-cell="mark"]`),
+      p.markPrice,
+      await marketTick(owner, SYMBOL),
+    );
 
     // No protection of ours anywhere on the desk.
     const shown = await page.getByTestId('if-futures').innerText();
@@ -334,11 +348,15 @@ test(`${J} #5 closes the position: the venue's realised result; the ledger posts
   const close = row.getByTestId('venue-close');
   const submits = submitsOf(page);
   await close.getByRole('textbox').fill('100');
-  // Two presses in the same moment: one close id, one signature, one order.
-  await close.getByRole('button', { name: 'Close 100%' }).evaluate((b) => {
-    b.click();
-    b.click();
-  });
+  await close.getByRole('button', { name: 'Close 100%' }).click();
+  // Two presses of the review's Confirm in the same moment: one close id, one signature, one order.
+  await page
+    .getByTestId('venue-close-review')
+    .getByRole('button', { name: 'Confirm close', exact: true })
+    .evaluate((b) => {
+      b.click();
+      b.click();
+    });
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 15_000 });
   await page.waitForTimeout(1_500);

@@ -63,11 +63,9 @@
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -121,7 +119,7 @@
 <th scope="row" data-valign="top">
 <code class="lt-mono lt-nowrap">trade:read</code>
 </th>
-<td data-align="start" data-valign="top">
+<td data-align="start" data-valign="top" data-label="Endpoints">
 <ul>
 <li>
 <code class="lt-mono">GET /api/v1/time</code>
@@ -388,6 +386,9 @@
 <code class="lt-mono">GET /api/v1/venue/account-summary</code>
 </li>
 <li>
+<code class="lt-mono">GET /api/v1/venue/account-history</code>
+</li>
+<li>
 <code class="lt-mono">GET /api/v1/venue/account-mode</code>
 </li>
 <li>
@@ -469,6 +470,12 @@
 <code class="lt-mono">GET /api/v1/venue/public-book</code>
 </li>
 <li>
+<code class="lt-mono">GET /api/v1/venue/public-book/stream</code>
+</li>
+<li>
+<code class="lt-mono">GET /api/v1/venue/public-trades/stream</code>
+</li>
+<li>
 <code class="lt-mono">GET /api/v1/venue/tickers</code>
 </li>
 <li>
@@ -479,6 +486,9 @@
 </li>
 <li>
 <code class="lt-mono">GET /api/v1/venue/markets/:symbol/venues</code>
+</li>
+<li>
+<code class="lt-mono">GET /api/v1/venue/withdrawals</code>
 </li>
 <li>
 <code class="lt-mono">GET /api/v1/venue/withdrawals/:nonce</code>
@@ -583,6 +593,15 @@
 <code class="lt-mono">GET /api/v1/bots/grid/:id</code>
 </li>
 <li>
+<code class="lt-mono">GET /api/v1/recurring</code>
+</li>
+<li>
+<code class="lt-mono">GET /api/v1/recurring/:id</code>
+</li>
+<li>
+<code class="lt-mono">GET /api/v1/recurring/:id/runs</code>
+</li>
+<li>
 <code class="lt-mono">GET /api/v1/algo</code>
 </li>
 <li>
@@ -601,7 +620,7 @@
 <th scope="row" data-valign="top">
 <code class="lt-mono lt-nowrap">trade:write</code>
 </th>
-<td data-align="start" data-valign="top">
+<td data-align="start" data-valign="top" data-label="Endpoints">
 <ul>
 <li>
 <code class="lt-mono">POST /api/v1/orders</code>
@@ -826,6 +845,9 @@
 <code class="lt-mono">POST /api/v1/venue/protection-agent/prepare</code>
 </li>
 <li>
+<code class="lt-mono">POST /api/v1/venue/protection-agent/revoke</code>
+</li>
+<li>
 <code class="lt-mono">POST /api/v1/venue/spot-orders</code>
 </li>
 <li>
@@ -839,6 +861,9 @@
 </li>
 <li>
 <code class="lt-mono">POST /api/v1/venue/spot-agent/prepare</code>
+</li>
+<li>
+<code class="lt-mono">POST /api/v1/venue/spot-agent/revoke</code>
 </li>
 <li>
 <code class="lt-mono">POST /api/v1/quant/live-runs</code>
@@ -901,6 +926,18 @@
 <code class="lt-mono">POST /api/v1/bots/grid/:id/withdraw</code>
 </li>
 <li>
+<code class="lt-mono">POST /api/v1/recurring</code>
+</li>
+<li>
+<code class="lt-mono">PATCH /api/v1/recurring/:id</code>
+</li>
+<li>
+<code class="lt-mono">POST /api/v1/recurring/:id/top-up</code>
+</li>
+<li>
+<code class="lt-mono">POST /api/v1/recurring/:id/stop</code>
+</li>
+<li>
 <code class="lt-mono">POST /api/v1/algo</code>
 </li>
 <li>
@@ -928,7 +965,7 @@
 <th scope="row" data-valign="top">
 <code class="lt-mono lt-nowrap">copy:lead</code>
 </th>
-<td data-align="start" data-valign="top">
+<td data-align="start" data-valign="top" data-label="Endpoints">
 <ul>
 <li>
 <code class="lt-mono">POST /api/v1/copy/lead/orders</code>
@@ -940,7 +977,7 @@
 <th scope="row" data-valign="top">
 <code class="lt-mono lt-nowrap">admin:read</code>
 </th>
-<td data-align="start" data-valign="top">Never on a key: only a staff session holds it, so a key is refused on these staff routes.<ul>
+<td data-align="start" data-valign="top" data-label="Endpoints">Never on a key: only a staff session holds it, so a key is refused on these staff routes.<ul>
 <li>
 <code class="lt-mono">GET /api/v1/admin/orders/open</code>
 </li>
@@ -954,7 +991,7 @@
 <th scope="row" data-valign="top">
 <code class="lt-mono lt-nowrap">trade:withdraw</code>
 </th>
-<td data-align="start" data-valign="top">Never on a key: withdrawing is interactive only. No route takes it from a key; a venue withdrawal through POST /api/v1/venue/prepare and /submit is refused from a key with scope.interactive_only.</td>
+<td data-align="start" data-valign="top" data-label="Endpoints">Never on a key: withdrawing is interactive only. No route takes it from a key; a venue withdrawal through POST /api/v1/venue/prepare and /submit is refused from a key with scope.interactive_only.</td>
 </tr>
 </tbody>
 </table>
@@ -1038,5 +1075,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

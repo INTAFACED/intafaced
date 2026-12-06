@@ -76,10 +76,11 @@ import { MiningStatusRoom } from './mining-section/MiningStatusRoom';
 import { MiningWorkerRoom } from './mining-section/MiningWorkerRoom';
 import { MiningWorkersRoom } from './mining-section/MiningWorkersRoom';
 import './more.css';
+import './more-density.css';
 export function MoreRoutes({ path }: { path: string }) {
   const { languageFor } = copy.useCopy();
   return (
-    <div lang={languageFor('moreroutes.more')} style={{ display: 'contents' }}>
+    <div lang={languageFor('moreroutes.more')} className="more-density">
       <MoreRooms path={path} />
     </div>
   );

@@ -77,3 +77,17 @@ export const builderFeeApprovalSchema = z.object({ value: z.string() }).passthro
 export const tradingMarketsSchema = z
   .object({ value: z.array(z.object({ symbol: z.string(), kind: z.string(), orderTypes: z.array(z.string()) }).passthrough()) })
   .passthrough();
+
+/** `GET /venue/orders/by-key?actionKey=...`: one order sent through our door, read back by its business key. */
+export const tradingOrderByKeySchema = z
+  .object({
+    actionKey: z.string(),
+    venueClientOrderId: z.string().nullable().optional(),
+    state: z.enum(['accepted', 'unknown', 'refused', 'not_sent']),
+    reason: z.enum(['venue_down', 'not_on_venue_yet']).optional(),
+    order: z.object({ status: z.string() }).passthrough().nullable(),
+    refusal: z.object({ code: z.string(), detail: z.string() }).passthrough().optional(),
+    asOf: z.string().nullable().optional(),
+  })
+  .passthrough();
+export type TradingOrderByKey = z.infer<typeof tradingOrderByKeySchema>;

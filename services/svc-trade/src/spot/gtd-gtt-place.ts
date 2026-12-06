@@ -1,10 +1,12 @@
 import type { Principal } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client';
+import { ocoLegParent } from './oco-legs.js';
 import { TradeError } from './types.js';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import type { EngineCancellation, EngineFill } from './matching-client.js';
 import type { Market } from './types.js';
 import { carriedPlacementBody } from './placement-extras.js';
+import { isCloseWait } from './trade-service/fill-booking.js';
 
 /**
  * Place a GTD/GTT through the matching clock that just landed.
@@ -70,9 +72,13 @@ export function withGtdGttPlace(Base: typeof TradeService): typeof TradeService 
         // The engine's remainder says how much it executed first (#8560): an order another submission partly matched
         // may still have that fill on its way, and `finalize` then refuses; the engine's cancel event closes it later.
         try {
-          await this.finalize(c.orderId, 'expired', c.reason, { engineLeftQty: parseAmount(c.remainingQty) });
+          if (ocoLegParent(c.orderId) === null) await this.releaseOnCancelEvent(c.orderId, c.remainingQty, c.reason);
+          else {
+            await this.recordOcoLegEnd(c.orderId, c.remainingQty, c.reason);
+            await this.finalize(c.orderId, 'expired', c.reason, { engineLeftQty: parseAmount(c.remainingQty) });
+          }
         } catch (err) {
-          if (!(err instanceof TradeError && err.code === 'trade.cancel_ahead_of_fill')) throw err;
+          if (!isCloseWait(err)) throw err;
         }
       }
     }

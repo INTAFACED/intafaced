@@ -62,7 +62,8 @@ export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
    * primary: the metal pill, one per view. secondary: the dark pill. quiet: text only. up and down: a desk's Buy and
    * Sell, in the market's gain and loss colours (with their words, never colour alone).
    */
-  tone?: 'primary' | 'secondary' | 'quiet' | 'up' | 'down';
+  /** bare: the button's behaviour with no look of its own; the room's class draws it (a ported design's own keys). */
+  tone?: 'primary' | 'secondary' | 'quiet' | 'up' | 'down' | 'bare';
   /** sm: a dense desk or table control. */
   size?: 'sm' | 'md' | 'lg';
   block?: boolean;
@@ -90,7 +91,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
             }
           : onClick
       }
-      className={clsx('lit-button', className)}
+      className={clsx(tone === 'bare' ? 'lit-bare' : 'lit-button', className)}
       data-slot="button"
       data-variant={tone === 'quiet' ? 'ghost' : tone}
       data-tone={tone}
@@ -99,20 +100,6 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
     />
   );
 });
-
-export type ActionKeyProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { icon: React.ReactNode; label: string; lit?: boolean };
-
-/** Icon key with its caption (Add, Send, Buy). `lit` marks the one key that is the light. */
-export function ActionKey({ icon, label, lit, className, type = 'button', ...rest }: ActionKeyProps) {
-  return (
-    <button {...rest} type={type} className={clsx('lit-key', className)} data-lit={lit || undefined}>
-      <span className="lit-key__face" aria-hidden="true">
-        {icon}
-      </span>
-      <span>{label}</span>
-    </button>
-  );
-}
 
 export type SwitchProps = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onChange'> & {
   checked: boolean;
@@ -208,7 +195,8 @@ export function ToggleChips<T extends string>({ options, value, onChange, label,
 
 export type FieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
   label: string;
-  hint?: string;
+  /** Words under the field, or a key that fills it in (the market's price). */
+  hint?: React.ReactNode;
   error?: string;
   /** A mark inside the box before the text (the @ of a handle). Decorative: the label says what the box holds. */
   before?: React.ReactNode;
@@ -253,13 +241,17 @@ export function Field({ label, hint, error, before, after, id, className, ...res
   );
 }
 
-export type SelectOption = string | { value: string; label: string };
+export type SelectOption = string | { value: string; label: string; lang?: string; dir?: 'ltr' | 'rtl' };
 
 export type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'children'> & {
-  label: string;
+  /** The words over the select (or, in a row, at its start); words a room marks with their language stay marked. */
+  label: React.ReactNode;
+  /** Each choice, with its own `lang` and `dir` where its words are in another language than the page. */
   options: readonly SelectOption[];
   onChange?: (value: string) => void;
-  hint?: string;
+  hint?: React.ReactNode;
+  /** `row`: one settings row, its words and hint at the start and the select at the end (the desk's settings page). */
+  layout?: 'row';
 };
 
 /**
@@ -267,17 +259,21 @@ export type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'o
  * through `aria-labelledby` (unless the caller names it with `aria-label`): a select inside its label would otherwise be named by the label and its chosen option
  * ("Status All statuses").
  */
-export function Select({ label, options, onChange, hint, className, ...rest }: SelectProps) {
+export function Select({ label, options, onChange, hint, layout, className, ...rest }: SelectProps) {
   const labelId = `${React.useId()}-label`;
   return (
-    <label className={clsx('lt-field', className)}>
+    <label className={clsx('lt-field', className)} data-layout={layout}>
       <span id={labelId}>{label}</span>
       <select aria-labelledby={rest['aria-label'] ? undefined : labelId} {...rest} onChange={(e) => onChange?.(e.target.value)}>
         {options.map((o) => {
           const value = typeof o === 'string' ? o : o.value;
-          return (
+          return typeof o === 'string' ? (
             <option key={value} value={value}>
-              {typeof o === 'string' ? o : o.label}
+              {o}
+            </option>
+          ) : (
+            <option key={value} value={value} lang={o.lang} dir={o.dir}>
+              {o.label}
             </option>
           );
         })}
@@ -291,12 +287,14 @@ export type CheckboxProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 't
   /** The words beside the box. A box whose words don't name it alone (a column of "Allowed" ticks) also takes an `aria-label`. */
   children: React.ReactNode;
   onCheckedChange?: (checked: boolean) => void;
+  /** `row`: one settings row, its words at the start and the box at the end, drawn as an on and off switch (still a tick box to the reader). */
+  layout?: 'row';
 };
 
 /** A tick box and its words, one row, the browser's own control in the kit's accent. */
-export function Checkbox({ children, onCheckedChange, className, ...rest }: CheckboxProps) {
+export function Checkbox({ children, onCheckedChange, layout, className, ...rest }: CheckboxProps) {
   return (
-    <label className={clsx('lt-field', className)}>
+    <label className={clsx('lt-field', className)} data-layout={layout}>
       <input {...rest} type="checkbox" onChange={(e) => onCheckedChange?.(e.target.checked)} />
       <span>{children}</span>
     </label>
@@ -432,30 +430,6 @@ export const Tag = ({
   <span {...rest} className={clsx('lit-tag', className)} data-tone={tone} />
 );
 
-export const Brackets = ({ className, ...rest }: Div) => <div {...rest} className={clsx('lit-brackets', className)} />;
-
-export const Scale = ({ className, ...rest }: Div) => <div {...rest} aria-hidden="true" className={clsx('lit-scale', className)} />;
-
-export type Holding = { id: string; name: string; detail?: string; value: React.ReactNode; share: string };
-
-/** The holdings list: always present, the text equivalent of the sphere. Shares must reconcile to the total. */
-export function Holdings({ items, label, className }: { items: readonly Holding[]; label: string; className?: string }) {
-  return (
-    <ul className={clsx('lit-holdings', className)} aria-label={label}>
-      {items.map((h) => (
-        <li key={h.id}>
-          <span data-part="name">
-            {h.name}
-            {h.detail && <FinePrint style={{ display: 'block' }}>{h.detail}</FinePrint>}
-          </span>
-          <span data-part="share">{h.share}</span>
-          <span>{h.value}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** A refusal: the blocker in words, the code small, one next step. Neutral, never accent-tinted. */
 export function RefusalBox({ refusal, className }: { refusal: Refusal; className?: string }) {
   return (
@@ -469,7 +443,21 @@ export function RefusalBox({ refusal, className }: { refusal: Refusal; className
           </FinePrint>
         )}
         {refusal.action && (
-          <a className="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" href={refusal.action.href}>
+          <a
+            className="lit-button"
+            data-slot="button"
+            data-variant="ghost"
+            data-tone="quiet"
+            href={refusal.action.href}
+            onClick={
+              refusal.action.onPress
+                ? (event) => {
+                    event.preventDefault();
+                    refusal.action?.onPress?.();
+                  }
+                : undefined
+            }
+          >
             {refusal.action.label}
           </a>
         )}
@@ -516,16 +504,6 @@ function DoorLinks({ links, current }: { links: readonly DoorLink[]; current: Do
       {l.label}
     </a>
   ));
-}
-
-export function Dock({ links, current, label }: { links: readonly DoorLink[]; current: Door; label: string }) {
-  return (
-    <nav aria-label={label}>
-      <Surface layer="nav" className="lit-dock">
-        <DoorLinks links={links} current={current} />
-      </Surface>
-    </nav>
-  );
 }
 
 export function Rail({
@@ -582,34 +560,6 @@ export function Logo({
 }
 
 /**
- * Host for a 3D object: the poster renders first and stays as the fallback and the flat tier. The fx lane
- * (`./fx`) mounts the object over it. Never use it on a confirm or review step.
- */
-export function Stage({
-  poster,
-  alt,
-  children,
-  className,
-  style,
-}: {
-  poster: string;
-  alt: string;
-  children?: React.ReactNode;
-  className?: string;
-  style?: React.CSSProperties;
-}) {
-  return (
-    <div className={clsx('lit-stage', className)} style={style}>
-      <img src={poster} alt={alt} />
-      {children}
-    </div>
-  );
-}
-
-/** The page root for lit rooms: type, colour and the focus ring. Pair it with data-look="lit" on :root. */
-export const Root = ({ className, ...rest }: Div) => <div {...rest} className={clsx('lit-root', className)} />;
-
-/**
  * One legal slot. The kit holds no copy: the caller resolves `textId` from the legal text registry for the
  * reader's language and passes `text`, `label` and, when the text is unset, `missing` (a designed refusal in
  * words). The id stays in a data attribute, never on screen.
@@ -664,44 +614,6 @@ export function LegalSlot({
           </button>
         </>
       )}
-    </div>
-  );
-}
-
-/**
- * First-buy risk moment: an overlay whose two choices carry equal weight. No 3D, no glow on either. Focus moving
- * in and staying inside, and Escape, belong to the host (templates lane) until the kit has a dialog primitive.
- */
-export function RiskMoment({
-  title,
-  children,
-  proceed,
-  leave,
-  className,
-}: {
-  title: string;
-  children: React.ReactNode;
-  proceed: { label: string; onChoose: () => void };
-  leave: { label: string; onChoose: () => void };
-  className?: string;
-}) {
-  const titleId = React.useId();
-  return (
-    <div className="lit-moment-scrim">
-      <Surface layer="sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} className={clsx('lit-moment', className)}>
-        <div id={titleId} data-part="title">
-          {title}
-        </div>
-        <div>{children}</div>
-        <div data-part="choices">
-          <Button tone="secondary" onClick={leave.onChoose}>
-            {leave.label}
-          </Button>
-          <Button tone="secondary" onClick={proceed.onChoose}>
-            {proceed.label}
-          </Button>
-        </div>
-      </Surface>
     </div>
   );
 }

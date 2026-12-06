@@ -190,6 +190,8 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
       if (run.conclusion === 'success') {
         doc.funder = (await deps.funderAddress(r.runId).catch(() => null)) ?? doc.funder;
         sent(r, `run ${r.runId}`);
+      } else if (deps.runAccepted ? await deps.runAccepted(r.runId).catch(() => false) : false) {
+        sent(r, `run ${r.runId} ended ${run.conclusion}, but the venue accepted the send`);
       } else if (await held(r.address)) sent(r, `run ${r.runId} ended ${run.conclusion}, but the address holds it`);
       else failed(r, `run ${r.runId} ended ${run.conclusion}`);
     } else if (r.state === 'dispatching') {
@@ -204,8 +206,10 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
   // 2. The next send: a failed one due again first, then a new account with a wallet.
   let next = Object.values(doc.accounts).find((r) => r.state === 'failed' && r.tries < MAX_TRIES && age(r) >= RETRY_AFTER_MS);
   if (!next) {
+    const existing = new Set(Object.values(doc.accounts).map((r) => r.userId));
     const records = (token) => Object.values(doc.accounts).filter((r) => r.token === token).length;
     for (const c of candidates) {
+      if (existing.has(c.userId)) continue;
       if (!judgeAccount(c.email, c.token) && records(c.token) >= MAX_FUNDED_PER_PERSON) continue;
       const address = await deps.walletOf(c.userId);
       if (!address) continue;
@@ -336,6 +340,10 @@ export function liveDeps({ fetchImpl = fetch } = {}) {
     async runOf(runId) {
       const r = gh(['run', 'view', String(runId), '-R', SEND_REPO, '--json', 'status,conclusion']);
       return r.status === 0 ? JSON.parse(r.stdout) : null;
+    },
+    async runAccepted(runId) {
+      const r = gh(['run', 'view', String(runId), '-R', SEND_REPO, '--log'], 90_000);
+      return r.status === 0 && /\b(?:spotSend|usdSend|sendAsset) \(nonce \d+\): ok\r?$/m.test(r.stdout ?? '');
     },
   };
 }

@@ -11,6 +11,8 @@ run-name: ${{ inputs.journeys != '' && format('Main bisect {0} {1}{2}', inputs.b
 # JOB_PROBES: Doctrine gates runs `pnpm gates`), at each probe, and comments the first commit where they fail on its
 # pull request and on the "Main is red" issue. With the red run named (`red_run`, which Main trust passes), the same
 # revert job as the journeys opens that commit's revert, so a red CI on main is undone within OWNER 180's 2 hours too.
+# Customer Money browser checks (`tests` naming their Playwright configs): when that check on main has failed twice
+# (post-merge-trust.mjs), the same search with those configs, and the same revert (intafaced#13596).
 # It changes no test. See tooling/ci/bisect-main.mjs.
 #
 # Real-app journeys (`journeys`): when a journey step that passed in the run before failed outright in this one on main
@@ -78,7 +80,9 @@ concurrency:
   # The unit-test bisect keeps its one group; each journeys red gets its own, keyed on its steps too, so one red never
   # waits behind or replaces another's. Two breaks in one main run (J-cex-spot-17#8 and J-wallet-22#8 on 11e685d27,
   # 13 Nov) shared a group: the second waited behind the first one's probe, and a third would have cancelled it.
-  # workflow-concurrency.test.mjs rule 7 holds it.
+  # workflow-concurrency.test.mjs rule 7 holds it. GitHub starts no run whose group passes 400 characters, and an expression
+  # can neither measure nor hash the steps, so journeys-revert.mjs bisectDispatches splits a long list into runs that each
+  # fit, a journey's steps together (#9283).
   group: ${{ inputs.journeys != '' && format('main-bisect-journeys{0}-{1}-{2}-{3}', inputs.confirm == 'true' && '-confirm' || inputs.confirm == 'settle' && '-settle' || '', inputs.base, inputs.bad, inputs.journeys) || 'main-bisect' }}
   cancel-in-progress: false
 
@@ -104,7 +108,7 @@ jobs:
           POSTGRES_DB: intafaced
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U intafaced"
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -129,6 +133,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: ./.github/actions/test-infra
+      # A Customer Money browser check's red: the browser and its system packages from the cache, as that check readies
+      # them; each probe then readies the one its commit pins (bisect-main.mjs browserOrStop).
+      - name: Install the browser
+        if: contains(inputs.tests, '.playwright.config.')
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
       # The search checks out older commits; keep this script and what it imports (from the red commit, which is main) out of
       # the way. tooling/ci/runner-temp-copies.test.mjs fails when a copied script imports a file not copied beside it.
       - name: Keep the bisect script outside the checkout
@@ -140,6 +150,7 @@ jobs:
           BAD: ${{ inputs.bad }}
           TESTS: ${{ inputs.tests }}
           JOBS: ${{ inputs.jobs }}
+          BASE: ${{ inputs.base }} # a search on a test branch writes to no pull request or issue (bisect-main.mjs writesToMain)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node "$RUNNER_TEMP/bisect-main.mjs"
 
@@ -147,7 +158,7 @@ jobs:
     name: 'Journeys revert: find the culprit'
     if: inputs.journeys != '' && inputs.confirm == ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 10 # healthy run: under a minute
+    timeout-minutes: 75 # healthy run: under a minute; a spent API budget waits up to 61 for its reset
     permissions:
       contents: read
       actions: read # the red run and its journey report
@@ -177,6 +188,7 @@ jobs:
           STEPS: ${{ inputs.journeys }}
           RED_RUN: ${{ inputs.red_run }}
           BASE: ${{ inputs.base }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         run: node tooling/ci/journeys-revert.mjs find
       # The probe legs: each candidate on its own runner at once, or one binary search past MAX_LEGS.
       - name: Plan the probes
@@ -449,7 +461,7 @@ jobs:
     needs: confirm-run
     if: ${{ !cancelled() && (inputs.confirm == 'true' || inputs.confirm == 'settle') && needs.confirm-run.result != 'skipped' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
+    timeout-minutes: 70 # healthy run: seconds; a spent API budget waits up to 61 for its reset
     permissions:
       contents: read
       issues: write # comment on the journey's break issue
@@ -471,6 +483,7 @@ jobs:
           SETTLE: ${{ inputs.confirm == 'settle' && 'true' || '' }}
           RED_RUN: ${{ inputs.red_run }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         run: node tooling/ci/journeys-revert.mjs back
 
   revert-open:
@@ -480,7 +493,7 @@ jobs:
     needs: [revert-find, revert-probe, revert-control, bisect]
     if: ${{ !cancelled() && ((needs.revert-probe.outputs.culprit != '' && needs.revert-control.outputs.passes == 'true') || (needs.bisect.outputs.culprit != '' && inputs.red_run != '')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10 # healthy run: under a minute
+    timeout-minutes: 75 # healthy run: under a minute; a spent API budget waits up to 61 for its reset
     # An App token: a pull request opened with GITHUB_TOKEN starts no workflow, so its seal would never run. The App's
     # key is INTAFACED_APP_KEY in the `ci-review` environment, which allows main alone (the `factory` environment holds
     # no FACTORY_APP_KEY, so the revert could never open: run 42637865386).
@@ -504,12 +517,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CULPRIT: ${{ needs.revert-probe.outputs.culprit || needs.bisect.outputs.culprit }}
           CONTROL: ${{ needs.revert-control.outputs.passes == 'true' && inputs.good || '' }}
-          KIND: ${{ inputs.journeys != '' && 'journeys' || 'ci' }}
+          KIND: ${{ inputs.journeys != '' && 'journeys' || contains(inputs.tests, '.playwright.config.') && 'money' || 'ci' }}
           STEPS: ${{ needs.revert-find.outputs.steps }}
           TESTS: ${{ inputs.tests }}
           JOBS: ${{ inputs.jobs }}
           RED_RUN: ${{ inputs.red_run }}
           BASE: ${{ inputs.base }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         run: node tooling/ci/journeys-revert.mjs open
 
   # Every journeys red revert-find confirms (it names the failing steps): start the settle run of those steps alone on
@@ -523,7 +537,7 @@ jobs:
     needs: revert-find
     if: ${{ !cancelled() && inputs.journeys != '' && needs.revert-find.result == 'success' && needs.revert-find.outputs.steps != '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
+    timeout-minutes: 70 # healthy run: seconds; a spent API budget waits up to 61 for its reset
     permissions:
       contents: read
       actions: write # start the settle run (this workflow, confirm: settle)
@@ -541,4 +555,5 @@ jobs:
           STEPS: ${{ needs.revert-find.outputs.steps }}
           RED_RUN: ${{ inputs.red_run }}
           REASON: ${{ needs.revert-find.outputs.unknown || 'started beside the probe and the control, which may still name the merge' }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         run: node tooling/ci/journeys-revert.mjs settle

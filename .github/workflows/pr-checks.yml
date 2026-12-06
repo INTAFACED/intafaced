@@ -129,6 +129,8 @@ jobs:
           fail=0
           check 'a 0x + 64-hex value named privateKey is flagged' 1 "const privateKey = \"0x$(openssl rand -hex 32)\";"
           check 'a 0x + 64-hex value named tokenId is flagged' 1 "{ \"tokenId\": \"0x$(openssl rand -hex 32)\" }"
+          # The default rule's hex stopwords once hid 1 key in 540 (#11688): this plant always holds one.
+          check 'a 0x + 64-hex value holding a stopword is flagged' 1 "const signerKey = \"0x$(openssl rand -hex 30)dead\";"
           check 'a 0x + 40-hex address is still allowed' 0 "const apiToken = \"0x$(openssl rand -hex 20)\";"
           exit "$fail"
       - name: Gitleaks (working tree)

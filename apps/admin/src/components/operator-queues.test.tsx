@@ -14,6 +14,7 @@ const row = {
   reviewedAt: null,
   expiresAt: null,
   createdAt: '2026-08-31T10:00:00.000Z',
+  screeningHeld: false,
 } as const;
 
 function tool(id: string, wire: 'wired' | 'not-wired' = 'wired'): ToolListItem {
@@ -62,6 +63,8 @@ describe('operator queue contract', () => {
     expect(parseKycQueueRow({ ...row, userId: 'not-a-uuid' })).toBeNull();
     expect(parseKycQueueRow({ ...row, jurisdiction: 'Austria' })).toBeNull();
     expect(parseKycQueueRow({ ...row, status: 'approved' })).toBeNull();
+    expect(parseKycQueueRow({ ...row, screeningHeld: undefined })).toBeNull();
+    expect(parseKycQueueRow({ ...row, screeningHeld: true })).toEqual({ ...row, screeningHeld: true });
   });
 
   it('distinguishes partial, malformed, unauthorized, and unreachable responses', () => {
@@ -145,6 +148,22 @@ describe('OperatorQueuesView honesty and accessibility', () => {
     expect(html).toContain('Approval unavailable');
     expect(html).toContain('Rejection unavailable');
     expect(html).toMatch(/Approval unavailable<\/button>/);
+  });
+
+  it('flags rows held on a sanctions match and disables approval', () => {
+    const html = renderToStaticMarkup(
+      <OperatorQueuesView
+        {...view({
+          kind: 'live',
+          rows: [{ ...row, screeningHeld: true }],
+          rejectedRows: 0,
+          requestedLimit: 50,
+          receivedAt: receivedAt.toISOString(),
+        })}
+      />,
+    );
+    expect(html).toContain('held · screening match');
+    expect(html).toMatch(/disabled=""[^>]*>Held on match<\/button>/);
   });
 
   it('renders empty, partial, unavailable, and failed states without synthetic rows', () => {

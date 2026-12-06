@@ -22,11 +22,11 @@ const KNOWN: Readonly<Record<string, { title: string; body: string }>> = {
   },
   'trade.otc_stake_gate': {
     title: 'A stake is needed for the quote desk',
-    body: 'This desk is open to accounts that hold the required stake.',
+    body: 'The quote desk prices only for accounts that hold its required stake, and this account holds less. To convert without a stake, use the Convert form at the top of Trade > Convert. Nothing was priced or held.',
   },
   'trade.otc_stake_unavailable': {
     title: 'Stake could not be checked',
-    body: 'The desk could not read your stake, so it did not quote. Nothing was held.',
+    body: 'The desk could not read your stake, so it did not quote. Try again in a moment, or use the Convert form at the top of Trade > Convert. Nothing was held.',
   },
   'trade.convert_bounds_not_set': {
     title: 'Desk size range not set',
@@ -262,9 +262,4 @@ export function roomWords(input: RefusalInput): Words {
     title: "This can't be done right now",
     body: input.message?.trim() || 'Try again later. If it keeps happening, contact support.',
   };
-}
-
-/** True when the service said it does not offer this (so a retry cannot help). */
-export function isRefusedClosed(code: string | undefined): boolean {
-  return code !== undefined && code in KNOWN;
 }

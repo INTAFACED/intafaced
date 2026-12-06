@@ -54,7 +54,7 @@ export type QueueResult = { readonly status: 'ok'; readonly entries: readonly Qu
 export const QUEUE_LIST_LIMIT_UNSET = 'support.queue_list_limit_unset' as const;
 
 /** Existing listQueue door max — not a newly invented cap. */
-export const QUEUE_LIST_LIMIT_MAX = 500;
+const QUEUE_LIST_LIMIT_MAX = 500;
 
 export class OperatorQueueLimitUnsetError extends Error {
   readonly code = QUEUE_LIST_LIMIT_UNSET;
@@ -83,7 +83,7 @@ export function assertOperatorQueueLimit(limit: number | undefined): number {
 export const RECOVERY_LINK_WEIGHT = 80;
 
 /** Category weight plus age band. The same number the queue sorts by. Not a promise. */
-export function ticketQueueScore(ticket: SupportTicket, now: Date, recovery: ReadonlySet<string> = NO_RECOVERY): number {
+export function ticketQueueScore(ticket: SupportTicket, now: Date, recovery: ReadonlySet<string>): number {
   const createdMs = Date.parse(ticket.createdAt);
   const ageMs = Number.isFinite(createdMs) ? Math.max(0, now.getTime() - createdMs) : 0;
   const ageHours = Math.floor(ageMs / 3_600_000);

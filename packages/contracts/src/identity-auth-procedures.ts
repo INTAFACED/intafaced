@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
+import { withdrawTokenApprovalSchema } from './device-signature.js';
 import { signInChallengeSchema, signInChallengeProofSchema } from './identity-signin-challenge.js';
 import { loggedOutEverywhereSchema } from './identity-account-room.js';
 import {
@@ -13,7 +14,9 @@ import {
   walletChallengeInput,
   walletChallengeOutput,
   walletAnswerFields,
+  withOwnerProof,
 } from './identity-call-schemas.js';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-identity `auth.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -119,7 +122,7 @@ export const IDENTITY_AUTH_SELF_FREEZE_STATUS = defineProcedure({
 });
 
 /**
- * Self-service freeze (I-account-lifecycle-08). Needs the current password; revokes every session and key.
+ * Self-service freeze (I-account-lifecycle-08). Needs the current password or a passkey; revokes every session and key.
  * Not the staff freeze and not the ledger freeze.
  */
 export const IDENTITY_AUTH_SELF_FREEZE = defineProcedure({
@@ -129,7 +132,7 @@ export const IDENTITY_AUTH_SELF_FREEZE = defineProcedure({
   path: 'auth.selfFreeze',
   access: { caller: 'signedIn' },
   refusals: {},
-  input: z.object({ reason: z.enum(SELF_FREEZE_REASONS), password: z.string().min(1).max(200) }),
+  input: withOwnerProof({ reason: z.enum(SELF_FREEZE_REASONS) }),
   output: z.object({ frozen: z.literal(true), reason: z.enum(SELF_FREEZE_REASONS), since: z.string(), changed: z.boolean() }),
   samples: [
     { verdict: 'accept', input: { reason: 'compromise', password: 'placeholder' } },
@@ -451,6 +454,19 @@ export const IDENTITY_AUTH_SUB_ACCOUNT_SESSION = defineProcedure({
  * WebAuthn options for step-up (passkey withdraw). Challenge kind is
  * `step-up` so a passwordless-login assertion cannot be reused here.
  */
+/** The passkey challenge a signed-in person answers where a change asks for their password (`withOwnerProof`). */
+export const IDENTITY_AUTH_OWNER_PROOF_OPTIONS = defineProcedure({
+  ...base,
+  name: 'identity.auth.ownerProofOptions',
+  kind: 'mutation',
+  path: 'auth.ownerProofOptions',
+  access: { caller: 'person' },
+  refusals: {},
+  input: NO_INPUT,
+  output: authenticationOptions,
+  samples: [{ verdict: 'accept' }],
+});
+
 export const IDENTITY_AUTH_STEP_UP_OPTIONS = defineProcedure({
   ...base,
   name: 'identity.auth.stepUpOptions',
@@ -619,6 +635,200 @@ export const IDENTITY_AUTH_WALLET_SIGN_IN = defineProcedure({
   output: sessionOutput,
   samples: [
     { verdict: 'accept', input: { flowId: '11111111-1111-4111-8111-111111111111', message: 'USDC', signature: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/**
+ * Email confirmation by the six-digit code from the same mail, typed by the signed-in person on Account (J-identity-01
+ * #7). Only the newest mailed code counts; wrong codes are counted against the owner's limit.
+ */
+export const IDENTITY_AUTH_CONFIRM_EMAIL_CODE = defineProcedure({
+  ...base,
+  name: 'identity.auth.confirmEmailCode',
+  kind: 'mutation',
+  path: 'auth.confirmEmailCode',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: z.object({
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/),
+  }),
+  output: z.object({ confirmed: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { code: '000000' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_AUTH_STEP_UP = defineProcedure({
+  ...base,
+  name: 'identity.auth.stepUp',
+  kind: 'mutation',
+  path: 'auth.stepUp',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: z
+    .object({
+      // 6-digit TOTP or single-use recovery (XXXXX-XXXXX), same field as login.
+      totpCode: z
+        .string()
+        .regex(/^(\d{6}|[0-9A-Fa-f]{5}-[0-9A-Fa-f]{5})$/)
+        .optional(),
+      webauthn: z
+        .object({
+          id: z.string().min(1),
+          rawId: z.string().min(1),
+          type: z.literal('public-key'),
+          response: z.object({
+            clientDataJSON: z.string().min(1),
+            authenticatorData: z.string().min(1),
+            signature: z.string().min(1),
+            userHandle: z.string().nullish(),
+          }),
+          clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
+        })
+        .optional(),
+      /** Required when this session's trusted device holds a signing key. */
+      deviceApproval: withdrawTokenApprovalSchema.optional(),
+    })
+    .refine((v) => Boolean(v.totpCode) !== Boolean(v.webauthn), {
+      message: 'Provide exactly one of totpCode or webauthn',
+    }),
+  checks: { answer_holds: { at: 'input', says: 'Provide exactly one of totpCode or webauthn' } },
+  output: z.object({ accessToken: z.string(), expiresAt: z.string(), scopes: z.array(z.string()) }),
+  samples: [
+    { verdict: 'accept', input: { totpCode: '000000' } },
+    { verdict: 'refuse', input: 42 },
+    { verdict: 'refuse', by: 'answer_holds', input: {} },
+  ],
+});
+
+/**
+ * The second step by passkey (I-signin-sessions-10). `login` answered `auth.mfa_required` with a passkey challenge
+ * (`secondStep.passkey`) once the password verified; the assertion over it opens a two-factor session. A passkey of
+ * another account, or one bound to other actions, answers `auth.webauthn_invalid` and counts on the MFA lockout.
+ */
+export const IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY = defineProcedure({
+  ...base,
+  name: 'identity.auth.loginSecondStepPasskey',
+  kind: 'mutation',
+  path: 'auth.loginSecondStepPasskey',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z.object({
+    credential: z.object({
+      id: z.string().min(1),
+      rawId: z.string().min(1),
+      type: z.literal('public-key'),
+      response: z.object({
+        clientDataJSON: z.string().min(1),
+        authenticatorData: z.string().min(1),
+        signature: z.string().min(1),
+        userHandle: z.string().nullish(),
+      }),
+      clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
+    }),
+    deviceKey: z.string().min(16).max(128).optional(),
+  }),
+  output: sessionOutput,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        credential: {
+          id: 'USDC',
+          rawId: 'USDC',
+          type: 'public-key',
+          response: { clientDataJSON: 'USDC', authenticatorData: 'USDC', signature: 'USDC' },
+        },
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/**
+ * Confirm it's you, then mint a ten-minute access token that can refund
+ * or pay out. The token is not refreshable. A plain session cannot call
+ * payment.refund or settlement.payout.
+ *
+ * Input: `{ merchantId, scopes: ('pay:refund' | 'pay:payout')[], factorProof }`.
+ * `factorProof` is exactly one of `{ totpCode }`, `{ webauthn }`,
+ * or `{ proofId }` from a factor verified in the last five minutes
+ * (`proveFreshFactor`). A passkey assertion is signed over
+ * the single-use challenge from `auth.stepUpOptions`.
+ * Output: `{ accessToken, expiresAt, scopes, refreshable: false }`.
+ * Refusals: `auth.step_up_required`, `auth.step_up_expired`, `pay.role_not_allowed`.
+ * Nothing is minted on a refusal.
+ */
+export const IDENTITY_AUTH_STEP_UP_PAY = defineProcedure({
+  ...base,
+  name: 'identity.auth.stepUpPay',
+  kind: 'mutation',
+  path: 'auth.stepUpPay',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: z.object({
+    merchantId: z.string().guid(),
+    scopes: z
+      .array(z.enum(['pay:refund', 'pay:payout']))
+      .min(1)
+      .max(2),
+    factorProof: z.union([
+      z.object({ totpCode: z.string().regex(/^\d{6}$/) }).strict(),
+      z
+        .object({
+          webauthn: z.object({
+            id: z.string().min(1),
+            rawId: z.string().min(1),
+            type: z.literal('public-key'),
+            response: z.object({
+              clientDataJSON: z.string().min(1),
+              authenticatorData: z.string().min(1),
+              signature: z.string().min(1),
+              userHandle: z.string().nullish(),
+            }),
+            clientExtensionResults: z.record(z.string(), jsonValueSchema.optional().nonoptional()).optional(),
+          }),
+        })
+        .strict(),
+      z.object({ proofId: z.string().guid() }).strict(),
+    ]),
+  }),
+  output: z.object({
+    accessToken: z.string(),
+    expiresAt: z.string(),
+    scopes: z.array(z.string()),
+    refreshable: z.literal(false),
+  }),
+  samples: [
+    {
+      verdict: 'accept',
+      input: { merchantId: '11111111-1111-4111-8111-111111111111', scopes: ['pay:refund'], factorProof: { totpCode: '000000' } },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/**
+ * Sign-up, step 2: the right code makes the account, marks the email proved and opens the first session.
+ * A wrong code counts toward the owner's lockout; a used code is refused. `accountType` tells the app
+ * whether to open business verification next.
+ */
+export const IDENTITY_AUTH_SIGN_UP_CONFIRM = defineProcedure({
+  ...base,
+  name: 'identity.auth.signUpConfirm',
+  kind: 'mutation',
+  path: 'auth.signUpConfirm',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z.object({ flowId: z.string().guid(), code: z.string().trim().min(1).max(12) }),
+  output: sessionOutput.extend({ accountType: z.enum(ACCOUNT_TYPES) }),
+  samples: [
+    { verdict: 'accept', input: { flowId: '11111111-1111-4111-8111-111111111111', code: 'USDC' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

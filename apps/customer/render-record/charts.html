@@ -63,11 +63,9 @@
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -135,7 +133,7 @@
 </div>
 <div data-testid="cg-area" class="cg-area" style="grid-template-columns: 1fr; grid-template-rows: 1fr;" data-layout="single" data-maximised="">
 <div class="cg-cell" data-cell="0" data-symbol="BTC-USDT" data-interval="15m" data-group="blue" style="grid-column: 1; grid-row: 1;" aria-label="Chart 1" role="region">
-<section data-testid="cw" class="cw" aria-label="Price chart of BTC-USDT" data-feed="poll">
+<section data-testid="cw" class="cw" aria-label="Price chart of BTC-USDT" data-feed="poll" data-basis="last">
 <div class="cw-titlerow">
 <h2 class="cw-title" data-testid="chart-title">BTC-USDT · 15m</h2>
 <span class="cw-status" data-testid="chart-status" data-status="lifecycle_unavailable" data-feed="connected" aria-label="Data status: Market state unavailable">
@@ -150,7 +148,7 @@
 <button type="button" aria-pressed="false">1h</button>
 <button type="button" aria-pressed="false">4h</button>
 <button type="button" aria-pressed="false">1D</button>
-<button type="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" id="base-ui-_r_5_" data-slot="menu-trigger" data-testid="cw-more" class="cw-more">More<span aria-hidden="true"> ▾</span>
+<button data-testid="cw-more" tabindex="0" aria-haspopup="menu" aria-expanded="false" id="base-ui-_r_5_" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="sm">More<span aria-hidden="true"> ▾</span>
 </button>
 </div>
 <div class="cw-chips" role="group" aria-label="Chart style">
@@ -227,7 +225,7 @@
 <div class="cw-canvas">
 <div class="wc-root">
 <div class="wc-stage">
-<div data-testid="wc-host" class="wc-host" role="img" tabindex="0" aria-label="Price chart of BTC-USDT" aria-description="Arrow keys move the chart, plus and minus zoom, Home shows the newest bars." data-style="candles" data-scheme="standard" data-scale="price" data-base="" data-first-percent="" data-bars="121" data-price-lines="" data-log="off" data-grid="on" data-first="1792476000000" data-last="1792584000000">
+<div data-testid="wc-host" class="wc-host" role="application" tabindex="0" aria-label="Price chart of BTC-USDT" aria-description="Arrow keys move the chart, plus and minus zoom, Home shows the newest bars." data-style="candles" data-scheme="standard" data-scale="price" data-base="" data-first-percent="" data-bars="121" data-price-lines="" data-log="off" data-grid="on" data-first="1792476000000" data-last="1792584000000">
 </div>
 <div class="wc-legend" data-testid="chart-legend">
 <span data-testid="wc-time" class="wc-time">21 Oct 2026, 12:00</span>
@@ -290,13 +288,13 @@
 <button type="button" class="dw-tool" aria-pressed="false" aria-label="Text">Text</button>
 </div>
 <div class="dw-group dw-actions" role="group" aria-label="Drawing actions">
-<button type="button" data-disabled="" tabindex="0" disabled="" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-8 px-4 text-sm rounded-pill">Undo</button>
-<button type="button" data-disabled="" tabindex="0" disabled="" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-8 px-4 text-sm rounded-pill">Redo</button>
-<button type="button" data-disabled="" tabindex="0" disabled="" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-8 px-4 text-sm rounded-pill">Delete</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Undo</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Redo</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Delete</button>
 <button type="button" class="dw-toggle" aria-pressed="false">Magnet off</button>
 <button type="button" class="dw-toggle" aria-pressed="false" disabled="">Lock</button>
-<button type="button" data-disabled="" tabindex="0" disabled="" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-8 px-4 text-sm rounded-pill">Hide all</button>
-<button type="button" data-disabled="" tabindex="0" disabled="" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-8 px-4 text-sm rounded-pill">Clear all</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Hide all</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Clear all</button>
 </div>
 <label class="dw-text-field">
 <span>Text to place or edit</span>
@@ -347,7 +345,7 @@
 </div>
 <section class="st" aria-label="Studies on this chart" data-testid="studies">
 <div class="st-bar">
-<button type="button" tabindex="0" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-10 px-5 text-base rounded-pill">Indicators</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Indicators</button>
 <div class="lt-actions" role="group" aria-label="Studies on this chart">
 <button type="button" class="st-chip" aria-label="Settings for Volume">Volume</button>
 </div>
@@ -448,5 +446,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

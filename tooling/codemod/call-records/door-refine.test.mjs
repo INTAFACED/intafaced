@@ -200,7 +200,7 @@ test('portable: a refine on the schema a .pipe starts from is named, and a shape
     texts.includes(', checks: { plain_words_holds: { at: "input.text", says: "text has a control character" } }'),
     texts.join('\n'),
   );
-  assert.ok(texts.includes('jsonValueSchema'), texts.join('\n'));
+  assert.ok(texts.includes('jsonValueSchema.optional().nonoptional()'), texts.join('\n'));
   assert.deepEqual(left, [{ record: 'bank.both', at: 'input.text', why: "its refinement is not a .refine written in the schema's chain" }]);
 });
 

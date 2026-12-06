@@ -4,6 +4,7 @@
  * knows no screen (garden/no-effect-in-product). Everything it drew is removed when the marks change and when it goes.
  */
 import { useEffect, useRef } from 'react';
+import { boxColours } from './box-colours';
 
 /** A series the hook added: it sets its data, and removes it after. */
 export interface LineHandle {
@@ -20,6 +21,8 @@ export interface MarksHost {
     removeSeries(series: LineHandle): void;
   };
   main: unknown;
+  /** The box the chart draws in: its colour tokens are read there. */
+  element: Element;
 }
 
 export interface SeriesMark {
@@ -27,13 +30,13 @@ export interface SeriesMark {
   time: number;
   position: 'aboveBar' | 'belowBar';
   shape: 'arrowUp' | 'arrowDown' | 'circle';
-  /** A role token (`--lit-up`), read from the page when drawn. */
+  /** A role token (`--lit-up`), read from the chart's box when drawn. */
   token: string;
   text: string;
 }
 
 export interface SteppedLine {
-  /** A role token, read from the page when drawn. */
+  /** A role token, read from the chart's box when drawn. */
   token: string;
   points: readonly { time: number; value: number }[];
 }
@@ -44,8 +47,7 @@ export function useSeriesMarks(host: MarksHost | null, marks: readonly SeriesMar
   latest.current = { marks, line };
   useEffect(() => {
     if (!host) return;
-    const css = getComputedStyle(document.documentElement);
-    const colour = (token: string) => css.getPropertyValue(token).trim();
+    const colour = boxColours(host.element);
     const now = latest.current;
     const drawn = host.lib.createSeriesMarkers(
       host.main,

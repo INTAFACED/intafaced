@@ -120,6 +120,26 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     expect((await store.list(OTHER, new Date('2026-11-28T00:00:00Z'), 10)).map((r) => r.trade.tradeId)).toEqual(['fill-c']);
   });
 
+  it('completes once a trade kept with its funding unknown, then never changes it (#12905)', async () => {
+    const store = new SqlTradeJournalStore(db!.sql);
+    const t0 = new Date('2026-11-28T11:10:00Z');
+    const t1 = new Date('2026-11-28T11:20:00Z');
+    const t2 = new Date('2026-11-28T11:30:00Z');
+    const known = trade('fill-f', '2026-11-28T11:05:00.000Z', true);
+    const unknown = { ...known, funding: null, fundingPayments: null, netPnl: null, rMultiple: null };
+    // What the store lists, or the words it refused to read its own row with: a refusal fails the check, never passes it.
+    const listed = () =>
+      store.list(BOOK, new Date('2026-11-28T11:00:00Z'), 10).then(
+        (rows) => rows,
+        (err: unknown) => (err instanceof Error ? err.message : String(err)),
+      );
+    await store.keep(BOOK, [unknown], t0);
+    expect(await listed()).toEqual([{ trade: unknown, storedAt: t0 }]);
+    await store.keep(BOOK, [known], t1);
+    await store.keep(BOOK, [unknown], t2);
+    expect(await listed()).toEqual([{ trade: known, storedAt: t1 }]);
+  });
+
   // trade.user_venue_journal_replays (J-charts-desk-20 #3): a kept replay round-trips exactly, once per account and
   // trade, and one kept with its candles missing is replaced once by a complete one.
   it("keeps each trade's replay once, completes one kept incomplete, and reads it for its own account only", async () => {
@@ -152,5 +172,44 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     await store.keepReplays(BOOK, [{ ...done, bars: [] }], new Date('2026-11-28T10:30:00Z'));
     expect(await store.replayOf(BOOK, 'fill-r')).toEqual({ ...full, storedAt: t0 });
     expect(await store.replayOf(BOOK, 'fill-s')).toEqual({ ...done, storedAt: t1 });
+  });
+  it('drops or replaces a kept trade a later read pairs otherwise, with its replay (#13682)', async () => {
+    const store = new SqlTradeJournalStore(db!.sql);
+    const t0 = new Date('2026-11-28T12:10:00Z');
+    const t1 = new Date('2026-11-28T12:20:00Z');
+    const since = new Date('2026-11-28T12:00:00Z');
+    // Kept paired wrongly: a phantom on fills p1 and p2, and a trade keyed p3 holding a fill it does not own. Kept rightly: a trade
+    // closed by the flipping fill x, which the read below starts after its opening fill a1.
+    const phantom = { ...trade('p1', '2026-11-28T12:01:00.000Z', true), fillIds: ['p1', 'p2'] };
+    const wrong = { ...trade('p3', '2026-11-28T12:03:00.000Z', true), fillIds: ['p3', 'p4'] };
+    const other = trade('keep-me', '2026-11-28T12:04:00.000Z', true);
+    const closedByFlip = { ...trade('a1', '2026-11-28T12:05:00.000Z', true), fillIds: ['a1', 'x'] };
+    await store.keep(BOOK, [phantom, wrong, other, closedByFlip], t0);
+    await store.keep(OTHER, [phantom], t0);
+    await store.keepReplays(BOOK, [{ tradeId: 'p1', complete: true, interval: '1m', bars: [], stops: [] }], t0);
+    // The right pairing: one trade on p0 to p2, p3 with p5, and the trade the flip x opened.
+    const right = { ...trade('p0', '2026-11-28T12:02:00.000Z', true), fillIds: ['p0', 'p1', 'p2'] };
+    const fixed = { ...wrong, fillIds: ['p3', 'p5'] };
+    const openedByFlip = { ...trade('x', '2026-11-28T12:06:00.000Z', true), fillIds: ['x', 'b2'] };
+    await store.keep(BOOK, [right, fixed, openedByFlip], t1);
+    expect(await store.list(BOOK, since, 10)).toEqual([
+      { trade: openedByFlip, storedAt: t1 },
+      { trade: closedByFlip, storedAt: t0 },
+      { trade: other, storedAt: t0 },
+      { trade: fixed, storedAt: t1 },
+      { trade: right, storedAt: t1 },
+    ]);
+    expect(await store.replayOf(BOOK, 'p1')).toBeNull();
+    // Another account's record is its own.
+    expect((await store.list(OTHER, since, 10)).map((r) => r.trade.tradeId)).toEqual(['p1']);
+    // The same pairing again changes nothing.
+    await store.keep(BOOK, [{ ...right, netPnl: '1' }, fixed, openedByFlip], new Date('2026-11-28T12:30:00Z'));
+    expect((await store.list(BOOK, since, 10)).map((r) => [r.trade.tradeId, r.storedAt])).toEqual([
+      ['x', t1],
+      ['a1', t0],
+      ['keep-me', t0],
+      ['p3', t1],
+      ['p0', t1],
+    ]);
   });
 });

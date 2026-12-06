@@ -39,8 +39,6 @@ export function networkLabel(chainId: number | null | undefined): { name: string
   return known ? { ...known, known: true } : { name: 'Unrecognised network', note: 'Not confirmed as INTACHAIN.', known: false };
 }
 
-// ── Source answers (what each service returns, reduced to what the blockers read) ───────────────────────────────────────
-
 export const protocolChainStatusSchema = z.object({
   reachable: z.boolean(),
   configuredChainId: z.number(),
@@ -180,7 +178,9 @@ export type BlockerCode = (typeof BLOCKER_CODES)[number];
 /**
  * Which allowlisted NotConnected code (platform/foundations/NOT-CONNECTED-ALLOWLIST.md) a blocker shows as, or null when it
  * is our own missing build or a plain label. `p1_go` is cleared and never shown as a refusal. A not-launched INTACHAIN action
- * is `chain.go`; our own missing chain or bridge back end is "needs build", never NotConnected.
+ * is `chain.go`: stake, unstake and bridge are INTACHAIN-native, so their `no_chain_service` and `no_bridge_service` writes
+ * wait on the INTACHAIN launch go-ahead (J-dex-protocol-16: "chain.go for every write"). Our own missing build on a Base
+ * action (no suite, no token factory, no AMM wiring) is "needs build", never NotConnected.
  */
 export const BLOCKER_REFUSAL: Readonly<Record<BlockerCode, 'rail.crypto' | 'chain.go' | 'audit.external' | 'owner.decision' | null>> = {
   p1_go: null,
@@ -305,8 +305,6 @@ export function standingBlockers(action: ProtocolAction): Blocker[] {
 export function blockersFor(action: ProtocolAction, snapshot: ProtocolSnapshot, p1Go: boolean = INTACHAIN_P1_GO): Blocker[] {
   return CHECKS[action].map((check) => check(snapshot, p1Go)).filter((found): found is Blocker => found !== null);
 }
-
-// ── The `protocol.blockers` read ────────────────────────────────────────────────────────────────────────────────────────
 
 export const protocolBlockersInputSchema = z
   .object({

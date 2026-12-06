@@ -1,5 +1,6 @@
 // World: book, gates, restart
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createWalletClient, encodeFunctionData, http, parseAbi, parseUnits } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
@@ -504,8 +505,40 @@ test(`${J} #1 opens /money/activity on the launch model: every movement from the
   expect(venueSum.BTC).toBe(fills.reduce((acc, f) => acc + (f.side === 'buy' ? 1n : -1n) * units(f.amount), 0n));
   const partnerSum = sum(await amountsOf('partner'));
   expect(partnerSum.USDT).toBe(partner.reduce((acc, p) => acc + (p.direction === 'in' ? 1n : -1n) * units(p.amount), 0n));
+
+  // Export CSV downloads the list as shown, one line per row, each with its source's own reference.
+  const sheet = await exportedCsv(page, list);
+  expect(sheet.name).toMatch(/^intafaced-activity-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(sheet.head).toEqual(['Date (UTC)', 'Activity', 'Source', 'Direction', 'Asset', 'Amount', 'Status', 'Reference']);
+  const shownRefs = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-ref')));
+  expect(sheet.rows.map((r) => r[7])).toEqual(shownRefs);
+  for (const f of fills) {
+    const line = sheet.rows.find((r) => r[7] === f.fillId);
+    expect(line, `fill ${f.fillId} in the file`).toBeTruthy();
+    expect(line.slice(3, 6)).toEqual([
+      f.side === 'buy' ? 'in' : 'out',
+      f.symbol.split('-')[0],
+      `${f.side === 'buy' ? '' : '-'}${f.amount}`,
+    ]);
+    expect(line[0]).toBe(new Date(f.filledAt).toISOString());
+  }
   expect(await (await api(who)).balances()).toEqual(ledgerStart);
 });
+
+/** Clicks Export CSV in `scope` and reads the downloaded file: its name, header and rows (no quoted commas in these values). */
+async function exportedCsv(page, scope) {
+  const download = page.waitForEvent('download');
+  await scope.getByRole('button', { name: 'Export CSV', exact: true }).click();
+  const file = await download;
+  const text = readFileSync(await file.path(), 'utf8');
+  expect(text.startsWith('\uFEFF'), 'the file opens as UTF-8 in a spreadsheet').toBe(true);
+  const [head, ...rows] = text
+    .slice(1)
+    .replace(/\r\n$/, '')
+    .split('\r\n')
+    .map((line) => line.split(','));
+  return { name: file.suggestedFilename(), head, rows };
+}
 
 /** The partner's own record for this person, with the bank asked for a filter (`accountId`, `taxYear`): status and body. */
 async function partnerAsked(who, filter) {
@@ -1058,6 +1091,41 @@ test(`${J} #5 opens Trades on the launch model: one row per trade with price, to
   const under = orderTrace.slice(headAt + 1, headAt + 1 + ofMulti.length);
   expect(under.every((r) => r.part === 'fill' && r.of === multiOrder)).toBe(true);
   expect(under.map((r) => r.fill).sort()).toEqual(ofMulti.map((f) => f.fillId).sort());
+
+  // Export CSV downloads one line per fill with its time (UTC), market, side, price, size, both fees, fee asset and
+  // realised PnL exactly as the venue reports them, newest first.
+  const sheet = await exportedCsv(page, section);
+  expect(sheet.name).toMatch(/^intafaced-trades-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(sheet.head).toEqual([
+    'Time (UTC)',
+    'Market',
+    'Side',
+    'Price',
+    'Size',
+    'Venue fee',
+    'Builder fee',
+    'Fee asset',
+    'Realised PnL',
+    'Role',
+    'Fill',
+  ]);
+  const asVenue = fills.map((f) => [
+    new Date(f.filledAt).toISOString(),
+    f.symbol,
+    f.side,
+    f.price,
+    f.amount,
+    f.venueFee,
+    f.builderFee,
+    f.feeAsset,
+    f.realisedPnl ?? '',
+    f.role,
+    f.fillId,
+  ]);
+  const byFill = (a, b) => a[10].localeCompare(b[10]);
+  expect([...sheet.rows].sort(byFill)).toEqual([...asVenue].sort(byFill));
+  const times = sheet.rows.map((r) => Date.parse(r[0]));
+  expect(times).toEqual([...times].sort((a, b) => b - a));
 
   await stepPicture();
 });

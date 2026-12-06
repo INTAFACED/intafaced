@@ -15,6 +15,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { type Context } from '@intafaced/contracts';
+import { SAME_PERSON_ACTION_TYPES } from '@intafaced/contracts/action-approval';
 import { createActionApprovalRouter, type SamePersonFactorVerifier } from './action-approval-router.js';
 import { ActionApprovalService } from './auth/action-approval-service.js';
 import { MemoryActionApprovalStore } from './auth/action-approval-store.js';
@@ -141,6 +142,25 @@ describe('actionApproval.createSamePerson', () => {
       await expect(caller.actionApproval.createSamePerson(input as never)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     }
     expect(verify).not.toHaveBeenCalled();
+  });
+
+  it('refuses every identity.step_up.* security change before any factor check', async () => {
+    const verify = vi.fn<SamePersonFactorVerifier>(async () => undefined);
+    const { r, service } = build(verify);
+    const create = vi.spyOn(service, 'createSamePerson');
+    const caller = r.createCaller(await sessionCtx(A));
+    const securityTypes = SAME_PERSON_ACTION_TYPES.filter((t) => t.startsWith('identity.step_up.'));
+    expect(securityTypes).toContain('identity.step_up.passkey_remove');
+    for (const actionType of securityTypes) {
+      await expect(
+        caller.actionApproval.createSamePerson({ actionType: actionType as never, payloadHash: HASH, totpCode: '123456' }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+      await expect(
+        caller.actionApproval.createSamePerson({ actionType: actionType as never, payloadHash: HASH, webauthn: passkey }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    }
+    expect(verify).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('refuses a sub-account principal', async () => {

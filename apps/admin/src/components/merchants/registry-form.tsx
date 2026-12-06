@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useEventListener } from '@/lib/hooks/use-outside';
 import { dualControlChip } from '@/lib/merchants/chips';
 import { postRegistry, type ApprovalView, type RefusalView } from '@/lib/merchants/registry-client';
 import {
@@ -52,16 +53,12 @@ export function RegistryForm({ kind, mode, initial, expectedVersion, lockedKeys 
   const dirty = useRef(false);
   const initialRef = useRef(initial ?? EMPTY_FORM);
 
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (dirty.current && stage !== 'saved') {
-        e.preventDefault();
-        e.returnValue = '';
-      }
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [stage]);
+  useEventListener<BeforeUnloadEvent>(typeof window === 'undefined' ? null : window, 'beforeunload', (e) => {
+    if (dirty.current && stage !== 'saved') {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
 
   const set = <K extends keyof RegistryFormValues>(key: K, value: RegistryFormValues[K]) => {
     dirty.current = true;

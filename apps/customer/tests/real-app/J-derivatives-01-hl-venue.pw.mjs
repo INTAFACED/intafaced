@@ -1,22 +1,19 @@
 // World: book, gates, restart, stack
 import { test, expect } from './journey.mjs';
-import { journeyState } from './stack.mjs';
+import { fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { hyperliquidForThisFile, openVenueDesk, venueInfo, venueRecord } from './venue.mjs';
+import { hyperliquidForThisFile, openVenueDesk, recordPerpDesk, sameDecimal, venueInfo, venueRecord } from './venue.mjs';
 
-// J-derivatives-01 #5 and #7 on Hyperliquid's own test network: the steps every figure of which the test network
+// J-derivatives-01 #4, #5 and #7 on Hyperliquid's own test network: the steps every figure of which the test network
 // serves to any wallet, funded or not. The daily run on main (.github/workflows/hl-venue-daily.yml) runs this file live
 // and writes its recording; every other run replays that recording strictly, and until the first one lands the file runs
 // on the TEST venue simulator (hyperliquidForThisFile). Each step reads the contract's terms from the venue's own record
 // and checks the desk against them, so the same words hold on either venue.
 //
-// Simulator-only, in J-derivatives-01-venue.pw.mjs: #1 (its "no contract listed" and "venue down" branches are the
-// simulator's TEST switches), #2 (the venue's halt is the simulator's TEST control), #4 (this adapter does not read the
-// contract size, mark or funding yet: packages/venue-hyperliquid/src/market-terms.ts), and #6 and #8 to #11 (they need a
-// venue account funded for perpetual margin, which the test network's faucet does not give a new wallet; a step funded by
-// `usdSend` from the trader's spot balance comes with the adapter's spot-to-perps move, not offered yet). Every figure is
-// TEST.
+// #6 and #8 to #11 sign and trade with the funded account: J-derivatives-01-hl-orders-venue.pw.mjs. Simulator-only, in
+// J-derivatives-01-venue.pw.mjs: #1 (its "no contract listed" and "venue down" branches are the simulator's TEST
+// switches) and #2 (the venue's halt is the simulator's TEST control). Every figure is TEST.
 const J = 'J-derivatives-01';
 const DESK = '/trade/futures';
 const SYMBOL = 'BTC-PERP';
@@ -46,6 +43,8 @@ test.beforeAll(async ({ browser }) => {
   }
 });
 
+recordPerpDesk(test, venue, run, '/trade/futures');
+
 /** The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. */
 async function desk(page) {
   const s = run.read();
@@ -62,6 +61,47 @@ async function desk(page) {
   expect(market, `${SYMBOL} is on the venue's own market list`).toBeTruthy();
   return { wallet, owner, market };
 }
+
+test(`${J} #4 picks a contract: a strip with family, settle asset, contract size, mark price and funding, each as the venue publishes it, on Hyperliquid's test network`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  const { wallet, owner, market } = await desk(page);
+  const { displayName } = await venueInfo();
+  const pick = page.getByTestId('venue-contract-list').getByRole('button', { name: `${SYMBOL} · ${displayName}`, exact: true });
+  await expect(pick).toHaveAttribute('aria-pressed', 'true');
+  const strip = page.getByTestId('venue-contract-strip');
+  await expect(strip.getByRole('heading')).toContainText(SYMBOL);
+  await expect(strip.getByTestId('venue-test')).toHaveText('TEST');
+  // The venue's own record of the contract: a perpetual, its settle asset, and a contract size, mark and funding it reads.
+  expect(market.kind).toBe('perpetual');
+  await expect(strip.getByTestId('venue-family')).toHaveText('Perpetual');
+  await expect(strip.getByTestId('venue-settle-asset')).toHaveText(market.quoteAsset);
+  expect(market.contractSize.known, `${SYMBOL}'s contract size is read from the venue`).toBe(true);
+  await expect(strip.getByTestId('venue-contract-size')).toHaveText(`${market.contractSize.value} ${market.baseAsset} per contract`);
+  expect(market.mark.known, `${SYMBOL}'s mark is read from the venue`).toBe(true);
+  expect(market.funding.known, `${SYMBOL}'s funding is read from the venue`).toBe(true);
+  // The mark and funding are the venue's now: read the venue and the strip together until one poll agrees, since the mark
+  // moves between two reads.
+  const funding = strip.getByTestId('venue-funding');
+  await expect(async () => {
+    const now = (await venueRecord(owner, '/markets')).value.find((m) => m.symbol === SYMBOL);
+    const shown = await strip.getByTestId('venue-mark').innerText();
+    expect(sameDecimal(shown, now.mark.value), `strip ${shown}, venue ${now.mark.value}`).toBe(true);
+    const { rate, intervalSeconds, nextFundingAt } = now.funding.value;
+    await expect(funding).toHaveAttribute('data-rate', rate, { timeout: 2_000 });
+    const rateShown = (await strip.getByTestId('venue-funding-rate').innerText()).match(/^(-?[\d.]+)% every (\d+)h$/);
+    expect(rateShown, 'the rate reads "<percent>% every <hours>h"').not.toBeNull();
+    expect(sameDecimal(rateShown[1], fromUnits(toUnits(rate) * 100n)), `${rateShown[1]}% is ${rate} as a percent`).toBe(true);
+    expect(Number(rateShown[2]) * 3600).toBe(intervalSeconds);
+    await expect(strip.getByTestId('venue-funding-next')).toHaveAttribute('dateTime', nextFundingAt, { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await strip.scrollIntoViewIfNeeded();
+  await stepPicture();
+  // Picking a contract signs and sends nothing.
+  expect(wallet.requests).toHaveLength(0);
+});
 
 test(`${J} #5 chooses the margin mode: the modes the venue offers for the contract, the others listed as not offered by this venue; nothing changes, on Hyperliquid's test network`, async ({
   page,
@@ -108,19 +148,24 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   expect(resting).toEqual(Object.keys(RESTING));
 
   const types = page.getByTestId('venue-order-types');
-  await expect(types.getByRole('button', { name: 'Market', exact: true })).toBeEnabled();
-  await expect(types.getByRole('button', { name: 'Limit', exact: true })).toBeEnabled();
+  await types.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await expect(types.getByRole('option', { name: 'Market', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(types.getByRole('option', { name: 'Limit', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
   const writes = [];
   page.on('request', (r) => r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/') && writes.push(r.url()));
   for (const x of resting) {
-    const button = types.getByRole('button', { name: `${RESTING[x]}: not offered by this venue`, exact: true });
-    await expect(button).toBeDisabled();
-    await button.click({ force: true });
+    const option = types.getByRole('option', { name: `${RESTING[x]}: not offered by this venue`, exact: true });
+    await expect(option).toHaveAttribute('aria-disabled', 'true');
+    await option.click({ force: true });
   }
-  // Each pressed type stays disabled and the desk still offers market and limit: nothing was chosen or sent.
+  // Each pressed type stays refused and the desk still offers market and limit: nothing was chosen or sent.
   for (const x of resting)
-    await expect(types.getByRole('button', { name: `${RESTING[x]}: not offered by this venue`, exact: true })).toBeDisabled();
-  await expect(types.getByRole('button', { name: 'Market', exact: true })).toBeEnabled();
+    await expect(types.getByRole('option', { name: `${RESTING[x]}: not offered by this venue`, exact: true })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  await expect(types.getByRole('option', { name: 'Market', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(types).toHaveAttribute('data-value', 'limit');
   await stepPicture();
   expect(writes).toEqual([]);
   expect(wallet.requests).toHaveLength(0);

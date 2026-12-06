@@ -12,7 +12,7 @@ import { readTradePlanes } from './futures/plane-capabilities.js';
 import { checkMarginModeForFuturesOpen, NAMED_MARGIN_MODES } from './futures/margin-mode.js';
 import { isPremarket } from './futures/premarket.js';
 import { visibleOnPublicBoard } from './futures/futures-reads.js';
-import { badRequest, badSymbol, notSupported, toCcxtError, type CcxtErrorResponse } from './ccxt-errors.js';
+import { badRequest, badSymbol, logMappedUpstreamError, notSupported, toCcxtError, type CcxtErrorResponse } from './ccxt-errors.js';
 import type { EngineDepth } from './spot/matching-client.js';
 import { MatchingNoBookError, MatchingUnavailableError } from './spot/matching-client.js';
 import { fxNamedDegrade, isFxProduct } from './spot/fx-product.js';
@@ -221,6 +221,7 @@ function sendCcxt(reply: FastifyReply, res: CcxtErrorResponse): FastifyReply {
 function sendMapped(reply: FastifyReply, err: unknown): FastifyReply {
   const mapped = toCcxtError(err);
   if (!mapped) throw err;
+  logMappedUpstreamError(reply.log, err, mapped);
   return sendCcxt(reply, mapped);
 }
 
@@ -458,8 +459,8 @@ export function presentCcxtMarket(
   const lot = formatAmount(market.lotSize);
   const isSpot = market.kind === 'spot';
   const dated = market.kind === 'futures' && market.futuresContractStyle === 'dated';
-  const listedExpiry =
-    dated && market.futuresExpiryAt instanceof Date && !Number.isNaN(market.futuresExpiryAt.getTime()) ? market.futuresExpiryAt : null;
+  const expiryAt = dated ? market.futuresExpiryAt : market.option?.expiryAt;
+  const listedExpiry = expiryAt instanceof Date && !Number.isNaN(expiryAt.getTime()) ? expiryAt : null;
   const type = dated
     ? ('future' as const)
     : market.kind === 'futures'
@@ -574,11 +575,11 @@ export function presentCcxtMarket(
     pairHalt: flags.pairHalt ?? null,
     taker: flags.feeRates ? bpsToRate(flags.feeRates.takerBps) : (null as string | null),
     maker: flags.feeRates ? bpsToRate(flags.feeRates.makerBps) : (null as string | null),
-    contractSize: isFutures && market.contractSize != null ? formatAmount(market.contractSize) : (null as string | null),
+    contractSize: (isFutures || market.option) && market.contractSize != null ? formatAmount(market.contractSize) : (null as string | null),
     expiry: listedExpiry ? listedExpiry.getTime() : (null as number | null),
     expiryDatetime: listedExpiry ? listedExpiry.toISOString() : (null as string | null),
-    strike: null as string | null,
-    optionType: null as 'call' | 'put' | null,
+    strike: market.option ? formatAmount(market.option.strike) : (null as string | null),
+    optionType: market.option?.type ?? (null as 'call' | 'put' | null),
     precisionMode: 'TICK_SIZE' as const,
     precision: {
       // Round quantity to a multiple of this, not to N decimal places.

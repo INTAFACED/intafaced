@@ -10,6 +10,8 @@ import { watchlistsPreferenceSchema, savedScreensPreferenceSchema } from './watc
 import { tokenWatchlistPreferenceSchema, addressWatchesPreferenceSchema } from './protocol-watch-preferences.js';
 import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
 import { chartTemplatesPreferenceSchema } from './chart-templates-preferences.js';
+import { deskSettingsPreferenceSchema } from './desk-settings-preferences.js';
+import { favoritesPreferenceSchema } from './favorites-preferences.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** The schemas svc-identity's records share, moved from the service so the records and every caller read one copy. */
@@ -103,6 +105,15 @@ export const kycRecordOutput = z.object({
   reviewedAt: z.string().nullable(),
   expiresAt: z.string().nullable(),
   createdAt: z.string(),
+});
+
+/**
+ * One row of the compliance review queue (`kyc.pending`, `admin:compliance`): the pending record plus
+ * staff-only screening hold state. Never placed on customer-facing `kycRecordOutput` (`kyc.status`, `kyc.submit`).
+ */
+export const kycPendingRecordOutput = kycRecordOutput.extend({
+  /** True when the account has an undecided sanctions match (`trading_checks.outcome = 'held'`). */
+  screeningHeld: z.boolean(),
 });
 
 /** The tiers a user can ask for. `none` is the absence of a record, not a request. */
@@ -374,6 +385,17 @@ export const webauthnShape = z.object({
   clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
 });
 
+/**
+ * A call's own fields beside the person's proof that the account is theirs: its password, or the answer of one of its
+ * passkeys. Signed in, the challenge comes from `auth.ownerProofOptions`; signed out, from `webauthn.authOptions`.
+ */
+export function withOwnerProof<Shape extends z.core.$ZodLooseShape>(shape: Shape, passwordMax = 200) {
+  return z.union([
+    z.object({ ...shape, password: z.string().min(1).max(passwordMax) }).strict(),
+    z.object({ ...shape, passkey: webauthnShape }).strict(),
+  ]);
+}
+
 export const completeInput = z
   .object({
     challengeId: z.string().guid(),
@@ -461,6 +483,8 @@ export const preference = z.union([
   addressWatchesPreferenceSchema,
   deskLayoutsPreferenceSchema,
   chartTemplatesPreferenceSchema,
+  deskSettingsPreferenceSchema,
+  favoritesPreferenceSchema,
 ]);
 
 export const stored = z.literal('stored');
@@ -477,4 +501,6 @@ export const storedPreference = z.union([
   addressWatchesPreferenceSchema.extend({ outcome: stored }).strict(),
   deskLayoutsPreferenceSchema.extend({ outcome: stored }).strict(),
   chartTemplatesPreferenceSchema.extend({ outcome: stored }).strict(),
+  deskSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
+  favoritesPreferenceSchema.extend({ outcome: stored }).strict(),
 ]);

@@ -13,6 +13,7 @@ import { P2pService } from './p2p-service.js';
 import { createP2pRouter } from './router.js';
 import { createTakeGate, type ContactReader, type TakeGate } from './take-eligibility.js';
 import { confirmedTakeStepUp } from './take-gate-fixture.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-trade-orders-02: a take is refused by an unmet requirement (confirmed
@@ -62,7 +63,7 @@ describe('svc-p2p take eligibility (P-trade-orders-02)', () => {
       details: { account_reference: 'ref-maker' },
       instrumentId: crypto.randomUUID(),
     });
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: {

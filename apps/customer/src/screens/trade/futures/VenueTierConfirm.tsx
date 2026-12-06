@@ -1,4 +1,4 @@
-import { Checkbox } from '@intafaced/ui/lit/templates';
+import { Checkbox } from '@intafaced/ui/lit';
 import { venueRiskCopy } from './venue-risk-copy';
 import { percentOf, type ProjectedVenueTier } from './venue-risk-logic';
 
@@ -40,11 +40,9 @@ export function VenueTierConfirm({
           symbol,
         })}
       </p>
-      <Checkbox
-        label={t('Tier confirm accept', { tier: String(tier.projected) })}
-        checked={accepted}
-        onChange={(event) => onAccept(event.currentTarget.checked)}
-      />
+      <Checkbox checked={accepted} onCheckedChange={(checked) => onAccept(checked)}>
+        {t('Tier confirm accept', { tier: String(tier.projected) })}
+      </Checkbox>
     </section>
   );
 }

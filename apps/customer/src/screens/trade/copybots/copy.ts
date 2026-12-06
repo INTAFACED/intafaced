@@ -653,6 +653,14 @@ const messages = {
   'Sign in to see your signals.': 'Sign in to see your signals.',
   'Sign in to set up a bot.': 'Sign in to set up a bot.',
   'Sign the agent permission': 'Sign the agent permission',
+  'Permission expires': 'Permission expires',
+  'Renew the agent permission': 'Renew the agent permission',
+  'Revoke the agent permission on the venue': 'Revoke the agent permission on the venue',
+  'Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.':
+    'Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.',
+  'Our server stopped signing. Revoke the old agent permission on the venue with your wallet.':
+    'Our server stopped signing. Revoke the old agent permission on the venue with your wallet.',
+  'Agent permission updated.': 'Agent permission updated.',
   Signal: 'Signal',
   'Signal earnings': 'Signal earnings',
   'Signal leaders': 'Signal leaders',
@@ -783,11 +791,11 @@ const messages = {
     'The venue’s own fee and our builder fee, as the venue reports them',
   'The wallet address that signs your venue orders.': 'The wallet address that signs your venue orders.',
   'The weights add up to {total}%. They must add up to 100%.': 'The weights add up to {total}%. They must add up to 100%.',
-  'These are your {count} newest bots.': 'These are your {count} newest bots.',
+  'Newest bots note': { one: 'This is your newest bot.', other: 'These are your {count} newest bots.' },
   'This bot can’t be set up here.': 'This bot can’t be set up here.',
   'This bot has already ended': 'This bot has already ended',
   'This follow has already stopped': 'This follow has already stopped',
-  'This grid has {count} grids.': 'This grid has {count} grids.',
+  'Grid count note': { one: 'This grid has {count} grid.', other: 'This grid has {count} grids.' },
   'This leader has not traded on a live spot market.': 'This leader has not traded on a live spot market.',
   'This lowers what your bot sets aside by the amount. No money moves: the profit is already in your {asset} balance, and it is no longer held for the bot. The bot keeps its investment.':
     'This lowers what your bot sets aside by the amount. No money moves: the profit is already in your {asset} balance, and it is no longer held for the bot. The bot keeps its investment.',
@@ -841,8 +849,10 @@ const messages = {
   'Venue status': 'Venue status',
   'Verification level': 'Verification level',
   'Verified live': 'Verified live',
-  'Vetting passed on {date}: verification {tier}, {fills} trades of your own (needed {minTier} and {minFills}).':
-    'Vetting passed on {date}: verification {tier}, {fills} trades of your own (needed {minTier} and {minFills}).',
+  'Vetting passed': {
+    one: 'Vetting passed on {date}: verification {tier}, {count} trade of your own (needed {minTier} and {minFills}).',
+    other: 'Vetting passed on {date}: verification {tier}, {count} trades of your own (needed {minTier} and {minFills}).',
+  },
   'Volume history is still short. A slice may be refused when it is due.':
     'Volume history is still short. A slice may be refused when it is due.',
   'Volume-weighted (VWAP)': 'Volume-weighted (VWAP)',
@@ -932,12 +942,14 @@ const messages = {
   'Your {venue} account {owner}': 'Your {venue} account {owner}',
   '{amount} is open in {market}. The part you close is sold at the market price.':
     '{amount} is open in {market}. The part you close is sold at the market price.',
-  '{count} levels. The service plans the real ones when the bot starts.':
-    '{count} levels. The service plans the real ones when the bot starts.',
+  'Grid levels note': {
+    one: '{count} level. The service plans the real ones when the bot starts.',
+    other: '{count} levels. The service plans the real ones when the bot starts.',
+  },
   '{done} of {total}': '{done} of {total}',
   '{done} of {total} missions done': '{done} of {total} missions done',
   '{min} to {max}': '{min} to {max}',
-  '{price} {asset} every {days} days': '{price} {asset} every {days} days',
+  'Signal price every days': { one: '{price} {asset} every day', other: '{price} {asset} every {count} days' },
   '{share} of our fee, paid by the platform from that fee': '{share} of our fee, paid by the platform from that fee',
   '{share} of that fee, paid by the platform from the fee': '{share} of that fee, paid by the platform from the fee',
 } as const;

@@ -47,7 +47,7 @@ export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
-): Pick<LedgerClient, 'post' | 'getTxByKey'> {
+): Pick<LedgerClient, 'postRecipe' | 'getTxByKey'> {
   const writer = createHttpLedgerClient({
     baseUrl,
     sign: serviceCallSigner({ service: 'svc-mining-pool', audience: 'svc-ledger', legacySecret: internalSecret, s2s }),
@@ -58,7 +58,7 @@ export function createLedgerClient(
   });
 
   return {
-    post: (request) => writer.post(request),
+    postRecipe: (call) => writer.postRecipe(call),
     getTxByKey: (idempotencyKey) => writer.getTxByKey(idempotencyKey),
   };
 }
