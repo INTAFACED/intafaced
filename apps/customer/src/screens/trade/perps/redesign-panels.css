@@ -197,6 +197,7 @@
 }
 :where(.rd) .scan-tab {
   flex: 1;
+  padding-inline: 1.142857143rem;
   color: var(--lit-text-2);
   font-size: 0.928571429rem;
   font-weight: 400;
