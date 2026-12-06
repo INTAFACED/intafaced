@@ -17,6 +17,8 @@ import { DeskSettingsProvider, useDeskSettings } from '../perps/desk-settings';
 import { DESK_SPOT_PRESET_IDS, PERP_PANEL_TYPES, SPOT_PANEL_TYPES } from '../perps/layouts';
 import { pendingOrders } from './venue-desk';
 import { VenueSpotDesk } from './VenueSpotDesk';
+import { VenueSpotGate } from './VenueSpotGate';
+import { LAYOUTS_KEY, SPOT_LAYOUTS_KEY } from '../perps/layouts-book';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,7 +30,7 @@ const { held, run, preview, instant, settings, session, wallet, readBack } = vi.
   session: { api: { rest: () => new Promise(() => undefined) }, userId: null },
   // One settings record for every render, as the app's store gives: none set.
   settings: { record: { status: 'ready' as const, value: {} }, change: async () => ({ ok: true }) },
-  held: { account: null as RecordedVenueAccount | null },
+  held: { account: null as RecordedVenueAccount | null, listing: null as unknown[] | null },
   // A signed action: counted, never answered. No key may reach it.
   run: vi.fn(() => new Promise(() => undefined)),
   // The venue's preview of an order: the review opens on it.
@@ -47,7 +49,7 @@ const { held, run, preview, instant, settings, session, wallet, readBack } = vi.
       },
     },
   })),
-  instant: { on: true, status: 'ready', set: () => Promise.resolve() },
+  instant: { on: true, status: 'ready', state: { status: 'loading' }, set: () => Promise.resolve() },
 }));
 // TEST: the market's best prices and the owner's price protection, as svc-trade answers them.
 const BEST = { bid: '4.99', ask: '5.01' };
@@ -74,6 +76,21 @@ function answerOf(key: string) {
       reload: vi.fn(),
     };
   if (key.startsWith('venue-recent-orders:')) return { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
+  // TEST: the DOM's book, at the best prices above.
+  if (key.startsWith('venue-dom-book:'))
+    return {
+      data: {
+        venueId: 'test-venue',
+        asOf: ASOF,
+        value: {
+          symbol: key.slice('venue-dom-book:'.length),
+          bids: [{ price: BEST.bid, amount: '100' }],
+          asks: [{ price: BEST.ask, amount: '100' }],
+        },
+      },
+      failure: null,
+      reload: vi.fn(),
+    };
   return { data: null, failure: null, reload: vi.fn() };
 }
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
@@ -92,6 +109,8 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
   const reload = () => undefined;
   return {
     ...real,
+    // The wallet's own frame: its connection is the mocked wallet below.
+    VenueFrame: ({ children }: { children: React.ReactNode }) => children,
     useOwner: () => held.account?.owner ?? null,
     useVenueAccount: () => ({
       balances: read('balances', held.account?.balances ?? []),
@@ -112,8 +131,17 @@ vi.mock('../../../features/trade', async (original) => ({
 // One session for every render, as the app's is: a new api object per render would re-run every store's first read.
 vi.mock('../../../features/session', () => ({ useApi: () => session.api, useSession: () => session }));
 vi.mock('../../../features/session/session', () => ({ useSession: () => session }));
-vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
-vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
+// The venue's listed markets as the Spot gate reads them (recorded); every other resource is still being read.
+vi.mock('../../../shared/resource', () => ({
+  useResource: (_fn: unknown, key: string) =>
+    key === 'venue-markets' && held.listing
+      ? { resource: { status: 'ready', data: { asOf: ASOF, value: held.listing } }, reload: vi.fn() }
+      : { resource: { status: 'loading' }, reload: vi.fn() },
+}));
+vi.mock('../../../data/hooks', async (original) => ({
+  ...(await original<typeof import('../../../data/hooks')>()),
+  useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }),
+}));
 vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
   useVenueTickers: () => ({ status: 'empty' }),
@@ -142,6 +170,19 @@ vi.mock('./venue-order-reads', async (original) => ({
 }));
 // The chart's own order lines read the chart's owner values, not under test here.
 vi.mock('./VenueChartOrders', () => ({ VenueChartOrders: () => null }));
+// The chart workbench's own reads (the venue's chart listing, the owner's chart counts) are still being read: the
+// redesign's chart mounts its menus with them unread, as on a slow network.
+vi.mock('../../charts/venue-charts', async (original) => ({
+  ...(await original<typeof import('../../charts/venue-charts')>()),
+  useVenueChartMarkets: () => ({ status: 'loading' }),
+}));
+vi.mock('../../charts/owner-values', async (original) => ({
+  ...(await original<typeof import('../../charts/owner-values')>()),
+  useChartOwnerValues: () => ({ status: 'loading' }),
+  useChartOwnerCounts: () => ({ status: 'loading' }),
+}));
+// Our engine's option orders on the chart's base: none here, as with no option order.
+vi.mock('../perps/option-lines', () => ({ useOptionOrderLines: () => [] }));
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -166,6 +207,7 @@ beforeAll(async () => {
   const spot = recorded.markets.filter((m) => m.kind === 'spot' && m !== market).slice(0, 3);
   const perps = recorded.markets.filter((m) => m.kind === 'perpetual').slice(0, 3);
   markets = [market, ...spot, ...perps];
+  held.listing = markets;
 });
 
 let host: HTMLDivElement;
@@ -290,9 +332,11 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
       );
       expect(buy).toHaveLength(1);
       expect(document.querySelectorAll('[role="group"][aria-label="Chart intervals"]')).toHaveLength(1);
-      const select = [...document.querySelectorAll('label')].filter((l) => l.textContent?.startsWith('Chart market'));
+      const select = [...document.querySelectorAll('select')].filter((s) =>
+        [...(s.labels ?? [])].some((l) => l.textContent?.startsWith('Chart market')),
+      );
       expect(select).toHaveLength(1);
-      expect(select[0]!.querySelector('select')?.value).toBe(market.symbol);
+      expect(select[0]!.value).toBe(market.symbol);
     });
 
   it('B and Shift+B with instant placement on only fill the ticket and open its review: nothing is sent', async () => {
@@ -314,6 +358,21 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     await vi.waitFor(() => expect(review()).not.toBeNull());
     expect(preview.mock.calls.at(-1)![1]).toMatchObject({ kind: 'place_order', side: 'sell', type: 'market', amount: '2' });
     expect(review()?.textContent).toContain('Review your sell');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('the chart’s Sell and the book’s Buy, with instant placement on, only bring a ticket up with the book’s size: no review, nothing sent (#12919)', async () => {
+    await renderSpot();
+    const form = (side: string) => document.querySelector<HTMLFormElement>(`[data-testid="dk-form"][data-side="${side}"]`)!;
+    const click = (id: string) => act(async () => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click());
+    await click('perps-chart-short');
+    expect(form('sell').closest('[hidden]')).toBeNull();
+    expect(form('buy').closest('[hidden]')).not.toBeNull();
+    await click('perps-book-long');
+    expect(form('buy').closest('[hidden]')).toBeNull();
+    expect(form('buy').querySelector<HTMLInputElement>('input[aria-label="Amount"]')!.value).toBe(market.lotSize);
+    expect(review()).toBeNull();
+    expect(preview).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -415,6 +474,26 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(document.querySelector('.pd-phone-ticker')).toBeNull();
   });
 
+  it('the chart’s Sell and Buy keys, its spread and the DOM show prices at the venue’s step, never its 8-place tick (#13866)', async () => {
+    // The venue's spot tick is a hair-thin 0.00000001; with 5 significant figures, a price near 5 steps by 0.0001.
+    expect(market.tickSize).toBe('0.00000001');
+    expect(market.priceSignificantFigures).toBe(5);
+    root = createRoot(host);
+    const mounted = root;
+    await act(async () => mounted.render(<VenueSpotDesk status={STATUS} market={market} markets={markets} />));
+    expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).toContain('4.9900');
+    expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).not.toContain('4.99000000');
+    expect(document.querySelector('[data-testid="of-chart-buy"]')?.textContent).toContain('5.0100');
+    expect(document.querySelector('[data-testid="of-chart-buy"]')?.textContent).not.toContain('5.01000000');
+    expect(document.querySelector('[data-testid="of-chart-spread"]')?.textContent).toContain('0.0200');
+    expect(document.querySelector('[data-testid="of-chart-spread"]')?.textContent).not.toContain('0.02000000');
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="dk-open-dom"]')!.click());
+    const ladder = [...document.querySelectorAll('[data-testid="of-ladder-row"] [data-testid="of-price"]')].map((el) => el.textContent);
+    expect(ladder).toContain('4.9900');
+    expect(ladder).toContain('5.0100');
+    for (const price of ladder) expect(price).toMatch(/^\d+\.\d{4}$/);
+  });
+
   it('with no frame, draws today’s desk: one DeskTemplate, no frame and the account side as it was', async () => {
     root = createRoot(host);
     const mounted = root;
@@ -424,5 +503,41 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     const side = document.querySelector('[data-testid="venue-side"]')!;
     expect(side.querySelector('[data-testid="venue-account"]')).not.toBeNull();
     expect(side.lastElementChild?.getAttribute('data-testid')).toBe('venue-rules');
+  });
+});
+
+/** The Spot page with the venue on, as /trade/spot/:pair opens it (desk/index.tsx): the gate, with today's desk as its fallback. */
+async function renderGate(pair: string) {
+  root = createRoot(host);
+  const mounted = root;
+  const mode = { mode: 'on' as const, status: STATUS, reload: () => undefined };
+  await act(async () => mounted.render(<VenueSpotGate mode={mode} pair={pair} fallback={<div data-testid="today-desk" />} />));
+}
+
+describe('/trade/spot opens the new desk (#12918)', () => {
+  it('a pair the venue lists draws the new desk’s frame inside the spot desk, on that market', async () => {
+    await renderGate(market.symbol);
+    const desk = document.querySelector(`[data-testid="if-desk"][data-market="${market.symbol}"]`);
+    expect(desk).not.toBeNull();
+    expect(desk!.querySelectorAll('[data-testid="perps-frame"]')).toHaveLength(1);
+    expect(desk!.closest('[data-palette="lime-a"]')?.getAttribute('data-screen')).toBe('spot');
+    expect(count('today-desk')).toBe(0);
+  });
+
+  it('a pair the venue doesn’t list draws today’s desk, with no frame', async () => {
+    await renderGate('NOTLISTED-USDT');
+    expect(count('today-desk')).toBe(1);
+    expect(count('perps-frame')).toBe(0);
+  });
+
+  it('opening Spot and changing its layout leaves the stored Futures layouts untouched', async () => {
+    const futures = JSON.stringify({ TEST: 'a person’s saved Futures layouts' });
+    localStorage.setItem(LAYOUTS_KEY, futures);
+    await renderGate(market.symbol);
+    const other = DESK_SPOT_PRESET_IDS[1]!;
+    await act(async () => document.querySelector<HTMLButtonElement>(`[data-testid="perps-layout-${other}"] button`)!.click());
+    expect(document.querySelector(`[data-testid="perps-layout-${other}"] [aria-current="true"]`)).not.toBeNull();
+    await vi.waitFor(() => expect(localStorage.getItem(SPOT_LAYOUTS_KEY)).not.toBeNull());
+    expect(localStorage.getItem(LAYOUTS_KEY)).toBe(futures);
   });
 });

@@ -118,5 +118,5 @@ const isDayType = (type: string | undefined): type is 'date' | 'datetime-local' 
  */
 export function DateOrInput({ ref, type, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> }) {
   if (isDayType(type)) return <DateInput {...props} type={type} ref={ref} />;
-  return <input {...props} type={type} ref={ref} />;
+  return <input {...props} data-slot="input" type={type} ref={ref} />;
 }

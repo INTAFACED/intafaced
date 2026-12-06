@@ -2,7 +2,15 @@ import { startCustodyLayer } from '../local-test-state.mjs';
 import path from 'node:path';
 import { testVenuePerpetuals, userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
-import { testOptionQuotes } from '../seed-options-test-listing.mjs';
+import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
+
+/**
+ * A public outside source the desk reads (market data, news): only on the beta's stack, the one stack that sets
+ * `LOCAL_STACK_DESK_OUTSIDE_SOURCES=on` (beta-host.mjs); blank on every other, a CI run on the live test network included.
+ */
+function liveOutsideSource(name) {
+  return process.env.LOCAL_STACK_DESK_OUTSIDE_SOURCES === 'on' ? name : '';
+}
 
 /** One labelled TEST value from this service's profile file; a missing one names the file instead of a bare TypeError. */
 function testValue(name) {
@@ -62,12 +70,25 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     DATABASE_URL: dbUrl('svc_trade', secrets),
     LEDGER_URL: urlOf('ledger'),
     TRADE_OPTIONS_TEST_QUOTES: testOptionQuotes(), // the paper option contracts' TEST figures
+    // The paper options book: a TEST starting amount and the TEST underlying marks expiry settles against.
+    TRADE_PAPER_OPTIONS_START_BALANCE: testValue('TRADE_PAPER_OPTIONS_START_BALANCE'),
+    TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: testUnderlyingMarks(),
+    // The asset panel's market cap, supply and description: CoinGecko's public API, no key and no sign-up, on the beta's
+    // stack alone; a journeys' or builder's stack leaves it blank, so the read refuses by name and no
+    // journey depends on an outside site.
+    TRADE_COIN_FACTS_SOURCE: liveOutsideSource('coingecko'),
+    // The asset panel's Recent headlines: two news sites' public RSS feeds, no key and no sign-up, on the beta alone.
+    TRADE_HEADLINES_SOURCE: liveOutsideSource('rss'),
+    // The options chain's quotes: Deribit's public market data for the same contracts, no key and no sign-up, on the beta
+    // alone; elsewhere the chain keeps its TEST figures with the reason.
+    TRADE_OPTIONS_QUOTE_SOURCE: liveOutsideSource('deribit'),
     IDENTITY_URL: urlOf('identity'),
     // With the owner's paid wallet provider or Hyperliquid testnet on (the beta stack), point svc-trade at
     // svc-protocol for the venue-wallet connection + sanctions gate and monthly paid-signature cap.
     ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' || userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet'
       ? { PROTOCOL_URL: urlOf('protocol') }
       : {}),
+    PROTOCOL_PQ_ACCOUNT_URL: urlOf('protocol'), // which post-quantum account a wallet owns, the one place a send goes (J-wallet-27 #3)
     BANK_URL: urlOf('bank'), // the partner's cash leg of a cash convert, asked as the person (J-cex-spot-11 #11)
     AGENTS_URL: urlOf('agents'), // the own agent's gate before its allowance or order (J-agents-08 #4 #6)
     CAMPAIGNS_URL: urlOf('campaigns'), // a person's fee-saver coupon on our builder fee (J-campaigns-09 #2 #3)

@@ -20,6 +20,7 @@ import {
   parseAmount,
   positionCollateralAccount,
   recipes,
+  stampPostAttempts,
   userAvailable,
   type MemoryLedgerBook,
   type PostRequest,
@@ -419,6 +420,31 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
         SELECT status, refusal_code FROM trade.futures_orders WHERE id = ${matchedOrderIdFor(CAROL, MARKET, 'broke')}
       `;
       expect(row[0]).toEqual({ status: 'refused', refusal_code: 'trade.futures_margin_insufficient' });
+    });
+    it('a retried hold refused after its earlier attempt booked: the order is never refused, and stays pending for recovery', async () => {
+      let lostReply = true;
+      // The hold's first attempt books and its reply is lost; the client's retry is refused for funds.
+      const retrying: MemoryLedgerBook = {
+        ...ledger,
+        post: async (request: PostRequest) => {
+          const tx = await ledger.post(request);
+          if (!(lostReply && request.reason === 'futures.order.margin.hold')) return tx;
+          lostReply = false;
+          const err = new InsufficientFundsError('test', 'USDT', '1000', '0');
+          stampPostAttempts(err, 2);
+          throw err;
+        },
+        balance: (ref) => ledger.balance(ref),
+        getTxByKey: (key) => ledger.getTxByKey(key),
+      } as MemoryLedgerBook;
+      await expect(
+        build({}, retrying).place(principal(CAROL), order({ userId: CAROL, side: 'buy', qty: A('5'), clientOrderId: 'retried-hold' })),
+      ).rejects.toMatchObject({ code: 'ledger.insufficient_funds' });
+      expect(engine.submits).toHaveLength(0);
+      const row = await sql<{ status: string; refusal_code: string | null }[]>`
+        SELECT status, refusal_code FROM trade.futures_orders WHERE id = ${matchedOrderIdFor(CAROL, MARKET, 'retried-hold')}
+      `;
+      expect(row[0]).toEqual({ status: 'pending', refusal_code: null });
     });
   });
 

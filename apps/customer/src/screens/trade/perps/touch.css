@@ -61,8 +61,13 @@
   .pd .pd-panel-head {
     min-block-size: var(--pd-touch);
   }
-  .pd .pd-panel-head :is(.chrome-btn, .chart-tool) {
+  .pd .pd-panel-head :is(.chrome-btn, .chrome-search, .chart-tool) {
     inline-size: var(--pd-touch);
+  }
+  /* The link square's key fills its cell; a title under the head takes a press from a box reaching up over the cell's
+     foot, and the key keeps every press inside its own box (issue 13829). */
+  .pd .pd-panel-head .pd-link-key {
+    z-index: 1;
   }
   .pd .chart-header .chart-symbol {
     block-size: var(--pd-touch);

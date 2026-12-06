@@ -227,11 +227,16 @@ export function useFeeToken(): Loadable<FeeToken> {
   );
 }
 
+/** The paper options reads' keys (screens/trade/options/data.ts): an order placed or cancelled moves their figures. */
+export const PAPER_ACCOUNT_KEY = 'paper-options-account';
+export const PAPER_POSITIONS_KEY = 'paper-options-positions';
+
 /** Ask the scheduler to fetch the private lists now (after an order is placed or cancelled). */
 export function useRefreshPrivate(): () => void {
   const env = useDataEnv();
   return () => {
     if (!env.userId) return;
-    for (const key of ['desk-open', 'desk-closed', 'desk-fills', 'balance']) env.poller.refresh(`${key}:${env.userId}`);
+    for (const key of ['desk-open', 'desk-closed', 'desk-fills', 'balance', PAPER_ACCOUNT_KEY, PAPER_POSITIONS_KEY])
+      env.poller.refresh(`${key}:${env.userId}`);
   };
 }

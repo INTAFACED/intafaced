@@ -365,7 +365,7 @@ test(`${J} #8 with the margin warning level blank, a loan as close to its margin
 const LEDGER_USDT = '100';
 const VENUE_USDC = '25';
 
-test(`${J} #6 on our own ledger: a brand-new account's Get started list has register done and the rest open with links; a deposit the venue reports in the trading account turns Add money done on the next load and a deposit into our own ledger does not; the tile goes when all six are done; a cleared browser changes nothing`, async ({
+test(`${J} #6 on our own ledger: a brand-new account's Get started list has register done and the rest open with links; a deposit the venue reports in the trading account turns Add money done on the next load and a deposit into our own ledger does not; the tile goes when all five are done; a cleared browser changes nothing`, async ({
   browser,
   stepPicture,
 }) => {
@@ -388,13 +388,12 @@ test(`${J} #6 on our own ledger: a brand-new account's Get started list has regi
     const fresh = await signUp(page, 'hmg');
     await page.goto('/');
     const open = await startedSteps(page);
-    expect(statuses(open)).toEqual({ register: 'done', verify: 'todo', secure: 'todo', deposit: 'todo', trade: 'todo', alert: 'todo' });
-    expect(open.verify.href).toBe('/verification');
+    expect(statuses(open)).toEqual({ register: 'done', secure: 'todo', deposit: 'todo', trade: 'todo', alert: 'todo' });
     expect(open.secure.href).toBe('/uc/safe');
     expect(open.deposit.href).toBe('/uc/recharge');
     expect(open.trade.href).toBe('/trade/buy');
     expect(open.alert.href).toBe('/notifications?view=alerts');
-    await expect(page.getByTestId('home-started__count')).toHaveText('1 of 6 done');
+    await expect(page.getByTestId('home-started__count')).toHaveText('1 of 5 done');
 
     // Nothing is kept in the browser: with its storage cleared, the same steps come back from the account.
     await cleared(page);
@@ -408,7 +407,7 @@ test(`${J} #6 on our own ledger: a brand-new account's Get started list has regi
     const client = await api(fresh);
     const ledgerUsdt = async () => toUnits((await client.balances()).USDT?.total ?? '0');
     await expect.poll(async () => (await ledgerUsdt()) === toUnits(LEDGER_USDT), { timeout: 20_000 }).toBe(true);
-    const verified = { register: 'done', verify: 'done', secure: 'todo', deposit: 'todo', trade: 'todo', alert: 'todo' };
+    const verified = { register: 'done', secure: 'todo', deposit: 'todo', trade: 'todo', alert: 'todo' };
     await page.goto('/');
     expect(statuses(await startedSteps(page))).toEqual(verified);
 
@@ -427,7 +426,7 @@ test(`${J} #6 on our own ledger: a brand-new account's Get started list has regi
     const funded = { ...verified, deposit: 'done' };
     await page.goto('/');
     expect(statuses(await startedSteps(page))).toEqual(funded);
-    await expect(page.getByTestId('home-started__count')).toHaveText('3 of 6 done');
+    await expect(page.getByTestId('home-started__count')).toHaveText('2 of 5 done');
     await stepPicture(page);
     // The venue's deposit posted nothing to our ledger, which still holds what was put there and no more.
     expect(await ledgerUsdt()).toBe(toUnits(LEDGER_USDT));
@@ -447,9 +446,9 @@ test(`${J} #6 on our own ledger: a brand-new account's Get started list has regi
     const allButTrade = { ...funded, secure: 'done', alert: 'done' };
     await page.goto('/');
     expect(statuses(await startedSteps(page))).toEqual(allButTrade);
-    await expect(page.getByTestId('home-started__count')).toHaveText('5 of 6 done');
+    await expect(page.getByTestId('home-started__count')).toHaveText('4 of 5 done');
 
-    // Still nothing kept in the browser: cleared again, the same five are done, Add money from the venue's record.
+    // Still nothing kept in the browser: cleared again, the same four are done, Add money from the venue's record.
     await cleared(page);
     expect(statuses(await startedSteps(page))).toEqual(allButTrade);
 
@@ -469,7 +468,7 @@ test(`${J} #6 on our own ledger: a brand-new account's Get started list has regi
     await expect.poll(async () => toUnits((await trader.balances()).BTC?.total ?? '0') > 0n, { timeout: 20_000 }).toBe(true);
 
     // Every step done: the tile has nothing left to say and is gone, on a Home that is drawn. A visit draws the tile
-    // while its steps are read (none before this one found it complete), so it leaves only once all six are done.
+    // while its steps are read (none before this one found it complete), so it leaves only once all five are done.
     const tile = page.locator('section[aria-labelledby="home-started-title"]');
     await page.goto('/');
     await homeDrawn(page);
