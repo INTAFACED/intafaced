@@ -197,9 +197,8 @@
     min-block-size: var(--pd-touch);
   }
   /* An option's (i) (Open P&L %): a press as wide and tall as the row's. */
-  .pd .lo-settings-body .lo-radio-tip .lit-tip__button {
-    inline-size: var(--pd-touch);
-    block-size: var(--pd-touch);
+  .pd .lo-settings-body .lo-radio-tip {
+    --tip-press: var(--pd-touch);
   }
   .pd .lo-settings-body .lo-swatch {
     position: relative;
