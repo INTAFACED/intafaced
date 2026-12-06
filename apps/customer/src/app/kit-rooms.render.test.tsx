@@ -111,7 +111,6 @@ describe('the trading tools and the Blueprint crew render outside the older wrap
     '/trade/orders',
     '/trade/orders?product=futures',
     '/trade/risk',
-    '/trade/screener',
     '/trade/staking',
     '/trade/vaults',
   ])('%s', async (path) => {

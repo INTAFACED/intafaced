@@ -20,7 +20,6 @@ import { OrderHistoryRoom } from './orders/OrderHistoryRoom';
 import { LeadApplyRoom } from './lead-apply/LeadApplyRoom';
 import { MarketAnalyticsRoom } from './market-analytics/MarketAnalyticsRoom';
 import { DataDownloadsRoom } from './data-downloads/DataDownloadsRoom';
-import { ScreenerRoom } from './screener/ScreenerRoom';
 import { FuturesOrderDetail } from './orders/FuturesOrderDetail';
 import { VENUE_ORDER_ID, VenueOrdersRefusal } from './orders/VenueOrders';
 import { useVenueMode } from './use-venue-mode';
@@ -63,7 +62,6 @@ export function TradeRoutes({ path }: { path: string }) {
   if (pathname === '/trade/risk') return <RiskControl />;
   if (pathname === '/trade/vaults') return <VaultsRoom />;
   if (pathname === '/trade/staking') return <StakingRoom />;
-  if (pathname === '/trade/screener') return <ScreenerRoom />;
   if (pathname === '/trade/markets/downloads') return <DataDownloadsRoom />;
   if (pathname === '/copy/lead/apply') return <LeadApplyRoom />;
   const analytics = /^\/trade\/analytics\/([^/]+)$/.exec(pathname);
