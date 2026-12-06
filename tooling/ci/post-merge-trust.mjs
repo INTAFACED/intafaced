@@ -149,6 +149,8 @@ export const checkIssueTitle = (check) => `Broken on main: ${check}`;
 /** The whole-run check whose break is bisected and reverted, and the workflow its steps come from. */
 export const MONEY_CHECK = 'Customer Money browser checks';
 export const MONEY_WORKFLOW_FILE = '.github/workflows/customer-money-browser.yml';
+/** The roll-up job's one step (#14094): red whenever a part is, never a red of its own, so it names no config. */
+export const MONEY_ROLLUP_STEP = 'Every part passed';
 
 /** Each step of the money check's workflow that runs one Playwright config, step name -> config path. Pure. */
 export function browserCheckSteps(workflowText) {
@@ -167,13 +169,15 @@ export function browserCheckSteps(workflowText) {
 }
 
 /**
- * The configs a red money run is bisected on: its failed steps' configs. When a failed step runs no config (the build,
+ * The configs a red money run is bisected on: its failed steps' configs, the roll-up's aside. When a failed step runs no config (the build,
  * the browser, the install) or no step is marked failed (a time limit), every config the workflow runs: the probe builds
  * first, so a build break is found too. `jobs` the run's latest jobs with their steps. Pure.
  */
 export function failingBrowserChecks(jobs, steps) {
   const all = [...new Set(steps.values())];
-  const failed = (jobs ?? []).flatMap((j) => (j.steps ?? []).filter((s) => s.conclusion === 'failure').map((s) => s.name));
+  const failed = (jobs ?? [])
+    .flatMap((j) => (j.steps ?? []).filter((s) => s.conclusion === 'failure').map((s) => s.name))
+    .filter((n) => n !== MONEY_ROLLUP_STEP);
   const named = failed.map((n) => steps.get(n));
   return failed.length && named.every(Boolean) ? [...new Set(named)] : all;
 }

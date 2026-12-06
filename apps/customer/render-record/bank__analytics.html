@@ -90,7 +90,7 @@
 </header>
 <main id="main" tabindex="-1">
 <p class="room-blocker" role="note" data-room-blocker="bank-analytics">Waits for: a full check that this room shows your spending correctly</p>
-<div class="legacy-room">
+<div class="bank-room">
 <div lang="en" style="display: contents;">
 <div class="lt-room" data-template="monitor" data-state="ready" data-mode="pro">
 <header class="lt-title-row">
@@ -165,11 +165,19 @@
 <div class="lt-stack" data-testid="analytics-compare">
 <div class="lit-field-control">
 <label for="_r_8_">First month</label>
-<input id="_r_8_" data-slot="input" type="month" value="2026-09">
+<span class="lit-date">
+<input id="_r_8_" type="month" value="2026-09">
+<span data-part="shown" aria-hidden="true" data-shown="Sep 2026" style="inset-inline-start: calc(0px + 0px); font: 16px &quot;Times New Roman&quot;;">
+</span>
+</span>
 </div>
 <div class="lit-field-control">
 <label for="_r_9_">Second month</label>
-<input id="_r_9_" data-slot="input" type="month" value="2026-10">
+<span class="lit-date">
+<input id="_r_9_" type="month" value="2026-10">
+<span data-part="shown" aria-hidden="true" data-shown="Oct 2026" style="inset-inline-start: calc(0px + 0px); font: 16px &quot;Times New Roman&quot;;">
+</span>
+</span>
 </div>
 <p role="alert" class="lt-refusal" data-code="">No services run in the look gate.</p>
 </div>
