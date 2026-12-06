@@ -10,7 +10,7 @@
  * here, last on Display, until the desk's chart has a key of its own for it.
  */
 import { useId, useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, InfoTip } from '@intafaced/ui/lit';
 import {
   CANDLE_COLOUR_TOKEN,
   CANDLE_COLOURS,
@@ -374,6 +374,7 @@ function Choice<V extends string>({
   onPick,
   disabled = false,
   heading = false,
+  tips = {},
 }: {
   t: Copy;
   name: string;
@@ -383,6 +384,8 @@ function Choice<V extends string>({
   onPick: (value: V) => void;
   disabled?: boolean;
   heading?: boolean;
+  /** An option's (i) beside its words, outside the radio's label so a press on it never picks the option. */
+  tips?: Partial<Record<V, { text: Key; label: Key }>>;
 }) {
   return (
     <fieldset className="lo-field" disabled={disabled} data-testid={`perps-settings-chart-${name}`}>
@@ -390,7 +393,8 @@ function Choice<V extends string>({
       <div className={disabled ? 'lo-radios is-disabled' : 'lo-radios'}>
         {(Object.keys(labels) as V[]).map((option) => {
           const word: Key = labels[option];
-          return (
+          const tip = tips[option];
+          const row = (
             <RadioRow
               key={option}
               name={`perps-chart-${name}`}
@@ -401,6 +405,14 @@ function Choice<V extends string>({
             >
               {t(word)}
             </RadioRow>
+          );
+          return tip ? (
+            <div key={option} className="lo-radio-tip">
+              {row}
+              <InfoTip text={t(tip.text)} label={t(tip.label)} side="end" data-testid={`perps-settings-chart-${name}-${option}-tip`} />
+            </div>
+          ) : (
+            row
           );
         })}
       </div>
@@ -590,8 +602,21 @@ function TradingPage(parts: Parts) {
           legend="Open P&L"
           value={chart.look.pnlUnit}
           labels={PNL_LABELS}
+          tips={{ percent: { text: 'Pnl percent tip', label: 'Pnl percent tip label' } }}
           onPick={(pnlUnit) => look({ pnlUnit })}
         />
+        {/* The redesign's tick (S07d, C96). No option position can be read, so it stays off and its (i) says why. */}
+        <div className="lo-radio-tip">
+          <CheckRow checked={false} disabled onChange={() => undefined} testId="perps-settings-chart-optionPositions">
+            {t('Option positions')}
+          </CheckRow>
+          <InfoTip
+            text={t('Option positions note')}
+            label={t('Option positions note label')}
+            side="end"
+            data-testid="perps-settings-chart-optionPositions-tip"
+          />
+        </div>
         <LookSwitchRow {...parts} id="stackLabels" label="Stack labels" note="Stack labels note" />
       </div>
       <div className="lo-settings-part">
