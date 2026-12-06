@@ -195,6 +195,7 @@
   }
   .pdm-table .lt-market-full {
     color: var(--lit-text-1);
+    font-size: 0.9286rem;
     font-weight: 700;
   }
   .pdm-test {
