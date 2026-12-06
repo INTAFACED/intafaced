@@ -7,7 +7,7 @@
   margin: 0;
 }
 .withdrawal-page .money-section + .money-section {
-  border-top: 1px solid var(--lit-line-strong);
+  border-block-start: 1px solid var(--lit-line-strong);
 }
 .withdrawal-page .accent {
   color: var(--lit-accent-text);
@@ -36,15 +36,15 @@
   color: var(--lit-text-2);
   font-size: var(--lit-type-body-size);
   line-height: 22px;
-  padding-bottom: var(--if-space-3);
-  border-bottom: 1px solid var(--lit-line-strong);
+  padding-block-end: var(--if-space-3);
+  border-block-end: 1px solid var(--lit-line-strong);
 }
 .withdrawal-row {
   display: flex;
   gap: var(--if-space-3);
   align-items: center;
   padding-block: var(--if-space-4);
-  border-bottom: 1px solid var(--lit-line-strong);
+  border-block-end: 1px solid var(--lit-line-strong);
 }
 .withdrawal-row-main {
   display: flex;
@@ -81,7 +81,7 @@
   align-items: start;
   flex-direction: column;
   gap: var(--if-space-3);
-  padding-top: var(--if-space-4);
+  padding-block-start: var(--if-space-4);
   font-size: var(--lit-type-body-size);
 }
 .withdrawal-lookup {
@@ -93,7 +93,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--if-space-3);
-  padding-bottom: var(--if-space-4);
+  padding-block-end: var(--if-space-4);
 }
 .withdrawal-filters select {
   min-height: 44px;
@@ -109,7 +109,7 @@
 .withdrawal-original {
   font-size: var(--lit-type-body-size);
   overflow-wrap: anywhere;
-  margin-bottom: var(--if-space-5);
+  margin-block-end: var(--if-space-5);
 }
 .withdrawal-detail {
   display: flex;
@@ -137,7 +137,7 @@
   color: var(--lit-text-2);
   font-size: var(--lit-type-body-size);
   line-height: 22px;
-  margin-bottom: var(--if-space-1);
+  margin-block-end: var(--if-space-1);
 }
 .withdrawal-facts dd {
   margin: 0;
@@ -149,7 +149,7 @@
   align-self: start;
 }
 .withdrawal-return {
-  margin-top: var(--if-space-3);
+  margin-block-start: var(--if-space-3);
 }
 .withdrawal-back {
   display: inline-flex;
@@ -220,12 +220,12 @@
   overflow-wrap: anywhere;
 }
 .withdrawal-page > .bd-stack {
-  margin-bottom: var(--if-space-6);
+  margin-block-end: var(--if-space-6);
 }
 
 .withdrawal-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2, 0.5rem);
-  margin-top: var(--space-3, 0.75rem);
+  margin-block-start: var(--space-3, 0.75rem);
 }
