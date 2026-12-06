@@ -3256,9 +3256,25 @@ async function waitInputsStep({ repo, token }) {
  * and the log says so; if the last poll still can't be read, the seal fails closed with GitHub's error. Any other error
  * stops at once. Before this, one such read ended the wait red: GitHub's Actions incident of 4 Dec 2026 (01:00 UTC) turned
  * four seals red on `…/jobs: HTTP 502` within minutes, with most of the hour left to wait (intafaced#12878).
+ * The bound is the clock's too: once WAIT_POLLS x WAIT_POLL_MS has passed since the first poll, the poll that finds an input
+ * still going is the last. A read that waits for a spent budget's reset (API_BUDGET_WAIT_MIN) takes up to an hour inside one
+ * poll, so counting polls alone let seal run 47390867755 (#13095, 4 Dec 2026) wait 180 minutes, to its job's timeout,
+ * cancelled rather than failed closed (intafaced#13585).
  */
-export async function waitInputs({ get, repo, sha, number, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log }) {
+export async function waitInputs({
+  get,
+  repo,
+  sha,
+  number,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  log = console.log,
+  now = Date.now,
+}) {
   let said = '';
+  const start = now();
+  const bound = WAIT_POLLS * WAIT_POLL_MS;
+  const last = (poll) => poll >= WAIT_POLLS || now() - start >= bound;
+  const waited = () => `${Math.round(Math.max(now() - start, bound) / 60_000)} min`;
   for (let poll = 1; ; poll++) {
     let step;
     try {
@@ -3266,8 +3282,8 @@ export async function waitInputs({ get, repo, sha, number, sleep = (ms) => new P
       step = waitStep({ pull, sha, going: await readGoing({ get, repo, sha, pulls: [pull], settle: false }) });
     } catch (e) {
       if (!unanswered(e)) throw e;
-      if (poll >= WAIT_POLLS)
-        throw new Error(`${e.message} on the last of ${WAIT_POLLS} polls; the seal fails closed (re-run it once GitHub answers)`, {
+      if (last(poll))
+        throw new Error(`${e.message} on the last poll, after ${waited()}; the seal fails closed (re-run it once GitHub answers)`, {
           cause: e,
         });
       log(
@@ -3278,8 +3294,7 @@ export async function waitInputs({ get, repo, sha, number, sleep = (ms) => new P
       continue;
     }
     if (step.act === 'judge') return log(`judging now: ${step.msg}`);
-    if (poll >= WAIT_POLLS)
-      throw new Error(`${step.msg} after ${(WAIT_POLLS * WAIT_POLL_MS) / 60_000} min; the seal fails closed (re-run it once they finish)`);
+    if (last(poll)) throw new Error(`${step.msg} after ${waited()}; the seal fails closed (re-run it once they finish)`);
     if (step.msg !== said) log(`${(said = step.msg)}; checking every ${WAIT_POLL_MS / 1000}s`);
     await sleep(WAIT_POLL_MS);
   }
