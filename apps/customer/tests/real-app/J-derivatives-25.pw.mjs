@@ -305,6 +305,7 @@ test(`${J} #2 moves TEST 600 USDC from spending into trading, with step-up: the 
 
 test(`${J} #3 tries to move more than the partner reports free: refused naming the partner's free figure; nothing sent; both groups unchanged`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const { owner, userId, ledger } = state();
@@ -343,6 +344,10 @@ test(`${J} #3 tries to move more than the partner reports free: refused naming t
     .poll(async () => sameDecimal(await cellAmount(mainRow(page).locator('[data-cell="balance"]')), free), { timeout: 20_000 })
     .toBe(true);
   await tradingEqualsVenue(page, owner);
+  // The picture shows the refusal under the amount: the sheet scrolls inside itself, so the refusal is brought to its middle.
+  await refusal.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await expect(refusal).toBeInViewport();
+  await stepPicture();
   expect(await ledgerOf()).toEqual(ledger);
 });
 
