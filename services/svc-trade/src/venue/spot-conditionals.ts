@@ -1064,7 +1064,11 @@ export class VenueSpotConditionals {
       builderFee: null,
     });
     const at = this.deps.now();
-    if (result.kind === 'pending') return; // read back by its key on the next pass
+    if (result.kind === 'pending') {
+      // Read back by its key on the next pass, unless the person's cancel already ended the row meanwhile.
+      await this.reopenCancel(row);
+      return;
+    }
     if (result.kind === 'refused') {
       await this.deps.store.move(row.id, 'placing', 'failed', at, {
         failure: `the venue refused the ${row.kind === 'oto' ? 'close' : 'take profit'}: ${result.detail}`,
@@ -1076,7 +1080,18 @@ export class VenueSpotConditionals {
       return;
     const now = await this.deps.store.get(row.userId, row.id);
     if ((now?.status === 'cancelling' || now?.status === 'cancelled') && (result.order === null || !VENUE_ORDER_FINAL[result.order.status]))
-      await this.cancelOnVenue(row, this.exitKey(row));
+      if (!(await this.cancelOnVenue(row, this.exitKey(row)))) await this.reopenCancel(row);
+  }
+
+  /**
+   * Two engine passes at once : while this one placed the exit, the other finished the person's cancel with
+   * nothing resting yet, so the row reads `cancelled` and no pass would read it again. An exit whose placement or cancel
+   * is still unanswered moves the row back to `cancelling`, and a later pass's `finishCancel` ends it once the venue
+   * has cancelled what rests there.
+   */
+  private async reopenCancel(row: SpotConditional): Promise<void> {
+    const now = await this.deps.store.get(row.userId, row.id);
+    if (now?.status === 'cancelled') await this.deps.store.move(row.id, 'cancelled', 'cancelling', this.deps.now());
   }
 
   /** The cancel the person asked for, finished on the venue: whatever rests there for this order is cancelled. */

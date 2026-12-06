@@ -9,7 +9,9 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
  * States: a bracket or a linked close waits on its `entry`; once the entry is final with something received, its exits
  * are `placing` and then `open`. An OCO is `open` (its take profit rests on the venue, its stop loss on our engine); a
  * lone stop is `armed`. A crossed stop is claimed `firing` by one worker; a cancel is claimed `cancelling` until the
- * venue has cancelled what rests there. It ends `fired`, `filled`, `failed` or `cancelled`, once. A good-till-date order
+ * venue has cancelled what rests there. It ends `fired`, `filled`, `failed` or `cancelled`, once; the one way back is a
+ * `cancelled` linked close or OCO whose exit another engine pass was still placing, moved back to `cancelling` until the
+ * venue has cancelled that exit too. A good-till-date order
  * (J-cex-spot-03 #7; drizzle/20261120120000_spot_conditional_gtd.sql) waits on its `entry` too, the person's own limit on
  * the venue, and ends `expired` once our engine has cancelled it there at its `expireAt`.
  */
