@@ -192,6 +192,7 @@ export function PerpsChart({
   view: heldView,
   spot,
   own,
+  onHost,
 }: {
   market: VenueMarket;
   test: boolean;
@@ -218,6 +219,8 @@ export function PerpsChart({
   spot?: SpotChart;
   /** The chart's own indicators, comparisons and drawings (a layout panel's); absent, the desk's shared ones, as before. */
   own?: ChartOwn;
+  /** Told the drawn chart whenever it changes (null when it goes): a layout's charts follow each other through it. */
+  onHost?: (host: ChartHost | null) => void;
 }) {
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
@@ -558,7 +561,10 @@ export function PerpsChart({
                   fills={[]}
                   timeZone={zoneName(timeZone)}
                   labels={labels}
-                  onHost={setHost}
+                  onHost={(drawn) => {
+                    setHost(drawn);
+                    onHost?.(drawn);
+                  }}
                   symbol={symbol}
                   view={switches}
                   legendAt={readout}

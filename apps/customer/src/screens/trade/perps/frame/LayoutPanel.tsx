@@ -19,7 +19,9 @@ import type { DeskOptions } from '../DeskOptions';
 import { Panel, type PanelHead } from '../Panel';
 import { PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from '../PerpsChart';
 import {
+  CHART_SYNC_PARTS,
   canRemove,
+  chartSyncOf,
   chooseIn,
   holdsOptions,
   joinColour,
@@ -32,7 +34,10 @@ import {
   resetLayout,
   resetStateOf,
   unlink,
+  withChartSync,
+  withChartView,
   withSettings,
+  type ChartSyncPart,
   type LinkChange,
 } from '../layouts';
 import { dropAt, type Drag } from './panel-drag';
@@ -40,6 +45,7 @@ import { isRecent, usePanelName, wordsOf } from './panel-names';
 import { PanelBody, totalsHost } from './PanelBody';
 import { WhenNear } from './WhenNear';
 import { newChartId, type ChartOwn } from '../desk-chart-record';
+import type { SyncChartHost } from '../../../../shared/chart-sync';
 
 export type PanelProps = {
   parts: DeskParts;
@@ -63,6 +69,8 @@ export type PanelProps = {
   orderShown: string | null;
   /** Every chart id a layout still names, so a full record of charts' own settings drops only the ones nobody uses. */
   liveCharts: () => ReadonlySet<string>;
+  /** Tells the desk a chart panel's drawn chart (null when it goes), so the charts of a link group can follow each other. */
+  onChartHost: (panelId: string, host: SyncChartHost | null) => void;
 };
 
 /** The least chart panel, in pixels, that holds the candles and the book side by side. */
@@ -92,6 +100,7 @@ export function LayoutPanel({
   ordersAt,
   orderShown,
   liveCharts,
+  onChartHost,
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
@@ -109,7 +118,8 @@ export function LayoutPanel({
     viewOfSettings(panel.settings) ?? deviceView,
     (next) => {
       setDeviceView(next);
-      setDesk(withSettings(desk, panel.id, settingsOfView(next)));
+      // The charts that follow this one's interval take it too (J-charts-desk-08 #3).
+      setDesk(withChartView(desk, panel.id, settingsOfView(next)));
     },
   ];
   // The chart's own id: none until it first keeps an indicator, a comparison or a drawing of its own, then made once and
@@ -164,6 +174,27 @@ export function LayoutPanel({
           },
         ]
       : [];
+  // A chart's sync switches: on for the chart and its whole link group at once; refused, with why, while it is in none.
+  const sync = chartSyncOf(panel);
+  const syncItems = isChart
+    ? CHART_SYNC_PARTS.map((part) => ({
+        key: `sync-${part}`,
+        label:
+          colour === undefined ? (
+            <>
+              {t(SYNC_WORD[part])}
+              <br />
+              {t('Sync needs group')}
+            </>
+          ) : (
+            t(SYNC_WORD[part])
+          ),
+        checked: colour !== undefined && sync[part],
+        disabled: colour === undefined,
+        onSelect: (on?: boolean) => setDesk(withChartSync(desk, panel.id, part, on ?? !sync[part])),
+        testId: `${testId}-sync-${part}`,
+      }))
+    : [];
   const moveItems = SIDES.flatMap(([side, word]) => {
     const next = neighbour(desk, panel.id, side);
     return next
@@ -196,7 +227,7 @@ export function LayoutPanel({
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
-    items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...moveItems, removeItem],
+    items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...syncItems, ...moveItems, removeItem],
     linkItems: onAccount(panel) ? [] : [...linkItems, ...unlinkItem].map((item) => ({ ...item, testId: `${item.testId}-square` })),
     grip: {
       title: t('Drag panel'),
@@ -232,6 +263,7 @@ export function LayoutPanel({
             <PerpsChart
               view={chartView}
               own={own}
+              onHost={(host) => onChartHost(panel.id, host)}
               market={shown}
               test={parts.status.test}
               venueId={parts.status.venue.id}
@@ -301,6 +333,12 @@ export function LayoutPanel({
 /** The panels whose name is drawn as their title; the others' bodies open with a heading of their own, or none, as the
     ladder's opens on its P&L lines under its head (the redesign's ladder, S18). */
 const TITLED: readonly string[] = ['orders', 'order-entry', 'tape', 'pnl', 'closed-trades', 'option-payoff'];
+
+const SYNC_WORD: Record<ChartSyncPart, 'Sync interval' | 'Sync crosshair' | 'Sync range'> = {
+  interval: 'Sync interval',
+  crosshair: 'Sync crosshair',
+  range: 'Sync range',
+};
 
 const SIDES = [
   ['start', 'Move to start'],
