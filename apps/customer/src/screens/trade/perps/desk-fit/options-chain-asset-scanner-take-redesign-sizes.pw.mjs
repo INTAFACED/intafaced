@@ -227,6 +227,7 @@ for (const { width, height } of [
       ['400', false, true, false],
       ['400', false, true, false],
       ['400', false, true, false],
+      ['400', false, true, false],
     ]);
     // Each tab keeps the redesign's 16 on either side of its words (its spacing.04), a phone's too.
     for (const one of assetTabs) expect(one.across, one.text).toEqual(['16px', '16px']);

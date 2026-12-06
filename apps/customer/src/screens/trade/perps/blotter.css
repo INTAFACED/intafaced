@@ -76,26 +76,25 @@
   color: var(--lit-down-text);
 }
 
-/* Every order's status is the redesign's pill: a cancelled or rejected one in the down colour, a filled one in the up
-   colour, any other outlined in the quiet line colour. */
+/* Every order's status is the redesign's pill (S21): 26px tall, corners 4, 13px, 6px in from its outline. A cancelled or
+   rejected one is outlined in the down colour at a quarter and written in it, a filled one the same in the up colour, any
+   other outlined in the quiet line colour; none is filled. */
 .pd-blotter td[data-cell='status'] > bdi {
   display: inline-block;
-  padding: 1px 0.5714rem;
+  padding: 0 0.4286rem;
   border: 1px solid var(--lit-line);
-  border-radius: 0.7143rem;
+  border-radius: 0.2857rem;
   color: var(--lit-text-2);
-  font-size: 0.7857rem;
-  line-height: 1.2143rem;
+  font-size: 0.9286rem;
+  line-height: 1.7143rem;
 }
 .pd-blotter td[data-status='canceled'] > bdi,
 .pd-blotter td[data-status='rejected'] > bdi {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--lit-down) 18%, var(--lit-solid-bg));
+  border-color: color-mix(in srgb, var(--lit-down) 25%, transparent);
   color: var(--lit-down-text);
 }
 .pd-blotter td[data-status='filled'] > bdi {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--lit-up) 18%, var(--lit-solid-bg));
+  border-color: color-mix(in srgb, var(--lit-up) 25%, transparent);
   color: var(--lit-up-text);
 }
 
@@ -315,7 +314,7 @@
    sideways scroll. */
 @container room (min-width: 600px) {
   @container blotter (max-width: 65rem) {
-    .pd-blotter [data-testid='venue-history'] > .lt-table-scroll .lt-table th {
+    .pd-blotter [data-testid='venue-history'] > .lt-table-view > .lt-table-scroll .lt-table th {
       white-space: normal;
     }
     .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table,
@@ -427,7 +426,8 @@
       padding-inline-end: 0.5714rem;
     }
     .pd-blotter .lt-table thead th,
-    .pd-blotter .lt-table-scroll .lt-table tbody td {
+    .pd-blotter .lt-table-scroll .lt-table tbody td,
+    .pd-blotter td[data-cell='status'] > bdi {
       font-size: 0.8571rem;
     }
   }

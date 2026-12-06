@@ -13,10 +13,12 @@ const MoreRoutes = lazyRoom(() => import('../features/more/MoreRoutes').then((mo
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
 
 /**
- * The rooms of an old area that already draw wholly on the desk's kit (lit parts, `--lit-*` roles): they render straight
- * into the shell, outside `.legacy-room`, so none of its element styles reaches them. Today: Support, whose own element defaults are in features/more/support-room.css.
+ * Rooms in the other areas that draw only with the desk's kit parts (a kit template, kit tables and controls), so they
+ * sit outside the old element sheet too. Every `person` room does (the account and rewards rooms), and every Support
+ * room (`/support` and under it), whose own element defaults are in features/more/support-room.css.
  */
-const onDeskKit = (area: LegacyArea, path: string) => area === 'more' && /^\/support(?:[/?#]|$)/.test(path);
+const DESK_PATHS: ReadonlySet<string> = new Set(['/uc/assets', '/uc/innovation/myorders']);
+const isSupport = (path: string) => path === '/support' || path.startsWith('/support/');
 
 /**
  * Renders an old view inside the new shell. Its element selectors (`button`, `a`, `h1`, `table`, …)
@@ -37,7 +39,11 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
     ) : (
       <AccountRoutes path={path} />
     );
-  const room = <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>;
-  if (onDeskKit(area, path)) return room;
-  return <div className={area === 'pay' ? 'if-business' : 'legacy-room'}>{room}</div>;
+  const bare = path.split('?')[0] ?? path;
+  const desk = area === 'person' || DESK_PATHS.has(bare) || (area === 'more' && isSupport(bare));
+  return (
+    <div className={desk ? 'desk-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
+      <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
+    </div>
+  );
 }

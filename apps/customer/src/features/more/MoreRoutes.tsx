@@ -229,7 +229,7 @@ function MoreRooms({ path }: { path: string }) {
   } else if (quant) {
     ({ title, description, content } = quant);
   } else if (p === '/support/chat') {
-    // Support renders outside the old wrapper (app/LegacyRoom.tsx onDeskKit); support-room.css holds its element defaults.
+    // Support renders outside the old wrapper (app/LegacyRoom.tsx draws it in .desk-room); support-room.css holds its element defaults.
     volt = (
       <div className="support-room">
         <SupportChatRoom />
