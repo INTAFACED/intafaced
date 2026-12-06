@@ -100,7 +100,8 @@ export async function insertOptionTestListing(sql, l) {
  * One TEST live (not paper) contract, so a tester sees what the chain does with a live one: it lists it marked Live and
  * its ticket refuses with the reason (J-charts-desk-24 #6). The owner's settlement values stay blank, so svc-trade still
  * refuses any order on it (`trade.unsettled_asset_class_listing`, spot/risk.ts `assertTradable`), runs no exercise for it
- * and gives it no figures: it carries no quote. The same call strikes and expiry as the BTC paper ones, so it lists beside them in the chain.
+ * and gives it no TEST figures; on the beta, where the outside quote source is set, the chain shows that market's quote for
+ * it, named, while its orders stay refused. The same call strikes and expiry as the BTC paper ones, so it lists beside them in the chain.
  */
 const TEST_LIVE_OPTION_LISTING = Object.freeze({
   symbol: 'TESTBTC75000C/USDC',
