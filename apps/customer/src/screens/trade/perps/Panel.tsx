@@ -222,15 +222,16 @@ export function Panel({
 /**
  * The header's search key: pressing the magnifier opens its field. It shows the market; a symbol or coin typed into it
  * (any case) and Enter moves the desk to that market, or, in a list panel (`narrow`), narrows that panel alone to it. A
- * name no market has is marked and changes nothing, and Escape or leaving the field puts the market back. Its list's
- * options carry each symbol as their text, which a datalist offers as the value: the page's one market switcher with
- * `option[value]` stays the chart's.
+ * name no market has is marked and changes nothing, and Escape or leaving the field puts the market back. Its list of
+ * markets is drawn while the field has focus, the only time the browser offers it, so a desk at rest holds one market
+ * list (the chart's), not one per panel; the field names its role, a combobox, as it would with its list always drawn.
  */
 function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: VenueMarket) => void }) {
   const { t } = perpsCopy.useCopy();
   const list = useId();
   const field = useId();
   const [draft, setDraft] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
   const missing = draft !== null && draft.trim() !== '' && chooseTyped(head.perps, draft) === null;
   return (
     <>
@@ -243,14 +244,21 @@ function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: Ven
             <Search aria-hidden="true" />
           </label>
         }
+        role="combobox"
         list={list}
         autoComplete="off"
         spellCheck={false}
         value={draft ?? head.market.symbol}
         aria-invalid={missing || undefined}
         onChange={(e) => setDraft(e.target.value)}
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={() => setDraft(null)}
+        onFocus={(e) => {
+          setSearching(true);
+          e.currentTarget.select();
+        }}
+        onBlur={() => {
+          setSearching(false);
+          setDraft(null);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Escape') setDraft(null);
           if (e.key !== 'Enter' || draft === null) return;
@@ -262,11 +270,13 @@ function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: Ven
           e.currentTarget.blur();
         }}
       />
-      <datalist id={list}>
-        {head.perps.map((m) => (
-          <option key={m.symbol}>{m.symbol}</option>
-        ))}
-      </datalist>
+      {searching ? (
+        <datalist id={list}>
+          {head.perps.map((m) => (
+            <option key={m.symbol} value={m.symbol} />
+          ))}
+        </datalist>
+      ) : null}
     </>
   );
 }
