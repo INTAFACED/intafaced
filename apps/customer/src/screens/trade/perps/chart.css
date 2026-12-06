@@ -377,6 +377,11 @@
   .ohlc [data-testid='pc-legend'] {
     line-height: 1.7143rem;
   }
+  /* The strip's one line has room for few figures beside the keys (a book beside the chart leaves it 250 wide at 1024):
+     the candle's change leads it, so it is never the one that gives way; the price figures follow (issue 13812). */
+  .ohlc [data-testid='pc-legend'] > span.lt-signed {
+    order: -1;
+  }
   .pdc-main > .chart-body {
     --pc-clear-top: 3.1429rem;
   }
