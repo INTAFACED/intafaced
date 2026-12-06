@@ -13,6 +13,7 @@ import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
 import { embeddedWalletClient } from '../embedded-wallet/provider-client';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy } from './post-quantum-copy';
+import { PqAddresses } from './PqAddresses';
 import { PqMoneyIn } from './PqMoneyIn';
 import { keysBack, POST_QUANTUM_PATH, signingLink } from './signing-link';
 
@@ -57,7 +58,8 @@ export function PostQuantumLink() {
 }
 
 /**
- * /uc/safe/post-quantum (J-wallet-27 #1 to #4): what the account does, turning it on, moving money into it, and trading from it. The passkeys and their post-quantum
+ * /uc/safe/post-quantum (J-wallet-27 #1 to #5): what the account does, turning it on, moving money into it, trading from it,
+ * and its waited withdrawal addresses. The passkeys and their post-quantum
  * keys are made on the separate signing page; it comes back with two public keys, the person's own wallet approves them, and
  * the chain says the account is theirs.
  */
@@ -187,6 +189,7 @@ export function PostQuantumRoom() {
                   <PqTrading api={api} userId={userId} account={account} onRefusal={setRefusal} />
                 </Suspense>
               ) : null}
+              {userId ? <PqAddresses api={api} userId={userId} account={account} onRefusal={setRefusal} /> : null}
             </>
           ) : keys ? (
             <p role="status">{t('ready')}</p>

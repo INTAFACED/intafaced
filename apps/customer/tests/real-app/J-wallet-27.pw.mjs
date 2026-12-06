@@ -1,5 +1,6 @@
 // World: book, restart
 import { keccak256, toHex } from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { journeyState, stackUrl } from './stack.mjs';
@@ -20,7 +21,10 @@ import { chainRpc } from './chain-node.mjs';
 // The person's own device is one tab kept open from #2 on (`ownDevice`): the post-quantum passkeys are made there, in its
 // virtual authenticator, and a passkey copied out of an authenticator keeps no PRF secret, so every later approval is made
 // on that same tab, as a person uses the one phone that holds their passkey.
-// Built so far: #1 to #4.
+// #5's waiting period runs on the TEST chain's own clock: the stack's factory gives new withdrawal addresses one minute
+// (services/svc-protocol/scripts/seed-test-chain.ts TEST_PQ_ADDRESS_DELAY_SECONDS), where any network a person uses gives
+// 48 hours, and the room labels it TEST.
+// Built so far: #1 to #5.
 const J = 'J-wallet-27';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const SIGNING_ORIGIN = stackUrl('customer', 'sign.localhost');
@@ -29,6 +33,9 @@ const PUBLIC_KEY = /^0x[0-9a-f]{64}$/;
 const OWNER = '0x8da5cb5b';
 const MAIN_KEY = '0xbb62e0d7';
 const BACKUP_KEY = '0x7d729478';
+// usableAt(address) and addressDelay(): when a withdrawal address becomes usable (chain seconds; 0 when not listed).
+const USABLE_AT = '0x8dae937d';
+const ADDRESS_DELAY = '0xed4c148d';
 
 test.describe.configure({ mode: 'default' });
 test.use({ baseURL: PASSKEY_ORIGIN });
@@ -293,5 +300,80 @@ test(`${J} #4 starts trading, approving the trading key with one passkey prompt,
 
   // INTAFACED signed nothing for the account and moved nothing: the ledger posted nothing.
   expect(await ledgerView(who)).toEqual(ledger);
+  authenticator.cdp.off('WebAuthn.credentialAsserted', prompted);
+});
+
+test(`${J} #5 adds their second TEST address as a withdrawal address: usable only after its waiting period (TEST clock), with the time shown; they can cancel it before then`, async ({
+  stepPicture,
+}) => {
+  test.setTimeout(420_000);
+  const { who, address } = run.read();
+  if (!who || !address) throw new Error(`${J} #2 turned on no account, so this step has no account to add an address to`);
+  if (!device?.authenticator) throw new Error(`${J} #2 left no device holding the passkey, so nothing can approve here`);
+  const { page, authenticator } = device;
+  const ledger = await ledgerView(who);
+  let prompts = 0;
+  const prompted = () => (prompts += 1);
+  authenticator.cdp.on('WebAuthn.credentialAsserted', prompted);
+  // The person's second TEST address of their own.
+  const second = privateKeyToAccount(generatePrivateKey()).address.toLowerCase();
+  const addresses = account(page).locator('[data-pq-addresses]');
+  const entry = addresses.locator(`[data-pq-withdrawal-address="${second}"]`);
+  const usableAt = async () => BigInt(await read(address, `${USABLE_AT}${second.slice(2).padStart(64, '0')}`));
+
+  /** The signing page shows the action, one passkey signs it, and the room shows the chain's list again. */
+  async function approveOnSigningPage(title, to) {
+    await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
+    const approve = page.locator('[data-panel="pq-address-approve"]');
+    await expect(approve.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    await expect(approve.locator('[data-pq-approve="to"]')).toHaveText(new RegExp(`^${to}$`, 'i'));
+    await expect(approve.locator('[data-pq-approve="account"]')).toHaveText(address);
+    await page.getByRole('button', { name: 'Approve with my passkey', exact: true }).click();
+    await expect(approve.locator('[data-pq-signed-by="backup"]')).toHaveText('Signed by Your backup passkey.', { timeout: 120_000 });
+    await page.getByRole('link', { name: 'Back to the app', exact: true }).click();
+    await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
+  }
+
+  async function add() {
+    await addresses.getByLabel('Address to add', { exact: true }).fill(second);
+    await addresses.getByRole('button', { name: 'Add with my passkey', exact: true }).click();
+    await approveOnSigningPage('Add a withdrawal address', second);
+    await expect(entry.locator('[data-pq-address-status]')).toHaveText('Waiting', { timeout: 60_000 });
+  }
+
+  await openPostQuantum(page);
+  // The wait, as the account itself holds it: the TEST chain's minute, labelled TEST, where money is real it is 48 hours.
+  expect(BigInt(await read(address, ADDRESS_DELAY))).toBe(60n);
+  await expect(addresses.locator('[data-pq-test-wait]')).toHaveText(
+    'TEST: on this test network the wait is 1 minute. Where money is real it is 48 hours.',
+  );
+
+  // Added: waiting, with the time it becomes usable shown, the same instant the account holds.
+  await add();
+  expect(prompts, 'adding the address asked for one passkey prompt').toBe(1);
+  const first = await usableAt();
+  expect(first).toBeGreaterThan(0n);
+  await expect(entry.locator('[data-pq-usable-at]')).toHaveAttribute('data-pq-usable-at', new Date(Number(first) * 1000).toISOString());
+  await stepPicture(page);
+
+  // Cancelled before its wait is over: gone from the room and from the account.
+  await entry.getByRole('button', { name: 'Cancel this address', exact: true }).click();
+  await approveOnSigningPage('Cancel a withdrawal address', second);
+  await expect(entry).toHaveCount(0, { timeout: 60_000 });
+  expect(await usableAt()).toBe(0n);
+  expect(prompts).toBe(2);
+
+  // Added again: the wait starts over, and once the TEST chain's minute has passed it is usable, with no cancel left.
+  await add();
+  const again = await usableAt();
+  expect(again).toBeGreaterThanOrEqual(first);
+  await expect(entry.locator('[data-pq-usable-at]')).toHaveAttribute('data-pq-usable-at', new Date(Number(again) * 1000).toISOString());
+  await expect(entry.getByRole('button', { name: 'Cancel this address', exact: true })).toBeVisible();
+  await expect(entry.locator('[data-pq-address-status]')).toHaveText('Usable', { timeout: 120_000 });
+  await expect(entry.getByRole('button', { name: 'Cancel this address', exact: true })).toHaveCount(0);
+
+  // INTAFACED signed nothing and moved nothing: the ledger posted nothing.
+  expect(await ledgerView(who)).toEqual(ledger);
+  run.write({ withdrawalAddress: second });
   authenticator.cdp.off('WebAuthn.credentialAsserted', prompted);
 });
