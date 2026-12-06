@@ -7,6 +7,7 @@ vi.mock('../../shared/preferences', async (original) => {
 import betaScreens from '../../app/beta-screens.json';
 import { betaRoomList } from '../../app/beta-volt';
 import { findRoom, rooms } from '../../app/navigation';
+import { parsePortalRoute } from '../pay';
 import { SessionProvider } from '../session';
 import { DevelopersRoutes } from './DevelopersRoutes';
 import { ENVIRONMENTS, PROTOCOLS, SECTIONS, connectivityOptions, developersRoute, hostTable } from './developers-model';
@@ -41,6 +42,22 @@ describe('developer portal model', () => {
   });
   it('gives every section id a room address', () => {
     for (const section of SECTIONS) expect(findRoom(`/developers/${section.id}`)?.area).toBe('public');
+  });
+  // J-developer-01 #1: a section published elsewhere opens as itself. Its link lands on a room of the app's own route
+  // table, never the unknown address; the browser step also opens it in the running app.
+  it('links every section published elsewhere to a room the app routes', () => {
+    // A section whose published page is its own portal address (`/developers/sandbox`) opens there, as the browser step shows.
+    const elsewhere = SECTIONS.flatMap((section) =>
+      section.published && section.published.href !== `/developers/${section.id}` ? [section.published.href] : [],
+    );
+    expect(elsewhere).toEqual(['/pay/developer/webhooks', '/bank/business/cards#card-api']);
+    for (const href of elsewhere) {
+      const path = href.split('#')[0]!;
+      // The merchant portal routes its own pages under one pattern room, so its own router names the page; any other
+      // address is a room of its own in the app's route table.
+      if (path.startsWith('/pay/')) expect(parsePortalRoute(path), href).not.toBeNull();
+      else expect(findRoom(path)?.path, href).toBe(path);
+    }
   });
 });
 
