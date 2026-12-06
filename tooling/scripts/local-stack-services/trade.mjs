@@ -62,6 +62,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     DATABASE_URL: dbUrl('svc_trade', secrets),
     LEDGER_URL: urlOf('ledger'),
     TRADE_OPTIONS_TEST_QUOTES: testOptionQuotes(), // the paper option contracts' TEST figures
+    // The asset panel's market cap, supply and description: CoinGecko's public API, no key and no sign-up.
+    TRADE_COIN_FACTS_SOURCE: 'coingecko',
     IDENTITY_URL: urlOf('identity'),
     // With the owner's paid wallet provider or Hyperliquid testnet on (the beta stack), point svc-trade at
     // svc-protocol for the venue-wallet connection + sanctions gate and monthly paid-signature cap.
