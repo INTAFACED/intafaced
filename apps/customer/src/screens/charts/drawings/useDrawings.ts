@@ -54,7 +54,7 @@ import {
 } from './model';
 import { canRedo, canUndo, commit, redo as redoHistory, startHistory, undo as undoHistory, type History } from './history';
 import { DrawingsPrimitive } from './primitive';
-import { drawingsKey, readDoc, writeDoc } from './store';
+import { deviceStorage, drawingsKey, readDoc, writeDoc } from './store';
 import { isCursorTool, toolKind, type ToolId } from './tools';
 
 /**
@@ -123,7 +123,7 @@ function paneAt(boxes: readonly PaneBox[], y: number): PaneBox {
 }
 
 /** The magnet's sensitivity in pixels: a UI default, shown in the panel. Blank (null) turns the magnet off. */
-export const MAGNET_SENSITIVITY_DEFAULT = 8;
+const MAGNET_SENSITIVITY_DEFAULT = 8;
 /** Distance in pixels a brush stroke samples its next point at. */
 const BRUSH_STEP_PX = 3;
 /** A press that travels more than this many pixels is a pan or a drag, never a click. */
@@ -225,14 +225,6 @@ type Action = { type: 'commit'; doc: DrawingDoc } | { type: 'undo' } | { type: '
 const reduceHistory = (h: History<DrawingDoc>, action: Action): History<DrawingDoc> =>
   action.type === 'commit' ? commit(h, action.doc) : action.type === 'undo' ? undoHistory(h) : redoHistory(h);
 
-const safeStorage = (): Pick<Storage, 'getItem' | 'setItem'> | null => {
-  try {
-    return typeof window === 'undefined' ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-};
-
 const defaultId = () => `dr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** The copy key of each refusal, and the typed code a refusal about an owner limit carries (as the grid's notes do). */
@@ -275,7 +267,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   const { t: copyT } = drawingsCopy.useCopy();
   // Keys are checked where they are written (the catalogue); the canvas labels pass computed keys through this one type.
   const t = copyT as unknown as Translate;
-  const storage = options.storage !== undefined ? options.storage : safeStorage();
+  const storage = options.storage !== undefined ? options.storage : deviceStorage();
   const storageKey = drawingsKey(options.userId, options.workbench, options.symbol);
   const newId = options.newId ?? defaultId;
   const sensitivity = options.magnetSensitivityPx === undefined ? MAGNET_SENSITIVITY_DEFAULT : options.magnetSensitivityPx;

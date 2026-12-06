@@ -136,7 +136,6 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
         {hasMenu && <ChevronDown size={14} aria-hidden="true" className="tb-chev" />}
       </a>
       {hasMenu && open && (
-        // TODO(B1): swap to the Base UI NavigationMenu in @intafaced/ui (same rows, same copy).
         <div data-testid="tb-menu" className="tb-popover tb-menu" id={menuId} role="group" aria-label={doorLabel(tab.door, language)}>
           {groupedPay ? (
             <Suspense fallback={null}>
@@ -398,7 +397,7 @@ export function TopBar({
         </div>
         {children}
       </header>
-      {session ? null : (
+      {session || restoring ? null : (
         <div className="tb-switch-row min-[1280px]:hidden">
           <ShellSwitch current="exchange" here={here} />
         </div>

@@ -24,7 +24,7 @@ const base: Notification = {
 
 describe('describe', () => {
   it('writes a fill from its params, with the coin and the price in its quote coin, never the market id', () => {
-    const text = describeNotification(base, markets, copy);
+    const text = describeNotification(base, markets, copy, 'device');
     expect(text.title).toBe('Order filled');
     expect(text.body).toBe('Bought 0.00015 BTC at 64,733.35 USDT');
     expect(text.icon).toBe('fill');
@@ -32,10 +32,10 @@ describe('describe', () => {
   });
 
   it('says a sell as a sell, and falls back to a plain line while the market name is unknown', () => {
-    expect(describeNotification({ ...base, params: { ...base.params, side: 'sell' } }, markets, copy).body).toBe(
+    expect(describeNotification({ ...base, params: { ...base.params, side: 'sell' } }, markets, copy, 'device').body).toBe(
       'Sold 0.00015 BTC at 64,733.35 USDT',
     );
-    expect(describeNotification(base, new Map(), copy).body).toBe('Your buy order was filled.');
+    expect(describeNotification(base, new Map(), copy, 'device').body).toBe('Your buy order was filled.');
   });
 
   it('describes a cancelled limit order with its price, and says so only when part of it filled', () => {
@@ -54,11 +54,16 @@ describe('describe', () => {
         orderId: 'o',
       },
     };
-    const text = describeNotification(cancelled, markets, copy);
+    const text = describeNotification(cancelled, markets, copy, 'device');
     expect(text.title).toBe('Order cancelled');
     expect(text.body).toBe('Buy 0.00017 BTC at 30,000 USDT');
     expect(
-      describeNotification({ ...cancelled, params: { ...cancelled.params, filledQty: '0.00005', status: 'expired' } }, markets, copy),
+      describeNotification(
+        { ...cancelled, params: { ...cancelled.params, filledQty: '0.00005', status: 'expired' } },
+        markets,
+        copy,
+        'device',
+      ),
     ).toMatchObject({
       title: 'Order expired',
       body: 'Buy 0.00017 BTC at 30,000 USDT · 0.00005 filled',
@@ -67,18 +72,31 @@ describe('describe', () => {
 
   it('keeps a quote asset that is not a dollar coin as a unit after the price', () => {
     const eth = new Map([[BTC_ID, { id: BTC_ID, base: 'ETH', quote: 'BTC' }]]);
-    expect(describeNotification(base, eth, copy).body).toBe('Bought 0.00015 ETH at 64,733.35 BTC');
+    expect(describeNotification(base, eth, copy, 'device').body).toBe('Bought 0.00015 ETH at 64,733.35 BTC');
+  });
+
+  it("says when a price alert fired in the viewer's own zone, not in UTC (#13366)", () => {
+    const fired: Notification = {
+      ...base,
+      kind: 'alert.price.crossed',
+      title: 'Price alert',
+      body: 'BTC-PERP crossed above 53576 (mark 53590) at 2026-12-04 15:49:56 UTC.',
+      params: { firedAt: '2026-12-04 15:49:56 UTC' },
+    };
+    expect(describeNotification(fired, markets, copy, 'UTC+8').body).toMatch(
+      /^BTC-PERP crossed above 53576 \(mark 53590\) at 4 Dec( 2026)?, 23:49 UTC\+8\.$/,
+    );
   });
 
   it('uses a clean service sentence for other kinds, but never a catalogue key or an id', () => {
     const other: Notification = { ...base, kind: 'something.new', title: 'Welcome aboard', body: 'Thanks for joining.' };
-    expect(describeNotification(other, markets, copy)).toMatchObject({
+    expect(describeNotification(other, markets, copy, 'device')).toMatchObject({
       title: 'Welcome aboard',
       body: 'Thanks for joining.',
       icon: 'bell',
     });
     const raw: Notification = { ...other, title: 'notify.something.new.title', body: `Thing ${BTC_ID}` };
-    expect(describeNotification(raw, markets, copy)).toMatchObject({ title: 'Account update', body: '' });
+    expect(describeNotification(raw, markets, copy, 'device')).toMatchObject({ title: 'Account update', body: '' });
   });
 });
 

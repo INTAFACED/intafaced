@@ -18,7 +18,7 @@ import { NO_PANES, type PaneLayout } from './model';
 import { boxColours } from '../../../shared/box-colours';
 
 /** The colour a token resolves to in the chart's box (`colourVar`). Empty when the token is not set. */
-export function colorOf(box: Element, token: string): string {
+function colorOf(box: Element, token: string): string {
   try {
     return boxColours(box)(colourVar(token));
   } catch {
@@ -27,7 +27,7 @@ export function colorOf(box: Element, token: string): string {
 }
 
 /** The study group a series belongs to: the part of its key before the first colon (a study id has no colon). */
-export const groupOf = (series: SeriesOut): string => series.key.split(':')[0]!;
+const groupOf = (series: SeriesOut): string => series.key.split(':')[0]!;
 
 /**
  * What one drawn layout holds: the host it is on, the layout's signature, its series in order, its indicator panes and
@@ -155,6 +155,13 @@ function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, 
   return drawn;
 }
 
+function keepingCandlesInView(host: ChartHost, redraw: () => void): void {
+  const scale = host.chart.timeScale();
+  const range = scale.getVisibleLogicalRange();
+  redraw();
+  if (range) scale.setVisibleLogicalRange(range);
+}
+
 function teardown(drawn: Drawn): void {
   const { host, apis, panes } = drawn;
   const { chart } = host;
@@ -197,7 +204,10 @@ export function useStudyDraw(
   useEffect(() => {
     const current = drawn.current;
     if (!host || series.length === 0) {
-      if (current) teardown(current);
+      if (current) {
+        if (current.host === host) keepingCandlesInView(host, () => teardown(current));
+        else teardown(current);
+      }
       drawn.current = null;
       return;
     }
@@ -211,8 +221,11 @@ export function useStudyDraw(
       }
       return;
     }
-    if (current) teardown(current);
-    drawn.current = build(host, series, tickSize, latest.current, marks);
+    const redraw = () => {
+      if (current) teardown(current);
+      drawn.current = build(host, series, tickSize, latest.current, marks);
+    };
+    keepingCandlesInView(host, redraw);
   }, [host, series, tickSize, onMainKey, look]);
   // Sizes, collapse and maximise: only the stretch factors change.
   useEffect(() => {

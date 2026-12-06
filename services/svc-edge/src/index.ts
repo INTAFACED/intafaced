@@ -310,8 +310,6 @@ app.get('/ready', async () => ({
   // `GET /admin/status` (admin:write + MFA).
 }));
 
-// ── Operator control plane (§14.6) ─────────────────────────────────
-//
 // Both live in `control-plane.ts` rather than inline here, so the end-to-end
 // test drives THE SAME code this process serves. A kill-switch verified only
 // through a test-only copy of the rule is not verified.
@@ -361,22 +359,10 @@ registerRateLimitsDoor(app, {
   edgeLimit: rateLimit.enabled ? { max: rateLimit.max, windowMs: rateLimit.windowMs } : null,
 });
 
-// The FIX and SBE adapters' own status (J-cex-spot-20 #3), each signed with its own read key.
+// The SBE adapter's own status, signed with its own read key.
 registerAdapterStatusRoute(app, {
   tokens: tokenConfig,
   sessionLive,
-  fix: adapterRead(
-    env.FIX_STATUS_URL,
-    env.FIX_STATUS_READ_SECRET,
-    {
-      service: 'svc-fix',
-      code: 'fix_status_unconfigured',
-      urlKey: 'FIX_STATUS_URL',
-      secretKey: 'FIX_STATUS_READ_SECRET',
-    },
-    env.UPSTREAM_TIMEOUT_MS,
-    edgeS2s,
-  ),
   sbe: adapterRead(
     env.WS_STATUS_URL,
     env.WS_STATUS_READ_SECRET,

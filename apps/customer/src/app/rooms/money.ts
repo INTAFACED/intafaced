@@ -504,6 +504,7 @@ const bankTable = {
     title: 'Business term loan',
     description: 'Preview: term and working-capital loan, fee and repayments',
     feature: 'bank-credit-previews',
+    kit: true,
   },
   cards: { path: '/bank/cards', title: 'Cards', description: 'Card issuer availability and controls', feature: 'bank-cards' },
   'cards-new': {
@@ -538,61 +539,76 @@ const bankTable = {
     description: 'Approval rules on your accounts',
     business: true,
     feature: 'bank-business',
+    kit: true,
   },
   'business-team': {
     path: '/bank/business/team',
     title: 'Team and approvals',
     description: 'Roles, invites, approval rules and payments for your business',
     business: true,
+    kit: true,
   },
   'business-spend': {
     path: '/bank/business/spend',
     title: 'Team spend',
     description: 'What each member spent, as the partner bank reports it, and departments',
     business: true,
+    kit: true,
   },
   'business-payment': {
     path: '/bank/business/payment',
     title: 'Payment approval',
     description: 'The rule that applied, each approval and the result',
     business: true,
+    kit: true,
   },
   'business-bills': {
     path: '/bank/business/bills',
     title: 'Bills',
     description: 'Your suppliers’ bills: the inbox, approvals and payments',
     business: true,
+    kit: true,
   },
   'business-bill': {
     path: '/bank/business/bill',
     title: 'Bill',
     description: 'Review the bill, its approvals and its payments',
     business: true,
+    kit: true,
   },
   'business-payouts': {
     path: '/bank/business/payouts',
     title: 'Bulk payments',
     description: 'Pay your team and contractors in bulk',
     business: true,
+    kit: true,
   },
   'business-books': {
     path: '/bank/business/books',
     title: 'Books and statements',
     description: 'Code your lines, export statements and connect accounting',
     business: true,
+    kit: true,
   },
   'business-cards': {
     path: '/bank/business/cards',
     title: 'Team cards and expenses',
     description: 'Give your team cards, chase receipts and pay back expenses',
     business: true,
+    kit: true,
   },
   'business-contractor-join': {
     path: '/bank/business/contractor-join',
     title: 'Join as a contractor',
     description: 'Add your own payout details for a business',
+    kit: true,
   },
-  'business-join': { path: '/bank/business/join', title: 'Join a business', description: 'Accept an invitation to a business bank team' },
+  'business-join': {
+    path: '/bank/business/join',
+    title: 'Join a business',
+    description: 'Accept an invitation to a business bank team',
+    kit: true,
+  },
 } as const satisfies Record<string, BankRoomRow>;
 
 /**
@@ -657,6 +673,7 @@ const bankFeatureRows = {
     reason:
       "Salary by direct deposit is rail.bank: the partner bank's account details and the payroll network's credits and reversals; with no network wired every salary read refuses rail.bank, and the reversal window is an owner value: blank, a reversal refuses bank.direct_deposit_reversal_window_unset",
     unlock: 'J-bank-30 passing on main',
+    waitsFor: 'a payroll partner, so a salary can be paid into your account',
   },
   'bank-account': {
     label: 'Your bank account',
@@ -664,6 +681,7 @@ const bankFeatureRows = {
     reason:
       "Onboarding, information requests, reviews, closure and data requests are the partner bank's; the owner's requirements, an answer's size cap and the reopen window are owner values: blank, each refuses with its own code",
     unlock: 'J-bank-17 #1 #2 #4 #5 #6 passing on main',
+    waitsFor: 'the partner bank, which opens, reviews and closes your bank account',
   },
   'bank-limits': {
     label: 'Limits, fees and plan',
@@ -671,6 +689,7 @@ const bankFeatureRows = {
     reason:
       "Limits come from the bank's send quote and plans from the owner's table; a blank account fee table says not set, and a paid plan refuses bank.plan_fee_unwired until a plan-fee recipe exists",
     unlock: 'J-bank-16 #6 passing on main',
+    waitsFor: 'published account fees, and a way to pay for a plan',
   },
   'bank-statements': {
     label: 'Statements and exports',
@@ -678,6 +697,7 @@ const bankFeatureRows = {
     reason:
       'Statements, ledgers and trades are signed by svc-bank; a balance snapshot at a past date refuses bank.statement_balances_unavailable until the ledger offers a past-balance read, and background export jobs are not built',
     unlock: 'J-portfolio-11 passing on main',
+    waitsFor: 'a record of past balances: a statement lists your lines and shows no balance at an earlier date',
   },
   'bank-calendar': {
     label: 'Money calendar',
@@ -721,6 +741,7 @@ const bankFeatureRows = {
     reason:
       'Eligibility, card limits and cardholder terms are owner values (blank refuses bank.card_eligibility_unset); a real card needs rail.card and printing needs hardware, so cards here are simulation records',
     unlock: 'J-bank-13 #1 to #7 passing on main',
+    waitsFor: 'a card issuer and published card terms: a card made here is a simulation, not a real card',
   },
   'bank-add-money': {
     label: 'Add money',
@@ -735,18 +756,21 @@ const bankFeatureRows = {
     reason:
       'No payment partner is connected (rail.bank, rail.card), so no linked bank account can be verified; J-bank-02 proves only the refused ending',
     unlock: 'a payment partner, then J-bank-02 and J-bank-03 passing with money credited and paid out',
+    waitsFor: 'a payment partner, so a bank account can be linked and verified',
   },
   'bank-analytics': {
     label: 'Bank analytics',
     status: 'blocked',
     reason: 'No Real-app journey proves this room',
     unlock: 'a proof run of this room, with the evidence',
+    waitsFor: 'a full check that this room shows your spending correctly',
   },
   'bank-business': {
     label: 'Business banking',
     status: 'blocked',
     reason: 'No Real-app journey proves this room; a business has no account of its own in this build (bank.company_account_unwired)',
     unlock: 'a proof run of this room, with the evidence',
+    waitsFor: 'business accounts: a business has no account of its own yet',
   },
   'bank-credit-previews': {
     label: 'Credit previews',
@@ -764,6 +788,8 @@ type BankRoomRow = {
   business?: true;
   hidden?: true;
   feature?: keyof typeof bankFeatureRows;
+  /** Draws only the kit's parts and templates, so it renders outside `.legacy-room` (`Room.kit`). */
+  kit?: true;
 };
 
 export type BankRoomId = keyof typeof bankTable;
@@ -782,7 +808,7 @@ export function bankRoomAt(path: string): BankRoomId | undefined {
 
 /** The money area's navigation rows for the Bank, in the table's order. */
 export const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyKey; description: MoneyCopyKey })[] = rows.map(
-  ({ path, title, description, business, hidden }) => ({
+  ({ path, title, description, business, hidden, kit }) => ({
     path,
     title,
     description,
@@ -790,6 +816,7 @@ export const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyK
     area: 'money',
     ...(business ? { business } : {}),
     ...(hidden ? { hidden } : {}),
+    ...(kit ? { kit } : {}),
   }),
 );
 
@@ -806,6 +833,7 @@ export const bankFeatures: readonly Feature[] = Object.entries(bankFeatureRows).
     unlock,
     tab: 'money',
     ...('checked' in row ? { checked: row.checked } : {}),
+    ...('waitsFor' in row ? { waitsFor: row.waitsFor } : {}),
   };
 });
 
@@ -894,7 +922,14 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     area: 'money',
   },
   { path: '/uc/withdraw/address', title: 'Addresses', description: 'Addresses you saved to withdraw to', door: 'Money', area: 'money' },
-  { path: '/uc/assets', title: 'Supported assets', description: 'What you can deposit and withdraw', door: 'Money', area: 'money' },
+  {
+    path: '/uc/assets',
+    title: 'Supported assets',
+    description: 'What you can deposit and withdraw',
+    door: 'Money',
+    area: 'money',
+    kit: true,
+  },
   // The page the new-address approval email links to (W-withdraw-09); identity's mail names this path.
   {
     path: '/approveAddress',

@@ -1,13 +1,15 @@
 import type { ApiResult } from '../../shared/api';
 
 /** The refusals the code sign-in words itself. Anything else falls back to the shared failure card. */
-export const CODE_SIGN_IN_CODES = [
+const CODE_SIGN_IN_CODES = [
   'auth.codes_unwired',
   'auth.code_invalid',
   'auth.code_expired',
   'auth.too_many_attempts',
   'auth.mfa_required',
   'auth.mfa_invalid',
+  'auth.webauthn_invalid',
+  'auth.second_step_expired',
   'auth.account_frozen',
   'identity.resend_too_soon',
   'vendor.email',

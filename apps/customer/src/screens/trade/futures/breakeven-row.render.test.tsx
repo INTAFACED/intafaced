@@ -4,6 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HeldKey } from '../../../features/protocol';
 import type { VenueUp } from '../../../features/trade/venue-api';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
@@ -13,7 +14,12 @@ import { flatFrame } from './flat-frame.test-util';
 
 const { ASOF, mockState, breakeven } = vi.hoisted(() => ({
   ASOF: '2026-12-01T00:00:00Z',
-  mockState: { markets: [], positions: [] } as { markets: unknown[]; positions: unknown[] },
+  mockState: { markets: [], positions: [], live: null } as {
+    markets: unknown[];
+    positions: unknown[];
+    /** The desk's live trading session key, when the test turns one on. */
+    live: HeldKey | null;
+  },
   breakeven: vi.fn(),
 }));
 vi.mock('../../../features/protocol/venue-wallet/connect-wallet', async (original) => ({
@@ -57,9 +63,30 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     useVenueApi: () => ({ breakeven }),
   };
 });
+// The desk's trading session: the real one, unless the test holds a live session key.
+vi.mock('../../../features/trade/venue/VenueSession', async (original) => {
+  const real = await original<typeof import('../../../features/trade/venue/VenueSession')>();
+  return {
+    ...real,
+    useDeskSession: (...args: Parameters<typeof real.useDeskSession>) => {
+      const session = real.useDeskSession(...args);
+      const live = mockState.live;
+      return live ? { ...session, on: true, read: true, signing: { tradesSignedBy: 'session_key' as const, live } } : session;
+    },
+  };
+});
+// The blotter's LastPrice reads the venue's tickers through the session's data env, and this test renders no session.
+vi.mock('../../../data/venue-market-states', async (original) => ({
+  ...(await original<typeof import('../../../data/venue-market-states')>()),
+  useVenueTickers: () => ({ status: 'empty' }),
+}));
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
+vi.mock('../../../data/venue-market-states', async (original) => ({
+  ...(await original<typeof import('../../../data/venue-market-states')>()),
+  useVenueTickers: () => ({ status: 'empty' }),
+}));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
 vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
@@ -90,6 +117,7 @@ beforeEach(async () => {
   second = recorded.markets.find((m) => m.kind === 'perpetual' && m.symbol !== first)!.symbol;
   mockState.markets = recorded.markets;
   mockState.positions = [held, { ...held, symbol: second }];
+  mockState.live = null;
   breakeven.mockReset();
 });
 afterEach(() => {
@@ -125,5 +153,22 @@ describe('Breakeven is answered on the row it was pressed on (#13408)', () => {
     expect(row(second).contains(notes()[0]!)).toBe(true);
     expect(notes()[0]!.dataset.tone).toBe('good');
     expect(notes()[0]!.textContent).toContain('Your stop rests at breakeven, 3,002.1');
+  });
+});
+
+describe('Breakeven signs with the trading session when one is on (J-derivatives-32 #5, #13873)', () => {
+  it("asks the door for the session key's actions, never the wallet's", async () => {
+    const live = '0x2222222222222222222222222222222222222222';
+    mockState.live = { address: live, privateKey: `0x${'3'.repeat(64)}`, nextTicket: 0, pendingOrder: null };
+    root = createRoot(host);
+    act(() => root!.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={first} frame={flatFrame} />));
+    breakeven.mockResolvedValueOnce({
+      ok: true,
+      data: { steps: [], next: 'done', triggerPrice: '3002.1', entryPrice: '3000', closeFeeBps: '3' },
+    });
+    await pressBreakeven(first);
+    expect(breakeven).toHaveBeenCalledTimes(1);
+    expect(breakeven.mock.calls[0]![0]).toMatchObject({ symbol: first, signer: { role: 'agent', address: live } });
+    expect(notes()[0]!.dataset.tone).toBe('good');
   });
 });

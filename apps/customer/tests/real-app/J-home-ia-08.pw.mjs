@@ -203,7 +203,7 @@ test(`${J} #4 switching back returns the last Exchange room; a device with no hi
   await expectWeb3(fresh);
   await expect(switcher(fresh).getByRole('link', { name: 'Exchange' })).toHaveAttribute('href', '/');
   await switcher(fresh).getByRole('link', { name: 'Exchange' }).click();
-  await expect(fresh).toHaveURL(new RegExp(`^${ORIGIN}/?$`));
+  await expect(fresh).toHaveURL(/\/trade\/futures$/);
   await context.close();
 
   // Signed out on a phone there is no account menu, so the Exchange bar keeps the switch itself.
@@ -251,6 +251,6 @@ test(`${J} #5 /dex signed out is the public read-only view with a prompt to sign
   await expect(logIn).toBeVisible();
   await expect(page.getByRole('banner').getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/register');
   await logIn.click();
-  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole('dialog', { name: 'Sign in or create your account', exact: true })).toBeVisible();
   await context.close();
 });

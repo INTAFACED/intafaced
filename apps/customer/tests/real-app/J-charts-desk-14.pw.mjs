@@ -748,7 +748,7 @@ test(`${J} #4 clicks a ladder ask; the ticket fills with the price and the revie
   const asked = door.of('preview').at(-1).body.intent;
   expect(asked).toMatchObject({ symbol: SYMBOL, side: 'buy', type: 'limit', timeInForce: 'GTC' });
   expect(same(asked.price, askPrice) && same(asked.amount, SMALL)).toBe(true);
-  await expect(review.getByTestId('client-order-id')).toHaveText(asked.clientOrderKey);
+  await expect(review.getByTestId('client-order-id')).toHaveAttribute('data-order-key', asked.clientOrderKey);
   // Nothing was prepared, signed or sent, and the venue holds the same orders.
   expect(door.sent()).toEqual([]);
   expect(signatures(wallet)).toBe(0);
@@ -770,7 +770,7 @@ test(`${J} #4 clicks a ladder ask; the ticket fills with the price and the revie
   await expect(review).toBeVisible();
   const lock = (await (await restPreview).json()).value.lock;
   expect(lock.asset).toBe('USDC');
-  const key = (await review.getByTestId('client-order-id').innerText()).trim();
+  const key = await review.getByTestId('client-order-id').getAttribute('data-order-key');
   const prepared = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/prepare' && r.request().method() === 'POST');
   await review.getByRole('button', { name: 'Confirm buy' }).click();
   await continueInWallet(page);

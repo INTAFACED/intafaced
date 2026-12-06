@@ -2,15 +2,43 @@
  * What the desk adds to the redesign's options chain and ticket (redesign-panels.css): the panel's
  * own place for them, and the kit's list and buttons inside their rows.
  */
-.pdo-views {
+/*
+ * In the panel's head the search cell's own divider closes it, and the underlying's price starts 10 after it, as the
+ * chart head's price does (the redesign's options picture, S02: 9.5): no second divider, no inset of its own.
+ */
+.pdo-views.chain-header {
   display: flex;
   align-items: center;
   gap: 0.5714rem;
-  margin-inline-start: 1.1429rem;
+  margin-inline-start: 0;
+  padding-inline-start: 0.714285714rem;
 }
 .pdo .chain-table {
   overflow-y: auto;
   scrollbar-width: thin;
+  container: chain / inline-size;
+}
+/*
+ * A figure column is named in full (Volume, Open interest, Chance of profit) as the redesign's options picture names it,
+ * where the chain is wide enough for "Chance of profit" whole in its column (1710 wide: 130 for 102); a narrower chain
+ * (1440 wide gives 102 for 102) shows the short name, and a screen reader still reads the full one.
+ */
+.pdo .pdo-head-short {
+  display: none;
+}
+@container chain (max-width: 52rem) {
+  .pdo .pdo-head-full {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .pdo .pdo-head-short {
+    display: inline;
+  }
 }
 .pdo .chain-row {
   block-size: auto;
@@ -44,9 +72,14 @@
 .pdo-ask .chain-ask {
   block-size: auto;
   min-block-size: 2.2857rem;
-  padding-inline: 0.4286rem;
+  padding-inline: 0.5714rem; /* 8 at each side, as the reference's ask keys (issue 13829) */
   line-height: 1.1;
   text-align: center;
+}
+.pdo-asof {
+  display: block;
+  color: var(--muted);
+  font-size: 0.7143rem;
 }
 .pdo-ask {
   display: flex;
@@ -104,8 +137,29 @@
   color: var(--text);
   font: inherit;
 }
+/* The chain's expiry list as the reference draws it: 8 at the start, corners 4, no motion (issue 13829). Its words stop
+   clear of the chevron, as in the redesign's options picture (S02: words 9 to 94 in a 127 list, the chevron's ink ending 13
+   from its end): the end keeps 2rem for the chevron, and a longer name widens the list rather than running under it. */
 .pdo .lo-chain-controls .lo-select-wrap {
-  inline-size: 9rem;
+  inline-size: auto;
+  min-inline-size: 9rem;
+}
+.pdo .lo-chain-controls .lo-select-wrap select {
+  field-sizing: content;
+  min-inline-size: 9rem;
+  padding-inline: 0.5714rem 2rem;
+  border-radius: 0.2857rem;
+  transition: none;
+}
+.pdo .lo-chain-controls .lo-select-chev {
+  inset-inline-end: 0.7143rem;
+}
+/* Pressed by the pointer, the list draws no keyboard ring, as the reference's list (a key) doesn't; from the keyboard it
+   keeps every ring the kit gives it (issue 13829). */
+.pdo .lo-chain-controls .lo-select-wrap[data-pointer] select:focus-visible {
+  border-color: transparent;
+  outline: none;
+  box-shadow: none;
 }
 
 /* The ticket floats over the desk, where the redesign opens it. */
@@ -180,10 +234,7 @@
     inline-size: auto;
     max-block-size: calc(85dvh - 6rem);
   }
-  .pdo-views {
-    margin-inline-start: 0;
-  }
-  .pdo-views :is(.head-sep, .chart-price, .chart-change) {
+  .pdo-views :is(.chart-price, .chart-change) {
     display: none;
   }
   .pdo .chain-table,

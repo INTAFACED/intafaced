@@ -156,6 +156,11 @@
   justify-items: end;
   gap: 0.25rem;
 }
+/* The flatten's outcome stands right under its key, as small as the lines under it, so the panel shows it unscrolled. */
+.xd-flatten > [data-verdict] {
+  margin: 0;
+  font-size: var(--lit-type-micro-size);
+}
 .xd-flatten ul {
   margin: 0;
   padding: 0;
@@ -264,5 +269,18 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
     column-gap: 2rem;
+  }
+}
+
+/* On a touch screen every field a trader types or picks in on either desk is at least 16 pixels (1.1429rem at the desk's
+   14px root): Safari on an iPhone zooms the page into a smaller one and stays there (issue 13374). It wins over each
+   part's own field size. */
+@media (pointer: coarse) {
+  :is(.pd, .xd) :is(input:not([type='checkbox'], [type='radio']), select, textarea, .lt-select-button) {
+    font-size: 1.142857143rem !important;
+  }
+  /* 100 whole in its box at that size. */
+  .xd [data-testid='venue-close'] input {
+    min-inline-size: 4rem;
   }
 }

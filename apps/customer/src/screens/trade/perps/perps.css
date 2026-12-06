@@ -1,11 +1,11 @@
 /*
- * The new perp desk (/trade/perps): Desk 1's docked columns with the redesign's flat panels. Every colour is a role
+ * The new desk (/trade/futures, /trade/perps, and Spot with the venue on; DeskShell.tsx): Desk 1's docked columns with the redesign's flat panels. Every colour is a role
  * token; the root's data-palette='lime-a' re-values them to Lime A for everything inside, dialogs included (the kit's
  * dialogs are native <dialog> elements drawn in place, so they keep the scope).
  */
 
 /* The desk is the whole page, edge to edge: the room's own gutters and gaps go. */
-:root :is(.if-app, .public-shell) > main [data-screen='perps'] .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
+:root :is(.if-app, .public-shell) > main .pd .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
   max-inline-size: none;
   padding: 0;
   gap: 0;
@@ -72,7 +72,7 @@
   min-block-size: 0;
 }
 /* A panel's place, and the box it is drawn in: both the size of the cell. While a panel is dragged over it, the part it
-   would take is lit. */
+   would take is lit (.pd-drop). While panels settle into a new layout (desk-settle.ts), each is drawn whole. */
 .pd-slot {
   position: relative;
   min-inline-size: 0;
@@ -101,27 +101,36 @@
 .pd-column-window + .pd-column-window {
   margin-block-start: 0.285714286rem;
 }
-.pd-slot[data-drop]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
+/* A panel the widget keys (Shift with an arrow) moved to holds the focus itself: its ring is drawn inside its edge, which
+   the cell would clip. */
+.pd-slot .pd-panel:focus-visible {
+  outline: 0.1429rem solid var(--lit-focus);
+  outline-offset: -0.1429rem;
+}
+.pd-slot .pd-panel:focus:not(:focus-visible) {
+  outline: none;
+}
+.pd-room[data-settling] .lt-split-cell {
+  overflow: visible;
+}
+/* Where a dragged panel would land (PerpsFrame's DropTarget): one lit box over the desk, at the place or the half of it
+   the pointer is over (--pd-drop-x, -y, -w, -h, the window's pixels), gliding from one place to the next in 100ms on the
+   long curve (0 under reduced motion). */
+.pd-drop {
+  position: fixed;
+  inset: 0 auto auto 0;
   z-index: 20;
+  box-sizing: border-box;
+  inline-size: calc(var(--pd-drop-w) * 1px);
+  block-size: calc(var(--pd-drop-h) * 1px);
+  translate: calc(var(--pd-drop-x) * 1px) calc(var(--pd-drop-y) * 1px);
   border: 1px solid var(--lit-up);
   background: var(--lit-header-tint);
   opacity: 0.7;
   pointer-events: none;
-}
-.pd-slot[data-drop='start']::after {
-  inset-inline-end: 50%;
-}
-.pd-slot[data-drop='end']::after {
-  inset-inline-start: 50%;
-}
-.pd-slot[data-drop='top']::after {
-  inset-block-end: 50%;
-}
-.pd-slot[data-drop='bottom']::after {
-  inset-block-start: 50%;
+  transition-property: translate, inline-size, block-size;
+  transition-duration: var(--if-dur-100);
+  transition-timing-function: var(--if-ease-long);
 }
 
 /* The layout tabs (S10): their look is frame.css's; + opens the new-layout popover.
@@ -248,7 +257,7 @@
   block-size: 100%;
   min-block-size: 0;
   overflow: hidden;
-  border-radius: 0.142857143rem;
+  border-radius: var(--lit-radius-mark);
   background: var(--panel);
 }
 /* The panel in use is ringed along its tile's edge (its cell clips anything outside it). */
@@ -320,6 +329,16 @@
 }
 .pd-panel-search [data-part='before'] {
   display: flex;
+}
+/* The magnifier is the field's label, so a press opens the field. */
+.pd-panel-search [data-part='before'] label {
+  display: flex;
+  cursor: pointer;
+}
+/* A list panel narrowed to one market by its search key: "BTC ×", which shows every market again. */
+.pd .pd-head-search .pd-narrowed {
+  flex: none;
+  margin-inline-start: 0.3571rem;
 }
 .pd-panel-search svg {
   flex: none;
@@ -399,6 +418,38 @@
   .pd-phone-part[hidden] {
     display: none !important;
   }
+  /* The Chart part has the screen to itself: the room reaches down to the bars over the window's foot (the app's dock,
+     as the page measures it), and the chart takes what its part's other panels leave, so no empty band lies between the
+     chart and the dock (issue 13514). */
+  .pd-room:has(> .pd-phone > .pd-phone-part[data-tab='chart']:not([hidden])) {
+    min-block-size: calc(100dvh - var(--pd-top, 0rem) - var(--a11y-obscured-bottom, env(safe-area-inset-bottom, 0rem)));
+  }
+  .pd-room > .pd-phone:has(> .pd-phone-part[data-tab='chart']:not([hidden])) {
+    padding-block-end: 0;
+  }
+  .pd-phone-part[data-tab='chart']:not([hidden]) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .pd-phone-part[data-tab='chart'] > .pd-slot:has(> .pd-box > .chart-panel) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .pd-phone-part[data-tab='chart'] > .pd-slot > .pd-box:has(> .chart-panel),
+  .pd-phone-part[data-tab='chart'] .chart-panel,
+  .pd-phone-part[data-tab='chart'] .chart-panel .pdc-main {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  /* The spot desk's market strip (its pair, mode and session lines) above every part, so the part shown names it. */
+  .pd-room > .pd-phone-ticker {
+    flex: none;
+    padding-block: 0.5rem;
+    padding-inline: 1rem;
+  }
   .pd-room:has(> .pd-foot-pair) {
     padding-block-end: 5rem;
   }
@@ -454,10 +505,31 @@
   [data-type='order-entry'] > .pd-panel-body {
     padding-inline: 0.5rem;
   }
+  /* The Order part: the ticket's foot (the estimate, Clear and Review) rests on the window's foot, over the dock, from the
+     moment Long shows the part until the order is reviewed, with a keyboard up too, and the fields scroll under it (issue
+     13370). It stays inside the ticket's own card, so the card keeps its look and the sections after it scroll on. */
+  .pd-phone-part [data-type='order-entry'],
+  .pd-phone-part [data-type='order-entry'] [data-testid='venue-ticket'] {
+    overflow: visible;
+  }
+  .pd-phone-part [data-type='order-entry'] .xd-ticket-go {
+    position: sticky;
+    inset-block-end: env(safe-area-inset-bottom, 0rem);
+    z-index: 1;
+  }
+  @media (max-width: 767px) {
+    .pd-phone-part [data-type='order-entry'] .xd-ticket-go {
+      inset-block-end: calc(var(--lit-dock-h, 0rem) + env(safe-area-inset-bottom, 0rem));
+    }
+  }
   .pd-panel-head:where(:not(.chart-header)) {
     flex: none;
     height: auto;
     flex-wrap: wrap;
+  }
+  /* Stacked panels are not dragged here, as the chart's grip is hidden: the head's keys wrap with no handle under them. */
+  .pd-panel-head > .pd-panel-grip {
+    display: none;
   }
   /* The bar is one row, kept in view: the app's links, the layouts and the menu that holds the rest. */
   :where(.rd) .topbar {
@@ -513,4 +585,45 @@
   .pd-add {
     position: static;
   }
+}
+/* The link square as a key (issue 13829): the whole 44 by 43 cell is the key, its square where the mark stood, 17 in from
+   the tile's edge; the desk's one reaction to the pointer and a press (redesign/shell.css) changes its fill alone, at once. */
+.pd-panel-head > .pd-head-link[data-key] {
+  padding-inline-start: 0;
+}
+.pd-panel-head .pd-link-key {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  inline-size: 3.1429rem;
+  block-size: 100%;
+  min-block-size: 0;
+  padding: 0 0 0 1.2143rem;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: inherit;
+  transition: none;
+}
+/* The handle the panel is dragged by (PanelGrip), as the redesign's head: the head's whole box, its foot's line too, under
+   the head's keys and figures, so it takes no room from them; the panel's name in its words' type, 12 at its end
+   (issue 13829, `header`). It is the head's first part and every later part is positioned too, so each paints over it;
+   nothing here makes a stacking context, so the head's own lists and keys still rise over the panel's body. */
+.pd-panel-head:has(> .pd-panel-grip) {
+  position: relative;
+}
+:where(.pd-panel-head:has(> .pd-panel-grip)) > :where(:not(.pd-panel-grip)) {
+  position: relative;
+}
+.pd-panel-head > .pd-panel-grip {
+  position: absolute;
+  inset: 0 0 -0.0714rem;
+  padding-inline: 0 0.8571rem;
+  font-size: 0.9286rem;
+  font-weight: 700;
+}
+.pd-panel-head > .pd-panel-grip:focus-visible {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: -2px;
 }

@@ -6,7 +6,8 @@ useDemoNode();
 
 // A positions panel wide enough for the redesign's one line (issue 12900), Chart focus at 1710x985 and 1920x1080, draws
 // each position on one line under one header line, and as the desk opens every figure and its header shows whole and
-// uncovered with nothing scrolled, none on another. A narrower panel wraps them instead (position-shows-unrealised-...).
+// uncovered with nothing scrolled, none on another. A narrower panel keeps the figures on one line, cuts its headings
+// short and puts the keys under the figures (positions-narrow-panel-one-line-as-redesign).
 for (const [width, height] of [
   [1710, 985],
   [1920, 1080],
@@ -18,7 +19,7 @@ for (const [width, height] of [
       node: node.url,
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
-    await page.goto('/trade/perps');
+    await page.goto('/trade/futures');
     await connectDemoWallet(page, { signedIn: true });
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await page.getByRole('navigation', { name: 'Layouts' }).getByRole('button', { name: 'Chart focus', exact: true }).click();

@@ -8,11 +8,11 @@ import { futuresVenueCopy } from '../../../screens/trade/futures/venue-copy';
 
 const { pickVenueSpotMarket, spotGateChoice } = spotGate;
 /** The address the desk settles on, read off the module so this file loads on code that does not have it yet. */
-const settledAddress = (market: { symbol: string } | undefined, symbol: string, search: string): string | null => {
+const settledAddress = (market: { symbol: string } | undefined, symbol: string, search: string, bare?: boolean): string | null => {
   const settle = ('settledAddress' in spotGate ? spotGate.settledAddress : undefined) as
-    ((m: { symbol: string } | undefined, s: string, q: string) => string | null) | undefined;
+    ((m: { symbol: string } | undefined, s: string, q: string, bare?: boolean) => string | null) | undefined;
   expect(settle, 'the desk names the address it settles on').toBeTypeOf('function');
-  return settle!(market, symbol, search);
+  return settle!(market, symbol, search, bare);
 };
 
 // The council's round on the venue desks: an answer that is not definite is read back and never re-sent; a definite
@@ -112,6 +112,23 @@ describe('the spot page in venue mode', () => {
     expect(pickVenueSpotMarket(markets, 'DOGE-USDT', true)).toBeUndefined();
   });
 
+  it('a spot address in capitals opens the venue market it names in the venue’s own case, and the address stays put (#13503)', () => {
+    // The router writes `/trade/spot/kHYPE-USDC` as KHYPE-USDC; the venue keeps the token's own case.
+    const markets = [
+      { kind: 'perpetual', symbol: 'kPEPE-PERP', baseAsset: 'kPEPE' },
+      { kind: 'spot', symbol: 'HYPE-USDC', baseAsset: 'HYPE' },
+      { kind: 'spot', symbol: 'kHYPE-USDC', baseAsset: 'kHYPE' },
+    ] as const;
+    const opened = pickVenueSpotMarket(markets, 'KHYPE-USDC', false);
+    expect(opened?.symbol).toBe('kHYPE-USDC');
+    expect(settledAddress(opened, 'KHYPE-USDC', '')).toBeNull();
+    // Never a perpetual for a spot address, and never another market when two read the same in capitals.
+    expect(pickVenueSpotMarket(markets, 'KPEPE-PERP', false)).toBeUndefined();
+    expect(
+      pickVenueSpotMarket([...markets, { kind: 'spot', symbol: 'Khype-USDC', baseAsset: 'Khype' }], 'KHYPE-USDC', false),
+    ).toBeUndefined();
+  });
+
   it('a menu click never opens a delisted, stopped, close-only or halted spot market while the venue lists an open one, and the address names the pair it opens (#11750)', () => {
     // The beta walk: the venue lists BTC-USDC, delisted on INTAFACED, and PURR-USDC open.
     const markets = [
@@ -134,6 +151,9 @@ describe('the spot page in venue mode', () => {
     const direct = pickVenueSpotMarket(markets, 'BTC-USDC', false);
     expect(direct?.symbol).toBe('BTC-USDC');
     expect(settledAddress(direct, 'BTC-USDC', '')).toBeNull();
+    // The bare /trade/spot names no pair: it always settles on the pair it picked, even the default one.
+    expect(settledAddress({ symbol: 'BTC-USDT' }, 'BTC-USDT', '', true)).toBe('/trade/spot/BTC-USDT');
+    expect(settledAddress(undefined, 'BTC-USDT', '', true)).toBeNull();
     // No open spot market at all: the menu click still shows what the venue lists rather than nothing.
     expect(pickVenueSpotMarket(markets.slice(0, 2), 'BTC-USDT', true)?.symbol).toBe('BTC-USDC');
   });

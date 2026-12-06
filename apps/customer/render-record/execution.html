@@ -59,7 +59,7 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
@@ -89,6 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
+<p class="room-blocker" role="note" data-room-blocker="execution-quote">Waits for: a later release: scheduled execution and the quote desk are not part of the first one</p>
 <div class="lt-room">
 <nav class="lt-tabs" aria-label="Trading rooms" data-region="section-tabs">
 <a href="/trade/spot/BTC-USDT" class="lt-tab">Spot</a>
@@ -129,8 +130,8 @@
 </div>
 <div class="lt-tab-panel" role="tabpanel" id="execution-panel-algo" aria-labelledby="execution-tab-algo">
 <div class="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
-<section aria-label="New schedule" class="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
-<h3 class="m-0 text-md font-medium text-fg">New schedule</h3>
+<section aria-label="New schedule" class="lt-panel">
+<h3 class="lt-panel-title">New schedule</h3>
 <div class="lt-field">
 <span id="_r_3_-label">Market</span>
 <div class="lt-select">
@@ -158,7 +159,7 @@
 <div class="lt-field">
 <label for="_r_7_">Total size (BTC)</label>
 <div class="lt-field-row lt-field-row-decimal">
-<input id="_r_7_" dir="ltr" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+<input id="_r_7_" dir="ltr" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
 </div>
 </div>
 <div class="lt-field">
@@ -173,13 +174,13 @@
 </div>
 <div class="lit-field-control">
 <label for="_r_10_">Slice interval, in seconds</label>
-<input inputmode="numeric" id="_r_10_" aria-describedby="_r_10_-hint" value="">
+<input inputmode="numeric" id="_r_10_" aria-describedby="_r_10_-hint" data-slot="input" value="">
 <span id="_r_10_-hint" data-part="hint">Left empty it uses 300 s, about twelve slices.</span>
 </div>
 <div class="lt-field">
 <label for="_r_11_">Limit price (optional)</label>
 <div class="lt-field-row lt-field-row-decimal">
-<input id="_r_11_" dir="ltr" aria-describedby="_r_11_-hint" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+<input id="_r_11_" dir="ltr" aria-describedby="_r_11_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
 </div>
 <small id="_r_11_-hint">No limit means each slice goes in at the market.</small>
 </div>
@@ -190,16 +191,16 @@
 <div class="lt-field">
 <label for="_r_12_">Start when the price reaches</label>
 <div class="lt-field-row lt-field-row-decimal">
-<input id="_r_12_" dir="ltr" aria-describedby="_r_12_-hint" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+<input id="_r_12_" dir="ltr" aria-describedby="_r_12_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
 </div>
 <small id="_r_12_-hint">Optional. The schedule waits until the market price reaches this price, then starts slicing.</small>
 </div>
 <div class="lit-field-control">
 <label for="_r_13_">Request id</label>
-<input readonly="" id="_r_13_" aria-describedby="_r_13_-hint" value="algo-000000000000">
+<input readonly="" id="_r_13_" aria-describedby="_r_13_-hint" data-slot="input" value="algo-000000000000">
 <span id="_r_13_-hint" data-part="hint">Made once for this request, so sending it again cannot create a second schedule.</span>
 </div>
-<p role="note" class="m-0 text-sm text-warn">Could not check whether scheduled execution is active, so new schedules are temporarily unavailable.</p>
+<p role="note" class="lt-note lt-note-warn">Could not check whether scheduled execution is active, so new schedules are temporarily unavailable.</p>
 <button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md" data-block="true">Review schedule</button>
 </section>
 <div class="lt-stack">
@@ -215,7 +216,7 @@
 <div class="lt-field-row">
 <div class="lit-field-control min-w-64 flex-1">
 <label for="_r_14_">Find a schedule by reference</label>
-<input id="_r_14_" aria-describedby="_r_14_-hint" value="">
+<input id="_r_14_" aria-describedby="_r_14_-hint" data-slot="input" value="">
 <span id="_r_14_-hint" data-part="hint">Paste a schedule reference to open one not shown in the list.</span>
 </div>
 <button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Open</button>

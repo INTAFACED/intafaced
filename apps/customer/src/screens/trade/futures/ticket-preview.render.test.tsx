@@ -18,6 +18,8 @@ const world = vi.hoisted(() => ({
   connect: vi.fn(),
   switchNetwork: vi.fn(),
   wrongNetwork: false,
+  run: vi.fn(),
+  leverageChange: null as unknown,
 }));
 
 // The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
@@ -35,6 +37,8 @@ vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
         failure: null,
         reload: vi.fn(),
       };
+    if (key.startsWith('levchg:') && world.leverageChange)
+      return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageChange }, failure: null, reload: vi.fn() };
     return { data: null, failure: null, reload: vi.fn() };
   },
 }));
@@ -72,7 +76,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
       openOrders: { data: null, failure: null, reload: vi.fn() },
       fills: { data: null, failure: null, reload: vi.fn() },
     }),
-    useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
+    useVenueActions: () => ({ run: world.run, resend: vi.fn() }),
     useVenueApi: () => ({}),
   };
 });
@@ -135,6 +139,8 @@ beforeEach(() => {
   world.connect.mockReset();
   world.switchNetwork.mockReset();
   world.wrongNetwork = false;
+  world.run.mockReset();
+  world.leverageChange = null;
 });
 
 afterEach(() => {
@@ -319,18 +325,16 @@ describe('the futures order form before any wallet or session', () => {
     expect(form.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent).not.toContain('Margin at 41x');
   });
 
-  it('with a wallet but no live trading session, starting one comes first and the ticket cannot be sent', () => {
+  it('with a wallet but no live trading session, the ticket comes first and nothing is asked before an order', () => {
     world.owner = '0x1111111111111111111111111111111111111111';
     render();
     expect(host.querySelector('[data-testid="venue-ticket-preview"]')).toBeNull();
     const session = host.querySelector('[data-testid="venue-session"]');
     const ticket = host.querySelector('[data-testid="venue-ticket"]');
-    expect(session).not.toBeNull();
-    expect(ticket).not.toBeNull();
-    // The session panel sits before the ticket, and the ticket's Review waits for it.
-    expect(session!.compareDocumentPosition(ticket!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ticket!.compareDocumentPosition(session!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Let the desk place your orders');
     const review = [...ticket!.querySelectorAll('button')].find((b) => b.textContent === 'Review long');
-    expect(review?.disabled).toBe(true);
+    expect(review?.disabled).toBe(false);
   });
 
   it('with no account the venue names no rate of its own: the fee waits for review, never a guessed one', () => {
@@ -342,5 +346,85 @@ describe('the futures order form before any wallet or session', () => {
     const summary = form.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
     expect(summary).toContain('626.2');
     expect(summary).toMatch(/Opening fee\s*At review/);
+  });
+});
+
+// J-derivatives-05 #4, J-derivatives-21 #3, J-derivatives-27 #3: the Order panel's leverage setting shows the
+// venue's cap beside the box, refuses a leverage above it naming the cap before anything else is asked, and states the
+// margin difference on an open position before the setting is signed.
+describe('the leverage setting beside the order form', () => {
+  const margin = () => host.querySelector<HTMLElement>('[data-testid="venue-margin"]')!;
+  function typeLeverage(value: string) {
+    const input = margin().querySelector<HTMLInputElement>('input[aria-label="Leverage (times)"]');
+    expect(input).not.toBeNull();
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(input, value);
+      input!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  async function sign() {
+    const button = [...margin().querySelectorAll('button')].find((b) => b.textContent === 'Sign this leverage setting')!;
+    await act(async () => button.click());
+  }
+
+  it('shows the cap the venue publishes beside the box', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    render();
+    expect(margin().querySelector('[data-testid="venue-leverage-cap"]')?.textContent).toBe(
+      'Up to 40x: the cap the venue publishes for BTC-PERP.',
+    );
+  });
+
+  it('above the cap, with no trading session, is refused naming the cap before anything is asked', async () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    render();
+    typeLeverage('50');
+    await sign();
+    expect(margin().querySelector('[role="alert"]')?.textContent).toBe(
+      '50x is above the venue’s cap: BTC-PERP allows at most 40x. Nothing was signed or sent.',
+    );
+    expect(world.run).not.toHaveBeenCalled();
+    expect(margin().querySelector('[data-testid="venue-outcome"]')).toBeNull();
+  });
+
+  it('within the cap with no trading session, the refusal is ours, never called the venue’s', async () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.run.mockResolvedValue({
+      kind: 'refused',
+      code: 'trade.venue_session_needed',
+      message: 'Start a trading session first: your wallet cannot sign orders on this venue’s network. Nothing was signed or sent.',
+      beforeWallet: true,
+    });
+    render();
+    typeLeverage('40');
+    await sign();
+    expect(world.run).toHaveBeenCalledTimes(1);
+    const outcome = margin().querySelector('[data-testid="venue-outcome"]')?.textContent ?? '';
+    expect(outcome).toBe(
+      'Start a trading session first: your wallet cannot sign orders on this venue’s network. Nothing was signed or sent.',
+    );
+    expect(outcome).not.toContain('The venue refused it');
+  });
+
+  it('on an open position, states the venue’s margin difference before the setting is signed', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageChange = {
+      symbol: 'BTC-PERP',
+      leverageBps: 50_000,
+      marginMode: 'isolated',
+      maxLeverageBps: 400_000,
+      positionSize: '0.01',
+      marginNow: '62.62',
+      marginAfter: '125.24',
+      difference: '62.62',
+    };
+    render();
+    typeLeverage('5');
+    const diff = margin().querySelector('[data-testid="venue-leverage-difference"]')!;
+    expect(diff.querySelector('[data-line="margin-now"]')?.textContent).toBe('62.62');
+    expect(diff.querySelector('[data-line="margin-after"]')?.textContent).toBe('125.24');
+    expect(diff.querySelector('[data-line="difference"]')?.textContent).toBe('Posted from your free balance when you sign: 62.62');
+    expect(world.run).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { formatAmount } from '@intafaced/ledger-client';
+import { formatAmount, refusedWith } from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { VenueRefusalError, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
 import type { AccountPace } from '../venue/account-pace.js';
@@ -60,12 +60,15 @@ export interface BuilderFeePosterRun {
 /**
  * The ledger refusals that belong to one fill. Anything else is about the ledger as a whole and stops the run. The door
  * refuses inputs the recipe refuses (a zero fee, an id the key cannot carry) as `ledger.recipe_input_invalid`, before
- * anything is sent.
+ * anything is sent. An entry the engine refuses (`ledger.invalid_entry`) belongs to the fill only when the refusal proves
+ * nothing booked (`refusedWith`): a refusal of a retried call may follow an earlier attempt that still books the fee, so
+ * it stops the run and the next run posts the same key.
  */
-export const FILL_REFUSALS: ReadonlySet<string> = new Set(['ledger.asset_unknown', 'ledger.invalid_entry', 'ledger.recipe_input_invalid']);
+export const FILL_REFUSALS: ReadonlySet<string> = new Set(['ledger.asset_unknown', 'ledger.recipe_input_invalid']);
 
 /** The code of a refusal that belongs to the fill, or null for anything else, which must stop the run. */
 export function ledgerRefusalCode(error: unknown): string | null {
+  if (refusedWith(error, ['ledger.invalid_entry'])) return 'ledger.invalid_entry';
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === 'string' && FILL_REFUSALS.has(code) ? code : null;
 }

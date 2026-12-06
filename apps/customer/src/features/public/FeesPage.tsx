@@ -1,5 +1,6 @@
 // volt-room: /fees
 import { useMemo, type ReactNode } from 'react';
+import { Button } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { VenueFees } from './VenueFees';
 import { useDataEnv, useSource } from '../../data/hooks';
@@ -50,9 +51,9 @@ export function FeesView({ load, venue }: { load: Loadable<PublicFeeSchedule | n
             {load.status === 'error' ? (
               <p role="alert">
                 {copy.t('failed')}{' '}
-                <button type="button" className="lt-link" onClick={load.retry}>
+                <Button tone="quiet" onClick={load.retry}>
                   {copy.t('retry')}
-                </button>
+                </Button>
               </p>
             ) : null}
             {load.status === 'refused' ? <p role="alert">{refusalCopy(load.code).title}</p> : null}
