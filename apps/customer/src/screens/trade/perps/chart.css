@@ -106,6 +106,10 @@
   min-inline-size: 0;
   overflow: hidden;
 }
+/* The data status chip, whole or on the hidden second line. */
+.chart-figures > .cw-status {
+  flex: none;
+}
 /* Its five keys and the gaps between them, each key a whole 24px target at the least. */
 .chart-header > .chart-tools {
   flex: 0 10000 auto;
