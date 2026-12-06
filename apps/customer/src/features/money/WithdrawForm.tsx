@@ -612,7 +612,8 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
               onChange={(value) => change(() => setPicked(value))}
               disabled={assets.length === 0 || locked}
               options={assets.length === 0 ? [{ value: '', label: '—' }] : assets.map((entry) => entry.assetId)}
-              hint={assets.length === 0 ? t('fNoAssets') : t('fAssetHint')}
+              aria-describedby="withdraw-asset-hint"
+              hint={<span id="withdraw-asset-hint">{assets.length === 0 ? t('fNoAssets') : t('fAssetHint')}</span>}
             />
           )}
           {networks.resource.status === 'failed' ? (

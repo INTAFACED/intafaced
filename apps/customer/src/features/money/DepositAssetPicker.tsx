@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Select } from '@intafaced/ui/lit';
 import { Field } from '../../shared/ui';
 import { depositCopy } from './deposit-copy';
@@ -23,6 +23,7 @@ export function DepositAssetPicker({
   onAsset: (id: string) => void;
 }) {
   const { t } = depositCopy.useCopy();
+  const assetHint = useId();
   const [query, setQuery] = useState('');
   const matches = filterAssets(assets, query);
   const shown = asset && !matches.includes(asset) && assets.includes(asset) ? [asset, ...matches] : matches;
@@ -51,7 +52,8 @@ export function DepositAssetPicker({
         onChange={onAsset}
         disabled={assets.length === 0}
         options={assets.length === 0 ? [{ value: '', label: '—' }] : shown}
-        hint={assets.length === 0 ? t('noAssets') : t('assetHint')}
+        aria-describedby={assetHint}
+        hint={<span id={assetHint}>{assets.length === 0 ? t('noAssets') : t('assetHint')}</span>}
       />
     </>
   );

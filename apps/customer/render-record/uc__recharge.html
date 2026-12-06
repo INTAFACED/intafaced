@@ -152,7 +152,7 @@
 </label>
 <label class="lt-field">
 <span id="_r_5_-label">Asset</span>
-<select aria-labelledby="_r_5_-label">
+<select aria-labelledby="_r_5_-label" aria-describedby="_r_6_">
 <option value="USDT">USDT</option>
 <option value="BTC">BTC</option>
 <option value="ETH">ETH</option>
@@ -161,21 +161,23 @@
 <option value="SOL">SOL</option>
 <option value="XRP">XRP</option>
 </select>
-<small>Coins you hold come first.</small>
+<small>
+<span id="_r_6_">Coins you hold come first.</span>
+</small>
 </label>
 <label class="lt-field">
-<span id="_r_6_-label">Network</span>
-<select aria-labelledby="_r_6_-label" disabled="" aria-describedby="_r_7_">
+<span id="_r_7_-label">Network</span>
+<select aria-labelledby="_r_7_-label" disabled="" aria-describedby="_r_8_">
 <option value="">No networks available</option>
 </select>
 <small>
-<span id="_r_7_">We could not load the networks. Try again.</span>
+<span id="_r_8_">We could not load the networks. Try again.</span>
 <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Try again</button>
 </small>
 </label>
 </section>
-<section class="bd-panel" aria-labelledby="_r_8_">
-<h3 id="_r_8_">Your deposit address</h3>
+<section class="bd-panel" aria-labelledby="_r_9_">
+<h3 id="_r_9_">Your deposit address</h3>
 <div class="bd-address" role="status">
 <p>Choose an asset and a network, then confirm below to see your address.</p>
 </div>
@@ -194,8 +196,8 @@
 </div>
 </dl>
 </section>
-<section class="lt-region lt-stack" aria-labelledby="_r_9_">
-<h3 id="_r_9_">Bank transfer details</h3>
+<section class="lt-region lt-stack" aria-labelledby="_r_10_">
+<h3 id="_r_10_">Bank transfer details</h3>
 <p class="lt-hint">The account numbers a bank transfer to you uses, one set for each currency.</p>
 <div data-testid="failure" class="lt-refusal" data-refusal="unreachable" role="status">
 <p class="lt-refusal-title">
@@ -207,8 +209,8 @@
 </button>
 </div>
 </section>
-<section class="bd-panel" aria-labelledby="_r_10_">
-<h3 id="_r_10_">Before you send</h3>
+<section class="bd-panel" aria-labelledby="_r_11_">
+<h3 id="_r_11_">Before you send</h3>
 <ul class="bd-list">
 <li>Send only the asset you chose, on the network you chose. Anything else can be lost for good.</li>
 <li>A deposit under the minimum may not be credited. The minimum for the network you choose is shown with the address, when it is published.</li>
@@ -217,21 +219,21 @@
 </section>
 </div>
 <div class="lt-stack">
-<section class="bd-panel" aria-labelledby="_r_11_">
-<h3 id="_r_11_">On its way</h3>
+<section class="bd-panel" aria-labelledby="_r_12_">
+<h3 id="_r_12_">On its way</h3>
 <p class="lt-muted">Deposits seen on the network that are waiting to be credited.</p>
 <div class="lt-empty">
 <h3 class="lt-empty-title">We could not load your deposit records.</h3>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 </section>
-<section class="bd-panel" aria-labelledby="_r_12_">
-<h3 id="_r_12_">Deposit records</h3>
+<section class="bd-panel" aria-labelledby="_r_13_">
+<h3 id="_r_13_">Deposit records</h3>
 <p class="lt-muted">Every crypto deposit to your addresses, with its state, newest first.</p>
 <div class="bd-filter">
 <label class="lt-field">
-<span id="_r_13_-label">Asset</span>
-<select aria-labelledby="_r_13_-label">
+<span id="_r_14_-label">Asset</span>
+<select aria-labelledby="_r_14_-label">
 <option value="">Any</option>
 <option value="USDT">USDT</option>
 <option value="BTC">BTC</option>
@@ -243,8 +245,8 @@
 </select>
 </label>
 <label class="lt-field">
-<span id="_r_14_-label">Status</span>
-<select aria-labelledby="_r_14_-label">
+<span id="_r_15_-label">Status</span>
+<select aria-labelledby="_r_15_-label">
 <option value="">Any</option>
 <option value="detected">Detected</option>
 <option value="confirming">Confirming</option>
@@ -259,13 +261,13 @@
 <option value="needs_review">Needs review</option>
 </select>
 </label>
-<label class="lt-field" for="field-_r_15_">
-<span id="field-_r_15_-label">Transaction id</span>
-<input id="field-_r_15_" aria-labelledby="field-_r_15_-label" aria-invalid="false" value="">
-</label>
 <label class="lt-field" for="field-_r_16_">
-<span id="field-_r_16_-label">Address</span>
+<span id="field-_r_16_-label">Transaction id</span>
 <input id="field-_r_16_" aria-labelledby="field-_r_16_-label" aria-invalid="false" value="">
+</label>
+<label class="lt-field" for="field-_r_17_">
+<span id="field-_r_17_-label">Address</span>
+<input id="field-_r_17_" aria-labelledby="field-_r_17_-label" aria-invalid="false" value="">
 </label>
 </div>
 <div class="lt-empty">
@@ -273,8 +275,8 @@
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 </section>
-<section class="bd-panel" aria-labelledby="_r_17_">
-<h3 id="_r_17_">Your deposits</h3>
+<section class="bd-panel" aria-labelledby="_r_18_">
+<h3 id="_r_18_">Your deposits</h3>
 <p class="lt-muted">Money credited to your account, newest first.</p>
 <div class="bd-filter">
 <span class="lt-muted">Showing USDT only</span>

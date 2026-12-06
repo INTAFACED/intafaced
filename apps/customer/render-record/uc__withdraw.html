@@ -112,12 +112,14 @@
 <form class="lt-stack" novalidate="">
 <label class="lt-field">
 <span id="_r_4_-label">Asset</span>
-<select aria-labelledby="_r_4_-label">
+<select aria-labelledby="_r_4_-label" aria-describedby="withdraw-asset-hint">
 <option value="USDT">USDT</option>
 <option value="BTC">BTC</option>
 <option value="ETH">ETH</option>
 </select>
-<small>Only coins you hold are listed.</small>
+<small>
+<span id="withdraw-asset-hint">Only coins you hold are listed.</span>
+</small>
 </label>
 <div data-testid="failure" class="lt-refusal" role="status">
 <h3 class="lt-refusal-title">
