@@ -20,6 +20,11 @@ export type Room = {
   /** Redesigned screen that renders this route; rooms without one render their old view inside `.legacy-room`. */
   screen?: ScreenId;
   /**
+   * An old view that draws only the kit's own parts and templates: it renders without `.legacy-room`, so none of that
+   * wrapper's element styles reach it (the look gate's kit check names a room still inside it).
+   */
+  kit?: true;
+  /**
    * A public room a sign-in returns to. The help centre promises that an answer kept for signed-in readers opens again
    * after sign-in; every other public room (sign-in, sign-up, recovery, the front page) sends a signed-in person home.
    */

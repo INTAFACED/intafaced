@@ -16,8 +16,9 @@ export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
  * Renders an old view inside the new shell. Its element selectors (`button`, `a`, `h1`, `table`, …)
  * are scoped to `.legacy-room` in `shared/styles.css`, so they cannot reach new screens.
  * `path` is the OLD route path plus query (for example `/exchange/BTC-USDT`), because the old views read it.
+ * A room marked `kit` (`Room.kit`) draws only the kit's parts and templates, so it renders in `.kit-room` instead.
  */
-export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
+export function LegacyRoom({ area, path, kit = false }: { area: LegacyArea; path: string; kit?: boolean }) {
   const { t } = appCopy.useCopy();
   const view =
     area === 'money' ? (
@@ -32,7 +33,7 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
       <AccountRoutes path={path} />
     );
   return (
-    <div className={area === 'pay' ? 'if-business' : 'legacy-room'}>
+    <div className={kit ? 'kit-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
       <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
     </div>
   );

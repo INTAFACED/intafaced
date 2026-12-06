@@ -373,8 +373,18 @@
   }
 
   /* Old screens inside the new shell */
-  .legacy-room {
+  .legacy-room,
+  .kit-room {
     min-inline-size: 0;
+  }
+  /* An old view on the kit (Room.kit): the kit's parts space its words by their gaps, so a bare heading or paragraph
+     takes no browser margin. Nothing else: its colour, type and controls come from the kit. */
+  :where(.kit-room),
+  :where(.kit-room) * {
+    box-sizing: border-box;
+  }
+  :where(.kit-room) :where(h1, h2, h3, h4, p) {
+    margin: 0;
   }
 
   /* Dev builds: why a hidden screen is open */
@@ -399,7 +409,7 @@
     padding: var(--if-space-1-5) var(--if-space-3);
     overflow-wrap: anywhere;
     border: 1px solid var(--lit-line-strong);
-    border-radius: var(--if-space-1);
+    border-radius: var(--lit-radius-control);
     color: var(--lit-text-2);
     font-size: var(--lit-type-label-size);
   }
