@@ -226,7 +226,7 @@ export class ReferralService {
           INSERT INTO campaigns.audit_log (actor, action, target, detail)
           VALUES (${invitee.invitee_id}, ${'campaign.referral.qualify'}, ${invitee.campaign_id!},
             ${tx.json({ referrer: invitee.referrer_id, revision: invitee.revision })})`;
-        owed.push(...(await this.writeRewards(tx, invitee)));
+        if (invitee.campaign_id) owed.push(...(await this.writeRewards(tx, { invitee, campaignId: invitee.campaign_id, terms })));
       }
       return true;
     });
@@ -239,8 +239,10 @@ export class ReferralService {
    * Returns the keys written `qualified`, for the saga. The campaign row is locked so two invitees qualifying at once
    * never both fit the budget's last room.
    */
-  private async writeRewards(tx: Queryable, invitee: InviteeRow): Promise<string[]> {
-    const terms = invitee.terms!;
+  private async writeRewards(
+    tx: Queryable,
+    { invitee, campaignId, terms }: { invitee: InviteeRow; campaignId: string; terms: CampaignReferral },
+  ): Promise<string[]> {
     const sides: { side: ReferralSide; accountId: string; reward: CampaignReferral['rewards']['referrer'] }[] = [
       { side: 'referrer', accountId: invitee.referrer_id, reward: terms.rewards.referrer },
     ];
@@ -248,25 +250,25 @@ export class ReferralService {
     const [campaign] = CampaignRow.array().parse(
       await tx`
         SELECT budget_asset, budget_limit::text AS budget_limit, limits FROM campaigns.campaigns
-        WHERE id = ${invitee.campaign_id!} FOR UPDATE`,
+        WHERE id = ${campaignId} FOR UPDATE`,
     );
     const written: string[] = [];
     for (const { side, accountId, reward } of sides) {
       // A side with no reward cannot go live (`campaigns.reward_unset` refuses activation); a stored row without one owes nothing.
       if (!reward) continue;
-      const key = referralRewardKey({ campaignId: invitee.campaign_id!, inviteeId: invitee.invitee_id, side, accountId });
-      const refusal = await this.refusalOf(tx, { campaignId: invitee.campaign_id!, accountId, campaign: campaign ?? null, reward });
+      const key = referralRewardKey({ campaignId, inviteeId: invitee.invitee_id, side, accountId });
+      const refusal = await this.refusalOf(tx, { campaignId, accountId, campaign: campaign ?? null, reward });
       const state = refusal ? 'withheld' : 'qualified';
       const made = await tx`
         INSERT INTO campaigns.reward_intents (reward_key, campaign_id, account_id, period, asset, amount, state, reason, form)
-        VALUES (${key}, ${invitee.campaign_id!}, ${accountId}, ${referralPeriod(invitee.invitee_id, side)}, ${reward.asset},
+        VALUES (${key}, ${campaignId}, ${accountId}, ${referralPeriod(invitee.invitee_id, side)}, ${reward.asset},
           ${formatAmount(parseAmount(reward.amount))}, ${state}, ${refusal}, 'paid')
         ON CONFLICT (reward_key) DO NOTHING`;
       if (made.count === 0) continue;
       await tx`INSERT INTO campaigns.redemption_attempts (reward_key, outcome, reason) VALUES (${key}, ${state}, ${refusal})`;
       await tx`
         INSERT INTO campaigns.audit_log (actor, action, target, detail)
-        VALUES ('svc-campaigns', 'campaign.referral.reward', ${invitee.campaign_id!},
+        VALUES ('svc-campaigns', 'campaign.referral.reward', ${campaignId},
           ${tx.json({ rewardKey: key, side, state, reason: refusal })})`;
       if (state === 'qualified') written.push(key);
     }
@@ -373,14 +375,14 @@ export class ReferralService {
   }
 
   /** Each side's reward for these invitees, by `<invitee>:<side>`. */
-  private async rewardsOf(inviteeIds: readonly string[]): Promise<Map<string, RewardRow>> {
+  private async rewardsOf(inviteeIds: string[]): Promise<Map<string, RewardRow>> {
     if (inviteeIds.length === 0) return new Map();
     const rows = RewardRow.array().parse(
       await this.sql`
         SELECT reward_key, split_part(period, ':', 2) AS invitee_id, split_part(period, ':', 3) AS side, asset,
           amount::text AS amount, state, reason, hold_until, paid_chain_tx
         FROM campaigns.reward_intents
-        WHERE period LIKE 'referral:%' AND split_part(period, ':', 2) = ANY(${inviteeIds as string[]})`,
+        WHERE period LIKE 'referral:%' AND split_part(period, ':', 2) = ANY(${inviteeIds})`,
     );
     return new Map(rows.map((r) => [`${r.invitee_id}:${r.side}`, r]));
   }
