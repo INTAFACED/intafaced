@@ -31,7 +31,7 @@ export const AREA_LABEL: Record<ChangelogArea, string> = {
 const isArea = (v: unknown): v is ChangelogArea => typeof v === 'string' && (AREAS as readonly string[]).includes(v);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** A real calendar day as YYYY-MM-DD. */
-export const isDay = (v: string): boolean => DAY.test(v) && new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v;
+const isDay = (v: string): boolean => DAY.test(v) && new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v;
 
 export interface ChangelogEntry {
   readonly id: string;
