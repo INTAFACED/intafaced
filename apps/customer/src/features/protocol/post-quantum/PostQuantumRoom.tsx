@@ -8,7 +8,7 @@ import { lazyRoom } from '../../../shared/lazy-room';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { createEmbeddedWalletApi } from '../embedded-wallet/embedded-wallet-api';
-import { clientRefusal } from '../embedded-wallet/EmbeddedWalletRoom';
+import { clientRefusal } from '../embedded-wallet/use-embedded-wallet';
 import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
 import { embeddedWalletClient } from '../embedded-wallet/provider-client';
 import { createPostQuantumApi } from './post-quantum-api';

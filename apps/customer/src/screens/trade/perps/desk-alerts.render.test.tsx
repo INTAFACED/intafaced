@@ -200,7 +200,7 @@ describe('the perp desk alerts panel', () => {
     const rows = host.querySelectorAll('[data-testid="perps-alert-row"]');
     expect(rows).toHaveLength(1);
     expect(rows[0]!.textContent).toContain('BTC-PERP');
-    expect(rows[0]!.textContent).toContain('Falls below target price 59000.6');
+    expect(rows[0]!.textContent).toContain('Falls below 59000.6');
   });
 
   it('edits an alert through notify.updateAlert, keeping its market', async () => {
@@ -576,18 +576,14 @@ describe('stepping a price', () => {
   });
 });
 
-// The dialog's layout is its stylesheet's: a native select never wraps, so the longest trigger must fit its box whole,
-// beside a dropdown indicator, at a computer's width and at a phone's.
+// The dialog's layout is its stylesheet's: a native select never wraps, so it keeps room for a dropdown indicator, and on a
+// phone takes the dialog's whole width.
 describe('the trigger field', () => {
   const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/alerts.css'), 'utf8');
   const block = (selector: string, from = 0) => {
     const start = css.indexOf(`${selector} {`, from);
     expect(start, `${selector} in alerts.css`).toBeGreaterThanOrEqual(0);
     return css.slice(start, css.indexOf('}', start));
-  };
-  const rem = (body: string, property: string) => {
-    const value = new RegExp(`${property}: ([^;]+);`).exec(body)?.[1] ?? '';
-    return value.split(' ').map((part) => Number(part.replace('rem', '')));
   };
 
   it('draws a dropdown indicator at the end of the select, with room kept for it', () => {
@@ -599,21 +595,8 @@ describe('the trigger field', () => {
     expect(block('.pda-form .lt-field > select')).toMatch(/padding-inline-end: /);
   });
 
-  it('on a computer, leaves the select room for the longest trigger, words and indicator whole', () => {
-    // "Crosses down through target price", the longest, is 192px at the dialog's 14px Manrope (measured in Chromium,
-    // 1 Dec): 12rem, plus the select's start padding (0.75rem) and the indicator's room (1.75rem).
-    const longest = 12 + 0.75 + 1.75;
-    const overlays = readFileSync(join(process.cwd(), 'src/screens/trade/perps/overlays.css'), 'utf8');
-    const modal = overlays.slice(overlays.indexOf('.lo-alert-modal {'));
-    const dialog = rem(modal.slice(0, modal.indexOf('}')), 'width')[0]!;
-    const [, inlineStart, inlineEnd] = [0, ...rem(block('.pda-form'), 'padding-inline')];
-    // The trigger is the older kit's select field; the kit's own fields take the same row from data-lit-fields='beside'.
-    const field = block('.pda-form .lt-field');
-    const words = Number(/grid-template-columns: ([\d.]+)rem minmax\(0, 1fr\);/.exec(field)?.[1]);
-    const gap = rem(field, 'column-gap')[0]!;
-    const select = dialog - inlineStart! - inlineEnd! - words - gap;
-    expect(select).toBeGreaterThanOrEqual(longest);
-  });
+  // On a computer the select's room for its words is measured in a browser, each trigger as drawn in the select's font:
+  // desk-fit/alert-trigger-select-shows-each-trigger-whole.pw.mjs (issue 14038).
 
   it("on a phone, stacks each field so the select takes the dialog's whole width", () => {
     const narrow = css.indexOf('@container room (max-width: 1023px)');

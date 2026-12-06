@@ -94,6 +94,60 @@ describe("The asset panel's Recent headlines: the latest headlines naming the co
     });
   });
 
+  it('a feed larger than the cap: reading stops at the cap, that site is unread, and the other still answers (#14025)', async () => {
+    // An endless Decrypt feed of well-formed Bitcoin items: without a cap the reader would hold all of it.
+    const item =
+      '<item><title>Bitcoin padding</title><link>https://decrypt.co/x</link><pubDate>Sat, 06 Dec 2026 00:00:00 GMT</pubDate></item>';
+    const chunk = new TextEncoder().encode(item.repeat(200));
+    const limit = 32 * 1024 * 1024;
+    // The issue's bound: a cap of a few hundred kilobytes, so well under a mebibyte is read.
+    const mebibyte = 1024 * 1024;
+    let pulled = 0;
+    const endless = () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('<rss><channel>'));
+          },
+          pull(controller) {
+            if (pulled > limit) return controller.close();
+            pulled += chunk.byteLength;
+            controller.enqueue(chunk);
+          },
+        }),
+      );
+    const { fetch } = sites((url) => (url.includes('decrypt') ? endless() : both(url)));
+    const answer = await rssHeadlines({ fetch, now: () => 0 }).headlines({ asset: 'BTC', name: 'Bitcoin' });
+    expect(pulled).toBeLessThan(mebibyte);
+    expect(answer.headlines.length).toBeGreaterThan(0);
+    expect(answer.headlines.every((h) => h.source === 'Cointelegraph')).toBe(true);
+    expect(answer.sources.map((s) => [s.name, s.unread])).toEqual([
+      ['Cointelegraph', false],
+      ['Decrypt', true],
+    ]);
+
+    // A feed that says up front it is over the cap is not read at all.
+    let bodyRead = false;
+    const declared = () =>
+      new Response(
+        new ReadableStream<Uint8Array>(
+          {
+            pull(controller) {
+              bodyRead = true;
+              controller.enqueue(chunk);
+              controller.close();
+            },
+          },
+          { highWaterMark: 0 },
+        ),
+        { headers: { 'content-length': String(mebibyte + 1) } },
+      );
+    const sized = sites((url) => (url.includes('decrypt') ? declared() : both(url)));
+    const second = await rssHeadlines({ fetch: sized.fetch, now: () => 0 }).headlines({ asset: 'BTC', name: 'Bitcoin' });
+    expect(second.sources.find((s) => s.name === 'Decrypt')?.unread).toBe(true);
+    expect(bodyRead).toBe(false);
+  });
+
   it('with no source set, every read refuses by name, and the record names both refusals', async () => {
     await expect(headlinesReader('').headlines({ asset: 'BTC' })).rejects.toMatchObject({ code: 'trade.headlines_source_unset' });
     expect(Object.keys(TRADE_HEADLINES.refusals)).toEqual(['trade.headlines_source_unset', 'trade.headlines_unavailable']);

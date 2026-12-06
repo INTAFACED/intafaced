@@ -101,10 +101,10 @@ export function withoutOrderDefaults(value: DeskSettingsValue): DeskSettingsValu
 export type DeskSettingsRecord = ReturnType<typeof useDeskSettings>;
 
 /** The record, read once by the desk's screen and handed to its settings key below the venue widgets. */
-const RecordContext = createContext<DeskSettingsRecord | null>(null);
-export const DeskSettingsProvider = RecordContext.Provider;
+export const DeskSettingsContext = createContext<DeskSettingsRecord | null>(null);
+export const DeskSettingsProvider = DeskSettingsContext.Provider;
 export function useDeskSettingsRecord(): DeskSettingsRecord {
-  const record = useContext(RecordContext);
+  const record = useContext(DeskSettingsContext);
   if (!record) throw new Error('useDeskSettingsRecord outside DeskSettingsProvider');
   return record;
 }

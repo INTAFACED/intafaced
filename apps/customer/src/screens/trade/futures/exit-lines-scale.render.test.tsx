@@ -120,7 +120,6 @@ function scaleWith(openOrders: VenueOrder[], openPositions = true) {
             position={position}
             openOrders={openOrders}
             basis={basis}
-            movesInPlace
             breakeven={vi.fn()}
             breakevenBusy={false}
             breakevenNote={null}

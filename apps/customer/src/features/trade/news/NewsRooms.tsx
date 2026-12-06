@@ -3,7 +3,7 @@
 import { TradeSubNav } from '../../../screens/trade/TradeSubNav';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
-import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import { CheckField, ReadingTemplate, SelectField, TextField } from '@intafaced/ui/lit/templates';
 import { newsCopy } from './news-copy';
 import {
   allEvents,
@@ -56,17 +56,12 @@ function Choice({
   options: ReadonlyArray<readonly [value: string, label: string]>;
 }) {
   return (
-    <label className="lt-field">
-      <span>{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">{all}</option>
-        {options.map(([optionValue, optionLabel]) => (
-          <option key={optionValue} value={optionValue}>
-            {optionLabel}
-          </option>
-        ))}
-      </select>
-    </label>
+    <SelectField
+      label={label}
+      value={value}
+      onChange={onChange}
+      options={[{ value: '', label: all }, ...options.map(([v, l]) => ({ value: v, label: l }))]}
+    />
   );
 }
 
@@ -137,17 +132,15 @@ export function NewsRoom({ items = STORED_NEWS }: { items?: readonly NewsItem[] 
               all={t('allLanguages')}
               options={languageOptions}
             />
-            <label className="lt-field">
-              <span>{t('symbol')}</span>
-              <input
-                value={filter.symbol}
-                onChange={(event) => setFilter({ ...filter, symbol: cleanSymbol(event.target.value) })}
-                autoComplete="off"
-                spellCheck={false}
-                aria-describedby="news-symbol-hint"
-              />
-              <small id="news-symbol-hint">{t('symbolHint')}</small>
-            </label>
+            <TextField
+              label={t('symbol')}
+              id="news-symbol"
+              value={filter.symbol}
+              onChange={(symbol) => setFilter({ ...filter, symbol: cleanSymbol(symbol) })}
+              autoComplete="off"
+              spellCheck={false}
+              hint={t('symbolHint')}
+            />
             {filtersActive(filter) ? <Button onClick={() => setFilter(allNews)}>{t('clear')}</Button> : null}
           </form>
           <p className="lt-hint" data-testid="news-applied" aria-live="polite">
@@ -242,14 +235,7 @@ export function CalendarRoom({ events = STORED_EVENTS }: { events?: readonly Cal
               all={t('allCountries')}
               options={distinct(events.map((event) => event.country))}
             />
-            <label className="lt-field">
-              <input
-                type="checkbox"
-                checked={filter.highlight}
-                onChange={(event) => setFilter({ ...filter, highlight: event.target.checked })}
-              />
-              <span>{t('highlight')}</span>
-            </label>
+            <CheckField label={t('highlight')} checked={filter.highlight} onChange={(highlight) => setFilter({ ...filter, highlight })} />
           </form>
           {timeline.length === 0 && noReleaseTime === 0 ? (
             events.length === 0 ? (

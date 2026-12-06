@@ -2,7 +2,7 @@
 // Stack: fresh
 import { randomUUID } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { api, fund, journeyState, ORIGIN, toUnits, tool } from './stack.mjs';
+import { api, fund, journeyState, ORIGIN, signedOutRead, toUnits, tool } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { tableIn, bodyRows } from './tables.mjs';
 import { approvedSeller, publishStrategyListing } from './market-listing.mjs';
@@ -49,8 +49,7 @@ async function openListing(page) {
 async function marketRead(who, procedure, input) {
   const route = `/api/market/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`;
   if (who) return (await api(who)).get(route);
-  const res = await fetch(`${ORIGIN}${route}`);
-  return { status: res.status, body: await res.json().catch(() => null) };
+  return signedOutRead(`${ORIGIN}${route}`);
 }
 
 /** The public listing read (`market.listing`) of this run's listing, as svc-market answers it. */
