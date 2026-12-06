@@ -112,6 +112,7 @@ export function Ticket({
   side,
   setSide,
   disabled,
+  toSession,
   feeWait = null,
   handle,
 }: {
@@ -123,7 +124,10 @@ export function Ticket({
   resend: (intent: OrderIntent, opts: { venueId?: string }) => Promise<ActionResult>;
   side: 'buy' | 'sell';
   setSide: (s: 'buy' | 'sell') => void;
+  /** Review waits for the desk's trading session; the ticket says so beside it, never a silent grey button. */
   disabled: boolean;
+  /** Brings the desk's session panel into view, where the person starts it. */
+  toSession?: () => void;
   feeWait?: FeeWait | null;
   handle?: Ref<TicketHandle>;
 }) {
@@ -1222,6 +1226,16 @@ export function Ticket({
             {side === 'buy' ? t('Review long') : t('Review short')}
           </Button>
         </div>
+        {disabled ? (
+          <p className="lt-note" role="status" data-testid="venue-ticket-waits-session">
+            {t('Review waits session')}{' '}
+            {toSession ? (
+              <Button tone="quiet" size="sm" onClick={toSession}>
+                {t('Go to session')}
+              </Button>
+            ) : null}
+          </p>
+        ) : null}
       </div>
       {priceCorrected ? (
         <p className="lt-note" role="status" data-testid="venue-price-moved">

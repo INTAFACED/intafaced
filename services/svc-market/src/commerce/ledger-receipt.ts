@@ -50,6 +50,12 @@ export function marketPost(call: PostRecipeCall): PostRequest {
   return postRecipeRequest(call).request;
 }
 
+/** The reply for a ledger refusal, keyed by its code: too little balance is the caller's own error, else `market.insufficient_funds`. */
+const REFUSAL_WORDS: Readonly<Record<string, ((options: { insufficient?: () => Error }) => Error) | undefined>> = {
+  'ledger.insufficient_funds': (options) =>
+    options.insufficient?.() ?? new MarketError('Insufficient balance for this purchase', 'market.insufficient_funds'),
+};
+
 /**
  * Name one recipe on the ledger's `postRecipe` door and prove the receipt. A reused key with another body
  * (`ledger.idempotency_conflict`) and a receipt for other terms are both `market.purchase_receipt_mismatch`; too little balance is `market.insufficient_funds`, or
@@ -64,11 +70,9 @@ export async function postWithReceipt(
   const request = marketPost(call);
   const tx = await ledger.postRecipe(call).catch((error: unknown) => {
     if (error instanceof LedgerError && error.code === IDEMPOTENCY_CONFLICT_CODE) throw mismatch();
-    const code = error && typeof error === 'object' && 'code' in error ? (error as { code: unknown }).code : undefined;
-    if (code === 'ledger.insufficient_funds') {
-      if (options.insufficient) throw options.insufficient();
-      throw new MarketError('Insufficient balance for this purchase', 'market.insufficient_funds');
-    }
+    // Words only: every caller keeps its claim on any error, so the code picks the reply and never what is booked.
+    const word = error instanceof LedgerError ? REFUSAL_WORDS[error.code] : undefined;
+    if (word) throw word(options);
     throw error;
   });
   // Older clients return the original receipt even when this key was used with different terms.
