@@ -1,10 +1,13 @@
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { draftId, keys, type VenueMarket, type VenueOrder, type VenuePosition } from '../../../features/trade/venue-api';
 import { outcomeText, useDeskSigning, useVenueApi, type RunAction } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
+import { flattenHowWords } from './flatten-words';
 import {
   cancelsGoneAreDone,
   exitDoorKeysOf,
@@ -19,8 +22,18 @@ import {
 /** How long Flatten is held before it sends: long enough that a stray click never closes anything, and no longer. */
 const FLATTEN_HOLD_MS = 650;
 
+/**
+ * A flatten's cancel is an action of its own, keyed by the flatten's draft and the try: under the desk's own cancel key, a
+ * cancel that got no definite answer elsewhere (the spot room's Cancel) is only read back by the door and never reaches
+ * the venue again. A cancel sent twice is harmless: the venue cancels the order once and refuses the other.
+ */
+function flattenCancelKey(base: string, draft: string, tries: number): string {
+  return `${base}:flat${draft}${tries > 1 ? `:${tries}` : ''}`;
+}
+
 export interface FlattenHoldHandle {
-  start(): void;
+  /** With a market (the F key over that market's chart, ladder or asset panel), its orders and position alone. */
+  start(only?: string | null): void;
   stop(): void;
 }
 
@@ -48,7 +61,8 @@ export function FlattenHold({
   onSettled,
   handle,
 }: {
-  positions: readonly VenuePosition[];
+  /** Null while the desk's positions read has no answer: the hold then sends nothing and says why. */
+  positions: readonly VenuePosition[] | null;
   orders: readonly VenueOrder[];
   markets: readonly VenueMarket[];
   owner: string;
@@ -68,6 +82,7 @@ export function FlattenHold({
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
+  const { timeZone } = usePreferences();
   const venue = useVenueApi();
   const signing = useDeskSigning();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -83,8 +98,12 @@ export function FlattenHold({
   const unanswered = useRef(new Map<string, string>());
   const closeId = (p: VenuePosition) => `${p.symbol}:${p.side}:${p.size}`;
   const exitDoorKeys = useRef(new Map<string, string>());
+  const flatDraft = useRef('');
+  const onlyMarket = useRef<string | null>(null);
+  const [scoped, setScoped] = useState<string | null>(null);
 
-  const anything = positions.length > 0 || orders.length > 0;
+  const unread = positions === null;
+  const anything = unread || positions.length > 0 || orders.length > 0;
   const sessionSigns = signing?.live != null;
 
   const show = (next: FlattenLeg[]) => {
@@ -118,12 +137,12 @@ export function FlattenHold({
       const answer = key
         ? await run(
             { kind: 'cancel_order', symbol: leg.symbol, clientOrderKey: key },
-            tries > 1 ? { actionKey: `${keys.cancel(key)}:${tries}`, onSigned } : { onSigned },
+            { actionKey: flattenCancelKey(keys.cancel(key), flatDraft.current, tries), onSigned },
           )
         : (cancelsPerAction ?? 0) >= 1
           ? await run(
               { kind: 'cancel_orders', orders: [{ symbol: leg.symbol, venueClientOrderId: id }] },
-              { actionKey: keys.cancelBatch(owner, `flatten-${id.slice(2)}-${tries}`), onSigned },
+              { actionKey: keys.cancelBatch(owner, flattenCancelKey(`flatten-${id.slice(2)}`, flatDraft.current, tries)), onSigned },
             )
           : null;
       if (answer === null) return update(leg.id, { state: 'failed', reason: t('Flatten cancel not offered', { venue: venueName }), tries });
@@ -174,7 +193,7 @@ export function FlattenHold({
   async function settle() {
     const read = await readAccount();
     if (!('failed' in read)) show(cancelsGoneAreDone(live.current, read.orders));
-    setVerdict(verdictOf(read));
+    setVerdict(verdictOf(read, onlyMarket.current));
     onSettled();
   }
 
@@ -198,15 +217,22 @@ export function FlattenHold({
       const [read, exits] = await Promise.all([readAccount(), venue.protections(owner).catch(() => null)]);
       if (exits?.ok) exitDoorKeys.current = exitDoorKeysOf(exits.data.protections);
       const nowOrders = 'failed' in read ? orders : read.orders;
-      const nowPositions = 'failed' in read ? positions : read.positions;
+      if ('failed' in read && positions === null) return;
+      const nowPositions = 'failed' in read ? (positions ?? []) : read.positions;
       const draft = draftId();
-      const plan = planLegs(nowOrders, nowPositions, (p) => {
-        const tick = tickOf(p.symbol);
-        return {
-          clientOrderKey: unanswered.current.get(closeId(p)) ?? keys.close(owner, p.symbol, `flat${draft}`),
-          worst: tick ? closeWorst(p, tick, closeSlippageBps) : p.markPrice,
-        };
-      });
+      flatDraft.current = draft;
+      const plan = planLegs(
+        nowOrders,
+        nowPositions,
+        (p) => {
+          const tick = tickOf(p.symbol);
+          return {
+            clientOrderKey: unanswered.current.get(closeId(p)) ?? keys.close(owner, p.symbol, `flat${draft}`),
+            worst: tick ? closeWorst(p, tick, closeSlippageBps) : p.markPrice,
+          };
+        },
+        onlyMarket.current,
+      );
       show(plan);
       for (const leg of plan) await send(leg, { retry: false });
     });
@@ -231,8 +257,11 @@ export function FlattenHold({
       return send(leg, { retry: true });
     });
 
-  const start = () => {
-    if (running.current || timer.current || !anything) return;
+  const start = (only: string | null = null) => {
+    if (running.current || timer.current || positions === null) return;
+    if (only === null ? !anything : !positions.some((p) => p.symbol === only) && !orders.some((o) => o.symbol === only)) return;
+    onlyMarket.current = only;
+    setScoped(only);
     setHolding(true);
     timer.current = setTimeout(() => {
       timer.current = null;
@@ -255,9 +284,9 @@ export function FlattenHold({
         tone="secondary"
         className="xd-hold"
         data-holding={holding || undefined}
-        aria-disabled={busy || !anything || undefined}
+        aria-disabled={busy || !anything || unread || undefined}
         aria-describedby="venue-flatten-how"
-        onPointerDown={start}
+        onPointerDown={() => start()}
         onPointerUp={stop}
         onPointerLeave={stop}
         onPointerCancel={stop}
@@ -271,9 +300,40 @@ export function FlattenHold({
       >
         {busy ? t('Flattening') : t('Flatten')}
       </Button>
+      {verdict && verdict.kind !== 'running' ? (
+        <p role="status" data-testid="venue-flatten-verdict" data-verdict={verdict.kind}>
+          {verdict.kind === 'clear' ? (
+            <>
+              {scoped === null ? t('All clear', { venue: venueName }) : t('All clear on', { venue: venueName, symbol: scoped })}{' '}
+              <time dateTime={verdict.readAt}>{stamp(verdict.readAt, timeZone)}</time>
+            </>
+          ) : verdict.readFailed ? (
+            t('Not all clear read failed', { venue: venueName, detail: verdict.readFailed })
+          ) : (
+            <>
+              {t('Not all clear', {
+                markets: verdict.open
+                  .map((symbol) => {
+                    const why = legs.find((l) => l.symbol === symbol && l.state !== 'done' && l.reason)?.reason;
+                    return why ? t('Still open why', { symbol, reason: why }) : symbol;
+                  })
+                  .join('; '),
+                venue: venueName,
+              })}{' '}
+              {verdict.readAt ? <time dateTime={verdict.readAt}>{stamp(verdict.readAt, timeZone)}</time> : null}
+            </>
+          )}
+        </p>
+      ) : null}
       <span id="venue-flatten-how" className="xd-risk-note">
-        {t('Flatten how', { orders: String(orders.length), positions: String(positions.length), pct: pct ?? '—' })}{' '}
-        {sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}
+        {unread ? (
+          t('Flatten unread')
+        ) : (
+          <>
+            {flattenHowWords({ t }, orders.length, positions.length, pct)}
+            {anything ? ` ${sessionSigns ? t('Flatten session signs') : t('Flatten wallet signs')}` : null}
+          </>
+        )}
       </span>
       {legs.length > 0 ? (
         <ol className="xd-risk-note" data-testid="venue-flatten-legs" aria-label={t('Flatten legs')}>
@@ -304,30 +364,6 @@ export function FlattenHold({
             </li>
           ))}
         </ol>
-      ) : null}
-      {verdict && verdict.kind !== 'running' ? (
-        <p role="status" data-testid="venue-flatten-verdict" data-verdict={verdict.kind}>
-          {verdict.kind === 'clear' ? (
-            <>
-              {t('All clear', { venue: venueName })} <time dateTime={verdict.readAt}>{verdict.readAt}</time>
-            </>
-          ) : verdict.readFailed ? (
-            t('Not all clear read failed', { venue: venueName, detail: verdict.readFailed })
-          ) : (
-            <>
-              {t('Not all clear', {
-                markets: verdict.open
-                  .map((symbol) => {
-                    const why = legs.find((l) => l.symbol === symbol && l.state !== 'done' && l.reason)?.reason;
-                    return why ? t('Still open why', { symbol, reason: why }) : symbol;
-                  })
-                  .join('; '),
-                venue: venueName,
-              })}{' '}
-              {verdict.readAt ? <time dateTime={verdict.readAt}>{verdict.readAt}</time> : null}
-            </>
-          )}
-        </p>
       ) : null}
     </div>
   );

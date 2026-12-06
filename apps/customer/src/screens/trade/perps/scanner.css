@@ -64,7 +64,6 @@
   inline-size: 1.8571rem;
   block-size: 1.8571rem;
 }
-.pd-own .scan-chip:hover,
 .pd-own .scan-chip[aria-pressed='true'] {
   border-color: var(--green);
   color: var(--text);
@@ -96,9 +95,6 @@
 }
 .pds-table .lt-table tbody tr {
   cursor: pointer;
-}
-.pds-table .lt-table tbody tr:hover {
-  background: var(--lit-header-tint);
 }
 .pds-table .lt-table tbody tr[data-selected] {
   background: var(--lit-solid-bg-raised);
@@ -136,4 +132,18 @@
   margin-block-start: 0.2857rem;
   color: var(--muted);
   font-size: 0.8571rem;
+}
+/* The coin's description in the asset panel's Fundamentals, and the line naming where its figures came from. */
+.pd-own .scan-about {
+  margin: 0;
+  margin-block-start: 0.714285714rem;
+  color: var(--lit-text-2);
+  line-height: 1.43;
+  white-space: pre-line;
+}
+.pd-own .scan-facts-source {
+  margin-block-start: 1.142857143rem;
+}
+.pd-own .scan-facts-source a {
+  color: inherit;
 }

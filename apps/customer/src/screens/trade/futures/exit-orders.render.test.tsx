@@ -6,6 +6,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
@@ -191,7 +192,6 @@ function render() {
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
-const field = (label: string) => ticket().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
 const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
 
@@ -207,14 +207,13 @@ async function press(b: HTMLButtonElement) {
     b.click();
   });
 }
-const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 
 async function marketLongWithExits() {
   render();
-  await press(button(typesGroup(), 'Market'));
-  type(field('Size (BTC)'), '0.001');
-  type(field('Take profit (optional)'), '92000');
-  type(field('Stop loss (optional)'), '89000');
+  await chooseType('Market');
+  type(ticketField('Size (BTC)'), '0.001');
+  type(ticketField('Take profit (optional)'), '92000');
+  type(ticketField('Stop loss (optional)'), '89000');
   await press(button(ticket(), 'Review long'));
 }
 
@@ -234,8 +233,8 @@ describe('an opening order never goes out with a stop or target the venue cannot
   it('reviews the same order with no stop or target typed', async () => {
     mockState.markets = [NO_TRIGGERS];
     render();
-    await press(button(typesGroup(), 'Market'));
-    type(field('Size (BTC)'), '0.001');
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
     await press(button(ticket(), 'Review long'));
     expect(ticket().querySelector('[data-code="trade.trigger_source_unset"]')).toBeNull();
     expect(preview).toHaveBeenCalledTimes(1);

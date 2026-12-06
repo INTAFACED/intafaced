@@ -49,7 +49,6 @@ const en = {
   colPayments: 'Payments',
   weekOf: 'Week of {date}',
   dailyOnly: 'These come from your daily totals, so they carry no payment counts and cannot be grouped by week.',
-  // fees
   feesEmptyTitle: 'No settlements in this period',
   feesEmptyBody: 'Fees appear once payments have been settled. Choose a longer period.',
   tileGross: 'Gross',

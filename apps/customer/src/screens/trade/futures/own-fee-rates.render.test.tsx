@@ -88,7 +88,7 @@ let root: Root | null = null;
 beforeAll(async () => {
   venue.markets = (await recordedVenueAccount('J-derivatives-03-hl-venue')).markets;
   // The same recording's `userFees` answer for the trader's own address, as the door's fee-tier read gives it.
-  const path = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', 'J-derivatives-03-hl-venue.json');
+  const path = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', 'frozen-2026-12-04-J-derivatives-03.json');
   const recording = parseRecording(JSON.parse(readFileSync(path, 'utf8')));
   const reads = new HyperliquidWalletReads({ fetch: replayRecording(recording, { trader: OWNER }), warn: () => undefined });
   const fees = await reads.feeStatus({ venueId: STATUS.venue.id, owner: OWNER, subAccount: null });
@@ -112,7 +112,7 @@ function deskMarket(): VenueMarket {
   const mounted = root;
   act(() =>
     mounted.render(
-      <DeskViewProvider value={{ hideBalances: false, orders: {}, perpDeskTicketBeforeCutover: true }}>
+      <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
         <VenueFuturesDesk
           mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
           symbol="BTC-PERP"

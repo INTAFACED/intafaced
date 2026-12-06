@@ -14,6 +14,7 @@ import {
 } from '../../protocol';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useSession } from '../../session';
 import { venueCopy } from './venue-copy';
 import { VENUE_POLL_MS } from './poll';
@@ -21,7 +22,6 @@ import { useVenueApi } from './venue-words';
 import { DeskSigningContext } from './VenueKit';
 import { sessionLine, startSession, type SessionSigning, type SessionStartResult } from './session-signer';
 import { preparedAnswerSchema, walletTypedData, type VenueUp } from '../venue-api';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * The trading session on the desk (session-signer.ts): on a venue whose orders a session key signs, this sign-in's
@@ -119,12 +119,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
 
   const until = (iso: string | null) => {
     if (!iso) return t('Session line live open');
-    try {
-      const time = dateTimeFormatter({ timeZone, dateStyle: 'medium', timeStyle: 'short' }, 'en-GB').format(new Date(iso));
-      return t('Session line live', { time });
-    } catch {
-      return t('Session line live', { time: iso });
-    }
+    return t('Session line live', { time: stamp(iso, timeZone) });
   };
   const lineText = (): string | null => {
     if (!line) return null;

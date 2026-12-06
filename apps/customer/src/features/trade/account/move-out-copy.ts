@@ -13,6 +13,10 @@ export const moveOutCopy = defineCopy('trade.account.moveOut', {
   unreported: '{venue} doesn’t report what can leave your trading account, so nothing can move out. Nothing was sent.',
   above: '{venue} lets at most {withdrawable} {asset} leave your trading account now. Nothing was sent.',
   noPayIn: '{partner} publishes no address on this network to receive it, so nothing can move out. Nothing was sent.',
+  payoutChainUnknown:
+    '{venue} doesn’t say which network it pays a withdrawal on, so the room can’t send it on to your partner account. Nothing was sent.',
+  payoutChainOther:
+    '{venue} pays a withdrawal of {amount} {asset} on network {payout}, and {partner} receives on network {payIn}, so it would wait in your wallet and never reach your partner account. Nothing was sent.',
   yourPartner: 'your partner bank',
   legWithdrawal: '{venue} withdraws {amount} {asset} to your wallet {wallet}',
   legSend: 'Your wallet sends what arrives, in {asset}, to your account at {partner}',
@@ -42,6 +46,7 @@ export const moveOutCopy = defineCopy('trade.account.moveOut', {
   venueRefused: '{venue} refused the withdrawal. Nothing moved.',
   withdrawalFailed: '{venue} reports the withdrawal failed and returned it to your trading account.',
   withdrawalPending:
-    '{venue} hasn’t paid the withdrawal in the time the room waits. It is on its way to your wallet; nothing more was sent.',
+    '{venue} hasn’t paid the withdrawal of {amount} {asset} in the time the room waits. It is on its way to your wallet; nothing more was sent.',
+  checkAgain: 'Check again',
   arrivedUnknown: '{venue} doesn’t report what reached your wallet, so the room sends nothing on. The money is in your own wallet.',
 });

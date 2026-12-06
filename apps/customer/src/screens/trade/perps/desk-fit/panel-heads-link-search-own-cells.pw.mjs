@@ -1,6 +1,6 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -14,8 +14,8 @@ test('desk at 1710x985: each panel head holds its link square and its market sea
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
-  await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await page.goto('/trade/futures');
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   await expect(page.getByTestId('perps-chart').locator('.pd-head-search')).toBeVisible();
 
@@ -37,10 +37,11 @@ test('desk at 1710x985: each panel head holds its link square and its market sea
           tile: { left: box(panel).left },
           head: { top: box(head).top, bottom: box(head).bottom, inner: head.clientHeight },
           link: { left: box(link).left, width: box(link).width, top: box(link).top, bottom: box(link).bottom, divider: divider(link) },
+          // The square itself, whether the cell holds it alone or inside the key that opens its groups.
           chip: {
-            left: box(link.firstElementChild).left,
-            width: box(link.firstElementChild).width,
-            mid: (box(link.firstElementChild).top + box(link.firstElementChild).bottom) / 2,
+            left: box(link.querySelector('.color-chip')).left,
+            width: box(link.querySelector('.color-chip')).width,
+            mid: (box(link.querySelector('.color-chip')).top + box(link.querySelector('.color-chip')).bottom) / 2,
           },
           search: search
             ? {

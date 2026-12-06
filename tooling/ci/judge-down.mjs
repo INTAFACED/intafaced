@@ -29,7 +29,7 @@
 import { runJobs } from './run-jobs.mjs';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { VERDICT_STEPS, isJudgeDown, reviewRan } from './review-marker.mjs';
+import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, reviewRan } from './review-marker.mjs';
 import { countCall } from './api-count.mjs';
 
 export const CONTEXT = 'judge';
@@ -139,6 +139,50 @@ export async function catchUpTargets({ pulls, runs, jobsOf, judgeOf, repo, skipS
   }
   return { targets, left };
 }
+
+/**
+ * The CI review runs that could take this run's catch-up (backCatchUp) over, newest first; [] when this run scans
+ * itself. A catch-up costs up to JOBS_READ_CAP reads of the workflow token's hourly budget (about 80 a scan on 4 Dec
+ * 2026), and every re-run attempt whose reviewer call succeeded scans: 17 scans in the 6 minutes after the 14:42 UTC
+ * reset, 1,351 calls, 13 of them finding nothing and the rest re-running the same heads (HTTP 403, already running), the
+ * largest counted spender of that window (intafaced#13276). A scan reads every open head as it is when it runs, so a
+ * scan that starts later finds everything an earlier one would have.
+ *
+ * So a re-run attempt that did not close the judge-down issue (`closedHere` false) may leave its scan to another CI
+ * review run that is a re-run attempt too (`run_attempt` above 1, so its own catch-up step runs once its review answers),
+ * is in progress now, and started its attempt after this one (by `run_started_at`, then id). backCatchUp then reads that
+ * run's jobs, and leaves the scan to it only while its CATCH_UP_JOB has not started (catchUpAhead): its scan is still to
+ * come. `runs` is the ci-review.yml runs list the scan reads anyway; `runId` this run's id. The run that closes the issue
+ * always scans, as before, and so does a run not in `runs`. Pure.
+ */
+export function catchUpTakers(runs, { runId, closedHere = false }) {
+  if (closedHere) return [];
+  const list = (runs ?? []).filter((r) => r?.event === 'pull_request_target' && r?.path === '.github/workflows/ci-review.yml');
+  const own = list.find((r) => String(r?.id) === String(runId));
+  if (!own) return [];
+  const at = (r) => Date.parse(r?.run_started_at ?? r?.created_at ?? '') || 0;
+  const after = (a, b) => at(a) > at(b) || (at(a) === at(b) && Number(a.id) > Number(b.id));
+  return list
+    .filter((r) => String(r.id) !== String(runId) && Number(r.run_attempt) > 1 && r.status === 'in_progress' && after(r, own))
+    .sort((a, b) => (after(a, b) ? -1 : 1));
+}
+
+/** ci-review.yml's job that runs the catch-up (its `seal-start` job's name). */
+export const CATCH_UP_JOB = 'Start the seal';
+/** The most takers whose jobs backCatchUp reads (one GET each) before it scans itself. */
+export const TAKERS_READ = 3;
+
+/**
+ * Whether an in-progress run's latest-attempt `jobs` show its catch-up still to come: its review job (REVIEW_JOB) listed
+ * and not skipped (a title or body edit's run skips it, and its CATCH_UP_JOB with it), and its CATCH_UP_JOB not yet
+ * started. GitHub lists a job only once the jobs it needs have ended (run 47357197549, 4 Dec 2026: `Start the seal` was
+ * not listed while `Proof read` ran), so an unlisted CATCH_UP_JOB is one still to come. Anything else (no review job, a
+ * skipped one, a CATCH_UP_JOB already going or ended) is not ahead. Pure.
+ */
+export const catchUpAhead = (jobs) =>
+  Array.isArray(jobs) &&
+  jobs.some((j) => j?.name === REVIEW_JOB && j?.conclusion !== 'skipped') &&
+  !jobs.some((j) => j?.name === CATCH_UP_JOB && !['queued', 'waiting', 'pending', 'requested'].includes(j?.status));
 
 async function call(token, method, path, body) {
   const res = await fetch(`https://api.github.com${path}`, {
@@ -283,12 +327,25 @@ async function backIssue(source) {
 }
 
 async function backCatchUp(source) {
-  const { GH_TOKEN, REPO, HEAD_SHA } = process.env;
+  const { GH_TOKEN, REPO, HEAD_SHA, GITHUB_RUN_ID, CLOSED_HERE } = process.env;
   if (source !== 'CI review') return;
+  const runs = await call(GH_TOKEN, 'GET', `/repos/${REPO}/actions/workflows/ci-review.yml/runs?event=pull_request_target&per_page=100`);
+  // A newer re-run whose catch-up is still to come reads every head later than this one would (catchUpTakers).
+  const takers =
+    runs.status === 200 ? catchUpTakers(runs.json?.workflow_runs, { runId: GITHUB_RUN_ID, closedHere: CLOSED_HERE === 'true' }) : [];
+  for (const t of takers.slice(0, TAKERS_READ)) {
+    const jobs = await runJobs(
+      `/repos/${REPO}/actions/runs/${t.id}/jobs?filter=latest`,
+      async (p) => (await call(GH_TOKEN, 'GET', p)).json,
+    );
+    if (catchUpAhead(jobs))
+      return console.log(
+        `No catch-up from this run: CI review run ${t.id} (attempt ${t.run_attempt}, started ${t.run_started_at}) is a later re-run whose ${CATCH_UP_JOB} job has not started, and its catch-up reads every head when it does.`,
+      );
+  }
   const pulls = await call(GH_TOKEN, 'GET', `/repos/${REPO}/pulls?state=open&base=main&sort=created&direction=asc&per_page=100`);
   // The pull requests closed most recently: those that merged while the judge was down are read now too (OWNER 302).
   const closed = await call(GH_TOKEN, 'GET', `/repos/${REPO}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100`);
-  const runs = await call(GH_TOKEN, 'GET', `/repos/${REPO}/actions/workflows/ci-review.yml/runs?event=pull_request_target&per_page=100`);
   if (pulls.status !== 200 || closed.status !== 200 || runs.status !== 200)
     throw new Error(`could not list the open or closed PRs or the review runs`);
   const { targets, left } = await catchUpTargets({

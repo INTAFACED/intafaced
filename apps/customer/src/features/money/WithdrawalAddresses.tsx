@@ -218,7 +218,7 @@ export function readinessWords(
  * (`ramps.destinations.readiness`), with the lock and cooling-off rules its send path applies. A new address is refused
  * with the time its cooling-off ends and a locked account with the lock. Nothing is sent from here.
  */
-export function UseAddress({ row, onClose, onApproved }: { row: Destination; onClose: () => void; onApproved?: () => void }) {
+function UseAddress({ row, onClose, onApproved }: { row: Destination; onClose: () => void; onApproved?: () => void }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
   const readiness = useResource(
@@ -370,7 +370,7 @@ function approvalMailWords(code: string | undefined, t: ReturnType<typeof withdr
  * the account. The answer says the link was asked for and until when it works, never that it arrived. Asking again
  * replaces the open link, so only the newest email works.
  */
-export function ApprovalMail({ destinationId, openUntil }: { destinationId: string; openUntil: string | null }) {
+function ApprovalMail({ destinationId, openUntil }: { destinationId: string; openUntil: string | null }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
   const [busy, setBusy] = useState(false);
@@ -419,7 +419,7 @@ const startProof = (api: ApiClient, destinationId: string): ProofStart =>
  * only: signing proves control of the wallet, and nothing here changes where money goes. A wrong wallet, a lapsed
  * message or text that is not a signature is refused in the customer's words, and the message stays to sign again.
  */
-export function ProveOwnership({
+function ProveOwnership({
   row,
   started,
   onProved,
@@ -562,7 +562,7 @@ const EMPTY: Draft = { label: '', assetId: '', network: '', address: '', tag: ''
  * What is wrong with a draft, field by field, before anything is sent. The bank checks the same rules again; this only
  * stops a mistyped entry from costing a confirmation code.
  */
-export function draftProblems(draft: Draft, assets: readonly WithdrawAsset[]) {
+function draftProblems(draft: Draft, assets: readonly WithdrawAsset[]) {
   const asset = assets.find((a) => a.assetId === draft.assetId);
   const label = checkLabel(draft.label.trim());
   const address = checkAddress(draft.address);

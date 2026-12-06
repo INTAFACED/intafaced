@@ -4,16 +4,18 @@ import { useWhenSet } from '../../../shared/outside';
 
 /**
  * The trading pages that are parts of the desk, one workspace, and the address that opens each: `/trade/journal` the P&L layout's Closed trades panel (`?trade=`, `?replay=` and `?view=equity` as before),
- * `/trade/risk/rules` the settings' Daily loss limit page, and `?open=whos-trading` the market details panel's Who's
- * trading tab (where `/trade/analytics/:pair` sends a perpetual). Each opens again after a reload, from the address alone.
+ * `/trade/risk/rules` the settings' Daily loss limit page, `?open=whos-trading` the market details panel's Who's
+ * trading tab (where `/trade/analytics/:pair` sends a perpetual), and `/trade/positions` (or `?open=positions`) the
+ * Positions panel's All venues tab. Each opens again after a reload, from the address alone.
  */
-export type DeskPlace = 'journal' | 'rules' | 'whos-trading' | null;
+export type DeskPlace = 'journal' | 'rules' | 'whos-trading' | 'positions' | null;
 
 export function placeOf(path: string): DeskPlace {
   const url = new URL(path, 'http://desk.invalid');
   const pathname = url.pathname.replace(/\/+$/, '');
   if (pathname === '/trade/journal') return 'journal';
   if (pathname === '/trade/risk/rules') return 'rules';
+  if (pathname === '/trade/positions' || url.searchParams.get('open') === 'positions') return 'positions';
   if (url.searchParams.get('open') === 'whos-trading') return 'whos-trading';
   return null;
 }
@@ -41,3 +43,19 @@ export function useScrolledTo<T extends HTMLElement>(on: boolean) {
 
 /** A market's Who's trading tab on the desk: where `/trade/analytics/:pair` goes for a perpetual. */
 export const whosTradingHref = (symbol: string) => `/trade/futures?symbol=${encodeURIComponent(symbol)}&open=whos-trading`;
+
+/**
+ * The layout the address names (`?layout=<id>`), each layout's own address: switching layouts is a move in the
+ * app that changes the address, so Back and Forward step through the layouts shown, and a link or a reload opens one.
+ */
+export function layoutOf(path: string): string | null {
+  const id = new URL(path, 'http://desk.invalid').searchParams.get('layout');
+  return id === null || id === '' ? null : id;
+}
+
+/** The same address naming another layout, everything else in it (the market, a place, the hash) kept. */
+export function layoutHref(path: string, id: string): string {
+  const url = new URL(path, 'http://desk.invalid');
+  url.searchParams.set('layout', id);
+  return url.pathname + url.search + url.hash;
+}

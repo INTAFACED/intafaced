@@ -1,4 +1,5 @@
 export { useVenueMode, type VenueMode } from './use-venue-mode';
+export { VenueReconnecting } from './venue-loading';
 export {
   venueApi,
   walletTypedData,
@@ -19,6 +20,7 @@ export {
 export { bpsToPercent, rateShown } from './venue/fee-rates';
 export {
   useAsOfText,
+  useEventTime,
   useOwner,
   useTradingAddress,
   useTradingWallet,

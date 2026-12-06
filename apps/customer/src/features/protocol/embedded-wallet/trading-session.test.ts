@@ -461,4 +461,41 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
       ),
     ).toBe(false);
   });
+
+  // J-wallet-27 #3: the wallet signs a send only to the person's own post-quantum account, for the amount they typed.
+  it('accepts a send only to the expected account, of the expected amount, on the venue and chain in force', () => {
+    const PQ = '0x3333333333333333333333333333333333333333';
+    const expected = { kind: 'usd_send', destination: PQ, amount: '100' } as const;
+    const sim = (payload: Record<string, unknown>) =>
+      simAction('usd_send', { amount: '100', asset: 'USDC', destination: PQ, kind: 'usd_send', sendKey: `pq-send:${OWNER}:1`, ...payload });
+    expect(matchesOwnerActionTypedData(sim({}), expected, TEST_CTX)).toBe(true);
+    expect(matchesOwnerActionTypedData(sim({ amount: '100.000' }), expected, TEST_CTX)).toBe(true);
+    expect(matchesOwnerActionTypedData(sim({ destination: OTHER }), expected, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(sim({ amount: '1000' }), expected, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(sim({ asset: 'BTC' }), expected, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(sim({ extra: 'x' }), expected, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(sim({}), expected, LIVE_CTX)).toBe(false);
+
+    const hl = (message: Record<string, unknown>) => ({
+      domain: HL_DOMAIN,
+      types: {
+        'HyperliquidTransaction:UsdSend': [
+          { name: 'hyperliquidChain', type: 'string' },
+          { name: 'destination', type: 'string' },
+          { name: 'amount', type: 'string' },
+          { name: 'time', type: 'uint64' },
+        ],
+      },
+      primaryType: 'HyperliquidTransaction:UsdSend',
+      message: { hyperliquidChain: 'Testnet', destination: PQ, amount: '100', time: '1762646400000', ...message },
+    });
+    expect(matchesOwnerActionTypedData(hl({}), expected, TEST_CTX)).toBe(true);
+    expect(matchesOwnerActionTypedData(hl({ destination: OTHER }), expected, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(hl({ amount: '99' }), expected, TEST_CTX)).toBe(false);
+    expect(matchesOwnerActionTypedData(hl({ hyperliquidChain: 'Mainnet' }), expected, TEST_CTX)).toBe(false);
+    // A withdrawal is never taken for a send, whatever its fields.
+    expect(
+      matchesOwnerActionTypedData(simAction('withdraw', { kind: 'withdraw', destination: PQ, amount: '100' }), expected, TEST_CTX),
+    ).toBe(false);
+  });
 });

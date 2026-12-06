@@ -14,7 +14,9 @@ import { journalCopy } from '../../../features/trade/journal/journal-copy';
 import { useLocation } from '../../../app/location';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
-import { ReadProblem, TestMark, VENUE_POLL_MS } from '../../../features/trade/venue/VenueKit';
+import { ReadProblem, TestMark } from '../../../features/trade/venue/VenueKit';
+import { JOURNAL_POLL_MS } from '../../../features/trade/venue/poll';
+import { useDeskTable, type DeskColumnKeys } from '../../../features/trade/venue/table-view';
 import { displayAmount } from '../../../shared/money';
 import { useBalance, useDeskView } from '../futures/desk-view';
 import {
@@ -185,6 +187,16 @@ const DAY_MS = 86_400_000;
 /** The journal refuses a start past its limit: five minutes inside it, for a clock a little behind the service's. */
 const CLOCK_MS = 300_000;
 
+const NO_TRADES: JournalTrade[] = [];
+
+/** The closed trades' sortable and filterable columns: the market, its side, when it closed and its net result. */
+const TRADE_SORT: DeskColumnKeys<JournalTrade> = {
+  market: { type: 'text', value: (r) => r.symbol },
+  side: { type: 'text', value: (r) => r.side },
+  closed: { type: 'text', value: (r) => r.closedAt },
+  net: { type: 'decimal', value: (r) => r.netPnl },
+};
+
 function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; masked: boolean }) {
   const { t } = pnlCopy.useCopy();
   const api = useApi();
@@ -196,9 +208,10 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
       return api.call(TRADE_JOURNAL_CLOSED_TRADES, { owner, since, limit: TRADE_JOURNAL_MAX_TRADES }, { signal });
     },
     `perps-closed-trades:${owner}`,
-    VENUE_POLL_MS,
+    JOURNAL_POLL_MS,
   );
   const journal = read.data;
+  const sorting = useDeskTable('closed-trades', journal?.trades ?? NO_TRADES, TRADE_SORT, true);
   const rules = useMemo(() => (journal && journal.trades.length > 0 ? equityOf(journal) : null), [journal]);
   const words = journalCopy.useCopy().t;
   const net = (trade: JournalTrade) =>
@@ -216,19 +229,24 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
       {journal ? (
         <>
           <p className="pdl-note">
-            {t('Trades bound', { max: TRADE_JOURNAL_MAX_TRADES, days: TRADE_JOURNAL_MAX_DAYS })} <TestMark test={journal.venue.test} />
+            {t('Trades bound', {
+              trades: t('Trades bound trades', { count: TRADE_JOURNAL_MAX_TRADES }),
+              days: t('Trades bound days', { count: TRADE_JOURNAL_MAX_DAYS }),
+            })}{' '}
+            <TestMark test={journal.venue.test} />
           </p>
           <Table
             caption={t('Closed trades')}
             dense
             scroll
-            columns={[
-              { key: 'market', label: t('Market'), cell: (r) => r.symbol },
+            {...sorting.tableProps}
+            columns={sorting.columns([
+              { key: 'market', label: t('Market'), cell: (r: JournalTrade) => r.symbol },
               { key: 'side', label: t('Side'), cell: (r) => (r.side === 'long' ? t('Long') : t('Short')) },
               { key: 'closed', label: t('Closed'), cell: (r) => timeText(r.closedAt) },
               { key: 'net', label: t('Net result'), align: 'end', cell: net, cellMarks: () => ({ 'data-cell': 'net' }) },
-            ]}
-            rows={journal.trades}
+            ])}
+            rows={sorting.rows}
             rowKey={(r) => r.tradeId}
             rowHref={(r) => `/trade/journal?trade=${encodeURIComponent(r.tradeId)}`}
             rowMarks={(r) => ({ 'data-testid': 'perps-closed-trade', 'data-trade': r.tradeId })}

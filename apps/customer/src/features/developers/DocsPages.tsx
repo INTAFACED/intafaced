@@ -240,7 +240,7 @@ type ClockState =
   | { status: 'ready'; reading: ServerClockReading; window: PublishedWindow };
 
 /** The clock check: a button, then the offset and round trip, and whether this clock is inside the published signing window. */
-export function ClockCheck({ testId }: { testId: string }) {
+function ClockCheck({ testId }: { testId: string }) {
   const { t } = docsCopy.useCopy();
   const { api } = useSession();
   const [state, setState] = useState<ClockState>({ status: 'idle' });

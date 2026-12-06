@@ -194,9 +194,13 @@
   margin: 1.428571429rem -1.214285714rem 0;
   border-block-start: 1px solid var(--border);
   border-block-end: 1px solid var(--border);
+  /* Five tabs on a narrow panel: each keeps its words whole and the row scrolls, never a word cut. */
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 :where(.rd) .scan-tab {
-  flex: 1;
+  flex: 1 0 auto;
+  padding-inline: 1.142857143rem;
   color: var(--lit-text-2);
   font-size: 0.928571429rem;
   font-weight: 400;

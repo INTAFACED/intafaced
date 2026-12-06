@@ -1,4 +1,4 @@
-import { useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../tests/demo-world/index.mjs';
@@ -13,7 +13,7 @@ async function openNewTester(page, width, height, routes = async () => {}) {
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await routes();
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
 
@@ -49,6 +49,7 @@ for (const [width, height] of [
     await expect(go).toBeInViewport({ ratio: 1 });
     await expect(go).toHaveAttribute('href', '/wallet/embedded');
 
+    if (width < 1024) await showPart(page, 'Positions');
     const blotter = page.getByTestId('perps-blotter');
     const empty = await blotter.getByTestId('perps-empty-positions').boundingBox();
     const facts = await blotter.getByTestId('venue-header').boundingBox();

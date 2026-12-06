@@ -205,8 +205,6 @@ function Locked({ shape, label }: { shape: GhostShape; label?: string }) {
   );
 }
 
-// ---- state views -------------------------------------------------------------------------------------------
-
 function pressOf(action: NonNullable<Refusal['action']>): React.MouseEventHandler<HTMLAnchorElement> | undefined {
   const { onPress } = action;
   if (!onPress) return undefined;
@@ -564,7 +562,11 @@ export function RoomFrame(props: RoomFrameProps) {
         ) : null}
         <Notices notices={props.notices ?? []} />
         {state.kind === 'ready' && state.partial ? <RefusalBox refusal={state.partial.missing} /> : null}
-        {loading ? (
+        {state.kind === 'loading' && state.note ? (
+          <p className="lt-hint" role="status" data-loading-note>
+            {state.note}
+          </p>
+        ) : loading ? (
           <p className="lt-sr" role="status">
             Loading {title}
           </p>

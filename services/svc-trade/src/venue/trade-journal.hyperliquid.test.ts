@@ -15,7 +15,7 @@ import { InMemoryTradeJournalStore } from './trade-journal-store.js';
  * within one funding hour. Every figure is TEST.
  */
 
-const RECORDING = 'J-derivatives-03-hl-venue.json';
+const RECORDING = 'frozen-2026-12-04-J-derivatives-03.json';
 const loadRecording = (): HlRecording =>
   parseRecording(
     JSON.parse(fs.readFileSync(new URL(`../../../../packages/venue-hyperliquid/recordings/${RECORDING}`, import.meta.url), 'utf8')),

@@ -12,6 +12,9 @@ import {
 import {
   activeLayout,
   addPanel,
+  firstTab,
+  phoneTabOf,
+  phoneTabs,
   addRefusal,
   belowOf,
   canRemove,
@@ -38,7 +41,8 @@ import {
   removePanel,
   renameLayout,
   resetBorder,
-  resetBorders,
+  resetLayout,
+  resetStateOf,
   sharesOf,
   stackOf,
   startFrom,
@@ -79,13 +83,11 @@ const panel = (desk: (typeof DESK_PERP_PRESETS)['trade'], id: string) => desk.pa
 
 describe("the perp desk's presets as docked columns", () => {
   it('each preset is a tree of borders that run the whole length of what they divide', () => {
-    expect(shape(treeOf(DESK_PERP_PRESETS.trade))).toBe(
-      'cols@18(cols@6(rows@10(account,markets),rows@14(chart,positions)),rows@18(order,orders))',
-    );
-    // Trade's ticket heads the last column, in the window (issue 13097); Scanner's and Options' waits below the window,
-    // where the last column scrolls to it.
-    for (const id of ['scanner', 'options'] as const) expect(belowOf(DESK_PERP_PRESETS[id])?.id).toBe('order');
-    for (const id of ['trade', 'chart-focus', 'two-charts', 'pnl'] as const) expect(belowOf(DESK_PERP_PRESETS[id])).toBeNull();
+    expect(shape(treeOf(DESK_PERP_PRESETS.trade))).toBe('cols@18(cols@6(rows@10(account,markets),chart),rows@12(orders,positions))');
+    // Trade's, Scanner's and Options' ticket waits below the window, where the last column scrolls to it; an order opens
+    // it over the desk (issues 13097, 13830).
+    for (const id of ['trade', 'scanner', 'options'] as const) expect(belowOf(DESK_PERP_PRESETS[id])?.id).toBe('order');
+    for (const id of ['chart-focus', 'two-charts', 'pnl'] as const) expect(belowOf(DESK_PERP_PRESETS[id])).toBeNull();
     expect(shape(treeOf(DESK_PERP_PRESETS['chart-focus']))).toBe('cols@19(rows@19(chart,positions),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS['two-charts']))).toBe('cols@19(rows@18(cols@10(chart,chart-2),positions),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS.scanner))).toBe('cols@14(cols@6(asset,scanner),chart)');
@@ -99,18 +101,18 @@ describe("the perp desk's presets as docked columns", () => {
   it("maps the desk's docked columns onto the 24-column grid without loss: each split's shares are whole grid cells that sum to its part", () => {
     const tree = treeOf(DESK_PERP_PRESETS.trade)!;
     if (tree.kind !== 'split' || tree.a.kind !== 'split' || tree.b.kind !== 'split') throw new Error('shape');
-    if (tree.a.b.kind !== 'split') throw new Error('shape');
-    // The ticket's column beside the rest, the account's beside the chart, the chart over the positions, the ticket over
-    // the recent orders.
+    if (tree.a.a.kind !== 'split') throw new Error('shape');
+    // The last column beside the rest, the account's beside the chart, the account over the markets, the recent orders
+    // over the positions, each half of the last column (the redesign's S01).
     expect(sharesOf(tree)).toEqual([18, 6]);
     expect(sharesOf(tree.a)).toEqual([6, 12]);
-    expect(sharesOf(tree.a.b)).toEqual([14, 10]);
-    expect(sharesOf(tree.b)).toEqual([18, 6]);
+    expect(sharesOf(tree.a.a)).toEqual([10, 14]);
+    expect(sharesOf(tree.b)).toEqual([12, 12]);
     // Drawn and stored are the same numbers: each panel's grid is exactly the cells its split shares give it.
-    expect(panel(DESK_PERP_PRESETS.trade, 'chart').grid).toEqual({ x: 6, y: 0, w: 12, h: 14 });
-    expect(panel(DESK_PERP_PRESETS.trade, 'positions').grid).toEqual({ x: 6, y: 14, w: 12, h: 10 });
-    expect(panel(DESK_PERP_PRESETS.trade, 'order').grid).toEqual({ x: 18, y: 0, w: 6, h: 18 });
-    expect(panel(DESK_PERP_PRESETS.trade, 'orders').grid).toEqual({ x: 18, y: 18, w: 6, h: 6 });
+    expect(panel(DESK_PERP_PRESETS.trade, 'chart').grid).toEqual({ x: 6, y: 0, w: 12, h: 24 });
+    expect(panel(DESK_PERP_PRESETS.trade, 'orders').grid).toEqual({ x: 18, y: 0, w: 6, h: 12 });
+    expect(panel(DESK_PERP_PRESETS.trade, 'positions').grid).toEqual({ x: 18, y: 12, w: 6, h: 12 });
+    expect(panel(DESK_PERP_PRESETS.trade, 'order').grid).toEqual({ x: 18, y: 24, w: 6, h: 24 });
     expect(sharesOf(tree)[0] + sharesOf(tree)[1]).toBe(DESK_GRID_COLUMNS);
   });
 
@@ -157,17 +159,16 @@ describe('borders', () => {
 
   it('move in whole grid steps: the panels ending on the border grow, the ones starting on it move with it, nothing else', () => {
     const moved = moveBorder(trade, '', 17);
-    expect(panel(moved, 'order').grid).toEqual({ x: 17, y: 0, w: 7, h: 18 });
-    expect(panel(moved, 'orders').grid).toEqual({ x: 17, y: 18, w: 7, h: 6 });
-    expect(panel(moved, 'chart').grid).toEqual({ x: 6, y: 0, w: 11, h: 14 });
-    expect(panel(moved, 'positions').grid).toEqual({ x: 6, y: 14, w: 11, h: 10 });
+    expect(panel(moved, 'orders').grid).toEqual({ x: 17, y: 0, w: 7, h: 12 });
+    expect(panel(moved, 'positions').grid).toEqual({ x: 17, y: 12, w: 7, h: 12 });
+    expect(panel(moved, 'chart').grid).toEqual({ x: 6, y: 0, w: 11, h: 24 });
     for (const id of ['account', 'markets']) expect(panel(moved, id).grid).toEqual(panel(trade, id).grid);
     // A drag lands on the nearest grid line.
     expect(panel(moveBorder(trade, '', 16.6), 'orders').grid.x).toBe(17);
     // The rows border, inside the last column.
-    expect(panel(moveBorder(trade, 'b', 12), 'orders').grid).toEqual({ x: 18, y: 12, w: 6, h: 12 });
-    // The rows border under the chart.
-    expect(panel(moveBorder(trade, 'ab', 12), 'positions').grid).toEqual({ x: 6, y: 12, w: 12, h: 12 });
+    expect(panel(moveBorder(trade, 'b', 8), 'positions').grid).toEqual({ x: 18, y: 8, w: 6, h: 16 });
+    // The rows border under the account.
+    expect(panel(moveBorder(trade, 'aa', 12), 'markets').grid).toEqual({ x: 0, y: 12, w: 6, h: 12 });
   });
 
   it('never leave a panel under its least size, and a border that goes nowhere changes nothing', () => {
@@ -186,7 +187,65 @@ describe('borders', () => {
     const moved = moveBorder(moveBorder(trade, '', 15), 'a', 7);
     expect(panel(resetBorder(moved, ''), 'orders').grid.x).toBe(18);
     expect(panel(resetBorder(moved, ''), 'markets').grid.w).toBe(7);
-    expect(resetBorders(moved).panels).toEqual(trade.panels);
+    expect(resetLayout(moved, BTC).panels).toEqual(trade.panels);
+  });
+
+  it('Reset layout puts a preset back after a panel was added, one removed, one moved and a border dragged (#13358)', () => {
+    // The beta's walk: Chart focus, a border dragged, then the ladder added; Reset stayed greyed out for good.
+    const focus = startFrom('chart-focus', MARKETS);
+    const dragged = moveBorder(focus, '', 16);
+    expect(resetStateOf(dragged)).toBe('can');
+    const ladder = addPanel(dragged, 'depth', BTC);
+    expect(ladder.panels.map((p) => p.id)).toContain('depth');
+    expect(resetStateOf(ladder)).toBe('can');
+    const back = resetLayout(ladder, BTC);
+    expect(back.panels.map(({ id, type, grid }) => ({ id, type, grid }))).toEqual(
+      DESK_PERP_PRESETS['chart-focus'].panels.map(({ id, type, grid }) => ({ id, type, grid })),
+    );
+    expect(back.links).toEqual(focus.links);
+    expect(resetStateOf(back)).toBe('at-preset');
+    expect(resetLayout(back, BTC)).toBe(back);
+
+    // All four on Trade: a panel added, one removed, one moved and a border dragged; the chart keeps its own settings.
+    let desk = startFrom('trade', MARKETS);
+    desk = { ...desk, panels: desk.panels.map((p) => (p.id === 'chart' ? { ...p, settings: { interval: '4h' } } : p)) };
+    desk = addPanel(desk, 'tape', BTC);
+    desk = removePanel(desk, 'markets', BTC);
+    desk = movePanel(desk, 'orders', 'chart', 'swap');
+    desk = moveBorder(desk, '', 15);
+    const reset = resetLayout(desk, BTC);
+    expect(reset.panels.map(({ id, type, grid }) => ({ id, type, grid }))).toEqual(
+      DESK_PERP_PRESETS.trade.panels.map(({ id, type, grid }) => ({ id, type, grid })),
+    );
+    expect(reset.panels.find((p) => p.id === 'chart')!.settings).toEqual({ interval: '4h' });
+    expect(reset.links!.members).toEqual(DESK_PERP_PRESETS.trade.links!.members);
+    expect(reset.links!.groups.green).toEqual(BTC);
+    expect(drawable(reset)).toBe(true);
+  });
+
+  it("Reset layout brings back Two charts' second chart in its own group, and the order ticket on the desk's market", () => {
+    let desk = startFrom('two-charts', MARKETS);
+    desk = removePanel(desk, 'chart-2', BTC);
+    desk = removePanel(desk, 'order', BTC);
+    expect(desk.links!.groups.blue).toBeUndefined();
+    const reset = resetLayout(desk, SOL);
+    expect(reset.panels.map((p) => p.id).sort()).toEqual(['chart', 'chart-2', 'order', 'positions']);
+    expect(reset.links!.members).toEqual(DESK_PERP_PRESETS['two-charts'].links!.members);
+    expect(reset.links!.groups.green).toEqual(SOL);
+    expect(
+      marketOf(
+        reset,
+        reset.panels.find((p) => p.id === 'order')!,
+        SOL,
+      ),
+    ).toEqual(SOL);
+  });
+
+  it('Reset layout says why it can do nothing: the layout is as its preset, or it started from scratch', () => {
+    for (const preset of DESK_PERP_PRESET_IDS) expect(resetStateOf(startFrom(preset, MARKETS))).toBe('at-preset');
+    const scratch = addPanel(startFrom('scratch', MARKETS), 'chart', BTC);
+    expect(resetStateOf(scratch)).toBe('scratch');
+    expect(resetLayout(scratch, BTC)).toBe(scratch);
   });
 });
 
@@ -278,9 +337,9 @@ describe("the person's own layouts", () => {
     const stored = { ...state, layouts: [{ ...state.layouts[0]!, desk: kept }, ...state.layouts.slice(1)] };
     const read = readLayouts(JSON.stringify(stored), first) as PerpLayouts;
     const trade = read.layouts[0]!.desk;
-    // Each panel where Trade has it now: the ticket on the first screen, nothing below the window.
+    // Each panel where Trade has it now: the recent orders and the positions each half the last column.
     for (const one of trade.panels) expect(one.grid, one.id).toEqual(panel(DESK_PERP_PRESETS.trade, one.id).grid);
-    expect(belowOf(trade)).toBeNull();
+    expect(belowOf(trade)?.id).toBe('order');
     // Its settings, links and market kept, and the other layouts as they were.
     expect(panel(trade, 'chart').settings).toEqual({ interval: '4h' });
     expect(trade.links).toEqual(kept.links);
@@ -297,6 +356,33 @@ describe("the person's own layouts", () => {
     expect(readTheirs.layouts[0]!.desk).toEqual(theirs);
     // A layout made from another preset that happens to share Trade's old grids is not Trade: untouched.
     expect(withCurrentPreset({ ...kept, preset: 'options' })).toEqual({ ...kept, preset: 'options' });
+  });
+
+  it("a Trade kept as issue 13097 shipped it, the ticket over the recent orders, opens in the redesign's S01 now (issue 13830)", () => {
+    const SHIPPED: Record<string, { x: number; y: number; w: number; h: number }> = {
+      account: { x: 0, y: 0, w: 6, h: 10 },
+      markets: { x: 0, y: 10, w: 6, h: 14 },
+      chart: { x: 6, y: 0, w: 12, h: 14 },
+      positions: { x: 6, y: 14, w: 12, h: 10 },
+      order: { x: 18, y: 0, w: 6, h: 18 },
+      orders: { x: 18, y: 18, w: 6, h: 6 },
+    };
+    const state = first();
+    const old = chooseIn(state.layouts[0]!.desk, 'chart', SOL, BTC).desk;
+    const kept = { ...old, panels: old.panels.map((p) => ({ ...p, grid: SHIPPED[p.id]! })) };
+    expect(drawable(kept)).toBe(true);
+    const read = readLayouts(JSON.stringify({ ...state, layouts: [{ ...state.layouts[0]!, desk: kept }] }), first) as PerpLayouts;
+    const trade = read.layouts[0]!.desk;
+    for (const one of trade.panels) expect(one.grid, one.id).toEqual(panel(DESK_PERP_PRESETS.trade, one.id).grid);
+    expect(trade.links?.groups.green?.symbol).toBe('SOL-PERP');
+    // One the person arranged since stays theirs.
+    const theirs = {
+      ...kept,
+      panels: kept.panels.map((p) =>
+        p.id === 'order' ? { ...p, grid: { ...p.grid, h: 17 } } : p.id === 'orders' ? { ...p, grid: { ...p.grid, y: 17, h: 7 } } : p,
+      ),
+    };
+    expect(withCurrentPreset(theirs)).toEqual(theirs);
   });
 });
 
@@ -411,12 +497,13 @@ describe('panels added, removed and moved', () => {
     expect(panel(swapped, 'markets').grid).toEqual(panel(desk, 'order').grid);
     expect(panel(swapped, 'order').grid).toEqual(panel(desk, 'markets').grid);
     const docked = movePanel(desk, 'markets', 'positions', 'bottom');
-    expect(shape(treeOf(docked))).toBe('cols@18(cols@6(account,rows@19(rows@14(chart,positions),markets)),rows@18(order,orders))');
-    expect(neighbour(desk, 'chart', 'start')?.id).toBe('account');
-    expect(neighbour(desk, 'chart', 'end')?.id).toBe('order');
-    expect(neighbour(desk, 'positions', 'end')?.id).toBe('orders');
-    expect(neighbour(desk, 'order', 'bottom')?.id).toBe('orders');
-    expect(neighbour(desk, 'order', 'end')).toBeNull();
+    expect(shape(treeOf(docked))).toBe('cols@18(cols@6(account,chart),rows@18(rows@12(orders,positions),markets))');
+    // The chart's start edge runs past the account and the markets: its neighbour there is the larger, the markets.
+    expect(neighbour(desk, 'chart', 'start')?.id).toBe('markets');
+    expect(neighbour(desk, 'chart', 'end')?.id).toBe('orders');
+    expect(neighbour(desk, 'account', 'end')?.id).toBe('chart');
+    expect(neighbour(desk, 'orders', 'bottom')?.id).toBe('positions');
+    expect(neighbour(desk, 'orders', 'end')).toBeNull();
   });
 
   it('any run of adds, removes, moves and resizes keeps a layout the desk can draw and read back', () => {
@@ -438,6 +525,14 @@ describe('panels added, removed and moved', () => {
       }
       const state = { layouts: [{ id: 'mine', name: 'Mine', desk }], active: 'mine' };
       expect(readLayouts(JSON.stringify(state), first)).toEqual(state);
+      // Whatever was done, a layout made from a preset resets to the preset's panels, places and sizes.
+      if (from === 'scratch') continue;
+      const reset = resetLayout(desk, BTC);
+      expect(reset.panels.map(({ id, type, grid }) => ({ id, type, grid }))).toEqual(
+        DESK_PERP_PRESETS[from].panels.map(({ id, type, grid }) => ({ id, type, grid })),
+      );
+      expect(drawable(reset)).toBe(true);
+      expect(resetStateOf(reset)).toBe('at-preset');
     }
   });
 });
@@ -479,6 +574,34 @@ describe('a spot desk (#12915)', () => {
 
 // Issue 13101: a phone stacks the chart first; with a step before trading (verify, or a wallet) the account panel, whose
 // main key is that step, follows the chart straight away, and otherwise keeps its place after the positions and orders.
+// Issue 12942: a phone shows one part of the layout at a time, chart first, each panel in exactly one part.
+describe('the phone parts', () => {
+  const parts = (desk: Parameters<typeof phoneTabs>[0], stepFirst = false) =>
+    phoneTabs(desk, stepFirst).map(({ tab, panels }) => [tab, panels.map((one) => one.type)]);
+  it('Trade: chart, order, positions and orders with the account, markets; it opens on the chart', () => {
+    expect(parts(DESK_PERP_PRESETS.trade)).toEqual([
+      ['chart', ['chart']],
+      ['order', ['order-entry']],
+      ['positions', ['positions', 'orders', 'account']],
+      ['markets', ['watchlist']],
+    ]);
+    expect(firstTab(phoneTabs(DESK_PERP_PRESETS.trade))).toBe('chart');
+  });
+  it('a step before trading puts the account under the chart', () => {
+    expect(parts(DESK_PERP_PRESETS.trade, true)[0]).toEqual(['chart', ['chart', 'account']]);
+    expect(phoneTabOf(DESK_PERP_PRESETS.trade, 'account', true)).toBe('chart');
+  });
+  it('every preset shows every panel once, and opens on its chart, else its positions, else its first part', () => {
+    for (const desk of Object.values(DESK_PERP_PRESETS)) {
+      const shown = phoneTabs(desk).flatMap((one) => one.panels);
+      expect(shown.map((one) => one.id).sort()).toEqual(desk.panels.map((one) => one.id).sort());
+      const opens = firstTab(phoneTabs(desk));
+      const tabs = phoneTabs(desk).map((one) => one.tab);
+      expect(opens).toBe(tabs.includes('chart') ? 'chart' : tabs.includes('positions') ? 'positions' : tabs[0]);
+    }
+  });
+});
+
 describe('the phone stack', () => {
   const ids = (stepFirst: boolean) => stackOf(DESK_PERP_PRESETS.trade, stepFirst).map((one) => one.type);
   it('a trader: the chart, the positions and orders, the ticket, then the account and the markets', () => {

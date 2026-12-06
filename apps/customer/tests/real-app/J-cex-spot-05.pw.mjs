@@ -196,7 +196,8 @@ test(`${J} #1 opens Open orders: each open venue order with its price, amount, f
   expect(new Set(open.map((o) => o.symbol))).toEqual(new Set([SPOT, PERP]));
   for (const o of open) {
     const row = rowOf(page, o.venueClientOrderId);
-    await expect(row.locator('td').nth(1)).toHaveText(o.symbol);
+    // The spot desk names an order on a perpetual as one, so it never reads as the desk's own.
+    await expect(row.locator('td').nth(1)).toHaveText(o.symbol === PERP ? `${PERP} Perpetual` : o.symbol);
     await expect.poll(async () => shownUnits(await row.locator('[data-cell=price]').innerText())).toBe(toUnits(o.price));
     await expect.poll(async () => shownUnits(await row.locator('[data-cell=amount]').innerText())).toBe(toUnits(o.amount));
     await expect.poll(async () => shownUnits(await row.locator('[data-cell=filled]').innerText())).toBe(0n);
@@ -570,7 +571,7 @@ test(`${J} #6 cancels a batch by ids, then the selected, then spot only, then al
   const ask = page.getByTestId('venue-cancel-ask');
   await expect(ask).toContainText('Cancel the orders you selected?');
   let asked = signatures(wallet);
-  await ask.getByRole('button', { name: 'Cancel 1 orders' }).click();
+  await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
   await expect(ask.locator(`li[data-client-order-id="${x2}"]`)).toContainText(`${SPOT} ${x2}: cancelled on the venue`, { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
@@ -582,9 +583,9 @@ test(`${J} #6 cancels a batch by ids, then the selected, then spot only, then al
   const perpBefore = await venueOrder(owner, s.orders.p);
   await page.getByRole('button', { name: 'Cancel all: spot only' }).click();
   await expect(ask).toContainText('Cancel every open spot order?');
-  await expect(ask).toContainText('1 open spot orders are cancelled in one request you sign once. Other products’ orders stay.');
+  await expect(ask).toContainText('1 open spot order is cancelled in one request you sign once. Other products’ orders stay.');
   asked = signatures(wallet);
-  await ask.getByRole('button', { name: 'Cancel 1 orders' }).click();
+  await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
   await expect(ask.locator(`li[data-client-order-id="${x3}"]`)).toContainText('cancelled on the venue', { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
@@ -599,7 +600,7 @@ test(`${J} #6 cancels a batch by ids, then the selected, then spot only, then al
   });
   await page.getByRole('button', { name: 'Cancel all markets' }).click();
   await expect(ask).toContainText('Cancel every open order in every market?');
-  await ask.getByRole('button', { name: 'Cancel 1 orders' }).click();
+  await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
   await expect(ask.locator(`li[data-client-order-id="${s.orders.p}"]`)).toContainText(`${PERP} ${s.orders.p}: cancelled on the venue`, {
     timeout: 20_000,

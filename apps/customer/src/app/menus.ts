@@ -1,5 +1,5 @@
 import type { Door } from './navigation';
-import { defaultDeskPair, findRoom, roomDescription, roomTitle, tradeTabHref } from './navigation';
+import { findRoom, roomDescription, roomTitle } from './navigation';
 import type { UiLocale } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { bankPath } from './rooms/money';
@@ -15,14 +15,10 @@ type PlainKey =
   | 'Trades, orders and transfers'
   | 'Profit and loss'
   | 'What your trades have made or lost'
-  | 'Trading account'
-  | 'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them'
+  | 'Trading workspace'
+  | 'Opens on the layout you used last'
   | 'Algo editor'
   | 'The strategy code editor, on sample data'
-  | 'Markets'
-  | 'Prices for every market'
-  | 'Spot'
-  | 'Charts, order book and orders'
   | 'Buy and sell'
   | 'Buy crypto in a few steps'
   | 'Convert'
@@ -80,9 +76,10 @@ function pathOf(href: string): string {
  * holds every room of the one ledger, the Assets and Bank rooms alike. A row whose route
  * belongs to a hidden feature would be dropped (none is today); a tab
  * left with no rows is a plain link. More and Settings need a session, so a signed-out visitor's More tab opens the public Help centre
- * (`/help`) and lists only that; a signed-in person gets `/more` and `/support`.
+ * (`/help`) and lists only that; a signed-in person gets `/more` and `/support`. Simple and Pro hold the same doors and rows;
+ * the mode only changes how the Advanced rows are grouped where they are drawn.
  */
-export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec[] {
+export function tabSpecs(_layoutMode: 'simple' | 'pro', signedIn = true): TabSpec[] {
   const all: TabSpec[] = [
     { door: 'Home', href: '/home', icon: 'home', items: [] },
     {
@@ -114,23 +111,29 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
       ],
     },
     {
+      // The Trade door opens the markets list in Simple as in Pro, on the computer and the phone's bottom bar alike: a
+      // trader picks a market there, never lands on one desk the venue may hold no trade on.
       door: 'Trade',
-      href: tradeTabHref(layoutMode),
+      href: '/trade',
       icon: 'markets',
       items: [
-        { id: 'markets', href: '/trade', icon: 'markets', title: 'Markets', description: 'Prices for every market' },
-        { id: 'spot', href: `/trade/spot/${defaultDeskPair}`, icon: 'spot', title: 'Spot', description: 'Charts, order book and orders' },
+        { id: 'markets', href: '/trade', icon: 'markets' },
+        {
+          id: 'workspace',
+          href: '/trade/futures',
+          icon: 'spot',
+          title: 'Trading workspace',
+          description: 'Opens on the layout you used last',
+        },
         { id: 'buy', href: '/trade/buy', icon: 'buy', title: 'Buy and sell', description: 'Buy crypto in a few steps' },
         { id: 'convert', href: '/trade/convert', icon: 'convert', title: 'Convert', description: 'Swap one asset for another' },
-        {
-          id: 'trading-account',
-          href: '/trade/futures?open=account',
-          icon: 'wallet',
-          title: 'Trading account',
-          description: 'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them',
-        },
+        // The trader's own history: past orders, open positions and closed trades, each one press from the menu.
+        { id: 'orders', href: '/trade/orders', icon: 'activity', title: 'Orders', description: 'Open and past orders' },
+        { id: 'positions', href: '/trade/positions', icon: 'wallet' },
+        { id: 'journal', href: '/trade/journal', icon: 'academy' },
+        { id: 'risk-rules', href: '/trade/risk/rules', icon: 'settings', group: 'Advanced' },
+        { id: 'downloads', href: '/trade/markets/downloads', icon: 'receive', group: 'Advanced' },
         { id: 'margin', href: '/trade/margin', icon: 'margin', group: 'Advanced' },
-        { id: 'futures', href: '/trade/futures', icon: 'futures', group: 'Advanced' },
         { id: 'options', href: '/trade/options', icon: 'options', group: 'Advanced' },
         { id: 'copy', href: '/trade/copy', icon: 'user', group: 'Advanced' },
         { id: 'bots', href: '/trade/bots', icon: 'settings', group: 'Advanced' },
@@ -143,14 +146,6 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
           icon: 'activity',
           title: 'Algo editor',
           description: 'The strategy code editor, on sample data',
-          group: 'Advanced',
-        },
-        {
-          id: 'orders',
-          href: '/trade/orders',
-          icon: 'activity',
-          title: 'Orders',
-          description: 'Open and past orders',
           group: 'Advanced',
         },
       ],
