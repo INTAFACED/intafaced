@@ -1000,7 +1000,10 @@ test('J-p2p-01 #8 the seller releases; the order says Completed with the coins a
   // The order list puts it under Completed, in the same words.
   await page.goto('/uc/order');
   const row = page.locator(`tr[data-order="${state.tradeId}"]`);
-  await expect(row).toContainText('Completed');
+  // The row's status: the Completed chip in the done tone, with the escrow settled under it.
+  await expect(row.locator('[data-status]')).toHaveText('Completed');
+  await expect(row.locator('[data-status]')).toHaveAttribute('data-status', 'done');
+  await expect(row).toContainText('Escrow settled');
   await page
     .getByTestId('order-filters')
     .getByRole('button', { name: /^Completed \(\d+\)$/ })
