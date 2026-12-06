@@ -502,6 +502,12 @@ const ORDER_RETRY_INFIX = ':retry:';
 const cancelNotTaken = (row: StoredVenueAction): boolean =>
   row.signature !== null && !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
 /**
+ * A move of a stop or take profit the venue definitely answered: that move is done. The next press to the same trigger
+ * (a stop dragged away and back) is a new move under its own try, never the old one replayed while the venue holds
+ * another trigger. An unsigned or unanswered move is still the same action, sent at most once.
+ */
+const moveAnswered = (row: StoredVenueAction): boolean => row.signature !== null && row.lastOutcome?.definite === true;
+/**
  * A press by the person, not one of our own senders (an agent account, a live run, Convert, the protection engine), which
  * prepare and submit a cancel under the key they chose and read its stored answer themselves.
  */
@@ -2693,7 +2699,9 @@ export class UserVenueDoor {
         ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), refusedOrder)
         : (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders') && personPresses(caller)
           ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), cancelNotTaken)
-          : this.businessKey(intent, req.actionKey);
+          : intent.kind === 'move_trigger' && personPresses(caller)
+            ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
+            : this.businessKey(intent, req.actionKey);
     const deadlineAt = parseRequestDeadline(req.requestDeadline);
     // J-cex-spot-04 #7: a fresh action whose request deadline has passed is refused before any step-up, venue call or
     // hold. A replay of an already-stored key is waived so retries still see their stored action.
