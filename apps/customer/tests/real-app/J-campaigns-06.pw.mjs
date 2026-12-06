@@ -11,6 +11,8 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, TEST_WALLET, testWalletKey } from './test-wallet.mjs';
 import { sameDecimal, venueBalance } from './venue.mjs';
+import { chainReceipt, rewardFunds } from './reward-funds.mjs';
+import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 
 // J-campaigns-06, in the running app (docs/roadmap/journeys.json): I watch my invitees qualify and get paid. One test per
 // step, titled "J-campaigns-06 #<n>", run in order. The referral programme is this run's TEST referral campaign, made by
@@ -24,13 +26,24 @@ import { sameDecimal, venueBalance } from './venue.mjs';
 // TEST wallet to their account in the venue room and signs a real TEST chain transfer from it into their venue account,
 // which the stack's TEST venue credits; svc-trade's user-venue door is on for that moment only and off after. The bus is
 // then read to show that no deposit of the friend's was announced for it.
-// #3 to #8 (rewards, rebate share, commissions, tiers and caps, a frozen beneficiary, the statement) are added in full by
-// the slices that build them (CM-referral-03, CM-referral-04).
+// #3: each side's reward is INTAFACED's own TEST money (launch money model, OWNER 226 and 288): owed from the programme's
+// budget once the friend qualified, and paid in TEST USDC from our TEST rewards wallet on the stack's TEST chain to that
+// side's own connected wallet, never to a balance. The pot is funded by the founders from builder fees the TEST venue
+// credited us on this file's own sells, and those fees are claimed to our rewards wallet (reward-funds.mjs); the venue
+// door is on for that step only and off after. The step's money clauses (owed once even when every event comes again, an
+// empty pot pending funding and paid once after funding, a frozen invitee at pay time kept owed) are also proven against
+// real Postgres, the reference ledger and a TEST chain in services/svc-campaigns/src/referral-rewards.pg.test.ts.
+// #4 to #8 (rebate share, commissions, tiers and caps, a frozen beneficiary, the statement) are added in full by the
+// slices that build them (CM-referral-03, CM-referral-04).
 const J = 'J-campaigns-06';
+const RUN = process.env.JOURNEY_RUN_ID ?? 'local';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const tag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const REFERRER_REWARD = '0.01';
 const REFEREE_REWARD = '0.005';
+// Each side's reward is owed by INTAFACED and paid in USDC, the launch path's one reward asset; the criteria stay in USDT.
+const REWARD_ASSET = 'USDC';
+const USDC_DECIMALS = 6;
 
 test.describe.configure({ mode: 'default' });
 
@@ -68,12 +81,15 @@ async function liveProgramme(name) {
     startsAt: new Date(Date.now() - 60_000).toISOString(),
     endsAt: new Date(Date.now() + 14 * 86_400_000).toISOString(),
     participation: { exclusions: [], regionScope: 'platform' },
-    budget: { asset: 'USDT', limit: '1' },
+    budget: { asset: REWARD_ASSET, limit: '1' },
     limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
     referral: {
       sides: 'double',
       criteria: { verification: 'full', asset: 'USDT', depositMin: '20', tradeVolumeMin: '0.01', windowSeconds: 7 * 86_400 },
-      rewards: { referrer: { asset: 'USDT', amount: REFERRER_REWARD }, referee: { asset: 'USDT', amount: REFEREE_REWARD } },
+      rewards: {
+        referrer: { asset: REWARD_ASSET, amount: REFERRER_REWARD },
+        referee: { asset: REWARD_ASSET, amount: REFEREE_REWARD },
+      },
     },
   };
   const made = data(await ctx.edge.mutate('campaigns', 'ops.campaigns.create', definition, a), 'ops.campaigns.create');
@@ -247,7 +263,9 @@ test(`${J} #1 opens /uc/promotion/mypromotion: the invitee list with each invite
     await expect(stepCell(row, step)).toHaveAttribute('data-done', 'false');
     await expect(stepCell(row, step)).toHaveText('Not done');
   }
-  await expect(list.getByRole('columnheader')).toHaveText(['Invitee', 'Joined', 'Verified', 'Deposited', 'Traded', 'State']);
+  await expect(list.getByRole('columnheader')).toHaveText(['Invitee', 'Joined', 'Verified', 'Deposited', 'Traded', 'State', 'Rewards']);
+  // No reward is shown before the invitee qualifies, and none is invented.
+  await expect(row.getByTestId('invitee-rewards')).toHaveText('None until they qualify.');
   await expect(row).toContainText(`Programme: ${programme.name}`);
 
   // No private invitee detail: not on the page, and not in what the service answers the referrer.
@@ -257,8 +275,9 @@ test(`${J} #1 opens /uc/promotion/mypromotion: the invitee list with each invite
   for (const detail of [friend.handle, friend.email, friendId, friendId.toLowerCase()]) expect(text).not.toContain(detail);
   expect(answer.total).toBe(1);
   expect(Object.keys(answer.invitees[0]).sort()).toEqual(
-    ['attachedAt', 'place', 'programme', 'qualifiedAt', 'state', 'steps', 'windowClosesAt'].sort(),
+    ['attachedAt', 'place', 'programme', 'qualifiedAt', 'rewards', 'state', 'steps', 'windowClosesAt'].sort(),
   );
+  expect(answer.invitees[0].rewards).toEqual({ mine: null, theirs: null });
   // Another person's list does not show this invitee.
   expect((await inviteesOf(friend)).invitees).toEqual([]);
   await signOutBrowser(friendPage.context());
@@ -361,5 +380,130 @@ test(`${J} #2 an invitee finishes the last step: the summary moves from in progr
   await page.reload();
   await expect(page.getByTestId('referral-invitee')).toHaveCount(1);
   await expect(page.getByTestId('referral-invitee')).toHaveAttribute('data-state', 'qualified');
-  run.write({ qualifiedAt: qualified.qualifiedAt });
+  run.write({ qualifiedAt: qualified.qualifiedAt, friendWallet: wallet.toLowerCase() });
+});
+
+// ── #3: each side's reward, owed once and paid once to that side's own wallet ─────────────────────────────────────────
+
+const funds = rewardFunds({ J, RUN, operators });
+
+/** Connects the person's own TEST wallet to their account in the venue room, signing the connection in it. */
+async function connectOwnWallet(page, who, privateKey) {
+  await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl: GATE_URL });
+  await signIn(page, who);
+  await page.goto('/wallet/venue');
+  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
+  await page.getByRole('button', { name: 'Connect to my account' }).click();
+  await page.locator('[data-sheet="sign"]').getByRole('button', { name: 'Continue in wallet' }).click();
+  await expect(page.getByRole('heading', { name: 'Connected' })).toBeVisible();
+}
+
+/** The person's own rewards, as svc-campaigns answers their own session (which notes their connected wallet on them). */
+async function rewardsOf(who) {
+  const res = await (await api(who)).get(`/api/campaigns/trpc/rewards.mine?input=${encodeURIComponent('{}')}`);
+  if (!res.body?.result) throw new Error(`rewards.mine refused (${res.status}): ${JSON.stringify(res.body).slice(0, 300)}`);
+  return res.body.result.data.rewards;
+}
+
+const units = (amount) => {
+  const [w, f = ''] = amount.split('.');
+  return BigInt(w + f.padEnd(USDC_DECIMALS, '0'));
+};
+
+/** One side's reward on its own account: owed once, paid once, to `wallet`, as the TEST chain itself records it. */
+async function paidOnceTo(who, key, amount, wallet) {
+  const reward = (await rewardsOf(who)).filter((r) => r.rewardKey === key);
+  expect(reward, `${key} is one reward on its own account`).toHaveLength(1);
+  const [r] = reward;
+  expect(r).toMatchObject({ state: 'paid', asset: REWARD_ASSET, amount, form: 'paid' });
+  expect(r.owed?.txId, 'owed once in the ledger').toBeTruthy();
+  expect(r.attempts.filter((a) => a.outcome === 'owed')).toHaveLength(1);
+  expect(r.attempts.filter((a) => a.outcome === 'paid')).toHaveLength(1);
+  expect(r.payout?.chainTx).toMatch(/^0x[0-9a-f]{64}$/);
+  expect(r.payout.toWallet).toBe(wallet);
+  // On the chain: one transfer of exactly this reward to this side's wallet, in that transaction.
+  const receipt = await chainReceipt(r.payout.chainTx);
+  const toThem = receipt.transfers.filter((t) => t.to.toLowerCase() === wallet);
+  expect(toThem, JSON.stringify(receipt.transfers)).toHaveLength(1);
+  expect(BigInt(toThem[0].value)).toBe(units(amount));
+  return r;
+}
+
+test(`${J} #3 the reward is paid: a reward for me and one for my invitee, each recorded owed once and paid once to that side's connected wallet with its chain reference`, async ({
+  browser,
+  stepPicture,
+}) => {
+  test.setTimeout(900_000);
+  const { referrer, friend, friendId, programmeId, friendWallet } = state('referrer', 'friend', 'friendId', 'programmeId', 'friendWallet');
+  const referrerId = (await api(referrer)).userId.toLowerCase();
+  const mineKey = `referral:${programmeId}:${friendId.toLowerCase()}:referrer:${referrerId}`;
+  const theirsKey = `referral:${programmeId}:${friendId.toLowerCase()}:referee:${friendId.toLowerCase()}`;
+
+  // Qualified in #2: each side has exactly one reward, written then, whatever the reward pot held at that moment.
+  const atQualify = (await inviteesOf(referrer)).invitees[0].rewards;
+  expect(atQualify.mine).toMatchObject({ asset: REWARD_ASSET, amount: REFERRER_REWARD });
+  expect(atQualify.theirs).toMatchObject({ asset: REWARD_ASSET, amount: REFEREE_REWARD, reason: null, chainTx: null });
+  expect(atQualify.mine.state).not.toBe('paid');
+
+  const page = await (await browser.newContext()).newPage();
+  const referrerKey = testWalletKey();
+  const referrerWallet = privateKeyToAccount(referrerKey).address.toLowerCase();
+  restartWithSetting('trade', 'LOCAL_STACK_USER_VENUE', 'on');
+  try {
+    // INTAFACED's own TEST money: builder fees on this file's own sells fund the USDC reward pot (A asks, B approves),
+    // and the claim of those fees moves them to our TEST rewards wallet on the TEST chain.
+    const fees = await funds.earnBuilderFees(referrer, 2);
+    await funds.fundPotFromFees(`TEST-${J}-${tag}`, fees);
+    await funds.claimOurBuilderFees();
+    // The referrer connects their own TEST wallet; the friend connected theirs in #2.
+    await connectOwnWallet(page, referrer, referrerKey);
+    // Each reads their own rewards in their own session, which is where each side's wallet is noted, and each is paid.
+    await expect
+      .poll(
+        async () => {
+          await rewardsOf(friend);
+          const { mine, theirs } = (await inviteesOf(referrer)).invitees[0].rewards;
+          return `${mine.state}/${theirs.state}`;
+        },
+        { timeout: 240_000, intervals: [5_000] },
+      )
+      .toBe('paid/paid');
+  } finally {
+    restartWithSetting('trade', 'LOCAL_STACK_USER_VENUE', 'off');
+  }
+
+  // Each side, on its own account: owed once in the ledger and paid once to its own wallet, with its chain transaction.
+  const mine = await paidOnceTo(referrer, mineKey, REFERRER_REWARD, referrerWallet);
+  const theirs = await paidOnceTo(friend, theirsKey, REFEREE_REWARD, friendWallet);
+  expect(mine.payout.chainTx).not.toBe(theirs.payout.chainTx);
+
+  // The referrer reads both: their own with its chain transaction, their invitee's paid with no detail of where.
+  const answer = (await inviteesOf(referrer)).invitees[0];
+  expect(answer.rewards).toEqual({
+    mine: { state: 'paid', status: 'paid', asset: REWARD_ASSET, amount: REFERRER_REWARD, reason: null, chainTx: mine.payout.chainTx },
+    theirs: { state: 'paid', status: 'paid', asset: REWARD_ASSET, amount: REFEREE_REWARD, reason: null, chainTx: null },
+  });
+  const text = JSON.stringify(answer);
+  for (const detail of [friendWallet, friendWallet.slice(2), theirs.payout.chainTx, friend.handle, friendId])
+    expect(text).not.toContain(detail);
+
+  // On the referrer's page: both rewards on the invitee's row, each paid, theirs with no chain transaction.
+  await signIn(page, referrer);
+  const list = await openInvitees(page);
+  const row = list.getByTestId('referral-invitee');
+  const myReward = row.getByTestId('invitee-reward-mine');
+  const theirReward = row.getByTestId('invitee-reward-theirs');
+  await expect(myReward).toHaveAttribute('data-state', 'paid');
+  await expect(myReward).toContainText(`Yours: ${REFERRER_REWARD} ${REWARD_ASSET}`);
+  await expect(myReward).toContainText('paid to the connected wallet');
+  await expect(myReward.getByTestId('invitee-reward-chain-tx')).toHaveText(mine.payout.chainTx);
+  await expect(theirReward).toHaveAttribute('data-state', 'paid');
+  await expect(theirReward).toContainText(`Theirs: ${REFEREE_REWARD} ${REWARD_ASSET}`);
+  await expect(theirReward.getByTestId('invitee-reward-chain-tx')).toHaveCount(0);
+  await expect(list).not.toContainText(theirs.payout.chainTx);
+  await stepPicture(page);
+
+  // Read again after the page: nothing more is owed or paid to either side.
+  await paidOnceTo(referrer, mineKey, REFERRER_REWARD, referrerWallet);
+  await paidOnceTo(friend, theirsKey, REFEREE_REWARD, friendWallet);
 });
