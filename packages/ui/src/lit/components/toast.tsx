@@ -121,6 +121,15 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
   const region = React.useRef<HTMLDivElement | null>(null);
   const next = React.useRef(0);
   const closes = React.useRef(0);
+  /** The way-out removals still to run, cleared when the provider leaves the page. */
+  const wayOut = React.useRef(new Set<ReturnType<typeof setTimeout>>());
+  React.useEffect(() => {
+    const pending = wayOut.current;
+    return () => {
+      for (const timer of pending) clearTimeout(timer);
+      pending.clear();
+    };
+  }, []);
   const remove = React.useCallback((id?: string) => setToasts((now) => (id === undefined ? [] : now.filter((t) => t.id !== id))), []);
   const close = React.useCallback(
     (id?: string) => {
@@ -132,7 +141,11 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
       closes.current += 1;
       const mark = closes.current;
       setToasts((now) => now.map((t) => (!t.leaving && (id === undefined || t.id === id) ? { ...t, leaving: mark } : t)));
-      setTimeout(() => setToasts((now) => now.filter((t) => t.leaving !== mark)), WAY_OUT_BOUND_MS);
+      const timer = setTimeout(() => {
+        wayOut.current.delete(timer);
+        setToasts((now) => now.filter((t) => t.leaving !== mark));
+      }, WAY_OUT_BOUND_MS);
+      wayOut.current.add(timer);
     },
     [stack, remove],
   );
