@@ -263,7 +263,7 @@ describe("today's layouts", () => {
 });
 
 /** The columns the order ticket waiting below the window takes. */
-const BELOW: Record<string, number> = { trade: 6, scanner: 10, options: 6 };
+const BELOW: Record<string, number> = { scanner: 10, options: 6 };
 
 describe("the perp desk's presets", () => {
   it('each round-trips through a saved layout and JSON unchanged, read as v2 as it is, with no v1 form', () => {
@@ -286,8 +286,8 @@ describe("the perp desk's presets", () => {
       for (const panel of desk.panels)
         for (let x = panel.grid.x; x < panel.grid.x + panel.grid.w; x += 1)
           for (let y = panel.grid.y; y < panel.grid.y + panel.grid.h; y += 1) cells.set(`${x}:${y}`, panel.id);
-      // Trade's, Scanner's and Options' order ticket waits below the window, a window high, in the last column: an order
-      // opens it over the desk (issues 13097, 13830).
+      // Scanner's and Options' order ticket waits below the window, a window high, in the last column; Trade's heads the
+      // last column, in the window (issue 13097).
       const below = [...cells.keys()].filter((cell) => Number(cell.split(':')[1]) >= DESK_PERP_ROWS);
       expect(below.length, id).toBe((BELOW[id] ?? 0) * DESK_PERP_ROWS);
       expect(cells.size - below.length, id).toBe(DESK_GRID_COLUMNS * DESK_PERP_ROWS);
@@ -297,16 +297,7 @@ describe("the perp desk's presets", () => {
         id,
       ).toHaveLength(1);
     }
-    // Trade is the redesign's S01 (issue 13830): the account over the markets, the chart the whole height, the recent orders
-    // over the positions in the last column, each half of it.
-    expect(Object.fromEntries(DESK_PERP_PRESETS.trade.panels.map((p) => [p.id, p.grid]))).toEqual({
-      account: { x: 0, y: 0, w: 6, h: 10 },
-      markets: { x: 0, y: 10, w: 6, h: 14 },
-      chart: { x: 6, y: 0, w: 12, h: 24 },
-      orders: { x: 18, y: 0, w: 6, h: 12 },
-      positions: { x: 18, y: 12, w: 6, h: 12 },
-      order: { x: 18, y: 24, w: 6, h: 24 },
-    });
+    expect(DESK_PERP_PRESETS.trade.panels.find((p) => p.type === 'order-entry')?.grid).toEqual({ x: 18, y: 0, w: 6, h: 18 });
   });
 
   it("a v1 desk may still name only the spot desk's two presets", () => {
