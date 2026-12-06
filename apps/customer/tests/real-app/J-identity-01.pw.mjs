@@ -545,18 +545,34 @@ test(`${J} #5 the code of a new address goes on to "About you" with no account m
   await typeCode(page, `${digits.slice(0, 3)} ${digits.slice(3)}`);
   await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
 
-  // An address with an account: after its code the person is signed in, on the desk they were on. On a browser this account
-  // never used, the device check comes first.
+  // An address with an account and an authenticator: after its code the person answers the second step, then, on a browser
+  // this account never used, the device check (J-identity-02 #5 and #6), and is signed in on the desk they were on.
   await signUpInBrowser(page, who);
+  const { totp } = await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
+  let { secret, step } = await addAuthenticator(page, totp);
   await signOutBrowser(page.context());
   await page.context().clearCookies();
   await openSheet(page);
   const desk = page.url();
   await askCode(page, who.email);
-  await typeCode(page, await nextMailedCode(who.email, 0, 20_000, 'login-code'));
+  const signInCode = await nextMailedCode(who.email, 0, 20_000, 'login-code');
+  // The right code alone is answered with the second step, not a session.
+  const first = page.waitForResponse((r) => r.url().includes('auth.loginWithCode'));
+  await typeCode(page, signInCode);
+  const { error: secondAsked } = await (await first).json();
+  expect(secondAsked?.data?.intafacedCode ?? secondAsked?.data?.cause?.code ?? secondAsked?.data?.code).toBe('auth.mfa_required');
+  expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(false);
+  await expect(sheet(page).getByRole('form', { name: 'One more step', exact: true })).toContainText(
+    'This account also asks for its second step.',
+  );
+  let second;
+  ({ code: second, step } = await nextCode(totp, secret, step));
+  const seenDevice = mailedCodes(who.email, 'new-device-code').length;
+  await sheet(page).getByLabel('Authenticator or recovery code', { exact: true }).fill(second);
+  await sheet(page).getByRole('button', { name: 'Continue', exact: true }).click();
   await sheet(page)
     .getByLabel('Device code from the email', { exact: true })
-    .fill(await nextMailedCode(who.email, 0, 20_000, 'new-device-code'));
+    .fill(await nextMailedCode(who.email, seenDevice, 20_000, 'new-device-code'));
   await sheet(page).getByRole('button', { name: 'Approve this device', exact: true }).click();
   await backOnDesk(page, desk);
 });
