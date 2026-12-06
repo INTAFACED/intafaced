@@ -536,12 +536,6 @@ auth.useEmailConfirmation({
 // Sign-up sends its code through the same outbox and relay. Any blank number refuses every sign-up the same way.
 auth.useSignUpPolicy({
   minAgeYears: env.IDENTITY_SIGNUP_MIN_AGE_YEARS,
-  codeTtlSeconds: env.IDENTITY_SIGNUP_CODE_TTL_SECONDS,
-  maxAttempts: env.IDENTITY_SIGNUP_CODE_MAX_ATTEMPTS,
-  resendSeconds: env.IDENTITY_SIGNUP_RESEND_SECONDS,
-  requestMax: env.IDENTITY_SIGNUP_REQUEST_MAX,
-  requestWindowSeconds: env.IDENTITY_SIGNUP_REQUEST_WINDOW_SECONDS,
-  sourceRequestMax: env.IDENTITY_SIGNUP_SOURCE_REQUEST_MAX,
   closedCountries: env.IDENTITY_SIGNUP_CLOSED_COUNTRIES,
   // The date of birth is kept sealed under the KYC document key for the trading checks; unset, it is not kept.
   birthDateKey: parseKycDocKey(env.IDENTITY_KYC_DOC_KEY),

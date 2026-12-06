@@ -2311,7 +2311,7 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly replacesCarryBuilderFee?: boolean;
   /**
    * True when this venue moves a resting trigger order's price in place (`move_trigger`, J-derivatives-32), the order
-   * unchanged if it refuses. A venue that declares none has its stops and targets moved from the position's exit orders.
+   * unchanged if it refuses. On a venue that declares none, svc-trade moves one by placing it anew, then cancelling the old.
    */
   readonly movesTriggersInPlace?: boolean;
   /** The most orders this venue cancels in one signed action (`cancel_orders`). None declared: one cancel per signature. */
