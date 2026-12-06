@@ -2603,9 +2603,10 @@ export const ciSealReads = (job) =>
  * re-run it whatever its colour, since a newer run or an edit can turn a green seal red as well as a red one green.
  * Read through the Actions API with the workflow's own GITHUB_TOKEN (`actions: read` and `write`), not the Checks API:
  * `runs` are CI_WORKFLOW's pull_request runs on the head, and `jobs` the newest run's latest-attempt jobs, once read.
+ * `finished` names the input whose end asks (FINISHED): CI's end leaves a seal judging CI's jobs (CI_JOBS_STEP) alone.
  * Pure, so the table is testable.
  */
-export function recheckStep(runs, jobsByRun = new Map(), event = 'pull_request') {
+export function recheckStep(runs, jobsByRun = new Map(), event = 'pull_request', { finished = '' } = {}) {
   const prs = (runs ?? []).filter((r) => r?.event === event).sort((a, b) => b.id - a.id);
   if (!prs.length) return { act: 'done', msg: 'CI has not run on this head; its seal will read the steps itself' };
   // merge-seal.yml: its newest run decides (below). ci.yml: the newest run that has a seal job decides; a run that
@@ -2636,6 +2637,18 @@ export function recheckStep(runs, jobsByRun = new Map(), event = 'pull_request')
       (seal.steps ?? []).some((s) => [WAIT_STEP, REPAIR_STEP].includes(s?.name) && s?.status !== 'completed')
     )
       return { act: 'done', msg: `the seal in run ${runId} is waiting for its inputs and judges once they finish` };
+    // A seal judging CI's jobs when CI ends reads them again itself: its next read of the run comes after a job it re-ran
+    // on main's rules now ends (ci-jobs-seal.mjs judgeWaitingOnGates), and a GitHub job re-run needs this CI run finished,
+    // which it is not while this job, its last, waits. Waiting here held both for 3 minutes and turned the seal red: all
+    // 30 seals red on a stale rule alone in the 7 days to 5 Dec 2026 (project-state#4355 B-52). Only CI's end:
+    // a journeys run or the CI review is read by the seal's later steps, and those are waited out as before.
+    if (
+      finished === 'CI' &&
+      event === 'pull_request_target' &&
+      seal.status !== 'completed' &&
+      (seal.steps ?? []).some((s) => s?.name === CI_JOBS_STEP && s?.status === 'in_progress')
+    )
+      return { act: 'done', msg: `the seal in run ${runId} is judging CI's jobs and reads them again itself once a job it re-ran ends` };
     if (seal.status !== 'completed')
       return { act: 'wait', runId, msg: 'the seal is running and may have read the steps before this change' };
     if (run.status !== 'completed') return { act: 'wait', runId, msg: `run ${runId} is still finishing` };
@@ -2695,6 +2708,7 @@ export async function rerunSealJob({
   log = console.log,
   workflow = CI_WORKFLOW,
   event = 'pull_request',
+  finished = '',
 }) {
   let said = '';
   for (let poll = 1; ; poll++) {
@@ -2702,12 +2716,12 @@ export async function rerunSealJob({
       ?.workflow_runs;
     if (!Array.isArray(runs)) throw new Error(`${workflow} runs on ${sha}: not a list`);
     const jobsByRun = new Map();
-    let step = recheckStep(runs, jobsByRun, event);
+    let step = recheckStep(runs, jobsByRun, event, { finished });
     while (step.act === 'jobs') {
       const jobs = await runJobs(`/repos/${repo}/actions/runs/${step.runId}/jobs?filter=latest`, get);
       if (!Array.isArray(jobs)) throw new Error(`run ${step.runId}'s jobs: not a list`);
       jobsByRun.set(step.runId, jobs);
-      step = recheckStep(runs, jobsByRun, event);
+      step = recheckStep(runs, jobsByRun, event, { finished });
     }
     if (step.act === 'done') return step.msg;
     if (step.act === 'fail') throw new Error(step.msg);
@@ -3083,6 +3097,8 @@ export const WAIT_STEP = 'Wait for CI, the CI review and the journeys this chang
  * judge-repair.test.mjs). Written here, not imported, so the journeys run, which reads this file, never reads that one.
  */
 export const REPAIR_STEP = 'A change to the judges alone: every other check green, and a PASS from the CI review';
+/** The seal job's step that judges CI's jobs (ci-jobs-seal.mjs), where it waits for a job it re-ran (recheckStep). */
+export const CI_JOBS_STEP = "Require CI's jobs on this exact head";
 /**
  * How long the seal waits in WAIT_STEP: 12 checks 5 minutes apart, beyond the slowest journeys run seen (43 min, 11 Nov).
  * Each check is about 8 API calls on the repository's installation limit, which the other seals and checks share (on
@@ -3223,7 +3239,7 @@ async function recheck({ repo, token, sha = process.env.SHA, carriedFrom = null 
       if (!Array.isArray(headRuns)) throw new Error(`${workflow} runs on ${SHA}: not a list`);
       return rerunBlocker({ sha: SHA, pulls: now, headRuns, event });
     };
-    outcomes.push(`${workflow}: ${await rerunSealJob({ repo, sha: SHA, get, post, blocker, workflow, event })}`);
+    outcomes.push(`${workflow}: ${await rerunSealJob({ repo, sha: SHA, get, post, blocker, workflow, event, finished: FINISHED })}`);
   }
   const outcome = outcomes.join('; ');
   console.log(

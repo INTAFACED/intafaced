@@ -7,7 +7,7 @@ import { chartLineOf, openOrderLines } from './chart-lines';
 import type { useBreakeven } from './use-breakeven';
 import type { futuresVenueCopy } from './venue-copy';
 import { basisIn } from './desk-reads';
-import type { AccountNow, ChartLayers, DeskParts } from './desk-parts';
+import type { AccountNow, ChartLayers, DeskKeys, DeskParts } from './desk-parts';
 
 /** What the chart layers are drawn with: the desk's wallet, markets and venue, its breakeven key and chart look. */
 interface LayersDesk {
@@ -19,13 +19,14 @@ interface LayersDesk {
   look: React.ContextType<typeof ChartLookContext>;
   t: ReturnType<typeof futuresVenueCopy.useCopy>['t'];
   toTicketOn: DeskParts['toTicketOn'];
+  keys: DeskKeys;
 }
 
 /** The layers a chart on `shown` draws (ChartLayers), from the account's record as it is `now`. */
 export function chartLayersOf(
   shown: VenueMarket,
   { positions: positionsNow, positionsAnswered, orders: ordersNow, fills: fillsNow }: AccountNow,
-  { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn }: LayersDesk,
+  { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys }: LayersDesk,
 ): ChartLayers {
   const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
   const position = positionsNow.find((p) => p.symbol === shown.symbol);
@@ -68,5 +69,6 @@ export function chartLayersOf(
     positionUnread: !positionsAnswered,
     openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
     toTicket: toTicketOn(shown),
+    flatten: { hold: () => keys.holdFlatten(shown.symbol), letGo: keys.letGoFlatten },
   };
 }

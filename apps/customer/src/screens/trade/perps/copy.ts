@@ -42,6 +42,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Layouts not saved': 'Your latest layout changes are only on this device.',
   'Try again': 'Try again',
   'Layout not drawable': 'This layout cannot be drawn.',
+  'Layout not found': 'The layout in this link isn’t one of yours, so the desk opened on your usual layout.',
   'Market status': 'Market status',
   'Venue live': '{venue}',
   Alerts: 'Alerts',

@@ -95,6 +95,11 @@ export interface ChartLayers {
   openOrders: number;
   /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
   toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
+  /**
+   * The flatten hold on this market alone, as the F key holds it over this panel: its position closed and its open orders
+   * cancelled once held 0.65 s; letting go earlier sends nothing. Absent where the desk has no flatten (spot).
+   */
+  flatten?: { hold: () => void; letGo: () => void };
 }
 
 /** The account's record the chart's layers are drawn from. */

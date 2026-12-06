@@ -107,7 +107,7 @@ export function LayoutTabs({
 }: {
   state: PerpLayouts;
   setState: (update: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) => void;
-  move: (update: (held: PerpLayouts) => PerpLayouts) => void;
+  move: (update: (held: PerpLayouts) => PerpLayouts, how?: 'push' | 'replace') => void;
   adding: boolean;
   setAdding: (open: boolean) => void;
   keyed: React.RefObject<Keyed>;
@@ -256,7 +256,7 @@ export function LayoutTabs({
               tone="down"
               onClick={() => {
                 const next = deleteLayout(state, deleting.id);
-                if (typeof next !== 'string') move(() => next);
+                if (typeof next !== 'string') move(() => next, 'replace');
                 setDeleting(null);
               }}
               data-testid="perps-delete-confirm"
