@@ -37,7 +37,7 @@ const FEEDS_STALE_MS = 60 * 60_000;
  * The most of one feed's body read before it is given up as unread: both feeds measured under 60 KB on
  * 6 Dec 2026, so half a megabyte is well above either, and a huge or endless body costs no more memory than this.
  */
-export const FEED_BYTES_MAX = 512 * 1024;
+const FEED_BYTES_MAX = 512 * 1024;
 
 interface Item {
   title: string;

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TRADE_HEADLINES, headlinesAnswer } from '@intafaced/contracts/trade-headlines-procedures';
-import { FEED_BYTES_MAX, headlinesReader, parseRss, rssHeadlines } from './headlines.js';
+import { headlinesReader, parseRss, rssHeadlines } from './headlines.js';
 import type { OutsideFetch } from './outside-json.js';
 
 /** The two sites' own feeds, recorded on 6 Dec 2026 and trimmed to each item's headline, link, time and categories. */
@@ -100,6 +100,8 @@ describe("The asset panel's Recent headlines: the latest headlines naming the co
       '<item><title>Bitcoin padding</title><link>https://decrypt.co/x</link><pubDate>Sat, 06 Dec 2026 00:00:00 GMT</pubDate></item>';
     const chunk = new TextEncoder().encode(item.repeat(200));
     const limit = 32 * 1024 * 1024;
+    // The issue's bound: a cap of a few hundred kilobytes, so well under a mebibyte is read.
+    const mebibyte = 1024 * 1024;
     let pulled = 0;
     const endless = () =>
       new Response(
@@ -116,7 +118,7 @@ describe("The asset panel's Recent headlines: the latest headlines naming the co
       );
     const { fetch } = sites((url) => (url.includes('decrypt') ? endless() : both(url)));
     const answer = await rssHeadlines({ fetch, now: () => 0 }).headlines({ asset: 'BTC', name: 'Bitcoin' });
-    expect(pulled).toBeLessThanOrEqual(FEED_BYTES_MAX + 2 * chunk.byteLength);
+    expect(pulled).toBeLessThan(mebibyte);
     expect(answer.headlines.length).toBeGreaterThan(0);
     expect(answer.headlines.every((h) => h.source === 'Cointelegraph')).toBe(true);
     expect(answer.sources.map((s) => [s.name, s.unread])).toEqual([
@@ -138,7 +140,7 @@ describe("The asset panel's Recent headlines: the latest headlines naming the co
           },
           { highWaterMark: 0 },
         ),
-        { headers: { 'content-length': String(FEED_BYTES_MAX + 1) } },
+        { headers: { 'content-length': String(mebibyte + 1) } },
       );
     const sized = sites((url) => (url.includes('decrypt') ? declared() : both(url)));
     const second = await rssHeadlines({ fetch: sized.fetch, now: () => 0 }).headlines({ asset: 'BTC', name: 'Bitcoin' });
