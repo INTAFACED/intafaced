@@ -75,7 +75,14 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
   'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders'] },
 };
 
-const MODE_LABELS = { candles: 'Type candles', bars: 'Type bars', line: 'Type line', area: 'Type area' } as const;
+const MODE_LABELS = {
+  candles: 'Type candles',
+  bars: 'Type bars',
+  line: 'Type line',
+  area: 'Type area',
+  columns: 'Type columns',
+  'heikin-ashi': 'Type heikin ashi',
+} as const;
 const COLOUR_LABELS = {
   lime: 'Colour lime',
   white: 'Colour white',
