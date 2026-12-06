@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { processesWhileStuck, ranWhileStuck, takeCoverage } from './coverage-read.mjs';
+import { processSample, processesWhileStuck, ranWhileStuck, takeCoverage } from './coverage-read.mjs';
 import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
 
 // The coverage read (journey.mjs readCoverage) on planted pages in a real Chromium: a page whose script never yields gets
@@ -109,11 +109,13 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
       (e) => e,
     );
     expect(error?.stuck).toBe(true);
+    const browserCdp = await browser.newBrowserCDPSession();
+    const before = await processSample(browserCdp);
     expect(await ranWhileStuck(cdp, error.asked, { within: 2_000 })).toBe(
       'its script did not stop: frozen outside its own script, or closed',
     );
-    const words = await processesWhileStuck(await browser.newBrowserCDPSession());
-    expect(words).toMatch(/renderer \d+, cpu 0\.0\d s\/s, main S/);
+    const words = await processesWhileStuck(browserCdp, before);
+    expect(words).toMatch(/^over [1-9]\.\d s: .*renderer \d+, cpu 0\.0\d s\/s, main S/);
     expect(words).not.toMatch(/renderer \d+, cpu (0\.[5-9]|1\.)/);
     await context.close();
     server.close();
@@ -122,7 +124,7 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
   it('a renderer spinning: named busy, its main thread running, its main thread the one that spins', async (ctx) => {
     if (!browser) return ctx.skip(why);
     if (process.platform !== 'linux') return ctx.skip('reads Linux proc files');
-    const { page, close } = await coveredPage();
+    const { page, cdp, close } = await coveredPage();
     const spinning = page.waitForEvent('console', (msg) => msg.text() === 'spinning');
     void page
       .evaluate(() => {
@@ -131,7 +133,11 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
       })
       .catch(() => {});
     await spinning;
-    const words = await processesWhileStuck(await browser.newBrowserCDPSession());
+    const browserCdp = await browser.newBrowserCDPSession();
+    const before = await processSample(browserCdp);
+    // The unanswered coverage read gives the renderers a second to be measured over.
+    expect((await takeCoverage(cdp, { within: 1_000 }).catch((e) => e))?.stuck).toBe(true);
+    const words = await processesWhileStuck(browserCdp, before);
     expect(words).toMatch(/renderer \d+, cpu (0\.[5-9]|1\.)\d+ s\/s, main R, busiest main (0\.[5-9]|1\.)\d+/);
     await close();
   });

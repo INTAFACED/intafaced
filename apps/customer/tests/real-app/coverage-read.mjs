@@ -89,41 +89,43 @@ function threadsOf(pid, proc) {
 
 const TICKS_PER_SECOND = 100;
 
+const kept = (list) => list.filter((p) => p.type === 'renderer' || p.type === 'GPU' || /NetworkService/.test(p.type));
+
+/** The browser's renderers, GPU process and network service, with their threads, as `processesWhileStuck` compares them. */
+export async function processSample(browserCdp, { proc = '/proc' } = {}) {
+  const list = kept((await browserCdp.send('SystemInfo.getProcessInfo')).processInfo);
+  return { at: Date.now(), list, threads: new Map(list.map((p) => [p.id, threadsOf(p.id, proc)])) };
+}
+
 /**
- * What the browser's renderers were doing while a page was frozen outside its own script (ranWhileStuck could not stop
- * it), in words for the run's log. A renderer's main thread that runs (`R`) and spends about a second of CPU a second is
- * stuck in the browser's own work (layout, style, paint); one that sleeps (`S`) on a wait (`futex_do_wait`) is blocked
- * waiting for another process or a lock. Read over `gap` ms from the browser's CDP session (SystemInfo.getProcessInfo)
- * and, on Linux, each process's threads in `proc`. Renderers, the GPU process and the network service are named.
+ * What the browser's renderers did since `before` (a `processSample`) while a page was frozen outside its own script
+ * (ranWhileStuck could not stop it), in words for the run's log. A renderer whose main thread runs (`R`) and spends about
+ * a second of CPU a second is stuck in the browser's own work (layout, style, paint); one whose main thread sleeps (`S`)
+ * on a wait (`futex_do_wait`) is blocked waiting for another process or a lock. Read from the browser's CDP session
+ * (SystemInfo.getProcessInfo) and, on Linux, each process's threads in `proc`.
  */
-export async function processesWhileStuck(browserCdp, { gap = 1_000, proc = '/proc' } = {}) {
-  const read = async () => (await browserCdp.send('SystemInfo.getProcessInfo')).processInfo;
-  const kept = (list) => list.filter((p) => p.type === 'renderer' || p.type === 'GPU' || /NetworkService/.test(p.type));
-  const before = kept(await read());
-  const threadsBefore = new Map(before.map((p) => [p.id, threadsOf(p.id, proc)]));
-  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- CPU used per second of real time is the measurement itself
-  await new Promise((resolve) => setTimeout(resolve, gap));
-  const after = kept(await read());
-  const words = after.map((p) => {
-    const was = before.find((q) => q.id === p.id);
-    const rate = was ? (p.cpuTime - was.cpuTime) / (gap / 1_000) : null;
+export async function processesWhileStuck(browserCdp, before, { proc = '/proc' } = {}) {
+  const now = await processSample(browserCdp, { proc });
+  const seconds = Math.max((now.at - before.at) / 1_000, 0.001);
+  const words = now.list.map((p) => {
+    const was = before.list.find((q) => q.id === p.id);
     const main = threadAt(`${proc}/${p.id}/task/${p.id}`);
-    const busiest = [...threadsOf(p.id, proc)]
-      .map(([tid, now]) => ({
-        name: tid === String(p.id) ? 'main' : now?.name,
-        used: now && threadsBefore.get(p.id)?.get(tid) ? now.ticks - threadsBefore.get(p.id).get(tid).ticks : 0,
+    const then = before.threads.get(p.id);
+    const busiest = [...now.threads.get(p.id)]
+      .map(([tid, thread]) => ({
+        name: tid === String(p.id) ? 'main' : thread?.name,
+        used: thread && then?.get(tid) ? thread.ticks - then.get(tid).ticks : 0,
       }))
       .filter((t) => t.used > 0)
       .sort((a, b) => b.used - a.used)
       .slice(0, BUSIEST_THREADS)
-      .map((t) => `${t.name} ${(t.used / TICKS_PER_SECOND / (gap / 1_000)).toFixed(2)}`);
-    const parts = [
+      .map((t) => `${t.name} ${(t.used / TICKS_PER_SECOND / seconds).toFixed(2)}`);
+    return [
       `${p.type === 'renderer' ? 'renderer' : p.type === 'GPU' ? 'gpu' : 'network'} ${p.id}`,
-      rate === null ? 'cpu not read' : `cpu ${rate.toFixed(2)} s/s`,
+      was ? `cpu ${((p.cpuTime - was.cpuTime) / seconds).toFixed(2)} s/s` : 'cpu not read',
       main ? `main ${main.state}${main.wait ? ` ${main.wait}` : ''}` : 'main not read',
       ...(busiest.length ? [`busiest ${busiest.join(', ')}`] : []),
-    ];
-    return parts.join(', ');
+    ].join(', ');
   });
-  return words.length ? words.join('; ') : 'no renderer named';
+  return `over ${seconds.toFixed(1)} s: ${words.length ? words.join('; ') : 'no renderer named'}`;
 }
