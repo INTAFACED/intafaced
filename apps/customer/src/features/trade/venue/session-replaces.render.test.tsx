@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stamp } from '../../../shared/time';
 
 // A phone and a laptop each run their own trading session, so a start on one ends nothing on the other. Only
 // when the person's venue account holds every session it allows does a start end another one, and the desk says which
@@ -114,7 +115,7 @@ describe('#13371: the desk says which session a start ends, before anything is s
     await show();
     await vi.waitFor(() => expect(replacesLine()).not.toBeNull());
     expect(replacesLine()!.textContent).toBe(
-      'Your venue account already holds as many trading sessions as it allows. Starting one here ends the session started 4 Dec 2026, 15:38 on another device or browser, which then has to start again to trade.',
+      `Your venue account already holds as many trading sessions as it allows. Starting one here ends the session started ${stamp('2026-12-04T15:38:00.000Z', 'UTC')} on another device or browser, which then has to start again to trade.`,
     );
     expect(replacesLine()!.getAttribute('data-started-in')).toBe('another_sign_in');
     expect(walletSign).not.toHaveBeenCalled();
@@ -128,7 +129,7 @@ describe('#13371: the desk says which session a start ends, before anything is s
     await show();
     await vi.waitFor(() => expect(replacesLine()).not.toBeNull());
     expect(replacesLine()!.textContent).toBe(
-      'Your venue account already holds as many trading sessions as it allows. Starting one here ends your earlier session in this browser, started 4 Dec 2026, 09:05.',
+      `Your venue account already holds as many trading sessions as it allows. Starting one here ends your earlier session in this browser, started ${stamp('2026-12-04T09:05:00.000Z', 'UTC')}.`,
     );
   });
 
