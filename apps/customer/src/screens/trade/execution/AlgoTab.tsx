@@ -104,7 +104,7 @@ export function AlgoTab({
         {capability && !capability.createEnabled ? <Why>{t('Create off banner')}</Why> : null}
         {capability && !capability.jobsEnabled ? <Why>{t('Scheduler off banner')}</Why> : null}
         {checkNote ? (
-          <p role="status" className="m-0 text-sm text-fg">
+          <p role="status" className="lt-text lt-small">
             {checkNote}
           </p>
         ) : null}

@@ -121,13 +121,13 @@
 </header>
 <div class="lt-body">
 <div class="lt-stack">
-<div class="flex items-center gap-3 text-sm text-fg-2">We couldn’t read the desk status.<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Try again</button>
+<div class="lt-note flex items-center gap-3">We couldn’t read the desk status.<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Try again</button>
 </div>
 <div class="lt-stack" aria-live="polite">
 </div>
 <div class="grid grid-cols-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
-<section aria-label="Request a price" class="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
-<h2 class="m-0 text-md font-medium text-fg">Request a price</h2>
+<section aria-label="Request a price" class="lt-panel">
+<h2 class="lt-panel-title">Request a price</h2>
 <div class="lt-field">
 <span id="_r_3_">Pair</span>
 <div class="lt-select">
@@ -151,7 +151,7 @@
 <small id="_r_5_-hint">Size in BTC. Must be above zero.</small>
 </div>
 <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
-<legend class="text-sm text-fg">Providers</legend>
+<legend class="lt-small">Providers</legend>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Couldn’t load providers. Retry</button>
 </fieldset>
 <p class="lt-hint">You don’t name a price. The desk names it, and it is firm until it expires.</p>
@@ -211,7 +211,7 @@
 <tbody>
 <tr data-empty="">
 <td colspan="10">
-<p class="m-0 p-3 text-sm text-fg-2">No quotes. Request a price, or open one by id.</p>
+<p class="lt-note p-3">No quotes. Request a price, or open one by id.</p>
 </td>
 </tr>
 </tbody>
@@ -230,10 +230,10 @@
 </div>
 </div>
 </div>
-<section aria-label="Your requests" class="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
-<h2 class="m-0 text-md font-medium text-fg">Your requests</h2>
+<section aria-label="Your requests" class="lt-panel">
+<h2 class="lt-panel-title">Your requests</h2>
 <p class="lt-hint">Each request with every quote it collected, best price first; equal prices go to the quote asked earlier.</p>
-<div class="flex items-center gap-3 text-sm text-fg-2">We couldn’t read your requests.<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Try again</button>
+<div class="lt-note flex items-center gap-3">We couldn’t read your requests.<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Try again</button>
 </div>
 </section>
 </div>
