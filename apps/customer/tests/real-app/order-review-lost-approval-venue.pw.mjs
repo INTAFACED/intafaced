@@ -52,7 +52,6 @@ test('after a lost answer to the builder fee approval, Approve sends the same si
   const sheet = page.getByTestId('venue-review');
   await expect(sheet).toBeVisible();
   const openLong = sheet.getByRole('button', { name: 'Open long', exact: true });
-  await expect(openLong).toBeDisabled();
 
   const submits = [];
   page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/api/v1/venue/submit') && submits.push(r.postDataJSON()));
@@ -63,9 +62,10 @@ test('after a lost answer to the builder fee approval, Approve sends the same si
   await continueInWallet(page);
   await expect(sheet.getByTestId('venue-outcome').first()).toHaveText(LOST, { timeout: 20_000 });
   expect(wallet.requests).toHaveLength(before + 1);
-  // The venue holds no approval, so the order stays off.
+  // The venue holds no approval, and no order was sent.
   await expect(line(sheet, 'builder-approval')).not.toHaveText('Signed, up to 0.5 bps');
-  await expect(openLong).toBeDisabled();
+  expect(submits).toHaveLength(1);
+  expect((await venueRecord(owner, '/positions')).value.filter((p) => p.symbol === SYMBOL)).toHaveLength(0);
 
   // Approve again: the same key and the same signed bytes, and the wallet is asked for nothing.
   await sheet.getByRole('button', { name: APPROVE, exact: true }).click();

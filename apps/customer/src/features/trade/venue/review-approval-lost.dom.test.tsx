@@ -167,8 +167,6 @@ const press = async (name: string) => {
 
 describe('the order review after a lost answer to the builder fee approval (#13526)', () => {
   it('Approve sends the same signed approval again, and the order is placed without closing the review', async () => {
-    expect(button('Open long')?.disabled).toBe(true);
-
     // The first approval is signed and sent; the venue's answer to it is lost.
     answers.push({ definite: false, reason: 'timeout' });
     await press('Approve our builder fee in your wallet');
@@ -177,7 +175,7 @@ describe('the order review after a lost answer to the builder fee approval (#135
     expect(outcomes()).toEqual([
       'Not known: the venue gave no definite answer to the builder fee approval. Its approval record is read again until it shows; press Approve to send the same signed approval again, with nothing new to sign. Your order is not sent.',
     ]);
-    expect(button('Open long')?.disabled).toBe(true);
+    expect(venue.submit.mock.calls.map(([key]) => key)).not.toContain(ORDER.clientOrderKey);
 
     // Approve again: the same key and the same signed bytes go to the venue, with no new wallet prompt.
     answers.push(accepted);
@@ -190,7 +188,6 @@ describe('the order review after a lost answer to the builder fee approval (#135
     expect(outcomes()[0]).toBe('Our builder fee is approved. Your order is not sent: press Open long to send it.');
 
     // The venue's record now shows the approval: Open long sends the order from this same review.
-    expect(button('Open long')?.disabled).toBe(false);
     answers.push(accepted);
     await press('Open long');
     expect(wallet.sign).toHaveBeenCalledTimes(2);
@@ -205,6 +202,14 @@ describe('the order review after a lost answer to the builder fee approval (#135
     expect(wallet.sign).toHaveBeenCalledTimes(1);
     expect(venue.submit).toHaveBeenCalledTimes(2);
     expect(venue.submit.mock.calls[1]![1]).toEqual(venue.submit.mock.calls[0]![1]);
-    expect(button('Open long')?.disabled).toBe(true);
+
+    // Open long, with the approval still not on the venue's record, asks for the approval first: the same bytes once
+    // more, and no order is sent while the venue gives no answer.
+    answers.push({ definite: false, reason: 'already_submitted' });
+    await press('Open long');
+    expect(wallet.sign).toHaveBeenCalledTimes(1);
+    expect(venue.submit).toHaveBeenCalledTimes(3);
+    expect(venue.submit.mock.calls[2]![1]).toEqual(venue.submit.mock.calls[0]![1]);
+    expect(venue.submit.mock.calls.map(([key]) => key)).not.toContain(ORDER.clientOrderKey);
   });
 });
