@@ -13,6 +13,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Menu help': 'Help',
   'Dialog title': 'Settings',
   Close: 'Close settings',
+  'Move hint': 'Drag the title to move Settings, or press an arrow key while it has focus.',
   Pages: 'Settings pages',
   'Group app': 'App',
   'Page display': 'Display',
