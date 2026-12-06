@@ -421,10 +421,18 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
     await expect(sheet(page).getByRole('button', { name, exact: true })).toBeVisible();
 
   // A known address and a new one get the same screen and the same words.
+  // Identity's own answer gives nothing away either: the same fields, the same wait, a flow either way.
   const fresh = person();
   const said = [];
+  const replies = [];
   for (const { email } of [known, fresh]) {
+    const asked = page.waitForResponse((r) => r.url().includes('auth.loginCodeRequest'));
     await askCode(page, email);
+    const res = await asked;
+    expect(res.status()).toBe(200);
+    const reply = (await res.json()).result.data;
+    expect(reply.flowId).toMatch(/^[0-9a-f-]{36}$/);
+    replies.push({ ...reply, flowId: 'X' });
     await expect(page.getByRole('dialog', { name: 'Enter the code', exact: true })).toBeVisible();
     await expect(sheet(page).getByRole('status').first()).toHaveText(`We sent 6 digits to ${email}`);
     await expect(sheet(page).getByRole('button', { name: 'Send a new code', exact: true })).toBeDisabled();
@@ -433,6 +441,7 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
     await sheet(page).getByRole('button', { name: 'Use a different email or handle', exact: true }).click();
   }
   expect(said[1]).toBe(said[0]);
+  expect(replies[1]).toEqual(replies[0]);
 
   // A phone number needs a text-message provider, which is off: named, nothing sent by any channel, the number still typed.
   // The person then types an email themself, and only then is a code mailed. The outbox is the whole stack's, so only the
@@ -480,14 +489,28 @@ test(`${J} #5 the code of a new address goes on to "About you" with no account m
   await askCode(page, locked.email);
   const right = await nextMailedCode(locked.email);
   const wrong = right === '000000' ? '111111' : '000000';
-  for (let i = 0; i < 5; i++) {
+  // Each answer is identity's typed refusal, and the sheet shows its code: four wrong codes, then the lockout with its wait.
+  const refusedAs = async (code, typed) => {
     const answered = page.waitForResponse((r) => r.url().includes('auth.loginWithCode'));
-    await typeCode(page, wrong);
-    await answered;
-    await expect(sheetRefusal(page)).toContainText(i < 4 ? 'That code is not right' : /Too many tries\. Try again in \d+ min\./);
+    await typeCode(page, code);
+    const { error } = await (await answered).json();
+    expect(error?.data?.intafacedCode ?? error?.data?.cause?.code ?? error?.data?.code).toBe(typed);
+    await expect(sheetRefusal(page).locator('small')).toHaveText(`Reference · ${typed}`);
+    return error;
+  };
+  /** The lockout's time is identity's own wait, shown in whole minutes, never a stand-in. */
+  const lockedFor = async (error) => {
+    const seconds = error?.data?.retryAfterSeconds;
+    expect(seconds).toBeGreaterThan(0);
+    await expect(sheetRefusal(page)).toContainText(`Too many tries. Try again in ${Math.max(1, Math.ceil(seconds / 60))} min.`);
+  };
+  for (let i = 0; i < 4; i++) {
+    await refusedAs(wrong, 'auth.code_invalid');
+    await expect(sheetRefusal(page)).toContainText('That code is not right');
   }
-  await typeCode(page, right);
-  await expect(sheetRefusal(page)).toContainText('Too many tries');
+  await lockedFor(await refusedAs(wrong, 'auth.too_many_attempts'));
+  // Locked: even the right code is refused the same way, with the time still named.
+  await lockedFor(await refusedAs(right, 'auth.too_many_attempts'));
   await noAccount(locked);
 
   // A new address: its code opens "About you", and no account is made yet. The same code again is refused.
