@@ -720,6 +720,24 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
   // process reads them. Every figure is TEST; INTAFACED holds nothing and the ledger posts nothing.
   describe('J-algo-dev-06 #8: one funding move, read back from the venue after a crash', () => {
     const FUND = '250';
+    /** The run's sub-account here is one the person opened as their own through the door, as the funding move requires. */
+    let own: UserVenueAccount;
+    let j = 0;
+    beforeEach(async () => {
+      j += 1;
+      const key = `own:sub-account:${owner}:fund-${j}`;
+      const opened = await door.prepare(person, {
+        owner,
+        subAccount: null,
+        signer: { role: 'owner', address: owner },
+        intent: { kind: 'create_sub_account', name: `TEST fund ${j}`, subAccountKey: key },
+        actionKey: key,
+      });
+      const answer = await door.submit(person, key, await sign(opened.prepared));
+      expect(answer.outcome.definite && answer.outcome.accepted, JSON.stringify(answer.outcome)).toBe(true);
+      own = { ...main(), subAccount: (answer.outcome as { venueRef: string }).venueRef.toLowerCase() };
+    });
+    const fundTerms = (over: Record<string, unknown> = {}) => terms({ subAccount: own.subAccount, fund: FUND, ...over });
     const usdc = async (account: UserVenueAccount) => (await sim.balances(account)).value.find((b) => b.asset === 'USDC')?.total ?? ZERO;
     /** A new process over the same stored rows: nothing is remembered but what was written. */
     const restarted = () =>
@@ -735,15 +753,15 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       });
 
     it('J-algo-dev-06 #8 the wallet is asked for the funding move first, under the run key; once the venue lists it the agent permission is asked and the run goes live', async () => {
-      const subBefore = await usdc(sub);
+      const subBefore = await usdc(own);
       const mainBefore = await usdc(main());
-      let v = await runs.start(person, {}, terms({ fund: FUND }), 'DE');
+      let v = await runs.start(person, {}, fundTerms(), 'DE');
       const key = liveFundKey('trend', v.runId);
       expect(v.state).toBe('signing');
       expect(v.next).toMatchObject({ actionKey: key, signed: false });
       expect(v.next!.prepared.intent).toMatchObject({
         kind: 'sub_account_transfer',
-        subAccount: sub.subAccount,
+        subAccount: own.subAccount,
         direction: 'into_sub_account',
         asset: 'USDC',
         amount: a(FUND),
@@ -751,22 +769,22 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       });
       expect(v.funding).toMatchObject({ actionKey: key, asset: 'USDC', amount: a(FUND), state: 'to_sign' });
       // Nothing moved before the wallet signed.
-      expect(await usdc(sub)).toBe(subBefore);
+      expect(await usdc(own)).toBe(subBefore);
       v = await runs.submit(person, v.runId, key, await sign(v.next!.prepared));
       expect(v.funding!.state).toBe('moved');
       expect(v.next!.actionKey).not.toBe(key);
       expect(v.next!.prepared.intent.kind).toBe('approve_agent');
       v = await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
       expect(v.state).toBe('running');
-      expect(await usdc(sub)).toBe(subBefore + a(FUND));
+      expect(await usdc(own)).toBe(subBefore + a(FUND));
       expect(await usdc(main())).toBe(mainBefore - a(FUND));
       const kinds = (await store.events(USER, v.runId)).map((e) => e.kind);
       expect(kinds.filter((k) => k === 'funded')).toHaveLength(1);
     });
 
     it('J-algo-dev-06 #8 a crash after the funding move is signed and sent: the retry finds the intent, reads the venue, asks nothing again; one move only', async () => {
-      const subBefore = await usdc(sub);
-      const first = await runs.start(person, {}, terms({ fund: FUND }), 'DE');
+      const subBefore = await usdc(own);
+      const first = await runs.start(person, {}, fundTerms(), 'DE');
       const key = liveFundKey('trend', first.runId);
       const signed = await sign(first.next!.prepared);
       // The venue applies the move, then the process dies before it records the answer.
@@ -777,27 +795,27 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       await expect(door.submit(person, key, signed, { liveRun: true })).rejects.toThrow();
       expect((await door.stored(person, key))!.signature).not.toBeNull();
       expect((await door.stored(person, key))!.lastOutcome).toBeNull();
-      expect(await usdc(sub)).toBe(subBefore + a(FUND));
+      expect(await usdc(own)).toBe(subBefore + a(FUND));
 
       // The retry: the same deploy again, in a new process. It finds the intent under its key, reads the venue's record
       // by the signed nonce, and asks for the agent permission, never a second move.
-      const again = await restarted().start(person, {}, { ...terms({ fund: FUND }), runId: first.runId }, 'DE');
+      const again = await restarted().start(person, {}, { ...fundTerms(), runId: first.runId }, 'DE');
       expect(again.funding!.state).toBe('moved');
       expect(again.next!.prepared.intent.kind).toBe('approve_agent');
       expect((await door.stored(person, key))!.prepared.nonce).toBe(first.next!.prepared.nonce);
-      expect(await usdc(sub)).toBe(subBefore + a(FUND));
+      expect(await usdc(own)).toBe(subBefore + a(FUND));
       // A different amount under the same run is another deploy: refused, nothing stored.
-      expect((await refused(runs.start(person, {}, { ...terms({ fund: '300' }), runId: first.runId }, 'DE'))).code).toBe(
+      expect((await refused(runs.start(person, {}, { ...fundTerms({ fund: '300' }), runId: first.runId }, 'DE'))).code).toBe(
         'quant.live_run_reused',
       );
       const live = await runs.submit(person, first.runId, again.next!.actionKey, await sign(again.next!.prepared));
       expect(live.state).toBe('running');
-      expect(await usdc(sub)).toBe(subBefore + a(FUND));
+      expect(await usdc(own)).toBe(subBefore + a(FUND));
     });
 
     it('J-algo-dev-06 #8 an unknown result keeps the intent until read back: signed, never on the venue, the same bytes only; then one move', async () => {
-      const subBefore = await usdc(sub);
-      const first = await runs.start(person, {}, terms({ fund: FUND }), 'DE');
+      const subBefore = await usdc(own);
+      const first = await runs.start(person, {}, fundTerms(), 'DE');
       const key = liveFundKey('trend', first.runId);
       const signed = await sign(first.next!.prepared);
       // Signed and stored, then the send is lost before it reaches the venue.
@@ -808,31 +826,69 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
       // The wallet is not asked to sign again: what is offered is the same signed action, by its key.
       expect(lost.next).toMatchObject({ actionKey: key, signed: true });
       expect(lost.next!.prepared.nonce).toBe(first.next!.prepared.nonce);
-      expect(await usdc(sub)).toBe(subBefore);
+      expect(await usdc(own)).toBe(subBefore);
       // A new process reads it the same way: unknown, the intent kept, no agent permission asked yet.
       const read = await restarted().get(person, first.runId);
       expect(read.state).toBe('signing');
       expect(read.funding!.state).toBe('unknown');
       expect(read.next!.actionKey).toBe(key);
-      expect((await sim.agents(sub)).value.map((x) => x.address.toLowerCase())).not.toContain(first.agentAddress);
+      expect((await sim.agents(own)).value.map((x) => x.address.toLowerCase())).not.toContain(first.agentAddress);
       // The same signed bytes sent again land once; sent a third time, nothing more moves.
       const moved = await runs.submit(person, first.runId, key, signed);
       expect(moved.funding!.state).toBe('moved');
       await runs.submit(person, first.runId, key, signed).catch(() => undefined);
-      expect(await usdc(sub)).toBe(subBefore + a(FUND));
+      expect(await usdc(own)).toBe(subBefore + a(FUND));
     });
 
     it('J-algo-dev-06 #8 a move the venue refuses abandons the run typed: nothing moved and no agent permission is asked', async () => {
-      const first = await runs.start(person, {}, terms({ fund: '1000000' }), 'DE');
+      const first = await runs.start(person, {}, fundTerms({ fund: '1000000' }), 'DE');
       const key = liveFundKey('trend', first.runId);
-      const subBefore = await usdc(sub);
+      const subBefore = await usdc(own);
       const no = await refused(runs.submit(person, first.runId, key, await sign(first.next!.prepared)));
       expect(no.code).toBe('quant.live_fund_refused');
       const after = await runs.get(person, first.runId);
       expect(after.state).toBe('abandoned');
       expect(after.funding!.state).toBe('refused');
+      expect(await usdc(own)).toBe(subBefore);
+      expect((await sim.agents(own)).value.map((x) => x.address.toLowerCase())).not.toContain(first.agentAddress);
+    });
+
+    it('J-algo-dev-06 #8 a funding move goes only into a sub-account the person opened as their own: never an agent account or one opened elsewhere, and never out', async () => {
+      // The beforeEach sub-account was opened on the venue directly, not as the person's own through the door.
+      const subBefore = await usdc(sub);
+      const no = await runs.start(person, {}, terms({ fund: FUND }), 'DE').then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(no).toBeInstanceOf(UserVenueDoorError);
+      expect((no as UserVenueDoorError).code).toBe('trade.venue_sub_account_not_own');
+      expect(await store.listForUser(USER)).toHaveLength(0);
       expect(await usdc(sub)).toBe(subBefore);
-      expect((await sim.agents(sub)).value.map((x) => x.address.toLowerCase())).not.toContain(first.agentAddress);
+      // The door takes a live run's `algo:fund:` key only for a move into a sub-account, of more than zero.
+      const out = await door
+        .prepare(
+          person,
+          {
+            owner,
+            subAccount: null,
+            signer: { role: 'owner', address: owner },
+            intent: {
+              kind: 'sub_account_transfer',
+              subAccount: own.subAccount!,
+              direction: 'out_of_sub_account',
+              asset: 'USDC',
+              amount: a('1'),
+              moveKey: 'algo:fund:trend:out:1',
+            },
+            actionKey: 'algo:fund:trend:out:1',
+          },
+          { liveRun: true },
+        )
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+      expect((out as UserVenueDoorError).code).toBe('trade.venue_agent_account_only');
     });
   });
 });
