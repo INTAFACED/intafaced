@@ -70,6 +70,8 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Type bars': 'Bars',
   'Type line': 'Line',
   'Type area': 'Area',
+  'Type columns': 'Columns',
+  'Type heikin ashi': 'Heikin Ashi',
   'Chart colour': 'Colour',
   'Colour updown': 'Up and down colours',
   'Colour lime': 'Lime',
