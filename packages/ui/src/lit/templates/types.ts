@@ -1,7 +1,6 @@
 /**
  * Data shapes the eight templates take. Rooms pass data and copy only: never class names, colours or sizes.
- * Names that become shared contracts move to
- * `../contracts.ts` through the kit's owner.
+ * Names that become shared contracts move to `../contracts.ts`.
  */
 import type * as React from 'react';
 import type { GateReason, Jurisdiction, Mode, MoneyStatus, Refusal, RefusalVariant, TemplateId } from '../contracts.js';
