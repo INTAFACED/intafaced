@@ -116,6 +116,26 @@ describe('DecimalInput when it does not take what is typed', () => {
     expect(page.querySelector('output')!.textContent).toBe('');
   });
 
+  it("a bare box announces why it refused the text, in the labelled box's words, linked from the box (#13473)", async () => {
+    const labelled = draw(<Amount initial="12.5" label="Amount" />);
+    await typeAt(labelled.querySelector('input')!, 1, 'a');
+    const words = labelled.querySelector('[role="alert"]')!.textContent;
+    expect(words).toBeTruthy();
+    act(() => root?.unmount());
+    host?.remove();
+
+    const page = draw(<Amount initial="12.5" />);
+    const box = page.querySelector('input')!;
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    await typeAt(box, 1, 'a');
+    expect(box.value).toBe('1a2.5');
+    const alert = page.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe(words);
+    expect(alert?.id).toBeTruthy();
+    expect(box.getAttribute('aria-describedby')?.split(' ')).toContain(alert!.id);
+    expect(alert?.className).toBe('lt-sr');
+  });
+
   it('a second point is kept as typed too, and taking it out gives the amount back', async () => {
     const page = draw(<Amount initial="1.25" />);
     const box = page.querySelector('input')!;
