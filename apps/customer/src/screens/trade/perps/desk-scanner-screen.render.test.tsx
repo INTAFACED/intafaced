@@ -117,9 +117,16 @@ vi.mock('../../../data', async (original) => ({
   }),
   useSparklines: (symbols: readonly string[]) => ({
     status: 'ready',
-    data: Object.fromEntries(symbols.filter((s) => s !== 'ETH/USDT').map((s) => [s, ['1', '2', '3']])),
+    // Our own book's sparklines: none for a venue market.
+    data: Object.fromEntries(symbols.filter((s) => state.source === 'own' && s !== 'ETH/USDT').map((s) => [s, ['1', '2', '3']])),
   }),
-  useVenueDays: () => ({ status: 'ready', data: {} }),
+  // The venue's own day of hourly closes: only the venue's markets have one (none for ETH/USDT, as its sparkline).
+  useVenueDays: (symbols: readonly string[]) => ({
+    status: 'ready',
+    data: Object.fromEntries(
+      symbols.filter((s) => state.source === 'venue' && s !== 'ETH/USDT').map((s) => [s, { closes: ['4', '5', '6'], high: '6', low: '4' }]),
+    ),
+  }),
   // The one market catalogue, here our own book's spot markets (the venue door off); counted, so a perpetual scan is
   // shown to read none of it.
   useMarketCatalogue: () => {
@@ -301,6 +308,17 @@ it('on the venue’s spot markets the 1 hour change reads the venue’s own hour
   expect(state.reads.some((path) => path.startsWith('/ohlcv/'))).toBe(false);
   expect(cell('BTC/USDT', 'change')?.textContent).toBe('+10.00%');
   expect(cell('ETH/USDT', 'change')?.getAttribute('data-state')).toBe('no-history');
+});
+
+it('in chart view the venue’s spot markets draw the venue’s own day, which our own book’s sparklines hold none of', async () => {
+  state.source = 'venue';
+  await screenSpot({ Quote: 'USDT' });
+  const chart = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Chart');
+  await act(async () => chart!.click());
+  const drawn = (symbol: string) => host.querySelector(`li[data-symbol="${symbol}"] [data-chart]`)?.getAttribute('data-chart');
+  expect(drawn('BTC/USDT')).toBe('drawn');
+  expect(drawn('SOL/USDT')).toBe('drawn');
+  expect(drawn('ETH/USDT')).toBe('no-history');
 });
 
 it('a perpetual scan offers no timeframe but 24 hours, and no high or low', async () => {

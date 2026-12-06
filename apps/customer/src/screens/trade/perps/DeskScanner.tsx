@@ -238,8 +238,11 @@ function ScanResults({
   }, [universe, filters, listGone, universeList, sort, kind]);
   const symbols = screened.rows.map((row) => row.market.symbol);
   const changeOf = useTimeframeChanges(symbols, tf, universe.tickers, universe.source);
-  const sparks = useSparklines(view === 'chart' && kind === 'spot' ? symbols : []);
-  const days = useVenueDays(view === 'chart' && kind === 'perpetual' ? symbols : []);
+  // A market's small chart: our own book's sparkline, or the venue's own day of hourly candles for a venue market (a
+  // perpetual, or a spot market while the venue door is on), which our own book has none of.
+  const fromVenue = kind === 'perpetual' || universe.source === 'venue';
+  const sparks = useSparklines(view === 'chart' && !fromVenue ? symbols : []);
+  const days = useVenueDays(view === 'chart' && fromVenue ? symbols : []);
   const shown = columnsFor(kind).filter((column) => columns.includes(column));
   const has = (column: ScreenColumn) => shown.includes(column);
   const unknown = kind === 'spot' ? s('noHistory') : '—';

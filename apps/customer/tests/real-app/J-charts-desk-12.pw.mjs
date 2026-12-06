@@ -257,7 +257,7 @@ test(`${J} #1 applies "change above 5 percent and quote USDT": the rows match bo
   await expect(scan(page)).toContainText('No market fits this screen. Change 24h above 900% removed every market.');
 });
 
-test(`${J} #2 picks the columns and the change column's timeframe; the columns change`, async ({ page }) => {
+test(`${J} #2 picks the columns and the change column's timeframe; the columns change`, async ({ page, stepPicture }) => {
   await openScanner(page);
   await apply(page, { quote: 'USDT' });
   const headers = () => results(page).locator('thead th').allInnerTexts();
@@ -309,6 +309,11 @@ test(`${J} #2 picks the columns and the change column's timeframe; the columns c
   await page.getByRole('combobox', { name: 'Change timeframe', exact: true }).selectOption({ label: '24 hours' });
   await expect.poll(headers).toEqual(['Market', 'Last', 'Change 24h', 'High 24h', 'Low 24h']);
   await expect.poll(async () => percentPoints(await cell.innerText())).toBeCloseTo(changePoints(tickers[symbol]), 1);
+  // The menu closed, the changed columns are what the table shows.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('group', { name: 'Columns', exact: true })).toBeHidden();
+  await expect(results(page).locator('thead th')).toHaveText(['Market', 'Last', 'Change 24h', 'High 24h', 'Low 24h']);
+  await stepPicture();
 });
 
 test(`${J} #3 saves the screen and updates it later; it appears in the list and reopens with its filters`, async ({ page }) => {
@@ -387,7 +392,7 @@ test(`${J} #3 saves the screen and updates it later; it appears in the list and 
   await expect((await openSaved(page)).locator('option', { hasText: 'Momentum' })).toHaveCount(1);
 });
 
-test(`${J} #4 switches between table and chart view; each shows the same results`, async ({ page }) => {
+test(`${J} #4 switches between table and chart view; each shows the same results`, async ({ page, stepPicture }) => {
   await openScanner(page);
   await (await openSaved(page)).selectOption({ label: 'Momentum' });
   await page.keyboard.press('Escape');
@@ -410,13 +415,16 @@ test(`${J} #4 switches between table and chart view; each shows the same results
   await expect(cards).toHaveCount(inTable.length);
   expect(await cards.evaluateAll((items) => items.map((item) => item.dataset.symbol))).toEqual(inTable);
   await expect(count(page)).toHaveText(tableCount);
-  // Each card draws its market's chart, or says it has no history to draw; this file's markets have prints to draw.
+  // Each card draws its market's chart: this file's markets have prints within the day, so theirs are drawn; a market
+  // another file listed may have no history to draw, and says so.
+  const own = new Set(account().markets.map((m) => m.symbol));
   for (const symbol of inTable) {
     const card = charts(page).locator(`li[data-symbol="${symbol}"]`);
     // The card's heading reads its market; its key's own name says what pressing it does ("Open market …").
     await expect(card.getByRole('heading')).toHaveText(symbol);
-    await expect(card.locator('[data-chart]')).toHaveAttribute('data-chart', /^(drawn|no-history)$/);
+    await expect(card.locator('[data-chart]')).toHaveAttribute('data-chart', own.has(symbol) ? 'drawn' : /^(drawn|no-history)$/);
   }
+  await stepPicture();
   await view.getByRole('button', { name: 'Table', exact: true }).click();
   await expect(rows(page)).toHaveCount(inTable.length);
   expect(await shownSymbols(page)).toEqual(inTable);
