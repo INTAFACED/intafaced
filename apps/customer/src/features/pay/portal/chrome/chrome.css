@@ -57,7 +57,7 @@
   text-align: left;
 }
 .pfo-search-button kbd {
-  font: var(--lit-type-micro-size) var(--lit-font-mono);
+  font: var(--lit-type-micro-size) var(--lit-font-figure);
   color: var(--lit-text-3);
 }
 .pfo-searchbox form {
@@ -216,7 +216,7 @@
   bottom: 9px;
   width: 2px;
   border-radius: var(--lit-radius-mark);
-  background: var(--lit-accent-fill);
+  background: var(--lit-text-1);
 }
 .pfo-app :where(a, button, input):focus-visible {
   outline: 2px solid var(--lit-focus);

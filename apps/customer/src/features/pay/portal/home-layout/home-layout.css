@@ -67,7 +67,7 @@
   }
   .plo-tabs a[aria-current] {
     color: var(--lit-text-1);
-    border-color: var(--lit-accent-fill);
+    border-color: var(--lit-text-1);
   }
   .plo-subtabs {
     display: flex;
