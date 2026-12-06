@@ -19,6 +19,8 @@ import { serviceOffCopy } from '../../shared/service-off';
 import { displayAmount } from '../../shared/money';
 import { channelStatus } from '../../screens/notifications/notify-api';
 import { agentRunCopy } from './agent-run-copy';
+import { agentRefusal } from './AgentsCatalogue';
+import { RefusalReference } from '../../shared/refusal-reference';
 import {
   AGENTS_RUN_BACKGROUND_GET,
   AGENTS_RUN_BACKGROUND_STOP,
@@ -44,7 +46,7 @@ export function agentRunId(path: string): string | null {
 /**
  * One background run (/agents/runs/:runId, J-agents-06): its status, every step it took with its reply and cost, and
  * its result. While it is still going the page reads it again every second; it can be paused, resumed, asked more and
- * stopped. Every answer is svc-agents': a refusal shows its code, and someone else's run id reads as not found. On the
+ * stopped. Every answer is svc-agents': a refusal shows its words with its code as the reference, and someone else's run id reads as not found. On the
  * reading template: the run's status and steps are its body.
  */
 export function AgentRunPage({ runId }: { runId: string }) {
@@ -199,7 +201,7 @@ export function AgentRunPage({ runId }: { runId: string }) {
           {repeated ? <p role="status">{t('alreadyStopped')}</p> : null}
           {refusal ? (
             <p role="alert">
-              {t('refused')} <code>{refusal}</code>
+              <AgentRefusal message={refusal} />
             </p>
           ) : null}
           <div className="lt-actions">
@@ -285,7 +287,7 @@ export function BackgroundRunStart({
           </Button>
           {refusal ? (
             <p role="alert">
-              {t('refused')} <code>{refusal}</code>
+              <AgentRefusal message={refusal} />
             </p>
           ) : null}
           {started ? (
@@ -301,5 +303,16 @@ export function BackgroundRunStart({
         </>
       ) : null}
     </div>
+  );
+}
+
+/** A refusal of a background run in words, its code kept only as the labelled support reference */
+function AgentRefusal({ message }: { message: string }) {
+  const { t } = agentRunCopy.useCopy();
+  const refusal = agentRefusal(message);
+  return (
+    <>
+      {t('refused')} {refusal.words} {refusal.code ? <RefusalReference code={refusal.code} /> : null}
+    </>
   );
 }
