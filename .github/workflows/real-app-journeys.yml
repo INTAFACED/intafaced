@@ -1128,10 +1128,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # Its pnpm cache only when the Install below runs: setup-node's post step fails a run whose pnpm store was never
+      # made (#13824), so a run with nothing to run caches nothing (tooling/ci/setup-node-cache.test.mjs).
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
+          cache: ${{ env.NOTHING != 'true' && 'pnpm' || '' }}
+          package-manager-cache: false
       # A pull request that touches nothing a journeys run reads, or whose own earlier run on this head already runs it: no shard ran, the report is empty, and
       # the run is green. The seal reads an empty report as saying nothing about any step or journey file.
       - name: Nothing to run
