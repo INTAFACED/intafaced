@@ -762,13 +762,16 @@ test(`${J} #6 types a limit buy of TEST 0.1 BTC and reviews: the venue's lock, t
   expect(preview.value.role).toBe('maker');
   await expect(listed(review, 'Time in force')).toHaveText('Good till cancelled');
   // The client id, held for retry: the same id after the review is closed and the same order reviewed again.
-  const id = (await review.getByTestId('client-order-id').innerText()).trim();
+  const id = await review.getByTestId('client-order-id').getAttribute('data-order-key');
   expect(id).toMatch(/^\S+$/);
   expect(sent.intent.clientOrderKey.endsWith(id), `${sent.intent.clientOrderKey} names ${id}`).toBe(true);
+  // The review says it in plain words; the key, with the wallet address in it, is never on screen.
+  await expect(review.getByTestId('client-order-id')).toHaveText('Held under one order id: a retry can’t place it twice');
+  await expect(review).not.toContainText(sent.intent.clientOrderKey);
   await review.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(reviewSheet(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Buy BTC' }).click();
-  await expect(reviewSheet(page).getByTestId('client-order-id')).toHaveText(id);
+  await expect(reviewSheet(page).getByTestId('client-order-id')).toHaveAttribute('data-order-key', id);
   // No builder-fee approval is asked for an order that carries no builder fee, and the review signs nothing.
   await expect(page.getByText(/approve (our |the )?builder fee/i)).toHaveCount(0);
   expect(wallet.requests.length).toBe(asked);

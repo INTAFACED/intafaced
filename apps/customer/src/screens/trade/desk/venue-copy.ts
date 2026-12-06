@@ -156,7 +156,8 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Fee currency IFC': 'IFC',
   'Fee currency IFC reason':
     'Not at launch: the venue charges its fee in the fill’s own coin, and INTAFACED holds no coin of yours to pay it with in IFC.',
-  'Client id': 'Client id held for retry',
+  'Sent once': 'Sent once',
+  'Sent once line': 'Held under one order id: a retry can’t place it twice',
   'Worst price review': 'Worst price (slippage limit)',
   'Price protection': 'Price protection',
   'Protection buy': 'You won’t pay more than {price} {quote} per {base} ({bps} bps above the best ask)',
