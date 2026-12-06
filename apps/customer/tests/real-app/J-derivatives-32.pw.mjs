@@ -5,6 +5,7 @@ import { test, expect } from './journey.mjs';
 import { api, journeyState, restartService, stepState, toUnits, fromUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
+import { untilOnScale } from './chart-scale.mjs';
 import {
   continueInWallet,
   doorOk,
@@ -193,18 +194,19 @@ async function bringOnScale(price, inset = 0) {
   const box = await host().boundingBox();
   const x = box.x + box.width - 20;
   const y = box.y + box.height * 0.3;
-  for (let drag = 0; drag < 12; drag++) {
-    const { lo, hi } = await scaleNow();
-    const margin = (hi - lo) * inset;
-    if (Number(price) >= lo + margin && Number(price) <= hi - margin) return;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y + 300, { steps: 12 });
-    await page.mouse.up();
-    // The overlay reads the chart's scale once a second.
-    await expect.poll(async () => JSON.stringify(await scaleNow())).not.toBe(JSON.stringify({ lo, hi }));
-  }
-  throw new Error(`the chart's price scale did not take in ${price} within ${inset} of its edges`);
+  await untilOnScale(
+    scaleNow,
+    async ({ lo, hi }) => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + 300, { steps: 12 });
+      await page.mouse.up();
+      // The overlay reads the chart's scale once a second.
+      await expect.poll(async () => JSON.stringify(await scaleNow())).not.toBe(JSON.stringify({ lo, hi }));
+    },
+    price,
+    { inset },
+  );
 }
 /**
  * The handle's box once it stays put for a moment: just after the chart switches market, its bars and price scale are
