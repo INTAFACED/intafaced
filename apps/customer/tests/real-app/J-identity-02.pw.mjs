@@ -102,9 +102,9 @@ test(`${J} #1 signs in with the handle or the email and a password and is return
   expect(byEmail).toBe(byHandle);
   await expect(page).toHaveURL(/\/money\?asset=BTC$/);
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toHaveCount(0);
-  // It is the Money room itself, signed in (Assets on the launch model): its own heading and wallet region.
-  await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Assets', exact: true })).toBeVisible();
-  await expect(page.getByRole('main').getByRole('region', { name: 'Your wallet', exact: true })).toBeVisible();
+  // It is the Money room itself, signed in (this file's stack draws it as Money): its own heading and Balance region.
+  await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Money', exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('region', { name: 'Balance', exact: true })).toBeVisible();
 });
 
 /**
@@ -215,17 +215,16 @@ test(`${J} #8 a private address while signed out goes to sign-in and back to tha
   const who = await account(browser);
   const room = '/money?asset=BTC';
   const main = page.getByRole('main');
-  /** The Money room itself, signed in (Assets on the launch model): its own heading and wallet region. */
+  /** The Money room itself, signed in (this file's stack draws it as Money): its own heading and Balance region. */
   const roomShown = async () => {
-    await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toBeVisible();
-    await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toBeVisible();
+    await expect(main.getByRole('heading', { level: 1, name: 'Money', exact: true })).toBeVisible();
+    await expect(main.getByRole('region', { name: 'Balance', exact: true })).toBeVisible();
   };
   // Typed while signed out: the room stays in place, at that exact address, with its sign-in prompt and none of its own.
   await page.goto(room);
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible();
   await expect(page).toHaveURL(/\/money\?asset=BTC$/);
-  await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toHaveCount(0);
-  await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toHaveCount(0);
+  await expect(main.getByRole('region', { name: 'Balance', exact: true })).toHaveCount(0);
   // Its sign-in link goes to sign-in, carrying that exact room as the way back.
   await main.getByRole('link', { name: 'Sign in' }).click();
   await usePassword(page);
@@ -240,7 +239,7 @@ test(`${J} #8 a private address while signed out goes to sign-in and back to tha
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toHaveCount(0);
   await roomShown();
   // A reload keeps the sign-in: identity's refresh answers for this same person from the kept refresh cookie, and the
-  // same room comes back signed in, with its own heading and wallet and no sign-in form or link.
+  // same room comes back signed in, with its own heading and Balance and no sign-in form or link.
   const refresh = await answerAfterNavigation(
     page,
     (r) => new URL(r.url()).pathname.endsWith('/auth.refresh'),
