@@ -1138,6 +1138,11 @@ export function Ticket({
                 })
               : t('Best unread')
           }
+          // Stepped into, an untouched price stops following the book and holds what it showed: the book moving never
+          // redraws the text under the person's caret, where their next keys would join on to the new price.
+          onFocus={() => {
+            if (untouched && price !== '') setPrice(price);
+          }}
           onValueChange={(next) => {
             setPrice(next);
             setPriceTyped(true);
