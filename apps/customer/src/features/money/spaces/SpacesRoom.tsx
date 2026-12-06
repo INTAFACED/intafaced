@@ -145,7 +145,7 @@ export function SpacesRoom({ open, search }: { open: (spec: ActionSpec) => void;
                               label: copyText('rooms.bank.lock'),
                               cell: (space) => (
                                 <div className="lt-lines">
-                                  <span className="lt-mono">{date(space.lockedUntil)}</span>
+                                  <span className="lt-mono lt-nowrap">{date(space.lockedUntil)}</span>
                                   <dl className="lt-kv">
                                     <EarlyUnlock space={space} />
                                   </dl>
