@@ -612,7 +612,7 @@ const DIALOG_STEP = 16;
  * Where a dialog moved by `by` from `at` comes to rest: the same move, cut so the box `box` (where it is drawn now) stays
  * whole inside the window `room`. A box larger than the window keeps its start edge in it.
  */
-export function keptInView(
+function keptInView(
   { at, by }: { at: { x: number; y: number }; by: { x: number; y: number } },
   box: { left: number; top: number; right: number; bottom: number },
   room: { width: number; height: number },

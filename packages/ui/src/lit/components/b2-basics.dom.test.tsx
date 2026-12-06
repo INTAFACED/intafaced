@@ -453,23 +453,58 @@ describe('Dialog', () => {
 });
 
 describe('Dialog that moves (moveHint)', () => {
-  it('heads with a draggable handle named by its title, described by the hint, that the arrow keys move a step', () => {
-    const box = draw(
-      <Dialog title="Settings" closeLabel="Close" moveHint="Drag the title to move Settings" onClose={() => undefined}>
+  // Spread, so this file loads on a kit whose Dialog has no moveHint yet and fails there by its own expects.
+  const moving = { moveHint: 'Drag the title to move Settings' };
+  const drawMoving = () =>
+    draw(
+      <Dialog title="Settings" closeLabel="Close" onClose={() => undefined} {...moving}>
         <p>Body</p>
       </Dialog>,
     );
-    const dialog = box.querySelector('dialog')!;
-    const handle = dialog.querySelector<HTMLElement>('header.lt-sheet-head > [role="button"]')!;
-    expect(handle.getAttribute('aria-roledescription')).toBe('draggable');
-    expect(handle.textContent).toContain('Settings');
-    expect(document.getElementById(handle.getAttribute('aria-describedby')!)?.textContent).toBe('Drag the title to move Settings');
-    expect(dialog.getAttribute('aria-labelledby')).toBe(handle.querySelector('h2')!.id);
+  const press = (el: HTMLElement, ...keys: string[]) =>
     act(() => {
-      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      for (const key of keys) el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
     });
+  /** The dialog drawn at `box` in a window `width` by `height`, wherever it has been moved to. */
+  const placed = (dialog: HTMLElement, box: { left: number; top: number; right: number; bottom: number }) => {
+    const shift = () => {
+      const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(dialog.style.transform);
+      return m ? [Number(m[1]), Number(m[2])] : [0, 0];
+    };
+    dialog.getBoundingClientRect = () => {
+      const [x, y] = shift();
+      return { left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y } as DOMRect;
+    };
+  };
+
+  it('heads with a draggable handle named by its title, described by the hint, that the arrow keys move a step', () => {
+    const box = drawMoving();
+    const dialog = box.querySelector('dialog')!;
+    const handle = dialog.querySelector<HTMLElement>('header.lt-sheet-head > [role="button"]');
+    expect(handle?.getAttribute('aria-roledescription')).toBe('draggable');
+    expect(handle!.textContent).toContain('Settings');
+    expect(document.getElementById(handle!.getAttribute('aria-describedby')!)?.textContent).toBe('Drag the title to move Settings');
+    expect(dialog.getAttribute('aria-labelledby')).toBe(handle!.querySelector('h2')!.id);
+    placed(dialog, { left: 100, top: 150, right: 600, bottom: 500 });
+    press(handle!, 'ArrowRight', 'ArrowDown');
     expect(dialog.style.transform).toBe('translate(16px, 16px)');
+    press(handle!, 'ArrowLeft', 'ArrowLeft', 'ArrowUp');
+    expect(dialog.style.transform).toBe('translate(-16px, 0px)');
+  });
+
+  it('stays whole in the window however far it is moved, and one larger than the window keeps its start edge in it', () => {
+    Object.assign(window, { innerWidth: 1024, innerHeight: 768 });
+    const box = drawMoving();
+    const dialog = box.querySelector('dialog')!;
+    const handle = dialog.querySelector<HTMLElement>('[aria-roledescription="draggable"]');
+    expect(handle).not.toBeNull();
+    placed(dialog, { left: 10, top: 20, right: 510, bottom: 750 });
+    press(handle!, ...Array<string>(5).fill('ArrowDown'), ...Array<string>(5).fill('ArrowLeft'));
+    expect(dialog.style.transform).toBe('translate(-10px, 18px)');
+    placed(dialog, { left: 5, top: 5, right: 1500, bottom: 300 });
+    // Wider than the window, its start edge 5 past the window's: a step toward the end brings that edge back in, no further.
+    press(handle!, 'ArrowRight');
+    expect(dialog.style.transform).toBe('translate(-5px, 18px)');
   });
 
   it('without a hint keeps its plain head', () => {
