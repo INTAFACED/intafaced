@@ -1,0 +1,162 @@
+// One design system (#13834): the look gate's kit check (kit-set.mjs) on planted pages. Each kind of fault a Customer
+// page can carry off the desk's kit is caught, a page drawn wholly from the kit passes, and the kit's own parts and what
+// the browser never draws are not judged. It needs a Chromium, as look-gate.test.mjs does; with none it says so and skips.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as gate from './look-gate.mjs';
+import { newFindings } from './policy.mjs';
+
+let browser = null;
+let why = '';
+try {
+  const { chromium } = await import('@playwright/test');
+  browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
+} catch (error) {
+  why = String(error?.message ?? error).split('\n')[0];
+}
+const skip = browser ? false : `no Chromium to drive: ${why}`;
+test.after(() => browser?.close());
+const { KIT_CONFIG, judgeKit, measureKit, offKit, offKitSection } = gate;
+
+test('the look gate measures every Customer page against the desk kit', () => {
+  for (const f of ['measureKit', 'judgeKit', 'offKit', 'offKitSection'])
+    assert.equal(typeof gate[f], 'function', `look-gate.mjs carries ${f}`);
+  assert.equal(typeof gate.KIT_CONFIG?.oldNames, 'string');
+});
+
+// A page with the desk's tokens, as lit.css sets them, and a room drawn from them.
+const DESK = `:root {
+  --lit-font-ui: 'Kitface', sans-serif; --lit-font-mono: 'Kitmono', monospace;
+  --lit-type-title-size: 22px; --lit-type-body-size: 14px; --lit-type-label-size: 12px;
+  --lit-row-h: 41px; --lit-table-head-h: 30px;
+  --lit-radius-panel: 12px; --lit-radius-control: 6px;
+  --lit-t-quick: 120ms; --lit-ease: ease-out;
+  --if-space-2: 8px; --if-dur-200: 200ms; --if-text-sm: 12px; --if-fg: #eee; --color-ink: #111;
+}
+body { margin: 0; }
+main { font-family: var(--lit-font-ui); font-size: var(--lit-type-body-size); }
+td { padding: 0; }
+h1 { margin: 0; font-size: var(--lit-type-title-size); }`;
+
+async function kitOn(room, css = '') {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    await page.setContent(
+      `<!doctype html><html lang="en"><head><style>${DESK}${css}</style></head><body><header><button>Shell</button></header><main>${room}</main></body></html>`,
+    );
+    return judgeKit(await page.evaluate(measureKit, KIT_CONFIG));
+  } finally {
+    await context.close();
+  }
+}
+
+const CLEAN = `<section style="border-radius: var(--lit-radius-panel); padding: var(--if-space-2)">
+  <h1>Money</h1><span style="font-size: var(--lit-type-label-size)">Label</span>
+  <code style="font-family: var(--lit-font-mono)">0xabc</code>
+  <div class="lt-field"><label>Amount <input></label></div>
+  <button class="lt-button" style="border-radius: 999px">Send</button>
+  <span style="border-radius: 50%; width: 2rem; display: inline-block">o</span>
+  <table><tr style="height: 41px"><td>Row</td></tr><tr style="height: 30px"><td>Head</td></tr><tr><td>One<br>two<br>three<br>four</td></tr></table>
+  <div style="transition: opacity var(--lit-t-quick) var(--lit-ease)">Moves</div>
+  <div style="transition: opacity var(--if-dur-200) var(--lit-ease)">Moves too</div>
+</section>`;
+
+test('a room drawn wholly from the desk kit has no finding', { skip }, async () => {
+  const kit = await kitOn(CLEAN);
+  assert.deepEqual(kit.findings, {});
+  assert.equal(kit.note, '');
+});
+
+test('the older wrapper is a finding', { skip }, async () => {
+  const kit = await kitOn('<div class="legacy-room"><h1>Old</h1></div>');
+  assert.deepEqual(kit.findings['kit-wrapper'], ['renders in the older wrapper (app/LegacyRoom.tsx, .legacy-room)']);
+  assert.deepEqual((await kitOn('<div class="if-business"><h1>Old</h1></div>')).findings['kit-wrapper']?.length, 1);
+});
+
+test('an old token name that reaches the room is a finding, by name; the space steps and motion names are not', { skip }, async () => {
+  const kit = await kitOn(
+    '<p class="old">Old colour</p><p style="font-size: var(--if-text-sm)">Old size</p><p class="ink">Ink</p><p class="hid">Hidden</p><span class="lt-tag">Kit</span>',
+    '.old { color: var(--if-fg); padding: var(--if-space-2); transition: color var(--if-dur-200) } .ink { color: var(--color-ink) } .hid { display: none; color: var(--color-gone) } .lt-tag { color: var(--if-fg-2) }',
+  );
+  assert.deepEqual(kit.findings['kit-token'], ['reads --color-ink', 'reads --if-fg', 'reads --if-text-sm']);
+  assert.match(kit.note, /reads --if-fg at p\.old/);
+});
+
+test('a raw browser control in the room is a finding; a kit part and the shell are not', { skip }, async () => {
+  const kit = await kitOn(
+    '<button>Raw</button><input type="text" aria-label="Raw"><select aria-label="Pick"><option>A</option></select><button class="lt-button">Kit</button><div class="lt-field"><textarea aria-label="Kit"></textarea></div><button style="display:none">Hidden</button>',
+  );
+  assert.deepEqual(kit.findings['kit-control'], ['raw <button>', 'raw <input type=text>', 'raw <select>']);
+  // The kit's own buttons: a chart's mark drawn as a button and a folding section's head.
+  const own = await kitOn(
+    '<button class="lt-chart-mark">Entry</button><div class="lt-disclosure"><h3 class="lt-disclosure-head"><button>More</button></h3></div>',
+  );
+  assert.equal(own.findings['kit-control'], undefined);
+  // A raw control in a kit panel, or in a folding section's body, is still the room's.
+  const inKit = await kitOn(
+    '<section class="lt-panel"><button>Raw</button></section><div class="lt-disclosure"><div class="lt-disclosure-body"><textarea aria-label="Raw"></textarea></div></div>',
+  );
+  assert.deepEqual(inKit.findings['kit-control'], ['raw <button>', 'raw <textarea>']);
+});
+
+test('a font, type size, radius, row height, duration or easing outside the desk set is a finding', { skip }, async () => {
+  const cases = [
+    ['<p style="font-family: Arial">Text</p>', 'font arial'],
+    ['<p style="font-size: 13px">Text</p>', 'type size 13px'],
+    ['<div style="border-radius: 10px; width: 5rem; height: 5rem"></div>', 'radius 10px'],
+    ['<table><tr style="height: 52px"><td>Row</td></tr></table>', 'row height 52px'],
+    ['<div style="transition: opacity 300ms var(--lit-ease)">Moves</div>', 'duration 0.3s'],
+    ['<div style="transition: opacity var(--lit-t-quick) linear">Moves</div>', 'easing linear'],
+  ];
+  for (const [room, words] of cases) {
+    const kit = await kitOn(room);
+    assert.deepEqual(kit.findings['kit-scale'], [words], room);
+  }
+  // The kit's own parts carry their own scale (judged on the kit gallery): not here.
+  assert.deepEqual((await kitOn('<span class="lt-tag" style="font-size: 9px; border-radius: 3px">Kit</span>')).findings, {});
+});
+
+test('a scope that maps an old name, an empty spacer row and text at size 0 are no findings (#13834 first run)', { skip }, async () => {
+  const kit = await kitOn(
+    '<div class="scope"><p>Mapped</p><p class="uses">Uses</p></div><table><tr style="height: 1px"><td></td></tr></table><p style="font-size: 0">x</p><p style="--alias: var(--if-fg)">Inline alias</p>',
+    '.scope { --ink: var(--if-fg); --edge: var(--color-ink) } .uses { color: var(--if-fg-2) }',
+  );
+  assert.deepEqual(kit.findings, { 'kit-token': ['reads --if-fg-2'] });
+});
+
+test(
+  'an old name read through a shorthand is a finding, in a rule and in a style attribute; an icon-only row is judged',
+  { skip },
+  async () => {
+    const kit = await kitOn(
+      '<p class="edge">Edge</p><p style="background: var(--if-panel) no-repeat">Panel</p><table><tr style="height: 52px"><td><svg width="10" height="10"></svg></td></tr></table>',
+      '.edge { border: 1px solid var(--if-line) }',
+    );
+    assert.deepEqual(kit.findings['kit-token'], ['reads --if-line', 'reads --if-panel']);
+    assert.deepEqual(kit.findings['kit-scale'], ['row height 52px']);
+  },
+);
+
+test('a finding keeps its identity when its value moves, so only a kind a route newly fails is new', () => {
+  const row = (findings) => [{ target: '/money', viewport: 'phone', customer: true, findings }];
+  assert.deepEqual(newFindings(row({ 'kit-scale': ['type size 13px'] }), row({ 'kit-scale': ['type size 15px'] })), []);
+  assert.deepEqual(newFindings(row({}), row({ 'kit-control': ['raw <button>'] })), [
+    { target: '/money', viewport: 'phone', kind: 'kit-control', items: ['raw <button>'] },
+  ]);
+});
+
+test('the report names every Customer page still off the kit', () => {
+  const rows = [
+    { target: '/money', viewport: 'phone', customer: true, findings: { 'kit-wrapper': ['x'] } },
+    { target: '/money', viewport: 'computer', customer: true, findings: { 'kit-scale': ['y'], axe: ['z'] } },
+    { target: '/', viewport: 'phone', customer: true, findings: {} },
+    { target: 'kit-gallery', viewport: 'phone', findings: { 'kit-scale': ['y'] } },
+  ];
+  assert.deepEqual(offKit(rows), [{ route: '/money', kinds: ['kit-wrapper', 'kit-scale'] }]);
+  assert.deepEqual(offKitSection(rows).slice(0, 3), [
+    '## Off the kit (#13834): 1 of 2 Customer pages',
+    '',
+    '- /money: kit-wrapper, kit-scale',
+  ]);
+});

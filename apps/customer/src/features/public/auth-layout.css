@@ -4,7 +4,8 @@
  * On a phone the rail follows the form. Every word, field and action keeps its order for a screen reader.
  *
  * It takes the redesign's desk grammar, set through the kit's own tokens on the page's wrapper (never a kit part
- * restyled): the control's corner on panels and tiles, 2.25rem controls, the desk's type scale and tighter gaps, and
+ * restyled): the control's corner on panels and tiles, 2.25rem controls, the desk's type scale (the coin room's own
+ * sizes, in rem: no old token name) and tighter gaps, and
  * the form's title row drawn as a panel head over a hairline. The selector names both the stage and the template so
  * it outranks the kit's own auth-page rules (`[data-stage='start']` in packages/ui).
  */
@@ -15,9 +16,9 @@
   --lit-radius-tile: var(--lit-radius-control);
   --lit-gap-item: var(--if-space-2-5);
   --lit-pad-panel: var(--if-space-5);
-  --lit-type-title-size: var(--if-text-lg);
-  --lit-type-heading-size: var(--if-text-base);
-  --lit-type-body-size: var(--if-text-sm);
+  --lit-type-title-size: 1.2143rem;
+  --lit-type-heading-size: 0.9286rem;
+  --lit-type-body-size: 0.8571rem;
   gap: var(--if-space-2);
 }
 .lt-page-grid[data-stage][data-template] .lt-auth-panel,

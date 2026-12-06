@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { profileEnvFor } from '../owner-settings.mjs';
-import { edgeUpstreamsOff, profileOff } from '../local-stack-profile.mjs';
+import { edgeUpstreamsOff } from '../local-stack-profile.mjs';
 
 export default ({
   c,
@@ -46,9 +46,7 @@ export default ({
       // the checkout, which the build stamp reads as source (#7463).
       EDGE_COMPLIANCE_QUEUE_PATH: path.join(P.data, 'edge-compliance-queue.json'),
       EDGE_RECONCILE_LAST_PATH: path.join(P.data, 'edge-reconcile-last.json'),
-      // The FIX and SBE adapters' own status for the founder console (J-cex-spot-20 #3), each with its own read key.
-      FIX_STATUS_URL: urlOf('fix'),
-      FIX_STATUS_READ_SECRET: secrets.fixStatusRead,
+      // The SBE adapter's own status for the founder console, with its own read key.
       WS_STATUS_URL: urlOf('ws'),
       WS_STATUS_READ_SECRET: secrets.wsStatusRead,
       // LOCAL TEST only: `LOCAL_STACK_TEST_REGION_SERVED=off` on a restart stamps every request from the TEST region AA,
@@ -62,9 +60,8 @@ export default ({
     const off = edgeUpstreamsOff(EDGE_UPSTREAMS);
     if (off.length) env.EDGE_UPSTREAMS_OFF = off.join(',');
     // Edge reads svc-matching's venue halt before each new trade commitment and refuses when it can't; with matching off
-    // there is no venue of ours to halt, so it is left unset (svc-edge: unset skips). The same for svc-fix's status door.
+    // there is no venue of ours to halt, so it is left unset (svc-edge: unset skips).
     if (off.includes('MATCHING_URL')) delete env.MATCHING_URL;
-    if (profileOff('fix')) delete env.FIX_STATUS_URL;
     // Screening: pass through ONLY what is already in the caller's environment.
     // Never set, default or invent a sanctions list.
     return env;

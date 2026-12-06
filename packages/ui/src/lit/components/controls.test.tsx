@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Button, Segmented } from './index.js';
+import { Button, Checkbox, Segmented, Select } from './index.js';
 import { Stat, type MenuItemSpec } from './controls.js';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -102,5 +102,49 @@ describe('choices listed but not open now', () => {
     expect(partsCss).toMatch(/\.lt-menu \{[^}]*background: var\(--lit-solid-bg-raised\);/);
     expect(partsCss).toMatch(/\.lt-menu \{[^}]*border-radius: var\(--if-r-sm\);/);
     expect(css).toMatch(/\.lt-desk > \[data-region='ticket'\] \.lt-tabs \{[^}]*flex-wrap: wrap;/);
+  });
+});
+
+describe('a settings row (issue 13335)', () => {
+  it("a select in a row keeps its name, its hint and each choice's own language", () => {
+    const out = html(
+      <Select
+        layout="row"
+        label={<span lang="en">Language</span>}
+        aria-label="Language"
+        value="ar"
+        hint="Shown where written"
+        options={['en', { value: 'ar', label: 'العربية', lang: 'ar', dir: 'rtl' }]}
+      />,
+    );
+    expect(out).toContain('data-layout="row"');
+    expect(out).toContain('aria-label="Language"');
+    expect(out).not.toContain('aria-labelledby');
+    expect(out).toContain('<option value="ar" lang="ar" dir="rtl" selected="">العربية</option>');
+    expect(out).toContain('<option value="en">en</option>');
+    expect(out).toContain('<small>Shown where written</small>');
+  });
+
+  it("a tick box in a row stays a tick box, drawn as a switch at the row's end", () => {
+    const out = html(
+      <Checkbox layout="row" checked={false} readOnly>
+        Hide balance values
+      </Checkbox>,
+    );
+    expect(out).toMatch(/<label class="lt-field" data-layout="row"><input[^>]*type="checkbox"/);
+    const at = css.indexOf("/* A settings row (the desk's settings page");
+    expect(at).toBeGreaterThan(0);
+    const block = css.slice(at, css.indexOf('/* ---- the browser', at));
+    expect(block).toMatch(/grid-template-columns: minmax\(0, 1fr\) auto/);
+    expect(block).toMatch(/> input\[type='checkbox'\]:checked::before/);
+    // A row's select is never capped below its chosen words (the CI review's clipped "Green for up, red for dow").
+    expect(block).not.toMatch(/> select \{[^}]*max-inline-size: \d/);
+    // The rule putting a select at the row's end must not outweigh the phone rule (a class inside one :is() did).
+    expect(block).toMatch(/\.lt-field\[data-layout='row'\] > :is\(select, input\),\n/);
+    expect(block).not.toMatch(/:is\([^)]*select[^)]*\.[a-z]/);
+    expect(block).toMatch(/\.lt-field\[data-layout='row'\] ~ \.lt-field\[data-layout='row'\] \{/);
+    expect(block).toMatch(/@container room \(max-width: 599px\) \{\s*\.lt-field\[data-layout='row'\] > select \{[^}]*inline-size: 100%/);
+    expect(block).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|\bpx\b/i);
+    expect(block).not.toMatch(/\b(left|right|top|bottom)\s*:/);
   });
 });

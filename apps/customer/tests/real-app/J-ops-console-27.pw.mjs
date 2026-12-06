@@ -467,20 +467,22 @@ test(`${J} #1 signs up as a fresh customer: a new signed-in account; INTAFACED h
 }) => {
   const who = await signUp(page, 'jm');
   run.reset({ who, walletKey: testWalletKey() });
+  // The trading checks cleared it while it signed up; the bank is what still asks for the full verification.
+  await page.goto('/uc/recharge');
   await expect(page.getByRole('main').getByText('Verify your identity first', { exact: true }).first()).toBeVisible();
   const asked = new URL(page.url());
   run.write({ askedAt: `${asked.pathname}${asked.search}` });
   const me = await door();
   expect(me.userId).toMatch(/^[0-9a-f-]{36}$/);
   run.write({ userId: me.userId });
-  // Signed in in this browser: the account menu names this new account, not yet verified.
+  // Signed in in this browser: the account menu names this new account, verified for trading only.
   const menu = page.getByRole('button', { name: 'Account menu', exact: true });
   await menu.click();
   const summary = page.getByTestId('account-summary');
   await expect(summary).toHaveAttribute('aria-busy', 'false');
   await expect(summary).toContainText(`@${who.handle}`);
   await expect(summary).toContainText(`Account ID ${me.userId.slice(0, 8)}…`);
-  await expect(summary).toContainText('Verification: Not verified');
+  await expect(summary).toContainText(/Verification: .*trading/i);
   await stepPicture();
   await page.keyboard.press('Escape');
   // INTAFACED holds nothing for it: the ledger lists no balance for the customer, or only zeros.

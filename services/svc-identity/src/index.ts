@@ -150,6 +150,8 @@ import { relayStaffAccountFreezeEvents } from './controls/staff-account-freeze.j
 import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.js';
 import { RecoveryKeys } from './auth/recovery-keys.js';
 import { createTrustedDevicesRouter } from './trusted-devices-router.js';
+import { createDeviceKeyRouter } from './device-key-router.js';
+import { DeviceKeys } from './auth/device-keys.js';
 import { SecurityLock } from './auth/security-lock.js';
 import {
   freezeWithdrawalsForSupport,
@@ -534,12 +536,6 @@ auth.useEmailConfirmation({
 // Sign-up sends its code through the same outbox and relay. Any blank number refuses every sign-up the same way.
 auth.useSignUpPolicy({
   minAgeYears: env.IDENTITY_SIGNUP_MIN_AGE_YEARS,
-  codeTtlSeconds: env.IDENTITY_SIGNUP_CODE_TTL_SECONDS,
-  maxAttempts: env.IDENTITY_SIGNUP_CODE_MAX_ATTEMPTS,
-  resendSeconds: env.IDENTITY_SIGNUP_RESEND_SECONDS,
-  requestMax: env.IDENTITY_SIGNUP_REQUEST_MAX,
-  requestWindowSeconds: env.IDENTITY_SIGNUP_REQUEST_WINDOW_SECONDS,
-  sourceRequestMax: env.IDENTITY_SIGNUP_SOURCE_REQUEST_MAX,
   closedCountries: env.IDENTITY_SIGNUP_CLOSED_COUNTRIES,
   // The date of birth is kept sealed under the KYC document key for the trading checks; unset, it is not kept.
   birthDateKey: parseKycDocKey(env.IDENTITY_KYC_DOC_KEY),
@@ -1021,6 +1017,7 @@ export const appRouter = mergeRouters(
   createFreezeLinkRouter(auth),
   createAppealsRouter(appeals, auth),
   createTrustedDevicesRouter(auth, securityStepUp),
+  createDeviceKeyRouter(new DeviceKeys(sql, securityStepUp)),
   createRecoveryKeysRouter(new RecoveryKeys(sql, securityStepUp, founderPair ?? [])),
   createDeathNoticesRouter(() => ({ sql, now: () => new Date() })),
   createActionApprovalRouter(actionApprovals, {

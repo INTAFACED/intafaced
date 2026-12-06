@@ -22,14 +22,14 @@ import {
 } from '../../charts/chart-look';
 import { usePreferences } from '../../../shared/preferences';
 import { useDeskChartSwitches, type ChartSwitch } from './desk-chart-switches';
-import { perpsSettingsCopy } from './settings-copy';
+import { perpsSettingsCopy, type PlainSettingsKey } from './settings-copy';
 import { CheckRow, RadioRow, ResetKey, SwitchRow as Row } from './overlay-parts';
 
 export type ChartPage = 'chart-display' | 'chart-price' | 'chart-data' | 'chart-trading';
 
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
 /** Every word without a value to fill in. */
-type Key = Exclude<Parameters<Copy>[0], 'Not saved' | 'Key flatten' | 'Colour of up' | 'Colour of down' | 'Colour grid' | 'Colour taken'>;
+type Key = PlainSettingsKey;
 type Write = () => Promise<{ ok: true } | { ok: false; code: string }>;
 type Chart = ReturnType<typeof useDeskChartSwitches>;
 type LookPatch = Parameters<Chart['setLook']>[0];
@@ -72,7 +72,10 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
     ],
   },
   'chart-data': { switches: ['showTime', 'showChange', 'timeScale'], look: [] },
-  'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders'] },
+  'chart-trading': {
+    switches: [],
+    look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders', 'optionPositions'],
+  },
 };
 
 const MODE_LABELS = { candles: 'Type candles', bars: 'Type bars', line: 'Type line', area: 'Type area' } as const;
@@ -576,6 +579,13 @@ function TradingPage(parts: Parts) {
       </div>
       <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="optionOrders" label="Option orders" note="Option orders note" />
+        <LookSwitchRow
+          {...parts}
+          id="optionPositions"
+          label="Option positions"
+          note="Option positions note"
+          off={!chart.look.openPositions}
+        />
       </div>
       <div className="lo-settings-part">
         <SwitchRow {...parts} id="orderButton" label="Order button" note="Order button note" drawn={false} />

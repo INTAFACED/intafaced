@@ -601,6 +601,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/blueprint/crew',
+    kit: true,
     title: 'Blueprint crew',
     description: 'Your profile and connected intelligence',
     door: 'More',
@@ -634,5 +635,12 @@ export const moreRooms = areaRooms('more', moreCopy, [
     area: 'more' as const,
     hidden: true,
   })),
-  { path: '/uc/innovation/myorders', title: 'Launch orders', description: 'Your asset launch orders', door: 'More', area: 'more' },
+  {
+    path: '/uc/innovation/myorders',
+    title: 'Launch orders',
+    description: 'Your asset launch orders',
+    door: 'More',
+    area: 'more',
+    kit: true,
+  },
 ]);

@@ -185,6 +185,58 @@ export function fileDurations(report) {
   return out;
 }
 
+// What a shard spends entering each journey file, outside any step's own time: Playwright loading the file, then the
+// world put back after the file before it and the file's own TEST venue (world-restore.mjs enterFile), before its first
+// step. Measured on pull request run 47566329964 (5 Dec 2026): 57 file changes in 9 shards took 12.1 minutes between one
+// file's last step and the next file's first, 12.7 s each.
+export const FILE_ENTRY_MS = 13_000;
+
+/**
+ * Milliseconds per journey file in a Playwright JSON report that its worker spent between the file's own steps: from one
+ * result's end to the next result's start, in start order (a fixture's or hook's own time, a world restore's wait for a
+ * settled book, a worker started again after a failed step). A step's duration leaves them out, so a plan from durations
+ * alone ran short. (Failure it prevents, project-state#4415: pull request run 47566329964 planned its 9 shards at 11 to
+ * 15 minutes of journeys from the steps' durations, and they ran 13.2 to 20.0, 1.31 times the plan on average, since
+ * each of a shard's 6 to 11 files spent about 35 s outside its steps; the shards with the most files ran longest, so the
+ * slowest ran 1.43 times the median of run 47565115984 and the median pull request run took 26 minutes.) A result with
+ * no start time adds nothing.
+ */
+export function fileGaps(report) {
+  const starts = new Map();
+  const visit = (suite) => {
+    if (suite.file && Array.isArray(suite.specs)) {
+      const list = starts.get(suite.file) ?? [];
+      for (const spec of suite.specs)
+        for (const test of spec.tests ?? [])
+          for (const result of test.results ?? []) {
+            const start = Date.parse(result?.startTime ?? '');
+            if (Number.isFinite(start)) list.push([start, start + Math.max(0, result.duration ?? 0)]);
+          }
+      starts.set(suite.file, list);
+    }
+    for (const child of suite.suites ?? []) visit(child);
+  };
+  for (const suite of report?.suites ?? []) visit(suite);
+  const out = new Map();
+  for (const [file, list] of starts) {
+    list.sort((a, b) => a[0] - b[0]);
+    let ms = 0;
+    for (let i = 1; i < list.length; i += 1) ms += Math.max(0, list[i][0] - list[i - 1][1]);
+    out.set(file, ms);
+  }
+  return out;
+}
+
+/**
+ * Each file's time in a shard: its steps' time, the time between its steps (`gaps`, fileGaps; a file no report timed
+ * takes the median of the files one did) and `entryMs` to enter it. Pure, for the tests.
+ */
+export function withFileTime(durations, gaps, entryMs = FILE_ENTRY_MS) {
+  const known = [...gaps.values()].sort((a, b) => a - b);
+  const middle = known.length ? known[Math.floor(known.length / 2)] : 0;
+  return new Map([...durations].map(([file, ms]) => [file, (ms ?? 0) + (gaps.has(file) ? gaps.get(file) : middle) + entryMs]));
+}
+
 /**
  * Steps per journey file that a Playwright JSON report timed: ran to an end (passed, failed or timed out). A skipped step,
  * or one a shard's own limit interrupted, says nothing about how long a step takes, so it stays untimed.
@@ -552,12 +604,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const read = reports.map(readReport);
   const past = longestDurations(read.map((r) => fileDurations(r)));
   const timed = longestDurations(read.map((r) => timedSteps(r)));
-  const durations = titleEstimates(
-    files,
-    new Map(files.map((f) => [f, fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8')])),
-    longestDurations(read.map((r) => titleDurations(r))),
-    stepTime(files, past, timed),
-    estimateDurations(files, past, timed, stepCounts(JOURNEY_DIR, files)),
+  // Each file's steps' own time, then what its shard spends on it besides (withFileTime).
+  const durations = withFileTime(
+    titleEstimates(
+      files,
+      new Map(files.map((f) => [f, fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8')])),
+      longestDurations(read.map((r) => titleDurations(r))),
+      stepTime(files, past, timed),
+      estimateDurations(files, past, timed, stepCounts(JOURNEY_DIR, files)),
+    ),
+    longestDurations(read.map((r) => fileGaps(r))),
   );
   const totalMs = [...durations.values()].reduce((a, b) => a + b, 0);
   // Each shard's stack runs one custody switch: launch-desk files as launch does, the rest on today's (launch-custody.mjs).

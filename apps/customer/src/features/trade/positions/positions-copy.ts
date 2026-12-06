@@ -93,6 +93,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   subsLead:
     'Each sub-account’s positions, read as its owner: your main wallet. Margin moves between accounts as one signed venue transfer.',
   subsNotOffered: '{venue} offers no sub-accounts: {detail}',
+  subsNotPublished: '{venue} offers no sub-accounts.',
   subsNone: 'No sub-accounts on {venue}.',
   subTitle: 'Sub-account {name}',
   subFree: 'Free USDC on this account',
@@ -267,7 +268,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   fundBalance: 'Balance',
   fundWhere: 'Where to read it',
   fundRule: 'Its rule',
-  fundNotPublished: 'Not published by this venue.',
+  notPublished: 'Not published by this venue.',
   fundFailed: '{venue}: the insurance fund couldn’t be read: {detail}',
   adlTitle: 'Auto-deleveraging',
   adlLead:
