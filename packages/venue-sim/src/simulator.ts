@@ -976,6 +976,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       proofLevel: 'simulator',
       figureStaleAfterMs: TEST_VENUE_FIGURE_STALE_AFTER_MS,
       agentValidityMaxMs: TEST_VENUE_AGENT_VALIDITY_MAX_MS,
+      namedAgentsOnMain: MAX_NAMED_AGENTS_MAIN,
       // An agent approved on a sub-account is live only in that account's state (`agentLive`), so it trades nothing else.
       agentPermissionReach: 'own_account_only',
       // As the venue it stands for: one net position per contract (no hedge mode), unless this TEST venue declares more.

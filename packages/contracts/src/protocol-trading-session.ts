@@ -41,6 +41,8 @@ export const tradingSessionStatusSchema = z.object({
   venueId: z.string(),
   owner: z.string(),
   current: tradingSessionViewSchema.nullable(),
+  // The named-agent places a new session key would need (#14039): `full` means Start is refused, naming `heldBy`.
+  places: z.object({ limit: z.number().int().nullable(), heldBy: z.array(z.string()), full: z.boolean() }).optional(),
   asOf: z.string(),
 });
 export type TradingSessionStatus = z.infer<typeof tradingSessionStatusSchema>;
