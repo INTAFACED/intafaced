@@ -24,11 +24,11 @@ const coinPage = (id: string) => `https://coinpaprika.com/coin/${encodeURICompon
 /** How long one coin's answer is served again before the source is read anew; the source's free tier is rate-limited. */
 export const COIN_FACTS_KEEP_MS = 10 * 60_000;
 /** The most coins kept at once: the call is public, so any ticker can be asked for. The oldest goes first. */
-export const COIN_FACTS_KEPT = 500;
+const COIN_FACTS_KEPT = 500;
 /** How long one read of the source may take. */
-export const COIN_FACTS_READ_MS = 5_000;
+const COIN_FACTS_READ_MS = 5_000;
 /** The longest description sent: the source's first paragraph, cut at a sentence end. */
-export const COIN_FACTS_DESCRIPTION_CHARS = 600;
+const COIN_FACTS_DESCRIPTION_CHARS = 600;
 
 export interface CoinFactsDeps {
   readonly fetch: typeof fetch;
@@ -98,7 +98,7 @@ export function shortDescription(raw: unknown): string | null {
  * The source's coin for a ticker: an active coin whose symbol is the ticker, the best ranked of them when several share
  * it (a ticker is not unique across coins). Null when the source has none ranked.
  */
-export function pickCoin(search: unknown, asset: string): { id: string } | null {
+function pickCoin(search: unknown, asset: string): { id: string } | null {
   const list = record(search)?.currencies;
   if (!Array.isArray(list)) throw new CoinFactsError('the source answered a search with no list of coins');
   const want = asset.toUpperCase();
