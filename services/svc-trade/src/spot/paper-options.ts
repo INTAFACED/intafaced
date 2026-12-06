@@ -289,7 +289,7 @@ export class PaperOptionsBook {
         if (!account) throw new TradeError('paper options account vanished', PAPER_OPTIONS_BALANCE_UNSET);
         // The order's identity first, under the lock: a retry of a placed order is that order, whatever cash is left.
         if (ExistsRow.array().parse(await tx`SELECT id::text AS id FROM trade.orders WHERE id = ${input.orderId}`).length > 0) return null;
-        this.assertOrderable(input, terms, account.asset, match);
+        this.assertOrderable(input, { terms, accountAsset: account.asset, match });
         const cash = parseAmount(account.cash);
         if (input.side === 'buy') await this.assertBuyingPower(tx, input, { cost, cash, asset: terms.asset });
         else await this.assertHeldToSell(tx, input);
@@ -307,7 +307,10 @@ export class PaperOptionsBook {
   }
 
   /** Refusals that need no figures: a contract past expiry, another quote asset, a time-in-force the quote can't meet. */
-  private assertOrderable(input: PaperOptionPlace, terms: Terms, accountAsset: string, match: PaperOptionOutcome): void {
+  private assertOrderable(
+    input: PaperOptionPlace,
+    { terms, accountAsset, match }: { readonly terms: Terms; readonly accountAsset: string; readonly match: PaperOptionOutcome },
+  ): void {
     if (terms.expiryAt.getTime() <= input.now.getTime()) {
       throw new TradeError(
         `${input.market.symbol} expired at ${terms.expiryAt.toISOString()} and takes no new paper order`,
