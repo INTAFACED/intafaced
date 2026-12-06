@@ -13,7 +13,7 @@ import type { VenueIntent } from '../venue-api';
 import type { ActionResult } from '../venue/VenueKit';
 
 // J-derivatives-25 #10 #11, the move out of the trading account with Hyperliquid's own answers. The venue's answers are
-// recorded ones read by the real adapter: the account summary from J-derivatives-03's run, and a withdrawal's ledger
+// recorded ones read by the real adapter: the account summary from J-derivatives-03's frozen run, and a withdrawal's ledger
 // entry (the debit only: pending, no network fee, no paying transaction) from J-derivatives-25-hl-withdraw. The wallet,
 // its chain and the partner are this test's stand-ins. The venue is named as paying on the pay-in's chain: Hyperliquid's
 // testnet bridge pays on another chain, which the room refuses at review (MoveOut.dom.test.tsx).
@@ -26,17 +26,35 @@ const PAY_IN = '0x2222222222222222222222222222222222222222';
 const SENT = `0x${'fe'.repeat(32)}`;
 const VENUE = { id: undefined, name: 'Hyperliquid TEST', withdrawalChainId: 84532 };
 
-function reads(run: string): HyperliquidWalletReads {
-  const path = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', `${run}.json`);
+const RECORDED_SUMMARY = join(
+  process.cwd(),
+  '..',
+  '..',
+  'packages',
+  'venue-hyperliquid',
+  'recordings',
+  'frozen-2026-12-04-J-derivatives-03.json',
+);
+const RECORDED_WITHDRAWAL = join(
+  process.cwd(),
+  '..',
+  '..',
+  'packages',
+  'venue-hyperliquid',
+  'recordings',
+  'J-derivatives-25-hl-withdraw.json',
+);
+
+function reads(path: string): HyperliquidWalletReads {
   const recording = parseRecording(JSON.parse(readFileSync(path, 'utf8')));
   return new HyperliquidWalletReads({ fetch: replayRecording(recording, { trader: OWNER }), warn: () => undefined });
 }
 const wire = <T,>(schema: { parse: (v: unknown) => T }, value: unknown): T =>
   schema.parse(JSON.parse(JSON.stringify(encodeVenueWire(value))));
 const recordedSummary = async (): Promise<VenueAccountSummary> =>
-  wire(venueAccountSummarySchema, (await reads('J-derivatives-03-hl-venue').accountSummary(ACCOUNT)).value);
+  wire(venueAccountSummarySchema, (await reads(RECORDED_SUMMARY).accountSummary(ACCOUNT)).value);
 const recordedWithdrawal = async (): Promise<VenueWithdrawal | null> => {
-  const w = (await reads('J-derivatives-25-hl-withdraw').withdrawal(ACCOUNT, NONCE)).value;
+  const w = (await reads(RECORDED_WITHDRAWAL).withdrawal(ACCOUNT, NONCE)).value;
   return w === null ? null : wire(venueWithdrawalSchema, w);
 };
 
