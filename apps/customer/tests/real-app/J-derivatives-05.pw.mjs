@@ -594,49 +594,60 @@ test(`${J} #6 opens sub-account positions as the main wallet: each venue sub-acc
   const wallet = await openRoom(page, s);
   const subs = page.locator(`[data-testid="positions-subs"][data-venue="${v.a.id}"]`);
   await expect(subs).toBeVisible();
-  // The person opens a sub-account on the first venue from the room, signed on the main account.
-  const name = `TEST jd5 ${s.tag}`;
-  await subs.getByRole('textbox', { name: 'Sub-account name', exact: true }).fill(name);
-  const asked = signatures(wallet);
-  await subs.getByRole('button', { name: 'Open a sub-account', exact: true }).click();
-  await continueInWallet(page);
-  await expect(subs).toContainText('The venue accepted it.', { timeout: 20_000 });
-  expect(signatures(wallet)).toBe(asked + 1);
-  const listed = await record(v.a, s.owner, '/sub-accounts');
-  const sub = listed.find((x) => x.name === name);
-  expect(sub, JSON.stringify(listed)).toBeTruthy();
-  // TEST setup on that sub-account, straight on the venue as its owner: USDC, and two positions.
-  await fund(v.a, s.owner, '1000', sub.subAccount);
-  await signedOn(v.a, s.key, leverage(BTC, 10), sub.subAccount);
-  await signedOn(v.a, s.key, leverage(STOCK, 2), sub.subAccount);
-  await signedOn(v.a, s.key, take(BTC, 'buy', '0.01', '60100', `order:jd5:${s.tag}:sub-btc`), sub.subAccount);
-  await signedOn(v.a, s.key, take(STOCK, 'buy', '1', '201', `order:jd5:${s.tag}:sub-stock`), sub.subAccount);
-  run.write({ ...run.read(), subAccount: sub.subAccount });
+  // The person opens two sub-accounts on the first venue from the room, each signed on the main account. TEST setup on
+  // each, straight on the venue as its owner: USDC and two positions, of different sizes on each, so a card that showed
+  // the other's rows, total or free USDC fails.
+  const opened = [];
+  for (const { name, usdc, btc, stock } of [
+    { name: `TEST jd5 ${s.tag}`, usdc: '1000', btc: ['buy', '0.01', '60100'], stock: '1' },
+    { name: `TEST jd5 second ${s.tag}`, usdc: '1500', btc: ['sell', '0.02', '59900'], stock: '0.5' },
+  ]) {
+    await subs.getByRole('textbox', { name: 'Sub-account name', exact: true }).fill(name);
+    const asked = signatures(wallet);
+    await subs.getByRole('button', { name: 'Open a sub-account', exact: true }).click();
+    await continueInWallet(page);
+    await expect(subs).toContainText('The venue accepted it.', { timeout: 20_000 });
+    expect(signatures(wallet)).toBe(asked + 1);
+    const listed = await record(v.a, s.owner, '/sub-accounts');
+    const id = listed.find((x) => x.name === name)?.subAccount;
+    expect(id, JSON.stringify(listed)).toBeTruthy();
+    await fund(v.a, s.owner, usdc, id);
+    await signedOn(v.a, s.key, leverage(BTC, 10), id);
+    await signedOn(v.a, s.key, leverage(STOCK, 2), id);
+    await signedOn(v.a, s.key, take(BTC, ...btc, `order:jd5:${s.tag}:${id}:btc`), id);
+    await signedOn(v.a, s.key, take(STOCK, 'buy', stock, '201', `order:jd5:${s.tag}:${id}:stock`), id);
+    opened.push({ name, id });
+  }
+  // #7 moves margin on the first one.
+  run.write({ ...run.read(), subAccount: opened[0].id });
 
-  const card = subs.locator(`[data-testid="positions-sub"][data-sub-account="${sub.subAccount}"]`);
-  await expect(card).toContainText(`Sub-account ${name}`);
-  await expect(card.locator('tbody tr:not([data-row="total"])')).toHaveCount(2, { timeout: 30_000 });
-  await expect(async () => {
-    const venueRows = await positionsOn(v.a, s.owner, sub.subAccount);
-    const rows = await shownRows(card);
-    expect(rows.map((r) => r.market).sort()).toEqual(venueRows.map((p) => p.symbol).sort());
-    for (const p of venueRows) {
-      const r = rows.find((x) => x.market === p.symbol);
-      expect(r.venue).toBe(v.a.name);
-      for (const [cell, figure] of [
-        ['size', p.size],
-        ['entry', p.entryPrice],
-        ['mark', p.markPrice],
-        ['margin', p.margin],
-        ['unrealised', p.unrealisedPnl],
-      ])
-        expect(same(r[cell], figure), `${p.symbol} ${cell}`).toBe(true);
-    }
-    await totalsAddUp(card, rows);
-    expect(
-      same((await card.locator('[data-value="sub-free"]').innerText()).trim(), (await usdcOn(v.a, s.owner, sub.subAccount)).free),
-    ).toBe(true);
-  }).toPass({ timeout: 30_000 });
+  // One card for each sub-account, each with its own positions, total and free USDC, the venue's own figures.
+  await expect(subs.getByTestId('positions-sub')).toHaveCount(opened.length, { timeout: 30_000 });
+  for (const { name, id } of opened) {
+    const card = subs.locator(`[data-testid="positions-sub"][data-sub-account="${id}"]`);
+    await expect(card).toContainText(`Sub-account ${name}`);
+    await expect(card.locator('tbody tr:not([data-row="total"])')).toHaveCount(2, { timeout: 30_000 });
+    await expect(async () => {
+      const venueRows = await positionsOn(v.a, s.owner, id);
+      const rows = await shownRows(card);
+      expect(rows.map((r) => r.market).sort()).toEqual(venueRows.map((p) => p.symbol).sort());
+      for (const p of venueRows) {
+        const r = rows.find((x) => x.market === p.symbol);
+        expect(r.venue).toBe(v.a.name);
+        expect(r.side).toBe(p.side === 'long' ? 'Long' : 'Short');
+        for (const [cell, figure] of [
+          ['size', p.size],
+          ['entry', p.entryPrice],
+          ['mark', p.markPrice],
+          ['margin', p.margin],
+          ['unrealised', p.unrealisedPnl],
+        ])
+          expect(same(r[cell], figure), `${name} ${p.symbol} ${cell}`).toBe(true);
+      }
+      await totalsAddUp(card, rows);
+      expect(same((await card.locator('[data-value="sub-free"]').innerText()).trim(), (await usdcOn(v.a, s.owner, id)).free)).toBe(true);
+    }).toPass({ timeout: 30_000 });
+  }
   // The second venue: no sub-accounts there, said so.
   await expect(page.locator(`[data-testid="positions-subs"][data-venue="${v.b.id}"]`)).toContainText(`No sub-accounts on ${v.b.name}.`);
 
