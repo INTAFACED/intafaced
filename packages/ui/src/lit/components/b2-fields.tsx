@@ -12,6 +12,8 @@ export interface ChoiceOption {
   label: string;
   /** The option's own language, when its words are not in the page's (a language list names each in itself). */
   lang?: string;
+  /** The option's own writing direction, when it differs from the page's (an Arabic name in an English list). */
+  dir?: 'ltr' | 'rtl';
   /** Shown but not choosable: an option that is named and refused (a tax year that is not set up). */
   disabled?: boolean;
 }
@@ -47,7 +49,7 @@ export function SelectField({ label, value, onChange, options, hint, id, ...rest
         {options.map((o) => {
           const option = typeof o === 'string' ? { value: o, label: o } : o;
           return (
-            <option key={option.value} value={option.value} lang={option.lang} disabled={option.disabled}>
+            <option key={option.value} value={option.value} lang={option.lang} dir={option.dir} disabled={option.disabled}>
               {option.label}
             </option>
           );

@@ -31,8 +31,10 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
     ) : (
       <AccountRoutes path={path} />
     );
+  // The account and rewards rooms (`person`) draw only with the desk's kit parts, so they sit outside the old element
+  // sheet; the other areas still hold rooms that lean on it.
   return (
-    <div className={area === 'pay' ? 'if-business' : 'legacy-room'}>
+    <div className={area === 'pay' ? 'if-business' : area === 'person' ? 'desk-room' : 'legacy-room'}>
       <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
     </div>
   );
