@@ -58,8 +58,8 @@ import { TopBar } from './frame/TopBar';
 
 /**
  * The perp desk's frame, the redesign's: one slim top bar with the layouts, then the shown layout's panels in docked
- * columns (`layouts.ts`). The presets are Trade (the redesign's S01: the account over the markets, the chart the whole
- * height, the recent orders over the positions, the order ticket below them, opened over the desk), Chart focus, Two charts (a second chart in its own link group), Scanner, P&L and
+ * columns (`layouts.ts`). The presets are Trade (the account over the markets, the chart over the positions, the order
+ * ticket over the recent orders), Chart focus, Two charts (a second chart in its own link group), Scanner, P&L and
  * Options (the chain, payoff and ticket, DeskOptions.tsx).
  * Every border between panels is dragged (or moved with the arrow keys) a grid step at a time; a double click puts it back
  * where the layout's preset has it. Add panel opens the gallery; a panel is dragged by its head onto another, or moved and

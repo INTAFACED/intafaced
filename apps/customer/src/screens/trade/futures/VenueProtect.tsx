@@ -139,6 +139,15 @@ export function useSignPrepared(owner: string, given?: SessionSigning | null) {
   );
 }
 
+/** The venue lists this trigger order, sent under `venueClientOrderId`, as resting or already fired. */
+function restsAsSent(p: ProtectionView, venueClientOrderId: string): boolean {
+  return (
+    p.restsOn === 'venue' &&
+    p.venueClientOrderId?.toLowerCase() === venueClientOrderId.toLowerCase() &&
+    (p.status === 'armed' || p.status === 'triggered' || p.status === 'filled')
+  );
+}
+
 /** A refusal in words with its code, for the alert under a control. */
 export type Refusal = { message: string; code: string | null };
 
@@ -207,6 +216,8 @@ export function ProtectDialog({
   const [typedQuantity, setTypedQuantity] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  // The venue's client id of a trigger order the venue gave no definite answer for: read back from the venue's own list.
+  const [readBack, setReadBack] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [waiting, setWaiting] = useState<number | null>(null);
   const waitStop = useRef<AbortController | null>(null);
@@ -223,11 +234,16 @@ export function ProtectDialog({
   const covers = size && quantityValue.trim() ? coverage(quantityValue, size) : null;
   const mine = (list.data?.protections ?? []).filter((p) => p.symbol === market.symbol);
   const lost = position ? lostStop(position, mine, fills) : null;
+  // A trigger order with no definite answer, once the venue lists it resting (or already fired), was armed: said so.
+  const readBackRests = readBack !== null && mine.some((p) => restsAsSent(p, readBack));
+  const shownOutcome = readBackRests ? t('Armed on venue') : outcome;
+  const shownRefusal = readBackRests ? null : refusal;
 
   async function arm() {
     if (busy.current) return;
     setOutcome(null);
     setRefusal(null);
+    setReadBack(null);
     const quantity = quantityValue.trim();
     if (!positive(quantity)) return setRefusal({ message: t('Size invalid'), code: null });
     for (const f of takes)
@@ -263,6 +279,7 @@ export function ProtectDialog({
         return;
       }
       const answer = await sign(created.data);
+      if (answer.kind === 'unknown') setReadBack(answer.clientOrderId);
       const refused = refusalOf(answer, (r) => outcomeText(v, r));
       if (refused) return setRefusal(refused);
       setOutcome(t('Armed on venue'));
@@ -406,10 +423,10 @@ export function ProtectDialog({
             {t('Arm waiting', { count: String(waiting) })}
           </p>
         ) : null}
-        <RefusalAlert refusal={refusal} />
-        {outcome ? (
+        <RefusalAlert refusal={shownRefusal} />
+        {shownOutcome ? (
           <p role="status" data-testid="protection-outcome">
-            {outcome}
+            {shownOutcome}
           </p>
         ) : null}
         <section className="lt-stack" aria-label={t('Listed title')} data-testid="protection-list">
