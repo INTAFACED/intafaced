@@ -501,6 +501,10 @@
     height: auto;
     flex-wrap: wrap;
   }
+  /* Stacked panels are not dragged here, as the chart's grip is hidden: the head's keys wrap with no handle under them. */
+  .pd-panel-head > .pd-panel-grip {
+    display: none;
+  }
   /* The bar is one row, kept in view: the app's links, the layouts and the menu that holds the rest. */
   :where(.rd) .topbar {
     position: sticky;
@@ -575,4 +579,25 @@
   background-color: transparent;
   color: inherit;
   transition: none;
+}
+/* The handle the panel is dragged by (PanelGrip), as the redesign's head: the head's whole box, its foot's line too, under
+   the head's keys and figures, so it takes no room from them; the panel's name in its words' type, 12 at its end
+   (issue 13829, `header`). It is the head's first part and every later part is positioned too, so each paints over it;
+   nothing here makes a stacking context, so the head's own lists and keys still rise over the panel's body. */
+.pd-panel-head:has(> .pd-panel-grip) {
+  position: relative;
+}
+:where(.pd-panel-head:has(> .pd-panel-grip)) > :where(:not(.pd-panel-grip)) {
+  position: relative;
+}
+.pd-panel-head > .pd-panel-grip {
+  position: absolute;
+  inset: 0 0 -0.0714rem;
+  padding-inline: 0 0.8571rem;
+  font-size: 0.9286rem;
+  font-weight: 700;
+}
+.pd-panel-head > .pd-panel-grip:focus-visible {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: -2px;
 }

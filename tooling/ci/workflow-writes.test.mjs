@@ -73,6 +73,7 @@ test('every way to write the grant, its key or its trigger in valid YAML is refu
     job('    permissions:\n      checks: write', 'push'),
     job('    permissions:\n      checks: write', 'workflow_dispatch'),
     job('    permissions:\n      checks: write', 'workflow_call'),
+    // There is no merge queue (project-state#4480); its trigger stays refused like any other a branch's copy runs on.
     job('    permissions:\n      checks: write', 'merge_group'),
     job('    permissions:\n      checks: write', '[pull_request_target, push]'),
     job('    permissions:\n      checks: write', '{}'),

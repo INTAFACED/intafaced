@@ -28,8 +28,7 @@
  *
  * Only gate-file and Customer-room changes need its PASS (owner decision 2026-10-22; for rooms, AGENTS.md's design change and
  * its pictures' review; no look picture is stored any more, #12937). Money and security code no longer does (owner decision
- * 2026-11-06): like every other pull request, it is sealed on its checks and on no FAIL. On a merge queue's commit (`merge_group`) the
- * same rule is applied to every pull request in the group, each against its own head, without waiting (sealMergeGroup).
+ * 2026-11-06): like every other pull request, it is sealed on its checks and on no FAIL.
  * The seal runs the default branch's copy of this file, so a pull request cannot change which of its files need the
  * review. A pull request that edits the workflow itself touches .github/workflows/, a gate file, which always needs the review.
  */
@@ -304,38 +303,10 @@ export function requiredChecks(files) {
   return out;
 }
 
-/** The pull request GitHub's squash merge appends to a commit's first line, `<title> (#123)`, or null. */
-export function squashPrNumber(message) {
-  const m = /\(#(\d+)\)\s*$/.exec(String(message ?? '').split('\n')[0]);
-  return m ? Number(m[1]) : null;
-}
-
-/** The pull request a merge queue branch names (`refs/heads/gh-readonly-queue/main/pr-123-<base sha>`), or null. */
-export function queueRefPr(ref) {
-  const m = /(?:^|\/)gh-readonly-queue\/.+\/pr-(\d+)-[0-9a-f]{40}$/.exec(String(ref ?? ''));
-  return m ? Number(m[1]) : null;
-}
-
 /**
- * The pull requests in a merge group, oldest first: the queue squashes each one into one commit between the group's base
- * and its head (the repository allows squash merges only). Null when the group cannot be read whole: a commit names no
- * pull request (another merge method), a number repeats, the list is empty or at GitHub's compare cap of 250, or the
- * queue's own branch does not name the last one (the group's head). The seal then fails closed and the queue drops the group.
- */
-export function groupPulls(commits, headRef) {
-  const list = commits ?? [];
-  if (list.length === 0 || list.length >= 250) return null;
-  const numbers = list.map((c) => squashPrNumber(c?.commit?.message));
-  if (numbers.some((n) => n === null) || new Set(numbers).size !== numbers.length) return null;
-  const named = queueRefPr(headRef);
-  if (named === null || numbers.at(-1) !== named) return null;
-  return numbers;
-}
-
-/**
- * One look for the review of a pull request's head, the same for its own seal and for the merge queue's: the CI
- * review's verdict on that exact head (ciReviewVerdict). `io.reviewRuns(sha, branch)` lists REVIEW_WORKFLOW's runs at
- * the head and on the pull request's branch, `io.attempts(run)` the jobs of each attempt, `io.tree(sha)` a commit's tree.
+ * One look for the review of a pull request's head: the CI review's verdict on that exact head (ciReviewVerdict).
+ * `io.reviewRuns(sha, branch)` lists REVIEW_WORKFLOW's runs at the head and on the pull request's branch,
+ * `io.attempts(run)` the jobs of each attempt, `io.tree(sha)` a commit's tree.
  * Returns { ok, state, why }.
  */
 /**
@@ -419,59 +390,6 @@ export async function lookForSignoff({ sha, io, branch, base, number, check = RE
 }
 
 /**
- * The seal on a merge queue's commit (`merge_group`). The commit is new, so no review ran on it; what was
- * reviewed is each queued pull request's own head. Every pull request in the group is held to the rule its own seal
- * applied (reviewReason): one that needs the independent review must carry a passing CI review for its current head,
- * or the group fails. Nothing waits: the queue only takes a pull request whose required
- * checks passed (the seal included), so a missing review here means something changed, and waiting would stall the
- * queue. `io` reads GitHub (injected so the tests run offline); `dryRun` also reads pull requests already closed.
- * Returns { ok, lines }.
- */
-export async function sealMergeGroup({ commits, headRef, io, dryRun = false }) {
-  const lines = [];
-  const numbers = groupPulls(commits, headRef);
-  if (!numbers) {
-    const firsts = (commits ?? []).map((c) => String(c?.commit?.message ?? '').split('\n')[0]);
-    return {
-      ok: false,
-      lines: [
-        `the merge group could not be read whole (queue branch ${headRef}; commits: ${JSON.stringify(firsts).slice(0, 600)}); every commit must be one squashed pull request "<title> (#N)"`,
-      ],
-    };
-  }
-  let ok = true;
-  for (const n of numbers) {
-    const pull = await io.pull(n);
-    const sha = String(pull?.head?.sha ?? '');
-    if (!/^[0-9a-f]{40}$/.test(sha)) {
-      ok = false;
-      lines.push(`#${n}: its head could not be read`);
-      continue;
-    }
-    if (pull.state !== 'open' && !dryRun) {
-      ok = false;
-      lines.push(`#${n}: is ${pull.state}, not a queued pull request`);
-      continue;
-    }
-    const needs = requiredChecks(await io.files(n, sha));
-    if (needs.length === 0) {
-      lines.push(`#${n} (${sha}): independent review not required`);
-      continue;
-    }
-    for (const { check, reason } of needs) {
-      const verdict = await lookForSignoff({ sha, io, branch: pull?.head?.ref, base: pull?.base?.ref, number: n, check });
-      if (verdict.ok) {
-        lines.push(`#${n} (${sha}): ${reason}; ${verdict.why}`);
-        continue;
-      }
-      ok = false;
-      lines.push(`#${n} (${sha}): ${reason}; no passing ${check.label} for this head (${verdict.why})`);
-    }
-  }
-  return { ok, lines };
-}
-
-/**
  * A `CI review` job object as GitHub's jobs API returns it, with its Verdict step's conclusion and, when `tests` is
  * given, its Test verdict step's (without it, a job from before the test part was folded in).
  */
@@ -536,17 +454,6 @@ async function readChangedFiles(repo, number, sha, token) {
     if (batch.length < 100) return (await headIs()) ? files : [];
   }
   return [];
-}
-
-/** The commits between a merge group's base and head, oldest first (at most 250: groupPulls refuses the cap). */
-async function readGroupCommits(repo, base, head, token) {
-  const out = [];
-  for (let page = 1; page <= 3; page++) {
-    const cmp = await api(`/repos/${repo}/compare/${base}...${head}?per_page=100&page=${page}`, token);
-    out.push(...(cmp.commits ?? []));
-    if ((cmp.commits ?? []).length < 100) break;
-  }
-  return out;
 }
 
 /**
@@ -895,54 +802,7 @@ async function readAttempts(repo, run, token) {
   return out;
 }
 
-/**
- * `merge_group`: MERGE_GROUP_BASE_SHA, MERGE_GROUP_HEAD_SHA and MERGE_GROUP_HEAD_REF from the event. The dry run reads the
- * same way for any two commits of main and a queue branch name, and reads closed pull requests too:
- *   REPO=owner/name node tooling/ci/review-marker.mjs --merge-group-dry-run <base sha> <head sha> <pr of head>
- */
-async function mainMergeGroup({ repo, token, base, head, headRef, dryRun }) {
-  const io = {
-    pull: (n) => api(`/repos/${repo}/pulls/${n}`, token),
-    files: (n, sha) => readChangedFiles(repo, n, sha, token),
-    reviewRuns: (sha, branch) => readReviewRuns(repo, sha, token, branch),
-    attempts: (run) => readAttempts(repo, run, token),
-    tree: (sha) => readTree(repo, sha, token),
-  };
-  const commits = await readGroupCommits(repo, base, head, token);
-  const { ok, lines } = await sealMergeGroup({ commits, headRef, io, dryRun });
-  console.log(`merge group ${base.slice(0, 10)}..${head.slice(0, 10)} (${headRef})${dryRun ? ', dry run' : ''}:`);
-  for (const l of lines) console.log(`  ${l}`);
-  if (!ok) {
-    console.error(
-      `::error title=Review sign-off missing in the merge group::${lines.filter((l) => !/not required|found$/.test(l)).join('; ')}. Each queued pull request that needs the independent review must carry a passing CI review for its own head (AGENTS.md, "Where a mistake costs more").`,
-    );
-    process.exit(1);
-  }
-  console.log('every pull request in the merge group carries the review its own seal requires');
-}
-
 async function main() {
-  const dry = process.argv.indexOf('--merge-group-dry-run');
-  if (dry > 0) {
-    const [base, head, pr] = process.argv.slice(dry + 1).filter((a) => !a.startsWith('--'));
-    const { REPO } = process.env;
-    const GH_TOKEN = githubToken();
-    if (!REPO || !base || !head || !pr) {
-      console.error('usage: REPO=owner/name review-marker.mjs --merge-group-dry-run <base sha> <head sha> <pr of head>');
-      process.exit(1);
-    }
-    const headRef = `refs/heads/gh-readonly-queue/main/pr-${pr}-${base}`;
-    return mainMergeGroup({ repo: REPO, token: GH_TOKEN, base, head, headRef, dryRun: true });
-  }
-  if (process.env.MERGE_GROUP_HEAD_SHA) {
-    const { REPO, MERGE_GROUP_BASE_SHA: base, MERGE_GROUP_HEAD_SHA: head, MERGE_GROUP_HEAD_REF: headRef } = process.env;
-    const GH_TOKEN = githubToken();
-    if (!REPO || !base || !headRef) {
-      console.error('::error::review-marker on a merge group needs REPO, MERGE_GROUP_BASE_SHA and MERGE_GROUP_HEAD_REF');
-      process.exit(1);
-    }
-    return mainMergeGroup({ repo: REPO, token: GH_TOKEN, base, head, headRef, dryRun: false });
-  }
   const { HEAD_SHA, REPO, PR_NUMBER } = process.env;
   const GH_TOKEN = githubToken();
   if (!HEAD_SHA || !REPO) {

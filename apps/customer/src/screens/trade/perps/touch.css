@@ -255,3 +255,11 @@
     min-inline-size: var(--pd-touch);
   }
 }
+
+/* The ladder head's Flatten (issue 13829) takes the press's size itself, as the book's last-price key does. */
+@container room (max-width: 1023px) {
+  .pd .pdc-book .pdc-head-flatten {
+    min-block-size: var(--pd-touch);
+    min-inline-size: var(--pd-touch);
+  }
+}

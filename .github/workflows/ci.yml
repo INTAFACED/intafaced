@@ -33,12 +33,6 @@ on:
       - '.agents/**'
       - '.cursor/rules/**'
   workflow_dispatch:
-  # The merge queue (owner request 2026-11-01, OWNER 154 point 8): a required check must report on the queue's own commit,
-  # or the queue waits for it until its timeout. A queue commit is the next main holding one or more pull requests, so it
-  # runs everything (tooling/ci/ci-affected.mjs runsEverything), and the seal re-checks each queued pull request's review
-  # on its own head (tooling/ci/review-marker.mjs sealMergeGroup). Its ref (gh-readonly-queue/main/pr-<n>-<sha>) is new
-  # each time, so the concurrency group below never cancels one queue run for another.
-  merge_group:
 
 # CONCURRENCY — main vs PR (law 2026-08-09, Denon+Nitro greenlit)
 #
@@ -1193,13 +1187,12 @@ jobs:
         run: node tooling/ci/infra-verdict.mjs
 
   merge-seal:
-    # `CI jobs` on a pull request: there the seal is merge-seal.yml's alone, which waits for its inputs with no check on
-    # the head, so a job of this name here would pass the required check in its place (journey-seal.mjs CI_JOBS_NAME,
-    # sealNow). `CI merge seal` on a merge queue's commit, which merge-seal.yml never reaches.
-    name: ${{ github.event_name == 'merge_group' && 'CI merge seal' || 'CI jobs' }}
+    # `CI jobs`, never `CI merge seal`: the seal is merge-seal.yml's alone, which waits for its inputs with no check on
+    # the head, so a job of that name here would pass the required check in its place (journey-seal.mjs CI_JOBS_NAME,
+    # sealNow).
+    name: CI jobs
     runs-on: ubuntu-24.04
-    # healthy run: seconds; up to 20 minutes when it waits for the CI review (tooling/ci/review-marker.mjs), and up to 61
-    # for a spent API budget's reset (tooling/ci/api-budget.mjs)
+    # healthy run: seconds; up to 61 minutes for a spent API budget's reset (tooling/ci/api-budget.mjs)
     timeout-minutes: 85
     env:
       API_BUDGET_WAIT_MIN: 61
@@ -1215,8 +1208,7 @@ jobs:
       - name: Require needed jobs
         id: needed
         # On a pull request this only repeats a red job of this run, which is the builder's wake already, and merge-seal.yml
-        # judges the same jobs (ci-jobs-seal.mjs), so it never turns `CI jobs` red (project-state#4480). A merge queue's
-        # commit is judged here alone.
+        # judges the same jobs (ci-jobs-seal.mjs), so it never turns `CI jobs` red (project-state#4480).
         continue-on-error: ${{ github.event_name == 'pull_request' }}
         env:
           FULL: ${{ needs.changes.outputs.full }}
@@ -1235,71 +1227,25 @@ jobs:
       # The default branch's copy of the seal's scripts, which decide the two steps below whatever the pull request changes.
       - name: The default branch's seal scripts
         id: base
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.repository.default_branch }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE"
           git worktree add --detach "$RUNNER_TEMP/base" FETCH_HEAD
-      # A pull request whose title names journey steps (`J-bank-13 #1 #2`): each one passing in a finished Real-app
-      # journeys run on its exact head, or exempted on a body line `Left-or-replaced: J-bank-13 #1` (owner decision
-      # 2026-11-06; #7202 merged with its named steps red in its own run). On a merge queue's commit, every queued pull
-      # request on its own head. The default branch's copy decides, as for the review below.
-      # A pull request whose diff touches the journey stack's shared setup (SHARED_SETUP in journey-seal.mjs), whatever its
-      # title, also needs the newest finished full journeys run on its exact head clean by the journeys verdict, judged with
-      # the default branch's baseline (the pilot lead's rule of 7 Nov 2026, moved from a message into CI).
-      # A pull request that changes a journey test (apps/customer/tests/real-app/J-*.pw.mjs) is judged, for each changed
-      # file none of whose steps the title names or a Left-or-replaced line leaves, on every step it holds (#1249 seal gap;
-      # owner decision 2026-11-21: derived, not a body line).
-      # On a pull request this step and the CI review below are merge-seal.yml's alone (the default branch's copy, on
-      # every pull request into main), so this job's verdict there is CI's own jobs and the switch, which change only when
-      # CI runs again: a finished journeys run, an edit or a review never re-runs this job, and so never starts a new CI
-      # attempt that starts another re-check (INTAFACED/project-state#1574, 9 Nov 2026). A pull request's own copy of
-      # these steps could be edited out by that pull request anyway; merge-seal.yml's can't.
-      - name: Require the named journey steps on this exact head
-        if: github.event_name == 'merge_group' && steps.base.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-          MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}
-          REPO: ${{ github.repository }}
-        # The pull request's own copy only while the default branch has none (the pull request that adds it); with
-        # neither, the step fails rather than read nothing.
-        run: |
-          seal="$RUNNER_TEMP/base/tooling/ci/journey-seal.mjs"
-          if [ ! -f "$seal" ]; then
-            seal=tooling/ci/journey-seal.mjs
-            echo "::notice::the default branch has no tooling/ci/journey-seal.mjs yet; this pull request's copy reads the steps"
-          fi
-          node "$seal"
-      # Only on a merge queue's commit (merge_group): every pull request in the group, each on its own head, without
-      # waiting, since the queue only took pull requests whose seal had passed. A pull request's is merge-seal.yml's.
-      # It runs when the journey steps above are red too, so both verdicts show on one seal run.
-      - name: Require the CI review on this exact head
-        if: ${{ !cancelled() && github.event_name == 'merge_group' && steps.needed.outcome == 'success' && steps.base.outcome == 'success' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-          MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}
-          REPO: ${{ github.repository }}
-        # The default branch's copy decides which changes need the review. Editing this step is a .github/ change, which needs it.
-        run: node "$RUNNER_TEMP/base/tooling/ci/review-marker.mjs"
+      # The named journey steps and the CI review on a pull request are merge-seal.yml's alone (the default branch's copy,
+      # on every pull request into main), so this job's verdict is CI's own jobs and the switch, which change only when CI
+      # runs again: a finished journeys run, an edit or a review never re-runs this job, and so never starts a new CI
+      # attempt that starts another re-check (INTAFACED/project-state#1574, 9 Nov 2026).
       # The factory switch (owner decision 2026-11-07): the one-line file FACTORY on the unprotected branch factory-switch.
-      # Only `run` lets a pull request or a merge queue's commit through; anything else fails the seal, whoever opened the
+      # Only `run` lets a pull request through; anything else fails the seal, whoever opened the
       # pull request. Flipping it is a push to that branch, never a pull request, so a pause can't block the change that
       # lifts it. A push to main is never stopped, so main is still verified while paused. It runs after the other verdicts
       # so they still show. A flip re-runs the open pull requests' seals (factory-sweep.yml on that branch, the sweep in
       # tooling/ci/factory-switch.mjs), so a green seal turns red on `pause` and back on `run`. The default branch's copy
       # decides, as for the steps above; the pull request's own copy only while main has none (the pull request that adds it).
       - name: The factory switch says run
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -1311,7 +1257,7 @@ jobs:
           fi
           node "$switch"
 
-  # CI on a pull request in this repository ends here (a fork's token can't re-run a run; a merge queue's commit needs no seal start).
+  # CI on a pull request in this repository ends here (a fork's token can't re-run a run).
   # It starts merge-seal.yml's seal, or re-runs its verdict, once every input on the head has finished: CI, the CI
   # review, and the journeys run the change needs (journey-seal.mjs --recheck, START_JOB). It needs every other job
   # here, so the seal reads this run as finished while only this job is going (settledRun). It checks out and runs the

@@ -428,6 +428,33 @@ describe('the perp chart panel', () => {
     expect(host.querySelector('[data-testid="perps-book-flatten"]')).toBeNull();
   });
 
+  it('the book head’s Flatten square holds the same flatten; with nothing to flatten it is off in the redesign’s words (#13829)', () => {
+    const hold = vi.fn();
+    const letGo = vi.fn();
+    const head = () => byId('perps-book-head-flatten') as HTMLButtonElement;
+    draw(layers({ flatten: { hold, letGo } }));
+    expect(host.querySelector('[data-testid="perps-book-head-flatten"]'), 'the book head draws the Flatten square').not.toBeNull();
+    expect(head().disabled).toBe(false);
+    expect(head().getAttribute('aria-label')).toBe('Hold to close and cancel open on BTC-PERP');
+    act(() => head().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    expect(hold).toHaveBeenCalledTimes(1);
+    act(() => head().dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
+    expect(letGo).toHaveBeenCalledTimes(1);
+    // The foot's Flatten is still drawn beside it.
+    expect(byId('perps-book-flatten').textContent).toBe('Flatten');
+    // No position and no open order: off, saying so as the redesign's head key does.
+    draw(layers({ flatten: { hold, letGo }, position: null, openOrders: 0 }));
+    expect(head().disabled).toBe(true);
+    expect(head().getAttribute('aria-label')).toBe("You don't have a position in BTC-PERP or any open orders.");
+    // The position not read yet: off, never a guess that nothing is held.
+    draw(layers({ flatten: { hold, letGo }, position: null, positionUnread: true, openOrders: 0 }));
+    expect(head().disabled).toBe(true);
+    expect(head().getAttribute('aria-label')).toBe('The position on BTC-PERP is not read from the venue, so Flatten sends nothing');
+    // A desk with no flatten (spot) draws no square.
+    draw(layers());
+    expect(host.querySelector('[data-testid="perps-book-head-flatten"]')).toBeNull();
+  });
+
   it("the ladder's middle shows the venue's last trade, highlighted, between the best ask and the best bid", () => {
     draw(layers());
     const last = byId('perps-book-last');

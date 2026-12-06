@@ -654,6 +654,16 @@ export const features: readonly Feature[] = [
       '2026-11-27, Real-app journeys run 12722 on main (J-cex-spot-14 #2, #3, #4 and #5 passed on the real stack; their only hidden path was /status).',
   },
   {
+    id: 'security-page',
+    label: 'Security page',
+    paths: ['/security'],
+    status: 'blocked',
+    reason:
+      'Off until the owner approves its public text (NOTIFY_SECURITY_PAGE_ON), so the page says it is not published; once on, it lists only the protections whose live check passes, and no check reports yet',
+    unlock: 'the owner approves the page text and turns it on, and each protection’s check reports its reading',
+    tab: 'public',
+  },
+  {
     id: 'owner-blank-pages',
     label: 'Trading rulebook and support chat',
     paths: ['/rulebook', '/support/chat'],
