@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Model-checks PayoutQuery.tla: with the lock held the code keeps every rule; with the lock lost the promise breaks
-# (the finding, until a fix lands); the proposed fix keeps every rule; each deliberately broken variant fails on the
-# rule it breaks. Exit 0 only when all of that holds. Needs Java 11+ (`java` on PATH, or $JAVA).
+# Model-checks PayoutQuery.tla: the code keeps every rule, the lock held or lost; each fixed finding fails before its fix;
+# each deliberately broken variant fails on the rule it breaks; the open finding (a shallow settle) fails until it is
+# fixed. Exit 0 only when all of that holds. Needs Java 11+ (`java` on PATH, or $JAVA).
 # The TLA+ tools are pinned to v1.7.4 by URL and SHA-256 and cached in ${TLA_CACHE:-~/.cache/intafaced-tla}.
 set -euo pipefail
 
@@ -36,9 +36,12 @@ trace() {
 }
 
 # run <name> <canLose> <fixed> <invariants> <expect: "pass", "deadlock" or the invariant that must be violated> [<sed expression>]
-# TLC's deadlock check is on unless DEADLOCK=FALSE: a state with no step out other than `Done` fails.
+# TLC's deadlock check is on unless DEADLOCK=FALSE: a state with no step out other than `Done` fails. TAKES (TakesPending)
+# and SWITCH (CanSwitch: the chain may go watch-only and back) default to TRUE, the code.
 run() {
   local name="$1" lose="$2" fixed="$3" invariants="$4" expect="$5" breaks="${6:-}" d="$work/$1"
+  # ONLY="<name> ..." runs just those runs (tooling/ci/model-runs.test.mjs).
+  if [ -n "${ONLY:-}" ]; then case " $ONLY " in *" $name "*) ;; *) return ;; esac; fi
   mkdir -p "$d"
   if [ -n "$breaks" ]; then
     sed -E "$breaks" "$here/PayoutQuery.tla" > "$d/PayoutQuery.tla"
@@ -46,7 +49,7 @@ run() {
   else
     cp "$here/PayoutQuery.tla" "$d/PayoutQuery.tla"
   fi
-  printf 'CONSTANTS CanLose = %s  Fixed = %s  TakesPending = %s\nSPECIFICATION Spec\nINVARIANTS %s\nCHECK_DEADLOCK %s\n' "$lose" "$fixed" "${TAKES:-TRUE}" "$invariants" "${DEADLOCK:-TRUE}" > "$d/PayoutQuery.cfg"
+  printf 'CONSTANTS CanLose = %s  Fixed = %s  TakesPending = %s  CanSwitch = %s\nSPECIFICATION Spec\nINVARIANTS %s\nCHECK_DEADLOCK %s\n' "$lose" "$fixed" "${TAKES:-TRUE}" "${SWITCH:-TRUE}" "$invariants" "${DEADLOCK:-TRUE}" > "$d/PayoutQuery.cfg"
   local status=0
   ( cd "$d" && "$java" -XX:+UseSerialGC -Xmx1g -cp "$jar" tlc2.TLC -workers 1 -config PayoutQuery.cfg PayoutQuery.tla > out.txt 2>&1 ) || status=$?
   # TLC's exit: 0 no error, 11 to 13 a broken rule (deadlock, invariant, temporal property); anything else (a parse
@@ -54,9 +57,9 @@ run() {
   case "$status" in 0 | 11 | 12 | 13) ;; *) echo "COULD NOT CHECK $name: TLC exit $status"; tail -n 40 "$d/out.txt"; couldnt=1; return ;; esac
   local states; states="$(grep -Eo '[0-9,]+ distinct states found' "$d/out.txt" | tail -1 || true)"
   if [ "$expect" = deadlock ]; then
-    if grep -q 'Deadlock reached' "$d/out.txt"; then echo "ok   $name: deadlock reached, the dead end of #8828 before its fix, $states"
+    if grep -q 'Deadlock reached' "$d/out.txt"; then echo "ok   $name: deadlock reached as it should be, $states"
       if [ -n "${SHOW_TRACE:-}" ]; then sed -n "/Deadlock reached/,\$p" "$d/out.txt"; fi
-    else echo "FAIL $name: expected the dead end of #8828 before its fix (exit $status)"; grep -E 'violated|No error|Error' "$d/out.txt" | head -5; failed=1; fi
+    else echo "FAIL $name: expected a deadlock, a payout left with its hold stuck (exit $status)"; grep -E 'violated|No error|Error' "$d/out.txt" | head -5; failed=1; fi
   elif [ "$expect" = pass ]; then
     if [ "$status" -eq 0 ] && grep -q 'No error has been found' "$d/out.txt"; then echo "ok   $name: no error, $states"
     else echo "FAIL $name: expected no error (exit $status)"; trace "$d/out.txt"; failed=1; fi
@@ -67,31 +70,44 @@ run() {
   fi
 }
 
-# The code: not_sent closes the key (#8604) and takes a claim with no signed bytes (#8828). Every rule holds, the lock held
-# or lost, the payer dying and retrying included, and no state is left with the hold stuck (the deadlock check is on).
+# The code: not_sent closes the key (#8604) and takes a claim with no signed bytes (#8828); a reverted send gives the hold
+# back once final (#10183); a chain with no signer closes the key before it refuses (#12895). Every rule holds, the lock
+# held or lost, the payer dying and retrying, reorgs and the signer going and coming back included, and no state is
+# left with the hold stuck (the deadlock check is on).
 run code-lock-held FALSE TRUE "$ALL" pass
 run code-lock-lost TRUE TRUE "$ALL" pass
+# The open finding: a reconcile settles a send mined but not yet at the rail's depth (queryPayout answers `sent` at any
+# depth); a reorg then mines the same bytes reverted, and the payout reads paid out though nothing moved. The payer
+# itself waits for the depth. With `sent` only at the depth, the rule holds.
+run shallow-settle FALSE TRUE PaidOutMoved PaidOutMoved
+run shallow-settle-fixed TRUE TRUE "$ALL PaidOutMoved" pass 's/IF chain = "moved" THEN "sent"/IF chain = "moved" \/\\ final THEN "sent"/'
 # Before #8828 (a query answered unknown for any claimed key): a send that claimed its key and died or whose signer threw
 # before journalling signed bytes left the payout with no step out: every retry's claim stalls, every query answers
 # unknown, the hold stays.
-TAKES=FALSE run before-8828-ends FALSE TRUE "$ALL" deadlock
+TAKES=FALSE SWITCH=FALSE run before-8828-ends FALSE TRUE "$ALL" deadlock
 # Before #8604 (not_sent left the key open) the rules held only with the lock held: with the lock's connection dropped during
 # the rail call, a reconciler heard not_sent while the payer was signing, gave the money back, and the payer's send then left.
-run open-lock-held      FALSE FALSE "$ALL" pass
-run open-lock-lost      TRUE FALSE NeverPaidTwice NeverPaidTwice
-run open-lock-lost-kept TRUE FALSE "ReversedOnce SignedOnce" pass
+SWITCH=FALSE run open-lock-held      FALSE FALSE "$ALL" pass
+SWITCH=FALSE run open-lock-lost      TRUE FALSE NeverPaidTwice NeverPaidTwice
+SWITCH=FALSE run open-lock-lost-kept TRUE FALSE "ReversedOnce SignedOnce" pass
 
 # Broken on purpose, each failing on the rule it exists for.
 # 1. lookupSend ignores the journalled signed bytes: a payer that died after its broadcast, before journalling the hash,
 #    is reversed although its transaction left.
-run broken-no-signed-check FALSE FALSE "$ALL" NeverPaidTwice 's/ELSE IF signed THEN "unknown"/ELSE IF FALSE THEN "unknown"/'
+SWITCH=FALSE run broken-no-signed-check FALSE FALSE "$ALL" NeverPaidTwice 's/ELSE IF signed THEN "unknown"/ELSE IF FALSE THEN "unknown"/'
 # 2. The reverse is not keyed: a second reconcile pass gives the money back again.
-run broken-reverse-unkeyed FALSE FALSE "$ALL" ReversedOnce 's/IF Answer = "not_sent" \/\\ ~failed/IF Answer = "not_sent"/; s/reversals. = \(IF reversals = 0 THEN 1 ELSE reversals\)/reversals\x27 = reversals + 1/; s/rpc. = "done" \/\\ Free/rpc\x27 = "idle" \/\\ Free/; s/^RLock == \/\\ rpc = "idle" \/\\ lock = NULL \/\\ dispatched \/\\ ~failed/RLock == \/\\ rpc = "idle" \/\\ lock = NULL \/\\ dispatched \/\\ reversals < 2/'
+SWITCH=FALSE run broken-reverse-unkeyed FALSE FALSE "$ALL" ReversedOnce 's/reversals. = \(IF reversals = 0 THEN 1 ELSE reversals\) \/\\ failed. = TRUE \/\\ rpc. = "done"/reversals\x27 = reversals + 1 \/\\ failed\x27 = TRUE \/\\ rpc\x27 = "idle"/; s/dispatched \/\\ ~failed \/\\ ~settled \/\\ lock. = "reconciler"/dispatched \/\\ reversals < 2 \/\\ ~settled \/\\ lock\x27 = "reconciler"/'
 # 3. A retry that finds a pending claim signs again instead of stalling: a second, different transaction is signed.
-run broken-resign-on-pending FALSE FALSE "$ALL" SignedOnce 's/ELSE \(ppc. = "end" \/\\ UNCHANGED claimed\)( +)\\\* claim stalled/ELSE (ppc\x27 = "sign" \/\\ UNCHANGED claimed)\1\\* claim stalled/'
+SWITCH=FALSE run broken-resign-on-pending FALSE FALSE "$ALL" SignedOnce 's/ELSE \(ppc. = "end" \/\\ UNCHANGED claimed\)( +)\\\* claim stalled/ELSE (ppc\x27 = "sign" \/\\ UNCHANGED claimed)\1\\* claim stalled/'
 # 4. putSigned does not need the pending claim: a query takes the claim of a send still signing, gives the money back,
 #    and the send journals its bytes and broadcasts anyway (the lock lost, so the query comes while the send signs).
-run broken-putsigned-ignores-close TRUE TRUE "$ALL" NeverPaidTwice 's/IF closed THEN \(ppc. = "end" \/\\ UNCHANGED signed\) ELSE/IF FALSE THEN (ppc\x27 = "end" \/\\ UNCHANGED signed) ELSE/'
+SWITCH=FALSE run broken-putsigned-ignores-close TRUE TRUE "$ALL" NeverPaidTwice 's/IF closed THEN \(ppc. = "end" \/\\ UNCHANGED signed\) ELSE/IF FALSE THEN (ppc\x27 = "end" \/\\ UNCHANGED signed) ELSE/'
+# 5. #10183 without its depth check: a reverted receipt gives the hold back before it is final; a reorg mines the same
+#    bytes again, they move the value, and the money is also back.
+run broken-reverted-not-final FALSE TRUE "$ALL" NeverPaidTwice 's/ELSE IF chain = "reverted" \/\\ final THEN "reverted"/ELSE IF chain = "reverted" THEN "reverted"/'
+# 6. #12895 closing a key that holds signed bytes: a send with no signer closes it anyway, so the bytes that may have
+#    left can never be resent or journalled with a hash, and every query answers unknown: the hold is stuck.
+run broken-nosigner-closes-held FALSE TRUE "$ALL" deadlock 's/THEN IF hashed \\\/ signed THEN/THEN IF FALSE THEN/'
 
 # A broken rule fails (1); a run that could not check, with no rule broken, exits 3: the workflow reads it as judge down.
 if [ "$failed" -eq 0 ] && [ "$couldnt" -eq 1 ]; then exit 3; fi

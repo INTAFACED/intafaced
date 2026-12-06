@@ -26,6 +26,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failed=0
 couldnt=0
+ALL="Conservation PaysOnce NoReleaseOfOwed NoReleaseOfResting PaidBeforeClose EveryFillPaid HeldCloseFinished"
 
 # The whole counterexample of a run that broke a rule, from the line that names the break to the end; a run that
 # names none prints its last 80 lines.
@@ -36,6 +37,8 @@ trace() {
 # run <name> <closers> <expect: "pass" or the invariant that must be violated> [<sed expression that breaks the model>]
 run() {
   local name="$1" paths="$2" expect="$3" breaks="${4:-}" d="$work/$1"
+  # ONLY="<name> ..." runs just those runs (tooling/ci/model-runs.test.mjs).
+  if [ -n "${ONLY:-}" ]; then case " $ONLY " in *" $name "*) ;; *) return ;; esac; fi
   mkdir -p "$d"
   if [ -n "$breaks" ]; then
     sed -E "$breaks" "$here/OneHold.tla" > "$d/OneHold.tla"
@@ -43,7 +46,7 @@ run() {
   else
     cp "$here/OneHold.tla" "$d/OneHold.tla"
   fi
-  printf 'CONSTANTS H = 2  Q = 1  R = 2  Paths = {%s}\nSPECIFICATION Spec\nINVARIANTS Conservation PaysOnce NoReleaseOfOwed EveryFillPaid\nCHECK_DEADLOCK FALSE\n' "$paths" > "$d/OneHold.cfg"
+  printf 'CONSTANTS H = %s  Q = 1  R = 2  Paths = {%s}  Amend = %s\nSPECIFICATION Spec\nINVARIANTS %s\nCHECK_DEADLOCK FALSE\n' "${HOLD:-2}" "$paths" "${AMEND:-FALSE}" "$ALL" > "$d/OneHold.cfg"
   local status=0
   ( cd "$d" && "$java" -XX:+UseSerialGC -Xmx512m -cp "$jar" tlc2.TLC -workers 1 -config OneHold.cfg OneHold.tla > out.txt 2>&1 ) || status=$?
   # TLC's exit: 0 no error, 11 to 13 a broken rule (deadlock, invariant, temporal property); anything else (a parse
@@ -59,17 +62,38 @@ run() {
   fi
 }
 
-# The code as it is: every closer hands finalize the engine's remainder, and finalize refuses under the row lock.
+# The code as it is: every closer hands finalize the engine's remainder, finalize refuses under the row lock while a
+# fill is owed or written but not paid, and the sweep pays such a fill and retries the close it held up.
 run code-cancel-mass-stp '"user", "mass", "stp"' pass
 run code-expiry-sweep    '"user", "expiry", "sweep"' pass
+# A quantity-down amend beside a person's cancel. With a hold of 2 it lands only before the fill; with 3 it can come
+# after the fill was matched, which is where its own wait for the fill (isAmendAheadOfFill) matters.
+AMEND=TRUE run code-amend '"user"' pass
+AMEND=TRUE HOLD=3 run code-amend-after-fill '"user"' pass
 
 # Broken on purpose, each a real past mistake or the one its rule exists for.
 # 1. #8560 itself: "cancel all" finalizes without the engine's remainder (svc-trade before this check moved into finalize).
-run broken-mass-skips-guard '"user", "mass"' NoReleaseOfOwed 's/^Evidenced == Closers \\cup \{"CC"\}/Evidenced == (Closers \\ {"mass"}) \\cup {"CC"}/'
+run broken-mass-skips-guard '"user", "mass"' NoReleaseOfOwed 's/^Evidenced == Closers \\cup \{"CC", "SW"\}/Evidenced == (Closers \\ {"mass"}) \\cup {"CC", "SW"}/'
 # 2. The fill posts without its trade.fill:<id> key, so a redelivered fill pays twice.
-run broken-no-fill-key '"user"' PaysOnce 's/IF fillPosts > 0 THEN/IF FALSE THEN/'
-# 3. The release ignores the fill rows already written (hold - 0 instead of hold - sum of fills).
-run broken-sum-ignores-rows '"user"' NoReleaseOfOwed 's/sumRead EXCEPT !\[p\] = IF rows THEN Q ELSE 0\]/sumRead EXCEPT ![p] = 0]/'
+run broken-no-fill-key '"user"' PaysOnce 's/\/\\ fillPosts > 0 \/\\ Go/\/\\ FALSE \/\\ Go/; s/fillPosts = 0 \/\\ pot >= Q/pot >= Q/'
+# 3. The release ignores the fill rows already written (hold - 0 instead of hold - sum of fills). Since #12402 finalize
+#    also waits until a written fill is paid (assertFillsPaid), and the paid fill has left the hold account the release
+#    is capped by, so that wait alone stops this too: the variant takes both out.
+run broken-sum-ignores-rows '"user"' NoReleaseOfOwed 's/sumRead EXCEPT !\[p\] = Written\]/sumRead EXCEPT ![p] = 0]/; s/IF rows \/\\ fillPosts = 0$/IF FALSE/'
+# 4. #12402: finalize closes without assertFillsPaid, while a written fill is not booked on the ledger.
+run broken-close-skips-paid-check '"user"' PaidBeforeClose 's/IF rows \/\\ fillPosts = 0$/IF FALSE/'
+# 5. #12402: the sweep does not pay a fill written but not paid: a fill the ledger refused while the bus redelivered it
+#    is never paid.
+run broken-sweep-skips-unpaid '"user"' EveryFillPaid 's/^SwPay == \/\\ pc\["SW"\]/SwPay == FALSE \/\\ pc["SW"]/'
+# 6. #12402: the sweep does not retry the close it held up (retryHeldCloses): the order stays open with its hold.
+run broken-sweep-skips-held-closes '"user"' HeldCloseFinished 's/^SwClose == \/\\ pc\["SW"\]/SwClose == FALSE \/\\ pc["SW"]/'
+# 7. The amend does not wait for a matched fill to be written (isAmendAheadOfFill): it lowers qty from fills written
+#    before the fill and releases the slice the engine still rests. Its second check, in the first transaction, does
+#    not stop this alone.
+AMEND=TRUE HOLD=3 run broken-amend-skips-fill-wait '"user"' NoReleaseOfResting 's/^( +)\/\\ ~\(qty - book > 0 \/\\ Written < qty - book\)/\1\/\\ TRUE/'
+# 8. The amend's release is not read back from its order.release:<id>:<version> key: the retry after a crash between
+#    the post and amend_released releases again.
+AMEND=TRUE run broken-amend-release-unkeyed '"user"' NoReleaseOfResting 's/ELSE IF amendPosted > 0 THEN/ELSE IF FALSE THEN/; s/amendPosted. = AmendLeft - AmendNeeds/amendPosted\x27 = amendPosted + AmendLeft - AmendNeeds/'
 
 # A broken rule fails (1); a run that could not check, with no rule broken, exits 3: the workflow reads it as judge down.
 if [ "$failed" -eq 0 ] && [ "$couldnt" -eq 1 ]; then exit 3; fi
