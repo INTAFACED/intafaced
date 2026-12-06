@@ -94,6 +94,22 @@ describe("The options chain's quotes from Deribit's public market data (#13946)"
     expect(asked).toHaveLength(2);
   });
 
+  it('a failed read stands in the last quote for five minutes, never older: past that the contract reads unread', async () => {
+    let now = 0;
+    let down = false;
+    const { fetch: up } = deribit();
+    const fetch: OutsideFetch = (url, init) => (down ? Promise.reject(new Error('ECONNRESET')) : up(url, init));
+    const source = deribitQuotes({ fetch, now: () => now });
+    const terms = { underlying: 'BTC', expiry: JAN, strike: '65000', type: 'put' } as const;
+    const first = await source.quote(terms);
+    expect(first.kind).toBe('quoted');
+    down = true;
+    now += 60_000;
+    expect(await source.quote(terms)).toEqual(first);
+    now += 4 * 60_000;
+    expect(await source.quote(terms)).toEqual({ kind: 'unread' });
+  });
+
   it('no source set: none', () => {
     expect(optionQuoteSource('')).toBeNull();
   });

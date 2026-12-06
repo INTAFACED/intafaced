@@ -49,6 +49,8 @@ export interface OptionQuoteSource {
 const DERIBIT = 'https://www.deribit.com/api/v2/public';
 /** A quote moves by the second; the chain reads it again after thirty. */
 const QUOTE_TTL_MS = 30_000;
+/** A read that fails falls back to the last quote only while it is this fresh; older, the row shows unread. */
+const QUOTE_STALE_MS = 5 * 60_000;
 /** An instrument the market doesn't list is asked about again after ten minutes. */
 const MISSING_TTL_MS = 10 * 60_000;
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'] as const;
@@ -158,7 +160,7 @@ export function deribitQuotes({
         .then((read) => {
           // An unread answer is not kept: the next reader asks again.
           if (read.kind !== 'unread') kept.set(instrument, { at: now(), read });
-          else if (held) return held.read;
+          else if (held && now() - held.at < QUOTE_STALE_MS) return held.read;
           return read;
         })
         .finally(() => reading.delete(instrument));
