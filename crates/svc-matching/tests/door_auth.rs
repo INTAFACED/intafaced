@@ -350,8 +350,8 @@ fn writes_answer_a_stable_403_for_an_authenticated_unmapped_submit_and_cancel() 
 }
 
 #[test]
-fn writes_accept_signed_submits_and_cancels_from_svc_execution_svc_fix_and_svc_trade() {
-    for caller in ["svc-execution", "svc-fix", "svc-trade"] {
+fn writes_accept_signed_submits_and_cancels_from_svc_execution_and_svc_trade() {
+    for caller in ["svc-execution", "svc-trade"] {
         let door = mount(BodyBind::Require);
         let p = valid_submit();
         let a = submit(&door, &v2(caller, &p), &p);
@@ -364,10 +364,24 @@ fn writes_accept_signed_submits_and_cancels_from_svc_execution_svc_fix_and_svc_t
     }
 }
 
+/// #13804: svc-fix is deleted (#13694), so its name signs no book write and the engine is never called.
 #[test]
-fn writes_refuse_an_unsigned_svc_fix_submit_as_401_the_hmac_is_not_dropped() {
+fn writes_refuse_a_signed_svc_fix_submit_and_cancel_now_svc_fix_is_gone() {
     let door = mount(BodyBind::Require);
-    let only_name = vec![("x-intafaced-service".to_owned(), "svc-fix".to_owned())];
+    let p = valid_submit();
+    let a = submit(&door, &v2("svc-fix", &p), &p);
+    assert!(matches!(a.status, 401 | 403), "{}", a.body.compact());
+    untouched(&door);
+    let door = with_resting(BodyBind::Require);
+    let a = cancel(&door, &v2("svc-fix", ""));
+    assert!(matches!(a.status, 401 | 403), "{}", a.body.compact());
+    assert_eq!(resting(&door), 1);
+}
+
+#[test]
+fn writes_refuse_an_unsigned_svc_execution_submit_as_401_the_hmac_is_not_dropped() {
+    let door = mount(BodyBind::Require);
+    let only_name = vec![("x-intafaced-service".to_owned(), "svc-execution".to_owned())];
     unauthenticated(&submit(&door, &only_name, &valid_submit()), None);
     untouched(&door);
 }
