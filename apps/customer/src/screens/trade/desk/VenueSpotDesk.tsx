@@ -198,10 +198,8 @@ export function VenueSpotDesk({
   const shown = useMemo(() => ({ ...market, tickSize: shownStep }), [market, shownStep]);
   const flowMarket = useMemo(() => flowMarketOf(shown), [shown]);
   const reference = useMemo(() => (best.data ? { bestBid, bestAsk } : null), [best.data !== null, bestBid, bestAsk]); // eslint-disable-line react-hooks/exhaustive-deps -- a new read with the same prices keeps the same reference, so the chart group does not redraw
-  /**
-   * A draft from the DOM or the chart on one side's ticket: a limit at its price or a market order at the protection's
-   * worst price. It opens the venue review unless instant placement is on and it is a limit; a market order always reviews.
-   */
+  /** A draft from the DOM or the chart on one side's ticket: a limit at its price or a market order at the protection's
+   * worst price. It opens the venue review unless it is a limit, instant placement is on and `instantOk`. */
   const pick = (side: VenueSide, kind: VenueOrderType, price: string, amount: string, instantOk = true) => {
     if (!offeredTypes.includes(kind)) return;
     setType(kind);
