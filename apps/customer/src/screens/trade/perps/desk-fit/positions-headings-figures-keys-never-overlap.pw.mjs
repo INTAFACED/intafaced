@@ -38,12 +38,14 @@ for (const size of WINDOWS) {
           path: `${process.env.PERPS_FIT_SHOTS}/positions-${tab.toLowerCase().replace(/[^a-z]+/g, '-')}-${size.width}.png`,
         });
       found[tab] = await positions.evaluate((list) => {
-        // Each heading's and figure's words as drawn (a Range's box, so a heading wider than its column counts whole), and
-        // each control of a position's keys.
+        // Each heading's and figure's words as drawn (a Range's box, so a heading wider than its column counts whole, unless
+        // its button cuts it short with "…"), and each control of a position's keys.
         const words = (el) => {
           const range = document.createRange();
           range.selectNodeContents(el);
-          return range.getBoundingClientRect();
+          const b = range.getBoundingClientRect();
+          const clip = el.querySelector('.lt-sort')?.getBoundingClientRect() ?? b;
+          return { left: Math.max(b.left, clip.left), right: Math.min(b.right, clip.right), top: b.top, bottom: b.bottom };
         };
         const heads = [...list.querySelectorAll('thead th')].filter((th) => th.getClientRects().length > 0 && th.textContent.trim());
         const cells = [...list.querySelectorAll('tbody td:not([data-cell="actions"])')].filter((td) => td.textContent.trim());
