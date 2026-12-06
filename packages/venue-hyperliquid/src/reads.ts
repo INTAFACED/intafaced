@@ -25,6 +25,8 @@ import {
   type UserVenuePosition,
   type UserVenueScheduledCancel,
   type UserVenueWithdrawal,
+  type UserVenueArrival,
+  type UserVenueDeposit,
   type SignedScheduledCancels,
   VENUE_CANDLE_INTERVALS,
   type VenueBestPrices,
@@ -49,6 +51,7 @@ import {
   FILLS_GRID_MS,
   FILLS_PAGE_CAP,
   FUNDING_PAGE_CAP,
+  HL_TESTNET_BRIDGE_CHAIN_ID,
   HyperliquidCore,
   PERP_COLLATERAL_ASSET,
   PERP_QUOTE,
@@ -1264,6 +1267,78 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       );
     }
     return this.asOf(null);
+  }
+
+  /**
+   * The bridge deposits the venue credited to this account, newest first (J-wallet-24 #4, J-portfolio-06 #3): each
+   * `deposit` entry of `userNonFundingLedgerUpdates`. The entry's `hash` is the person's Arbitrum Sepolia transfer to the
+   * bridge (read on the live test network 6 Dec 2026: the ledger's hash and the transfer's are the same), so the app finds
+   * its own send in this list. The venue lists a deposit only once it credited it: a transfer below its minimum is never
+   * credited and never listed, and it publishes no confirmation count, so every row is `credited`, its count shown as the
+   * one confirmation that credited it (a count is shown only on a confirming row). It names no log index: the id is the
+   * chain and the hash, with the entry's place among others of the same hash after a `/` when one transfer credited more
+   * than once. The venue links no explorer. The venue's own record: INTAFACED keeps no copy and the ledger posts nothing.
+   */
+  async deposits(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>> {
+    const credits = await this.depositCredits(account);
+    return this.asOf(
+      credits
+        .map((c): UserVenueDeposit => ({
+          depositRef: c.ref,
+          txHash: c.txHash,
+          asset: PERP_COLLATERAL_ASSET,
+          amount: c.amount,
+          status: 'credited',
+          confirmations: 1,
+          required: 1,
+          reason: null,
+          seenAt: c.at,
+          explorerUrl: null,
+        }))
+        .reverse(),
+    );
+  }
+
+  /**
+   * The coins credited to this account from outside it, oldest first (J-portfolio-02 #6): each bridge deposit the venue
+   * credited (`deposits`), by the same id. A transfer in from another address is not read here yet, so it stays unknown
+   * in the lot book, as before.
+   */
+  async arrivals(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>> {
+    const credits = await this.depositCredits(account);
+    return this.asOf(
+      credits.map((c): UserVenueArrival => ({
+        arrivalId: c.ref,
+        kind: 'deposit',
+        asset: PERP_COLLATERAL_ASSET,
+        amount: c.amount,
+        arrivedAt: c.at,
+      })),
+    );
+  }
+
+  /** The account's `deposit` ledger entries, oldest first, each with its id (see `deposits`). */
+  private async depositCredits(account: UserVenueAccount): Promise<readonly { ref: string; txHash: string; amount: Amount; at: Date }[]> {
+    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user: this.user(account), startTime: 0 }), 'ledger updates');
+    const seen = new Map<string, number>();
+    const value: { ref: string; txHash: string; amount: Amount; at: Date }[] = [];
+    for (const entry of raw) {
+      const e = obj(entry, 'ledger update');
+      const delta = obj(e.delta, 'ledger delta');
+      if (delta.type !== 'deposit') continue;
+      const txHash = str(e.hash, 'deposit hash').toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(txHash)) throw new Error(`venue answer: deposit hash ${txHash} is not a 32-byte hash`);
+      const time = int(e.time, 'deposit time');
+      const n = seen.get(txHash) ?? 0;
+      seen.set(txHash, n + 1);
+      value.push({
+        ref: `${HL_TESTNET_BRIDGE_CHAIN_ID}:${txHash}${n === 0 ? '' : `/${n}`}`,
+        txHash,
+        amount: amt(delta.usdc, 'deposit usdc'),
+        at: new Date(time),
+      });
+    }
+    return value.sort((a, b) => a.at.getTime() - b.at.getTime());
   }
 
   /**
