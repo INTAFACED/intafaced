@@ -1,5 +1,3 @@
-import { sleep } from '@intafaced/contracts/sleep';
-
 /**
  * Edge refuses a request 503 `edge.authority_unavailable` with `retry-after` when it could not read the caller's
  * identity in time (services/svc-edge/src/index.ts), and forwards nothing: no service saw the request, so sending it
@@ -18,9 +16,9 @@ function retryAfterMs(res) {
 
 /**
  * `send()` answers `{ status, body, retryAfter }`; the answer once Edge has read the caller's identity, or Edge's last
- * refusal after `tries` sends, as `{ status, body }` (the shape `json()` gives).
+ * refusal after `tries` sends, as `{ status, body }` (the shape `json()` gives). `wait(ms)` waits between sends.
  */
-export async function untilEdgeAnswers(send, { tries = 4, wait = sleep } = {}) {
+export async function untilEdgeAnswers(send, { wait, tries = 4 }) {
   let res = await send();
   for (let n = 1; n < tries && res.status === 503 && res.body?.code === EDGE_AUTHORITY_UNAVAILABLE; n++) {
     await wait(retryAfterMs(res));

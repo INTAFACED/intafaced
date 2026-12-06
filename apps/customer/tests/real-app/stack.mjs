@@ -464,7 +464,7 @@ export async function nextMailedCode(email, seen = 0, waitMs = 20_000, purpose =
     const codes = mailedCodes(email, purpose);
     if (codes.length > seen) return codes.at(-1);
     if (Date.now() >= until) throw new Error(`no ${purpose} reached ${email} within ${waitMs} ms`);
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await pause(250);
   }
 }
 
@@ -550,6 +550,9 @@ export function fund(email, asset, amount, ref) {
   return { out, tx: /ledger tx\s+(\S+)/.exec(out)?.[1], ref: /--ref\s+([A-Za-z0-9-]+)/.exec(out)?.[1] };
 }
 
+/** Waits `ms` on the real clock: the stack's own pace, which no event or door reports. */
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /** A response as `{ status, body }`: the parsed JSON, or the raw text when it isn't JSON. */
 export async function json(res) {
   const text = await res.text();
@@ -627,12 +630,14 @@ export async function api(who, { totpCode } = {}) {
   // Edge's 503 edge.authority_unavailable forwarded nothing; the same request is sent again after the wait it names
   // (edge-retry.mjs).
   const send = (method, route, body) =>
-    untilEdgeAnswers(() =>
-      fetch(`${EDGE}${route}`, {
-        method,
-        headers: { origin: ORIGIN, authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-        body: body ? JSON.stringify(body) : undefined,
-      }).then(async (res) => ({ ...(await json(res)), retryAfter: res.headers.get('retry-after') })),
+    untilEdgeAnswers(
+      () =>
+        fetch(`${EDGE}${route}`, {
+          method,
+          headers: { origin: ORIGIN, authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+        }).then(async (res) => ({ ...(await json(res)), retryAfter: res.headers.get('retry-after') })),
+      { wait: pause },
     );
   // A kept-alive socket that Edge closed while the test waited (a lane restart takes longer than Edge's idle timeout)
   // fails before any answer. A read is sent once more on a fresh socket; a write never is.
@@ -763,7 +768,7 @@ export async function bestPrices(symbol = 'BTC/USDT', depth = 50, waitMs = 15_00
       if (status !== 200) throw new Error(`depth read refused: ${status} ${JSON.stringify(body).slice(0, 300)}`);
       return body;
     },
-    { symbol, waitMs, between: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) },
+    { symbol, waitMs, between: pause },
   );
 }
 
