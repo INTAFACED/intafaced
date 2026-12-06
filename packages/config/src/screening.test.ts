@@ -544,7 +544,20 @@ describe('the process-wide list is read from the environment', () => {
     expect(activeScreeningList().source).toBe(SANCTIONED_ROWS_SOURCE_UNSIGNED);
 
     process.env.INTAFACED_SANCTIONS_REGIONS = 'AA:placeholder';
-    expect(activeScreeningList().regions.map((r) => r.region)).toEqual(['AA']);
+    // On test the env list comes first and the unsigned rows are added to it.
+    expect(activeScreeningList().regions.map((r) => r.region)).toEqual([
+      'AA',
+      'CU',
+      'IR',
+      'KP',
+      'SY',
+      'UA-43',
+      'UA-40',
+      'UA-14',
+      'UA-09',
+      'UA-65',
+      'UA-23',
+    ]);
 
     // And `checkAccess` with no explicit list honours it — this is the path
     // every production call site takes.
