@@ -288,6 +288,7 @@ export type RunAction = (
     instant?: boolean;
     /** Called once the action is signed and about to go to the venue: until then, nothing has been sent. */
     onSigned?: () => void;
+    resendLostWithSameSignature?: boolean;
   },
 ) => Promise<ActionResult>;
 
@@ -452,8 +453,14 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
         switch (next.step) {
           case 'outcome':
             return { kind: 'outcome', outcome: next.outcome, reused: true, clientOrderId: p.venueClientOrderId, nonce: p.nonce };
-          case 'unknown':
+          case 'unknown': {
+            const kept = signatures.current.get(answer.actionKey);
+            if (opts.resendLostWithSameSignature && kept) {
+              opts.onSigned?.();
+              return submitSigned(answer.actionKey, p, kept, cancel);
+            }
             return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce, ...(cancel ? { cancel } : {}) };
+          }
           case 'resend':
             opts.onSigned?.();
             return submitSigned(answer.actionKey, p, next.signature, cancel);

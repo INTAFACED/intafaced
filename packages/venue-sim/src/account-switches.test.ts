@@ -64,6 +64,16 @@ describe('the TEST venue per-account switches', () => {
     expect(theirs.out).toMatchObject({ definite: true, accepted: true });
   });
 
+  it('dropAnswers applies nothing and answers not definite; the same bytes again are applied once', async () => {
+    await call(sim, '/test/account-switches', { owner: mine.address, dropAnswers: 1 });
+    const before = ((await call(sim, '/open-orders', { account: acct(mine) })).out.value as unknown[]).length;
+    const order = await signedOrder(mine, 3);
+    expect((await call(sim, '/submit', order)).out).toEqual({ definite: false, reason: 'timeout' });
+    expect(((await call(sim, '/open-orders', { account: acct(mine) })).out.value as unknown[]).length).toBe(before);
+    expect((await call(sim, '/submit', order)).out).toMatchObject({ definite: true, accepted: true });
+    expect(((await call(sim, '/open-orders', { account: acct(mine) })).out.value as unknown[]).length).toBe(before + 1);
+  });
+
   it('failAfterSend applies the order and answers a 5xx; the same bytes again are the venue answer, one order', async () => {
     await call(sim, '/test/account-switches', { owner: mine.address, failAfterSend: 1 });
     const order = await signedOrder(mine, 3);

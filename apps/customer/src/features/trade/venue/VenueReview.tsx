@@ -141,7 +141,10 @@ export function ReviewDialog({
     setBusy(true);
     const answer = await run(
       { kind: 'approve_builder_fee', builder: status.builder.address, maxFeeBps: requiredBps },
-      { actionKey: keys.builderApproval(owner, status.builder.address, requiredBps, undefined, approvalDraft) },
+      {
+        actionKey: keys.builderApproval(owner, status.builder.address, requiredBps, undefined, approvalDraft),
+        resendLostWithSameSignature: true,
+      },
     );
     setBusy(false);
     setApproving(answer);
