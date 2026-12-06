@@ -580,6 +580,29 @@ export function withFeeNote(route, body, res) {
 }
 
 /**
+ * A signed-out read (a GET, no session) of `url`, as a visitor's browser sends it: `{ status, body }`, the body parsed
+ * as JSON when it is JSON. A kept-alive socket the server closed while the test did other work (each server closes an
+ * idle one after its own keep-alive timeout) fails before any answer (`UND_ERR_SOCKET`, "other side closed"); the read
+ * is sent once more, and the closed socket is not reused. It moves nothing, so a second send doubles nothing. Any other
+ * failure, and a second socket failure, fails the test.
+ */
+export async function signedOutRead(url, init = {}) {
+  const send = () => fetch(url, { ...init, method: 'GET' });
+  const res = await send().catch((error) => {
+    if (error?.cause?.code !== 'UND_ERR_SOCKET') throw error;
+    return send();
+  });
+  const text = await res.text();
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    /* not JSON: the body reads as null, as `res.json().catch(() => null)` did */
+  }
+  return { status: res.status, body };
+}
+
+/**
  * The customer's own API through Edge, signed in as `who` with a session of its own (not the browser's). An account
  * with an authenticator signs in with a fresh code from it (`totpCode`).
  */
