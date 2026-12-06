@@ -605,6 +605,18 @@ function TradingPage(parts: Parts) {
           tips={{ percent: { text: 'Pnl percent tip', label: 'Pnl percent tip label' } }}
           onPick={(pnlUnit) => look({ pnlUnit })}
         />
+        {/* The redesign's tick (S07d, C96). No option position can be read, so it stays off and its (i) says why. */}
+        <div className="lo-radio-tip">
+          <CheckRow checked={false} disabled onChange={() => undefined} testId="perps-settings-chart-optionPositions">
+            {t('Option positions')}
+          </CheckRow>
+          <InfoTip
+            text={t('Option positions note')}
+            label={t('Option positions note label')}
+            side="end"
+            data-testid="perps-settings-chart-optionPositions-tip"
+          />
+        </div>
         <LookSwitchRow {...parts} id="stackLabels" label="Stack labels" note="Stack labels note" />
       </div>
       <div className="lo-settings-part">
