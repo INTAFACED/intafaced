@@ -209,4 +209,28 @@ describe('limit review total to commit', () => {
     expect(lineText(sheet, 'total')).toBe('1.9038 USDC');
     expect(lineText(sheet, 'total-note')).toBeNull();
   });
+
+  // J-derivatives-01 #6: the sheet scrolls on a desk-sized screen, so every figure that commits money comes straight
+  // after the fees and before the order's own rows; Total to commit was last and fell below the sheet's fold.
+  it('leads with the fees, margin, liquidation, leverage and total, before the order rows', async () => {
+    const sheet = await openLimitReview({
+      symbol: 'XEXB-PERP',
+      kind: 'perpetual',
+      lock: { asset: 'USDC', amount: '1.9' },
+      role: 'maker',
+      venueFee: { known: true, value: { asset: 'USDC', amount: '0.00285' } },
+      builderFee: { known: true, value: { asset: 'USDC', amount: '0.00095' } },
+      perpetual: {
+        leverageBps: 100_000,
+        marginMode: 'isolated',
+        initialMargin: { known: true, value: '1.9' },
+        liquidationPrice: { known: true, value: '87.4' },
+      },
+    });
+    const order = [...sheet.querySelectorAll<HTMLElement>('dl > div > dd[data-line], dl > div > dd > [data-line]')].map(
+      (e) => e.dataset.line,
+    );
+    expect(order.slice(0, 7)).toEqual(['lock', 'venue-fee', 'builder-fee', 'initial-margin', 'liquidation', 'leverage', 'total']);
+    expect(order.indexOf('total')).toBeLessThan(order.indexOf('market'));
+  });
 });

@@ -17,6 +17,18 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
     'That date is further back than one jump reads at this interval: the chart now starts at {oldest}. Press Go again to read further back, or pick a longer interval.',
   'Date failed': 'Older candles could not be read from {venue}. Press Go to try again.',
   'Date no chart': 'The chart has no candles to go back from.',
+  'Go to date on last': 'Go to date (last trade prices only)',
+  'Source last': 'Price from last trade',
+  'Source bid': 'Price from best bid',
+  'Source mark': 'Price from mark price',
+  'Source name last': 'Last trade',
+  'Source name bid': 'Best bid',
+  'Source name mark': 'Mark price',
+  'Source refused unpublished':
+    '{source} is unavailable here: no venue publishes a {source} series, so the chart shows last trade prices only.',
+  'Source refused unserved':
+    '{source} is unavailable here: the venue publishes none for this market, so the chart shows last trade prices only.',
+  'Source refused failed': '{source} could not be read from the venue, so the chart shows last trade prices. Pick it again to try again.',
   Change: '{diff} ({pct})',
   'Change no pct': '{diff}',
   'Day window': '24h',
