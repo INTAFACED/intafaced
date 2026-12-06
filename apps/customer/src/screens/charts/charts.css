@@ -820,7 +820,7 @@
  * The kit's bare key (Button tone="bare": "the room's class draws it") clears its look in an unlayered rule, and an
  * unlayered rule outranks every rule in this sheet's layer, whatever its selector. On the workbench and in its menus and
  * dialogs that reset steps back to the layers, so each key keeps the look this sheet and the drawing, studies, trading
- * and watchlist sheets give it (#14013). Outside the layer on purpose; it names only the workbench's own roots.
+ * and watchlist sheets give it. Outside the layer on purpose; it names only the workbench's own roots.
  */
 :where(.cw-page, .cw-templates, .cw-settings, .st-dialog) .lit-bare {
   margin: revert-layer;

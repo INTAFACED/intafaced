@@ -1,9 +1,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// The chart workbench (/charts) on the desk's kit (issue 13995's split, #14013): what the look gate's kit check found off
-// the kit there: old token names, raw controls and type off the desk's scale, in the workbench and the watchlist and
-// news panels it draws.
+// The chart workbench (/charts) on the desk's kit: what the look gate's kit check reads off the kit there (old token
+// names, raw controls and type off the desk's scale), in the workbench and the watchlist and news panels it draws.
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const css = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -27,7 +26,7 @@ const roomFiles = (dir: string): string[] =>
   });
 const FILES = [...roomFiles('./'), '../../features/watchlists/WatchlistPanel.tsx', '../../features/trade/news/NewsWidget.tsx'];
 
-describe('the chart workbench draws on the desk kit only (#14013)', () => {
+describe('the chart workbench draws on the desk kit only', () => {
   it.each(SHEETS)('%s reads no old token name', (sheet) => {
     expect(css(sheet).match(OLD_NAMES) ?? []).toEqual([]);
   });
