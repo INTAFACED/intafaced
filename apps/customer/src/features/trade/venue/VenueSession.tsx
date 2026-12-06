@@ -108,13 +108,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
   const userId = session.userId;
   const line = session.read ? sessionLine(session.current, session.held) : null;
 
-  const at = (iso: string) => {
-    try {
-      return dateTimeFormatter({ timeZone, dateStyle: 'medium', timeStyle: 'short' }, 'en-GB').format(new Date(iso));
-    } catch {
-      return iso;
-    }
-  };
+  const at = (iso: string) => stamp(iso, timeZone);
   const replaces = line?.offer === 'start' ? session.replaces : null;
 
   const until = (iso: string | null) => {
