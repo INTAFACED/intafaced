@@ -276,8 +276,26 @@ function isOwnSubAccountKey(kind: VenueIntent['kind'], key: string): boolean {
   return false;
 }
 
-function assertDoorMay(kind: VenueIntent['kind'], caller: DoorCaller | undefined, key: string): void {
-  if (AGENT_ACCOUNT_INTENTS.has(kind) && !caller?.agentAccount && !isOwnSubAccountKey(kind, key)) {
+/**
+ * A live strategy run's funding move (`algo:fund:<strategy>:<run>:<seq>`, J-algo-dev-06 #8): the person's wallet moves the
+ * amount the deploy wizard stated from their main account into the run's own sub-account, once, before the run's agent
+ * permission is signed. Only the live run stores one (`assertLiveRunKey`), and only as a move into a sub-account.
+ */
+const LIVE_FUND_KEY_PREFIX = 'algo:fund:';
+
+function isLiveFundMove(intent: VenueIntent, caller: DoorCaller | undefined, key: string): boolean {
+  return (
+    intent.kind === 'sub_account_transfer' &&
+    intent.direction === 'into_sub_account' &&
+    intent.amount > 0n &&
+    caller?.liveRun === true &&
+    key.startsWith(LIVE_FUND_KEY_PREFIX)
+  );
+}
+
+function assertDoorMay(intent: VenueIntent, caller: DoorCaller | undefined, key: string): void {
+  const kind = intent.kind;
+  if (AGENT_ACCOUNT_INTENTS.has(kind) && !caller?.agentAccount && !isOwnSubAccountKey(kind, key) && !isLiveFundMove(intent, caller, key)) {
     throw new UserVenueDoorError(
       `a venue ${kind} is made only through the agent account (/api/v1/venue/agent-accounts), which holds it to the person's cap`,
       'trade.venue_agent_account_only',
@@ -2738,7 +2756,7 @@ export class UserVenueDoor {
         );
       }
     }
-    assertDoorMay(intent.kind, caller, key);
+    assertDoorMay(intent, caller, key);
     assertLiveRunKey(key, caller);
     assertConvertKey(key, caller);
     // The person's own sub-account keys are for its two intents only, never another action's.
@@ -2881,7 +2899,9 @@ export class UserVenueDoor {
       const warned = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
       return warned.length > 0 ? { ...again, warnings: warned } : again;
     }
-    if (finalIntent.kind === 'sub_account_transfer' && key.startsWith(OWN_MOVE_PREFIX)) {
+    // A live run's funding move goes only into a sub-account the person opened as their own, never an agent account's,
+    // whose funding is held to the person's cap and counted there (agent-account.ts).
+    if (finalIntent.kind === 'sub_account_transfer' && (key.startsWith(OWN_MOVE_PREFIX) || key.startsWith(LIVE_FUND_KEY_PREFIX))) {
       await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     }
     // A position moves only to or from a sub-account the person opened as their own (J-derivatives-05 #7), never an agent
@@ -3197,7 +3217,7 @@ export class UserVenueDoor {
     const row = await this.deps.store.find(principal.userId, key);
     if (!row)
       throw new UserVenueDoorError(`no prepared action under ${JSON.stringify(key)}: prepare it first`, 'trade.venue_action_unknown', 404);
-    assertDoorMay(row.prepared.intent.kind, caller, key);
+    assertDoorMay(row.prepared.intent, caller, key);
     assertLiveRunKey(key, caller);
     assertConvertKey(key, caller);
     assertInteractive(principal, row.prepared.intent.kind);
