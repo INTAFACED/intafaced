@@ -116,6 +116,26 @@ describe('DecimalInput when it does not take what is typed', () => {
     expect(page.querySelector('output')!.textContent).toBe('');
   });
 
+  it("a bare box announces why it refused the text, in the labelled box's words, linked from the box (#13473)", async () => {
+    const labelled = draw(<Amount initial="12.5" label="Amount" />);
+    await typeAt(labelled.querySelector('input')!, 1, 'a');
+    const words = labelled.querySelector('[role="alert"]')!.textContent;
+    expect(words).toBeTruthy();
+    act(() => root?.unmount());
+    host?.remove();
+
+    const page = draw(<Amount initial="12.5" />);
+    const box = page.querySelector('input')!;
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    await typeAt(box, 1, 'a');
+    expect(box.value).toBe('1a2.5');
+    const alert = page.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe(words);
+    expect(alert?.id).toBeTruthy();
+    expect(box.getAttribute('aria-describedby')?.split(' ')).toContain(alert!.id);
+    expect(alert?.className).toBe('lt-sr');
+  });
+
   it('a second point is kept as typed too, and taking it out gives the amount back', async () => {
     const page = draw(<Amount initial="1.25" />);
     const box = page.querySelector('input')!;
@@ -268,6 +288,66 @@ describe('an order ticket field typed key by key is never a different number', (
     await typeKeys(box, '7');
     expect(box.value).toBe('37');
     expect(page.querySelector('output')!.textContent).toBe('37');
+  });
+});
+
+// A box can already show more decimals than its precision takes, once a market's tick or lot changes under it.
+// An edit that leaves it no finer than it was is kept and refused in words, never ignored without a word.
+describe('a box finer than a new, smaller precision', () => {
+  function Ticket({ initial, from, to }: { initial: string; from: number; to: number }) {
+    const [value, setValue] = React.useState(initial);
+    const [precision, setPrecision] = React.useState(from);
+    return (
+      <>
+        <DecimalInput label="Price" value={value} onValueChange={setValue} precision={precision} />
+        <button type="button" id="tick" onClick={() => setPrecision(to)} />
+        <output>{value}</output>
+      </>
+    );
+  }
+  async function moveTick(page: HTMLElement) {
+    await act(async () => page.querySelector<HTMLButtonElement>('#tick')!.click());
+  }
+
+  it('a tick moving from 0.01 to 0.1 with "20.15" in the box: a digit typed before the point is kept and says why', async () => {
+    const page = draw(<Ticket initial="20.15" from={2} to={1} />);
+    const box = page.querySelector('input')!;
+    await moveTick(page);
+    expect(box.value).toBe('20.15');
+    await typeAt(box, 0, '1');
+    expect(box.value).toBe('120.15');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    const alert = page.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toBe('Up to 1 decimal place');
+    expect(box.getAttribute('aria-describedby')).toContain(alert.id);
+    expect(page.querySelector('output')!.textContent).toBe('');
+  });
+
+  it('a tick moving from 0.01 to 0.1 with "20.15" in the box: a digit finer still is refused, and trimming to the tick takes it', async () => {
+    const page = draw(<Ticket initial="20.15" from={2} to={1} />);
+    const box = page.querySelector('input')!;
+    await moveTick(page);
+    await typeAt(box, 5, '7');
+    expect(box.value).toBe('20.15');
+    expect(page.querySelector('output')!.textContent).toBe('20.15');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '20.1');
+      box.setSelectionRange(4, 4);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(box.value).toBe('20.1');
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    expect(page.querySelector('output')!.textContent).toBe('20.1');
+  });
+
+  it('a lot moving from 0.1 to 1 with "2.5" in the box: a digit typed before the point is kept and says why', async () => {
+    const page = draw(<Ticket initial="2.5" from={1} to={0} />);
+    const box = page.querySelector('input')!;
+    await moveTick(page);
+    await typeAt(box, 0, '1');
+    expect(box.value).toBe('12.5');
+    expect(page.querySelector('[role="alert"]')!.textContent).toBe('Whole numbers only');
+    expect(page.querySelector('output')!.textContent).toBe('');
   });
 });
 

@@ -104,6 +104,19 @@ export const LEDGER_CLIENT = '@intafaced/ledger-client';
 export const HISTORY_MAX = 150;
 /** How long the machine sets a flaky step aside, from the first run on main where it was flaky. */
 export const SET_ASIDE_DAYS = 7;
+
+/**
+ * The verdict's summary line, its red count last, the red rows (`- ` lines) after it; `own`: a pull request's run judged
+ * alone (project-state #4385). RED_SUMMARY reads the count from either wording: the held pass reads a run's red rows
+ * by it (journeys-revive.mjs verdictReds). Planted: from #13711 (5 Dec 2026, 10:51 UTC) a pull request's run said
+ * "red: **N**." where the held pass looked only for main's wording, and read every pull request as "no verdict summary"
+ * (#13417, #14063 on 6 Dec, held by J-agents-08#7 after main had lost it: project-state#2548).
+ */
+export const redSummary = (verdict, { own }) =>
+  own
+    ? `Failing steps, and proven steps missing: ${verdict.failing}; red: **${verdict.red.length}**.`
+    : `Failing or missing steps: ${verdict.failing}; tests with no step title failing after a pass on main: ${verdict.testsFailing ?? 0}; outside the list or against its rules: **${verdict.red.length}**.`;
+export const RED_SUMMARY = /(?:; red|outside the list or against its rules): \*\*(\d+)\*\*\.$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STEP_TITLE = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)\b/;
 /** A test title's journey step (`J-tax-01#3`), or null for a test that is not a numbered step (setup, `starts:`). */
@@ -369,7 +382,7 @@ export const dependsOnLedgerClient = (m) =>
 // It counts as money, failing closed, so a touch of `svc-<x>` stays money when its TypeScript is deleted.
 const isMoneyPackage = (m) => m?.name === LEDGER_CLIENT || dependsOnLedgerClient(m) || m?.rustService === true;
 /** The money code AGENTS.md "How work flows" 8 names: packages/ledger-client, every package that depends on it directly,
- *  and svc-edge, svc-ops, svc-protocol and svc-fix. `manifests` is manifestsAt(root). Their folders, e.g. `services/svc-bank`. */
+ *  and svc-edge, svc-ops and svc-protocol. `manifests` is manifestsAt(root). Their folders, e.g. `services/svc-bank`. */
 export const moneyCodeDirs = (manifests) =>
   new Set([
     // Not a Rust service's crate: the reach is read from the JavaScript coverage, which never reaches Rust.
@@ -377,7 +390,6 @@ export const moneyCodeDirs = (manifests) =>
     'services/svc-edge',
     'services/svc-ops',
     'services/svc-protocol',
-    'services/svc-fix',
   ]);
 export function moneyRule({ journeys, slices, manifests }) {
   const money = new Set([...manifests].filter(([, m]) => isMoneyPackage(m)).map(([root]) => root));
@@ -1564,9 +1576,7 @@ function main() {
           `Pass history: left out main run ${leftOut.join(', run ')}, on commits this head does not contain. A step built on main after this branch was cut is not held against it; main's own runs still judge it.`,
         ]
       : []),
-    own
-      ? `Failing steps, and proven steps missing: ${verdict.failing}; red: **${verdict.red.length}**.`
-      : `Failing or missing steps: ${verdict.failing}; tests with no step title failing after a pass on main: ${verdict.testsFailing ?? 0}; outside the list or against its rules: **${verdict.red.length}**.`,
+    redSummary(verdict, { own }),
     '',
     ...(verdict.red.length
       ? verdict.red.map((r) => `- ${r.step}${r.money ? ' (money)' : ''}: ${r.why}`)

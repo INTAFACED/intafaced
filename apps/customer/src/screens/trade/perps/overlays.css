@@ -1369,7 +1369,7 @@
 .pd .lo-chart-rows .lo-subchecks {
   padding-inline-start: 0;
 }
-.pd .lo-chart-rows :is(.lo-switch-row, .lo-subchecks, .lo-field) + .lo-switch-row,
+.pd .lo-chart-rows :is(.lo-switch-row, .lo-subchecks, .lo-field, .lo-radio-tip) + .lo-switch-row,
 .pd .lo-chart-rows .lo-settings-part + .lo-settings-part {
   margin-block-start: 0.5714rem;
 }
@@ -1406,4 +1406,10 @@
 }
 :where(.pd) .lo-key-edit:disabled {
   cursor: default;
+}
+/* An option or tick with its (i) beside it, as Open P&L % and Include option positions in the redesign's chart Trading page (S07d). */
+.pd .lo-radio-tip {
+  display: flex;
+  align-items: center;
+  gap: 0.2857rem;
 }
