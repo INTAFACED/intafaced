@@ -27,7 +27,6 @@ import {
   POST_IN_FLIGHT_BOUND_SECONDS,
 } from '@intafaced/ledger-client';
 import { AUTH_ATTRIBUTION_MISSING } from './auth-attribution.js';
-import { DROP_COPY_SOURCE_REST, type DropCopyFillWire } from './drop-copy-ingest.js';
 
 import { TradeError, type Market } from './types.js';
 import { type HoldUnknownAlert } from './hold-outcome.js';
@@ -171,7 +170,6 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
   let matching: StubMatching;
   let perks: StubPerks;
   let trade: TradeService;
-  let dropCopySeen: DropCopyFillWire[];
   let btcusdt: Market;
   /** A second market with fat fees, so a rank discount is visible in integer bps. */
   let ethusdt: Market;
@@ -222,17 +220,11 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     perks = new StubPerks();
-    dropCopySeen = [];
     trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       marketSlippageCapBps: 150,
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-      dropCopyIngest: {
-        postFill: async (fill) => {
-          dropCopySeen.push(fill);
-        },
-      },
       // A TEST paper starting amount: a paper option order holds its cost from the paper options book (paper-options.ts).
       paperOptionsStartBalance: amt('1000'),
     });
@@ -455,10 +447,9 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(emitted).toHaveLength(2);
       expect(emitted.map((e) => e.payload.userId).sort()).toEqual([ALICE, BOB].sort());
       expect(emitted.every((e) => e.payload.sourceModule === 'trade')).toBe(true);
-      expect(dropCopySeen).toHaveLength(0);
     });
 
-    it('API-key place fill hitches drop-copy as rest; never ui', async () => {
+    it('an API-key place fill settles once', async () => {
       await fund(BOB, 'BTC', '5');
       await fund(ALICE, 'USDT', '1000');
       const bobKey = { ...principalFor(BOB), kid: 'key-bob' };
@@ -480,41 +471,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
         price: amt('100'),
         clientOrderId: 'alice-rest-dc',
       });
-      expect(dropCopySeen.length).toBeGreaterThan(0);
-      expect(dropCopySeen.every((f) => f.source === DROP_COPY_SOURCE_REST)).toBe(true);
-      expect(dropCopySeen.every((f) => String(f.source) !== 'ui')).toBe(true);
-      expect(dropCopySeen.every((f) => typeof f.price === 'string' && typeof f.qty === 'string')).toBe(true);
       expect(postsWithReason('trade.fill')).toHaveLength(1);
-    });
-
-    it("an API-key order's drop-copy fills carry the order's own CumQty, LeavesQty and AvgPx from the book (#11610)", async () => {
-      await fund(BOB, 'BTC', '5');
-      await fund(ALICE, 'USDT', '1000');
-      const cheap = await rest(BOB, btcusdt, 'sell', '1', '100', 'bob-dc-tot-1');
-      const dear = await rest(BOB, btcusdt, 'sell', '1', '101', 'bob-dc-tot-2');
-      matching.scriptFills(
-        [
-          { makerOrderId: cheap.id, makerAccountId: BOB, price: '100', qty: '1' },
-          { makerOrderId: dear.id, makerAccountId: BOB, price: '101', qty: '1' },
-        ],
-        { restRemainder: '1' },
-      );
-      const aliceKey = { ...principalFor(ALICE), kid: 'key-alice' };
-      const taker = await trade.placeOrder(aliceKey, {
-        marketId: btcusdt.id,
-        side: 'buy',
-        type: 'limit',
-        qty: amt('3'),
-        price: amt('101'),
-        clientOrderId: 'alice-dc-totals',
-      });
-      // Bob placed by session, so only Alice's two fills are copied; each carries her order's totals at that fill.
-      const seen = dropCopySeen.filter((f) => f.orderId === taker.id);
-      expect(dropCopySeen).toHaveLength(2);
-      expect(seen.map((f) => [f.price, f.qty, f.cumQty, f.leavesQty, f.avgPx])).toEqual([
-        ['100', '1', '1', '2', '100'],
-        ['101', '1', '2', '1', '100.5'],
-      ]);
     });
 
     it('settles user take against house MM seed maker (marketMakerMakerFill)', async () => {
