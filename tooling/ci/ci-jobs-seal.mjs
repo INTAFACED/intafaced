@@ -26,7 +26,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runJobs } from './run-jobs.mjs';
 import { SHARD_COUNT, classify, narrowCandidates, reachesLook, sealNeeded, shardMatrix } from './ci-affected.mjs';
-import { MODEL_JOB, START_JOB, isModelDown, pullFiles } from './journey-seal.mjs';
+import { MODEL_JOB, MONEY_PATHS, MONEY_WORKFLOW_PATH, START_JOB, isModelDown, pullFiles, touchesMoney } from './journey-seal.mjs';
+export { MONEY_PATHS, MONEY_WORKFLOW_PATH, touchesMoney };
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { BETA_GATE, isBetaPull } from './journey-verdict.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
@@ -150,20 +151,7 @@ export function judgeCiJobs({ run, jobs, files, forceFull = false, tree = null, 
   return { ok: false, wait: false, lines: [...problems.map((p) => `${id}: ${p}`), ...notes] };
 }
 
-/** The money browser checks' workflow (#8708) and the paths it runs on, as its `pull_request` and `push` triggers list them
- *  (ci-jobs-seal.test.mjs keeps the three lists equal). A pattern ending in `/**` is a folder; any other is one file. */
-export const MONEY_WORKFLOW_PATH = '.github/workflows/customer-money-browser.yml';
 export const MONEY_JOB = 'Money browser checks';
-export const MONEY_PATHS = [
-  'apps/customer/**',
-  'packages/ui/**',
-  'packages/i18n/**',
-  'packages/exchange-contract/**',
-  'packages/contracts/**',
-  '.github/workflows/customer-money-browser.yml',
-];
-export const touchesMoney = (files) =>
-  (files ?? []).some((f) => MONEY_PATHS.some((p) => (p.endsWith('/**') ? f.startsWith(p.slice(0, -2)) : f === p)));
 
 /**
  * The money browser checks on this exact head (#8708): when they ran there, the merge waits for their verdict. The newest

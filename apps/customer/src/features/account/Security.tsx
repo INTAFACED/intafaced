@@ -30,6 +30,7 @@ import { CompromisedEntry } from './CompromisedEntry';
 import { SecurityLock } from './SecurityLock';
 import { MfaResetWaiting } from './MfaResetWaiting';
 import { TrustedDevices } from './TrustedDevices';
+import { DeviceSigningKey } from './DeviceSigningKey';
 import { securityCopy as copy } from './security-copy';
 import { refusalCopy } from '../../data/refusals';
 import {
@@ -857,6 +858,7 @@ export function Security() {
             <CompromiseDeviceReview />
             <SessionLimits />
             <TrustedDevices onChanged={() => setSeatVersion((value) => value + 1)} />
+            <DeviceSigningKey />
             <PasskeyNames revision={passkeyRevision} />
             <SigninMethods revision={passkeyRevision} onChanged={methodsChanged} />
             <AntiPhishing />

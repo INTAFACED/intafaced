@@ -8,7 +8,7 @@ import { usePolled } from '../../protocol';
 import { createExplorerApi } from '../../protocol';
 import { createVenueAccountApi } from '../../protocol';
 import { venueConvertApi } from '../../trade';
-import { WalletBar, readAllVenueOrders, useAsOfText, useTradingAddress, useVenueApi } from '../../trade';
+import { WalletBar, readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { currentPreferences, usePreferences } from '../../../shared/preferences';
 import { ActivityList, ActivityRow, Amount, AssetIcon, Button, StateBlock, Tag } from '@intafaced/ui/lit';
@@ -36,7 +36,7 @@ import { CopiedFees } from './CopiedFees';
 import { detailHref } from './activity-detail';
 import { TaxEffects } from './TaxEffects';
 import { CsvExport } from './CsvExport';
-import { sourceCsv } from './activity-csv';
+import { sourceCsv, sourceCsvCount } from './activity-csv';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
@@ -140,7 +140,8 @@ function Sources({
 }) {
   const { t } = sourcesCopy.useCopy();
   const { timeZone } = usePreferences();
-  const asOfText = useAsOfText();
+  // The note says "reports them at {time}": the read's plain time, never a second "As of".
+  const readTime = useEventTime();
   const owner = useTradingAddress();
   const transport = useApi();
   const { api, userId } = useSession();
@@ -209,7 +210,7 @@ function Sources({
           ...venueWithdrawalLines(read.withdrawals ?? [], venueName),
         ],
         note: [
-          t('Venue read', { name: venueName, time: asOfText(read.asOf) }),
+          t('Venue read', { name: venueName, time: readTime(read.asOf) }),
           read.depositsOffered ? null : t('Venue no deposit list', { name: venueName }),
           read.withdrawals ? null : t('Venue withdrawals unread', { name: venueName }),
         ]
@@ -297,7 +298,7 @@ function Sources({
       </div>
       <CsvExport
         kind="activity"
-        count={shown.length}
+        count={sourceCsvCount(shown)}
         make={() =>
           sourceCsv(
             shown,

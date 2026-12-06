@@ -7,7 +7,7 @@
 :where(.rd) .lo-flyover {
   width: 25.142857143rem;
   height: 28.928571429rem;
-  max-height: calc(100vh - 9.285714286rem);
+  max-height: min(calc(100vh - 9.285714286rem), var(--lo-room, 100vh));
   display: flex;
   flex-direction: column;
   background: color-mix(in srgb, color-mix(in srgb, var(--lit-solid-bg-raised) 9%, var(--lit-solid-bg)) 90%, transparent);

@@ -213,11 +213,63 @@ describe('a table the person arranges', () => {
     expect($('table')!.hasAttribute('data-sized')).toBe(false);
   });
 
+  it('moves a free column dragged along the header row, before or after the header it is let go over (#13829)', () => {
+    render(<Arranged />);
+    // Each header 100px wide, side by side, in the order drawn.
+    for (const [i, th] of [...document.querySelectorAll<HTMLElement>('thead th')].entries())
+      th.getBoundingClientRect = () =>
+        ({ left: i * 100, right: i * 100 + 100, top: 0, bottom: 40, width: 100, height: 40, x: i * 100, y: 0 }) as DOMRect;
+    // Every free column's header has its drag area; the fixed ones have none.
+    expect([...document.querySelectorAll('thead th')].map((th) => th.querySelector(':scope > .lt-col-drag') !== null)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+    ]);
+    const pointer = (target: EventTarget, type: string, x: number) =>
+      act(
+        () =>
+          void target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 20, pointerType: 'mouse' })),
+      );
+    // Note (the fourth header) pressed, dragged onto Side's first half and let go: Note goes before Side.
+    pointer($('th[data-col-key="note"] > .lt-col-drag')!, 'pointerdown', 350);
+    pointer(window, 'pointermove', 340);
+    expect($('th[data-col-key="note"]')!.hasAttribute('data-moving')).toBe(true);
+    pointer(window, 'pointermove', 120);
+    expect($('th[data-col-key="side"]')!.getAttribute('data-drop')).toBe('before');
+    pointer(window, 'pointerup', 120);
+    expect(heads()).toEqual(['Market', 'Note', 'Side', 'Result', '']);
+    expect(kept.at(-1)).toEqual({ order: ['note', 'side', 'pnl'] });
+    expect(document.querySelectorAll('[data-moving], [data-drop]')).toHaveLength(0);
+    // The click that ends the drag is not a sort.
+    click($('th[data-col-key="side"] .lt-sort'));
+    expect(kept.at(-1)).toEqual({ order: ['note', 'side', 'pnl'] });
+  });
+
+  it('a header pressed without moving stays a press: nothing moves (#13829)', () => {
+    render(<Arranged />);
+    const pointer = (target: EventTarget, type: string, x: number) =>
+      act(
+        () =>
+          void target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 20, pointerType: 'mouse' })),
+      );
+    pointer($('th[data-col-key="side"] .lt-sort')!, 'pointerdown', 150);
+    pointer(window, 'pointermove', 152);
+    pointer(window, 'pointerup', 152);
+    expect($('[data-moving]')).toBeNull();
+    expect(kept).toHaveLength(0);
+    click($('th[data-col-key="side"] .lt-sort'));
+    expect(kept.at(-1)?.sort).toEqual(['side']);
+  });
+
   it('without a view, the table draws as before: no settings key, no edges, no marks of its own', () => {
     const plain = renderToStaticMarkup(
       <Table caption="Positions" columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} sort={null} onSort={() => undefined} />,
     );
-    expect(plain).not.toMatch(/data-view|data-sized|data-col-key|lt-col-edge|lt-table-tools|lt-table-view|style=/);
+    expect(plain).not.toMatch(
+      /data-view|data-sized|data-col-key|data-col-free|lt-col-edge|lt-col-drag|lt-table-tools|lt-table-view|style=/,
+    );
     expect(plain.startsWith('<table class="lt-table" data-mode="simple"><caption')).toBe(true);
   });
 });

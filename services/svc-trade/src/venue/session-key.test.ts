@@ -440,6 +440,62 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect(await refusal(w.sessions.start(first.p, owner, first.key.address))).toBe('trade.venue_session_key_reused');
   });
 
+  it('#14039: server agents hold every named place: status names them before Start, and Start refuses typed with nothing put to the wallet', async () => {
+    const w = world();
+    await approveBuilderFee(w);
+    const approveNamed = async (name: string) => {
+      const key = privateKeyToAccount(generatePrivateKey());
+      const prepared = await w.door.prepare(person(SIGN_IN_A), {
+        owner,
+        signer: { role: 'owner', address: owner },
+        intent: { kind: 'approve_agent', agentAddress: key.address.toLowerCase(), agentName: name, validUntil: null },
+        actionKey: `agent-approve:${USER}:${name}`,
+      });
+      const sent = await w.door.submit(person(SIGN_IN_A), prepared.actionKey, await signWith(ownerKey, prepared.prepared));
+      expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+    };
+    // Two named server agents: a place is still free, and a session starts and goes live in it.
+    await approveNamed('protections');
+    await approveNamed('grid-bots');
+    expect((await w.sessions.status(person(SIGN_IN_A), owner)).places).toEqual({
+      limit: 3,
+      heldBy: ['grid-bots', 'protections'],
+      full: false,
+    });
+    const live = await startSession(w, SIGN_IN_A);
+    expect((await w.sessions.status(live.p, owner)).current).toMatchObject({ state: 'live' });
+    // The session's own key holds the third place; a new session replaces it under its name, so Start is never refused.
+    expect((await w.sessions.status(live.p, owner)).places).toEqual({ limit: 3, heldBy: [], full: false });
+    const ending = await w.sessions.end(live.p, owner);
+    await w.door.submit(live.p, ending.actionKey, await w.ownerSign(ending.prepared));
+    w.advance(60 * 60 * 1000);
+
+    // The third place goes to auto top-up: every place is held by server agents and no session key is live.
+    await approveNamed('auto-top-up');
+    const p = person(SIGN_IN_B);
+    const status = await w.sessions.status(p, owner);
+    expect(status.current).toBeNull();
+    expect(status.places).toEqual({ limit: 3, heldBy: ['auto-top-up', 'grid-bots', 'protections'], full: true });
+    const prompts = w.ownerPrompts();
+    const sends = w.venueSends.length;
+    const key = privateKeyToAccount(generatePrivateKey());
+    const refused = w.sessions.start(p, owner, key.address);
+    await expect(refused).rejects.toThrow(/auto-top-up, grid-bots, protections/);
+    expect(await refusal(w.sessions.start(p, owner, key.address))).toBe('trade.venue_session_places_full');
+    // Nothing was prepared, signed or sent: no approval is stored for the session, and the wallet was never asked.
+    expect(w.ownerPrompts()).toBe(prompts);
+    expect(w.venueSends.length).toBe(sends);
+    expect((await w.sessions.status(p, owner)).current).toBeNull();
+    // The venue itself refuses that approval (the refusal Start now names first, with the agents that hold the places).
+    const direct = w.door.prepare(p, {
+      owner,
+      signer: { role: 'owner', address: owner },
+      intent: { kind: 'approve_agent', agentAddress: key.address.toLowerCase(), agentName: SESSION_KEY_NAME, validUntil: null },
+      actionKey: `agent-approve:${USER}:fourth`,
+    });
+    expect(await refusal(direct)).toBe('venue_rejected');
+  });
+
   it('only the person’s own signed-in session starts a trading session: never an API key, a sub-account token, or a token with no sign-in', async () => {
     const w = world();
     const key = privateKeyToAccount(generatePrivateKey()).address;
