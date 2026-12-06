@@ -1,6 +1,6 @@
 /*
- * The perp desk's markets column (DeskMarkets.tsx), measured from the redesign's watchlist panel and symbol search: a 34px head with the list's name, an
- * 11px header row, 41px rows with a quiet 13px rank, the picked row tinted in the panel's link colour, "+ Add" at the foot; the
+ * The perp desk's markets column (DeskMarkets.tsx), measured from the redesign's watchlist panel and symbol search: a 34px head with the list's name, a
+ * 13px bold header row, 40px rows with a quiet 13px rank, the picked row tinted in the panel's link colour, "+ Add" at the foot; the
  * search a 324.5px panel 4px under its key, one key in its field, 24px chips 4 apart, 13px bold group titles and 32px rows. Sizes in rem (the desk's 14px root). Every
  * colour is a role token; the desk's root re-values them to Lime A, and colour sits only on figures.
  */
@@ -280,7 +280,7 @@
   min-block-size: 2.8571rem;
 }
 
-/* The market search: a 320px panel on the kit's popover (its surface, hairline and shadow), under the head and over the
+/* The market search: a 324.5px panel on the kit's popover (its surface, hairline and shadow), under the head and over the
    workspace, its field, its chips, then the groups; the groups scroll, the panel never does. */
 .pdm-search {
   display: flex;

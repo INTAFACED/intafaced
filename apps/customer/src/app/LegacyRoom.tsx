@@ -24,9 +24,11 @@ export function isBankRoom(path: string): boolean {
 
 /**
  * Rooms in the other areas that draw only with the desk's kit parts (a kit template, kit tables and controls), so they
- * sit outside the old element sheet too. Every `person` room does (the account and rewards rooms).
+ * sit outside the old element sheet too. Every `person` room does (the account and rewards rooms), and every Support
+ * room (`/support` and under it), whose own element defaults are in features/more/support-room.css.
  */
 const DESK_PATHS: ReadonlySet<string> = new Set(['/uc/assets', '/uc/innovation/myorders']);
+const isSupport = (path: string) => path === '/support' || path.startsWith('/support/');
 
 /**
  * Renders an old view inside the new shell. Its element selectors (`button`, `a`, `h1`, `table`, …)
@@ -47,7 +49,8 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
     ) : (
       <AccountRoutes path={path} />
     );
-  const desk = area === 'person' || DESK_PATHS.has(path.split('?')[0] ?? path);
+  const bare = path.split('?')[0] ?? path;
+  const desk = area === 'person' || DESK_PATHS.has(bare) || (area === 'more' && isSupport(bare));
   return (
     <div
       className={desk ? 'desk-room' : area === 'money' && isBankRoom(path) ? 'bank-room' : area === 'pay' ? 'if-business' : 'legacy-room'}

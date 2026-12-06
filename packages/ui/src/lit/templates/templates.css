@@ -1572,7 +1572,7 @@ button.lt-tab:focus-visible {
   min-block-size: var(--lit-control-h);
   padding-inline: var(--lit-gap-item);
   border: 1px solid transparent;
-  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
+  border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font: inherit;
@@ -2814,7 +2814,7 @@ button.lt-tab:focus-visible {
   min-block-size: var(--lit-control-h);
   padding-inline: var(--lit-gap-item);
   border: 1px solid transparent;
-  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
+  border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font: inherit;
