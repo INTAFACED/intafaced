@@ -61,7 +61,7 @@
   .pd .pd-panel-head {
     min-block-size: var(--pd-touch);
   }
-  .pd .pd-panel-head :is(.chrome-btn, .chart-tool) {
+  .pd .pd-panel-head :is(.chrome-btn, .chrome-search, .chart-tool) {
     inline-size: var(--pd-touch);
   }
   .pd .chart-header .chart-symbol {

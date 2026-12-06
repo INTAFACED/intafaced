@@ -1,17 +1,23 @@
-// World: none
+// World: restart
+import { keccak256, toHex } from 'viem';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { journeyState, stackUrl } from './stack.mjs';
 import { PASSKEY_ORIGIN, virtualAuthenticator } from './identity-factors.mjs';
 import { openRoom, recorded } from './embedded-wallet.mjs';
 import { ledgerView } from './venue-door.mjs';
+import { sameDecimal, testDeposit, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
 import { chainRpc } from './chain-node.mjs';
 
 // J-wallet-27, in the running app: the person's post-quantum account. One test per step, titled "J-wallet-27 #<n>", run in
 // order by one signed-up, verified TEST person whose embedded wallet #1 makes as J-wallet-22 does. The post-quantum keys are
 // made on the separate signing page, on the app's `sign.` host, from passkeys that return the WebAuthn PRF extension
 // (Chromium's virtual authenticator). The account is a contract on the stack's TEST chain, read here from the node itself.
-// Built so far: #1 and #2.
+// The whole file runs with the TEST venue door on (venue.mjs `venueForThisFile`): the post-quantum account's money is a
+// venue account of its own, at the contract's address, and every figure of it is the TEST venue's, read from the venue
+// itself. The TEST venue takes a one-time fee of TEST 1 USDC to open an account that has never held anything, as
+// Hyperliquid does (packages/venue-sim TEST_VENUE_ACCOUNT_FEE).
+// Built so far: #1, #2 and #3.
 const J = 'J-wallet-27';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const SIGNING_ORIGIN = stackUrl('customer', 'sign.localhost');
@@ -23,6 +29,7 @@ const BACKUP_KEY = '0x7d729478';
 
 test.describe.configure({ mode: 'default' });
 test.use({ baseURL: PASSKEY_ORIGIN });
+venueForThisFile(test);
 
 const account = (page) => page.locator('[data-panel="post-quantum"]');
 const passkey = (page, which) => page.locator(`[data-pq-passkey="${which}"]`);
@@ -124,6 +131,53 @@ test(`${J} #2 turns it on with their passkey, then adds their second passkey as 
   await openPostQuantum(page);
   await expect(account(page).locator('[data-pq-address]')).toHaveText(address);
   await expect(approvers).toHaveText(['Can approve', 'Can approve']);
+  expect(await ledgerView(who)).toEqual(ledger);
+  run.write({ address });
+  await stepPicture(page);
+});
+
+test(`${J} #3 moves TEST 100 USDC into it: the account's balance as the venue reports it, less the venue's one-time account fee, named`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  const { who, owner, credential, address } = run.read();
+  if (!who || !address) throw new Error(`${J} #2 turned on no account, so this step has nothing to move money into`);
+  const ledger = await ledgerView(who);
+  // Where it starts: the person's own wallet's venue account holds TEST 100 USDC (the TEST venue's deposit control,
+  // keyed by this run), and the post-quantum account's venue account has never held anything.
+  await testDeposit(owner, 'USDC', '100', `998:${keccak256(toHex(`${J} starts ${owner}`))}:0`);
+  expect(sameDecimal((await venueBalance(owner, 'USDC')).free, '100')).toBe(true);
+  expect(sameDecimal((await venueBalance(address, 'USDC')).total, '0')).toBe(true);
+
+  // Their wallet signs with its own passkey, on this device.
+  const device = await virtualAuthenticator(page);
+  await device.cdp.send('WebAuthn.addCredential', { authenticatorId: device.authenticatorId, credential });
+  await signIn(page, who);
+  await openPostQuantum(page);
+  const money = account(page).locator('[data-pq-money]');
+  await expect(money.locator('[data-pq-balance]')).toHaveText('TEST 0 USDC', { timeout: 30_000 });
+  await money.getByLabel('Amount to move in (USDC)', { exact: true }).fill('100');
+  await money.getByRole('button', { name: 'Move into it', exact: true }).click();
+
+  // What arrived, as the venue records it: TEST 99 USDC, the venue's one-time fee of TEST 1 USDC to open the account named
+  // beside it; the balance shown is the venue's own, and the wallet's venue account gave all 100.
+  const arrival = money.locator('[data-pq-arrival="transfer_in"]');
+  await expect(arrival).toHaveCount(1, { timeout: 60_000 });
+  await expect(arrival.locator('[data-pq-arrived]')).toHaveText('TEST 99 USDC');
+  await expect(arrival.getByText('The venue’s one-time fee to open the account, taken out of it', { exact: true })).toBeVisible();
+  await expect(arrival.locator('[data-pq-account-fee]')).toHaveText('TEST 1 USDC');
+  await expect(money.locator('[data-pq-balance]')).toHaveText('TEST 99 USDC');
+
+  // The venue's own record says the same, read from the TEST venue itself.
+  const credits = (await venueRecord(address, '/arrivals')).value;
+  expect(credits).toHaveLength(1);
+  expect(credits[0]).toMatchObject({ kind: 'transfer_in', asset: 'USDC' });
+  expect(sameDecimal(credits[0].amount, '99')).toBe(true);
+  expect(sameDecimal(credits[0].accountFee, '1')).toBe(true);
+  expect(sameDecimal((await venueBalance(address, 'USDC')).total, '99')).toBe(true);
+  expect(sameDecimal((await venueBalance(owner, 'USDC')).total, '0')).toBe(true);
+  // INTAFACED moved nothing: the ledger posted nothing.
   expect(await ledgerView(who)).toEqual(ledger);
   await stepPicture(page);
 });
