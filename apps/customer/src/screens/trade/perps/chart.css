@@ -217,6 +217,15 @@
   font-size: 0.928571429rem;
   font-weight: 700;
 }
+/* The two keys are one grey, as the redesign's workspace and scanner pictures (S01, S03) draw them; only the words tell
+   them apart: Long (Buy) in the up colour, Short (Sell) in the muted grey of the position mark beside them. */
+.order-bar > .buy-btn {
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+  color: var(--lit-up);
+}
+.order-bar > .short-btn {
+  color: var(--lit-text-3);
+}
 .pdc :is(.order-bar, .chart-footer) > .position-pill {
   border-radius: var(--lit-radius-chip);
 }
