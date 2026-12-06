@@ -527,6 +527,74 @@ async function replay(state) {
   return null;
 }
 
+test('#14166: a red run file with no journey steps opens one regression issue, and closes it once the file is green', () => {
+  // The shape of main's report on run 47642659556 (817c650f6), which read green with 11 of registry-blockers' tests red.
+  const fail = (title, message) => ({
+    title,
+    file: 'registry-blockers.pw.mjs',
+    tests: [{ status: 'unexpected', results: [1, 2].map(() => ({ status: 'failed', error: { message } })) }],
+  });
+  const pass = (title, file) => ({ title, file, tests: [{ status: 'expected', results: [{ status: 'passed' }] }] });
+  const report = {
+    suites: [
+      {
+        file: 'registry-blockers.pw.mjs',
+        specs: [
+          fail('registry blocker: repeat-buy', 'Error: repeat-buy: its room names no blocker where the person sees it'),
+          fail('registry blocker: bank-salary', 'Error: bank-salary: its room names no blocker'),
+          pass('registry blocker: card-pin', 'registry-blockers.pw.mjs'),
+        ],
+      },
+      { file: 'rooms-fit.pw.mjs', specs: [pass('every room fits', 'rooms-fit.pw.mjs')] },
+      { file: 'J-a-01.pw.mjs', specs: [pass('J-a-01 #1 x', 'J-a-01.pw.mjs')] },
+    ],
+  };
+  for (const fn of ['runFileStates', 'runFileIssueActions', 'runFileIssueTitle', 'runFileIssueBody'])
+    assert.equal(typeof trust[fn], 'function', `Main trust reads run files with no journey steps (${fn})`);
+  const states = trust.runFileStates(report);
+  eq(states.green, ['rooms-fit.pw.mjs'], 'a file whose every test passed is green; a journey file is no run file');
+  eq(
+    states.red.map((r) => [r.file, r.failing.map((f) => f.title)]),
+    [['registry-blockers.pw.mjs', ['registry blocker: bank-salary', 'registry blocker: repeat-buy']]],
+    'the red file names its failing tests only',
+  );
+
+  const none = trust.runFileIssueActions(states, []);
+  eq(
+    none.open.map((r) => r.file),
+    ['registry-blockers.pw.mjs'],
+    'no open issue: one opens',
+  );
+  eq(none.close, [], 'nothing to close');
+  const title = trust.runFileIssueTitle('registry-blockers.pw.mjs');
+  assert.equal(title, 'Run file red on main: registry-blockers.pw.mjs');
+  eq(trust.runFileIssueActions(states, [{ number: 5, title }]).open, [], 'its issue open: no second one');
+
+  const body = trust.runFileIssueBody(states.red[0], { sha: 'a'.repeat(40), runId: 47642659556, runUrl: 'u/1' });
+  assert.match(body, /`registry-blockers\.pw\.mjs` has 2 failing tests on `aaaaaaaaaa` \(\[run 47642659556\]\(u\/1\)\)/);
+  assert.match(body, /- `registry blocker: repeat-buy` \(unexpected\): Error: repeat-buy: its room names no blocker/);
+  assert.match(body, /closes itself/);
+  eq(trust.ISSUE_LABELS.break, ['regression'], 'opened as a pick 1 label');
+
+  const green = trust.runFileStates({
+    suites: [{ file: 'registry-blockers.pw.mjs', specs: [pass('registry blocker: repeat-buy', 'registry-blockers.pw.mjs')] }],
+  });
+  const shut = trust.runFileIssueActions(green, [
+    { number: 5, title },
+    { number: 6, title: trust.runFileIssueTitle('rooms-fit.pw.mjs') },
+  ]);
+  eq(
+    shut.close.map((c) => [c.file, c.issue.number]),
+    [['registry-blockers.pw.mjs', 5]],
+    'green again: its issue closes',
+  );
+  eq(
+    trust.runFileIssueActions({ red: [], green: [] }, [{ number: 6, title: trust.runFileIssueTitle('rooms-fit.pw.mjs') }]).close,
+    [],
+    'a file the run did not hold leaves its issue open',
+  );
+});
+
 test('#11160: 27 Nov replayed, #11149 becomes a regression after the second full red since it was filed', async () => {
   const hit = await replay(() => 'failed');
   // The first full red on a newer commit than the settle's is 46010928139 (30d1f5d); the second is 46021278410 (2738089).

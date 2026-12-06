@@ -1,3 +1,4 @@
+import { betaDropsLink } from '../../app/beta-links';
 import { copy, t as copyText, Text } from './copy';
 import { isHiddenPath } from '../../app/feature-registry';
 import { agentConnectCopy } from './agent-connect-copy';
@@ -1040,9 +1041,14 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   <ul>
                     {c.citations.map((r) => (
                       <li key={r.slug}>
-                        <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
-                          {r.title}
-                        </a>
+                        {/* The beta leaves the Academy out (app/beta-links.ts): the lesson keeps its title, unlinked. */}
+                        {betaDropsLink(`/academy/${encodeURIComponent(r.slug)}`) ? (
+                          r.title
+                        ) : (
+                          <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
+                            {r.title}
+                          </a>
+                        )}
                       </li>
                     ))}
                   </ul>

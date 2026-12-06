@@ -1,4 +1,5 @@
 // volt-room: /agents/runs/:runId
+import { betaDropsLink } from '../../app/beta-links';
 import { useRef, useState } from 'react';
 import { type SessionRun } from '@intafaced/contracts/agents-runs';
 import { Button } from '@intafaced/ui/lit';
@@ -294,8 +295,14 @@ export function BackgroundRunStart({
               <code data-testid="run-id" lang="zxx">
                 {started.runId}
               </code>{' '}
-              · <span data-testid="run-status">{t(`state_${started.state}`)}</span> ·{' '}
-              <a href={`/agents/runs/${started.runId}`}>{t('open')}</a>
+              · <span data-testid="run-status">{t(`state_${started.state}`)}</span>
+              {/* The beta leaves the run's page out (app/beta-links.ts): the line then ends at the status, with no "·" before nothing. */}
+              {betaDropsLink(`/agents/runs/${started.runId}`) ? null : (
+                <>
+                  {' · '}
+                  <a href={`/agents/runs/${started.runId}`}>{t('open')}</a>
+                </>
+              )}
             </p>
           ) : null}
         </>

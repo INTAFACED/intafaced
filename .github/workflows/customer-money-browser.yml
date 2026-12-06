@@ -73,11 +73,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs
 
-      # Buy and sell in its harness: run here so a red shows on the pull request that causes it (#13710).
-      # Only the Buy suite: the Convert suite beside it in the same config is stale too and joins once fixed (issue 14157).
+      # Buy, sell and Convert in their harness: run here so a red shows on the pull request that causes it (#13710, #14157).
       - name: Buy and sell in the harness
         if: ${{ !cancelled() }}
-        run: pnpm exec playwright test --config apps/customer/src/screens/trade/buy/trade.playwright.config.mjs buy/buy.pw.mjs
+        run: pnpm exec playwright test --config apps/customer/src/screens/trade/buy/trade.playwright.config.mjs
 
       # The account settings screen (Account, Security, Verification, Display) in its harness: it rotted while only run by
       # hand (#12178).

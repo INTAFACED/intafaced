@@ -147,6 +147,11 @@
 .lit-button[data-block] {
   width: 100%;
 }
+/* Flush: the words start at the text's edge; the button moves back by its own side padding (14px, a small one's
+   12px below), so its press area is unchanged. */
+.lit-button[data-flush] {
+  margin-inline-start: -14px;
+}
 
 /* Focus: never the lit or selected colour. */
 :root:where([data-look='lit']) :focus-visible {
@@ -1020,6 +1025,9 @@
   min-inline-size: 32px;
   padding-inline: 12px;
   font-size: var(--lit-type-label-size);
+}
+.lit-button[data-size='sm'][data-flush] {
+  margin-inline-start: -12px;
 }
 .lit-button[data-tone='up']:disabled,
 .lit-button[data-tone='down']:disabled {
