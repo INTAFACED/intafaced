@@ -247,6 +247,12 @@
     display: flex;
   }
 }
+/* The Range menu is the redesign's range picker (`time_range_select`, issue 13829): 32 tall, 13px bold, 12px ends. */
+.pdc-main .chart-footer > .range-menu .interval-btn {
+  padding-inline: 0.857142857rem;
+  font-size: 0.928571429rem;
+  font-weight: 700;
+}
 
 /* Our chart fills the redesign's chart body. */
 .chart-body {
