@@ -717,9 +717,14 @@ function ledgerLegs(tx, amount) {
   return { source: source[0].accountId, destination: destination[0].accountId };
 }
 
-/** The id of the one ledger account at `address` (svc-ledger's account read), with its balance. */
+/**
+ * The one ledger account at `address` (svc-ledger's account read), with its balance. The read takes an owner type and at
+ * most the first 128 characters of the owner id as its prefix; the exact address is matched here.
+ */
 async function ledgerAccount(address) {
-  const page = await ledgerRead(`/operator/accounts?prefix=${encodeURIComponent(address)}`);
+  const [type, ...owner] = address.split(':');
+  const prefix = `${type}:${owner.join(':').slice(0, 128)}`;
+  const page = await ledgerRead(`/operator/accounts?prefix=${encodeURIComponent(prefix)}`);
   const rows = page.accounts.filter((r) => r.address === address && r.assetId === ASSET && r.kind === 'available');
   expect(rows, `the ledger has one ${ASSET} account at ${address}`).toHaveLength(1);
   return rows[0];
