@@ -22,9 +22,7 @@ import { publishedNotices } from './notices.mjs';
 const SWEEP = {
   deposit: { at: '/uc/recharge', shows: 'Needs a payment partner, which is not connected.' },
   withdraw: { at: '/uc/withdraw', shows: 'no custody signer is set up' },
-  // The room names scheduling off ("Automated investing is disabled", "Conversion is not connected") only while the bank's
-  // auto-invest policy reports it; this TEST stack switches it on, so the room opens its form.
-  'repeat-buy': { proof: 'the room names scheduling off only while the bank policy reports it off, and the TEST stack turns it on' },
+  'repeat-buy': { silent: 'the room does not say that scheduled transfers are switched off' },
   'bank-recovery-claim': { proof: 'its reason is that its journey does not yet prove the claim' },
   'bank-direct-debits': { at: '/bank/direct-debits', shows: 'not a scheme, not a creditor anyone knows' },
   'bank-rules': { at: '/bank/rules', shows: 'Not connected in this build, so nothing is sent here.' },
@@ -33,13 +31,8 @@ const SWEEP = {
     proof: 'a loan detail names its unset payoff fee only for an open loan, and none can be opened (bank-loan-apply, bank-loans)',
   },
   'bank-statements': { at: '/bank/statements', shows: 'Unavailable: this build cannot read a balance as it stood on a past day.' },
-  // The TEST payroll stand-in and the TEST currency list are on this stack; J-bank-30 #1 restarts bank with the list blank
-  // and sees Salary refuse bank.account_details_currencies_unset.
-  'bank-salary': {
-    proof: 'its blockers are the payroll network and owner values, which the TEST stack stands in for; J-bank-30 #1 sees the blank refusal',
-  },
-  // The TEST partner and the TEST owner values (tooling/profiles/test-owner-values/bank.json) stand in for both.
-  'bank-account': { proof: 'its blockers are the partner bank and owner values, which the TEST stack stands in for' },
+  'bank-salary': { at: '/bank/salary', shows: 'Needs a banking partner. It is switched off in this build.' },
+  'bank-account': { at: '/bank/account', shows: 'The partner bank does not hold a bank account for you' },
   'bank-limits': { at: '/bank/limits', shows: 'Account fees: not set. The bank has published no account fee table' },
   'bank-calendar': { at: '/bank/calendar', shows: 'no bill payment partner is connected' },
   'bank-loans': { at: '/bank/loans', shows: 'The bank has published no rate tiers and no fixed terms' },
