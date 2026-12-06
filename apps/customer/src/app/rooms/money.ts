@@ -504,6 +504,7 @@ const bankTable = {
     title: 'Business term loan',
     description: 'Preview: term and working-capital loan, fee and repayments',
     feature: 'bank-credit-previews',
+    kit: true,
   },
   cards: { path: '/bank/cards', title: 'Cards', description: 'Card issuer availability and controls', feature: 'bank-cards' },
   'cards-new': {
@@ -538,61 +539,76 @@ const bankTable = {
     description: 'Approval rules on your accounts',
     business: true,
     feature: 'bank-business',
+    kit: true,
   },
   'business-team': {
     path: '/bank/business/team',
     title: 'Team and approvals',
     description: 'Roles, invites, approval rules and payments for your business',
     business: true,
+    kit: true,
   },
   'business-spend': {
     path: '/bank/business/spend',
     title: 'Team spend',
     description: 'What each member spent, as the partner bank reports it, and departments',
     business: true,
+    kit: true,
   },
   'business-payment': {
     path: '/bank/business/payment',
     title: 'Payment approval',
     description: 'The rule that applied, each approval and the result',
     business: true,
+    kit: true,
   },
   'business-bills': {
     path: '/bank/business/bills',
     title: 'Bills',
     description: 'Your suppliers’ bills: the inbox, approvals and payments',
     business: true,
+    kit: true,
   },
   'business-bill': {
     path: '/bank/business/bill',
     title: 'Bill',
     description: 'Review the bill, its approvals and its payments',
     business: true,
+    kit: true,
   },
   'business-payouts': {
     path: '/bank/business/payouts',
     title: 'Bulk payments',
     description: 'Pay your team and contractors in bulk',
     business: true,
+    kit: true,
   },
   'business-books': {
     path: '/bank/business/books',
     title: 'Books and statements',
     description: 'Code your lines, export statements and connect accounting',
     business: true,
+    kit: true,
   },
   'business-cards': {
     path: '/bank/business/cards',
     title: 'Team cards and expenses',
     description: 'Give your team cards, chase receipts and pay back expenses',
     business: true,
+    kit: true,
   },
   'business-contractor-join': {
     path: '/bank/business/contractor-join',
     title: 'Join as a contractor',
     description: 'Add your own payout details for a business',
+    kit: true,
   },
-  'business-join': { path: '/bank/business/join', title: 'Join a business', description: 'Accept an invitation to a business bank team' },
+  'business-join': {
+    path: '/bank/business/join',
+    title: 'Join a business',
+    description: 'Accept an invitation to a business bank team',
+    kit: true,
+  },
 } as const satisfies Record<string, BankRoomRow>;
 
 /**
@@ -767,6 +783,8 @@ type BankRoomRow = {
   business?: true;
   hidden?: true;
   feature?: keyof typeof bankFeatureRows;
+  /** Draws only the kit's parts and templates, so it renders outside `.legacy-room` (`Room.kit`). */
+  kit?: true;
 };
 
 export type BankRoomId = keyof typeof bankTable;
@@ -785,7 +803,7 @@ export function bankRoomAt(path: string): BankRoomId | undefined {
 
 /** The money area's navigation rows for the Bank, in the table's order. */
 export const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyKey; description: MoneyCopyKey })[] = rows.map(
-  ({ path, title, description, business, hidden }) => ({
+  ({ path, title, description, business, hidden, kit }) => ({
     path,
     title,
     description,
@@ -793,6 +811,7 @@ export const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyK
     area: 'money',
     ...(business ? { business } : {}),
     ...(hidden ? { hidden } : {}),
+    ...(kit ? { kit } : {}),
   }),
 );
 
@@ -898,7 +917,14 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     area: 'money',
   },
   { path: '/uc/withdraw/address', title: 'Addresses', description: 'Addresses you saved to withdraw to', door: 'Money', area: 'money' },
-  { path: '/uc/assets', title: 'Supported assets', description: 'What you can deposit and withdraw', door: 'Money', area: 'money' },
+  {
+    path: '/uc/assets',
+    title: 'Supported assets',
+    description: 'What you can deposit and withdraw',
+    door: 'Money',
+    area: 'money',
+    kit: true,
+  },
   // The page the new-address approval email links to (W-withdraw-09); identity's mail names this path.
   {
     path: '/approveAddress',

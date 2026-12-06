@@ -242,6 +242,8 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_USER_VENUE: BETA_USER_VENUE,
     // The stack reaches the live test network only with this beside hl-testnet; builders' stacks on this box lack it (#11061).
     LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
+    // The desk's public outside sources (coin facts, headlines, option quotes): the beta's alone, never a CI run's.
+    LOCAL_STACK_DESK_OUTSIDE_SOURCES: 'on',
     LOCAL_STACK_TEST_MARKETS: 'off',
     LOCAL_STACK_VALUATION_PRICES: 'test',
     LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: walletProviderFor(ceiling),
