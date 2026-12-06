@@ -456,12 +456,12 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
     nonce: '1',
   });
 
-  function renderAndMove(run: RunAction, to: string) {
+  function renderAndMove(run: RunAction, to: string, position: VenuePosition = POSITION) {
     act(() => {
       root.render(
         <ProtectDialog
           market={MARKET}
-          position={POSITION}
+          position={position}
           side="long"
           owner={OWNER}
           venueName="TEST Venue"
@@ -498,6 +498,24 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
       triggerPrice: '2400',
       quantity: '0.3',
       side: 'sell',
+      replaces: '0x01',
+    });
+    expect(run).toHaveBeenCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' });
+    expect(host.querySelector('[data-testid="protection-refusal"]')).toBeNull();
+  });
+
+  it('moves a stop larger than what is left after a partial close onto what the position holds now', async () => {
+    const run = vi.fn<RunAction>(async () => acceptedRun());
+    createProtection.mockResolvedValueOnce(preparedVenueProtection('protection:stop-2400'));
+    submit.mockResolvedValueOnce(acceptedSubmit());
+    // The stop rests for 0.3; part of the position closed since, so it holds 0.12.
+    await renderAndMove(run, '2400', { ...POSITION, size: '0.12' });
+    await flush();
+
+    expect(createProtection.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'stop_loss',
+      triggerPrice: '2400',
+      quantity: '0.12',
       replaces: '0x01',
     });
     expect(run).toHaveBeenCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' });
@@ -618,5 +636,78 @@ describe('Exit orders on a position that lost its stop', () => {
     mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled' }];
     render(null);
     expect(warning()).toBeNull();
+  });
+});
+
+// J-derivatives-03 #1 on Hyperliquid's test network (daily run 47598039495): the take profit's submit got no definite
+// answer while the box's venue weight was spent, the venue listed it armed a moment later, and the dialog still said
+// "Not known" beside it. An answer read back from the venue's own list settles it.
+describe('ProtectDialog reading back a trigger order the venue gave no definite answer for', () => {
+  const SENT_AS = '0xAB02';
+  const takeProfit = (status: ProtectionView['status']): ProtectionView => ({
+    ...ARMED_STOP,
+    id: 'prot-tp-1',
+    role: 'take_profit',
+    kind: 'take_profit',
+    triggerPrice: '3000',
+    status,
+    clientOrderId: 'prot-client-2',
+    venueClientOrderId: SENT_AS.toLowerCase(),
+  });
+
+  const dialog = () => (
+    <ProtectDialog
+      market={MARKET}
+      position={POSITION}
+      side="long"
+      owner={OWNER}
+      venueName="TEST Venue"
+      run={vi.fn()}
+      onClose={() => undefined}
+    />
+  );
+
+  async function armUnanswered() {
+    const prepared = preparedVenueProtection('protection:tp-3000');
+    createProtection.mockResolvedValueOnce({
+      ...prepared,
+      data: { ...prepared.data, prepared: { ...prepared.data.prepared, venueClientOrderId: SENT_AS } },
+    });
+    submit.mockResolvedValueOnce({ ok: true, data: { outcome: { definite: false } } });
+    act(() => root.render(dialog()));
+    act(() => setInput(inputByLabel('Trigger price'), '3000'));
+    await act(async () => {
+      buttonByText('Arm exit order').click();
+    });
+    await flush();
+  }
+  const outcome = () => host.querySelector('[data-testid="protection-outcome"]')?.textContent ?? null;
+  const refusal = () => host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? null;
+  /** The dialog's poll of the venue's list answers again, now holding `list`. */
+  const venueLists = (list: ProtectionView[]) => {
+    mockProtections.list = list;
+    act(() => root.render(dialog()));
+  };
+
+  it('says "Armed on the venue." once the venue lists the order resting under the client id it was sent with', async () => {
+    await armUnanswered();
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(outcome()).toBeNull();
+    expect(refusal()).toContain('Not known: the venue gave no definite answer.');
+
+    venueLists([ARMED_STOP, takeProfit('armed')]);
+    expect(outcome()).toBe('Armed on the venue.');
+    expect(refusal()).toBeNull();
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps "Not known" while the venue lists no such order, or lists it cancelled', async () => {
+    await armUnanswered();
+    venueLists([ARMED_STOP]);
+    expect(outcome()).toBeNull();
+    expect(refusal()).toContain('Not known: the venue gave no definite answer.');
+    venueLists([ARMED_STOP, takeProfit('cancelled')]);
+    expect(outcome()).toBeNull();
+    expect(refusal()).toContain('Not known: the venue gave no definite answer.');
   });
 });
