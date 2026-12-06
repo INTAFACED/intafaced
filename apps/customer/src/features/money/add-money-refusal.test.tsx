@@ -41,11 +41,12 @@ describe('a way to pay with no partner names it in words, never its rail id (#13
   const bank = { method: 'pay_by_bank', rail: 'rail.bank', status: 'refused', refusalCode: 'bank.no_fiat_rail', onramp: null } as const;
   const RAIL_ID = /rail\.(card|bank)/;
 
-  it('the outcome after Ask names bank payments in its body and the way to pay in its reference', () => {
+  it('the outcome after Ask names bank payments in its sentence; the rail id stays only as its reference (J-bank-02 #2)', () => {
     const html = renderToStaticMarkup(<Outcome request={request(bank)} />);
     expect(html).toContain('No partner for bank payments is connected');
-    expect(html).toMatch(/<small class="lt-muted">Pay by bank( · Reference: bank.no_fiat_rail)?<\/small>/);
-    expect(html).not.toMatch(RAIL_ID);
+    const sentence = html.match(/<p>(.*?)<\/p>/)?.[1] ?? '';
+    expect(sentence).not.toMatch(RAIL_ID);
+    expect(html).toMatch(/<small class="lt-muted">rail\.bank( · Reference: bank\.no_fiat_rail)?<\/small>/);
   });
 
   it('a way to pay says which payments it needs a partner for', () => {

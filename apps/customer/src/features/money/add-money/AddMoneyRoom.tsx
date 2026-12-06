@@ -166,11 +166,7 @@ export function Outcome({ request }: { request: AddMoneyRequest }) {
         title={expired ? t('expiredTitle') : t('refusedTitle')}
         body={expired ? t('expiredBody') : t('refusedBody', { rail: t(RAIL_KEYS[request.rail]) })}
         code={request.refusalCode}
-        reference={
-          shownCode(request.refusalCode)
-            ? `${t(METHOD_KEYS[request.method])} · ${t('reference', { code: request.refusalCode! })}`
-            : t(METHOD_KEYS[request.method])
-        }
+        reference={shownCode(request.refusalCode) ? `${request.rail} · ${t('reference', { code: request.refusalCode! })}` : request.rail}
       />
     );
   }
