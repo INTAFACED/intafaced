@@ -101,6 +101,7 @@ export async function processesWhileStuck(browserCdp, { gap = 1_000, proc = '/pr
   const kept = (list) => list.filter((p) => p.type === 'renderer' || p.type === 'GPU' || /NetworkService/.test(p.type));
   const before = kept(await read());
   const threadsBefore = new Map(before.map((p) => [p.id, threadsOf(p.id, proc)]));
+  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- CPU used per second of real time is the measurement itself
   await new Promise((resolve) => setTimeout(resolve, gap));
   const after = kept(await read());
   const words = after.map((p) => {

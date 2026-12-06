@@ -188,8 +188,7 @@ async function readCoverage(page, { last = false } = {}) {
       entry.stuck = true;
       // Its script is stopped to name what froze it, so the page closes: no later step may pass on a page it freed.
       let ran = await ranWhileStuck(entry.cdp, error.asked, { where: sourceOf }).catch((e) => `not read: ${e.message}`);
-      // A page its script can't free is stuck in the browser's own work or blocked on a wait: its renderers say which
-      // (J-academy-12 #5, #14044: the first freeze this line named, after a plain checkbox press on the founder console).
+      // A page its script can't free is stuck in the browser's own work or blocked on a wait: its renderers say which.
       if (ran.startsWith('its script did not stop')) ran += `; ${await processesOf(page)}`;
       console.error(`${path.basename(reachFile ?? '')}: a page froze; ${ran}`);
       if (!last) await page.close().catch(() => {});
