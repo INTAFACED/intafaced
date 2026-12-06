@@ -38,6 +38,7 @@ import { keptSettings, useDeskSettingsRecord, type DeskSettingsValue } from './d
 import { useDeskStudies } from './desk-studies';
 import { useLeaving } from './leaving';
 import { RdMark } from './redesign/icons';
+import { DeskPriceLineRows, DeskPriceLinesDrawn, useDeskPriceLines } from './DeskPriceLines';
 
 /** The perp desk's chart parts: the workbench's studies, drawings and templates, on candles (charts-desk-embed-feed-ops-018). */
 export const PERP_DESK = FEATURESETS['perp-desk'];
@@ -116,6 +117,7 @@ export function DeskChartTools({
   const drawnHere = (value: DeskSettingsValue) => drawingsOf(value, symbol, ownId);
   const ownRef = useRef(own);
   ownRef.current = own;
+  const priceLines = useDeskPriceLines(symbol);
 
   const saveDrawings = useCallback(
     async (doc: Parameters<typeof withDrawings>[2]) => {
@@ -350,7 +352,9 @@ export function DeskChartTools({
               </DrawingsLayer>
             </div>
           ) : null}
+          <DeskPriceLineRows key={symbol} lines={priceLines.lines} tickSize={market.tickSize} onChange={priceLines.change} />
         </div>
+        <DeskPriceLinesDrawn host={host} lines={priceLines.lines} />
       </div>
     </PortalContainer>
   );

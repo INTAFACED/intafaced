@@ -14,6 +14,8 @@ const bars = (from: number, to: number): Candle[] =>
   Array.from({ length: to - from }, (_, i) => ({ t: (from + i) * M, o: '1', h: '1', l: '1', c: String(from + i), v: '1', filled: false }));
 /** The venue's whole history: minutes 100 to 2000. */
 const FIRST = 100;
+/** The venue's first minute in this test: FIRST, or none for a venue that answers every page. */
+let floor: number;
 
 let drawn: readonly Candle[];
 let range: { from: number; to: number };
@@ -31,7 +33,7 @@ const read = async (before: string) => {
   asked.push(before);
   if (answer === 'fail') return { ok: false as const, reason: 'unreachable' as const, message: 'TEST down' };
   const end = Date.parse(before) / M;
-  const value = bars(Math.max(FIRST, end - 720), end).map((b) => ({
+  const value = bars(Math.max(floor, end - 720), end).map((b) => ({
     openAt: new Date(b.t).toISOString(),
     openPrice: b.o,
     highPrice: b.h,
@@ -60,6 +62,7 @@ const whole = (from: number, to: number) => expect(minutes()).toEqual(bars(from,
 beforeEach(() => {
   asked = [];
   answer = 'ok';
+  floor = FIRST;
   range = { from: 140, to: 246 };
   drawn = [];
   drawnAt = 240;
@@ -132,5 +135,61 @@ describe('older candles on the desk chart', () => {
     await view(-4, 89);
     expect(seen.state).toBe('failed');
     expect(asked).toHaveLength(1);
+  });
+
+  describe('J-charts-desk-01 #5 go to date: reads back until the date is on the chart', () => {
+    /** How many pages one go to date reads at most (REACH_PAGES). */
+    const REACH_PAGES = 10;
+    type Reach = { kind: string; bars?: readonly Candle[]; oldest?: number };
+    const reach = async (minute: number) => {
+      const go = (seen as { reach?: (at: number) => Promise<Reach> }).reach;
+      expect(typeof go, 'the desk chart reads back to a date').toBe('function');
+      let out: Reach = { kind: 'none' };
+      await act(async () => void (out = await go!(minute * M)));
+      return out as Reach;
+    };
+
+    it('a date already on the chart reads nothing', async () => {
+      await draw(bars(1760, 2000));
+      expect(await reach(1800)).toMatchObject({ kind: 'reached' });
+      expect(asked).toEqual([]);
+    });
+
+    it('a date before the chart reads page after page until it is on the chart, and keeps every candle', async () => {
+      await draw(bars(1760, 2000));
+      const out = await reach(500);
+      expect(asked.map((iso) => Date.parse(iso) / M)).toEqual([1760, 1040]);
+      expect(out.kind).toBe('reached');
+      expect(out.bars?.map((b) => b.t / M)).toEqual(bars(320, 2000).map((b) => b.t / M));
+      whole(320, 2000);
+      expect(seen.state).toBe('idle');
+    });
+
+    it('a date before the venue’s first candle says there is no data that far back, naming the first candle', async () => {
+      await draw(bars(1760, 2000));
+      expect(await reach(10)).toEqual({ kind: 'ended', oldest: FIRST * M });
+      whole(FIRST, 2000);
+      expect(seen.state).toBe('ended');
+      // Asked again, nothing more is read: the venue has said it has none.
+      expect(await reach(10)).toEqual({ kind: 'ended', oldest: FIRST * M });
+      expect(asked).toHaveLength(4);
+    });
+
+    it('stops after a set number of pages and says how far back the chart now starts', async () => {
+      floor = Number.NEGATIVE_INFINITY;
+      await draw(bars(100_000, 100_240));
+      const out = await reach(1);
+      expect(asked).toHaveLength(REACH_PAGES);
+      expect(out).toEqual({ kind: 'too-far', oldest: (100_000 - REACH_PAGES * 720) * M });
+      whole(100_000 - REACH_PAGES * 720, 100_240);
+    });
+
+    it('a failed read says so and keeps the chart as it was', async () => {
+      answer = 'fail';
+      await draw(bars(1760, 2000));
+      expect(await reach(500)).toEqual({ kind: 'failed' });
+      whole(1760, 2000);
+      expect(seen.state).toBe('failed');
+    });
   });
 });

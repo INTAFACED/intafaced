@@ -196,6 +196,10 @@
   .pd .lo-settings-body :is(.lo-nav-btn, .lt-select-button, .lo-reset, .lo-switch-row, .lo-check-row, .lo-radio-row, .lo-color-row) {
     min-block-size: var(--pd-touch);
   }
+  /* An option's or tick's (i) (Open P&L %, Include option positions): a press as wide and tall as the row's. */
+  .pd .lo-settings-body .lo-radio-tip {
+    --tip-press: var(--pd-touch);
+  }
   .pd .lo-settings-body .lo-swatch {
     position: relative;
   }
@@ -237,5 +241,13 @@
 @container room (max-width: 25rem) {
   .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
     grid-template-rows: auto minmax(var(--pd-touch), auto);
+  }
+}
+
+/* The book's last-price key (issue 13829) takes the press's height itself, as the book's price rows do. */
+@container room (max-width: 1023px) {
+  .pd .pdc-book button.lt-book-last-price {
+    min-block-size: var(--pd-touch);
+    min-inline-size: var(--pd-touch);
   }
 }
