@@ -129,8 +129,6 @@ export function OperatorToolsBoard({ initial }: OperatorToolsBoardProps) {
   );
 }
 
-// ── Pure view (testable via renderToStaticMarkup) ────────────────────────────
-
 export interface OperatorToolsViewProps {
   catalog: ToolListResponse;
   selected: ToolListItem | null;

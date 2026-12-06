@@ -59,7 +59,7 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
@@ -89,7 +89,6 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
 <div class="public-shell">
 <div>
 <div data-testid="developers-changelog">
@@ -106,8 +105,8 @@
 <section class="lt-region" data-region="meta" aria-label="Details">
 <div class="lt-actions">
 <label class="lt-field">
-<span>Area</span>
-<select>
+<span id="_r_3_-label">Area</span>
+<select aria-labelledby="_r_3_-label">
 <option value="">All areas</option>
 <option value="trading">Trading</option>
 <option value="market_data">Market data</option>
@@ -121,7 +120,9 @@
 </select>
 </label>
 <label class="lt-field">
-<input type="checkbox"> Breaking changes only</label>
+<input type="checkbox">
+<span>Breaking changes only</span>
+</label>
 <a class="lt-link lt-link-alone" href="/developers/changelog/upcoming">Upcoming breaking changes <span class="lt-arrow lt-arrow-go" aria-hidden="true">
 </span>
 </a>
@@ -161,7 +162,6 @@
 </div>
 <p>Your money. Your decisions.</p>
 </footer>
-</div>
 </div>
 </main>
 <nav class="mobile-doors" data-obscures="bottom" aria-label="Customer doors on phone">

@@ -1,6 +1,6 @@
-import { formatUnits } from 'viem';
 import type { ExplorerAddressTxsPage } from '../explorer/explorer-api';
 import { shortAddress } from './eip1193';
+import { tokenAmount } from './transfer';
 
 type IndexedRow = ExplorerAddressTxsPage['rows'][number];
 
@@ -27,7 +27,7 @@ export interface GroupActivityRow {
  */
 export function groupActivityRows(
   reads: readonly GroupMemberRead[],
-  words: { sent: (wallet: string) => string; received: (wallet: string) => string; call: string },
+  words: { sent: (wallet: string) => string; received: (wallet: string) => string; call: string; rawUnits: (amount: string) => string },
 ): GroupActivityRow[] {
   const byHash = new Map<string, { row: IndexedRow; wallets: string[]; transfers: string[] }>();
   for (const read of reads) {
@@ -36,7 +36,7 @@ export function groupActivityRows(
       const entry = byHash.get(key) ?? { row, wallets: [], transfers: [] };
       if (!entry.wallets.includes(read.name)) entry.wallets.push(read.name);
       for (const transfer of row.transfers) {
-        const amount = transfer.token.decimals === null ? transfer.amount : formatUnits(BigInt(transfer.amount), transfer.token.decimals);
+        const amount = tokenAmount(transfer.amount, transfer.token.decimals, words.rawUnits);
         const token = transfer.token.symbol ?? shortAddress(transfer.token.address);
         const who = transfer.direction === 'in' ? words.received(read.name) : words.sent(read.name);
         entry.transfers.push(`${who} ${amount} ${token}`);

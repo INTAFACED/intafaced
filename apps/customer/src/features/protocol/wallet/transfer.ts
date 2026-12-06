@@ -1,3 +1,4 @@
+import { formatUnits } from 'viem';
 import { ADDRESS, APP_CHAIN_ID } from './eip1193';
 import { PermitRefused, toBaseUnits as permitBaseUnits } from './permit';
 
@@ -88,6 +89,14 @@ const NATIVE: Readonly<Record<number, { symbol: string; decimals: number }>> = {
   31337: { symbol: 'ETH', decimals: 18 },
 };
 export const nativeCurrency = (chainId: number = APP_CHAIN_ID) => (Object.hasOwn(NATIVE, chainId) ? NATIVE[chainId]! : null);
+
+/**
+ * A token amount for a person to read: in the token's own decimals, or, when the token did not answer `decimals()`,
+ * its base units said as base units by `rawUnits` ("25000000 base units of"). Base units are never shown as the amount.
+ */
+export function tokenAmount(baseUnits: string, decimals: number | null, rawUnits: (amount: string) => string): string {
+  return decimals === null ? rawUnits(baseUnits) : formatUnits(BigInt(baseUnits), decimals);
+}
 
 /** Whole base units as an exact decimal string (no rounding, no JavaScript number): 21000000000000 at 18 decimals is "0.000021". */
 export function exactUnits(units: bigint, decimals: number): string {

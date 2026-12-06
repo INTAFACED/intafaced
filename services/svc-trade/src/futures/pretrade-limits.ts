@@ -103,8 +103,6 @@ export function checkPreTradeCreditDimensions(dims: PreTradeCreditDimensions): P
   return { ok: true, maxOrder, maxPosition, maxLoss };
 }
 
-// ── Production posture ───────────────────────────────────────────────────────
-
 const INSTALLED = Symbol.for('intafaced.trade.preTradeCreditInstalled');
 
 /** Called by `installPreTradeCredit()` (live boot via ledger-client.ts). */
@@ -155,8 +153,6 @@ export function resolveAdmissionLimits(
   };
 }
 
-// ── TRADE_MAX_OPEN_ORDERS ────────────────────────────────────────────────────
-
 /**
  * Owner cap on how many resting orders ONE user holds, across every market. It is a count, not a notional, so
  * it is its own dimension: it is not part of the three published-or-refuse limits above, and unset means no
@@ -188,8 +184,6 @@ export function checkMaxOpenOrders(input: { readonly cap: number; readonly openC
     message: `${input.openCount} open orders already rest, the max-open-orders limit is ${input.cap} (TRADE_MAX_OPEN_ORDERS) — cancel an order or wait for one to fill before placing another`,
   };
 }
-
-// ── Pure comparisons ─────────────────────────────────────────────────────────
 
 /** Whole-unit limit as a scaled Amount. */
 export function limitAmount(whole: number): Amount {
@@ -287,8 +281,6 @@ export function checkMaxLoss(input: {
 export function signedSize(side: 'long' | 'short', size: Amount): Amount {
   return side === 'long' ? size : -size;
 }
-
-// ── Futures open ─────────────────────────────────────────────────────────────
 
 interface OpenRiskRow {
   market_id: string;

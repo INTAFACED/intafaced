@@ -2,10 +2,11 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import path from 'node:path';
-import { api, fromUnits, journeyState, ROOT, signUpInBrowser, toUnits, signOutBrowser, restartWith } from './stack.mjs';
+import { api, fromUnits, journeyState, ROOT, signUpInBrowser, toUnits, signOutBrowser, restartService } from './stack.mjs';
 import { confirm, deskPath, held, openDesk, reviewSheet, signIn } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
+import { aboutYou, reachAboutYou, sheet } from './way-in.mjs';
 import { createPublicClient, http, pad } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
@@ -50,7 +51,7 @@ test.afterAll(() => venueOff());
 
 function account() {
   const who = run.read().account;
-  if (!who) throw new Error(`${J} #1 made no account, so this step has no one to act as`);
+  if (!who) throw new Error(`${J} #2 made no account, so this step has no one to act as`);
   return who;
 }
 
@@ -82,64 +83,52 @@ function asShownUsd(value) {
   return units < 0n ? -rounded : rounded;
 }
 
-/** The pointer leaves the top bar, as a person's does, so a door's hover menu closes over the room. */
-async function pointerOff(page) {
-  await page.mouse.move(0, 600);
+/** A fresh TEST person, whose password is kept only in the run file (mode 600). */
+function person(prefix) {
+  const handle = `${prefix}${Date.now().toString(36)}`;
+  return { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
 }
 
-test(`${J} #1 signs up with an email and a password`, async ({ page }) => {
-  const handle = `jt${Date.now().toString(36)}`;
-  // A fresh TEST password per run, kept only in the run file (mode 600).
-  const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
-  // Sign-up is J-identity-01's own journey: details, then the code the stack mails to its outbox file.
-  await signUpInBrowser(page, who);
-  await expect(page).not.toHaveURL(/\/register/);
-  run.reset({ account: who });
-  // An account exists: identity signs the same email and password in on a session of its own, and names its user id.
-  const { userId } = await api(who);
-  expect(userId).toMatch(/^[0-9a-f-]{36}$/);
-  // This browser is signed in as that account: its account menu names the handle, the account id and an unverified level.
-  await page.getByRole('button', { name: /Account menu/i }).click();
-  const summary = page.getByTestId('account-summary');
-  await expect(summary).toContainText(`@${handle}`);
-  await expect(summary).toContainText(`Account ID ${userId.slice(0, 8)}…`);
-  await expect(summary).toContainText('Verification: Not verified');
-  await page.keyboard.press('Escape');
-  // Home, where the app opens, asks for verification where the total would be, with its own Verify now.
-  await expect(
-    page
-      .getByRole('main')
-      .getByText(/Verify your identity first/i)
-      .first(),
-  ).toBeVisible();
-  await expect(
-    page
-      .getByRole('link', { name: /Verify now/i })
-      .or(page.getByRole('button', { name: /Verify now/i }))
-      .first(),
-  ).toBeVisible();
-  // The Trade door, from the top bar, reads "Verify to trade" with the way to Verify, and that way opens Verification.
-  await page
-    .getByRole('navigation', { name: /Main navigation/i })
-    .getByRole('link', { name: 'Trade', exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/trade$/);
-  await pointerOff(page);
-  const access = page.getByTestId('trade-access');
-  await expect(access).toHaveAttribute('data-state', 'verify');
-  await expect(access.getByText('Verify to trade', { exact: true })).toBeVisible();
-  const way = access.getByRole('link', { name: /Verify now/i });
-  await expect(way).toHaveAttribute('href', '/verification');
-  await way.click();
-  await expect(page).toHaveURL(/\/verification(\?|$)/);
-  await expect(page.getByTestId('verification__level-tag')).toContainText('Not verified');
-  await expect(page.getByLabel(/Level to request/i)).toBeVisible();
+test(`${J} #1 opens the app signed out: the live trading desk, with the venue's chart and book, and a ticket whose button reads "Sign in to trade" and opens the sign-up sheet; nothing is asked before it`, async ({
+  page,
+  stepPicture,
+}) => {
+  // TEST setup: the TEST venue charts what traded on it, so it is given one past trade.
+  const entry = { tradedAt: new Date(Date.now() - 60_000).toISOString(), price: '60000', amount: '0.1', takerSide: 'buy' };
+  expect((await testVenue('/test/seed-prints', { symbol: 'BTC-PERP', entries: [entry] })).status).toBe(200);
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/trade\/futures/);
+  await expect(page.getByTestId('venue-public-source')).toBeVisible({ timeout: 30_000 });
+  // Live: the chart draws the venue's candles, and the book's best prices are the venue's own.
+  const chart = page.getByTestId('venue-public-chart');
+  await expect(chart.locator('canvas').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('region', { name: 'Order book', exact: true }).getByRole('row').nth(1)).toContainText(/\d/, {
+    timeout: 30_000,
+  });
+  // Nothing is asked: no sheet, no form to fill in, until the ticket's own button is pressed.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const ticket = page.getByRole('complementary', { name: 'Ticket', exact: true });
+  await stepPicture();
+  await ticket.getByRole('link', { name: 'Sign in to trade', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Sign in or create your account', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/trade\/futures/);
+  await expect(chart).toBeAttached();
 });
 
-test(`${J} #2 opens the spot desk and tries a TEST limit buy before verifying: refused in plain words with the Verify path, no raw code; nothing held; no order exists`, async ({
+test(`${J} #2 an account the trading checks have not cleared tries a TEST limit buy on BTC-USDC: refused in plain words, nothing held and no order; "About you" opens over the desk for the name and country alone, and the desk then accepts orders with no second sign-in`, async ({
   page,
 }) => {
-  const who = account();
+  test.setTimeout(300_000);
+  // Made while the owner's sanctions list was blank, so the checks could not run.
+  const who = person('jt');
+  run.reset({ account: who });
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
+  try {
+    expect((await signUpInBrowser(page, who)).state).toBe('not_run');
+  } finally {
+    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
+  }
+  await signOutBrowser(page.context());
   await venueStatus(who);
   // Every order call the desk could make on the venue door: a refused buy that still sent one shows here.
   const sent = [];
@@ -184,63 +173,54 @@ test(`${J} #2 opens the spot desk and tries a TEST limit buy before verifying: r
   for (const asset of ['USDC', 'BTC']) expect(wireUnits((await venueBalance(who, owner, asset)).locked), asset).toBe(0n);
   const ledger = await ledgerOf(who);
   for (const asset of ['USDC', 'USDT', 'BTC']) expect(held(ledger, asset), asset).toBe(0n);
+  // The way opens "About you" over the desk, for the name and country alone, never the Verification room.
   await way.click();
-  await expect(page).toHaveURL(/\/verification(\?|$)/);
-  await expect(page.getByTestId('verification__level-tag')).toContainText('Not verified');
+  await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${VENUE_DESK}$`));
+  const signIns = [];
+  page.on('request', (r) => /auth\.(login|webauthn)/.test(r.url()) && signIns.push(r.url()));
+  await runChecks(sheet(page), { legalName: `TEST Trader ${who.handle}`, country: 'DE' });
+  // Cleared: the sheet goes and the same desk accepts orders, with no second sign-in.
+  await expect(sheet(page)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page).toHaveURL(new RegExp(`${VENUE_DESK}$`));
+  await expect(page.getByTestId('if-desk')).not.toHaveAttribute('data-access', 'verify', { timeout: 20_000 });
+  await connectWallet(page, wallet);
+  await deskAccepts(page, { who, wallet, key: personKey() });
+  expect(signIns).toEqual([]);
 });
 
 /** The stack's TEST sanctions list entry a trading check must hold (a TEST name only; never a real person). */
 const LISTED = { legalName: 'TEST Listed Person', dateOfBirth: '1970-01-01', country: 'DE' };
 
-/** The trading checks on /verification: legal name and country confirmed, no ID asked. Returns the request sent. */
-async function tradingChecks(page, { legalName, country }) {
-  await page.goto('/verification');
-  const checks = page.getByRole('form', { name: /trading checks/i });
+/** The trading checks' form: legal name and country confirmed, no ID asked. */
+async function runChecks(scope, { legalName, country }) {
+  const checks = scope.getByRole('form', { name: /trading checks/i });
   await expect(checks).toBeVisible();
   await checks.getByRole('textbox', { name: /legal name/i }).fill(legalName);
-  const where = checks.getByRole('combobox', { name: /country you live in/i });
-  await expect(where).toHaveValue(country);
+  await expect(checks.getByRole('combobox', { name: /country you live in/i })).toHaveValue(country);
   await checks.getByRole('checkbox', { name: /I live in/i }).check();
-  // No ID document, selfie or ID vendor for trading.
-  await expect(page.locator('input[type=file]')).toHaveCount(0);
-  await expect(page.getByText(/selfie|passport|ID document|driving licen[cs]e|identity card/i)).toHaveCount(0);
-  await expect(page.locator('iframe')).toHaveCount(0);
+  await noIdAsked(scope);
   await checks.getByRole('button', { name: /run the checks|submit|continue/i }).click();
 }
 
-test(`${J} #3 passes the trading checks (legal name, country confirmed, sanctions on name, date of birth and country, no ID document, selfie or vendor): verified for trading; a hit reads "under review"; a blank list refuses`, async ({
-  page,
-  browser,
-}) => {
-  test.setTimeout(300_000);
-  const who = account();
-  await signIn(page, who);
-  await tradingChecks(page, { legalName: `TEST Trader ${who.handle}`, country: 'DE' });
-  // Signs in again, so the session carries the new tier.
-  await signOutBrowser(page.context());
-  await signIn(page, who);
-  // The tier reads verified for trading: on the Trade door and in the account menu.
-  await page
-    .getByRole('navigation', { name: /Main navigation/i })
-    .getByRole('link', { name: 'Trade', exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/trade$/);
-  await pointerOff(page);
-  const access = page.getByTestId('trade-access');
-  await expect(access).toHaveAttribute('data-state', 'verified');
-  await expect(access.getByText('Verified to trade', { exact: true })).toBeVisible();
-  await expect(access.getByText('Verify to trade')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Account menu' }).click();
-  await expect(page.getByTestId('account-summary')).toContainText(/Verification: .*trading/i);
-  await page.keyboard.press('Escape');
-  // The desk accepts orders: on the venue desk with the person's TEST wallet connected, the venue's own preview of this
-  // exact order (the price and amount typed below) is answered, its lock in USDC the order's price times its amount.
-  // Verification no longer stops it: the one thing in the way is the venue's money check, which the desk runs before
-  // Confirm (J-cex-spot-02 #6): the venue account holds nothing until #4, so the desk says in words that this order locks
-  // more USDC than is free, and never asks to verify. Nothing is signed, no order rests and nothing is locked on the venue
-  // or held in our ledger.
-  await venueStatus(who);
-  const { wallet, owner } = await venueDesk(page);
+/** No ID document, selfie or ID vendor for trading. */
+async function noIdAsked(scope) {
+  await expect(scope.locator('input[type=file]')).toHaveCount(0);
+  // The sheet's own promise, "No document, no selfie.", is the one mention allowed; any other selfie is an ask.
+  await expect(scope.getByText(/(?<!\bno )selfie|passport|ID document|driving licen[cs]e|identity card/i)).toHaveCount(0);
+  await expect(scope.locator('iframe')).toHaveCount(0);
+}
+
+/**
+ * The open venue desk accepts this person's orders, with `wallet` (its `key`) connected. The venue's own preview of this
+ * exact order is answered, its lock in USDC the order's price times its amount. The one thing in the way is the venue's
+ * money check, which the desk runs before Confirm (J-cex-spot-02 #6): the venue account holds nothing until #4, so the desk
+ * says in words that this order locks more USDC than is free, and never asks to verify. Our place door accepts the same
+ * order too: prepared under this person's session and signed by their own TEST wallet key, it goes to the venue, which
+ * answers definitely on funds and never on permission. No order rests and nothing is locked or held. Returns the intent.
+ */
+async function deskAccepts(page, { who, wallet, key }) {
+  const owner = wallet.address.toLowerCase();
   const asked = wallet.requests.length;
   const { bid } = await venueBook(VENUE_SPOT);
   const away = fromUnits((bid / 2n / toUnits('1')) * toUnits('1'));
@@ -269,14 +249,10 @@ test(`${J} #3 passes the trading checks (legal name, country confirmed, sanction
   await expect(page.getByRole('button', { name: 'Buy BTC' })).toBeDisabled();
   expect(wallet.requests.length).toBe(asked);
   expect(await venueOpenOrders(who, owner)).toHaveLength(0);
-  // Our place door accepts this order from the verified person: the exact intent the desk previewed, prepared under this
-  // person's session and signed by their own TEST wallet key, goes past verification to the venue, which answers
-  // definitely on funds (the venue account holds nothing until #4) and never on permission. No order rests and nothing is
-  // locked on the venue or held in our ledger.
   const intent = answer.request().postDataJSON().intent;
-  const placed = await placeThroughDoor(await api(who), owner, intent);
+  const placed = await placeThroughDoor(await api(who), owner, intent, key);
   // Accepted at our door: prepared as this person's own order (its typed data to sign, its action key), where the held
-  // person below is refused 403 `denied.kyc_required`.
+  // person of #3 is refused 403 `denied.kyc_required`.
   expect(placed.prepared.status, JSON.stringify(placed.prepared.body).slice(0, 400)).toBe(200);
   expect(placed.prepared.body.actionKey).toEqual(expect.any(String));
   expect(placed.prepared.body.prepared.typedData).toBeTruthy();
@@ -289,18 +265,52 @@ test(`${J} #3 passes the trading checks (legal name, country confirmed, sanction
   expect(await venueOpenOrders(who, owner)).toHaveLength(0);
   expect(wireUnits((await venueBalance(who, owner, 'USDC')).locked)).toBe(0n);
   expect(held(await (await api(who)).balances(), 'USDT')).toBe(0n);
+  return intent;
+}
 
-  // A sanctions hit: another TEST person whose name, date of birth and country are on the stack's TEST list passes the
-  // same checks and is held behind a neutral "under review" that never mentions screening; the desk keeps refusing.
+/** "About you" ends the sheet here, back on the desk: no wallet card, and the person is signed in. */
+async function backOnTheDesk(page) {
+  await expect(sheet(page)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/trade\/futures/);
+  await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
+}
+
+test(`${J} #3 passes the trading checks on "About you" while signing up (no ID document, selfie or vendor): verified for trading and the desk accepts orders with no second sign-in; a hit reads "under review"; a blank list refuses; both end back on the desk`, async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(420_000);
+  const who = person('jc');
+  const key = testWalletKey();
+  const wallet = await installTestWallet(page, { chainId: CHAIN_ID, privateKey: key, rpcUrl: testChain().gateUrl });
+  await reachAboutYou(page, who);
+  await noIdAsked(sheet(page));
+  await aboutYou(page, who, { legalName: `TEST Trader ${who.handle}` });
+  await expect(page.getByRole('dialog', { name: 'Your wallet', exact: true })).toBeVisible({ timeout: 20_000 });
+  await sheet(page).getByRole('button', { name: 'Close', exact: true }).first().click();
+  // The tier reads verified for trading, in this first session: on the Trade door and in the account menu.
+  await page.goto('/trade');
+  const access = page.getByTestId('trade-access');
+  await expect(access).toHaveAttribute('data-state', 'verified');
+  await expect(access.getByText('Verified to trade', { exact: true })).toBeVisible();
+  await expect(access.getByText('Verify to trade')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await expect(page.getByTestId('account-summary')).toContainText(/Verification: .*trading/i);
+  await page.keyboard.press('Escape');
+  await venueStatus(who);
+  await page.goto(deskPath(DESK_SYMBOL));
+  await connectWallet(page, wallet);
+  const intent = await deskAccepts(page, { who, wallet, key });
+
+  // A sanctions hit: another TEST person whose name, date of birth and country are on the stack's TEST list is held behind
+  // a neutral "under review" that never mentions screening; the sheet ends there and the desk keeps refusing.
   const hitContext = await browser.newContext();
   try {
     const hitPage = await hitContext.newPage();
-    const handle = `jh${Date.now().toString(36)}`;
-    const listed = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
-    await signUpInBrowser(hitPage, listed, { country: LISTED.country, dateOfBirth: LISTED.dateOfBirth });
-    await tradingChecks(hitPage, LISTED);
-    await signOutBrowser(hitContext);
-    await signIn(hitPage, listed);
+    const listed = person('jh');
+    await reachAboutYou(hitPage, listed);
+    await aboutYou(hitPage, listed, LISTED);
+    await backOnTheDesk(hitPage);
     await hitPage.goto('/verification');
     await expect(hitPage.getByText(/under review/i).first()).toBeVisible();
     await expect(hitPage.locator('main')).not.toContainText(/screen|sanction|watch ?list|list match/i);
@@ -331,27 +341,29 @@ test(`${J} #3 passes the trading checks (legal name, country confirmed, sanction
   }
 
   // With the owner's sanctions list blank, the check refuses kyc.screening_list_unset and clears nothing.
-  restartWith('identity', 'LOCAL_STACK_IDENTITY_SANCTIONS_LIST', false);
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
   const blankContext = await browser.newContext();
   try {
     const blankPage = await blankContext.newPage();
-    const handle = `jb${Date.now().toString(36)}`;
-    const other = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
-    await signUpInBrowser(blankPage, other);
+    const other = person('jb');
+    await reachAboutYou(blankPage, other);
+    const finished = blankPage.waitForResponse((r) => r.url().includes('auth.signUpFinish'));
+    await aboutYou(blankPage, other);
+    expect((await (await finished).json()).result.data.trading).toEqual({ state: 'not_run', code: 'kyc.screening_list_unset' });
+    await backOnTheDesk(blankPage);
+    // Asked again from Verification, the check refuses with the same typed code, in words.
+    await blankPage.goto('/verification');
     const answered = blankPage.waitForResponse(
-      (r) => r.request().method() === 'POST' && /\/api\/identity\//.test(r.url()) && /kyc|verif|check/i.test(r.url()),
+      (r) => r.request().method() === 'POST' && /\/api\/identity\//.test(r.url()) && /tradingChecks\.run/i.test(r.url()),
     );
-    await tradingChecks(blankPage, { legalName: `TEST Trader ${handle}`, country: 'DE' });
-    const refused = await (await answered).json();
-    expect(JSON.stringify(refused), 'the check refuses with the typed code').toContain('kyc.screening_list_unset');
+    await runChecks(blankPage.locator('main'), { legalName: `TEST Trader ${other.handle}`, country: 'DE' });
+    expect(JSON.stringify(await (await answered).json())).toContain('kyc.screening_list_unset');
     await expect(blankPage.locator('[data-code="kyc.screening_list_unset"]')).toBeVisible();
-    await signOutBrowser(blankContext);
-    await signIn(blankPage, other);
     await blankPage.goto('/trade');
     await expect(blankPage.getByTestId('trade-access')).toHaveAttribute('data-state', 'verify');
   } finally {
     await blankContext.close();
-    restartWith('identity', 'LOCAL_STACK_IDENTITY_SANCTIONS_LIST', true);
+    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
   }
 });
 
@@ -359,7 +371,7 @@ test(`${J} #3 passes the trading checks (legal name, country confirmed, sanction
  * One order through our place door by API, as `session`: prepare it for `owner`, sign the venue's typed data with the run's
  * TEST wallet key, and submit it. A refused prepare is returned with `sent` null: nothing was signed or sent.
  */
-async function placeThroughDoor(session, owner, intent) {
+async function placeThroughDoor(session, owner, intent, key = personKey()) {
   const prepared = await session.post('/api/v1/venue/prepare', {
     owner,
     signer: { role: 'owner', address: owner },
@@ -370,7 +382,7 @@ async function placeThroughDoor(session, owner, intent) {
   if (prepared.status !== 200) return { prepared, sent: null };
   const p = prepared.body.prepared;
   const t = p.typedData;
-  const signature = await privateKeyToAccount(personKey()).signTypedData({
+  const signature = await privateKeyToAccount(key).signTypedData({
     domain: t.domain,
     types: t.types,
     primaryType: t.primaryType,
@@ -833,7 +845,9 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
     .locator('[role=tab]', { hasText: /^(Order history|Trade history|Fills)$/ })
     .first()
     .click();
+  // The fill's row in that tab's own table: the desk's Recent orders panel lists the same order, Filled, with no fee role.
   const row = page
+    .getByTestId('venue-fills')
     .locator('tr', { hasText: Number(venueBuy.price).toLocaleString('en-US') })
     .filter({ hasText: 'Buy' })
     .first();
@@ -868,8 +882,13 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
     .locator('[role=tab]', { hasText: /^Open orders$/ })
     .first()
     .click();
-  // The order the desk placed stays listed as the venue reads it: Filled, all of it, nothing locked, nothing to cancel.
-  const orderRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${venueBuy.clientOrderId}"]`);
+  // Open orders lists it no more; Trade history lists the order the desk placed as the venue reads it: Filled, all
+  // of it, nothing locked, nothing to cancel.
+  await expect(page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${venueBuy.clientOrderId}"]`)).toHaveCount(0, {
+    timeout: 15_000,
+  });
+  await page.getByRole('tab', { name: 'Trade history', exact: true }).click();
+  const orderRow = page.getByTestId('venue-finished-orders').locator(`tr[data-client-order-id="${venueBuy.clientOrderId}"]`);
   await expect(orderRow.locator('[data-cell="status"]')).toHaveText('Filled', { timeout: 15_000 });
   await expect.poll(async () => shownUnits(await orderRow.locator('[data-cell="filled"]').innerText())).toBe(toUnits(VENUE_BUY));
   await expect.poll(async () => shownUnits(await orderRow.locator('[data-cell="locked"]').innerText())).toBe(0n);
@@ -990,10 +1009,11 @@ test(`${J} #10 rests a limit away from the market, cancels it, cancels it again:
     accepted: true,
     order: { status: 'canceled' },
   });
-  // Cancels it again on the desk, as the person does: the cancelled order stays listed as Cancelled, with Cancel again.
+  // Cancels it again on the desk, as the person does: Trade history lists the cancelled order, Cancelled, with Cancel again.
   // The repeat is the same action under the same business key: the desk shows the venue's first answer, the wallet is
   // not asked, nothing new is sent to the venue, and the venue's own state after it is unchanged.
-  const listedRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${order.venueClientOrderId}"]`);
+  await page.getByRole('tab', { name: 'Trade history', exact: true }).click();
+  const listedRow = page.getByTestId('venue-finished-orders').locator(`tr[data-client-order-id="${order.venueClientOrderId}"]`);
   await expect(listedRow.locator('[data-cell="status"]')).toHaveText('Cancelled', { timeout: 15_000 });
   const preparedBefore = prepared.length;
   const submitsBefore = submits.length;

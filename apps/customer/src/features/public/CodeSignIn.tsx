@@ -6,6 +6,7 @@ import { FailureNote } from '../../shared/failure-note';
 import { singleFlight } from '../../shared/password';
 import { signAssertion, useSession } from '../session';
 import { navigate } from '../../app/location';
+import { openWayIn } from '../../app/way-in';
 import { publicAuthContext } from './auth-context';
 import { validAuthSession } from './public-auth-guards';
 import { secondsLeft } from './sign-up';
@@ -106,6 +107,13 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
           return;
         }
         setRefusal(answer);
+        return;
+      }
+      // A new address has no account yet: its details are taken on the way-in sheet.
+      if ('next' in answer.data) {
+        const { destination, invite } = publicAuthContext(location.pathname, location.search);
+        const { flowId, ticket } = answer.data;
+        openWayIn({ step: 'about', signUp: { email: pending.name, flowId, ticket }, returnTo: destination, invite });
         return;
       }
       if (!validAuthSession(answer.data)) {

@@ -8,7 +8,8 @@ import {
 import { type Dispatch, type SetStateAction, useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, DataTable, Failure, Loading } from '../../shared/ui';
+import { TextArea } from '@intafaced/ui/lit';
+import { Button, DataTable, Failure, Field, Loading } from '../../shared/ui';
 import { Read } from '../more';
 import { useApi } from '../session';
 import { reportCopy } from './report-copy';
@@ -191,19 +192,19 @@ function CreatedLink({ created }: { created: QuantShareCreated }) {
   const url = new URL(created.path, location.origin).toString();
   return (
     <div data-testid="quant-share-created">
-      <label>
-        {t('linkLabel')}
-        <input readOnly value={url} data-testid="quant-share-link" onFocus={(event) => event.currentTarget.select()} />
-      </label>
+      <Field label={t('linkLabel')} readOnly value={url} data-testid="quant-share-link" onFocus={(event) => event.currentTarget.select()} />
       <p role="note" className="lt-muted">
         {t('linkOnce')}
       </p>
       {created.embed ? (
         <div data-testid="quant-share-embed">
-          <label>
-            {t('embedLabel')}
-            <textarea readOnly rows={3} value={absoluteSnippet(created.embed.snippet)} data-testid="quant-share-embed-code" />
-          </label>
+          <TextArea
+            label={t('embedLabel')}
+            readOnly
+            rows={3}
+            value={absoluteSnippet(created.embed.snippet)}
+            data-testid="quant-share-embed-code"
+          />
           <p className="lt-muted">{t('embedOrigins', { origins: created.embed.origins.join(', ') })}</p>
           <p role="note" data-testid="quant-share-embed-blocked">
             {t('embedFramePolicy')}

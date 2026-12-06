@@ -15,7 +15,7 @@ import type { DrawingsApi } from '../../charts/drawings/useDrawings';
 import { FEATURESETS } from '../../charts/featureset';
 import { ownerValue, useChartOwnerCounts } from '../../charts/owner-values';
 import { StudiesBar } from '../../charts/studies/StudiesBar';
-import { EMPTY_STORE, storeKey } from '../../charts/studies/model';
+import { storeKey } from '../../charts/studies/model';
 import { TemplatesMenu } from '../../charts/TemplatesMenu';
 import { planTemplate, readStudies, type ChartTemplate, type TemplateRefusal } from '../../charts/templates';
 import { ChartLookContext, withChartLook } from '../../charts/chart-look';
@@ -24,8 +24,17 @@ import { templatesCopy } from '../../charts/templates-copy';
 import type { ChartInterval } from '../chart/candles';
 import type { DeskMarket } from '../desk/market';
 import { perpsChartCopy } from './chart-copy';
-import { comparisonsOf, drawingsOf, withComparisons, withDrawings, withDrawingSnap, withStudies } from './desk-chart-record';
-import { keptSettings, useDeskSettingsRecord } from './desk-settings';
+import {
+  comparisonsOf,
+  deskStudies,
+  drawingsOf,
+  withComparisons,
+  withDrawings,
+  withDrawingSnap,
+  withStudies,
+  type ChartOwn,
+} from './desk-chart-record';
+import { keptSettings, useDeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
 import { useDeskStudies } from './desk-studies';
 import { useLeaving } from './leaving';
 import { RdMark } from './redesign/icons';
@@ -61,6 +70,7 @@ export function DeskChartTools({
   interval,
   open,
   onClose,
+  own,
 }: {
   /** Each menu's id starts with this (the panel's own `useId`), so two chart panels on one desk never repeat one. */
   idPrefix: string;
@@ -75,6 +85,11 @@ export function DeskChartTools({
   open: { id: DeskChartMenu; at: CSSProperties } | null;
   /** Closes it; focus goes back to its key unless told not to (a press elsewhere). */
   onClose: (refocus?: boolean) => void;
+  /**
+   * The chart's own place in the record: its indicators, comparisons and drawings are its own, so two charts of one market
+   * differ. Absent, they are the desk's shared ones, as before each chart kept its own.
+   */
+  own?: ChartOwn;
 }) {
   const { t } = perpsChartCopy.useCopy();
   const { t: tt } = templatesCopy.useCopy();
@@ -96,14 +111,22 @@ export function DeskChartTools({
   const [compareNote, setCompareNote] = useState<string | null>(null);
   const studiesKey = storeKey(userId, STUDIES_AT);
   const kept = record.status === 'ready' ? record.value : null;
-  const { account: studies, refused: studiesRefused } = useDeskStudies(studiesKey);
+  const { account: studies, refused: studiesRefused } = useDeskStudies(studiesKey, own);
+  const ownId = own?.id ?? null;
+  const drawnHere = (value: DeskSettingsValue) => drawingsOf(value, symbol, ownId);
+  const ownRef = useRef(own);
+  ownRef.current = own;
 
   const saveDrawings = useCallback(
-    async (doc: Parameters<typeof withDrawings>[2]) => (await change((value) => withDrawings(value, symbol, doc))).ok,
+    async (doc: Parameters<typeof withDrawings>[2]) => {
+      const chart = ownRef.current?.claim();
+      return (await change((value) => withDrawings(value, symbol, doc, chart))).ok;
+    },
     [change, symbol],
   );
   const setCompared = async (next: string[]) => {
-    const written = await change((value) => withComparisons(value, symbol, next));
+    const chart = own?.claim();
+    const written = await change((value) => withComparisons(value, symbol, next, chart));
     setCompareNote(written.ok ? null : t('Comparisons not saved', { code: written.code }));
   };
 
@@ -113,15 +136,16 @@ export function DeskChartTools({
       features: PERP_DESK,
       studies: studies.store,
       symbol,
-      drawings: drawingsOf(kept, symbol),
+      drawings: drawnHere(kept),
       drawingCap: limits.drawingCap,
     });
     if ('refused' in plan) return setApplied({ refused: plan.refused });
     const doc = plan.placing?.doc;
     const drawn = DESK_CHART_MODES.find((one) => one === plan.style.mode) ?? mode;
+    const chart = own?.claim();
     const written = await change((value) => {
-      const styled = withStudies(drawn === mode ? value : withChartLook(value, { mode: drawn }), plan.studies);
-      return doc ? withDrawings(styled, symbol, doc) : styled;
+      const styled = withStudies(drawn === mode ? value : withChartLook(value, { mode: drawn }), plan.studies, chart);
+      return doc ? withDrawings(styled, symbol, doc, chart) : styled;
     });
     if (!written.ok) return setApplied({ refused: 'Not saved' });
     setNonce((n) => n + 1);
@@ -200,7 +224,7 @@ export function DeskChartTools({
                 bars={bars}
                 workbench={STUDIES_AT}
                 account={studies}
-                fresh={EMPTY_STORE}
+                read={deskStudies}
                 leftOut={PERP_DESK.studiesLeftOut}
                 menu={{
                   managing,
@@ -229,10 +253,10 @@ export function DeskChartTools({
               <div className="pdc-fly-more" hidden={!managing}>
                 <TemplatesMenu
                   current={() => ({
-                    studies: studies?.store ?? readStudies(studiesKey, EMPTY_STORE),
+                    studies: studies?.store ?? deskStudies(readStudies(studiesKey)),
                     style: mode,
                     scheme: 'standard',
-                    drawings: kept ? { symbol, doc: drawingsOf(kept, symbol) } : undefined,
+                    drawings: kept ? { symbol, doc: drawnHere(kept) } : undefined,
                   })}
                   onApply={(template) => void applyTemplate(template)}
                 />
@@ -279,7 +303,7 @@ export function DeskChartTools({
               style={mode}
               bars={bars}
               percent={false}
-              compared={kept ? comparisonsOf(kept, symbol) : undefined}
+              compared={kept ? comparisonsOf(kept, symbol, ownId) : undefined}
               onCompared={kept ? (next) => void setCompared(next) : undefined}
               menu={{
                 sharing,
@@ -316,7 +340,7 @@ export function DeskChartTools({
                 symbol={symbol}
                 tickSize={market.tickSize}
                 limits={limits}
-                account={kept ? { doc: drawingsOf(kept, symbol), save: saveDrawings } : undefined}
+                account={kept ? { doc: drawnHere(kept), save: saveDrawings } : undefined}
                 snap={{
                   on: keptSettings(record).chart?.drawingSnap ?? false,
                   keep: (on) => void change((value) => withDrawingSnap(value, on)),

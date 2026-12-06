@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
 import { localeDate } from '@intafaced/i18n/display';
+import { formatDateTime } from '@intafaced/i18n';
 import { Button, EmptyState, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
 import { direction, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../data';
 import { compareDecimal } from '../../../data/decimal';
@@ -10,7 +11,7 @@ import { isComplete, isOpen } from '../options/ChainTab';
 import { useCheckStatus } from '../options/check';
 import { optionsCopy } from '../options/copy';
 import { useOptionMarkets, useOptionOrders, useOptionQuotes, useOptionsPolicy } from '../options/data';
-import { analyse, policyGaps, timeLeft, type Right, type Side } from '../options/model';
+import { analyse, utcCalendarDaysUntil, policyGaps, timeLeft, type Right, type Side } from '../options/model';
 import { OrdersTab } from '../options/OrdersTab';
 import { PayoffResult } from '../options/PayoffResult';
 import { RefusedRegion, useFigure } from '../options/shared';
@@ -233,6 +234,12 @@ function Chain({
   const [day, setDay] = useState<string | null>(kept.day ?? null);
   const [falling, setFalling] = useState(kept.falling ?? true);
   const [shown, setShown] = useState<string | null>(null);
+  const expiryLabel = (one: string) => {
+    const date = formatDay(one);
+    const left = utcCalendarDaysUntil(one, now);
+    if (left === null || left < 0) return date;
+    return left === 0 ? o('Expiry today', { date }) : o('Expiry days left', { date, days: String(left) });
+  };
   if (markets.status === 'refused') return <RefusedRegion code={markets.code} />;
   if (markets.status === 'loading' || markets.status === 'empty') return <StateBlock kind="loading" rows={3} />;
   if (markets.status === 'error')
@@ -314,7 +321,7 @@ function Chain({
           <Select
             label={o('Expiry')}
             value={expiry ?? ''}
-            options={days.map((one) => ({ value: one, label: formatDay(one) }))}
+            options={days.map((one) => ({ value: one, label: expiryLabel(one) }))}
             onChange={(next) => {
               setDay(next);
               keep({ day: next });
@@ -357,10 +364,31 @@ function Chain({
           </div>
         )}
         {rows.slice(at).map(line)}
-        <p className="pds-note pdo-note">{t(rows.some((m) => quotes.get(m.symbol)?.test) ? 'Test quotes' : 'No quotes')}</p>
+        <QuoteNote quoted={rows.map((m) => quotes.get(m.symbol))} />
       </div>
     </>
   );
+}
+
+/**
+ * Where the chain's figures come from: an outside market's quotes, named with the time of the latest read, and what any
+ * row it doesn't quote shows instead; TEST figures; or no feed at all.
+ */
+function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] }) {
+  const { t } = deskOptionsCopy.useCopy();
+  const outside = quoted.flatMap((q) => (q?.quoteSource ? [q.quoteSource] : []));
+  const first = outside[0];
+  if (first) {
+    const latest = outside.reduce((at, s) => (s.at > at ? s.at : at), first.at);
+    const missing = quoted.some((q) => q && !q.quoteSource);
+    return (
+      <p className="pds-note pdo-note" data-testid="perps-options-quote-source">
+        {t('Outside quotes', { source: first.name, time: formatDateTime(latest) })}
+        {missing ? ` ${t(quoted.some((q) => q?.test) ? 'Some test quotes' : 'Some unquoted', { source: first.name })}` : ''}
+      </p>
+    );
+  }
+  return <p className="pds-note pdo-note">{t(quoted.some((q) => q?.test) ? 'Test quotes' : 'No quotes')}</p>;
 }
 
 const formatDay = (day: string) => localeDate(new Date(day), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });

@@ -12,6 +12,7 @@ import {
   TEST_VENUE_FEE_TIERS,
   TEST_VENUE_MARKETS,
   TestVenueSimulator,
+  WEIGHT_CALLER_HEADER,
   answerTestVenue,
   startTestVenueServer,
   type SimOptions,
@@ -278,6 +279,44 @@ describe('strict real-venue mode', () => {
     // Advancing to the next minute resets the weight budget.
     advanceMs(45_000);
     expect((await answerTestVenue(sim, 'POST', '/markets', '{}'))[0]).toBe(200);
+  });
+
+  it("5. a journey's own reads spend the test runner's budget, so the app's spent minute never refuses them (#13920)", async () => {
+    const { sim } = makeStrictSim(Date.UTC(2026, 11, 5, 20, 42, 4), { weightBudgetPerMinute: 40 });
+
+    // The app's services spend the whole minute (J-cex-spot-14 #11's run: 20000/20000 before the step's balance read).
+    expect((await answerTestVenue(sim, 'POST', '/markets', '{}'))[0]).toBe(200);
+    expect((await answerTestVenue(sim, 'POST', '/markets', '{}'))[0]).toBe(200);
+    expect((await answerTestVenue(sim, 'POST', '/balances', '{}'))[0]).toBe(429);
+
+    // The journey's record read is another caller with its own budget of the same size: answered.
+    const [status, body] = await answerTestVenue(sim, 'POST', '/markets', '{}', null, 'journey');
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect((await answerTestVenue(sim, 'POST', '/markets', '{}', null, 'journey'))[0]).toBe(200);
+    // That budget is capped too, and spending it gave the app nothing back.
+    expect((await answerTestVenue(sim, 'POST', '/balances', '{}', null, 'journey'))[0]).toBe(429);
+    expect((await answerTestVenue(sim, 'POST', '/balances', '{}'))[0]).toBe(429);
+  });
+
+  it('charges a request carrying the journey caller header to the journey budget over HTTP, and any other to the app', async () => {
+    const started = await startTestVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      realVenue: true,
+      weightBudgetPerMinute: 20,
+    } as Parameters<typeof startTestVenueServer>[0]);
+    const markets = (headers: Record<string, string> = {}) =>
+      fetch(`${started.url}/markets`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' });
+    try {
+      expect((await markets()).status).toBe(200);
+      expect((await markets()).status).toBe(429);
+      expect((await markets({ [WEIGHT_CALLER_HEADER]: 'someone-else' })).status).toBe(429);
+      expect((await markets({ [WEIGHT_CALLER_HEADER]: 'journey' })).status).toBe(200);
+      expect((await markets({ [WEIGHT_CALLER_HEADER]: 'journey' })).status).toBe(429);
+    } finally {
+      await new Promise<void>((resolve) => started.server.close(() => resolve()));
+    }
   });
 
   it('starts an HTTP server in strict real-venue mode with Retry-After on HTTP 429', async () => {

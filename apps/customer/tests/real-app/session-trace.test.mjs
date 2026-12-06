@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { refusalCode, tokenSession, traceLine } from './session-trace.mjs';
+import { refusalCode, tokenChangeLine, tokenSession, traceLine } from './session-trace.mjs';
 
 const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
 const S1 = jwt({ sub: 'u', sid: '11111111-aaaa-4bbb-8ccc-000000000001' });
@@ -56,4 +56,13 @@ test('a refresh names the session it answered, and a refused one its code', () =
 test('any other answer is not kept', () => {
   expect(traceLine({ at: 1, page: '/', path: '/api/bank/trpc/business.list', status: 200, text: '{}' })).toBe(null);
   expect(traceLine({ at: 1, page: '/', path: '/api/bank/trpc/business.list', status: 403, text: '{}' })).toBe(null);
+});
+
+test('a token the page takes up without its own refresh is named, from which session to which', () => {
+  expect(tokenChangeLine({ at: 905, page: '/uc/safe', path: '/api/bank/trpc/business.list', before: '907dcf57', now: '1a2b3c4d' })).toBe(
+    '+905ms /uc/safe /api/bank/trpc/business.list token 907dcf57->1a2b3c4d',
+  );
+  expect(tokenChangeLine({ at: 1, page: '/uc/safe', path: '/api/bank/trpc/business.list', before: '907dcf57', now: '907dcf57' })).toBe(
+    null,
+  );
 });
