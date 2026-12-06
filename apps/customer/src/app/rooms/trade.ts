@@ -290,12 +290,13 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
   },
   {
+    // The screener is the desk's Scanner layout now, with the person's saved screens: the old address opens it (issue 13043).
     path: '/trade/screener',
-    kit: true,
     title: 'Screener',
     description: 'Screen the markets by your own rules, and save the screen',
     door: 'Trade',
     area: 'trade',
+    alias: '/trade/futures?open=scanner',
   },
   {
     path: '/trade/markets/downloads',

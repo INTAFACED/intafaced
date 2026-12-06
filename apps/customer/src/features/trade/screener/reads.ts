@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { ohlcvSchema } from '@intafaced/exchange-contract/schemas';
+import { venueChartCandlesReadSchema } from '@intafaced/contracts/trade-venue-door';
 import { openSpot, useMarketCatalogue, useVenueMarketStates, type TickerRow } from '../../../data';
 import { useSession } from '../../session';
 import { isCandleTimeframe, timeframeChange, type CandleRow, type ScreenKind, type ScreenTimeframe } from './model';
 
 /**
- * The screener's reads (C-alerts-scan-07), one copy for every place that screens: the desk's Scanner panel and the
- * screener room. A change over 1 h, 4 h or 1 d is read from the candle route; the 24 h change is the ticker's own.
+ * The screener's reads (C-alerts-scan-07), for the one place that screens: the desk's Scanner panel. A change over 1 h,
+ * 4 h or 1 d is read from the candles of the book the markets come from (our own book's candle route, or the venue's own
+ * chart candles while its door is on); the 24 h change is the ticker's own.
  */
 
 export type Cell = { state: 'value'; ratio: string } | { state: 'no-history' } | { state: 'not-served' } | { state: 'loading' };
@@ -20,6 +22,8 @@ export function useTimeframeChanges(
   symbols: readonly string[],
   tf: ScreenTimeframe,
   tickers: Readonly<Record<string, TickerRow>> | undefined,
+  /** Whose candles: our own book's, or the venue's (its markets are not on our own book's candle route). */
+  source: 'own' | 'venue' = 'own',
 ) {
   const { api } = useSession();
   const key = symbols.join(',');
@@ -31,11 +35,11 @@ export function useTimeframeChanges(
     const controller = new AbortController();
     void Promise.all(
       key.split(',').map(async (symbol) => {
-        const result = await api.rest(`/ohlcv/${encodeURIComponent(symbol)}`, candlesSchema, {
-          query: { timeframe: tf, limit: 2 },
-          signal: controller.signal,
-        });
-        return [`${tf}:${symbol}`, result.ok ? (result.data satisfies readonly CandleRow[]) : ('not-served' as const)] as const;
+        const read =
+          source === 'venue'
+            ? await venueCandles(api, symbol, tf, controller.signal)
+            : await ownCandles(api, symbol, tf, controller.signal);
+        return [`${tf}:${symbol}`, read] as const;
       }),
     ).then((pairs) => {
       if (!controller.signal.aborted) setCandles((before) => ({ ...before, ...Object.fromEntries(pairs) }));
@@ -45,7 +49,7 @@ export function useTimeframeChanges(
       controller.abort();
       clearTimeout(timer);
     };
-  }, [api, key, tf, revision]);
+  }, [api, key, tf, revision, source]);
 
   return (symbol: string): Cell => {
     const ticker = tickers?.[symbol];
@@ -58,6 +62,32 @@ export function useTimeframeChanges(
   };
 }
 
+type Api = ReturnType<typeof useSession>['api'];
+type CandleTimeframe = Exclude<ScreenTimeframe, '24h'>;
+
+/** Our own book's last two bars of `tf` on `symbol`, or `not-served` when the route answers none. */
+async function ownCandles(
+  api: Api,
+  symbol: string,
+  tf: CandleTimeframe,
+  signal: AbortSignal,
+): Promise<readonly CandleRow[] | 'not-served'> {
+  const result = await api.rest(`/ohlcv/${encodeURIComponent(symbol)}`, candlesSchema, { query: { timeframe: tf, limit: 2 }, signal });
+  return result.ok ? (result.data satisfies readonly CandleRow[]) : 'not-served';
+}
+
+/** The venue's own last two bars of `tf` on `symbol` (the public read the desk's chart makes), as candle rows. */
+async function venueCandles(
+  api: Api,
+  symbol: string,
+  tf: CandleTimeframe,
+  signal: AbortSignal,
+): Promise<readonly CandleRow[] | 'not-served'> {
+  const result = await api.rest('/venue/chart-candles', venueChartCandlesReadSchema, { query: { symbol, interval: tf, limit: 2 }, signal });
+  if (!result.ok) return 'not-served';
+  return result.data.value.map((c): CandleRow => [Date.parse(c.openAt), c.openPrice, c.highPrice, c.lowPrice, c.closePrice, c.baseVolume]);
+}
+
 /**
  * The markets of one kind, their prices and, for perpetuals, their funding, from the one market catalogue: the spot markets
  * that take an order (the venue's while its door is on here, our own book's where it is off; intafaced issue 13383), or the
@@ -67,12 +97,13 @@ export function useScreenMarkets(kind: ScreenKind) {
   const catalogue = useMarketCatalogue({ intervalMs: 5000 });
   const states = useVenueMarketStates();
   return useMemo(() => {
-    if (kind === 'spot') return { ...openSpot(catalogue), funding: undefined };
+    if (kind === 'spot') return { ...openSpot(catalogue), funding: undefined, source: catalogue.source };
     const listed = states.status === 'ready' ? states.data.value.markets : [];
     return {
       markets: catalogue.perpetuals,
       tickers: catalogue.tickers,
       funding: Object.fromEntries(listed.map((m) => [m.symbol, m.funding1h ?? null])),
+      source: 'venue' as const,
     };
   }, [kind, catalogue, states]);
 }

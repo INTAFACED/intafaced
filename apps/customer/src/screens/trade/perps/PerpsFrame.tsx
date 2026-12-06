@@ -131,19 +131,30 @@ export function PerpsFrame(parts: DeskParts) {
   const [positionsAsked] = useState(() => place === 'positions');
   const desk =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
-  useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' ? PLACE_PANEL[place] : null, (wanted) =>
+  useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' || place === 'scanner' ? PLACE_PANEL[place] : null, (wanted) =>
     showHolding(
       wanted,
       desk,
       (update) => move(update, 'replace'),
       (held) => {
-        const preset = wanted === 'asset' ? 'scanner' : 'pnl';
+        const preset = wanted === 'asset' || wanted === 'scanner' ? 'scanner' : 'pnl';
         const next = createLayout(held, preset, names[preset], markets);
         return typeof next === 'string' ? held : next;
       },
       deskMarket,
     ),
   );
+  // `?open=chart`: the Chart focus layout on the address's market, the person's own if they have one, else one made from
+  // the preset (where `/charts/:symbol` is to forward, issue 13043).
+  useWhenSet(place === 'chart' ? 'chart-focus' : null, () => {
+    if (isChartFocus(desk)) return;
+    move((held) => {
+      const there = held.layouts.find((one) => isChartFocus(one.desk));
+      if (there) return showing(switchTo(held, there.id), deskMarket);
+      const next = createLayout(held, 'chart-focus', names['chart-focus'], markets);
+      return typeof next === 'string' ? held : showing(next, deskMarket);
+    }, 'replace');
+  });
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
   const [chartHosts, setChartHosts] = useState<Readonly<Record<string, SyncChartHost | null>>>({});
   const onChartHost = useCallback(
@@ -492,6 +503,9 @@ function showHolding(
     return showing(there ? switchTo(held, there.id) : made(held), deskMarket);
   });
 }
+
+/** A layout made from the Chart focus preset that still holds a chart. */
+const isChartFocus = (desk: DeskWorkspaceV2) => desk.preset === 'chart-focus' && desk.panels.some((panel) => panel.type === 'chart');
 
 /** Each phone part's name on the bar that switches between them. */
 const TAB_WORDS = {
