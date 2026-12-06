@@ -211,9 +211,16 @@ export function refuseRevert({ subject, parents, files, pr }) {
 export const revertBranch = (sha) => `${BRANCH_PREFIX}${sha.slice(0, 10)}`;
 
 /** The revert pull request's title: no journey steps in it (the seal would hold the revert to steps the culprit added). */
+/** The checks on main whose red a CI-style revert undoes (bisect-main.mjs, by test files, probed jobs or browser configs):
+ *  what its title calls the check, and the workflow whose newest run on main says the check is back (spent). */
+export const CHECK_REVERTS = {
+  ci: { what: "main's CI", workflow: 'ci.yml' },
+  money: { what: "main's Customer Money browser checks", workflow: 'customer-money-browser.yml' },
+};
+
 export function revertTitle({ prNumber, sha, files, redRun, kind = 'journeys' }) {
   const what = prNumber ? `#${prNumber}` : `\`${sha.slice(0, 10)}\``;
-  const base = `Revert ${what}, which turned ${kind === 'ci' ? "main's CI" : 'the Real-app journeys'} red (run ${redRun})`;
+  const base = `Revert ${what}, which turned ${CHECK_REVERTS[kind]?.what ?? 'the Real-app journeys'} red (run ${redRun})`;
   return gateFilesTouched(files).length ? `ci: ${base.charAt(0).toLowerCase()}${base.slice(1)}` : base;
 }
 
@@ -666,7 +673,7 @@ async function find(env) {
 
 /** What failed, as the revert's comments and body say it: journey steps, or a CI run's test files and jobs. Pure. */
 export function failingText({ kind, steps = [], tests = [], jobs = [] }) {
-  if (kind !== 'ci') return steps.map((s) => `\`${s.replace('#', ' #')}\``).join(', ');
+  if (!CHECK_REVERTS[kind]) return steps.map((s) => `\`${s.replace('#', ' #')}\``).join(', ');
   return [...tests.map((t) => `\`${t}\``), ...jobs.map((j) => `the ${j} job`)].join(', ');
 }
 
@@ -824,16 +831,17 @@ async function open(env) {
 }
 
 async function openRevert(env, revoke) {
-  const kind = env.KIND === 'ci' ? 'ci' : 'journeys';
-  need(env, 'GITHUB_REPOSITORY', 'CULPRIT', 'BASE', 'RED_RUN', ...(kind === 'ci' ? [] : ['STEPS']));
+  const kind = Object.hasOwn(CHECK_REVERTS, env.KIND) ? env.KIND : 'journeys';
+  const check = kind !== 'journeys';
+  need(env, 'GITHUB_REPOSITORY', 'CULPRIT', 'BASE', 'RED_RUN', ...(check ? [] : ['STEPS']));
   const repo = env.GITHUB_REPOSITORY;
   if (!SHA.test(env.CULPRIT)) throw new Error('CULPRIT must be a full commit sha');
   if (!BASE.test(env.BASE) || !/^\d+$/.test(env.RED_RUN)) throw new Error('BASE or RED_RUN is malformed');
-  const steps = kind === 'ci' ? [] : parseSteps(env.STEPS);
-  const tests = kind === 'ci' ? parseTests(env.TESTS) : [];
-  const jobs = kind === 'ci' ? parseJobs(env.JOBS) : [];
-  if (kind === 'ci' && !tests.length && !jobs.length) throw new Error('a CI revert needs the failing TESTS or JOBS');
-  const what = kind === 'ci' ? 'CI' : 'Real-app journeys';
+  const steps = check ? [] : parseSteps(env.STEPS);
+  const tests = check ? parseTests(env.TESTS) : [];
+  const jobs = check ? parseJobs(env.JOBS) : [];
+  if (check && !tests.length && !jobs.length) throw new Error('a CI revert needs the failing TESTS or JOBS');
+  const what = { ci: 'CI', money: 'Customer Money browser checks' }[kind] ?? 'Real-app journeys';
   const sha = env.CULPRIT;
   const branch = revertBranch(sha);
   git('fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${env.BASE}:refs/remotes/origin/${env.BASE}`);
@@ -1125,31 +1133,39 @@ export const redRunOf = (body) =>
  * 01:15 UTC on 18 Nov after main went green at 02:42, until a person closed it). A step the run lacks, failed or passed
  * only on its retry, or a head the compare couldn't place, leaves it.
  */
-export function spentWhy(pr, { repo, states, holdsCulprit, pastRed, ci }) {
+export function spentWhy(pr, { repo, states, holdsCulprit, pastRed, ci, money }) {
   if (!isAutoRevert(pr, repo)) return { close: false, why: "not main-bisect's revert" };
-  if (isCiRevert(pr)) return ciBack(ci, { holdsCulprit, pastRed });
+  const kind = checkRevertKind(pr);
+  if (kind === 'money') return ciBack(money, { holdsCulprit, pastRed, what: 'Customer Money browser checks' });
+  if (kind) return ciBack(ci, { holdsCulprit, pastRed });
   return stepsBack(failingSteps(pr.body), { states, holdsCulprit, pastRed });
 }
 
 /** A revert of a merge that turned main's CI red (revertTitle kind 'ci'): its `- Failing:` line names tests and jobs,
  *  never journey steps, so stepsBack never closed one (project-state #2065, 2 Dec: #12096 and #12157 stayed armed 9 to 12
  *  hours after main's CI went green with their culprits in). Pure. */
-export const isCiRevert = (pr) =>
-  /^(?:ci: r|R)evert (?:#\d+|`[0-9a-f]+`), which turned main's CI red \(run \d+\)$/.test(String(pr?.title ?? ''));
+export const isCiRevert = (pr) => checkRevertKind(pr) !== null;
+
+/** Which CHECK_REVERTS check an automatic revert undoes, by its title (revertTitle), or null for a journeys revert. A
+ *  money revert is judged on main's money check, never on CI: CI green says nothing of it. Pure. */
+export function checkRevertKind(pr) {
+  const m = /^(?:ci: r|R)evert (?:#\d+|`[0-9a-f]+`), which turned (.+) red \(run \d+\)$/.exec(String(pr?.title ?? ''));
+  return Object.entries(CHECK_REVERTS).find(([, c]) => c.what === m?.[1])?.[0] ?? null;
+}
 
 /** Whether main's CI is back with the culprit still in: `ci` is main's newest finished CI run read on its first attempt
  *  ({ conclusion, attempt }) on the head the compares placed. Green outright on a head that holds the culprit and is at or
  *  after the red run's: the revert would undo a change that is not the cause. Pure. */
-export function ciBack(ci, { holdsCulprit, pastRed }) {
-  if (!ci) return { close: false, why: "main's CI run couldn't be read" };
+export function ciBack(ci, { holdsCulprit, pastRed, what = 'CI' }) {
+  if (!ci) return { close: false, why: `main's ${what} run couldn't be read` };
   if (ci.conclusion !== 'success' || ci.attempt !== 1)
     return {
       close: false,
-      why: `main's newest CI run ${ci.id} is not green on its first attempt (${ci.conclusion}, attempt ${ci.attempt})`,
+      why: `main's newest ${what} run ${ci.id} is not green on its first attempt (${ci.conclusion}, attempt ${ci.attempt})`,
     };
   if (holdsCulprit !== true) return { close: false, why: "this run's head does not hold the culprit, or the compare couldn't say" };
   if (pastRed !== true) return { close: false, why: "this run's head is not at or after the red run's, or the compare couldn't say" };
-  return { close: true, why: `main's CI run ${ci.id} passed on its first attempt with the culprit still in` };
+  return { close: true, why: `main's ${what} run ${ci.id} passed on its first attempt with the culprit still in` };
 }
 
 /** Whether these failing steps are back on main with the culprit still in (spentWhy's rule, also read before a revert
@@ -1180,27 +1196,32 @@ async function spent(env) {
   if (!pulls.length) return summary([...lines, '- none open']);
   const report = pulls.some((pr) => !isCiRevert(pr)) ? await runReport(gh, repo, run.id, env.GH_TOKEN) : null;
   const states = report ? outrightStates(report) : new Map();
-  // A CI revert is judged on main's newest finished CI run, not this journeys run (isCiRevert).
-  // A cancelled run has no verdict; the newest with one counts.
-  const ciRun = pulls.some(isCiRevert)
-    ? (
-        (await gh('GET', `/repos/${repo}/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=20`)).json?.workflow_runs ?? []
-      ).find((r) => !['cancelled', 'skipped'].includes(r.conclusion))
-    : null;
-  const ci =
-    ciRun && SHA.test(String(ciRun.head_sha ?? ''))
-      ? { id: ciRun.id, conclusion: ciRun.conclusion, attempt: ciRun.run_attempt, head: ciRun.head_sha }
+  // A CI or money revert is judged on main's newest finished run of its own check, not this journeys run
+  // (checkRevertKind). A cancelled run has no verdict; the newest with one counts.
+  const newestOf = async (kind) => {
+    if (!pulls.some((pr) => checkRevertKind(pr) === kind)) return null;
+    const runs =
+      (await gh('GET', `/repos/${repo}/actions/workflows/${CHECK_REVERTS[kind].workflow}/runs?branch=main&status=completed&per_page=20`))
+        .json?.workflow_runs ?? [];
+    const r = runs.find((x) => !['cancelled', 'skipped'].includes(x.conclusion));
+    return r && SHA.test(String(r.head_sha ?? ''))
+      ? { id: r.id, conclusion: r.conclusion, attempt: r.run_attempt, head: r.head_sha }
       : null;
+  };
+  const ci = await newestOf('ci');
+  const money = await newestOf('money');
   const holds = async (base, head) =>
     ['ahead', 'identical'].includes((await gh('GET', `/repos/${repo}/compare/${base}...${head}`)).json?.status);
   let failed = false;
   for (const pr of pulls) {
-    const ciKind = isCiRevert(pr);
+    const kindOf = checkRevertKind(pr);
+    const ciKind = kindOf !== null;
+    const checkRun = kindOf === 'money' ? money : ci;
     if (!ciKind && !report) {
       lines.push(`- #${pr.number}: left (run ${run.id} kept no journey report)`);
       continue;
     }
-    const head = ciKind ? ci?.head : run.head_sha;
+    const head = ciKind ? checkRun?.head : run.head_sha;
     const culprit = culpritOf(pr.body) ?? AUTO_REVERT_BRANCH.exec(pr.head.ref)?.[1];
     const red = redRunOf(pr.body);
     const redHead = red && head ? (await gh('GET', `/repos/${repo}/actions/runs/${red}`)).json?.head_sha : null;
@@ -1208,6 +1229,7 @@ async function spent(env) {
       repo,
       states,
       ci,
+      money,
       holdsCulprit: culprit && head ? await holds(culprit, head) : false,
       pastRed: head && SHA.test(String(redHead ?? '')) ? await holds(redHead, head) : false,
     });
@@ -1215,10 +1237,10 @@ async function spent(env) {
       lines.push(`- #${pr.number}: left (${d.why})`);
       continue;
     }
-    const runUrl = `https://github.com/${repo}/actions/runs/${ciKind ? ci.id : run.id}`;
+    const runUrl = `https://github.com/${repo}/actions/runs/${ciKind ? checkRun.id : run.id}`;
     const said = await gh('POST', `/repos/${repo}/issues/${pr.number}/comments`, {
       body: ciKind
-        ? `Main's [CI run](${runUrl}) on \`${ci.head.slice(0, 10)}\` passed on its first attempt with commit \`${String(culprit).slice(0, 10)}\` still in, so this revert would undo a change that is not the cause. It closes; the change stays on main, and a later break opens its own revert.\n\n_Posted by tooling/ci/journeys-revert.mjs spent._`
+        ? `Main's [${kindOf === 'money' ? 'Customer Money browser checks' : 'CI'} run](${runUrl}) on \`${checkRun.head.slice(0, 10)}\` passed on its first attempt with commit \`${String(culprit).slice(0, 10)}\` still in, so this revert would undo a change that is not the cause. It closes; the change stays on main, and a later break opens its own revert.\n\n_Posted by tooling/ci/journeys-revert.mjs spent._`
         : `Main's [journeys run ${run.run_number ?? run.id}](${runUrl}) on \`${run.head_sha.slice(0, 10)}\` passed ${failingSteps(pr.body)
             .map((k) => `\`${k.replace('#', ' #')}\``)
             .join(
