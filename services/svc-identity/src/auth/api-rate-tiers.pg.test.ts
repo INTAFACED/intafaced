@@ -101,7 +101,10 @@ const migrations = readdirSync(drizzleDir)
 
   describe('a founder sets a tier', () => {
     it('saves the tier with exactly one audit entry naming the founder, the value before, the value after and why', async () => {
-      const desk = await setRateTier(db.sql, OWNER, FOUNDER, { tierId: 'base', burst: 70, refillPerMinute: 1100, reason });
+      const desk = await setRateTier(db.sql, OWNER, {
+        actorId: FOUNDER,
+        input: { tierId: 'base', burst: 70, refillPerMinute: 1100, reason },
+      });
       expect(desk.tiers.find((tier) => tier.id === 'base')).toEqual({ id: 'base', burst: 70, refillPerMinute: 1100 });
       // The other tiers and the ceiling are the owner value's, untouched.
       expect(desk.tiers.find((tier) => tier.id === 'sandbox')).toEqual({ id: 'sandbox', burst: 30, refillPerMinute: 600 });
@@ -123,7 +126,10 @@ const migrations = readdirSync(drizzleDir)
         refillPerMinute: 1100,
       });
       // A second save is its own entry, and its "before" is the first save.
-      const again = await setRateTier(db.sql, OWNER, FOUNDER, { tierId: 'base', burst: 70, refillPerMinute: 1000, reason });
+      const again = await setRateTier(db.sql, OWNER, {
+        actorId: FOUNDER,
+        input: { tierId: 'base', burst: 70, refillPerMinute: 1000, reason },
+      });
       expect(again.audit).toHaveLength(2);
       expect(again.audit[0]).toMatchObject({ burstBefore: 70, refillPerMinuteBefore: 1100, refillPerMinute: 1000 });
     });
@@ -142,17 +148,19 @@ const migrations = readdirSync(drizzleDir)
       `;
       installApiKeyRateExchange(auth, db.sql, OWNER);
       expect((await auth.exchangeApiKey(secret)).rateLimit).toMatchObject({ tier: 'base', burst: 60, refillPerMinute: 1200 });
-      await setRateTier(db.sql, OWNER, FOUNDER, { tierId: 'base', burst: 50, refillPerMinute: 900, reason });
+      await setRateTier(db.sql, OWNER, { actorId: FOUNDER, input: { tierId: 'base', burst: 50, refillPerMinute: 900, reason } });
       expect((await auth.exchangeApiKey(secret)).rateLimit).toMatchObject({ tier: 'base', burst: 50, refillPerMinute: 900 });
     });
 
     it('is refused, writing nothing, while the owner value is blank or for a tier it does not name', async () => {
-      expect(await codeOf(setRateTier(db.sql, null, FOUNDER, { tierId: 'base', burst: 1, refillPerMinute: 1, reason }))).toBe(
-        'identity.rate_limits_unset',
-      );
-      expect(await codeOf(setRateTier(db.sql, BASE_ONLY, FOUNDER, { tierId: 'sandbox', burst: 1, refillPerMinute: 1, reason }))).toBe(
-        'identity.rate_tier_not_set',
-      );
+      expect(
+        await codeOf(setRateTier(db.sql, null, { actorId: FOUNDER, input: { tierId: 'base', burst: 1, refillPerMinute: 1, reason } })),
+      ).toBe('identity.rate_limits_unset');
+      expect(
+        await codeOf(
+          setRateTier(db.sql, BASE_ONLY, { actorId: FOUNDER, input: { tierId: 'sandbox', burst: 1, refillPerMinute: 1, reason } }),
+        ),
+      ).toBe('identity.rate_tier_not_set');
       expect(await changes()).toBe(0);
     });
 
@@ -163,7 +171,7 @@ const migrations = readdirSync(drizzleDir)
         { tierId: 'user' as const, burst: 75, refillPerMinute: 1199 },
         { tierId: 'base' as const, burst: 60, refillPerMinute: 6000 },
       ]) {
-        expect(await codeOf(setRateTier(db.sql, OWNER, FOUNDER, { ...input, reason })), JSON.stringify(input)).toBe(
+        expect(await codeOf(setRateTier(db.sql, OWNER, { actorId: FOUNDER, input: { ...input, reason } })), JSON.stringify(input)).toBe(
           'identity.rate_tier_invalid',
         );
       }
@@ -172,14 +180,14 @@ const migrations = readdirSync(drizzleDir)
     });
 
     it('keeps a blank owner value blank whatever was saved', async () => {
-      await setRateTier(db.sql, OWNER, FOUNDER, { tierId: 'base', burst: 50, refillPerMinute: 900, reason });
+      await setRateTier(db.sql, OWNER, { actorId: FOUNDER, input: { tierId: 'base', burst: 50, refillPerMinute: 900, reason } });
       expect(await ratePolicyInForce(db.sql, null)).toBeNull();
     });
 
     it('takes saves one at a time: two at once each write one entry, and the second’s "before" is the first', async () => {
       await Promise.all([
-        setRateTier(db.sql, OWNER, FOUNDER, { tierId: 'base', burst: 55, refillPerMinute: 1000, reason }),
-        setRateTier(db.sql, OWNER, FOUNDER, { tierId: 'base', burst: 50, refillPerMinute: 900, reason }),
+        setRateTier(db.sql, OWNER, { actorId: FOUNDER, input: { tierId: 'base', burst: 55, refillPerMinute: 1000, reason } }),
+        setRateTier(db.sql, OWNER, { actorId: FOUNDER, input: { tierId: 'base', burst: 50, refillPerMinute: 900, reason } }),
       ]);
       const desk = await rateTierDesk(db.sql, OWNER);
       expect(desk.audit).toHaveLength(2);

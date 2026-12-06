@@ -89,7 +89,7 @@ export function createApiRateLimitsRouter(sql: Sql, owner: RatePolicy | null) {
             throw new TRPCError({ code: 'FORBIDDEN', message: `${userCopy('auth.mfa_required')} [auth.mfa_required]` });
           }
           try {
-            return await setRateTier(sql, owner, ctx.principal.userId, input);
+            return await setRateTier(sql, owner, { actorId: ctx.principal.userId, input });
           } catch (err) {
             refused(err);
           }

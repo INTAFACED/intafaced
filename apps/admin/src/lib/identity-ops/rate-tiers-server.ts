@@ -30,7 +30,7 @@ const LABELS: PartLabels = {
 const TIMEOUT_MS = 8_000;
 
 /** svc-edge's published cost table: public, so it is read without the founder's token. */
-export async function readRouteCosts(edgeUrl: string): Promise<Part<RateCostsOutput>> {
+async function readRouteCosts(edgeUrl: string): Promise<Part<RateCostsOutput>> {
   const failed = (message: string): Part<RateCostsOutput> => ({ kind: 'failed', message, code: null, notBuilt: false, forbidden: false });
   let body: unknown;
   try {

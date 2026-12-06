@@ -98,7 +98,7 @@ export function parseRatePolicy(raw: string | undefined): RatePolicy | null {
  * Why a set of tiers does not hold together, or null when it does: the sandbox tier above the base tier, the per-user
  * budget (what all of one account's keys spend together) below one key's tier, or the grant ceiling not above base.
  */
-export function policyProblem(tiers: readonly RateTier[], ceiling: number | null): string | null {
+function policyProblem(tiers: readonly RateTier[], ceiling: number | null): string | null {
   const base = tiers.find((tier) => tier.id === 'base');
   const sandbox = tiers.find((tier) => tier.id === 'sandbox');
   if (base && sandbox && (sandbox.burst > base.burst || sandbox.refillPerMinute > base.refillPerMinute)) {
@@ -429,17 +429,18 @@ export async function reviewLimitRequest(
   }) as Promise<LimitRequest>;
 }
 
-interface TierChangeRow {
-  id: string;
-  tier_id: RateTier['id'];
-  burst: number;
-  refill_per_minute: number;
-  burst_before: number;
-  refill_per_minute_before: number;
-  actor_id: string;
-  reason: string;
-  created_at: Date;
-}
+const tierId = z.enum(['base', 'sandbox', 'user']);
+const SavedTier = z.object({ tier_id: tierId, burst: z.number().int(), refill_per_minute: z.number().int() });
+type SavedTier = z.infer<typeof SavedTier>;
+const TierChangeRow = SavedTier.extend({
+  id: z.string(),
+  burst_before: z.number().int(),
+  refill_per_minute_before: z.number().int(),
+  actor_id: z.string(),
+  reason: z.string(),
+  created_at: z.date(),
+});
+type TierChangeRow = z.infer<typeof TierChangeRow>;
 
 /** Each tier's newest founder-saved value over the owner value's; the owner value alone names which tiers exist. */
 function overlay(owner: RatePolicy, rows: readonly SavedTier[]): RatePolicy {
@@ -453,10 +454,12 @@ function overlay(owner: RatePolicy, rows: readonly SavedTier[]): RatePolicy {
   };
 }
 
-type SavedTier = Pick<TierChangeRow, 'tier_id' | 'burst' | 'refill_per_minute'>;
-const newestPerTier = (sql: Queryable) => sql<SavedTier[]>`
-  SELECT DISTINCT ON (tier_id) tier_id, burst, refill_per_minute FROM api_rate_tier_changes ORDER BY tier_id, seq DESC
-`;
+const newestPerTier = async (sql: Queryable) =>
+  SavedTier.array().parse(
+    await sql`
+      SELECT DISTINCT ON (tier_id) tier_id, burst, refill_per_minute FROM api_rate_tier_changes ORDER BY tier_id, seq DESC
+    `,
+  );
 
 /**
  * The tiers in force (J-developer-18 #2): the owner value (`IDENTITY_API_RATE_LIMITS`) with each tier's newest
@@ -485,10 +488,12 @@ function toTierAudit(row: TierChangeRow): RateTierAuditEntry {
 /** The founders' tier desk: the tiers in force and the newest tier changes, newest first. */
 export async function rateTierDesk(sql: Queryable, owner: RatePolicy | null, now: Date = new Date()): Promise<RateTierDeskOutput> {
   const policy = await ratePolicyInForce(sql, owner);
-  const audit = await sql<TierChangeRow[]>`
-    SELECT id, tier_id, burst, refill_per_minute, burst_before, refill_per_minute_before, actor_id, reason, created_at
-    FROM api_rate_tier_changes ORDER BY seq DESC LIMIT 100
-  `;
+  const audit = TierChangeRow.array().parse(
+    await sql`
+      SELECT id, tier_id, burst, refill_per_minute, burst_before, refill_per_minute_before, actor_id, reason, created_at
+      FROM api_rate_tier_changes ORDER BY seq DESC LIMIT 100
+    `,
+  );
   return {
     asOf: now.toISOString(),
     tiers: policy ? [...policy.tiers] : [],
@@ -506,10 +511,9 @@ export async function rateTierDesk(sql: Queryable, owner: RatePolicy | null, now
 export async function setRateTier(
   sql: Sql,
   owner: RatePolicy | null,
-  actorId: string,
-  input: RateTierSetInput,
-  now: Date = new Date(),
+  change: { readonly actorId: string; readonly input: RateTierSetInput; readonly now?: Date },
 ): Promise<RateTierDeskOutput> {
+  const { actorId, input, now = new Date() } = change;
   if (!owner) throw new RateLimitError('API rate limits are not set', 'identity.rate_limits_unset');
   if (!owner.tiers.some((tier) => tier.id === input.tierId)) {
     throw new RateLimitError('The owner has not set that tier', 'identity.rate_tier_not_set');
@@ -517,7 +521,8 @@ export async function setRateTier(
   await sql.begin(async (t) => {
     await t`LOCK TABLE api_rate_tier_changes IN SHARE ROW EXCLUSIVE MODE`;
     const policy = overlay(owner, await newestPerTier(t));
-    const before = policy.tiers.find((tier) => tier.id === input.tierId)!;
+    const before = policy.tiers.find((tier) => tier.id === input.tierId);
+    if (!before) throw new RateLimitError('The owner has not set that tier', 'identity.rate_tier_not_set');
     const next = policy.tiers.map((tier) =>
       tier.id === input.tierId ? { id: tier.id, burst: input.burst, refillPerMinute: input.refillPerMinute } : tier,
     );
