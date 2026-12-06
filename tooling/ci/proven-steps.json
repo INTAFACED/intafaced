@@ -1,8 +1,8 @@
 {
   "about": "The steps main's proof count holds proven. A pull request's journeys run is red when one of them fails, is skipped or is missing there (tooling/ci/journey-verdict.mjs judgeOwn). Written by tooling/ci/proven-steps.mjs; never edit by hand.",
-  "run": 19953,
-  "run_sha": "5af8a0d0f3ae5539b3ba0460630123df6924116c",
-  "count": 1009,
+  "run": 20078,
+  "run_sha": "3360b4ed6d3dc1006f7f195e93e6af1b0b87a943",
+  "count": 1011,
   "steps": [
     "J-academy-11#1",
     "J-academy-11#2",
@@ -566,6 +566,7 @@
     "J-derivatives-32#4",
     "J-derivatives-32#5",
     "J-derivatives-32#6",
+    "J-derivatives-32#7",
     "J-derivatives-33#1",
     "J-derivatives-33#2",
     "J-derivatives-33#3",
@@ -580,6 +581,7 @@
     "J-derivatives-35#1",
     "J-derivatives-35#2",
     "J-derivatives-35#3",
+    "J-derivatives-35#4",
     "J-derivatives-35#5",
     "J-derivatives-35#6",
     "J-developer-01#2",

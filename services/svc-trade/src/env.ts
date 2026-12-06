@@ -6,6 +6,14 @@ import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
 import { HEADLINES_SOURCES } from './market-facts/headlines.js';
 import { OPTION_QUOTE_SOURCES } from './spot/options-outside-quotes.js';
 
+/**
+ * A call to the venue server waits, by default, for the longest the Hyperliquid venue server holds a person's read for
+ * the box's weight room (`BOX_WEIGHT_BUDGET.waitMs`, 8 s), then for the read itself (5 s). Shorter, a read the budget
+ * lets through after its wait is cut off here as "no answer within the timeout", and the weight it then spends answers
+ * nobody. Held by env-user-venue-timeout.test.ts, which reads the budget itself.
+ */
+const USER_VENUE_TIMEOUT_DEFAULT_MS = 13_000;
+
 // Both, and they are not alternatives. `edgeEnvSchema` authenticates the USER a
 // request claims to carry; `internalServiceEnvSchema` authenticates the SERVICE
 // making the call. A mounted money service needs both — see #50.
@@ -25,8 +33,12 @@ const schema = serviceEnvSchema
       TRADE_USER_VENUE_URL: z.string().default(''),
       // J-derivatives-28: more user-signed venues beside TRADE_USER_VENUE_URL, comma-separated; the ticket routes over all.
       TRADE_USER_VENUE_URLS: z.string().default(''),
-      /** Per call to the venue, milliseconds. A submit that times out is `definite: false` and is read back. */
-      TRADE_USER_VENUE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
+      /**
+       * Per call to the venue, milliseconds. A submit that times out is `definite: false` and is read back. The default
+       * outlasts the venue server's wait for weight room (`USER_VENUE_TIMEOUT_DEFAULT_MS`), so a read it will let through
+       * is never abandoned as unanswered.
+       */
+      TRADE_USER_VENUE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(USER_VENUE_TIMEOUT_DEFAULT_MS),
       /** Owner value: our builder address on the venue (lowercase 0x). Blank refuses orders `builder_fee_not_published`. */
       TRADE_USER_VENUE_BUILDER_ADDRESS: z.string().default(''),
       /** Owner value: our builder fee, basis points as a decimal string (`0.5` is half a bp). Blank refuses orders. */

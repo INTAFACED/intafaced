@@ -58,9 +58,10 @@ describe('money in and out (ramps, deposit and withdraw) sits on the desk kit, o
     expect(room.closest(OLD_WRAPPER)).toBeNull();
   });
 
-  it('a money room not yet moved keeps the old wrapper', async () => {
+  it('another money room never takes the money in and out wrapper', async () => {
     act(() => root.render(<LegacyRoom area="money" path="/bank/transfers" />));
     const room = await drawn();
-    expect(room.closest('.legacy-room')).not.toBeNull();
+    expect(room.closest('.money-room')).toBeNull();
+    expect(room.closest('.bank-room')).not.toBeNull();
   });
 });
