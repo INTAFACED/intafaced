@@ -133,6 +133,7 @@
   { "path": "bots.recurring.submitPermission", "type": "mutation", "caller": "scope" },
   { "path": "bots.recurring.terminate", "type": "mutation", "caller": "scope" },
   { "path": "bots.recurring.update", "type": "mutation", "caller": "scope" },
+  { "path": "coins.facts", "type": "query", "caller": "public" },
   { "path": "convert.accept", "type": "mutation", "caller": "scope" },
   { "path": "convert.execute", "type": "mutation", "caller": "scope" },
   { "path": "convert.limitCancel", "type": "mutation", "caller": "scope" },
