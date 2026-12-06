@@ -1,7 +1,7 @@
 // volt-room: /bank/safety/lost-phone
 import { useState, type FormEvent } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { FlowTemplate, type Refusal, type RoomState } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox } from '@intafaced/ui/lit';
+import { FlowTemplate, SelectField, TextField, type Refusal, type RoomState } from '@intafaced/ui/lit/templates';
 import {
   EXTRA_CONTROLS,
   EXTRA_CONTROLS_ASSETS,
@@ -226,46 +226,33 @@ export function LostPhoneRoom() {
             <form aria-label={t('extrasTitle')} onSubmit={saveExtras}>
               <fieldset>
                 {EXTRA_CONTROLS.map((control) => (
-                  <label key={control} className="lt-field">
-                    <input
-                      type="checkbox"
-                      name="controls"
-                      value={control}
-                      checked={controls.includes(control)}
-                      onChange={(e) => setPicked(e.target.checked ? [...controls, control] : controls.filter((c) => c !== control))}
-                    />
-                    <span>{t(`control_${control}`)}</span>
-                  </label>
+                  <Checkbox
+                    key={control}
+                    name="controls"
+                    value={control}
+                    checked={controls.includes(control)}
+                    onCheckedChange={(checked) => setPicked(checked ? [...controls, control] : controls.filter((c) => c !== control))}
+                  >
+                    {t(`control_${control}`)}
+                  </Checkbox>
                 ))}
               </fieldset>
-              <label className="lt-field">
-                <span>{t('allowanceLabel')}</span>
-                <input name="allowance" inputMode="decimal" value={allowance} onChange={(e) => setAmount(e.target.value)} />
-              </label>
-              <label className="lt-field">
-                <span>{t('assetLabel')}</span>
-                <select
-                  name="allowanceAsset"
-                  value={allowanceAsset}
-                  onChange={(e) => setAsset(e.target.value as (typeof EXTRA_CONTROLS_ASSETS)[number])}
-                >
-                  {EXTRA_CONTROLS_ASSETS.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="lt-field">
-                <span>{t('passwordLabel')}</span>
-                <input
-                  type="password"
-                  name="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </label>
+              <TextField label={t('allowanceLabel')} name="allowance" inputMode="decimal" value={allowance} onChange={setAmount} />
+              <SelectField
+                label={t('assetLabel')}
+                name="allowanceAsset"
+                value={allowanceAsset}
+                onChange={(value) => setAsset(value as (typeof EXTRA_CONTROLS_ASSETS)[number])}
+                options={EXTRA_CONTROLS_ASSETS}
+              />
+              <TextField
+                label={t('passwordLabel')}
+                type="password"
+                name="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={setPassword}
+              />
               {passkey ? <p role="status">{t('passkeyReady')}</p> : <OwnerPasskey disabled={busy} onAnswer={setPasskey} />}
               <Button type="submit" tone="primary" aria-busy={busy || undefined} disabled={busy || !proven || !allowance.trim()}>
                 {t('saveExtras')}
@@ -286,22 +273,20 @@ export function LostPhoneRoom() {
           <section aria-labelledby="lost-phone-location" data-testid="lost-phone__location">
             <h2 id="lost-phone-location">{t('locationTitle')}</h2>
             <p>{t('locationBody')}</p>
-            <label className="lt-field">
-              <input
-                type="checkbox"
-                name="locationConsent"
-                checked={location?.consent ?? false}
-                disabled={busy || !location}
-                onChange={(e) =>
-                  void change(
-                    IDENTITY_ACCOUNT_SAFETY_SET_LOCATION_CONSENT,
-                    { consent: e.target.checked },
-                    e.target.checked ? t('locationTurnedOn') : t('locationTurnedOff'),
-                  )
-                }
-              />
-              <span>{t('locationToggle')}</span>
-            </label>
+            <Checkbox
+              name="locationConsent"
+              checked={location?.consent ?? false}
+              disabled={busy || !location}
+              onCheckedChange={(checked) =>
+                void change(
+                  IDENTITY_ACCOUNT_SAFETY_SET_LOCATION_CONSENT,
+                  { consent: checked },
+                  checked ? t('locationTurnedOn') : t('locationTurnedOff'),
+                )
+              }
+            >
+              {t('locationToggle')}
+            </Checkbox>
             {location?.consent ? (
               <div data-testid="lost-phone__signals">
                 {location.changedAt ? (

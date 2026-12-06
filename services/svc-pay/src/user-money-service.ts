@@ -1912,11 +1912,14 @@ export class UserMoneyService {
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`purchase-hold:${input.userId}:${input.assetId}`}, 0))`;
     const held = await this.purchaseHolds.held(input.userId, input.assetId);
     if (held.heldAmount === 0n) return;
-    const available = await this.availableBalance(input.userId, input.assetId);
+    // The claims are summed BEFORE the ledger is read. Another withdrawal turns `held` only after its hold is on
+    // the ledger, so one missed here because it already left `pending` is in the balance read next. Read the other way
+    // round, a withdrawal that books its hold and turns `held` between the two reads is counted by neither.
     const [claimed] = await tx<Array<{ total: string }>>`
       SELECT coalesce(sum(amount + coalesce(fee, 0)), 0)::text AS total FROM pay.withdrawals
        WHERE user_id = ${input.userId} AND asset_id = ${input.assetId} AND status = 'pending'
     `;
+    const available = await this.availableBalance(input.userId, input.assetId);
     const free = available - held.heldAmount - parseAmount(claimed?.total ?? '0');
     const withdrawable = free > 0n ? free : 0n;
     if (input.amount <= withdrawable) return;
