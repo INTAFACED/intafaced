@@ -1407,3 +1407,9 @@
 :where(.pd) .lo-key-edit:disabled {
   cursor: default;
 }
+/* An option with its (i) beside it, as Open P&L % in the redesign's chart Trading page (S07d). */
+.pd .lo-radio-tip {
+  display: flex;
+  align-items: center;
+  gap: 0.2857rem;
+}

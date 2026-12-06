@@ -12,7 +12,8 @@ import { embeddedWalletClient } from '../embedded-wallet/provider-client';
 import { createTradingSessionApi } from '../embedded-wallet/trading-session';
 import { matchesOwnerActionTypedData } from '../embedded-wallet/TradingSession';
 import { canonicalAmount, outcomeUnknown, plainDecimal } from '../venue-wallet/venue-account-api';
-import { createPqMoneyApi, pqSendKey } from './post-quantum-api';
+import { createPqMoneyApi } from './post-quantum-api';
+import { forgetPqSendKey, holdPqSendKey } from './pq-send-key';
 import { postQuantumCopy } from './post-quantum-copy';
 
 type T = ReturnType<typeof postQuantumCopy.useCopy>['t'];
@@ -48,7 +49,6 @@ export function PqMoneyIn(props: { api: ApiClient; userId: string; account: Prot
     `pq-arrivals:${account.address}:${ready ? 'on' : 'off'}:${epoch}`,
   );
   const [amount, setAmount] = useState('');
-  const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mark = (figure: string) => (ready?.test ? `TEST ${plainDecimal(figure)} ${ASSET}` : `${plainDecimal(figure)} ${ASSET}`);
   const said = (title: string, body: string, code?: string): Refusal => ({
@@ -73,22 +73,24 @@ export function PqMoneyIn(props: { api: ApiClient; userId: string; account: Prot
     const client = embeddedWalletClient(wallet.data.provider, own);
     if (!own || !client) return onRefusal(said(t('noWalletTitle'), t('noWalletBody')));
     const owner = own.address.toLowerCase();
-    const sendKey = pending ?? pqSendKey(owner, Date.now());
-    setPending(sendKey);
+    const destination = account.address.toLowerCase();
+    const sendKey = holdPqSendKey(owner, destination, Date.now());
+    if (!sendKey) return onRefusal(said(t('keyUnkeptTitle'), t('keyUnkeptBody')));
+    const forget = () => forgetPqSendKey(owner, destination, sendKey);
     const prepared = await venue.prepare({
       owner,
       signer: { role: 'owner', address: owner },
-      intent: { kind: 'usd_send', destination: account.address.toLowerCase(), asset: ASSET, amount: value, sendKey },
+      intent: { kind: 'usd_send', destination, asset: ASSET, amount: value, sendKey },
     });
     if (!prepared.ok) {
-      if (!outcomeUnknown(prepared.reason)) setPending(null);
+      if (!outcomeUnknown(prepared.reason)) forget();
       return refused(prepared);
     }
     let signature = { digest: prepared.data.prepared.digest, signature: '0x', signedBy: owner };
     if (!prepared.data.signed) {
       const expected = { kind: 'usd_send', destination: account.address, amount: value } as const;
       if (!matchesOwnerActionTypedData(prepared.data.prepared.typedData, expected, { owner, venueId: ready.venue.id, test: ready.test })) {
-        setPending(null);
+        forget();
         return onRefusal(said(t('mismatchTitle'), t('mismatchBody')));
       }
       const signed = await client.signTypedData(own.providerWalletId, prepared.data.prepared.typedData);
@@ -97,12 +99,12 @@ export function PqMoneyIn(props: { api: ApiClient; userId: string; account: Prot
     }
     const submitted = await venue.submit(prepared.data.actionKey, signature);
     if (!submitted.ok) {
-      if (!outcomeUnknown(submitted.reason)) setPending(null);
+      if (!outcomeUnknown(submitted.reason)) forget();
       return refused(submitted);
     }
     const outcome = submitted.data.outcome;
     if (!outcome.definite) return onRefusal(said(t('sendUnknownTitle'), t('sendUnknownBody')));
-    setPending(null);
+    forget();
     if (!outcome.accepted) return onRefusal(said(t('sendTitle'), outcome.refusal.detail, outcome.refusal.code));
     setAmount('');
     setEpoch((n) => n + 1);

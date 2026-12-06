@@ -22,9 +22,29 @@ function developer() {
   return who;
 }
 
-const ROOMS = ['Start', 'Studio', 'Backtest', 'Sandbox', 'Execution'];
+// Every Algo dev room, in the order the room bar lists them, with where each one opens
+// (apps/customer/src/features/quant/QuantRooms.tsx QUANT_ROOMS, labels from algo-copy.ts).
+const ROOMS = [
+  ['Start', '/quant'],
+  ['Strategies', '/quant/strategies'],
+  ['Shared with me', '/quant/shared'],
+  ['Library', '/quant/library'],
+  ['Live runs', '/quant/live'],
+  ['Limits', '/quant/limits'],
+  ['Studio', '/quant/studio'],
+  ['Backtest', '/quant/backtest'],
+  ['Sandbox', '/quant/sandbox'],
+  ['Editor', '/quant/editor'],
+  ['Tester', '/quant/tester'],
+  ['Optimiser', '/quant/optimise'],
+  ['Data', '/quant/data'],
+  ['Execution', '/execution'],
+];
 
-test(`${J} #1 opens Algo dev from the Trade menu: every room listed, quick start at zero of three, no strategy saved`, async ({ page }) => {
+test(`${J} #1 opens Algo dev from the Trade menu: every room listed, quick start at zero of three, no strategy saved`, async ({
+  page,
+  stepPicture,
+}) => {
   const who = await signUp(page, 'ja');
   await verify(page, who);
   run.reset({ account: who });
@@ -40,9 +60,13 @@ test(`${J} #1 opens Algo dev from the Trade menu: every room listed, quick start
   await expect(page).toHaveURL(/\/quant$/);
   await expect(page.getByRole('heading', { name: 'Algo dev', level: 1 })).toBeVisible();
 
-  // Every room is listed, none hidden, and each one opens.
+  // Every room is listed, exactly the product's rooms in order, and none is hidden.
   const rooms = page.getByRole('navigation', { name: 'Algo dev rooms' });
-  for (const name of ROOMS) await expect(rooms.getByRole('link', { name })).toBeVisible();
+  const listed = await rooms
+    .getByRole('link')
+    .evaluateAll((links) => links.map((link) => [link.textContent.trim(), new URL(link.href).pathname]));
+  expect(listed).toEqual(ROOMS);
+  for (const [name] of ROOMS) await expect(rooms.getByRole('link', { name, exact: true })).toBeVisible();
   await expect(rooms.getByRole('link', { name: 'Start' })).toHaveAttribute('aria-current', 'page');
 
   // The quick start is ticked from this account's own rows: nothing yet, and no sample strategy anywhere.
@@ -51,17 +75,14 @@ test(`${J} #1 opens Algo dev from the Trade menu: every room listed, quick start
   await expect(page.getByText('No strategy is saved yet.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Your strategies' }).getByRole('table')).toHaveCount(0);
   await expect(page.getByText('Simulated only.')).toBeVisible();
+  await stepPicture();
 
   // Each room in the list opens its own page.
-  for (const [name, path] of [
-    ['Studio', /\/quant\/studio$/],
-    ['Backtest', /\/quant\/backtest$/],
-    ['Sandbox', /\/quant\/sandbox$/],
-  ]) {
+  for (const [name, path] of ROOMS.filter(([room]) => ['Studio', 'Backtest', 'Sandbox'].includes(room))) {
     await page.goto('/quant');
-    await page.getByRole('navigation', { name: 'Algo dev rooms' }).getByRole('link', { name }).click();
-    await expect(page).toHaveURL(path);
-    await expect(page.getByRole('navigation', { name: 'Algo dev rooms' }).getByRole('link', { name })).toHaveAttribute(
+    await page.getByRole('navigation', { name: 'Algo dev rooms' }).getByRole('link', { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.getByRole('navigation', { name: 'Algo dev rooms' }).getByRole('link', { name, exact: true })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -113,6 +134,7 @@ const templateNumbers = (rules) => [
 
 test(`${J} #2 picks a starter template and presses Use: a draft with every number blank and no return claim; Use again after a lost reply leaves one draft`, async ({
   page,
+  stepPicture,
 }) => {
   // The product keeps a template's numbers blank, not this fixture: the publish door refuses a template with one set.
   const numbered = await opsPublish({
@@ -169,6 +191,7 @@ test(`${J} #2 picks a starter template and presses Use: a draft with every numbe
   }
   await expect(page.getByLabel('Simulated starting cash')).toHaveValue('');
   await expect(page.getByTestId('quant-save-state')).toContainText('Fill in a name, the starting cash');
+  await stepPicture(page);
 
   // One draft: this account's one Studio draft slot holds the template, once, with every number still blank, and the
   // account has no saved strategy.
@@ -194,6 +217,7 @@ test(`${J} #2 picks a starter template and presses Use: a draft with every numbe
 
 test(`${J} #3 types the signal rule inputs: a blank required input refuses by name and nothing runs; filled, the builder shows the generated source`, async ({
   page,
+  stepPicture,
 }) => {
   await signIn(page, developer());
   await page.goto('/quant/studio');
@@ -245,6 +269,7 @@ test(`${J} #3 types the signal rule inputs: a blank required input refuses by na
   await builder.getByRole('button', { name: 'Build source' }).click();
   await expect(source).toContainText('const fast = ema(closes, 3);');
   await expect(source).not.toContainText('The rules changed');
+  await stepPicture();
 
   // Nothing was saved: the library is still empty. Clear the form for the next step (the second press confirms).
   await expect(page.getByText('No strategy is saved yet.')).toBeVisible();
@@ -344,6 +369,7 @@ const WINDOW_MINUTES = 60;
 
 test(`${J} #5 sets cash, a window, the fee, slippage and delay, and runs with slippage blank: a refusal names slippage and nothing runs; the published fee rates show`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(15 * 60_000);
   // The TEST market maker trades about once a minute: fix the window once the last hour holds a closed round trip of the
@@ -395,6 +421,7 @@ test(`${J} #5 sets cash, a window, the fee, slippage and delay, and runs with sl
   await expect(room.getByLabel('Slippage (basis points)')).toHaveAttribute('aria-invalid', 'true');
   await expect(room.getByTestId('quant-bar-result')).toHaveCount(0);
   expect(started).toEqual([400]);
+  await stepPicture();
   // Nothing ran: the quick start's backtest step is still open.
   await page.goto('/quant');
   await expect(page.getByTestId('quant-quick-start-count')).toHaveText('1 of 3 steps done');
@@ -402,6 +429,7 @@ test(`${J} #5 sets cash, a window, the fee, slippage and delay, and runs with sl
 
 test(`${J} #6 runs on the TEST tape: sided trades, equity moving with them, fees subtracted from gross, no fill inside a gap; the same inputs again read back the same stored run`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(15 * 60_000);
   const { window } = run.read();
@@ -525,6 +553,9 @@ test(`${J} #6 runs on the TEST tape: sided trades, equity moving with them, fees
   // The same inputs again: the same stored run, not a second one.
   await room.getByTestId('quant-backtest-run').click();
   await expect(result).toHaveAttribute('data-run-id', runId);
+  await result.getByRole('button', { name: 'Orders and trades', exact: true }).click();
+  await expect(result.getByTestId('quant-bar-trade')).toHaveCount(trades.length);
+  await stepPicture();
   run.write({ backtest: { runId, net, trades: trades.length } });
   await page.goto('/quant');
   await expect(page.getByTestId('quant-quick-start-count')).toHaveText('2 of 3 steps done');
@@ -549,6 +580,7 @@ async function runBacktest(page, window, slippage = '5') {
 
 test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and trade statistics from the run's own trades; win rate reads "no trades" on an empty run and Sharpe is not set while the risk-free rate is blank`, async ({
   page,
+  stepPicture,
 }) => {
   const { window, backtest } = run.read();
   if (!window || !backtest) throw new Error(`${J} #6 stored no run, so this step has no metrics to read`);
@@ -588,15 +620,27 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
   const losses = profits.filter((profit) => profit < 0n);
   await expect(figure('wins')).toHaveAttribute('data-value', String(wins.length));
   await expect(figure('losses')).toHaveAttribute('data-value', String(losses.length));
-  // Profit factor is gross profit over gross loss, or "not defined" with its reason when nothing lost.
-  if (losses.length) {
-    const gained = wins.reduce((sum, profit) => sum + profit, 0n);
-    const lost = -losses.reduce((sum, profit) => sum + profit, 0n);
-    const shown = Number(await figure('profitFactor').getAttribute('data-value'));
-    expect(shown).toBeCloseTo(Number((gained * 10_000n) / lost) / 10_000, 2);
-  } else {
-    await expect(figure('profitFactor')).toHaveAttribute('data-reason', 'no_losing_trades');
-  }
+  // Profit factor is gross profit over gross loss, rounded down (compared to four places), or "not defined" with its
+  // reason when nothing lost (services/svc-quant/src/engine/metrics.ts).
+  const gained = wins.reduce((sum, profit) => sum + profit, 0n);
+  const lost = -losses.reduce((sum, profit) => sum + profit, 0n);
+  const fourPlaces = (text) => {
+    const [whole, fraction = ''] = text.split('.');
+    return `${whole}.${`${fraction}0000`.slice(0, 4)}`;
+  };
+  const quotient = lost > 0n ? (gained * 10_000n) / lost : 0n;
+  const factor = figure('profitFactor');
+  await expect
+    .poll(async () => {
+      const value = await factor.getAttribute('data-value');
+      // An undefined figure renders an empty value, a defined one an empty reason (result-words.ts metricView).
+      return { value: value ? fourPlaces(value) : null, reason: (await factor.getAttribute('data-reason')) || null };
+    })
+    .toEqual(
+      lost > 0n
+        ? { value: `${quotient / 10_000n}.${String(quotient % 10_000n).padStart(4, '0')}`, reason: null }
+        : { value: null, reason: 'no_losing_trades' },
+    );
 
   // Drawdown is the largest fall from a running peak of the equity curve, run-up the largest rise from a running trough.
   let peak = curve[0];
@@ -617,6 +661,7 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
     await expect(figure(key)).toHaveAttribute('data-reason', 'quant.risk_free_unset');
     await expect(figure(key)).toContainText('Not set: the risk-free rate is not published');
   }
+  await stepPicture();
 
   // An empty run: a window of the first two closed bars has no cross, so no trade. Win rate reads "no trades", not 0.
   const [first] = await closedBarsSince(window.from);
@@ -636,6 +681,7 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
 
 test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the equity curve with a marker on each fill, the trades with their side, and a CSV of one row per trade with formula cells neutralised`, async ({
   page,
+  stepPicture,
 }) => {
   const { window, backtest } = run.read();
   if (!window || !backtest) throw new Error(`${J} #6 stored no run, so this step has nothing to chart`);
@@ -713,9 +759,13 @@ test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the e
   values.forEach((value, i) => {
     const expectedY = H - Number(((value - bottom) * BigInt(H) * 1000n) / (top - bottom)) / 1000;
     expect(Math.abs(drawn[i][1] - expectedY), `y of point ${i} (equity ${stored.equity[i].equity})`).toBeLessThanOrEqual(1);
-    if (value === top) expect(drawn[i][1]).toBe(0);
-    if (value === bottom) expect(drawn[i][1]).toBe(H);
   });
+  // Every point at the highest equity sits on the top edge, and every point at the lowest on the bottom edge.
+  const edgeYs = (edge) => drawn.filter((_, i) => values[i] === edge).map(([, y]) => y);
+  const peaks = edgeYs(top);
+  const troughs = edgeYs(bottom);
+  expect(peaks, 'every highest-equity point is drawn at the top edge').toEqual(peaks.map(() => 0));
+  expect(troughs, 'every lowest-equity point is drawn at the bottom edge').toEqual(troughs.map(() => H));
   // One marker per fill, in order, with its side, on the curve's point for the bar it filled on: a triangle whose tip
   // (the vertex off the other two's line) sits straight above that point for a buy and straight below it for a sell.
   const markers = await result
@@ -734,13 +784,15 @@ test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the e
     expect(tip[0], `the ${side} marker at ${ts} is centred on its bar`).toBe(x);
     expect((base[0][0] + base[1][0]) / 2).toBe(x);
     const baseY = base[0][1];
-    if (side === 'buy') expect(tip[1]).toBeLessThan(baseY);
-    else expect(tip[1]).toBeGreaterThan(baseY);
+    expect(Math.sign(tip[1] - baseY), `the ${side} marker at ${ts} points ${side === 'buy' ? 'up' : 'down'}`).toBe(
+      { buy: -1, sell: 1 }[side],
+    );
     // The triangle straddles the curve's point for that bar.
     expect(Math.min(tip[1], baseY)).toBeLessThanOrEqual(y);
     expect(Math.max(tip[1], baseY)).toBeGreaterThanOrEqual(y);
   }
   await expect(result.getByText(/^Equity by bar\. A triangle pointing up marks a buy/)).toBeVisible();
+  await stepPicture();
 
   // Formula cells are neutralised in the file this screen saves: the run's reply is read again with one TEST cell
   // that begins with an equals sign (the service never sends one), and the saved file starts that cell with an apostrophe.

@@ -227,6 +227,10 @@ export const venueCopy = defineCopy('trade.venue', {
   'Session line expired': 'Your trading session ended at its expiry. Start a new one to trade.',
   'Session line ended': 'Your trading session was ended. Start a new one to trade.',
   'Session line replaced': 'A newer trading session, started in another tab or device, replaced this one. Start a new one here to trade.',
+  'Session start replaces other':
+    'Your venue account already holds as many trading sessions as it allows. Starting one here ends the session started {time} on another device or browser, which then has to start again to trade.',
+  'Session start replaces here':
+    'Your venue account already holds as many trading sessions as it allows. Starting one here ends your earlier session in this browser, started {time}.',
   'Session line refused': 'The venue refused the trading session: {detail}',
   'Session refused no detail': 'The venue refused the trading session.',
   'Session rejected': 'You declined the approval in your wallet. No session was started.',
