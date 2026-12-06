@@ -26,7 +26,34 @@ export type PanelHead = {
   link?: { group: string; label: string };
   /** The menu's own items, before Reset layout (joining a link group). */
   items?: readonly MenuItemSpec[];
+  /** What the link square's own menu offers: the groups to join, and leaving one; absent or empty, the square is a mark. */
+  linkItems?: readonly MenuItemSpec[];
 };
+
+/**
+ * The head's first cell: the link group's square. Where the panel can change its group, the square is the redesign's key
+ * (a 44 by 43 cell, its fill changing under the pointer and while pressed) opening the groups to join; otherwise it only
+ * shows the group.
+ */
+export function LinkKey({ head, className = 'color-chip' }: { head: PanelHead; className?: string }) {
+  const { t } = perpsCopy.useCopy();
+  const label = head.link?.label ?? t('Link group', { symbol: head.market.symbol, n: 1 });
+  const chip = <span className={className} role="img" aria-label={label} data-group={head.link?.group ?? '1'} />;
+  if (!head.linkItems?.length) return <span className="pd-head-cell pd-head-link">{chip}</span>;
+  return (
+    <span className="pd-head-cell pd-head-link" data-key="">
+      <Menu
+        tone="bare"
+        className="pd-link-key"
+        align="start"
+        triggerLabel={label}
+        label={chip}
+        container={head.layer}
+        items={head.linkItems}
+      />
+    </span>
+  );
+}
 
 const RESET_LABEL = { can: 'Reset layout', 'at-preset': 'Reset layout at preset', scratch: 'Reset layout scratch' } as const;
 
@@ -99,16 +126,7 @@ export function Panel({
           if (!inOpenMenu && !e.target.closest('button, input, a, label')) grip?.onPointerDown?.(e);
         }}
       >
-        {account ? null : (
-          <span className="pd-head-cell pd-head-link">
-            <span
-              className="color-chip"
-              role="img"
-              aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
-              data-group={head.link?.group ?? '1'}
-            />
-          </span>
-        )}
+        {account ? null : <LinkKey head={head} />}
         {account || type === 'watchlist' || type === 'scanner' ? null : (
           <span className="pd-head-cell pd-head-search">
             <MarketSearch head={head} narrow={narrows ? setNarrowed : undefined} />
