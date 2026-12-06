@@ -16,7 +16,7 @@ export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
  * The rooms of an old area that already draw wholly on the desk's kit (lit parts, `--lit-*` roles): they render straight
  * into the shell, outside `.legacy-room`, so none of its element styles reaches them. Today: Support, whose own element defaults are in features/more/support-room.css.
  */
-export const onDeskKit = (area: LegacyArea, path: string) => area === 'more' && /^\/support(?:[/?#]|$)/.test(path);
+const onDeskKit = (area: LegacyArea, path: string) => area === 'more' && /^\/support(?:[/?#]|$)/.test(path);
 
 /**
  * Renders an old view inside the new shell. Its element selectors (`button`, `a`, `h1`, `table`, …)
