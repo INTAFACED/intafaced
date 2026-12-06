@@ -83,5 +83,5 @@ test('the run has one verdict: the job the merge seal reads passes only when the
   assert.match(roll, /\n {4}needs: \[money-rooms, desk\]\n/);
   assert.match(roll, /\n {4}if: \$\{\{ !cancelled\(\) \}\}\n/, 'it runs when a part is red, and fails');
   assert.match(roll, /test "\$ROOMS" = success && test "\$DESK" = success/);
-  assert.match(jobText('seal-start'), /\n {4}needs: \[money\]\n/, 'the seal starts after the verdict');
+  assert.match(jobText('seal-start'), /\n {4}needs: \[money-rooms, desk, money\]\n/, 'the seal starts after the verdict');
 });
