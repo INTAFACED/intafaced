@@ -44,8 +44,7 @@ describe('developer portal model', () => {
     for (const section of SECTIONS) expect(findRoom(`/developers/${section.id}`)?.area).toBe('public');
   });
   // J-developer-01 #1: a section published elsewhere opens as itself. Its link lands on a room of the app's own route
-  // table, never the unknown address; the browser step checks the link and stays in the portal, since the beta leaves
-  // some of these rooms out.
+  // table, never the unknown address; the browser step also opens it in the running app.
   it('links every section published elsewhere to a room the app routes', () => {
     // A section whose published page is its own portal address (`/developers/sandbox`) opens there, as the browser step shows.
     const elsewhere = SECTIONS.flatMap((section) =>

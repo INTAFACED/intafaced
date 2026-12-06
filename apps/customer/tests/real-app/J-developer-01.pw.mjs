@@ -249,10 +249,11 @@ test(`${J} #1 opens /developers: sections per audience with an access statement 
         `No page is published for this section. It is waiting on ${section.blocker}.`,
       );
     } else if (section.href !== section.route) {
-      // A section published elsewhere links to that page. The page is another area's room (merchant payments, business
-      // cards) that the beta leaves out, so the step stays in the portal; that the link lands on a room the app routes is
-      // proven below the browser (src/features/developers/developers.test.tsx, "links every section published elsewhere").
+      // A section published elsewhere links to that page, and the page opens as itself.
       await expect(main.getByRole('link', { name: /Open the published page/ }), section.title).toHaveAttribute('href', section.href);
+      await page.goto(section.href);
+      await expect(page.getByRole('main').getByRole('heading').first(), section.href).toBeVisible();
+      await expect(page.getByRole('heading', { name: /No such (developer )?page/ }), section.href).toHaveCount(0);
     }
   }
 });
