@@ -2,9 +2,8 @@
 import { test, expect } from './journey.mjs';
 import { signUp, verify } from './desk.mjs';
 import { api } from './stack.mjs';
-import { MINUTE, minuteStart } from './clock.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { openVenueDesk, sameDecimal, testVenue, venueForThisFile } from './venue.mjs';
+import { openVenueDesk, sameDecimal, seedChartCandles, venueForThisFile } from './venue.mjs';
 
 // intafaced#13806, the desk half: on the perp desk's Options layout a person buys one paper call from the chain; it fills
 // at the contract's TEST ask, shows in Positions marked Paper and on the underlying's chart (C96 "Include option positions
@@ -22,22 +21,6 @@ const PHONE = { width: 390, height: 844 };
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
-
-/**
- * TEST setup, not the flow: the simulator's BTC-PERP has no trades on a fresh stack, and a market with none draws no
- * chart. Ten TEST prints at the simulator's own 60,000 give it candles, as option-orders-chart.pw.mjs does.
- */
-async function chartCandles() {
-  const now = minuteStart(Date.now());
-  const entries = Array.from({ length: 10 }, (_, n) => ({
-    tradedAt: new Date(now - (10 - n) * MINUTE + 5_000).toISOString(),
-    price: String(59_995 + (n % 3) * 5),
-    amount: '0.001',
-    takerSide: n % 2 === 0 ? 'buy' : 'sell',
-  }));
-  const seeded = await testVenue('/test/seed-prints', { symbol: 'BTC-PERP', entries });
-  expect(seeded.status, JSON.stringify(seeded.body)).toBe(200);
-}
 
 /** The paper options balance as svc-trade answers it to the person (`options.paperAccount`). */
 async function paperAccount(who) {
@@ -139,7 +122,7 @@ for (const [name, size] of [
     await page.setViewportSize(COMPUTER);
     const who = await signUp(page, 'popd');
     await verify(page, who);
-    await chartCandles();
+    await seedChartCandles('BTC-PERP');
     await openVenueDesk(page, who, DESK, testWalletKey());
     await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
     await expect(page.getByTestId('perps-option-chain')).toBeVisible({ timeout: 30_000 });

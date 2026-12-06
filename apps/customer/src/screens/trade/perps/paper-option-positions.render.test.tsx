@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The desk's Positions lists the paper option positions held, marked Paper, with their P&L from the contract's quote (#13806).
+// The desk's Positions lists the paper option positions held, marked Paper, with their P&L from the contract's quote.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type Dispatch, type SetStateAction } from 'react';
 import { Button, Segmented, Switch, formatAsOf } from '@intafaced/ui/lit';
 import { DecimalInput, Dialog, KeyValue } from '@intafaced/ui/lit/templates';
-import { dec, fmtAmount, type Loadable } from '../rooms/ui';
+import { fmtAmount, type Loadable } from '../rooms/ui';
 import type { ListedMarket, OptionsPolicy } from '../rooms/api';
 import { roomWords, type Words } from '../rooms/refusals';
 import { Refusal } from '../rooms/RoomNotices';
