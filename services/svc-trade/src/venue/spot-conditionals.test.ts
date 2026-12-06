@@ -1069,29 +1069,39 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       expect(await closeOf(rowId)).not.toBe('open');
     });
 
-    it('2: a crash after the close is signed and stored, before it is sent, then a revoke: the row ends, and nothing rests', async () => {
-      const rowId = await filledEntry();
-      const realSign = actions.signOnce.bind(actions);
-      let crashed = false;
-      actions.signOnce = (async (...args: Parameters<typeof actions.signOnce>) => {
-        const signed = await realSign(...args);
-        if (!crashed && isClose(args[1])) {
-          crashed = true;
-          throw new Error('TEST: the worker stops after the signature is stored, before it is sent');
+    it.each(['cancel', 'freeze'] as const)(
+      '2: a crash after the close is signed and stored, before it is sent, then a %s with the key still on the venue: nothing is sent, and the row reads cancelling',
+      async (how) => {
+        const rowId = await filledEntry();
+        const realSign = actions.signOnce.bind(actions);
+        let crashed = false;
+        actions.signOnce = (async (...args: Parameters<typeof actions.signOnce>) => {
+          const signed = await realSign(...args);
+          if (!crashed && isClose(args[1])) {
+            crashed = true;
+            throw new Error('TEST: the worker stops after the signature is stored, before it is sent');
+          }
+          return signed;
+        }) as typeof actions.signOnce;
+        await s.tick();
+        actions.signOnce = realSign;
+        expect(crashed).toBe(true);
+        expect(store.rows.get(rowId)!.status).toBe('placing');
+        const closeKey = spotKeys.leg(store.rows.get(rowId)!, 'close');
+        expect((await door.orderByKey(person, closeKey)).state).toBe('unknown');
+        if (how === 'cancel') expect(await s.cancel(person, rowId)).toMatchObject({ status: 'cancelling' });
+        else {
+          freeze.frozenUsers.add(USER);
+          await expect(s.applySelfFreeze(USER)).rejects.toThrow(/cancel pending/);
         }
-        return signed;
-      }) as typeof actions.signOnce;
-      await s.tick();
-      actions.signOnce = realSign;
-      expect(crashed).toBe(true);
-      expect(store.rows.get(rowId)!.status).toBe('placing');
-      expect((await door.orderByKey(person, spotKeys.leg(store.rows.get(rowId)!, 'close'))).state).toBe('unknown');
-      await s.revokeAgent(person, owner);
-      await s.tick();
-      await s.tick();
-      expect(store.rows.get(rowId)!.status).toBe('cancelled');
-      expect(await closeOf(rowId)).not.toBe('open');
-    });
+        await s.tick();
+        await s.tick();
+        // A cancel never puts the signed close up: the venue holds no order under its key, and the row stays visible.
+        expect((await door.orderByKey(person, closeKey)).state).toBe('unknown');
+        expect(await closeOf(rowId)).toBeNull();
+        expect(store.rows.get(rowId)!.status).toBe('cancelling');
+      },
+    );
 
     it('the CI review on #13982: a cancel recorded while the close is only prepared, the worker holding it gone: the close is never sent', async () => {
       const rowId = await filledEntry();

@@ -1151,7 +1151,7 @@ export class VenueSpotConditionals {
   private async finishCancel(row: SpotConditional): Promise<void> {
     const keys = [this.exitKey(row), spotKeys.leg(row, 'entry')];
     for (const key of keys) {
-      let read = await this.orderOf(row, key);
+      const read = await this.orderOf(row, key);
       // Prepared and never signed: withdrawn, so no pass still holding it can sign and send it after this row ends. A
       // send of it under way (`busy`), or one signed since the read, is read again on the next pass.
       if (read?.state === 'not_sent') {
@@ -1159,13 +1159,8 @@ export class VenueSpotConditionals {
         if (withdrawn === 'busy' || withdrawn === 'signed') return;
         continue;
       }
-      // The exit was signed and the venue has no answer for it, nor the order (a pass that crashed after signing it, or
-      // whose answer was lost): its stored bytes are sent again, which the venue places at most once, so the next read
-      // is definite and what rests is cancelled below. Left unread, the row would wait on it for good.
-      if (key === this.exitKey(row) && read?.state === 'unknown' && read.reason === 'not_on_venue_yet') {
-        if (!(await this.resendSigned(row, key))) return;
-        read = await this.orderOf(row, key);
-      }
+      // Signed with no answer and not on the venue (a pass that crashed after signing it, say): never sent from here, a
+      // cancel must not put an order up. The row stays `cancelling`, visible, and each pass reads the key again.
       if (!read || read.state !== 'accepted' || !read.order || VENUE_ORDER_FINAL[read.order.status]) {
         if (read && (read.state === 'unknown' || (read.state === 'accepted' && !read.order))) return; // not settled yet
         continue;
@@ -1181,24 +1176,6 @@ export class VenueSpotConditionals {
     }
     // A good-till-date order our engine cancelled at its expiry ends expired; every other cancel ends cancelled.
     await this.deps.store.move(row.id, 'cancelling', row.cancelReason === 'expired' ? 'expired' : 'cancelled', this.deps.now());
-  }
-
-  /**
-   * The action already signed under `key` sent again, as stored (no new signature, so a stopped key needs none): false
-   * while another send of it is under way, or when nothing signed is stored under the key.
-   */
-  private async resendSigned(row: SpotConditional, key: string): Promise<boolean> {
-    const actor = engineActor(row.userId, 'none');
-    const stored = await this.deps.door.stored(actor, key);
-    if (!stored?.signature) return false;
-    try {
-      await this.deps.door.submit(actor, key, stored.signature);
-    } catch (err) {
-      if (err instanceof UserVenueDoorError && err.code === 'idempotency.in_progress') return false;
-      if (err instanceof VenueRefusalError) return true; // the venue's answer, read back by the key
-      throw err;
-    }
-    return true;
   }
 
   /** One cancel of the venue order under `key`, signed by the agent key: true once the venue has answered it. */
