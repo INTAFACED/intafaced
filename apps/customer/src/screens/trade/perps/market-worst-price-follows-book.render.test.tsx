@@ -354,4 +354,36 @@ describe('an untouched Market worst price follows the book', () => {
     expect(asked.amount).not.toBe(atPolled);
     expect(Number(atSent.loss)).toBeLessThanOrEqual(12);
   });
+
+  // The size worked out at the last poll's bound never refuses a Market order whose worst price follows the
+  // book; only the size at the fresh bound it sends is judged.
+  it('a size from risk refused at the polled bound but whole at the fresh one is reviewed at the fresh one, never refused once', async () => {
+    deskStatus = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } };
+    mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
+    render();
+    await pickMarket();
+    await act(async () =>
+      [...ticket().querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('More order options'))!.click(),
+    );
+    await act(async () => ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!.click());
+    const riskField = () =>
+      document.getElementById(
+        [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!.htmlFor,
+      ) as HTMLInputElement;
+    const risked = () => ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]')!.dataset;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(riskField(), '1.2');
+      riskField().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await type('Stop loss (optional)', '89000');
+    // At the polled bound, 90450, a loss of 1.2 USDC at a stop of 89000 buys less than one 0.001 lot.
+    expect(risked().reason).toBe('below_minimum');
+    // The ask falls before the next poll answers: at the fresh bound, 89947, one lot loses less than 1.2 USDC.
+    mockState.best = { bid: '89490', ask: '89500' };
+    await press(ticket(), 'Review long');
+    expect(ticket().querySelector('[role="alert"]')).toBeNull();
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ type: 'market', price: '89947', amount: '0.001' });
+  });
 });

@@ -1,4 +1,16 @@
-import { encodeFunctionData, getAddress, hexToSignature, parseAbi, zeroAddress, type Address, type Hex, type PublicClient } from 'viem';
+import {
+  encodeFunctionData,
+  getAddress,
+  hexToSignature,
+  keccak256,
+  parseAbi,
+  parseEventLogs,
+  toHex,
+  zeroAddress,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from 'viem';
 import { z } from 'zod';
 import { TRPCError } from '@intafaced/contracts/trpc';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
@@ -18,7 +30,7 @@ export interface PqAccountSetting {
   relayUrl: string;
 }
 
-export type PqAccountChain = Pick<PublicClient, 'readContract' | 'simulateContract' | 'waitForTransactionReceipt'>;
+export type PqAccountChain = Pick<PublicClient, 'readContract' | 'simulateContract' | 'waitForTransactionReceipt' | 'getBlock'>;
 
 const PQ_FACTORY_ABI = parseAbi([
   'function accountOf(address owner) view returns (address)',
@@ -28,7 +40,28 @@ const PQ_FACTORY_ABI = parseAbi([
   'error Expired()',
   'error NotOwnerSignature()',
 ]);
-const ACCOUNT_ABI = parseAbi(['function mainKey() view returns (bytes32)', 'function backupKey() view returns (bytes32)']);
+const ACCOUNT_ABI = parseAbi([
+  'function mainKey() view returns (bytes32)',
+  'function backupKey() view returns (bytes32)',
+  'function nonce() view returns (uint256)',
+  'function approveTradingKeyDigest(address key, string name, uint256 nonce, uint256 deadline) view returns (bytes32)',
+  'function approveTradingKey(address key, string name, uint256 deadline, bool byBackup, bytes signature)',
+  'event TradingKeyApproved(address indexed key, string name, uint256 nonce, bool byBackup)',
+  'function addressDelay() view returns (uint256)',
+  'function usableAt(address to) view returns (uint256)',
+  'function withdrawalAddresses() view returns (address[] addresses, uint256[] usableAts)',
+  'function withdrawalAddressDigest(bytes32 action, address to, uint256 nonce, uint256 deadline) view returns (bytes32)',
+  'function addWithdrawalAddress(address to, uint256 deadline, bool byBackup, bytes signature)',
+  'function cancelWithdrawalAddress(address to, uint256 deadline, bool byBackup, bytes signature)',
+  'event WithdrawalAddressAdded(address indexed to, uint256 usableAt, uint256 nonce, bool byBackup)',
+  'event WithdrawalAddressCancelled(address indexed to, uint256 nonce, bool byBackup)',
+  'error AlreadyListed()',
+  'error Expired()',
+  'error NoAddress()',
+  'error NoKey()',
+  'error NotListed()',
+  'error NotPqSignature()',
+]);
 
 /** How long the person's signature can be used: long enough for a passkey prompt, short enough never to be kept. */
 const SIGNATURE_SECONDS = 15 * 60;
@@ -142,4 +175,219 @@ export async function turnOnPqAccount(
   const made = await readPqAccount(chain, setting.factory, owner);
   if (!made) throw pqRefusal('CONFLICT', 'protocol.pq_account_pending', 'it was sent and the chain has not reported it yet.');
   return made;
+}
+
+/** The name a post-quantum account's trading key is approved under: one name, so each new key replaces the last. */
+const PQ_TRADING_KEY_NAME = 'pq-trading';
+/** The longest a trading key's approval may last, as the venue allows (Hyperliquid: 180 days). */
+const MAX_KEY_MS = 180 * 24 * 60 * 60 * 1000;
+
+const noAccount = () =>
+  pqRefusal('PRECONDITION_FAILED', 'protocol.pq_account_off', 'turn your post-quantum account on first; nothing was sent.');
+
+/** The person's account, or a refusal naming why there is none. */
+export async function ownPqAccount(chain: PqAccountChain, factory: Address, owner: Address): Promise<ProtocolPqAccount> {
+  const account = await readPqAccount(chain, factory, owner);
+  if (!account) throw noAccount();
+  return account;
+}
+
+interface TradingKeyPrepare {
+  chain: PqAccountChain;
+  chainId: number;
+  account: Address;
+  key: Address;
+  validUntil: string;
+  now: Date;
+}
+
+/**
+ * What one of the person's passkeys signs to approve `key` (J-wallet-27 #4): the digest the account itself computes over
+ * the key, its name with its expiry, this chain, the account, the account's next nonce and a deadline. Read from the
+ * chain, so the signature is for the nonce the account will check.
+ */
+export async function tradingKeyToSign({ chain, chainId, account, key, validUntil, now }: TradingKeyPrepare) {
+  const until = Number(validUntil);
+  if (until <= now.getTime() || until > now.getTime() + MAX_KEY_MS)
+    throw pqRefusal(
+      'BAD_REQUEST',
+      'protocol.pq_trading_key_expiry',
+      'a trading key’s approval ends in the future and at most 180 days ahead; nothing was prepared.',
+    );
+  const name = `${PQ_TRADING_KEY_NAME} valid_until ${validUntil}`;
+  const block = await chain.getBlock();
+  const deadline = block.timestamp + BigInt(SIGNATURE_SECONDS);
+  const nonce = await chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'nonce' });
+  const digest = await chain.readContract({
+    address: account,
+    abi: ACCOUNT_ABI,
+    functionName: 'approveTradingKeyDigest',
+    args: [key, name, nonce, deadline],
+  });
+  return { account, chainId, key: getAddress(key), name, nonce: String(nonce), deadline: String(deadline), digest: digest.toLowerCase() };
+}
+
+const PQ_REVERTED: Record<string, () => TRPCError> = {
+  NotPqSignature: () =>
+    pqRefusal(
+      'FORBIDDEN',
+      'protocol.pq_signature',
+      'the post-quantum signature is not your passkey’s over this approval; nothing was sent.',
+    ),
+  Expired: () =>
+    pqRefusal('PRECONDITION_FAILED', 'protocol.pq_account_expired', 'the signature’s time has passed; sign again. Nothing was sent.'),
+};
+
+/**
+ * Hands the person's post-quantum signature over a trading key's approval to the relayer, and answers what the chain then
+ * reports: the account's own TradingKeyApproved for this key. The account checks the signature and spends its nonce, so a
+ * second send of the same signature reverts and moves nothing.
+ */
+export async function approvePqTradingKey(
+  { chain, post, setting }: Relay,
+  account: Address,
+  input: { key: string; name: string; deadline: string; by: 'main' | 'backup'; signature: string },
+) {
+  const call = {
+    address: account,
+    abi: ACCOUNT_ABI,
+    functionName: 'approveTradingKey',
+    args: [getAddress(input.key), input.name, BigInt(input.deadline), input.by === 'backup', hex(input.signature)],
+  } as const;
+  try {
+    await chain.simulateContract(call);
+  } catch (err) {
+    throw PQ_REVERTED[revertName(err) ?? '']?.() ?? err;
+  }
+  const sent = relayed.safeParse(await post(setting.relayUrl, { to: account, data: encodeFunctionData(call) }).catch(() => null));
+  if (!sent.success)
+    throw pqRefusal('SERVICE_UNAVAILABLE', 'protocol.pq_account_relay_down', 'the relayer that pays the network fee did not take it.');
+  const receipt = await chain.waitForTransactionReceipt({ hash: hex(sent.data.body.hash), timeout: RECEIPT_MS }).catch(() => null);
+  const approved = receipt
+    ? parseEventLogs({ abi: ACCOUNT_ABI, eventName: 'TradingKeyApproved', logs: receipt.logs }).find(
+        (log) => log.address.toLowerCase() === account.toLowerCase() && log.args.key.toLowerCase() === input.key.toLowerCase(),
+      )
+    : undefined;
+  if (!approved) throw pqRefusal('CONFLICT', 'protocol.pq_account_pending', 'it was sent and the chain has not reported it yet.');
+  return { account: getAddress(account), key: getAddress(approved.args.key), name: approved.args.name, nonce: String(approved.args.nonce) };
+}
+
+/** What each withdrawal-address action signs as its first field: the account's own constants. */
+const WITHDRAWAL_ADDRESS_ACTION = {
+  add: keccak256(toHex('INTAFACED post-quantum account v1: add withdrawal address')),
+  cancel: keccak256(toHex('INTAFACED post-quantum account v1: cancel withdrawal address')),
+} as const;
+export type WithdrawalAddressAction = keyof typeof WITHDRAWAL_ADDRESS_ACTION;
+
+/**
+ * The account's withdrawal addresses as the chain reports them (J-wallet-27 #5): each with when it becomes usable, in
+ * chain seconds, and the account's own wait for a new one. The chain is the record; nothing is kept here.
+ */
+export async function readWithdrawalAddresses(chain: PqAccountChain, account: Address) {
+  const [delay, [addresses, usableAts]] = await Promise.all([
+    chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'addressDelay' }),
+    chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'withdrawalAddresses' }),
+  ]);
+  return {
+    account: getAddress(account),
+    delaySeconds: String(delay),
+    addresses: addresses.map((address, i) => ({ address: getAddress(address), usableAt: String(usableAts[i]) })),
+  };
+}
+
+const addressRefusal = {
+  listed: () => pqRefusal('CONFLICT', 'protocol.pq_address_listed', 'that address is already on your list; nothing was prepared or sent.'),
+  notListed: () =>
+    pqRefusal('PRECONDITION_FAILED', 'protocol.pq_address_not_listed', 'that address is not on your list; nothing was prepared or sent.'),
+  invalid: () =>
+    pqRefusal(
+      'BAD_REQUEST',
+      'protocol.pq_address_invalid',
+      'money can’t be sent to the zero address or to the account itself; nothing was prepared or sent.',
+    ),
+};
+
+interface AddressPrepare {
+  chain: PqAccountChain;
+  chainId: number;
+  account: Address;
+  action: WithdrawalAddressAction;
+  to: Address;
+}
+
+/**
+ * What one of the person's passkeys signs to add or cancel a withdrawal address (J-wallet-27 #5): the digest the account
+ * itself computes over the action, this chain, the account, the address, the account's next nonce and a deadline. An
+ * address already listed is not added twice, and one not listed is not cancelled: refused before anything is signed.
+ */
+export async function withdrawalAddressToSign({ chain, chainId, account, action, to }: AddressPrepare) {
+  if (to === zeroAddress || to.toLowerCase() === account.toLowerCase()) throw addressRefusal.invalid();
+  const [usableAt, delay, nonce, block] = await Promise.all([
+    chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'usableAt', args: [to] }),
+    chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'addressDelay' }),
+    chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'nonce' }),
+    chain.getBlock(),
+  ]);
+  if (action === 'add' && usableAt !== 0n) throw addressRefusal.listed();
+  if (action === 'cancel' && usableAt === 0n) throw addressRefusal.notListed();
+  const deadline = block.timestamp + BigInt(SIGNATURE_SECONDS);
+  const digest = await chain.readContract({
+    address: account,
+    abi: ACCOUNT_ABI,
+    functionName: 'withdrawalAddressDigest',
+    args: [WITHDRAWAL_ADDRESS_ACTION[action], to, nonce, deadline],
+  });
+  return {
+    account,
+    chainId,
+    action,
+    to: getAddress(to),
+    delaySeconds: String(delay),
+    nonce: String(nonce),
+    deadline: String(deadline),
+    digest: digest.toLowerCase(),
+  };
+}
+
+const ADDRESS_REVERTED: Record<string, () => TRPCError> = {
+  ...PQ_REVERTED,
+  AlreadyListed: addressRefusal.listed,
+  NotListed: addressRefusal.notListed,
+  NoAddress: addressRefusal.invalid,
+};
+
+/**
+ * Hands the person's post-quantum signature over adding or cancelling a withdrawal address to the relayer, and answers the
+ * account's list as the chain then reports it, once the account's own event for this address is in the receipt. The
+ * account checks the signature and spends its nonce, so a second send of the same signature reverts and changes nothing.
+ */
+export async function sendWithdrawalAddress(
+  { chain, post, setting }: Relay,
+  account: Address,
+  input: { action: WithdrawalAddressAction; to: string; deadline: string; by: 'main' | 'backup'; signature: string },
+) {
+  const to = getAddress(input.to);
+  const call = {
+    address: account,
+    abi: ACCOUNT_ABI,
+    functionName: input.action === 'add' ? 'addWithdrawalAddress' : 'cancelWithdrawalAddress',
+    args: [to, BigInt(input.deadline), input.by === 'backup', hex(input.signature)],
+  } as const;
+  try {
+    await chain.simulateContract(call);
+  } catch (err) {
+    throw ADDRESS_REVERTED[revertName(err) ?? '']?.() ?? err;
+  }
+  const sent = relayed.safeParse(await post(setting.relayUrl, { to: account, data: encodeFunctionData(call) }).catch(() => null));
+  if (!sent.success)
+    throw pqRefusal('SERVICE_UNAVAILABLE', 'protocol.pq_account_relay_down', 'the relayer that pays the network fee did not take it.');
+  const receipt = await chain.waitForTransactionReceipt({ hash: hex(sent.data.body.hash), timeout: RECEIPT_MS }).catch(() => null);
+  const eventName = input.action === 'add' ? 'WithdrawalAddressAdded' : 'WithdrawalAddressCancelled';
+  const done = receipt
+    ? parseEventLogs({ abi: ACCOUNT_ABI, eventName, logs: receipt.logs }).some(
+        (log) => log.address.toLowerCase() === account.toLowerCase() && log.args.to.toLowerCase() === to.toLowerCase(),
+      )
+    : false;
+  if (!done) throw pqRefusal('CONFLICT', 'protocol.pq_account_pending', 'it was sent and the chain has not reported it yet.');
+  return readWithdrawalAddresses(chain, account);
 }

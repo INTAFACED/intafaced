@@ -35,6 +35,8 @@ interface Series {
   kind: unknown;
   applied: Record<string, unknown>[];
   lines: Record<string, unknown>[];
+  /** The points last handed to the series. */
+  data?: unknown;
 }
 let series: Series[];
 let chartApplied: Record<string, unknown>[];
@@ -49,7 +51,7 @@ function fakeSeries(kind: unknown): Series & Record<string, unknown> {
     kind,
     applied: [],
     lines: [],
-    setData: () => undefined,
+    setData: (data: unknown) => void (s.data = data),
     update: () => undefined,
     applyOptions: (o: Record<string, unknown>) => void s.applied.push(o),
     createPriceLine: (o: Record<string, unknown>) => (s.lines.push(o), o),
@@ -87,7 +89,7 @@ beforeEach(() => {
     LineSeries: { line: true },
     AreaSeries: { area: true },
     BarSeries: { bars: true },
-    HistogramSeries: {},
+    HistogramSeries: { columns: true },
     createSeriesMarkers: () => ({ setMarkers: () => undefined }),
   };
   host = document.createElement('div');
@@ -225,6 +227,21 @@ describe('the desk chart draws the account’s chart look', () => {
     await draw(look(patch));
     expect(lastMain()).toMatchObject(expected);
     expect(series).toHaveLength(made);
+  });
+
+  // intafaced issue 13043: the desk draws the Charts room's last two types, so a chart saved in either keeps its type there.
+  it('draws Heikin Ashi as candles worked from the bars, with the candle look the person set', async () => {
+    await draw(look({ candleBody: false }), 'heikin-ashi');
+    expect(main().kind).toEqual(CANDLES);
+    // One TEST bar: its Heikin Ashi close is the mean of its four prices, (58000 + 60100 + 57900 + 60030) / 4; its open the mean of its own open and close.
+    expect(main().data).toEqual([{ time: 3600, open: 59015, high: 60100, low: 57900, close: 59007.5 }]);
+    expect(lastMain()).toMatchObject({ upColor: 'transparent', downColor: 'transparent', borderUpColor: UP, borderDownColor: DOWN });
+  });
+
+  it('draws columns at each close, in the up colour for a bar that closed above its open', async () => {
+    await draw(DEFAULT_CHART_LOOK, 'columns');
+    expect(main().kind).toEqual({ columns: true });
+    expect(main().data).toEqual([{ time: 3600, value: 60030, color: UP }]);
   });
 
   it('a line chart leaves the library magnet off too, and gives no candle parts', async () => {

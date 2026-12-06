@@ -67,7 +67,7 @@ export function ScaledTab({ markets }: { markets: readonly ExecMarket[] }) {
       />
       <WriteNotice writer={writer} onCheck={(id) => void checkPending(id)} done={t('Orders sent')} />
       {note ? (
-        <p role="status" className="m-0 text-sm text-warn">
+        <p role="status" className="lt-note lt-note-warn">
           {note}
         </p>
       ) : null}

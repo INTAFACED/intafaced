@@ -220,6 +220,74 @@ describe("the perp desk's Options layout", () => {
     expect(part('chain').textContent).toContain('Implied volatility 54% TEST');
   });
 
+  it("a contract an outside market quotes shows that market's figures unlabelled, and the chain names the market and the read (#13946)", () => {
+    const contract = 'TEST-BTC-25DEC26-60000-C';
+    const cells = () => [...row(contract)!.querySelectorAll('[role="cell"]')].slice(2).map((cell) => cell.textContent);
+    quotes.set(contract, {
+      bid: '1571.95',
+      ask: '1615.02',
+      iv: '0.7573',
+      openInterest: '1579.4',
+      volume: '1647.2',
+      chanceOfProfit: null,
+      delta: '0.24465',
+      test: false,
+      quoteSource: {
+        name: 'Deribit',
+        instrument: 'BTC-25DEC26-60000-C',
+        url: 'https://www.deribit.com/',
+        at: '2026-12-06T01:12:43.273Z',
+        stale: false,
+      },
+      quoteReason: null,
+    });
+    act(() => root.render(<Desk />));
+    expect(cells()).toEqual(['1,647.2', '1,579.4', '—', '0.2447', '1,615.02']);
+    const note = part('chain').querySelector('[data-testid="perps-options-quote-source"]')?.textContent ?? '';
+    expect(note).toMatch(/^Bid, ask, volatility, open interest, volume and delta are Deribit’s own quotes for the same contracts, read /);
+    expect(note).toContain('Orders here are paper: they fill nothing on Deribit.');
+    expect(note).not.toContain('TEST');
+  });
+
+  it("a row whose latest read failed shows its last good quote's own time, and the ticket shows it beside the price it fills at (#14064)", async () => {
+    const fresh = 'TEST-BTC-25DEC26-60000-C';
+    const held = 'TEST-BTC-25DEC26-70000-C';
+    const quote = (instrument: string, at: string, stale: boolean) => ({
+      bid: '1571.95',
+      ask: '1615.02',
+      iv: '0.7573',
+      openInterest: '1579.4',
+      volume: '1647.2',
+      chanceOfProfit: null,
+      delta: '0.24465',
+      test: false,
+      quoteSource: { name: 'Deribit', instrument, url: 'https://www.deribit.com/', at, stale },
+      quoteReason: null,
+    });
+    quotes.set(fresh, quote('BTC-25DEC26-60000-C', '2026-12-03T00:00:00.000Z', false));
+    quotes.set(held, quote('BTC-25DEC26-70000-C', '2026-12-02T23:56:10.000Z', true));
+    act(() => root.render(<Desk />));
+    const asOf = (symbol: string) => row(symbol)!.querySelector('[data-testid="perps-option-row-as-of"]');
+    // The fresh row shows its price alone; the held one says how old its price is, in its own words and to a reader.
+    expect(asOf(fresh)).toBeNull();
+    expect(asOf(held)?.getAttribute('datetime')).toBe('2026-12-02T23:56:10.000Z');
+    // Its time, with its date in front when that isn't today where the reader is.
+    expect(asOf(held)?.textContent).toMatch(/^as of (.+ )?\d\d:\d\d:\d\d$/);
+    expect(row(held)!.querySelector('.chain-ask')?.getAttribute('aria-label')).toMatch(/Deribit’s last good read, as of /);
+    expect(part('perps-options-quote-source').textContent).toContain('the latest read failed');
+    // Its ticket says the same beside the price a paper order fills at.
+    await click(row(held)!.querySelector('.chain-strike'));
+    const age = part('perps-option-quote-age');
+    expect(age.dataset.stale).toBe('true');
+    expect(age.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-02T23:56:10.000Z');
+    expect(age.textContent).toMatch(/^Deribit’s last good quote, as of .+: the latest read failed, and a paper order fills at it\.$/);
+    await click(host.querySelector('[aria-label="Close the option ticket"]'));
+    // A fresh quote's ticket names its read time too, and nothing stale.
+    await click(row(fresh)!.querySelector('.chain-strike'));
+    expect(part('perps-option-quote-age').dataset.stale).toBeUndefined();
+    expect(part('perps-option-quote-age').textContent).toMatch(/^Deribit’s quote, read /);
+  });
+
   it('shows Buy or Sell, Call or Put and the expiry above the chain, with no key to press first', () => {
     const controls = part('chain').querySelector('.lo-chain-controls')!;
     expect([...controls.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'))).toEqual([

@@ -1,4 +1,4 @@
-# Money, notifications, coin room, account settings, perp desk and phone menu browser checks (Playwright, mocked API, no services), on
+# Money, notifications, coin room, account settings, the way in, perp desk and phone menu browser checks (Playwright, mocked API, no services), on
 # each pull request and push to main that touches the customer app or what it is built from; the merge seal waits for them
 # when they run and fails on their red (#8708).
 name: Customer Money browser checks
@@ -32,9 +32,13 @@ concurrency:
 env:
   TURBO_TELEMETRY_DISABLED: 1
 
+# Three jobs side by side: the rooms, the perp desk's frame checks in DESK_SHARDS parts, and the roll-up the seal reads.
+# The desk checks grow by dozens a day (191 to 222 tests on 5 Dec); inside the rooms' job they pushed it past its
+# 20-minute limit (#13967). In their own job, sharded, their growth never spends the rooms' time; when a part nears its
+# own limit the shard count goes up (held by tooling/ci/money-browser-time.test.mjs, #14094).
 jobs:
-  money:
-    name: Money browser checks
+  money-rooms:
+    name: Money rooms
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -75,10 +79,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs
 
-      # The perp desk's docked frame on the demo world: the whole chart shows above the positions panel (#12036).
-      - name: Perp desk frame on the demo world
+      # The way in (sign in, create account and its code) walked at a phone's and a desk's size, every control pressed (#13833).
+      - name: Way in at phone and desk size
         if: ${{ !cancelled() }}
-        run: pnpm exec playwright test --config apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs
 
       # The top bar's account menu at phone size on the demo world: every control in it stays clear of the bottom dock (#12627).
       - name: Phone menus clear of the bottom dock on the demo world
@@ -88,9 +92,59 @@ jobs:
   # A pull request in this repository ends here: it starts merge-seal.yml's seal, or re-runs its verdict, once every input
   # on the head has finished (journey-seal.mjs --recheck, START_JOB), as CI's, the CI review's and the journeys' last job
   # does. The default branch's script, never the pull request's code. Fails closed: if it fails, the seal waits.
+  # The perp desk's docked frame on the demo world: the whole chart shows above the positions panel (#12036). Each part
+  # runs its share of the desk checks (PERPS_FIT_SHARD, read by the config), three workers on this four-core runner.
+  desk:
+    name: Perp desk frame (${{ matrix.shard }}/2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the packages the customer app imports
+        run: pnpm exec turbo run build --filter=@intafaced/customer^...
+
+      - name: Install the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+
+      - name: Perp desk frame on the demo world
+        env:
+          PERPS_FIT_SHARD: ${{ matrix.shard }}/2
+        run: pnpm exec playwright test --config apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs
+
+  # The one verdict of the run: green only when the rooms and every desk part passed. The merge seal (ci-jobs-seal.mjs
+  # MONEY_JOB) and the held pass (journeys-revive.mjs HELD_CHECKS) read this job by its name.
+  money:
+    name: Money browser checks
+    needs: [money-rooms, desk]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5 # healthy run: seconds
+    steps:
+      - name: Every part passed
+        env:
+          ROOMS: ${{ needs.money-rooms.result }}
+          DESK: ${{ needs.desk.result }}
+        run: |
+          echo "Money rooms: $ROOMS; Perp desk frame: $DESK"
+          test "$ROOMS" = success && test "$DESK" = success
+
   seal-start:
     name: Start the seal
-    needs: [money]
+    needs: [money-rooms, desk, money]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset

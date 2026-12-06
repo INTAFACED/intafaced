@@ -14,6 +14,7 @@ import {
 } from './help-centre.mjs';
 import { signUp } from './desk.mjs';
 import { EDGE, ORIGIN, api, restartWith, signOutBrowser } from './stack.mjs';
+import { usePassword } from './way-in.mjs';
 
 // J-support-public-01, in the running app (docs/roadmap/journeys.json): a signed-out visitor finds an answer in the help
 // centre. Tests titled "J-support-public-01 #<n>" prove a whole step. A step that changes an owner setting puts back what
@@ -246,6 +247,7 @@ test(`${J} #4 a search lists the labelled answer first, and the typed words surv
     const prompt = main.getByTestId('request-sign-in');
     await expect(prompt.getByRole('link')).toHaveAttribute('href', `/login?redirect=${encodeURIComponent(`/support?q=${word}`)}`);
     await prompt.getByRole('link').click();
+    await usePassword(page);
     await page.fill('input[name=identifier]', who.email);
     await page.fill('input[name=password]', who.password);
     await page.getByRole('button', { name: /^sign in$/i }).click();
@@ -352,6 +354,7 @@ test(`${J} #6 a link to a signed-in-only answer asks the visitor to sign in and 
 
     // Signed in, the same link reads the answer.
     await prompt.getByRole('link').click();
+    await usePassword(page);
     await page.fill('input[name=identifier]', who.email);
     await page.fill('input[name=password]', who.password);
     await page.getByRole('button', { name: /^sign in$/i }).click();
@@ -451,6 +454,7 @@ test(`${J} #8 a "No" vote with a comment sent as a request: one confirmation, on
     await page.goto(`/helpdetail?id=${first.id}`);
     await expect(main.getByRole('heading', { level: 1, name: first.title })).toBeVisible();
     await card.getByRole('link', { name: 'Sign in to rate' }).click();
+    await usePassword(page);
     await page.fill('input[name=identifier]', who.email);
     await page.fill('input[name=password]', who.password);
     await page.getByRole('button', { name: /^sign in$/i }).click();

@@ -235,7 +235,8 @@ test(`${J} #2 reads the market's rules on the ticket and in the market list: tic
 
   // The market list the desk reads (our door's list of the markets INTAFACED shows) carries the venue's own figures,
   // our door names the venue on `/api/v1/venue/status`, and the desk's market switcher lists the pair on screen.
-  await expect(page.locator(`option[value="${symbol}"]`)).toHaveCount(1);
+  // The switcher is a select; a panel head's market search suggests the same pairs from a datalist, which switches nothing.
+  await expect(page.locator(`select option[value="${symbol}"]`)).toHaveCount(1);
   const customerClient = await api(c.account);
   const statusBody = (await customerClient.get('/api/v1/venue/status')).body;
   expect(statusBody.venue?.displayName).toBe(venue.displayName);
