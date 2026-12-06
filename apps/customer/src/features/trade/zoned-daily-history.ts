@@ -1,5 +1,6 @@
 import type { OHLCV } from '@intafaced/exchange-contract/schemas';
 import { parseAmount, formatAmount } from '../../shared/money';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const QUARTER = 900_000,
   HOUR = 3_600_000,
@@ -40,7 +41,7 @@ export function canonicalDailyZone(input: string): string {
   try {
     if (typeof input !== 'string' || input.length > 100 || !/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/.test(input.trim()))
       throw new Error();
-    return new Intl.DateTimeFormat('en', { timeZone: input.trim() }).resolvedOptions().timeZone;
+    return dateTimeFormatter({ timeZone: input.trim() }, 'en').resolvedOptions().timeZone;
   } catch {
     throw new ZonedDailyError('invalid_zone');
   }
@@ -58,14 +59,17 @@ const issuedPlans = new WeakSet<DailyPlan>();
 export function planZonedDaily(input: string, requestedAtMs: number): DailyPlan {
   validClock(requestedAtMs);
   const zone = canonicalDailyZone(input);
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: zone,
-    calendar: 'gregory',
-    numberingSystem: 'latn',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
+  const formatter = dateTimeFormatter(
+    {
+      timeZone: zone,
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    },
+    'en-US',
+  );
   const dates = new Map<number, number>(),
     boundaries = new Map<number, number | null>();
   let calls = 0;

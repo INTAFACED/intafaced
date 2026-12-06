@@ -1,11 +1,14 @@
-import { recipes, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import type { Amount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { depositWire, postPayRecipe } from '../ledger-receipt.js';
+import type { RampLedger } from '../ledger-client.js';
 
 /**
  * WAL-0070. A deposit credited from block hash H stops being spendable when
  * the node reports a different hash at that height.
  *
- * The credit itself is `recipes.deposit`. This module posts the compensating
- * row, once per deposit id: available loses the amount, and the rail boundary
+ * The credit itself is `deposit`. This module names the compensating `depositReverse`
+ * on the ledger's door, once per deposit id: available loses the amount, and the rail boundary
  * loses the custody obligation.
  */
 
@@ -45,7 +48,7 @@ export class DepositBlockReorg {
 
   constructor(
     private readonly chain: ChainHeightHash,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: Pick<RampLedger, 'balance' | 'postRecipe'>,
   ) {}
 
   /** Remember a credit. The same terms again are a no-op. Different terms throw. */
@@ -81,8 +84,9 @@ export class DepositBlockReorg {
       if (reported == null) continue;
       const next = reported.trim();
       if (next.length === 0 || sameHash(credit.blockHash, next)) continue;
-      const tx = await this.ledger.post(
-        recipes.depositReverse({
+      const call: PostRecipeCall = {
+        recipe: 'depositReverse',
+        input: depositWire({
           depositId: credit.depositId,
           userId: credit.userId,
           assetId: credit.assetId,
@@ -90,7 +94,8 @@ export class DepositBlockReorg {
           rail: credit.rail,
           railRef: credit.railRef,
         }),
-      );
+      };
+      const tx = await postPayRecipe(this.ledger, call);
       this.reversed.add(credit.depositId);
       posted.push({ depositId: credit.depositId, txId: tx.id });
     }

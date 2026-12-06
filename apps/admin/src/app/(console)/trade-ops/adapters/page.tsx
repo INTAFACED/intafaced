@@ -6,9 +6,8 @@ import { AdaptersRoom } from '@/components/trade-ops/adapters-room';
 import { readAdapterStatus } from '@/lib/trade-ops/adapters';
 
 /**
- * FIX and SBE (J-cex-spot-20 #3, SP-order-02): the FIX sessions, the CompID mapping and the SBE consumers from the
- * adapters' own status, read through svc-edge. FIX and SBE are adapters onto matching and the depth tape: neither holds a
- * balance or computes a Greeks value, and nothing here does either.
+ * SBE (SP-order-02): the SBE consumers from the adapter's own status, read through svc-edge. SBE is an adapter onto the
+ * depth tape: it holds no balance and computes no Greeks value, and nothing here does either.
  */
 export const dynamic = 'force-dynamic';
 
@@ -16,12 +15,12 @@ export default async function AdaptersPage() {
   requireModulePage('tradeops');
   const { session, config } = await requireFounderPage();
   const status = await readAdapterStatus({ session, config });
-  const halves = status.kind === 'ok' ? [status.data.fix, status.data.sbe] : [];
+  const halves = status.kind === 'ok' ? [status.data.sbe] : [];
   const notOk = halves.flatMap((h) => (h.read === 'ok' ? [] : [h]));
   return (
     <DeskPage
-      title="FIX and SBE"
-      description="The FIX sessions, the CompID to account mapping and the SBE tape consumers, as each adapter reports them. Adapters carry orders and market data only."
+      title="SBE"
+      description="The SBE tape consumers, as the adapter reports them. The adapter carries market data only."
       asOf={status.kind === 'ok' ? status.data.asOf : null}
       state={
         status.kind !== 'ok'
@@ -41,7 +40,7 @@ export default async function AdaptersPage() {
       {status.kind === 'ok' ? (
         <AdaptersRoom status={status.data} />
       ) : (
-        <ReadProblem outcome={status} title="The adapters' status could not be read" />
+        <ReadProblem outcome={status} title="The adapter's status could not be read" />
       )}
     </DeskPage>
   );

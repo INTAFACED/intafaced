@@ -1,8 +1,8 @@
 // World: stack, restart
 import { createHash } from 'node:crypto';
-import path from 'node:path';
+import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { ROOT, journeyState, tool } from './stack.mjs';
+import { journeyState, tool } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import {
@@ -12,6 +12,7 @@ import {
   addForm,
   approvalLinks,
   bankBookOnReload,
+  bankBookReadOnReload,
   bankRowOnReload,
   field,
   nextApprovalLink,
@@ -19,6 +20,7 @@ import {
   totpLib,
   withBankSetting,
 } from './withdraw-addresses.mjs';
+import { usePassword } from './way-in.mjs';
 
 // J-wallet-04, in the running app (docs/roadmap/journeys.json): I save a withdrawal address. One test per step, titled
 // "J-wallet-04 #<n>", run in order on one verified TEST account with an authenticator app, because saving and removing
@@ -51,32 +53,17 @@ const testKey = (label) => createHash('sha256').update(`INTAFACED TEST wallet pr
 const WALLET_KEY = testKey('saved wallet');
 const OTHER_KEY = testKey('another wallet');
 
-async function noble() {
-  const { secp256k1 } = await import(path.join(ROOT, 'services/svc-bank/node_modules/@noble/curves/secp256k1.js'));
-  const { keccak_256 } = await import(path.join(ROOT, 'services/svc-bank/node_modules/@noble/hashes/sha3.js'));
-  return { secp256k1, keccak_256 };
-}
+/** The TEST key as a viem account: an EVM address and a wallet's `personal_sign`. */
+const accountOf = (keyHex) => privateKeyToAccount(`0x${keyHex}`);
 
-/** The EVM address of `keyHex`: the last 20 bytes of the keccak hash of its uncompressed public key. */
+/** The EVM address of `keyHex`: the last 20 bytes of the keccak hash of its uncompressed public key, in lower case. */
 async function addressOf(keyHex) {
-  const { secp256k1, keccak_256 } = await noble();
-  const pub = secp256k1.getPublicKey(Buffer.from(keyHex, 'hex'), false);
-  return `0x${Buffer.from(keccak_256(pub.subarray(1)).subarray(12)).toString('hex')}`;
+  return accountOf(keyHex).address.toLowerCase();
 }
 
-/** What a wallet's `personal_sign` returns for `message` (EIP-191, `r || s || v`), made with the bank's own libraries. */
+/** What a wallet's `personal_sign` returns for `message` (EIP-191, `r || s || v`). */
 async function personalSign(message, keyHex) {
-  const { secp256k1, keccak_256 } = await noble();
-  const body = new TextEncoder().encode(message);
-  const prefix = new TextEncoder().encode(`\x19Ethereum Signed Message:\n${body.length}`);
-  const joined = new Uint8Array(prefix.length + body.length);
-  joined.set(prefix);
-  joined.set(body, prefix.length);
-  const recovered = secp256k1.sign(keccak_256(joined), Buffer.from(keyHex, 'hex'), { prehash: false, format: 'recovered' });
-  const out = new Uint8Array(65);
-  out.set(recovered.subarray(1), 0);
-  out[64] = recovered[0] + 27;
-  return `0x${Buffer.from(out).toString('hex')}`;
+  return accountOf(keyHex).signMessage({ message });
 }
 
 /** Fills the add form and presses Save, then answers "Confirm it's you"; returns the save's own answer from the bank. */
@@ -267,7 +254,7 @@ test(`${J} #1 (the listed book): each entry shows its asset, network, tag and st
   expect([lookalike.assetId, lookalike.network, lookalike.tag, lookalike.state]).toEqual(['USDT', 'base', 'TEST-MEMO-7', 'pending']);
   await expect(savedRows(page).filter({ hasText: 'TEST look-alike' }).locator('td').nth(2)).toHaveText('USDT · base · TEST-MEMO-7');
   await expect(savedRows(page).filter({ hasText: 'TEST cold wallet' }).locator('td').nth(6)).toHaveText('Waiting for approval');
-  await expect(page.locator('tbody')).not.toContainText(/0x52908400098527886e0f/i, { useInnerText: true });
+  await expect(page.getByTestId('address-table').locator('tbody')).not.toContainText(/0x52908400098527886e0f/i, { useInnerText: true });
 });
 
 test(`${J} #4 renaming an entry keeps its cooling-off clock as it was; removing one needs a fresh confirmation, and it is gone after a reload`, async ({
@@ -294,6 +281,7 @@ test(`${J} #4 renaming an entry keeps its cooling-off clock as it was; removing 
     const away = await other.newPage();
     await away.goto(link);
     await away.getByRole('link', { name: 'Sign in' }).last().click();
+    await usePassword(away);
     await expect(away).toHaveURL(/\/login\?redirect=/);
     const state = account();
     const { totp } = await totpLib();
@@ -360,24 +348,11 @@ test(`${J} #4 renaming an entry keeps its cooling-off clock as it was; removing 
 
   // The step-up is the bank's, not only the page's: a remove sent to svc-bank with the signed-in session's own token and
   // no fresh confirmation is refused for want of the step-up scope (`trade:withdraw`, minted only by auth.stepUp), and
-  // the bank's book still holds the entry. The token is the reloaded page's own, from a bank call it makes after the
-  // reload committed, so it is a live session token and not one the old page held.
-  let session = null;
-  let committed = false;
-  const onCommit = (frame) => {
-    if (frame === page.mainFrame()) committed = true;
-  };
-  const onRequest = (req) => {
-    if (committed && !req.serviceWorker() && /\/api\/bank\/trpc\//.test(req.url()) && req.headers().authorization) {
-      session = req.headers().authorization;
-    }
-  };
-  page.on('framenavigated', onCommit);
-  page.on('request', onRequest);
-  const unconfirmed = await bankBookOnReload(page).finally(() => {
-    page.off('framenavigated', onCommit);
-    page.off('request', onRequest);
-  });
+  // the bank's book still holds the entry. The token is the reloaded page's own, from its own read of the bank's book
+  // (bankBookReadOnReload, which reads only the reloaded page's answer), so it is a live session token and not one the
+  // old page held.
+  const { rows: unconfirmed, answer: bookRead } = await bankBookReadOnReload(page);
+  const session = bookRead.request().headers().authorization ?? null;
   const target = unconfirmed.find((row) => row.label === 'TEST renamed wallet');
   expect(target, "the renamed entry is in the bank's book before the remove").toBeTruthy();
   expect(session, 'the reloaded page called the bank with its session token').toBeTruthy();

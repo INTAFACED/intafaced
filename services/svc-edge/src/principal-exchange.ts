@@ -1,4 +1,5 @@
 import { keyRateLimitSchema, type KeyRateLimit } from '@intafaced/contracts/api-rate-limits';
+import { parseApiVersion, type ApiVersion } from '@intafaced/contracts/api-versions';
 import { AuthError, verifyAccessToken, type Principal, type TokenConfig } from '@intafaced/auth';
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 import { forwardedPrincipalHeaders } from './forward-principal-signature.js';
@@ -13,7 +14,7 @@ import {
 } from './api-key-account.js';
 import { assertUserNotFrozen, optionalUserStatusFromExchange, KeyUserStatusError } from './api-key-user-status.js';
 import { assertApiKeyOrigin, optionalOriginAllowlistFromExchange, KeyOriginError } from './api-key-origin.js';
-import { assertApiKeyIp, optionalIpAllowlist, optionalIpAllowlistFromExchange, KeyIpError } from './api-key-ip.js';
+import { assertApiKeyIp, optionalIpAllowlistFromExchange, KeyIpError } from './api-key-ip.js';
 import { hashBody, ipAllowlistSatisfied, optionalFlag, readRequestSignHeaders, type RequestSignMaterial } from './api-key-request-sign.js';
 import { assertApiKeyProduct, optionalProductScopesFromExchange, requestProduct, KeyProductError } from './api-key-product.js';
 import { readEdgeAuthority } from './live-authority.js';
@@ -44,7 +45,7 @@ import {
  * This module is the join. It is the only place in the system that turns proof
  * of identity into authority, so its failure modes are the platform's.
  *
- * ── The rule that matters more than the happy path ──────────────────────────
+ * ── The rule that matters more than the happy path
  *
  * `x-intafaced-*` headers are the edge's vocabulary, not the caller's. A client
  * that sends `x-intafaced-principal` is either confused or attacking, and the
@@ -82,6 +83,11 @@ export interface ExchangeResult {
    * stated none (no tier set). The gateway refuses a null limit with `edge.limits_unset`; it never meters on a guess.
    */
   keyRateLimit?: KeyRateLimit | null;
+  /**
+   * Set only for an opened API key: the account's default API version as identity stated it, or null when none is set
+   * (or identity stated one this edge does not implement). `api-version.ts` applies it to a call with no version header.
+   */
+  apiVersionDefault?: ApiVersion | null;
 }
 
 export interface ExchangeOptions {
@@ -141,7 +147,7 @@ export interface ExchangeOptions {
  *
  * Until this list was complete, the comment above claimed the class while only
  * `connection` (plus `host` / `content-length`) was stripped — an audit finding
- * (`docs/audit/2026-08-08-svc-edge.md` #7). `transfer-encoding`, `te`,
+ * (svc-edge audit, 2026-08-08, #7). `transfer-encoding`, `te`,
  * `trailer`, `upgrade`, `keep-alive` and the proxy-auth pair were forwarded.
  * Undici may reject some of those outbound, but a safety control that relies on
  * the outbound client to paper over a leaky filter is not a control.
@@ -231,6 +237,8 @@ export interface ApiKeyExchanged {
   requireNonEmptyIpAllowlist?: boolean;
   /** Null when identity stated no limit for the key (blank tiers), or stated one this edge cannot read. */
   rateLimit: KeyRateLimit | null;
+  /** The account default API version; null when not set, or not one this edge implements. */
+  apiVersionDefault: ApiVersion | null;
 }
 
 /**
@@ -355,6 +363,7 @@ export async function exchangeApiKeyOutcome(
     ...(optionalFlag(data, 'requireSignature', 'require_signature') ? { requireSignature: true } : {}),
     ...(optionalFlag(data, 'requireNonEmptyIpAllowlist', 'require_non_empty_ip_allowlist') ? { requireNonEmptyIpAllowlist: true } : {}),
     rateLimit: rateLimitFromExchange(data),
+    apiVersionDefault: apiVersionDefaultFromExchange(data),
   };
   return { kind: 'opened', exchanged };
 }
@@ -397,6 +406,7 @@ export async function exchangePrincipal(
   let token = bearerFrom(headers);
   if (!token) return { headers: forward, principal: null, rejected: null };
   let keyRateLimit: KeyRateLimit | null | undefined;
+  let apiVersionDefault: ApiVersion | null | undefined;
   const presentedApiKey = looksLikeApiKey(token);
 
   if (presentedApiKey) {
@@ -482,6 +492,7 @@ export async function exchangePrincipal(
     }
     token = exchanged.accessToken;
     keyRateLimit = exchanged.rateLimit;
+    apiVersionDefault = exchanged.apiVersionDefault;
   }
 
   // From here a key has been opened by identity. A refusal is named only from identity's own code; without
@@ -503,7 +514,11 @@ export async function exchangePrincipal(
 
   // A key bound to a sub-account (its token carries `sub_account`, set by identity from the key's own record, never
   // from what the caller sent) reaches only the routes that answer for that sub-account (DV-sub-accounts-01).
-  if (presentedApiKey && principal.sub_account !== undefined && !subAccountKeyRouteAllowed(options.request)) {
+  if (
+    (presentedApiKey || principal.kid !== undefined) &&
+    principal.sub_account !== undefined &&
+    !subAccountKeyRouteAllowed(options.request)
+  ) {
     return { headers: forward, principal: null, rejected: 'invalid', apiKeyRefusal: API_KEY_DENIED };
   }
 
@@ -533,7 +548,19 @@ export async function exchangePrincipal(
     forwardedPrincipalHeaders(principal, { edgeSecret: options.edgeSecret, ed25519: options.ed25519, region: options.region, now }),
   );
 
-  return { headers: forward, principal, rejected: null, ...(keyRateLimit === undefined ? {} : { keyRateLimit }) };
+  return {
+    headers: forward,
+    principal,
+    rejected: null,
+    ...(keyRateLimit === undefined ? {} : { keyRateLimit }),
+    ...(apiVersionDefault === undefined ? {} : { apiVersionDefault }),
+  };
+}
+
+/** The account default API version identity put in the exchange answer. Absent, null or one this edge does not implement: none. */
+export function apiVersionDefaultFromExchange(data: unknown): ApiVersion | null {
+  if (!data || typeof data !== 'object' || !('apiVersionDefault' in data)) return null;
+  return parseApiVersion(data.apiVersionDefault);
 }
 
 /** The `rateLimit` identity put in the exchange answer. Absent, null or a shape this edge cannot read: no limit. */

@@ -119,8 +119,6 @@ function stripBrackets(hostname: string): string {
   return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
 }
 
-// ── IP classification ───────────────────────────────────────────────────────
-
 function parseV4(ip: string): number[] | null {
   const parts = ip.split('.');
   if (parts.length !== 4) return null;
@@ -165,7 +163,7 @@ function parseV6(ip: string): number[] | null {
   if (halves.length === 2) {
     const missing = 8 - head.length - rest.length;
     if (missing < 1) return null;
-    groups = [...head, ...new Array<number>(missing).fill(0), ...rest];
+    groups = [...head, ...Array.from({ length: missing }, () => 0), ...rest];
   } else {
     groups = head;
   }
@@ -247,8 +245,6 @@ function isLocalHost(host: string): boolean {
   return host === 'localhost' || host === '::1' || (parseV4(host)?.[0] === 127 && isIP(host) === 4);
 }
 
-// ── Syntactic check ─────────────────────────────────────────────────────────
-
 /**
  * Throws `pay.webhook_url_invalid` unless `url` could plausibly be a public
  * merchant receiver. Returns the parsed URL. Syntax only: it cannot see what a
@@ -302,8 +298,6 @@ export function assertPublicWebhookUrl(url: string, opts: PublicWebhookUrlOption
   if (parsed.protocol === 'https:' && (port === 443 || port >= 1024) && !INFRA_PORTS.has(port)) return parsed;
   return invalid('Webhook URL port is not allowed (use 443, or a port from 1024 up that is not an infrastructure port).');
 }
-
-// ── DNS check ───────────────────────────────────────────────────────────────
 
 /**
  * Resolve `hostname` and return EVERY vetted address, in connect order.

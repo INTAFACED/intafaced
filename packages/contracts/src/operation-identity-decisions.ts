@@ -39,7 +39,7 @@ export const identityOperationAuthoritySchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('payfac_credential'),
       subject: currentAuthorityInputSchema,
-      area: z.enum(['payment', 'settlement.payout']),
+      area: z.enum(['payment', 'payment.refund', 'settlement.payout']),
       proof: payfacProof,
     })
     .strict(),
@@ -50,12 +50,14 @@ export const identityOperationIntentSchema = operationAdmissionInputSchema
   .strict()
   .superRefine((input, ctx) => {
     const authority = input.authority;
+    const expectedPayfacArea =
+      input.operation.kind === 'payout' ? 'settlement.payout' : input.operation.kind === 'payment.refund' ? 'payment.refund' : 'payment';
     if (
       authority.kind === 'payfac_credential' &&
       (input.operation.service !== 'svc-pay' ||
         input.operation.merchantId !== authority.proof.subjectMerchantId ||
         authority.proof.actorMerchantId === authority.proof.subjectMerchantId ||
-        authority.area !== (input.operation.kind === 'payout' ? 'settlement.payout' : 'payment'))
+        authority.area !== expectedPayfacArea)
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -109,12 +111,16 @@ export const identityOperationDecisionSchema = z
         status: z.literal('cancelled'),
         // trade.account_restricted: identity's own trading restriction (a founder control),
         // given only for svc-trade operations, so svc-trade refuses it by name.
+        // identity.account_frozen_self: the owner's own freeze (J-wallet-13), also svc-trade only: INTAFACED places no
+        // order for a person who froze their account, whoever asks (the person, a bot, a copy, an agent or a schedule).
         code: z.enum([
           'admission.cancelled',
           'auth.account_frozen',
           'auth.credential_denied',
           'auth.sub_account_denied',
           'trade.account_restricted',
+          'trade.capability_inactive',
+          'identity.account_frozen_self',
         ]),
       })
       .strict(),
@@ -124,7 +130,9 @@ export const identityOperationDecisionSchema = z
   .superRefine((decision, ctx) => {
     if (
       decision.status === 'cancelled' &&
-      decision.code === 'trade.account_restricted' &&
+      (decision.code === 'trade.account_restricted' ||
+        decision.code === 'trade.capability_inactive' ||
+        decision.code === 'identity.account_frozen_self') &&
       decision.intent.operation.service !== 'svc-trade'
     )
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['code'], message: 'A trading restriction cancels only svc-trade operations' });

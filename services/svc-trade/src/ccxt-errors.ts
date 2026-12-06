@@ -1,10 +1,11 @@
 import { AuthError, type AuthErrorCode } from '@intafaced/auth';
 import { type ExchangeErrorCode } from '@intafaced/exchange-contract';
-import { InsufficientFundsError, LedgerError, MoneyError } from '@intafaced/ledger-client';
-import { MatchingNoBookError, MatchingUnavailableError } from './spot/matching-client.js';
+import { LedgerError, MoneyError } from '@intafaced/ledger-client';
+import { MatchingNoBookError, MatchingUnavailableError, TRADE_QUEUE_UNAVAILABLE } from './spot/matching-client.js';
 import { TradeError, type TradeErrorCode } from './spot/types.js';
 import { TradingControlError } from './controls/trading-controls.js';
 import { POSTING_FROZEN, publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
+import { safeErrorFields } from './trpc-error-log.js';
 
 /**
  * CCXT ERROR TAXONOMY FOR THE PUBLIC REST SURFACE (trade.ccxt-api).
@@ -74,8 +75,15 @@ interface Arm {
  *     exists and its settlement is not confirmed, so this is an unknown outcome,
  *     never a refusal: 5xx, and the caller reads the order before resending.
  */
+/**
+ * The CCXT class for a ledger code that has one of its own; every other ledger code is `ExchangeError`. Words only,
+ * keyed by the ledger's code: whether a post committed is read through `post-outcome.ts`, never here.
+ */
+const LEDGER_CCXT_CLASS: Partial<Record<string, ExchangeErrorCode>> = {
+  'ledger.insufficient_funds': 'InsufficientFunds',
+};
+
 const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
-  // ── Symbol is wrong or unusable: stop asking for it ───────────────────────
   /** No such listing. A bot should drop it from its rotation. */
   'trade.market_not_found': { ccxt: 'BadSymbol', status: 404 },
   /** An operator halted this listing. Same client action as unknown: stop. */
@@ -101,7 +109,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
    */
   'trade.futures_disabled': { ccxt: 'NotSupported', status: 403 },
 
-  // ── Temporarily closed: retry later, do not drop the symbol ───────────────
   /**
    * Between sessions (FX weekend, CME break). Deliberately NOT BadSymbol: the
    * identical order is fine on Monday, and a bot that drops EUR/USD every
@@ -109,6 +116,10 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
    */
   'trade.market_closed': { ccxt: 'ExchangeNotAvailable', status: 503 },
   'trade.mode_limit_only': { ccxt: 'InvalidOrder', status: 400 },
+  'trade.opening_window': { ccxt: 'InvalidOrder', status: 400 },
+  'trade.higher_risk_zone': { ccxt: 'InvalidOrder', status: 400 },
+  'trade.zone_setting_unset': { ccxt: 'InvalidOrder', status: 400 },
+  'trade.zone_cap_exceeded': { ccxt: 'InvalidOrder', status: 400 },
   'trade.rpi_unavailable': { ccxt: 'InvalidOrder', status: 400 },
   'trade.mode_cancel_only': { ccxt: 'InvalidOrder', status: 400 },
   'trade.mode_post_only': { ccxt: 'InvalidOrder', status: 400 },
@@ -307,7 +318,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.rfq_allocation_refused': { ccxt: 'OnMaintenance', status: 503 },
   'trade.rfq_give_up_refused': { ccxt: 'OnMaintenance', status: 503 },
 
-  // ── The order itself is malformed: fix it, then resubmit ──────────────────
   'trade.order_type_unsupported': { ccxt: 'InvalidOrder', status: 400 },
   'trade.request_expired': { ccxt: 'InvalidOrder', status: 400 },
   'trade.stp_mode_unsupported': { ccxt: 'InvalidOrder', status: 400 },
@@ -344,7 +354,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   /** Identity email-proof read failed or was off-contract. Retryable; fails closed. */
   'trade.identity_unavailable': { ccxt: 'ExchangeNotAvailable', status: 503 },
 
-  // ── Order lifecycle ───────────────────────────────
   'trade.order_not_found': { ccxt: 'OrderNotFound', status: 404 },
   'trade.invalid_cursor': { ccxt: 'BadRequest', status: 400 },
   /**
@@ -358,7 +367,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   /** Someone else's order. Not "not found" — do not leak existence either way. */
   'trade.not_owner': { ccxt: 'PermissionDenied', status: 403 },
 
-  // ── Cannot be filled at all right now ─────────────────────────
   'trade.convert_no_liquidity': { ccxt: 'OrderNotFillable', status: 400 },
   /** House inventory short at settle — customer hold already released; re-quote. */
   'trade.convert_liquidity_unavailable': { ccxt: 'OrderNotFillable', status: 400 },
@@ -367,7 +375,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   /** Quote went stale between quote and accept — re-quote and try again. */
   'trade.convert_price_moved': { ccxt: 'InvalidOrder', status: 409 },
 
-  // ── Market conditions the venue refuses to trade through ──────────────────
   'trade.convert_spread_too_high': { ccxt: 'ExchangeNotAvailable', status: 503 },
   'trade.convert_bad_spread': { ccxt: 'ExchangeNotAvailable', status: 503 },
   /** Owner convert spread unpublished — refuse-closed, not invent 10. */
@@ -377,12 +384,15 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   /** Owner market-buy cap unpublished — refuse-closed, not invent 200. */
   'trade.slippage_cap_unset': { ccxt: 'ExchangeNotAvailable', status: 503 },
   'trade.spread_limit_unset': { ccxt: 'ExchangeNotAvailable', status: 503 },
+  /** Owner close tolerance unpublished — a stop or a reduce-only close refuses, never an invented 5%. */
+  'trade.close_slippage_unset': { ccxt: 'ExchangeNotAvailable', status: 503 },
   'trade.slippage_tolerance_invalid': { ccxt: 'InvalidOrder', status: 400 },
   /** Owner market-sell / flatten floor unpublished — same cap, not an unbounded sell. */
   'trade.protection_unset': { ccxt: 'ExchangeNotAvailable', status: 503 },
-  /** Operator price band or open-order cap unpublished for the pair — refuse-closed, never a default. */
+  /** Operator price band, open-order cap or minimum order value unpublished for the pair — refuse-closed, never a default. */
   'trade.price_band_unset': { ccxt: 'ExchangeNotAvailable', status: 503 },
   'trade.open_orders_cap_unset': { ccxt: 'ExchangeNotAvailable', status: 503 },
+  'trade.min_notional_unset': { ccxt: 'ExchangeNotAvailable', status: 503 },
   /**
    * Owner pre-trade limits (#4725). The order is well-formed but breaches a
    * published risk limit: InvalidOrder, 422, not retryable unchanged. Shrink
@@ -404,7 +414,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   /** Rank/perk lookup failed; we will not guess a fee tier. Retryable. */
   'trade.perks_unavailable': { ccxt: 'ExchangeNotAvailable', status: 503 },
 
-  // ── Genuinely our fault, and not the caller's to fix ──────────────────────
   'trade.dust_fill': { ccxt: 'ExchangeError', status: 500 },
   'trade.fee_exceeds_fill': { ccxt: 'ExchangeError', status: 500 },
   /**
@@ -421,9 +430,29 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
    * the zero hold to make tradeFill succeed is the bug this refuses.
    */
   'trade.paper_fill_refused': { ccxt: 'NotSupported', status: 403 },
+  /** The owner's paper starting amount is blank: refused by name, never a made-up balance. */
+  'trade.paper_options_balance_unset': { ccxt: 'BadRequest', status: 400 },
+  /** Paper buying power is short. Paper figures only: no real balance was read. */
+  'trade.paper_options_buying_power': { ccxt: 'InsufficientFunds', status: 400 },
+  'trade.paper_option_no_position': { ccxt: 'InvalidOrder', status: 422 },
+  'trade.paper_option_terms_incomplete': { ccxt: 'BadSymbol', status: 400 },
+  /** The contract is at or past its expiry: it takes no new paper order. */
+  'trade.paper_option_expired': { ccxt: 'InvalidOrder', status: 400 },
+  /** An IOC or FOK paper order the contract's quote can't fill now: refused, nothing placed or held. */
+  'trade.paper_option_not_marketable': { ccxt: 'InvalidOrder', status: 400 },
+  /** A post-only paper order that would fill at once against the quote: refused, nothing placed. */
+  'trade.paper_option_post_only': { ccxt: 'InvalidOrder', status: 400 },
+  /** The contract's quote asset is not the paper options balance's: the two are never mixed. */
+  'trade.paper_option_asset_mismatch': { ccxt: 'BadSymbol', status: 400 },
   'trade.hold_uncovered': { ccxt: 'ExchangeError', status: 500 },
   /** Raised on the bus cancel path only, never on a request: the fill settles first, then the cancel is redelivered. */
   'trade.cancel_ahead_of_fill': { ccxt: 'ExchangeNotAvailable', status: 503 },
+  /** An amend arrived while an engine-matched fill is not yet in trade.fills; wait for the fill and retry. */
+  'trade.amend_ahead_of_fill': { ccxt: 'ExchangeNotAvailable', status: 503 },
+  /** A close waits for a fill the ledger has not paid; the fill-booking control pays it, then the order closes. */
+  'trade.fill_unpaid': { ccxt: 'ExchangeNotAvailable', status: 503 },
+  /** Raised by the operator reconcile only, never on a request: an engine miss waits for the owner's floor. */
+  'trade.engine_miss_unproven': { ccxt: 'ExchangeNotAvailable', status: 503 },
   /**
    * Funded engine-miss whose fills do not prove no fill. Hold stays.
    * Not retryable by the caller — operator break, not a bot backoff loop.
@@ -507,7 +536,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
    */
   'trade.candles_range_point_cap': { ccxt: 'BadRequest', status: 400 },
 
-  // ── Algo TWAP (D-S-04) — schedule refusals / state ─────────────────────────
   'trade.algo_disabled': { ccxt: 'OnMaintenance', status: 503 },
   'trade.algo_invalid_qty': { ccxt: 'InvalidOrder', status: 400 },
   'trade.algo_invalid_schedule': { ccxt: 'InvalidOrder', status: 400 },
@@ -532,6 +560,10 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.algo_child_refused': { ccxt: 'InvalidOrder', status: 400 },
   'trade.algo_kind_not_built': { ccxt: 'NotSupported', status: 400 },
   'trade.algo_params_immutable': { ccxt: 'InvalidOrder', status: 400 },
+  /** An algo amend only lowers the quantity. Not retryable unchanged. */
+  'trade.amend_qty_up': { ccxt: 'InvalidOrder', status: 400 },
+  /** An algo amend to no more than is already scheduled. Cancel instead. */
+  'trade.algo_amend_below_placed': { ccxt: 'InvalidOrder', status: 400 },
   /**
    * Child cancel failed and the parent was left non-cancelled. Caller must
    * retry cancel — not treat the algo as dead (a cancel that does not cancel
@@ -558,6 +590,12 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
    * 400 so a bot does not retry a missing price.
    */
   'trade.circuit_breaker_reference_unset': { ccxt: 'ExchangeError', status: 400 },
+  /** Historical book snapshot interval is blank (RC-cex-spot-05); no book dataset is built until set. */
+  'trade.history_book_interval_unset': { ccxt: 'NotSupported', status: 400 },
+  /** Requested historical dataset id does not exist (RC-cex-spot-05). */
+  'trade.history_dataset_not_found': { ccxt: 'OrderNotFound', status: 404 },
+  /** A correction names a venue file: it exists, and it is the venue's record as read, never corrected. */
+  'trade.history_venue_file_not_corrected': { ccxt: 'NotSupported', status: 409 },
 };
 
 /**
@@ -641,6 +679,36 @@ export function invalidOrder(message: string, intafacedCode = 'trade.validation_
   return { status: 400, body: { code: 'InvalidOrder', message, intafacedCode } };
 }
 
+const MATCHING_UNAVAILABLE_MESSAGES: Readonly<Record<string, string>> = {
+  'trade.matching_unavailable': 'Matching engine is temporarily unavailable',
+  [TRADE_QUEUE_UNAVAILABLE]: 'Order book queue is temporarily unavailable',
+};
+const DEFAULT_MATCHING_UNAVAILABLE_MESSAGE = 'Matching engine is temporarily unavailable';
+
+export function logMappedUpstreamError(
+  log: { error(obj: Record<string, unknown>, msg: string): void } | undefined,
+  err: unknown,
+  mapped: CcxtErrorResponse,
+): void {
+  if (!log) return;
+  const upstream =
+    err instanceof MatchingUnavailableError
+      ? err
+      : err instanceof Error && err.cause instanceof MatchingUnavailableError
+        ? err.cause
+        : null;
+  if (!upstream) return;
+  log.error(
+    {
+      err: safeErrorFields(upstream),
+      ...(upstream.upstreamDetail ? { upstreamDetail: upstream.upstreamDetail } : {}),
+      status: mapped.status,
+      code: mapped.body.intafacedCode,
+    },
+    'upstream matching request failed',
+  );
+}
+
 /**
  * Map any thrown error to the CCXT wire shape, or `null` when we do not
  * recognise it.
@@ -677,14 +745,14 @@ export function toCcxtError(err: unknown): CcxtErrorResponse | null {
   }
 
   if (err instanceof MatchingUnavailableError) {
-    // The book is genuinely unreachable. Retryable, and 502 keeps it visibly
-    // an upstream failure rather than the caller's fault.
+    // Retryable upstream failure (502); fixed message per code so upstream bodies stay in logs only.
+    const intafacedCode = err.code || 'trade.matching_unavailable';
     return {
       status: 502,
       body: {
         code: 'ExchangeNotAvailable',
-        message: err.message,
-        intafacedCode: 'trade.matching_unavailable',
+        message: MATCHING_UNAVAILABLE_MESSAGES[intafacedCode] ?? DEFAULT_MATCHING_UNAVAILABLE_MESSAGE,
+        intafacedCode,
       },
     };
   }
@@ -701,14 +769,6 @@ export function toCcxtError(err: unknown): CcxtErrorResponse | null {
     // non-retryable generic rather than inventing a retry instruction.
     if (!arm) return { status: 400, body: { code: 'ExchangeError', message: err.message, intafacedCode: err.code } };
     return { status: arm.status, body: { code: arm.ccxt, message: err.message, intafacedCode: err.code } };
-  }
-
-  // Subclass before superclass: InsufficientFundsError extends LedgerError.
-  if (err instanceof InsufficientFundsError) {
-    return {
-      status: 400,
-      body: { code: 'InsufficientFunds', message: err.message, intafacedCode: err.code },
-    };
   }
 
   if (err instanceof MoneyError) {
@@ -735,7 +795,7 @@ export function toCcxtError(err: unknown): CcxtErrorResponse | null {
     }
     // Any other ledger refusal. A client branches on `intafacedCode`, not on
     // the class name and not on message text.
-    return { status: 400, body: { code: 'ExchangeError', message: err.message, intafacedCode } };
+    return { status: 400, body: { code: LEDGER_CCXT_CLASS[err.code] ?? 'ExchangeError', message: err.message, intafacedCode } };
   }
 
   return null;

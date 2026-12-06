@@ -1,0 +1,1415 @@
+/*
+ * The redesign's menus, dialogs and order ticket, its own styles as they come: only the parts the desk uses, every rem
+ * times 16/14 (the app's root is 14px, the redesign's 16px), scoped to the desk's root. Every colour is a role token.
+ */
+.pd {
+  --lo-bg: color-mix(in srgb, var(--lit-solid-bg) 6%, var(--lit-page));
+  --lo-panel: var(--lit-solid-bg);
+  --lo-border: var(--lit-line);
+  --lo-text: var(--lit-text-1);
+  --lo-muted: var(--lit-text-3);
+  --lo-green: var(--lit-up);
+  --lo-red: var(--lit-down);
+  --lo-surface: color-mix(in srgb, var(--lit-solid-bg-raised) 26%, var(--lit-solid-bg));
+  --lo-surface-2: color-mix(in srgb, var(--lit-solid-bg-raised) 73%, var(--lit-solid-bg));
+  --lo-surface-3: var(--lit-solid-bg-raised);
+  --lo-line: var(--lit-solid-bg-raised);
+  --lo-soft: color-mix(in srgb, var(--lit-text-1) 76%, var(--lit-solid-bg-raised));
+}
+:where(.pd) .lo-root {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  color: var(--lo-text);
+  font-family: var(--lit-font-ui);
+  font-size: 0.9286rem;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+:where(.pd) .lo-root [hidden] {
+  display: none !important;
+}
+:where(.pd) .lo-panel:focus,
+:where(.pd) .lo-panel:focus-visible {
+  outline: none;
+}
+:where(.pd) .lo-panel {
+  position: fixed;
+  pointer-events: auto;
+  color: var(--lo-text);
+  background: var(--lit-glass-bg);
+  -webkit-backdrop-filter: var(--lit-glass-blur);
+  backdrop-filter: var(--lit-glass-blur);
+  border: 1px solid transparent;
+  border-radius: 0.5714rem;
+  box-shadow:
+    0 1.2857rem 3.5714rem color-mix(in srgb, var(--lit-page) 65%, transparent),
+    0 0.1429rem 0.5714rem color-mix(in srgb, var(--lit-page) 40%, transparent);
+}
+/* The desk's own popovers come in as the kit's popover does: a fade while they drop the enter distance into
+   place, over 100ms on the medium curve (0ms under reduced motion). */
+:where(.pd) .lo-menu {
+  animation: lo-pop var(--if-dur-100) var(--if-ease-medium);
+}
+@keyframes lo-pop {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--if-enter-drop)));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* ... and leave the same way: each stays drawn, marked data-leaving, until this has played (leaving.ts). */
+:where(.pd) [data-leaving] {
+  animation: lo-leave var(--if-dur-100) var(--if-ease-medium) forwards;
+  pointer-events: none;
+}
+@keyframes lo-leave {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--if-enter-drop)));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.pd) :is(.lo-menu, [data-leaving]) {
+    animation: none;
+  }
+}
+:where(.pd) .lo-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: color-mix(in srgb, var(--lit-text-1) 35%, var(--lit-text-2));
+}
+:where(.pd) .lo-ico svg {
+  display: block;
+}
+:where(.pd) .lo-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 0.4286rem;
+  background: none;
+  color: color-mix(in srgb, var(--lit-text-2) 76%, var(--lit-text-3));
+  cursor: pointer;
+}
+:where(.pd) .lo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.1429rem;
+  padding: 0 1rem;
+  border: 1px solid color-mix(in srgb, var(--lit-line-strong) 89%, var(--lit-line));
+  border-radius: 0.2857rem;
+  background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
+  color: var(--lo-text);
+  font: inherit;
+  font-size: 0.8929rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+:where(.pd) .lo-menu-sub {
+  color: var(--lo-muted);
+  font-size: 0.8214rem;
+  line-height: 1.2;
+}
+:where(.pd) .lo-settings-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+:where(.pd) .lo-settings-nav {
+  position: relative;
+  flex: 0 0 10.2857rem;
+  width: 10.2857rem;
+  padding-block: 1.1429rem 1.7143rem;
+  padding-inline: 1.1429rem 0.5714rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+:where(.pd) .lo-nav-group + .lo-nav-group {
+  margin-block-start: 0.5714rem;
+}
+:where(.pd) .lo-nav-head {
+  margin-block: 0 0.2857rem;
+  margin-inline: 0;
+  color: var(--lo-text);
+  font-size: 0.9286rem;
+  font-weight: 700;
+  line-height: 1.7143rem;
+}
+:where(.pd) .lo-nav-group:first-child .lo-nav-head {
+  margin-block-start: 0;
+}
+:where(.pd) .lo-nav-btn {
+  display: block;
+  width: fit-content;
+  min-width: 6.8571rem;
+  height: 1.7143rem;
+  white-space: nowrap;
+  margin: 0;
+  padding: 0 0.6429rem;
+  border: 0;
+  border-radius: 0.4286rem;
+  background: none;
+  color: var(--lo-muted);
+  font: inherit;
+  font-size: 0.9286rem;
+  text-align: start;
+  cursor: pointer;
+}
+:where(.pd) .lo-nav-btn.is-active {
+  background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
+  color: var(--lo-text);
+}
+:where(.pd) .lo-settings-content {
+  flex: 1;
+  min-width: 0;
+  max-height: calc(100vh - 14.2857rem);
+  padding: 1.7143rem 1.7143rem 1.4286rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+:where(.pd) .lo-field {
+  margin: 0 0 0.7143rem;
+}
+:where(.pd) .lo-field-label {
+  margin-block-end: 0.5714rem;
+  color: var(--lo-muted);
+  font-size: 0.9286rem;
+  line-height: 1.3;
+}
+:where(.pd) .lo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8571rem;
+  min-height: 2.1429rem;
+  margin: 0 0 0.2857rem;
+}
+:where(.pd) .lo-row-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--lo-soft);
+  font-size: 0.9286rem;
+  line-height: 1.3;
+}
+:where(.pd) .lo-stack-gap {
+  height: 0.1429rem;
+}
+:where(.pd) .lo-section-title {
+  margin: 1rem 0 0.5714rem;
+  color: var(--lo-text);
+  font-size: 0.9286rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+:where(.pd) .lo-divider {
+  height: 1px;
+  margin: 1rem 0 0.8571rem;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+}
+:where(.pd) .lo-reset-block {
+  margin-block-start: 0.5714rem;
+  padding-block-end: 0.2857rem;
+}
+:where(.pd) .lo-reset-block > .lo-divider {
+  margin-block: 1.7143rem;
+}
+:where(.pd) .lo-reset {
+  height: 2.2857rem;
+  padding: 0 0.8571rem;
+  border: 1px solid color-mix(in srgb, var(--lit-line-strong) 66%, var(--lit-line));
+  border-radius: 0.2857rem;
+  background: var(--lit-solid-bg-raised);
+  color: var(--lo-text);
+  font: inherit;
+  font-size: 0.9286rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+:where(.pd) .lo-reset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5714rem;
+}
+:where(.pd) .lo-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 11.7143rem;
+  flex: 0 0 auto;
+}
+.pd .lo-select-wrap > select {
+  width: 100%;
+  height: 2.2857rem;
+  padding-block: 0;
+  padding-inline: 0.7143rem 2rem;
+  border: 1px solid transparent;
+  border-radius: 0.4286rem;
+  background: var(--lit-solid-bg-raised);
+  color: var(--lo-text);
+  font: inherit;
+  font-size: 0.9286rem;
+  line-height: 2.2857rem;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  outline: none;
+}
+.pd .lo-select-wrap > select:focus {
+  border-color: color-mix(in srgb, var(--lit-text-1) 7%, var(--lit-line-strong));
+}
+.pd .lo-select-wrap > select option {
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 48%, var(--lit-solid-bg));
+  color: var(--lo-text);
+}
+:where(.pd) .lo-radios {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-block-start: 0.2857rem;
+}
+:where(.pd) .lo-radio-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5714rem;
+  min-height: 1.7143rem;
+  color: var(--lo-text);
+  font-size: 0.9286rem;
+  cursor: pointer;
+}
+.pd input.lo-radio {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.1429rem;
+  height: 1.1429rem;
+  margin: 0;
+  flex: 0 0 auto;
+  border: 0.1071rem solid color-mix(in srgb, var(--lit-text-1) 7%, var(--lit-line-strong));
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.pd input.lo-radio:hover {
+  border-color: color-mix(in srgb, var(--lit-text-1) 26%, var(--lit-line-strong));
+}
+.pd input.lo-radio:checked {
+  border: 0.2857rem solid var(--lo-text);
+  background: transparent;
+}
+:where(.pd) .lo-check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6429rem;
+  min-height: 1.8571rem;
+  margin: 0;
+  color: var(--lo-text);
+  font-size: 0.9286rem;
+  cursor: pointer;
+}
+:where(.pd) .lo-check-row--standalone {
+  margin: 0;
+}
+:where(.pd) .lo-subchecks {
+  padding-inline-start: 1.5714rem;
+}
+:where(.pd) .lo-subchecks .lo-check-row {
+  min-height: 1.8571rem;
+}
+.pd input.lo-check {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.2857rem;
+  height: 1.2857rem;
+  margin: 0;
+  flex: 0 0 auto;
+  border: 1px solid color-mix(in srgb, var(--lit-line-strong) 89%, var(--lit-line));
+  border-radius: 0.2857rem;
+  background: var(--lit-solid-bg-raised);
+  cursor: pointer;
+}
+.pd input.lo-check:checked {
+  border-color: var(--lit-text-1);
+  background: var(--lit-text-1);
+  color: var(--lit-page);
+}
+.pd input.lo-check:checked::before {
+  content: '';
+  display: block;
+  margin: auto;
+  inline-size: 0.8571rem;
+  block-size: 0.8571rem;
+  background: currentColor;
+  clip-path: none;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.4 8.3l3.1 3.1 6.1-6.1' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+:where(.pd) .lo-radios.is-disabled,
+:where(.pd) .lo-subchecks.is-disabled {
+  opacity: 0.45;
+}
+:where(.pd) .lo-radios.is-disabled .lo-radio-row,
+:where(.pd) .lo-subchecks.is-disabled .lo-check-row,
+:where(.pd) .lo-radios.is-disabled input,
+:where(.pd) .lo-subchecks.is-disabled input {
+  cursor: default;
+}
+:where(.pd) .lo-order-section {
+  margin: 0 0 1.2857rem;
+}
+:where(.pd) .lo-order-title {
+  margin: 0 0 0.7143rem;
+  color: var(--lo-text);
+  font-size: 0.9286rem;
+  font-weight: 600;
+}
+:where(.pd) .lo-order-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 11.7143rem;
+  align-items: center;
+  gap: 1rem;
+  margin: 0 0 0.8571rem;
+}
+:where(.pd) .lo-order-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: var(--lo-muted);
+  font-size: 0.9286rem;
+  line-height: 1.25;
+}
+:where(.pd) .lo-order-sublabel {
+  color: var(--lit-text-3);
+  font-size: 0.7857rem;
+}
+:where(.pd) .lo-disclosure {
+  margin: 0.8571rem 0 0;
+  color: color-mix(in srgb, var(--lit-text-2) 27%, var(--lit-text-3));
+  font-size: 0.8214rem;
+  line-height: 1.5;
+}
+:where(.pd) .lo-presets {
+  width: 23.7143rem;
+  display: flex;
+  gap: 0.2857rem;
+  padding: 0.2857rem;
+}
+:where(.pd) .lo-preset-card {
+  position: relative;
+  width: 11.4286rem;
+  height: 8.5714rem;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 1.1429rem;
+  border: 1px solid transparent;
+  border-radius: 0.1429rem;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 57%, var(--lit-solid-bg));
+  color: var(--lo-text);
+  text-align: start;
+  cursor: pointer;
+  overflow: hidden;
+}
+:where(.pd) .lo-preset-title {
+  display: block;
+  margin-block: 0 0.5714rem;
+  margin-inline: 0;
+  color: var(--lo-text);
+  font-size: 0.9286rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+:where(.pd) .lo-preset-art {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+:where(.pd) .lo-preset-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+:where(.pd) .lo-widgets {
+  width: 23.7143rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.2857rem;
+  padding: 0.2857rem;
+  max-height: min(45.7143rem, calc(100vh - 8.5714rem));
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+:where(.pd) .lo-widget-card {
+  position: relative;
+  width: auto;
+  min-width: 0;
+  height: 8.5714rem;
+  display: flex;
+  flex-direction: column;
+  padding: 1.1429rem;
+  border: 1px solid color-mix(in srgb, var(--lit-line-strong) 9%, var(--lit-line));
+  border-radius: 0.1429rem;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 51%, var(--lit-solid-bg));
+  color: var(--lo-text);
+  text-align: start;
+  cursor: pointer;
+  overflow: hidden;
+}
+:where(.pd) .lo-widget-title {
+  display: block;
+  flex: 0 0 auto;
+  margin-block-end: 0.5714rem;
+  font-size: 0.9286rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+:where(.pd) .lo-thumb {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+:where(.pd) .lo-thumb svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+:where(.pd) .lo-alerts {
+  width: 24rem;
+  height: 37.2143rem;
+  max-height: calc(100vh - 7.1429rem);
+  display: flex;
+  flex-direction: column;
+}
+:where(.pd) .lo-alerts-head {
+  flex: 0 0 2.8571rem;
+  height: 2.8571rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+:where(.pd) .lo-alerts-title {
+  font-size: 0.9286rem;
+  font-weight: 700;
+}
+:where(.pd) .lo-alerts-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2857rem;
+  padding: 0.2857rem 0;
+  border: 0;
+  background: none;
+  color: var(--lo-text);
+  font: inherit;
+  font-size: 0.9286rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+:where(.pd) .lo-plus-tiny svg {
+  width: 0.8571rem;
+  height: 0.8571rem;
+}
+:where(.pd) .lo-alerts-empty {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2.4286rem;
+  text-align: center;
+}
+:where(.pd) .lo-alerts-empty p {
+  max-inline-size: 13.5714rem;
+}
+:where(.pd) .lo-alert-bell {
+  color: color-mix(in srgb, var(--lit-text-1) 54%, var(--lit-text-2));
+  margin-block-end: 1rem;
+}
+:where(.pd) .lo-alert-bell svg {
+  width: 1.2857rem;
+  height: 1.2857rem;
+}
+:where(.pd) .lo-alerts-empty p {
+  margin: 0 0 1.1429rem;
+  color: var(--lo-muted);
+  font-size: 0.9286rem;
+  line-height: 1.1429rem;
+}
+:where(.pd) .lo-ticket {
+  width: 22.8571rem;
+  max-height: calc(100vh - 5.7143rem);
+  padding: 0.6429rem 1rem 1rem;
+  border-radius: 0.7143rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+:where(.pd) .lo-ticket-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--lo-muted);
+}
+:where(.pd) .lo-ticket-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4286rem;
+  margin: 0.4286rem 0 0.7143rem;
+  font-size: 1.1429rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+:where(.pd) .lo-ticket-sym {
+  font-weight: 600;
+}
+:where(.pd) .lo-ticket .lo-row {
+  margin: 0 0 0.6429rem;
+  min-height: 2.1429rem;
+}
+:where(.pd) .lo-ticket .lo-row-label {
+  color: var(--lo-soft);
+}
+:where(.pd) .lo-ticket .lo-select-wrap {
+  width: 11.4286rem;
+  flex: 0 0 11.4286rem;
+}
+:where(.pd) .lo-tabs {
+  flex: 0 0 2.5714rem;
+  height: 2.5714rem;
+  display: flex;
+  align-items: stretch;
+  gap: 1.2857rem;
+  padding: 0 1.1429rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+:where(.pd) .lo-tab {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lo-muted);
+  font: inherit;
+  font-size: 0.9286rem;
+  cursor: pointer;
+}
+:where(.pd) .lo-tab[aria-selected='true'] {
+  color: var(--lo-text);
+}
+:where(.pd) .lo-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-inline-end: 0;
+  inset-block-end: -1px;
+  height: 0.1429rem;
+  border-radius: 0.1429rem 0.1429rem 0 0;
+  background: var(--lo-text);
+}
+:where(.pd) .lo-tab-panels {
+  flex: 1;
+  min-height: 0;
+  padding: 1.1429rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+:where(.pd) .lo-kb-section {
+  margin: 0;
+}
+:where(.pd) .lo-kb-section + .lo-kb-section {
+  margin-block-start: 1.0714rem;
+  padding-block-start: 1.6429rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+:where(.pd) .lo-kb-title {
+  margin: 0 0 0.3571rem;
+  color: var(--lo-text);
+  font-size: 0.9286rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+:where(.pd) .lo-kb-row {
+  display: grid;
+  grid-template-columns: 12.8571rem minmax(0, 1fr);
+  align-items: center;
+  min-block-size: 3.2857rem;
+}
+:where(.pd) .lo-kb-label {
+  min-inline-size: 0;
+  color: var(--lo-soft);
+  font-size: 0.9286rem;
+}
+:where(.pd) .lo-keys {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.3571rem;
+  flex-wrap: wrap;
+}
+:where(.pd) .lo-key {
+  min-inline-size: 2rem;
+  block-size: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.5714rem;
+  border: 1px solid color-mix(in srgb, var(--lit-line-strong) 89%, var(--lit-line));
+  border-block-end-width: 0.2143rem;
+  border-radius: 0.2857rem;
+  background: none;
+  color: var(--lo-text);
+  font-size: 0.9286rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+:where(.pd) .lo-key-or {
+  color: var(--lo-muted);
+  font-size: 0.9286rem;
+}
+:where(.pd) .lo-alert-modal {
+  width: 28.5714rem;
+  max-width: calc(100vw - 1.4286rem);
+  overflow: hidden;
+}
+/* Add price alert (S12): a 40 head, its title 13/700 16 in from the painted edge (15 inside the panel's clear 1px
+   edge), the close glyph centred 24 from the end. */
+:where(.pd) .lo-alert-head {
+  flex: 0 0 2.8571rem;
+  height: 2.8571rem;
+  display: flex;
+  align-items: center;
+  padding-block: 0;
+  padding-inline: 1.0714rem 0.6429rem;
+}
+:where(.pd) .lo-alert-title {
+  margin: 0;
+  color: var(--lo-text, var(--lit-text-1));
+  font-size: 0.9286rem;
+  font-weight: 700;
+}
+:where(.pd) .lo-alert-head .lo-close {
+  margin-inline-start: auto;
+}
+:where(.pd) .lo-alert-note {
+  margin: 1.1429rem 0 1rem;
+  color: color-mix(in srgb, var(--lit-text-2) 43%, var(--lit-text-3));
+  font-size: 0.9286rem;
+  line-height: 1.4;
+}
+:where(.pd) .lo-alert-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5714rem;
+  padding: 0 1.4286rem 1.1429rem;
+}
+:where(.pd) .lo-alert-cancel {
+  height: 2.1429rem;
+  padding: 0 0.8571rem;
+  font-size: 0.9286rem;
+  font-weight: 700;
+  border: 0;
+  border-radius: 0.4286rem;
+  background: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg-raised));
+  color: var(--lit-text-1);
+}
+:where(.pd) .lo-alert-save {
+  height: 2.1429rem;
+  padding: 0 0.8571rem;
+  font-size: 0.9286rem;
+  font-weight: 700;
+  border: 0;
+  border-radius: 0.4286rem;
+  background: color-mix(in srgb, var(--lit-text-1) 90%, var(--lit-solid-bg-raised));
+  color: var(--lit-page);
+}
+@media (max-width: 720px) {
+  :where(.pd) .lo-settings-nav {
+    flex-basis: 8.4286rem;
+    width: 8.4286rem;
+    padding-inline-start: 0.7143rem;
+  }
+  :where(.pd) .lo-settings-content {
+    padding: 1.2857rem 1.1429rem 1.4286rem;
+  }
+  :where(.pd) .lo-order-row {
+    grid-template-columns: minmax(0, 1fr) 10rem;
+  }
+  :where(.pd) .lo-select-wrap,
+  :where(.pd) .lo-order-row .lo-select-wrap {
+    width: 10rem;
+  }
+  :where(.pd) .lo-widgets,
+  :where(.pd) .lo-presets {
+    width: min(23.7143rem, calc(100vw - 1.1429rem));
+  }
+}
+:where(.pd) .lo-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8571rem;
+  min-height: 2.1429rem;
+  margin: 0 0 0.2857rem;
+  cursor: pointer;
+}
+:where(.pd) .lo-switch-track {
+  position: relative;
+  width: 2.2857rem;
+  height: 1.1429rem;
+  flex: 0 0 auto;
+  border-radius: 0.5714rem;
+  background: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg-raised));
+  transition: background var(--if-dur-200) var(--if-ease-medium);
+}
+:where(.pd) .lo-switch-row[aria-checked='true'] .lo-switch-track {
+  background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
+}
+:where(.pd) .lo-switch-knob {
+  position: absolute;
+  inset-block-start: 0.1429rem;
+  inset-inline-start: 0.1429rem;
+  width: 0.8571rem;
+  height: 0.8571rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
+  /* The knob slides as the redesign's does: 200ms on the medium curve, 0ms under reduced motion. */
+  transition:
+    inset-inline-start var(--if-dur-200) var(--if-ease-medium),
+    background var(--if-dur-200) var(--if-ease-medium);
+}
+:where(.pd) .lo-switch-row[aria-checked='true'] .lo-switch-knob {
+  inset-inline-start: 1.2857rem;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 17%, var(--lit-solid-bg));
+}
+
+/* ---- The desk's own: where each one sits, and the kit's parts drawn to the redesign's measures. ---- */
+.pd .lo-panel,
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) {
+  font-family: var(--lit-font-ui);
+  font-size: 0.9286rem;
+  line-height: 1.35;
+}
+.pd :is(.lo-panel, .lo-settings-body, .lo-shortcuts-body),
+.pd :is(.lo-panel, .lo-settings-body, .lo-shortcuts-body) * {
+  box-sizing: border-box;
+}
+.pd .lo-panel {
+  position: absolute;
+  z-index: 30;
+}
+/* The kit's controls inside take the redesign's height. */
+.pd :is(.lo-panel, .lo-settings-body) {
+  --lit-control-h: 2.2857rem;
+}
+.pd .lo-check,
+.pd .lo-radio {
+  min-inline-size: 0;
+  min-block-size: 0;
+  inline-size: 1.1429rem;
+  block-size: 1.1429rem;
+}
+.pd input.lo-check {
+  inline-size: 1.2857rem;
+  block-size: 1.2857rem;
+  transition: none;
+}
+.pd :is(.lo-check, .lo-radio)::before {
+  content: none;
+}
+.pd .lo-ico svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.pd .lo-alert-bell svg {
+  inline-size: 1.2857rem;
+  block-size: 1.2857rem;
+}
+
+/* The new-layout chooser and the panel gallery hang from their keys. */
+.pd .lo-presets {
+  inset-block-start: calc(100% + 0.2857rem);
+  inset-inline-start: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pd .lo-preset-card {
+  inline-size: auto;
+}
+.pd .lo-widgets {
+  inset-block-start: calc(100% + 0.2857rem);
+  inset-inline-start: 0;
+}
+.pd .lo-thumb svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+.pd .lo-widget-card:disabled {
+  color: var(--lit-text-3);
+  cursor: default;
+}
+.pd .lo-widget-card:disabled .lo-thumb {
+  opacity: 0.4;
+}
+.pd .lo-thumb > svg.lucide {
+  inline-size: 1.75rem;
+  margin-inline: auto;
+  color: var(--lit-up);
+}
+
+/* The settings menu. */
+.pd .lt-menu:has([data-testid='perps-menu-settings']) {
+  inline-size: 21.4286rem;
+  max-inline-size: calc(100vw - 1rem);
+  margin-block-start: -0.2857rem;
+  border-color: transparent;
+  border-radius: 0.5714rem;
+  background: var(--lit-glass-bg);
+  -webkit-backdrop-filter: var(--lit-glass-blur);
+  backdrop-filter: var(--lit-glass-blur);
+  font-size: 0.9286rem;
+}
+.pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-item {
+  min-block-size: 2.5714rem;
+}
+.pd .lt-menu:has([data-testid='perps-menu-settings']) :is(.lt-menu-icon, .lo-ico) {
+  color: var(--lit-text-1);
+}
+.pd .lt-menu:has([data-testid='perps-menu-settings']) .lo-ico svg {
+  inline-size: 1.1429rem;
+  block-size: 1.1429rem;
+}
+.pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-switch {
+  min-block-size: 0;
+  inline-size: 2.2857rem;
+  block-size: 1.1429rem;
+}
+.pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-switch::before {
+  inset-block: 0;
+}
+.pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-switch::after {
+  inset-block-start: 0.1429rem;
+  inset-inline-start: 0.1429rem;
+  inline-size: 0.8571rem;
+  block-size: 0.8571rem;
+}
+.pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-switch[data-on='true']::after {
+  transform: translateX(1.1429rem);
+}
+.pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-switch[data-on='true']:dir(rtl)::after {
+  transform: translateX(-1.1429rem);
+}
+
+/* The settings and shortcuts dialogs: the kit's modal as the redesign's. */
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) {
+  inline-size: min(100vw - 1rem, 37.4286rem);
+  margin-block-start: 11rem;
+  max-block-size: calc(100dvh - 14.2857rem);
+  padding: 0;
+  overflow: hidden;
+  border-color: transparent;
+  border-radius: 0.5714rem;
+  background: var(--lit-glass-bg);
+  -webkit-backdrop-filter: var(--lit-glass-blur);
+  backdrop-filter: var(--lit-glass-blur);
+}
+.pd .lt-dialog:has(.lo-shortcuts-body) {
+  inline-size: min(100vw - 1rem, 37.1429rem);
+}
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body)::backdrop {
+  background: transparent;
+}
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head {
+  block-size: 2.5714rem;
+  padding-inline: 1.1429rem 0.5714rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+/* The close key: the kit's "×" word kept for the reader, a 16px cross drawn in its place. */
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button {
+  display: inline-flex;
+  border-radius: 0.4286rem;
+  transition: none;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 0;
+  min-inline-size: 0;
+  inline-size: 2rem;
+  block-size: 2rem;
+  font-size: 0;
+}
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button::before {
+  content: '';
+  inline-size: 1.1429rem;
+  block-size: 1.1429rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3.4 3.4 9.2 9.2M12.6 3.4 3.4 12.6' fill='none' stroke='currentColor' stroke-width='1.25' stroke-linecap='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.pd .lo-key {
+  font-family: inherit;
+}
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) .lt-sheet-title {
+  font-size: 0.9286rem;
+  font-weight: 700;
+}
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.pd .lo-settings-content {
+  max-block-size: calc(100dvh - 18rem);
+}
+.pd .lo-shortcuts-body {
+  display: flex;
+  min-block-size: 0;
+}
+/* The shortcuts' groups: a rail down the dialog's start, the chosen group's keys beside it. */
+.pd .lo-shortcuts-body > .lo-tabs {
+  flex: 0 0 8.5714rem;
+  inline-size: 8.5714rem;
+  block-size: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding-block: 1.1429rem;
+  padding-inline: 0;
+  border-block-end: 0;
+}
+.pd .lo-shortcuts-body .lo-tab {
+  position: relative;
+  block-size: 1.7143rem;
+  padding-block: 0;
+  padding-inline: 1.2143rem 0.5714rem;
+  border: 0;
+  background: none;
+  color: var(--lo-muted);
+  font: inherit;
+  font-size: 0.9286rem;
+  text-align: start;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.pd .lo-shortcuts-body .lo-tab {
+  border-radius: 0.2857rem;
+}
+.pd .lo-shortcuts-body .lo-tab[aria-selected='true'] {
+  color: var(--lo-text);
+}
+.pd .lo-shortcuts-body .lo-tab[aria-selected='true']::after {
+  content: none;
+}
+.pd .lo-shortcuts-body .lo-tab[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.1429rem;
+  inset-inline-start: 0;
+  inline-size: 0.1429rem;
+  background: var(--lo-text);
+}
+.pd .lo-shortcuts-body > .lo-tab-panels {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding-block: 1.1429rem;
+  padding-inline: 0 2.2143rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.pd .lo-shortcuts-body dl,
+.pd .lo-shortcuts-body dd {
+  margin: 0;
+}
+.pd fieldset:is(.lo-field) {
+  /* The box its screen-reader-only legend (`lit-sr`, absolute) is placed in: inside the page's own scroll area. Without
+     it the legend under the chart type's colour choice was placed past the dialog's foot, so scrolling a control into
+     view on a phone scrolled the dialog itself and cut its head (intafaced issue 13831). */
+  position: relative;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+.pd .lo-settings-part + .lo-settings-part {
+  margin-block-start: 1rem;
+}
+.pd .lo-settings-part:first-child > .lo-section-title {
+  margin-block-start: 0;
+}
+.pd .lo-subchecks + .lo-switch-row {
+  margin-block-start: 0.5714rem;
+}
+.pd .lo-switch-row {
+  inline-size: 100%;
+  text-align: start;
+}
+.pd .lo-row-label > .lo-order-sublabel {
+  display: block;
+}
+.pd .lo-subchecks.is-disabled,
+.pd .lo-radios.is-disabled,
+.pd .lo-switch-row:disabled .lo-switch-track {
+  opacity: 0.6;
+}
+.pd .lo-switch-row:disabled {
+  opacity: 1;
+}
+
+/* Display: the theme list as wide as its column, each switch right after its words, its headings the sections'. */
+.pd [data-testid='perps-settings-display'] .lo-select-wrap {
+  inline-size: 100%;
+}
+.pd [data-testid='perps-settings-display'] .lo-switch-row {
+  justify-content: flex-start;
+}
+.pd [data-testid='perps-settings-display'] .lo-switch-row > .lo-row-label {
+  flex: none;
+}
+/* A switch's words in the settings head what it turns, as the sections' headings do; tick boxes under a heading sit at its edge. */
+.pd .lo-settings-content .lo-switch-row > .lo-row-label {
+  color: var(--lo-text);
+  font-weight: 700;
+}
+.pd .lo-settings-content .lo-field > .lo-subchecks {
+  padding-inline-start: 0;
+}
+.pd [data-testid='perps-settings-display'] .lo-section-title {
+  margin-block-start: 0;
+}
+.pd [data-testid='perps-settings-display'] [role='group'] > .lo-section-title {
+  margin-block-start: 0.5714rem;
+}
+/* Chart pages: a group of choices under its switch follows it with no heading; a section's heading is the switch's type. */
+.pd .lo-field > legend.lo-section-title {
+  padding: 0;
+}
+
+/* A choice from a list: its words are in its row, so the kit's own label is for screen readers; a small chevron at its end. */
+.pd .lo-select-wrap {
+  flex-direction: row;
+  inline-size: 11.7143rem;
+}
+.pd .lo-select-wrap > select:disabled {
+  opacity: 1;
+}
+.pd .lo-select-wrap > .lt-select {
+  inline-size: 100%;
+}
+.pd .lo-select-wrap .lt-select-button {
+  min-block-size: 2.2857rem;
+  padding-inline: 0.7143rem 2rem;
+  font-size: 0.9286rem;
+  transition: none;
+}
+.pd .lo-select-wrap > span {
+  position: absolute;
+  inline-size: 0.0625rem;
+  block-size: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* One chevron, the desk's own at the list's end as the redesign draws it: the kit's in-flow mark gave each list a second (issue 13828). */
+.pd .lo-select-wrap .lt-select-mark {
+  display: none;
+}
+.pd .lo-select-wrap::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 0.8571rem;
+  inline-size: 0.5714rem;
+  block-size: 0.3571rem;
+  background: var(--lit-text-2);
+  clip-path: polygon(0 0, 14% 0, 50% 72%, 86% 0, 100% 0, 50% 100%);
+  pointer-events: none;
+}
+
+/* The order ticket over the desk: the Order panel without its head, as tall as its order. */
+.pd .lo-ticket {
+  --pdt-room: calc(100dvh - var(--pd-top, 0rem) - var(--pdt-top) - 0.5rem);
+  z-index: 25;
+  max-block-size: var(--pdt-room);
+}
+.pd .lo-ticket-top {
+  cursor: grab;
+  touch-action: none;
+}
+.pd .lo-ticket .pd-box {
+  block-size: auto;
+}
+.pd .lo-ticket .pd-panel {
+  background: none;
+  border: 0;
+}
+.pd .lo-ticket :is(.pd-panel-head, .widget-title) {
+  display: none;
+}
+.pd .lo-ticket .pd-panel > .pd-panel-body {
+  container: none;
+  padding: 0;
+  overflow: visible;
+}
+.pd .lo-ticket [data-testid='perps-ticket'] {
+  --pdt-control-w: 10rem;
+}
+.pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
+  padding-block-start: 0;
+  min-block-size: calc(var(--pdt-room) - 6rem);
+}
+.pd .lo-ticket [data-testid='perps-ticket'] .xd-ticket-go {
+  background: none;
+}
+
+/* A phone, or a narrow window. */
+@container room (max-width: 1023px) {
+  /* The ticket stands along the window's foot, under the desk's head and its bar of parts. */
+  .pd .lo-ticket {
+    --pdt-foot: calc(var(--pdt-dock, 0rem) + env(safe-area-inset-bottom, 0rem) + 0.5rem);
+    --pdt-room: calc(100dvh - var(--if-banner-offset, 0rem) - var(--pdt-foot) - 5.75rem);
+    position: fixed;
+    inset-block: auto var(--pdt-foot) !important;
+    inset-inline: 0.5rem !important;
+    z-index: 44;
+    inline-size: auto;
+  }
+  .pd .lo-ticket .lo-drag {
+    visibility: hidden;
+  }
+  /* Its × and its foot (the estimate, Clear and Review) stay whole in view from the moment it opens, with a keyboard up
+     too; only what lies between them scrolls (issue 13370). The ticket's own box gives its rows to the panel's column,
+     so the foot, the column's last item, rests on the sheet's lower edge over whatever scrolls under it, and at the end
+     of the scroll the column's last section ends just above it. */
+  .pd .lo-ticket {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .pd .lo-ticket > :is(.lo-ticket-top, .lo-ticket-title) {
+    flex: none;
+  }
+  .pd .lo-ticket > .lo-ticket-fields {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .pd .lo-ticket [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
+    display: contents;
+  }
+  .pd .lo-ticket [data-testid='perps-ticket'] .xd-ticket-go {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    order: 1;
+    padding-block: 0.5rem;
+    background: var(--lit-glass-bg);
+    backdrop-filter: var(--lit-glass-blur);
+  }
+  .pd .lo-presets {
+    inset-inline-start: 0.5rem;
+    max-inline-size: calc(100% - 1rem);
+  }
+  .pd .lo-widgets {
+    inset-inline: auto 0.5rem;
+    max-block-size: calc(100dvh - 22rem);
+    max-inline-size: calc(100% - 1rem);
+  }
+}
+/* The app's dock is drawn only at this width (shell.css, .mobile-doors): the ticket stands over it. */
+@media (max-width: 47.9375rem) {
+  .pd .lo-ticket {
+    --pdt-dock: var(--lit-dock-h, 0rem);
+  }
+}
+@media (max-width: 40rem) {
+  .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) {
+    margin-block-start: 2rem;
+    max-block-size: calc(100dvh - 4rem);
+  }
+  .pd .lo-select-wrap {
+    inline-size: 10rem;
+  }
+  .pd .lo-settings-body {
+    flex-direction: column;
+  }
+  .pd .lo-settings-nav {
+    flex: none;
+    inline-size: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding-block-end: 0;
+  }
+  .pd .lo-nav-group + .lo-nav-group {
+    margin-block-start: 0;
+  }
+  /* The shortcuts' groups go back across the top, and each row's keys to its end. */
+  .pd .lo-shortcuts-body {
+    flex-direction: column;
+  }
+  .pd .lo-shortcuts-body > .lo-tabs {
+    flex: none;
+    flex-direction: row;
+    inline-size: auto;
+    gap: 1.1429rem;
+    padding-block: 0.5714rem 0;
+    padding-inline: 1.1429rem;
+  }
+  .pd .lo-shortcuts-body .lo-tab {
+    padding-inline: 0;
+  }
+  .pd .lo-shortcuts-body .lo-tab[aria-selected='true']::before {
+    inset-block: auto 0;
+    inset-inline: 0;
+    inline-size: auto;
+    block-size: 0.1429rem;
+  }
+  .pd .lo-shortcuts-body > .lo-tab-panels {
+    padding-inline: 1.1429rem;
+  }
+  .pd .lo-shortcuts-body .lo-kb-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.8571rem;
+  }
+  .pd .lo-shortcuts-body .lo-keys {
+    justify-content: flex-end;
+  }
+}
+
+/* The what's-new list hangs from its key at the bar's end edge; on a phone, from the bar's menu, inside the window. */
+.pd-news {
+  position: relative;
+  flex: none;
+}
+.pd .lo-news {
+  inset-block-start: calc(100% + 0.4rem);
+  inset-inline-end: 0;
+  inline-size: 24rem;
+  max-block-size: min(44rem, calc(100dvh - 6rem));
+  padding-block: 0.5714rem;
+  padding-inline: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.pd .lo-news-title {
+  margin: 0;
+  padding-block: 0.2857rem 0.5714rem;
+  padding-inline: 1.1429rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.pd .lo-news-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pd .lo-news-entry {
+  padding-block: 0.7143rem;
+  padding-inline: 1.1429rem;
+  border-block-start: 1px solid var(--lo-border);
+}
+.pd .lo-news-date {
+  color: var(--lo-muted);
+  font-size: 0.8214rem;
+}
+.pd .lo-news-name {
+  margin: 0;
+  margin-block-start: 0.1429rem;
+  font-size: 0.9286rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pd .lo-news-body {
+  margin: 0;
+  margin-block-start: 0.1429rem;
+  color: var(--lo-soft);
+  overflow-wrap: anywhere;
+}
+@container room (max-width: 1023px) {
+  .pd-news {
+    position: static;
+  }
+  .pd .lo-news {
+    inset-inline: 0.5rem;
+    inline-size: auto;
+    max-block-size: calc(100dvh - 12rem);
+  }
+}
+
+/*
+ * Chart Price, Data and Trading (the redesign's S07b-d, px at 1710x985): a switch row 24 tall, its ticks under it at its
+ * own edge, the first tick's middle 25 under the switch's and a radio's 24; 8 between a switch and the row before it.
+ * A switch under a section's title (Main market, Price scale, Time) has regular words; one heading its own group (Show
+ * open orders) stays bold. A section title's middle sits 24 above a radio's and 32 above a switch's.
+ */
+.pd .lo-chart-rows .lo-switch-row {
+  min-block-size: 1.7143rem;
+  margin: 0;
+}
+.pd .lo-chart-rows .lo-switch-row--plain > .lo-row-label {
+  font-weight: 400;
+}
+.pd .lo-chart-rows .lo-subchecks {
+  padding-inline-start: 0;
+}
+.pd .lo-chart-rows :is(.lo-switch-row, .lo-subchecks, .lo-field) + .lo-switch-row,
+.pd .lo-chart-rows .lo-settings-part + .lo-settings-part {
+  margin-block-start: 0.5714rem;
+}
+.pd .lo-chart-rows .lo-radios {
+  margin-block-start: 0;
+}
+.pd .lo-chart-rows .lo-section-title {
+  margin-block-start: 0.8214rem;
+}
+.pd .lo-chart-rows legend.lo-section-title {
+  margin-block-end: 0.2857rem;
+}
+.pd .lo-chart-rows .lo-section-title + .lo-switch-row {
+  margin-block-start: 0.8214rem;
+}
+.pd .lo-chart-rows .lo-field {
+  margin-block-end: 0;
+}
+/* A key a person can change (DeskShortcuts.tsx): its keys, as drawn, are one key that takes the next press. */
+:where(.pd) .lo-key-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3571rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.2857rem;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+:where(.pd) .lo-key-edit:hover .lo-key,
+:where(.pd) .lo-key-edit[aria-pressed='true'] .lo-key {
+  border-color: var(--lo-text);
+}
+:where(.pd) .lo-key-edit:disabled {
+  cursor: default;
+}
+/* An option with its (i) beside it, as Open P&L % in the redesign's chart Trading page (S07d). */
+.pd .lo-radio-tip {
+  display: flex;
+  align-items: center;
+  gap: 0.2857rem;
+}

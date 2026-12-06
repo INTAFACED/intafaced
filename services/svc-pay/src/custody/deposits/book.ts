@@ -1,13 +1,14 @@
+import type { Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, POST_IN_FLIGHT_BOUND_SECONDS, type Amount } from '@intafaced/ledger-client';
-import {
-  PAY_CUSTODY_DEPOSIT_PENDING_STATUSES,
-  type PayCustodyDepositReason,
-  type PayCustodyDepositRecord,
-  type PayCustodyDepositRecordsInput,
-  type PayCustodyDepositRecordsReply,
-  type PayCustodyDepositStatus,
+import type {
+  PayCustodyDepositReason,
+  PayCustodyDepositRecord,
+  PayCustodyDepositRecordsInput,
+  PayCustodyDepositRecordsReply,
+  PayCustodyDepositStatus,
 } from '@intafaced/contracts';
+import { PAY_CUSTODY_DEPOSIT_PENDING_STATUSES } from '@intafaced/contracts/pay-custody-deposit';
 import { payDepositCreditPostedPayloadSchema, type PayDepositCreditPostedPayload } from '@intafaced/events';
 import type { RegistryReader } from '../../registries/read-api.js';
 
@@ -108,7 +109,8 @@ export interface CustodyDepositBookDeps {
   }) => Promise<{ id: string }>;
   /**
    * The reversal engine (`UserMoneyService.reverseCustodyDeposit`): posts the ledger `depositReverse` under the business key,
-   * or answers `unfunded` when the refusal proves nothing committed, or `unsure` when it does not (a retried post). `again`
+   * or answers `unfunded` when a funds refusal proves nothing committed, or `unsure` with what any other refusal proved
+   * (`ReversalUnsureWhy`). `again`
    * says an earlier call may have posted under the key, so it reads the key back before posting; the book sets it only
    * after the in-flight bound, when an earlier attempt can no longer land. Omitted, a reorg of a credited row refuses (`pay.deposit_reverse_unwired`) and
    * the row stays credited until it is wired; a never-credited row still closes.
@@ -121,7 +123,7 @@ export interface CustodyDepositBookDeps {
     txHash: string;
     outputIndex: number;
     again: boolean;
-  }) => Promise<{ state: 'reversed'; id: string } | { state: 'unfunded' } | { state: 'unsure' }>;
+  }) => Promise<{ state: 'reversed'; id: string } | { state: 'unfunded' } | { state: 'unsure'; why: ReversalUnsureWhy }>;
   readonly registries: Pick<RegistryReader, 'listRoutableNetworks'>;
   /**
    * Publishes one credited deposit for the inbox (`payDepositCreditPosted`, key `pay:deposit-credit:posted:<id>`); throws when
@@ -180,6 +182,16 @@ const TRAVEL_RULE_REASON: Record<string, PayCustodyDepositReason> = {
   counterparty_pending: 'travel_rule_counterparty',
   blocking_time_expired: 'travel_rule_expired',
 };
+/**
+ * Why a reversal the ledger refused stays started, by what the refusal proved:
+ *   `frozen`   the first post under the key was refused by a ledger freeze: nothing posted; it waits for the freeze to lift.
+ *   `refused`  the first post was refused for another proven reason (a bad or unbalanced entry): nothing posted, and the
+ *              same post will be refused again, so a person reads it now.
+ *   `retried`  a refusal of a retried post: an earlier attempt may still commit, so the outcome is unknown until the key
+ *              is read back after the in-flight bound.
+ */
+export type ReversalUnsureWhy = 'frozen' | 'refused' | 'retried';
+
 /** A reversal still `unsure` this long after it started (three in-flight bounds, so three rounds at least) raises an alert. */
 export const REVERSAL_UNSURE_ALERT_SECONDS = 3 * POST_IN_FLIGHT_BOUND_SECONDS;
 
@@ -328,12 +340,30 @@ export class CustodyDepositBook {
       again,
     });
     if (outcome.state === 'unsure') {
-      // A refusal after a retried post: an earlier attempt may still commit, so the reversal stays started and is tried
-      // again once the bound has passed. Still unsure after a few rounds, it is an alert: a person reads the ledger.
+      // The reversal stays started and is tried again once the bound has passed. The log says what the refusal proved:
+      // a freeze waits, a refusal of the first post needs a person now, and a refused retry is unknown until the key is read.
+      // Still unsure after a few rounds, it is an alert: a person reads the ledger.
       const [age] = await sql<Array<{ stuck: boolean }>>`
         SELECT reversal_started_at <= now() - make_interval(secs => ${REVERSAL_UNSURE_ALERT_SECONDS}) AS stuck
           FROM pay.custody_deposits WHERE id = ${current.id}`;
-      if (age?.stuck) {
+      const stuck = age?.stuck === true;
+      if (outcome.why === 'refused') {
+        this.deps.log?.('custody deposit reversal refused by the ledger: nothing posted, and it will be refused again; left started', {
+          alert: true,
+          depositId: current.id,
+        });
+      } else if (outcome.why === 'frozen') {
+        if (stuck) {
+          this.deps.log?.('custody deposit reversal still waiting on a ledger freeze after several rounds: nothing posted', {
+            alert: true,
+            depositId: current.id,
+          });
+        } else {
+          this.deps.log?.('custody deposit reversal waits: the ledger refused it under a freeze; nothing posted, left started', {
+            depositId: current.id,
+          });
+        }
+      } else if (stuck) {
         this.deps.log?.('custody deposit reversal still unsure after several rounds: check the ledger by its key', {
           alert: true,
           depositId: current.id,
@@ -673,13 +703,13 @@ export class CustodyDepositBook {
    * release is recorded and the deposit goes back to be judged; then it is credited once under its usual key if it is due. A
    * credit the ledger did not answer stays started and `settleOpen` finishes it.
    */
-  async releaseTravelRule<T>(depositId: string, record: (tx: Sql) => Promise<T>): Promise<{ recorded: T; credited: boolean }> {
+  async releaseTravelRule<T>(depositId: string, record: (tx: Queryable) => Promise<T>): Promise<{ recorded: T; credited: boolean }> {
     const { recorded, row } = await this.deps.sql.begin(async (tx) => {
-      const recorded = await record(tx as unknown as Sql);
-      const rows = await (tx as unknown as Sql)<Row[]>`
+      const recorded = await record(tx);
+      const rows = await tx<Row[]>`
         UPDATE pay.custody_deposits
            SET status = CASE WHEN confirmations > 0 THEN 'confirming' ELSE 'detected' END, reason = NULL, updated_at = now()
-         WHERE id = ${depositId} AND status = 'held_travel_rule' RETURNING ${(tx as unknown as Sql).unsafe(COLUMNS)}`;
+         WHERE id = ${depositId} AND status = 'held_travel_rule' RETURNING ${tx.unsafe(COLUMNS)}`;
       // The release checked the deposit under its lock; a row no longer held here rolls the release back, so a record never
       // says released for a deposit that was not.
       if (!rows[0]) throw new Error('pay.deposit_travel_rule_not_held');
@@ -697,7 +727,7 @@ export class CustodyDepositBook {
   }
 
   /** The record's state as the deposit's reason. Used when a record moves while the deposit stays held. */
-  async markTravelRuleReason(tx: Sql, depositId: string, state: string): Promise<void> {
+  async markTravelRuleReason(tx: Queryable, depositId: string, state: string): Promise<void> {
     const reason = TRAVEL_RULE_REASON[state];
     if (!reason) return;
     await tx`UPDATE pay.custody_deposits SET reason = ${reason}, updated_at = now() WHERE id = ${depositId} AND status = 'held_travel_rule'`;
@@ -727,7 +757,7 @@ export class CustodyDepositBook {
         await tx`
           INSERT INTO pay.custody_deposit_travel_rule_events (deposit_id, state, source, actor, reason)
           VALUES (${deposit_id}, 'blocking_time_expired', 'system', 'svc-pay', 'the counterparty wait ran out; still held')`;
-        await this.markTravelRuleReason(tx as unknown as Sql, deposit_id, 'blocking_time_expired');
+        await this.markTravelRuleReason(tx, deposit_id, 'blocking_time_expired');
         expired += 1;
       }
       return expired;
@@ -820,11 +850,11 @@ export class CustodyDepositBook {
   async release<T>(
     networkId: string,
     address: string,
-    lift: (tx: Sql) => Promise<T>,
+    lift: (tx: Queryable) => Promise<T>,
   ): Promise<{ lifted: T; released: number; credited: number }> {
     const { lifted, rows } = await this.deps.sql.begin(async (tx) => {
-      const lifted = await lift(tx as unknown as Sql);
-      const rows = await this.unhold(tx as unknown as Sql, tx`network_id = ${networkId} AND lower(address) = ${address.toLowerCase()}`);
+      const lifted = await lift(tx);
+      const rows = await this.unhold(tx, tx`network_id = ${networkId} AND lower(address) = ${address.toLowerCase()}`);
       return { lifted, rows };
     });
     let credited = 0;
@@ -842,7 +872,7 @@ export class CustodyDepositBook {
   }
 
   /** Put held rows matching `where` whose address has no open freeze back to `confirming` (or `detected`). */
-  private async unhold(sql: Sql, where: ReturnType<Sql>): Promise<Row[]> {
+  private async unhold(sql: Queryable, where: ReturnType<Sql>): Promise<Row[]> {
     return sql<Row[]>`
       UPDATE pay.custody_deposits d
          SET status = CASE WHEN d.confirmations > 0 THEN 'confirming' ELSE 'detected' END, reason = NULL, updated_at = now()

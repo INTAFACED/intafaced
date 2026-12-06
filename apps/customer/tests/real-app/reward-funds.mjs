@@ -11,10 +11,14 @@ import { api } from './stack.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { TEST_VENUE_DEPOSIT_ADDRESS } from '../../../../tooling/scripts/local-test-venue.mjs';
-import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueRecord } from './venue.mjs';
+import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueBalance, venueRecord } from './venue.mjs';
+import { claimCoverUnits } from './claim-cover.mjs';
+import { ownerDoor } from './venue-room.mjs';
 
 const ASSET = 'USDC';
 const SELL_SIZE = 0.5;
+/** The most TEST fundings of the trader one claim's cover may take (100 TEST USD each). */
+const MAX_FUNDINGS = 20;
 const TRANSFER_FN = 'function transfer(address to, uint256 value) returns (bool)';
 const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
@@ -33,7 +37,8 @@ export function sumDecimal(values) {
   return frac ? `${sum.slice(0, -scale)}.${frac}` : sum.slice(0, -scale);
 }
 
-async function rpc(method, params) {
+/** One call to the stack's TEST chain node, through its gate. */
+export async function rpc(method, params) {
   const res = await fetch(GATE_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -98,28 +103,8 @@ export function rewardFunds({ J, RUN, operators }) {
     return row;
   };
 
-  /** One action through svc-trade's user-venue door as `who`: prepare, sign with the TEST key, submit. */
-  async function door(who, intent, actionKey) {
-    const session = await api(who);
-    const signer = { role: 'owner', address: traderOwner };
-    const prepared = await session.post('/api/v1/venue/prepare', {
-      owner: traderOwner,
-      signer,
-      intent,
-      ...(actionKey ? { actionKey } : {}),
-    });
-    expect(prepared.status, JSON.stringify(prepared.body).slice(0, 400)).toBe(200);
-    const p = prepared.body.prepared;
-    const t = p.typedData;
-    const signature = await traderKey.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-    const sent = await session.post('/api/v1/venue/submit', {
-      actionKey: prepared.body.actionKey,
-      signature: { digest: p.digest, signature, signedBy: traderOwner },
-    });
-    expect(sent.status, JSON.stringify(sent.body).slice(0, 400)).toBe(200);
-    expect(sent.body.outcome, JSON.stringify(sent.body.outcome).slice(0, 400)).toMatchObject({ definite: true, accepted: true });
-    return sent.body;
-  }
+  /** One action through svc-trade's user-venue door as `who`, signed by the file's TEST trader key. */
+  const door = ownerDoor(traderKey);
 
   /**
    * Builder fees the TEST venue credits us on this file's own sells: the file's TEST trader approves our builder fee and
@@ -144,7 +129,8 @@ export function rewardFunds({ J, RUN, operators }) {
     const cap = markets.body.value.find((m) => m.symbol === 'BTC-USDC').builderFeeCapBps.value;
     await door(who, { kind: 'approve_builder_fee', builder, maxFeeBps: cap }, `approve-builder:${traderOwner}:${J}`);
     const buyer = `${J}-buyer-${RUN}`;
-    await testDeposit(otherTraderKey(buyer).address, 'USDC', '200000', `seed:${buyer}:USDC:${Date.now()}`);
+    // Enough TEST USDC behind the bid for every sell (0.5 BTC at 59990 is 29995), twice over.
+    await testDeposit(otherTraderKey(buyer).address, 'USDC', String(BigInt(sells) * 60_000n), `seed:${buyer}:USDC:${Date.now()}`);
     const bid = await otherTraderRun(buyer, {
       kind: 'place_order',
       symbol: 'BTC-USDC',
@@ -217,15 +203,17 @@ export function rewardFunds({ J, RUN, operators }) {
   }
 
   /**
-   * Pays INTAFACED's TEST rewards wallet from our own TEST builder fees: the file's TEST trader sends 10 TEST USD to the
-   * TEST venue's deposit address on the chain (so the venue holds tokens to pay a withdrawal from), then the TEST venue
-   * records a claim of our unclaimed builder fees (its TEST claim control). svc-trade books the claim collected and
-   * sweeps what our builder account holds above the TEST float to the rewards wallet.
+   * Pays INTAFACED's TEST rewards wallet from our own TEST builder fees: the file's TEST trader sends the TEST venue's
+   * deposit address on the chain as much TEST USD as our unclaimed builder fees and what our builder account already
+   * holds free there (so the venue holds tokens to pay the sweep's withdrawal, a retry's claim of an earlier attempt's
+   * fees included: claim-cover.mjs), then the TEST
+   * venue records a claim of those fees (its TEST claim control). svc-trade books the claim collected and sweeps what
+   * our builder account holds above the TEST float to the rewards wallet. `at` is our builder address, as the venue
+   * status names it; by default the one earnBuilderFees read, for a file that earns its fees its own way.
    */
-  async function claimOurBuilderFees() {
+  async function claimOurBuilderFees(at = builder) {
     expect(testChain().chain, 'this journey needs the stack TEST chain').toBe('running');
-    expect(builder, 'earnBuilderFees ran first').toBeTruthy();
-    fundOnTestChain(traderOwner, 'venue');
+    expect(at, 'earnBuilderFees ran first, or the builder address is given').toBeTruthy();
     const { createWalletClient, encodeFunctionData, http, parseAbiItem } = await import('viem');
     const chain = {
       id: CHAIN_ID,
@@ -233,6 +221,21 @@ export function rewardFunds({ J, RUN, operators }) {
       nativeCurrency: { name: 'TEST ETH', symbol: 'ETH', decimals: 18 },
       rpcUrls: { default: { http: [GATE_URL] } },
     };
+    const totals = await venueRecord(traderOwner, '/builder-totals', { builder: at });
+    expect(totals.value, 'the TEST venue reports its builder totals').toMatchObject({ known: true });
+    const unclaimed = totals.value.value.assets.find((a) => a.asset === ASSET)?.unclaimed ?? '0';
+    expect(claimCoverUnits(unclaimed), `our ${ASSET} builder fees unclaimed at the TEST venue: ${unclaimed}`).toBeGreaterThan(0n);
+    // The sweep withdraws what our builder account holds above the float once the claim lands, so what it already holds
+    // free (a float, or anything an earlier sweep left) is covered too.
+    const free = (await venueBalance(at, ASSET)).free;
+    const cover = claimCoverUnits(unclaimed, free);
+    // Each TEST funding gives the trader 100 TEST USD (and its gas): as many as the cover needs, at most MAX_FUNDINGS.
+    for (let i = 0; i === 0 || (await chainUsd(traderOwner)) < cover; i += 1) {
+      expect(i, `the TEST trader holds less than the ${cover} TEST USD units to cover after ${MAX_FUNDINGS} fundings`).toBeLessThan(
+        MAX_FUNDINGS,
+      );
+      fundOnTestChain(traderOwner, 'venue');
+    }
     const before = await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS);
     const wallet = createWalletClient({ account: traderKey, chain, transport: http(GATE_URL) });
     await wallet.sendTransaction({
@@ -240,14 +243,47 @@ export function rewardFunds({ J, RUN, operators }) {
       data: encodeFunctionData({
         abi: [parseAbiItem(TRANSFER_FN)],
         functionName: 'transfer',
-        args: [TEST_VENUE_DEPOSIT_ADDRESS, 10_000_000n],
+        args: [TEST_VENUE_DEPOSIT_ADDRESS, cover],
       }),
     });
     await mineBlocks(4);
-    expect(await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS)).toBe(before + 10_000_000n);
-    const claimed = await testVenue('/test/builder-claim', { builder });
+    expect(await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS)).toBe(before + cover);
+    const claimed = await testVenue('/test/builder-claim', { builder: at });
     expect(claimed.status, JSON.stringify(claimed.body)).toBe(200);
   }
 
   return { earnBuilderFees, fundPotFromFees, claimOurBuilderFees };
+}
+
+const topicOf = (address) => `0x${address.slice(2).toLowerCase().padStart(64, '0')}`;
+/** Every TEST USD transfer from `from` to `to`, read from the TEST chain's own logs (not from us). */
+export async function usdTransfers(from, to) {
+  const logs = await rpc('eth_getLogs', [
+    { address: TOKEN_USD.address, fromBlock: '0x0', toBlock: 'latest', topics: [TRANSFER_TOPIC, topicOf(from), topicOf(to)] },
+  ]);
+  return logs.filter((l) => !l.removed).map((l) => ({ tx: l.transactionHash.toLowerCase(), value: BigInt(l.data) }));
+}
+
+let stack;
+/**
+ * The next send of one reward meets `fault` on the TEST chain, through svc-campaigns' signed TEST pay-fault door
+ * (`lost_after_broadcast`, `unanswered` or `revert`); anything but its TEST answer fails the step.
+ */
+export async function payFault(rewardKey, fault) {
+  stack ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
+  const ctx = await stack;
+  const raw = JSON.stringify({ rewardKey, fault });
+  const res = await fetch(`${ctx.url('campaigns')}/internal/test/pay-fault`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'content-type': 'application/json',
+      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+    },
+    body: raw,
+    signal: AbortSignal.timeout(30_000),
+  });
+  const answer = await res.json().catch(() => null);
+  expect(res.status, JSON.stringify(answer)).toBe(200);
+  expect(answer).toMatchObject({ rewardKey, fault, label: 'TEST' });
 }

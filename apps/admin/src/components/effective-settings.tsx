@@ -70,7 +70,7 @@ export function EffectiveSettings({ rows, deployment, edge, edgeAsOf, flags }: E
 
       <section className="dk-stack" aria-labelledby="h-console-settings">
         <h2 id="h-console-settings">This console’s settings</h2>
-        <div className="dk-table-wrap">
+        <div className="dk-table-wrap" role="region" aria-label="This console’s settings" tabIndex={0}>
           <table className="dk-table" data-testid="settings-console">
             <thead>
               <tr>

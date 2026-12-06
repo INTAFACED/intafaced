@@ -1,9 +1,9 @@
 import { moduleDisabledResponse } from '@/lib/modules';
 import { adminBffSession } from '@/lib/admin-bff-gate';
-import { explainRefusal } from '@/lib/desk/refusal-copy';
+import { explainRefusal } from '@/lib/refusal-copy';
 import { handleStep } from '@/lib/desk/step-route';
 import { decodeRunExecute } from '@/lib/ledger/reconciliation-run';
-import { sendTreasuryControl, treasuryParked } from '@/lib/ledger/reconciliation-server';
+import { sendTreasuryControl, treasuryStepCheck } from '@/lib/ledger/reconciliation-server';
 
 /**
  * Run one reconciliation control now or at a past instant (J-ops-console-07 steps 3-4, OPS-reconciliation-01).
@@ -24,17 +24,14 @@ export async function POST(request: Request) {
 
   return handleStep(request, session, {
     kinds: ['ledger.reconciliation_control.run'],
-    check() {
-      const parked = treasuryParked();
-      if (!parked) return null;
-      return { refusal: { ...explainRefusal('admin.ledger_unconfigured', 503, false), body: parked }, status: 503 };
-    },
+    check: (body) => treasuryStepCheck(session.session.userId, body.step),
     async execute(req, ids) {
       if (req.kind !== 'ledger.reconciliation_control.run')
         return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };
-      const answer = await sendTreasuryControl('run', {
+      const answer = await sendTreasuryControl(session.session.userId, 'run', {
         controlId: req.controlId,
-        ...(req.asOf === 'now' ? {} : { asOf: req.asOf, margin: req.margin }),
+        // A blank margin is sent blank, so svc-ledger answers for it (the control's own margin, or ops.control_margin_unset).
+        ...(req.asOf === 'now' ? {} : { asOf: req.asOf, ...(req.margin === 'unset' ? {} : { margin: req.margin }) }),
         reason: req.reason,
         approvalId: ids.approvalId,
         operationId: ids.operationId,

@@ -29,7 +29,6 @@ import {
   publishedPublicTapeLimit,
 } from './internal.js';
 
-// ── Reads ─────────────────────────────────────────────────────────────────
 export async function getOrder(svc: TradeServiceInternal, principal: Principal, orderId: string): Promise<OrderRecord> {
   requireScope(principal, 'trade:read');
   const order = await svc.findOrder(orderId);
@@ -346,10 +345,11 @@ export async function everyFillOfOrders(
 export async function marketById(svc: TradeServiceInternal, marketId: string): Promise<Market | null> {
   const rows = await svc.sql<MarketRow[]>`
     SELECT id, symbol, base_asset, quote_asset, kind, tick_size, lot_size,
-           min_qty, max_qty, min_notional, status, maker_bps, taker_bps, listed_at,
+           min_qty, max_qty, min_notional, status, maker_bps, taker_bps, listed_at, opening_window_ends_at, zone, zone_order_cap,
               asset_class, schedule, paper,
               futures_contract_style, futures_expiry_at, futures_settlement_fixing,
-              futures_family, futures_settle_asset, contract_size
+              futures_family, futures_settle_asset, contract_size,
+              option_type, option_strike, option_expiry_at
       FROM trade.markets WHERE id = ${marketId}
   `;
   const row = rows[0];

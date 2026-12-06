@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import type { BankApproverEligibilityPort } from '@intafaced/contracts';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { AllowlistError } from './errors.js';
@@ -55,7 +55,8 @@ interface ChangeRow {
   client_ref: string;
   op: ChangeOp;
   entry_id: string | null;
-  payload: Record<string, unknown>;
+  /** What svc-pay wrote when the change was filed: one of the three subjects its record names. */
+  payload: ChangeView['subject'];
   request_hash: string;
   team_account_id: string;
   required_approvals: number;
@@ -115,7 +116,7 @@ interface OneTimeRow {
   set_at: Date;
 }
 
-export async function latestModeRow(q: Sql, userId: string): Promise<ModeRow | null> {
+export async function latestModeRow(q: Queryable, userId: string): Promise<ModeRow | null> {
   const [row] = await q<ModeRow[]>`
     SELECT enabled, set_at FROM pay.allowlist_mode_events WHERE user_id = ${userId} ORDER BY seq DESC LIMIT 1`;
   return row ?? null;
@@ -166,8 +167,6 @@ export class AllowlistService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  // ── owner settings ────────────────────────────────────────────────────────
-
   async setQuorum(actor: string, input: SetQuorumInput): Promise<QuorumView> {
     const [row] = await this.deps.sql<Array<{ team_account_id: string; required_approvals: number; set_by: string; set_at: Date }>>`
       INSERT INTO pay.allowlist_quorum_events (user_id, team_account_id, required_approvals, set_by)
@@ -180,8 +179,6 @@ export class AllowlistService {
     const row = await this.latestQuorum(this.deps.sql, userId);
     return row ? quorumView(userId, row) : null;
   }
-
-  // ── the switch and the policy ─────────────────────────────────────────────
 
   async mode(userId: string): Promise<ModeView> {
     const row = await latestModeRow(this.deps.sql, userId);
@@ -236,8 +233,6 @@ export class AllowlistService {
     return this.submit(userId, input.clientRef, 'onetime_policy', null, subject);
   }
 
-  // ── entries: add and delete are requests ──────────────────────────────────
-
   async proposeAdd(userId: string, input: ProposeAddInput): Promise<ChangeView> {
     const norm = normalizeAddress(input.address);
     if (!norm) throw new AllowlistError('allowlist.address_invalid', 'that is not a withdrawal address the list can hold');
@@ -256,8 +251,6 @@ export class AllowlistService {
       label: entry.label,
     });
   }
-
-  // ── decide ────────────────────────────────────────────────────────────────
 
   async approve(approverId: string, changeId: string, requestHash: string): Promise<ChangeView> {
     const change = await this.load(changeId);
@@ -332,8 +325,6 @@ export class AllowlistService {
     return this.view(userId, (await this.byId(this.deps.sql, changeId))!);
   }
 
-  // ── operator ──────────────────────────────────────────────────────────────
-
   /** An operator suspends an entry: it refuses like an unlisted address until resumed. */
   async suspend(actor: string, entryId: string, reason: string): Promise<EntryView> {
     return this.setEntryState(actor, entryId, 'suspended', reason);
@@ -342,8 +333,6 @@ export class AllowlistService {
   async resume(actor: string, entryId: string): Promise<EntryView> {
     return this.setEntryState(actor, entryId, 'active', null);
   }
-
-  // ── reads ─────────────────────────────────────────────────────────────────
 
   async get(viewerId: string, changeId: string): Promise<ChangeView> {
     const change = await this.byId(this.deps.sql, changeId);
@@ -412,8 +401,6 @@ export class AllowlistService {
     }
   }
 
-  // ── internals ─────────────────────────────────────────────────────────────
-
   private async submit(
     userId: string,
     clientRef: string,
@@ -459,7 +446,7 @@ export class AllowlistService {
 
   /** Refuse at submit what could never apply, so a change is not left waiting for nothing. Reads under the user lock. */
   private async assertApplicable(
-    tx: Sql,
+    tx: Queryable,
     userId: string,
     op: ChangeOp,
     entryId: string | null,
@@ -482,7 +469,7 @@ export class AllowlistService {
   }
 
   /** Apply an approved change inside the transaction that counted its last approval. Returns a failure code, or null. */
-  private async apply(tx: Sql, row: ChangeRow): Promise<string | null> {
+  private async apply(tx: Queryable, row: ChangeRow): Promise<string | null> {
     const now = this.now();
     if (row.op === 'add') {
       const s = row.payload as { group: string; assetId: string; address: string; label: string };
@@ -568,7 +555,7 @@ export class AllowlistService {
     return row ?? null;
   }
 
-  private async lockUser(tx: Sql, userId: string): Promise<void> {
+  private async lockUser(tx: Queryable, userId: string): Promise<void> {
     await tx`SELECT pg_advisory_xact_lock(hashtext(${allowlistLockKey(userId)}))`;
   }
 
@@ -589,14 +576,14 @@ export class AllowlistService {
     return row ?? null;
   }
 
-  private async lock(tx: Sql, id: string): Promise<ChangeRow> {
+  private async lock(tx: Queryable, id: string): Promise<ChangeRow> {
     const [row] = await tx<ChangeRow[]>`SELECT ${tx.unsafe(CHANGE_COLUMNS)} FROM pay.allowlist_changes WHERE id = ${id} FOR UPDATE`;
     if (!row) throw notFound();
     return row;
   }
 
   private async event(
-    q: Sql,
+    q: Queryable,
     userId: string,
     changeId: string | null,
     entryId: string | null,

@@ -19,7 +19,7 @@
  *   one typed refusal, and nothing here moves value.
  */
 import { createPublicKey, verify } from 'node:crypto';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import { founderChangeHash } from '@intafaced/contracts/founder-change-hash';
 import type { Context } from '@intafaced/contracts';
 import {
@@ -32,10 +32,12 @@ import {
   type RecoveryClaimVerdict,
   type RecoveryClaimVerifyRequest,
   type RecoveryEstate,
+  type RecoveryPublicJwk,
 } from '@intafaced/contracts/identity-recovery';
 import type { EventBus } from '@intafaced/events';
 import type { Sql } from 'postgres';
 import { sqlCasConsume, sqlGetApprovalForUpdate } from './action-approval-store.js';
+import { verifyHybrid } from './hybrid-signature.js';
 import { fingerprintOf } from './recovery-keys.js';
 
 export type DeathNoticeErrorCode =
@@ -79,7 +81,7 @@ function requireOperator(context: Context): Operator {
 }
 
 /** The operator's own session must still be live and carry its second factor, read in the transaction that acts. */
-async function lockOperatorSession(tx: Sql, actor: Operator, now: Date): Promise<void> {
+async function lockOperatorSession(tx: Queryable, actor: Operator, now: Date): Promise<void> {
   const [session] = await tx<Array<{ revoked: boolean; mfa: boolean; expires_at: Date }>>`
     SELECT revoked, mfa, expires_at FROM sessions WHERE id = ${actor.sessionId} AND user_id = ${actor.userId} FOR UPDATE`;
   if (!session || session.revoked || session.expires_at.getTime() <= now.getTime()) throw new DeathNoticeError('operator.denied');
@@ -190,7 +192,7 @@ export async function listDeathNotices(deps: DeathNoticeDeps, context: Context, 
 }
 
 /** The account row first, then the notice, in the order every writer of the account takes them. */
-async function lockNotice(tx: Sql, noticeId: string): Promise<{ row: NoticeRow; status: string }> {
+async function lockNotice(tx: Queryable, noticeId: string): Promise<{ row: NoticeRow; status: string }> {
   const [named] = await tx<Array<{ subject_user_id: string }>>`SELECT subject_user_id FROM death_notices WHERE id = ${noticeId}`;
   if (!named) throw new DeathNoticeError('identity.death_notice_not_found');
   const [account] = await tx<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${named.subject_user_id} FOR UPDATE`;
@@ -361,7 +363,17 @@ async function relayOne(deps: DeathNoticeRelayDeps, id: string): Promise<number>
   });
 }
 
-function signatureValid(publicKey: RecoveryClaimVerifyRequest['signatures'][number]['publicKey'], message: string, signature: string) {
+/**
+ * One key's signature on the claim. A hybrid key counts only when both its ML-DSA-65 and its P-256 halves
+ * verify; a P-256 key made before verifies exactly as it always did.
+ */
+function claimSignatureValid(entry: RecoveryClaimVerifyRequest['signatures'][number], message: string): boolean {
+  if ('alg' in entry.publicKey) return verifyHybrid(entry.publicKey, message, entry.signature);
+  if (typeof entry.signature !== 'string') return false;
+  return signatureValid(entry.publicKey, message, entry.signature);
+}
+
+function signatureValid(publicKey: RecoveryPublicJwk, message: string, signature: string) {
   try {
     const key = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: publicKey.x, y: publicKey.y }, format: 'jwk' });
     return verify('sha256', Buffer.from(message, 'utf8'), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url'));
@@ -414,7 +426,7 @@ export async function verifyRecoveryClaim(sql: Sql, input: RecoveryClaimVerifyRe
       if (!key) return refuse('identity.recovery_key_unknown');
       if (key.revoked_at) return refuse('identity.recovery_key_revoked');
       if (key.added_after) return refuse('identity.recovery_changed_after_notice');
-      if (!signatureValid(entry.publicKey, message, entry.signature)) return refuse('identity.recovery_signature_invalid');
+      if (!claimSignatureValid(entry, message)) return refuse('identity.recovery_signature_invalid');
       signers.add(key.id);
     }
     if (signers.size < plan.threshold) return refuse('identity.recovery_signatures_short');

@@ -12,7 +12,6 @@ import { isRecord } from '@intafaced/contracts/guards';
  */
 
 export type BulkKind = 'status' | 'priority' | 'assign';
-export const BULK_KINDS: readonly BulkKind[] = ['status', 'priority', 'assign'];
 
 /** What the bar holds. `priority: 'none'` clears the priority; `''` is not chosen yet. */
 export interface BulkForm {
@@ -43,15 +42,6 @@ export function bulkChangeOf(form: BulkForm): BulkChange | null {
 export interface BulkPolicyView {
   /** The owner's batch size, or null while it is not set. */
   readonly cap: number | null;
-}
-
-/** `bulkPolicy`: exactly `{ cap, missing }`, with `missing` named only while `cap` is blank. Anything else is null. */
-export function readBulkPolicy(raw: unknown): BulkPolicyView | null {
-  if (!isRecord(raw)) return null;
-  const { cap, missing } = raw;
-  if (cap === null) return missing === 'support.bulk_cap' ? { cap: null } : null;
-  if (typeof cap === 'number' && Number.isInteger(cap) && cap > 0 && missing === null) return { cap };
-  return null;
 }
 
 export type BulkOutcome = 'changed' | 'unchanged' | 'refused';

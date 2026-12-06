@@ -1,10 +1,6 @@
 import type { Principal } from '@intafaced/auth';
-import {
-  currentAuthorityInputSchema,
-  currentAuthorityResultSchema,
-  type CurrentAuthorityInput,
-  type CurrentAuthorityResult,
-} from '@intafaced/contracts';
+import type { CurrentAuthorityInput, CurrentAuthorityResult } from '@intafaced/contracts';
+import { currentAuthorityInputSchema, currentAuthorityResultSchema } from '@intafaced/contracts/account-controls';
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 import { ApiKeyOwnershipUnavailableError, ApiKeyRevokedError, assertIdentityApiKeyLive } from './api-key-revoked.js';
 import { assertApiKeyIp, optionalIpAllowlist } from './api-key-ip.js';
@@ -64,7 +60,6 @@ const UNAVAILABLE = { status: 'unavailable' } as const;
 /** Identity's published revocation lease; a positive answer is never reused past it. */
 export const AUTHORITY_POSITIVE_CACHE_MAX_MS = 1000;
 const STRICT_TIMEOUT_MS = 3000;
-const AUTHORITY_BUDGET_MS = 5000;
 
 type Shared =
   | { status: 'eligible'; proof: Eligible; metadata: unknown }
@@ -119,7 +114,7 @@ export async function readEdgeAuthority(principal: Principal, options: EdgeAutho
   const key = cacheKey(principal, base, timeoutMs);
 
   let shared: Shared | undefined;
-  const hit = positive.get(key);
+  const hit = cacheMs > 0 ? positive.get(key) : undefined;
   if (hit) {
     if (hit.until > Date.now() && Date.parse(hit.value.proof.leaseExpiresAt) > Date.now()) shared = hit.value;
     else positive.delete(key);
@@ -229,7 +224,7 @@ async function fetchShared(
       const proof = parsed.data;
       if (JSON.stringify(proof.subject) !== body) return REFUSED;
       if (Date.parse(proof.leaseExpiresAt) <= Date.now()) return REFUSED;
-      if (performance.now() - started >= AUTHORITY_BUDGET_MS) return UNAVAILABLE;
+      if (performance.now() - started >= timeoutMs) return UNAVAILABLE;
       let metadata: unknown;
       if (principal.kid) {
         try {
@@ -248,7 +243,7 @@ async function fetchShared(
             : REFUSED;
         }
       }
-      if (performance.now() - started >= AUTHORITY_BUDGET_MS || Date.parse(proof.leaseExpiresAt) <= Date.now()) return UNAVAILABLE;
+      if (performance.now() - started >= timeoutMs || Date.parse(proof.leaseExpiresAt) <= Date.now()) return UNAVAILABLE;
       return { status: 'eligible', proof, metadata };
     } catch {
       return UNAVAILABLE;

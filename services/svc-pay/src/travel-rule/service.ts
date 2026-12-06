@@ -1,5 +1,5 @@
 import type { Sql } from 'postgres';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { MessageCipher } from './cipher.js';
 import { TravelRuleError } from './errors.js';
@@ -173,8 +173,6 @@ export class TravelRuleService {
     };
   }
 
-  // ── owner rules ────────────────────────────────────────────────────────────
-
   async setRule(actor: string, input: SetRuleInput): Promise<RuleView> {
     const [row] = await this.deps.sql<RuleRow[]>`
       INSERT INTO pay.travel_rule_rule_events (region, entity, asset_id, applies, threshold, fields, reason, set_by)
@@ -207,8 +205,6 @@ export class TravelRuleService {
     return this.waitLimits();
   }
 
-  // ── assessment ─────────────────────────────────────────────────────────────
-
   private async ruleFor(q: Sql, region: string, entity: Entity, assetId: string): Promise<RuleRow> {
     const rows = await q<RuleRow[]>`
       SELECT DISTINCT ON (region) seq::text, region, entity, asset_id, applies, threshold::text, fields, reason, set_by, set_at
@@ -240,9 +236,7 @@ export class TravelRuleService {
     return this.evaluate(rule, input.amount, input.collected ?? []);
   }
 
-  // ── transfers ──────────────────────────────────────────────────────────────
-
-  private async loadTransfer(q: Sql, where: 'id' | 'withdrawal', value: string, lock = false): Promise<TransferRow | undefined> {
+  private async loadTransfer(q: Queryable, where: 'id' | 'withdrawal', value: string, lock = false): Promise<TransferRow | undefined> {
     const col = where === 'id' ? 't.id' : 't.withdrawal_id';
     // Lock in its own statement: under READ COMMITTED the next statement then reads the latest transition afresh. Locking
     // inside the joined select would re-check only the transfer row and could return a stale status.
@@ -301,7 +295,7 @@ export class TravelRuleService {
    * stored record. A wait deadline is set when the transfer enters a waiting status.
    */
   private async move(
-    tx: Sql,
+    tx: Queryable,
     t: TransferRow,
     to: TransferStatus,
     source: 'system' | 'counterparty' | 'operator',
@@ -326,7 +320,7 @@ export class TravelRuleService {
     return { ...t, status: to, wait_deadline: deadline };
   }
 
-  private async locked<T>(transferId: string, fn: (tx: Sql, t: TransferRow) => Promise<T>): Promise<T> {
+  private async locked<T>(transferId: string, fn: (tx: Queryable, t: TransferRow) => Promise<T>): Promise<T> {
     return transaction(
       this.deps.sql,
       async (tx) => {
@@ -389,8 +383,6 @@ export class TravelRuleService {
     }
     return expired;
   }
-
-  // ── message ────────────────────────────────────────────────────────────────
 
   private presentFields(m: MessageInput, destinationRef: string | null): Set<TravelRuleField> {
     const have = new Set<TravelRuleField>();
@@ -471,8 +463,6 @@ export class TravelRuleService {
     return JSON.parse(plain.toString('utf8')) as Record<string, unknown>;
   }
 
-  // ── send ───────────────────────────────────────────────────────────────────
-
   /**
    * Send the newest complete message to the counterparty. With no provider connected the transfer becomes
    * `provider_unavailable` and the call refuses `vendor.travelrule`; nothing is approved.
@@ -513,8 +503,6 @@ export class TravelRuleService {
     const reply = await provider.send({ transferId, message: await this.readMessage(transferId) });
     return this.recordReply(transferId, reply, 'counterparty');
   }
-
-  // ── reads ──────────────────────────────────────────────────────────────────
 
   async get(transferId: string): Promise<TransferDetail> {
     const t = await this.loadTransfer(this.deps.sql, 'id', transferId);

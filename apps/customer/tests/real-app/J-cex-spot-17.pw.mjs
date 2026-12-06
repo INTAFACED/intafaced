@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './journey.mjs';
 import { approverSessions, makeContext, setFeeSchedule } from '../../../../tooling/scripts/local-test-gates.mjs';
-import { EDGE, api, bestPrices, fromUnits, fund, otherTrader, times, toUnits } from './stack.mjs';
+import { api, bestPrices, EDGE, fromUnits, fund, otherTrader, STACK_PORTS, stackUrl, times, toUnits } from './stack.mjs';
 import { fundedTrader, openOrders } from './desk.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { withPartner } from './partner.mjs';
@@ -188,7 +188,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { tool } from './stack.mjs';
 
 /** The stack's TEST venue simulator, on loopback (local-test-stack.mjs PORTS['test-venue']), for its TEST controls only. */
-const TEST_VENUE = 'http://127.0.0.1:14560';
+const TEST_VENUE = stackUrl('test-venue');
 /** The setting that turns svc-trade's user-venue door on and starts the TEST venue (local-stack-services/trade.mjs). */
 const VENUE_SWITCH = 'LOCAL_STACK_USER_VENUE';
 /** The market our TEST builder-fee versions put in a group of its own. Every other market of the venue takes the default group. */
@@ -257,7 +257,7 @@ function testWallet(name) {
 /** svc-trade's own database role on the stack (loopback, the marker's postgres port, the stack's secret). */
 function tradeDb(ctx) {
   const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
-  const port = ctx.marker.ports.postgres ?? 15460;
+  const port = ctx.marker.ports.postgres ?? STACK_PORTS.postgres;
   return postgres(`postgres://svc_trade:${encodeURIComponent(ctx.secrets.pgService)}@127.0.0.1:${port}/intafaced_local_test`, {
     max: 1,
     onnotice: () => {},
@@ -737,7 +737,7 @@ test(`${J} #4 edits VIP thresholds and the snapshot time: the same proposal and 
       await expect(cells.nth(0)).toHaveText(`v${written.version}`);
       await expect(cells.nth(1)).toHaveText(String(accounts.length));
       await expect(cells.nth(2)).toHaveText(String(above));
-      expect(toUnits(await cells.nth(3).innerText()), 'counted 30-day volume, exactly').toBe(volume);
+      await expect.poll(async () => toUnits(await cells.nth(3).innerText()), 'counted 30-day volume, exactly').toBe(volume);
     } finally {
       await sql.end();
     }
@@ -850,7 +850,11 @@ test(`${J} #7 reads convert maintenance and limits: the state and per-asset maxi
     // The stack's TEST values, and the one it leaves blank.
     await expect(valueOf(convert, 'Spread on a quote')).toHaveText(rate(20));
     await expect(valueOf(convert, 'A quote holds for')).toHaveText('15000 ms');
-    await expect(valueOf(convert, 'Size at the desk price, convert')).toHaveText('0.1 to 5');
+    const bounds = JSON.parse(
+      JSON.parse(readFileSync(path.join(REPO, 'tooling', 'profiles', 'test-owner-values', 'trade.json'), 'utf8')).values
+        .TRADE_OTC_CONVERT_BOUNDS.value,
+    ).convert;
+    await expect(valueOf(convert, 'Size at the desk price, convert')).toHaveText(`${bounds.minQty} to ${bounds.maxQty}`);
     await expect(valueOf(convert, 'Size at the desk price, one-click buy')).toHaveText('not set');
   } finally {
     await a.close();

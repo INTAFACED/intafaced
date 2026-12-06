@@ -6,7 +6,9 @@
  * shown as text are still formatted from the service's decimal strings.
  */
 import type { Candle } from '../../data/types';
-import { toSeconds } from '../trade/chart/chart-data';
+import { chartValue } from '../../shared/chart-value';
+import type { DeskChartMode } from './chart-look';
+import { toBar, toLinePoint, toSeconds } from '../trade/chart/chart-data';
 
 export const CHART_STYLES = ['candles', 'bars', 'line', 'area', 'columns', 'heikin-ashi'] as const;
 export type ChartStyle = (typeof CHART_STYLES)[number];
@@ -47,10 +49,10 @@ export function heikinAshi(candles: readonly Candle[]): Array<{ time: number; op
   const out: Array<{ time: number; open: number; high: number; low: number; close: number }> = [];
   let prev: { open: number; close: number } | null = null;
   for (const c of candles) {
-    const o = Number(c.o);
-    const h = Number(c.h);
-    const l = Number(c.l);
-    const cl = Number(c.c);
+    const o = chartValue(c.o);
+    const h = chartValue(c.h);
+    const l = chartValue(c.l);
+    const cl = chartValue(c.c);
     const close = (o + h + l + cl) / 4;
     const open: number = prev ? (prev.open + prev.close) / 2 : (o + cl) / 2;
     out.push({ time: toSeconds(c.t), open, high: Math.max(h, open, close), low: Math.min(l, open, close), close });
@@ -73,10 +75,20 @@ export const SERIES_KIND: Readonly<Record<ChartStyle, SeriesKind>> = {
 /** Every point of the series for a style, oldest first. */
 export function seriesPoints(style: ChartStyle, candles: readonly Candle[], colors: SchemeColors): unknown[] {
   if (style === 'heikin-ashi') return heikinAshi(candles);
-  if (style === 'line' || style === 'area') return candles.map((c) => ({ time: toSeconds(c.t), value: Number(c.c) }));
+  if (style === 'line' || style === 'area') return candles.map((c) => ({ time: toSeconds(c.t), value: chartValue(c.c) }));
   if (style === 'columns')
-    return candles.map((c) => ({ time: toSeconds(c.t), value: Number(c.c), color: Number(c.c) >= Number(c.o) ? colors.up : colors.down }));
-  return candles.map((c) => ({ time: toSeconds(c.t), open: Number(c.o), high: Number(c.h), low: Number(c.l), close: Number(c.c) }));
+    return candles.map((c) => ({
+      time: toSeconds(c.t),
+      value: chartValue(c.c),
+      color: chartValue(c.c) >= chartValue(c.o) ? colors.up : colors.down,
+    }));
+  return candles.map((c) => ({
+    time: toSeconds(c.t),
+    open: chartValue(c.o),
+    high: chartValue(c.h),
+    low: chartValue(c.l),
+    close: chartValue(c.c),
+  }));
 }
 
 /** Library options for the main series of a style in a scheme. */
@@ -123,4 +135,29 @@ export function rebasePoints(points: readonly DrawnPoint[], base: number): Drawn
     }
     return out;
   });
+}
+
+/** The library's MismatchDirection.NearestRight: when no point sits at the asked index, the next one after it. */
+const NEAREST_RIGHT = 1;
+
+/**
+ * The value the library holds for a series' own first point (a bar's close, a line's value). Logical index 0 is the
+ * chart's shared time scale, not the series': with a compared market whose bars start at another time, one of the two
+ * has no point there, so the read takes the series' first point at or after it.
+ */
+export function firstHeldValue(series: { dataByIndex(index: number, mismatchDirection?: number): unknown }): number | undefined {
+  const at = series.dataByIndex(0, NEAREST_RIGHT) as Partial<Record<'close' | 'value', number>> | null | undefined;
+  const value = at ? (at.close ?? at.value) : undefined;
+  return typeof value === 'number' ? value : undefined;
+}
+
+/**
+ * The main series' points for the candles from index `from` on. Heikin Ashi bars are worked from every bar before them, so
+ * the whole run is worked and its tail taken; a column takes the up colour when it closed at or above its open.
+ */
+export function mainPoints(mode: DeskChartMode, candles: readonly Candle[], from: number, c: { up: string; down: string }): unknown[] {
+  if (mode === 'heikin-ashi') return heikinAshi(candles).slice(from);
+  const tail = candles.slice(from);
+  if (mode === 'columns') return tail.map((x) => ({ ...toLinePoint(x), color: chartValue(x.c) >= chartValue(x.o) ? c.up : c.down }));
+  return mode === 'line' || mode === 'area' ? tail.map(toLinePoint) : tail.map(toBar);
 }

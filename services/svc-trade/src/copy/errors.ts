@@ -6,6 +6,7 @@
  */
 
 import { logCopyResidual } from './residual-log.js';
+import { COPY_DESK_BLOCKER_CODES, type CopyDeskBlockerCode } from '@intafaced/contracts/trade-call-schemas';
 
 export type CopyErrorCode =
   | 'trade.copy_fee_share_blank'
@@ -85,19 +86,31 @@ export type CopyErrorCode =
   | 'trade.copy_lead_application_not_found'
   | 'trade.copy_lead_reapply_wait_unset'
   | 'trade.copy_lead_reapply_wait'
+  | 'trade.copy_lead_following'
+  | 'trade.copy_lead_balance_threshold_unset'
+  | 'trade.copy_lead_venue_account_missing'
+  | 'trade.copy_lead_venue_unreadable'
+  | 'trade.copy_lead_balance_below'
+  | 'trade.copy_lead_not_listed'
+  | 'trade.copy_leader_instruments_not_set'
+  | 'trade.copy_lead_instrument_unlisted'
+  | 'trade.copy_lead_price_required'
+  | 'trade.copy_pair_limit_not_set'
+  | 'trade.copy_pair_holding_limit'
+  | 'trade.copy_leader_limit_not_set'
+  | 'trade.copy_daily_buy_cap'
+  | 'trade.copy_leader_equity_below_min'
+  | 'trade.copy_not_lead_order'
+  | 'trade.copy_mode_owner_decision'
+  | 'trade.copy_mode_locked'
+  | 'trade.copy_smart_sync_unavailable'
+  | 'trade.copy_min_not_set'
+  | 'trade.copy_below_min_investment'
+  | 'trade.copy_day_not_set'
+  | 'trade.copy_market_cap_reached'
+  | 'trade.copy_daily_cap_reached'
   | 'trade.copy_venue_account_not_open';
 
-/**
- * Closed set for the customer desk and blank-law refusals.
- * TRD-0722 names no code for an unmounted copy service, so that case is `trade.copy_unavailable`.
- */
-export const COPY_DESK_BLOCKER_CODES = [
-  'trade.copy_fee_share_blank',
-  'trade.copy_jurisdiction_blank',
-  'trade.copy_place_disabled',
-  'trade.copy_unavailable',
-] as const;
-export type CopyDeskBlockerCode = (typeof COPY_DESK_BLOCKER_CODES)[number];
 export type CopyDeskBlocker = { readonly code: CopyDeskBlockerCode };
 
 const DESK_BLOCKER_CODES = new Set<string>(COPY_DESK_BLOCKER_CODES);

@@ -1,8 +1,7 @@
-// hand-declared-ok: svc-identity declares the profile.get answer inside its router and packages/contracts has no browser-safe schema for it
 import { useId } from 'react';
-import { z } from 'zod';
-import { SegmentedControl } from '@intafaced/ui';
-import { fetchMe, meSchema } from '../data/identity';
+import { Button, Segmented } from '@intafaced/ui/lit';
+import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
+import { handleNamed } from '../data/identity';
 import { useAccountViewStatus } from '../features/account/ViewSync';
 import { verificationStatus } from '../features/account/verification-guards';
 import { useSession } from '../features/session/session';
@@ -11,27 +10,26 @@ import { LanguageMenu } from '../shared/LanguageMenu';
 import { savePreferences, useResolvedTheme, usePreferences } from '../shared/preferences';
 import { useResource } from '../shared/resource';
 import { accountMenuCopy } from './account-menu-copy';
+import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
 import { shellCopy } from './shell-copy';
-import { proCopy } from '../screens/home/pro-copy';
+import { proCopy } from '../features/home/screen/pro-copy';
 import { ShellSwitch } from '../features/protocol/ShellSwitch';
-
-const profileSchema = z.object({ displayName: z.string().nullable() });
+import { IDENTITY_PROFILE_GET } from '@intafaced/contracts/identity-profile-procedures';
+import { callAs } from '../shared/api';
+import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 
 /** The person's name, handle and verification level, each read on its own so one that fails shows "Not shown" and the rest stand. */
 function Summary() {
   const { api, userId } = useSession();
   const { t } = accountMenuCopy.useCopy();
   const copy = accountMenuCopy.useCopy();
-  const me = useResource((signal) => api.query('identity', 'me', undefined, meSchema, { signal }), `menu-me:${userId}`);
-  const profile = useResource(
-    (signal) => api.query('identity', 'profile.get', undefined, profileSchema, { signal }),
-    `menu-profile:${userId}`,
-  );
+  const me = useResource((signal) => api.call(IDENTITY_ME, undefined, { signal, accept: handleNamed }), `menu-me:${userId}`);
+  const profile = useResource((signal) => api.call(IDENTITY_PROFILE_GET, undefined, { signal }), `menu-profile:${userId}`);
   const level = useResource(
     (signal) =>
       userId
-        ? api.query('identity', 'kyc.status', { limit: 1 }, verificationStatus(userId, 1), { signal })
+        ? callAs(api, IDENTITY_KYC_STATUS, { limit: 1 }, verificationStatus(userId, 1), { signal })
         : Promise.resolve({ ok: false as const, reason: 'unauthorized' as const, message: '' }),
     `menu-kyc:${userId}`,
   );
@@ -78,35 +76,35 @@ function Profiles({ close }: { close: () => void }) {
         {t('profilesTitle')}
       </li>
       <li>
-        <button
-          type="button"
+        <Button
+          tone="bare"
           className="tb-account-item"
           aria-pressed={profiles.active === PERSONAL_PROFILE}
           data-testid="profile-personal"
           onClick={() => choose(PERSONAL_PROFILE)}
         >
           {t('personal')}
-        </button>
+        </Button>
       </li>
       {profiles.businesses.map((row) => (
         <li key={row.id}>
-          <button
-            type="button"
+          <Button
+            tone="bare"
             className="tb-account-item"
             aria-pressed={profiles.active === row.id}
             data-testid="profile-business"
             onClick={() => choose(row.id)}
           >
             {copy.t('businessNamed', { name: row.name })}
-          </button>
+          </Button>
         </li>
       ))}
       {profiles.status === 'unread' ? (
         <li className="tb-account-note" role="status">
           {t('businessUnread')}{' '}
-          <button type="button" className="tb-account-link" onClick={profiles.reload}>
+          <Button tone="bare" className="tb-account-link" onClick={profiles.reload}>
             {t('businessRetry')}
-          </button>
+          </Button>
         </li>
       ) : null}
       {profiles.notice === 'gone' ? (
@@ -114,7 +112,7 @@ function Profiles({ close }: { close: () => void }) {
           {t('businessGone')}
         </li>
       ) : null}
-      {profiles.status === 'ready' && profiles.businesses.length === 0 ? (
+      {profiles.status === 'ready' && profiles.businesses.length === 0 && !isHiddenPath('/pay/onboarding') ? (
         <li>
           <a className="tb-account-item" href="/pay/onboarding" onClick={close} data-testid="open-business">
             {t('openBusiness')}
@@ -138,12 +136,11 @@ function ModeRow() {
   return (
     <li className="tb-account-mode min-[1000px]:hidden">
       <span className="tb-account-mode__label">{tp('Switch name')}</span>
-      <SegmentedControl
-        size={28}
-        aria-label={tp('Switch name')}
+      <Segmented
+        label={tp('Switch name')}
         value={layoutMode}
-        onValueChange={(value) => savePreferences({ layoutMode: value === 'pro' ? 'pro' : 'simple' })}
-        items={[
+        onChange={(value) => savePreferences({ layoutMode: value })}
+        options={[
           { value: 'simple', label: t('Simple') },
           { value: 'pro', label: t('Pro') },
         ]}
@@ -158,14 +155,15 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
   const { theme } = usePreferences();
   const status = useAccountViewStatus();
   const id = useId();
-  const row = (href: string, label: string, value?: string) => (
-    <li>
-      <a className="tb-account-item" href={href} onClick={close}>
-        {label}
-        {value ? <span className="tb-account-value">{value}</span> : null}
-      </a>
-    </li>
-  );
+  const row = (href: string, label: string, value?: string) =>
+    isHiddenPath(href) ? null : (
+      <li>
+        <a className="tb-account-item" href={href} onClick={close}>
+          {label}
+          {value ? <span className="tb-account-value">{value}</span> : null}
+        </a>
+      </li>
+    );
   const drawn = useResolvedTheme(theme);
   return (
     <ul aria-labelledby={id}>
@@ -192,8 +190,8 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
       {row('/developers', t('developer'))}
       <li className="tb-account-divider" role="separator" />
       <li>
-        <button
-          type="button"
+        <Button
+          tone="bare"
           className="tb-account-item"
           onClick={() => {
             close();
@@ -201,7 +199,7 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
           }}
         >
           {t('signOut')}
-        </button>
+        </Button>
       </li>
     </ul>
   );

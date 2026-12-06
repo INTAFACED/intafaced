@@ -1,10 +1,18 @@
+// volt-room: /bank/safety/bereavement
 import { useState, type FormEvent } from 'react';
-import { Button } from '@intafaced/ui';
-import { FlowTemplate } from '@intafaced/ui/lit/templates';
-import type { SupportBereavementInput, SupportBereavementRelation } from '@intafaced/contracts/support-safety';
-import { useSession } from '../../session/session';
+import { Button, DateInput } from '@intafaced/ui/lit';
+import { FlowTemplate, SelectField, TextAreaField, TextField } from '@intafaced/ui/lit/templates';
+import type { SupportBereavementRelation } from '@intafaced/contracts/support-safety';
+import { useSession } from '../../session';
 import { safetyCopy, type SafetyCopyKey } from '../safety-copy';
-import { Acknowledgement, EarlierAcknowledgements, safetyState, useMyAcknowledgements, useSafetySend } from '../safety-ack';
+import {
+  Acknowledgement,
+  EarlierAcknowledgements,
+  safetyState,
+  useMyAcknowledgements,
+  useSafetySend,
+  sendBereavement,
+} from '../safety-ack';
 
 /**
  * Report a death (BK-safe-03, J-bank-18 #6), on the flow template. A family member, an executor or a law firm reports that
@@ -29,12 +37,10 @@ export function BereavementRoom() {
   const { userId } = useSession();
   const [form, setForm] = useState(EMPTY);
   const [relation, setRelation] = useState<SupportBereavementRelation>('spouse_or_partner');
-  const { send, busy, sent, refusal } = useSafetySend<Omit<SupportBereavementInput, 'requestKey'>>(
-    'bereavement',
-    'safety.reportBereavement',
-  );
+  const { send, busy, sent, refusal } = useSafetySend('bereavement', sendBereavement);
   const earlier = useMyAcknowledgements('bereavement', sent?.id ?? null);
-  const set = (name: keyof typeof EMPTY) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [name]: e.target.value }));
+  const put = (name: keyof typeof EMPTY) => (value: string) => setForm((f) => ({ ...f, [name]: value }));
+  const set = (name: keyof typeof EMPTY) => (e: { target: { value: string } }) => put(name)(e.target.value);
   const ready =
     form.deceasedName.trim().length >= 2 &&
     /^\d{4}-\d{2}-\d{2}$/.test(form.dateOfDeath) &&
@@ -67,55 +73,60 @@ export function BereavementRoom() {
         <div>
           {sent ? <Acknowledgement ack={sent} title={t('reportReceived')} live /> : null}
           <form aria-label={t('bereavementTitle')} onSubmit={(e) => void submit(e)}>
-            <label className="field">
-              <span>{t('deceasedNameLabel')}</span>
-              <input name="deceasedName" value={form.deceasedName} maxLength={200} autoComplete="off" onChange={set('deceasedName')} />
-            </label>
-            <label className="field">
-              <span>{t('deceasedContactLabel')}</span>
-              <input
-                name="deceasedContact"
-                value={form.deceasedContact}
-                maxLength={200}
-                autoComplete="off"
-                onChange={set('deceasedContact')}
-              />
-            </label>
-            <label className="field">
+            <TextField
+              label={t('deceasedNameLabel')}
+              name="deceasedName"
+              value={form.deceasedName}
+              maxLength={200}
+              autoComplete="off"
+              onChange={put('deceasedName')}
+            />
+            <TextField
+              label={t('deceasedContactLabel')}
+              name="deceasedContact"
+              value={form.deceasedContact}
+              maxLength={200}
+              autoComplete="off"
+              onChange={put('deceasedContact')}
+            />
+            <label className="lt-field">
               <span>{t('dateOfDeathLabel')}</span>
-              <input name="dateOfDeath" type="date" max={today} value={form.dateOfDeath} onChange={set('dateOfDeath')} />
+              <DateInput name="dateOfDeath" type="date" max={today} value={form.dateOfDeath} onChange={set('dateOfDeath')} />
             </label>
-            <label className="field">
-              <span>{t('relationLabel')}</span>
-              <select name="relation" value={relation} onChange={(e) => setRelation(e.target.value as SupportBereavementRelation)}>
-                {RELATIONS.map(([value, key]) => (
-                  <option key={value} value={value}>
-                    {t(key)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>{t('reporterNameLabel')}</span>
-              <input name="reporterName" value={form.reporterName} maxLength={200} autoComplete="name" onChange={set('reporterName')} />
-            </label>
-            <label className="field">
-              <span>{t('reporterContactLabel')}</span>
-              <input
-                name="reporterContact"
-                value={form.reporterContact}
-                maxLength={200}
-                autoComplete="email"
-                aria-describedby="bereavement-contact-hint"
-                onChange={set('reporterContact')}
-              />
-              <small id="bereavement-contact-hint">{t('reporterContactHint')}</small>
-            </label>
-            <label className="field">
-              <span>{t('bereavementDetailsLabel')}</span>
-              <textarea name="details" value={form.details} maxLength={5000} rows={4} onChange={set('details')} />
-            </label>
-            <Button type="submit" variant="primary" loading={busy} disabled={busy || !ready}>
+            <SelectField
+              label={t('relationLabel')}
+              name="relation"
+              value={relation}
+              onChange={(value) => setRelation(value as SupportBereavementRelation)}
+              options={RELATIONS.map(([value, key]) => ({ value, label: t(key) }))}
+            />
+            <TextField
+              label={t('reporterNameLabel')}
+              name="reporterName"
+              value={form.reporterName}
+              maxLength={200}
+              autoComplete="name"
+              onChange={put('reporterName')}
+            />
+            <TextField
+              id="bereavement-contact"
+              label={t('reporterContactLabel')}
+              hint={t('reporterContactHint')}
+              name="reporterContact"
+              value={form.reporterContact}
+              maxLength={200}
+              autoComplete="email"
+              onChange={put('reporterContact')}
+            />
+            <TextAreaField
+              label={t('bereavementDetailsLabel')}
+              name="details"
+              value={form.details}
+              maxLength={5000}
+              rows={4}
+              onChange={put('details')}
+            />
+            <Button type="submit" tone="primary" aria-busy={busy || undefined} disabled={busy || !ready}>
               {t('sendReport')}
             </Button>
           </form>

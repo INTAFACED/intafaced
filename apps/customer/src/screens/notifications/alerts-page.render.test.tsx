@@ -23,13 +23,13 @@ vi.mock('../../features/session/session', async (original) => {
 });
 
 import { SessionProvider } from '../../features/session/session';
-import AlertsPage from './AlertsPage';
+import NotificationsScreen from './index';
 import type { PriceAlert } from './notify-api';
 
 const render = () =>
   renderToString(
     <SessionProvider>
-      <AlertsPage />
+      <NotificationsScreen path="/notifications" search="?view=alerts" params={{}} />
     </SessionProvider>,
   );
 const alert = (patch: Partial<PriceAlert> = {}): PriceAlert => ({
@@ -51,7 +51,11 @@ const ready = (items: PriceAlert[], canFire = false) => ({
     ? { markSource: 'live', canFire: true, code: null }
     : { markSource: 'dark', canFire: false, code: 'alert.price_unavailable' },
 });
-const markets = { status: 'ready', markets: [{ id: 'm1', label: 'BTC/USDT', quote: 'USDT' }] };
+const markets = {
+  status: 'ready',
+  markets: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
+  tradable: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
+};
 const buttons = (page: string) => page.match(/<button\b[^>]*>/g) ?? [];
 // The kit puts "data-disabled:" in every button's class list, so look for the attribute itself.
 const switchedOff = (tag: string) => /\sdisabled(=|\s|>)/.test(tag);
@@ -151,7 +155,7 @@ describe('price alerts page', () => {
     reads.markets = { status: 'failed' };
     reads.alerts = ready([]);
     expect(render()).toContain('Switched off: the list of markets could not be loaded.');
-    reads.markets = { status: 'ready', markets: [] };
+    reads.markets = { status: 'ready', markets: [], tradable: [] };
     expect(render()).toContain('Switched off: there are no markets to watch.');
   });
 

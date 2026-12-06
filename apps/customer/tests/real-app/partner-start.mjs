@@ -1,6 +1,6 @@
 // The TEST partner bank keeps each person's start across a svc-bank restart, as an outside bank would.
 //
-// svc-bank's TEST partner (services/svc-bank/src/partner/test-partner.ts) keeps its book in the process, so a restart
+// svc-bank's TEST partner (crates/svc-bank/src/partner/mod.rs) keeps its book in the process, so a restart
 // of svc-bank emptied it: every person's switches went back off and their TEST pay-ins were gone. A journey that
 // restarted svc-bank to blank an owner value then read "0 USDT" where it had paid in 100 (#8392 `0822ed95`, J-bank-01
 // #3 and #7), unless it knew to put the start back. Now every `testPartner.set` and `testPartner.fund` a journey file
@@ -97,7 +97,7 @@ export function beforeRequest(send) {
  * Sends this file's starts again after a svc-bank restart, before its next request. A start goes on a fresh sign-in
  * when the one it was sent on is known, else on its own token. One the partner refuses stops the test in one line.
  */
-export async function restorePartner(send) {
+async function restorePartner(send) {
   restored = restarts;
   const fresh = new Map();
   const paidIn = new Set(starts.filter((s) => s.fund).map((s) => s.who));

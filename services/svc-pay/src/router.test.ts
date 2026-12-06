@@ -1,10 +1,12 @@
 import type { Sql } from 'postgres';
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { partial } from '@intafaced/service-kit/testing';
 import { INTERACTIVE_ONLY_SCOPES, SESSION_SCOPES, assertKeyScopesAllowed, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
-import { formatAmount, InsufficientFundsError, parseAmount as amt } from '@intafaced/ledger-client';
+import { formatAmount, InsufficientFundsError, parseAmount as amt, stampPostAttempts } from '@intafaced/ledger-client';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { createPayRouter } from './router.js';
+import { fenceSandboxKeyCalls } from './sandbox-key-routing.js';
 import { stubApprovalConsumer } from './action-approval-consume.js';
 import { MemoryDisputeCaseStore, defaultDisputeCaseStore } from './fraud/dispute-case.js';
 import { defaultFraudReviewQueue } from './fraud/review-queue.js';
@@ -16,6 +18,12 @@ import type { DepositRecord, UserMoneyService, WithdrawalRecord } from './user-m
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { PublicCheckoutUnavailable } from './rails/posture.js';
+
+/** A refusal from the ledger on a first, single attempt, stamped as the HTTP client and the memory ledger stamp it. */
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
 
 /**
  * The tRPC boundary.
@@ -62,6 +70,7 @@ async function ctx(
     userId?: string;
     apiKeyId?: string;
     stepUpScopes?: string[];
+    keyEnv?: 'live' | 'sandbox';
   } = {},
 ): Promise<Context> {
   const region = opts.region ?? 'DE';
@@ -76,6 +85,7 @@ async function ctx(
       mfa: opts.mfa ?? true,
       ...(opts.apiKeyId ? { apiKeyId: opts.apiKeyId } : {}),
       ...(opts.stepUpScopes ? { stepUpScopes: opts.stepUpScopes } : {}),
+      ...(opts.keyEnv ? { keyEnv: opts.keyEnv } : {}),
     },
     authConfig,
   );
@@ -98,6 +108,7 @@ function paymentView(overrides: Partial<PaymentView> = {}): PaymentView {
     capturedAmount: 0n,
     refundedAmount: 0n,
     createdAt: new Date('2026-07-27T12:00:00.000Z'),
+    customerRef: null,
     ...overrides,
   };
 }
@@ -175,15 +186,15 @@ function stubService(): Stub {
     settlementPrefs: {},
   });
 
-  const service = {
+  const service = partial<PayService>({
     createMerchant: record('createMerchant', merchant),
     getMerchant: record('getMerchant', merchant),
     getMerchantByUserId: record('getMerchantByUserId', merchant),
     submitKyb: record('submitKyb', () => ({ ...merchant(), kybStatus: 'pending' as const, kybRef: 'dossier-1' })),
-    decideKyb: record('decideKyb', ((input: { beforeWrite?: () => Promise<void> }) => {
+    decideKyb: record('decideKyb', (input: { beforeWrite?: () => Promise<void> }) => {
       const consume = input.beforeWrite?.() ?? Promise.resolve();
       return consume.then(() => ({ ...merchant(), kybStatus: 'approved' as const, kybRef: 'dossier-1' }));
-    }) as unknown as () => ReturnType<typeof merchant>),
+    }),
     decideKybStub: record('decideKybStub', () => ({ ...merchant(), kybStatus: 'approved' as const, kybRef: 'dossier-1' })),
     listPayments: record('listPayments', () => ({
       items: [{ ...paymentView({ status: 'captured', capturedAmount: amt('100') }), pricingSnapshot: null, failure: null }],
@@ -254,7 +265,7 @@ function stubService(): Stub {
       session: checkoutSession(),
     })),
     getCheckoutSession: record('getCheckoutSession', () => checkoutSession()),
-  } as unknown as PayService;
+  });
 
   return {
     service,
@@ -327,7 +338,7 @@ function stubUserMoney(): MoneyStub {
     fee: null,
   });
 
-  const service = {
+  const service = partial<UserMoneyService>({
     credit: record('credit', deposit),
     withdraw: record('withdraw', withdrawal),
     // Every address here is outside the platform (W-withdraw-14), so `withdrawal.create` keeps the named rail. Not recorded:
@@ -348,7 +359,7 @@ function stubUserMoney(): MoneyStub {
         status: 'sent',
       };
     }),
-  } as unknown as UserMoneyService;
+  });
 
   return {
     service,
@@ -597,6 +608,50 @@ describe('a caller can tell the failures apart', () => {
     }
   });
 
+  it('declares identity-admission and refund-id refusals on PAY_PAYMENT_* records under strict refusal checking', async () => {
+    const admissionCases = [
+      ['pay.identity_admission_conflict', 'CONFLICT'],
+      ['pay.identity_admission_denied', 'FORBIDDEN'],
+      ['pay.identity_admission_unavailable', 'PRECONDITION_FAILED'],
+    ] as const;
+    const refundCases = [
+      ...admissionCases,
+      ['pay.refund_id_conflict', 'CONFLICT'],
+      ['pay.refund_id_spent', 'CONFLICT'],
+      ['pay.refund_id_required', 'BAD_REQUEST'],
+      ['pay.invalid_refund_id', 'BAD_REQUEST'],
+    ] as const;
+
+    vi.stubEnv('PROCEDURE_REFUSALS_STRICT', '1');
+    try {
+      const writer = await caller(['pay:write']);
+      for (const [code, expectedStatus] of admissionCases) {
+        stub.fail(new PayError('admission', code));
+        const createErr = await writer.payment
+          .create({ merchantId: MERCHANT, amount: '1', assetId: 'USDT', method: 'card', railAdapter: 'card-sandbox' })
+          .catch((e: unknown) => e);
+        expect(await codeOf(createErr), `payment.create ${code}`).toBe(expectedStatus);
+
+        stub.fail(new PayError('admission', code));
+        const authErr = await writer.payment.authorize({ paymentId: PAYMENT }).catch((e: unknown) => e);
+        expect(await codeOf(authErr), `payment.authorize ${code}`).toBe(expectedStatus);
+
+        stub.fail(new PayError('admission', code));
+        const captureErr = await writer.payment.capture({ paymentId: PAYMENT }).catch((e: unknown) => e);
+        expect(await codeOf(captureErr), `payment.capture ${code}`).toBe(expectedStatus);
+      }
+
+      const refunder = await caller(['pay:refund']);
+      for (const [code, expectedStatus] of refundCases) {
+        stub.fail(new PayError('refund', code));
+        const refundErr = await refunder.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'r-test-1' }).catch((e: unknown) => e);
+        expect(await codeOf(refundErr), `payment.refund ${code}`).toBe(expectedStatus);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('maps an unavailable rail to BAD_REQUEST and keeps the rail code for the operator', async () => {
     stub.fail(new PayError('Acquirer unavailable', 'pay.rail_failed', { failureCode: 'acquirer.unavailable' }));
     const api = await caller(['pay:write']);
@@ -643,13 +698,24 @@ describe('a caller can tell the failures apart', () => {
     expect(stub.calls.filter((c) => c.method === 'refund')).toHaveLength(0);
   });
 
-  it('passes the caller refundId to the service verbatim, so a retry is the same refund', async () => {
+  it('passes the caller refundId and credential authority to the service verbatim, so a retry is the same refund', async () => {
     const api = await caller(['pay:refund']);
     await api.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'biz-refund-9' });
     await api.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'biz-refund-9' });
     const calls = stub.calls.filter((c) => c.method === 'refund');
     expect(calls).toHaveLength(2);
-    for (const c of calls) expect(c.args[2]).toEqual({ refundId: 'biz-refund-9' });
+    for (const c of calls) {
+      expect(c.args[2]).toEqual({
+        refundId: 'biz-refund-9',
+        identityAuthority: {
+          kind: 'credential',
+          subject: {
+            userId: USER,
+            credential: { kind: 'session', sessionId: '77777777-7777-4777-8777-777777777777' },
+          },
+        },
+      });
+    }
   });
 
   it('lets a non-PayError through untranslated rather than mislabelling it', async () => {
@@ -1142,7 +1208,7 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
     await expect(owner.railHealth()).resolves.toBeInstanceOf(Array);
     // railHealth is platform-wide: an onboarding caller with no business of its own is refused it.
     const noBusiness = createPayRouter(
-      { ...stub.service, getMerchantByUserId: async () => null } as unknown as PayService,
+      partial<PayService>({ ...stub.service, getMerchantByUserId: async () => null }),
       rails,
       money.service,
       null,
@@ -1158,9 +1224,9 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
     const teamSql = ((_strings: TemplateStringsArray, ...values: unknown[]) => {
       asked.push(values);
       return Promise.resolve(values[0] === '33333333-3333-4333-8333-333333333333' ? [{ '?column?': 1 }] : []);
-    }) as unknown as Sql;
+    }) as Sql;
     const onTeam = createPayRouter(
-      { ...stub.service, getMerchantByUserId: async () => null } as unknown as PayService,
+      partial<PayService>({ ...stub.service, getMerchantByUserId: async () => null }),
       rails,
       money.service,
       null,
@@ -1195,17 +1261,19 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
 
   it('reports an unset merchant fee as null and keeps an explicit zero', async () => {
     const me = async (feeBps: number | undefined) => {
-      const pay = {
+      const pay = partial<PayService>({
         getMerchantByUserId: async () => ({
           id: MERCHANT,
           userId: USER,
           mode: 'gateway' as const,
+          tier: 0,
+          settlementPrefs: {},
           status: 'active' as const,
           kybStatus: 'none' as const,
           kybRef: null,
           pricing: feeBps === undefined ? {} : { feeBps },
         }),
-      } as unknown as PayService;
+      });
       return createPayRouter(pay, rails, money.service, null, undefined, stubApprovalConsumer(CONFIRM))
         .createCaller(await ctx(['pay:read']))
         .merchant.me();
@@ -1217,17 +1285,19 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
   });
 
   it('labels a local-test starter fee on merchant.me and leaves the merchant fee alone', async () => {
-    const pay = {
+    const pay = partial<PayService>({
       getMerchantByUserId: async () => ({
         id: MERCHANT,
         userId: USER,
         mode: 'gateway' as const,
+        tier: 0,
+        settlementPrefs: {},
         status: 'active' as const,
         kybStatus: 'approved' as const,
         kybRef: null,
         pricing: { feeBps: 150 },
       }),
-    } as unknown as PayService;
+    });
     const row = await createPayRouter(pay, rails, money.service, null, undefined, stubApprovalConsumer(CONFIRM), null, undefined, null, {
       bps: 250,
       source: 'local_test',
@@ -1503,9 +1573,9 @@ describe('leftover treasury mutates consume identity approval', () => {
   });
 
   it('openDispute answers a named precondition error, not a 500 and not a recorded case, when the ledger refuses the opening for funds', async () => {
-    const service = stub.service as unknown as { openChargeback: unknown };
+    const service = stub.service as { openChargeback: unknown };
     service.openChargeback = async () => {
-      throw new InsufficientFundsError('acct', 'USDT', '40.5', '0');
+      throw firstAttempt(new InsufficientFundsError('acct', 'USDT', '40.5', '0'));
     };
     const api = await caller(['admin:treasury']);
     const disputeId = `dsp-uncovered-${Date.now()}`;
@@ -1530,6 +1600,31 @@ describe('leftover treasury mutates consume identity approval', () => {
     expect(retried).toMatchObject({ disputeId, ledgerWire: 'posted', ledgerTxId: 'tx-after-topup' });
   });
 
+  it('openDispute never says nothing was booked when the refused post was a retry: an earlier attempt may still book', async () => {
+    const service = stub.service as { openChargeback: unknown };
+    service.openChargeback = async () => {
+      const refusal = new InsufficientFundsError('acct', 'USDT', '40.5', '0');
+      stampPostAttempts(refusal, 2);
+      throw refusal;
+    };
+    const api = await caller(['admin:treasury']);
+    const disputeId = `dsp-retried-${Date.now()}`;
+    const err = await api.fraud
+      .openDispute({
+        disputeId,
+        paymentId: PAYMENT,
+        merchantId: MERCHANT,
+        amount: '40.50',
+        assetId: 'USDT',
+        confirmOperatorId: CONFIRM,
+        ...APPROVED,
+      })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).not.toContain('nothing was booked');
+    expect(err).not.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    expect(defaultDisputeCaseStore.get(disputeId)).toBeNull();
+  });
   it('openDispute and contestDispute refuse missing approval ids without mutating', async () => {
     const api = await caller(['admin:treasury']);
     const disputeId = `dsp-dual-${Date.now()}`;
@@ -1570,6 +1665,27 @@ describe('leftover treasury mutates consume identity approval', () => {
     const api = await caller(['admin:treasury']);
     await expect(api.fraud.listOpenReviews()).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
     await expect(api.fraud.listOpenReviews({ limit: 50 })).resolves.toEqual(expect.any(Array));
+  });
+
+  it('listOpenReviews names who claimed a claimed review and when (#11917)', async () => {
+    const merchant = await caller(['pay:write']);
+    const id = `rev-claimant-${Date.now()}`;
+    await merchant.fraud.enqueueReview({
+      id,
+      merchantId: MERCHANT,
+      amount: '99',
+      assetId: 'USDT',
+      recentPaymentCount: 50,
+      thresholds: { maxPaymentsInWindow: 5, velocityCountAction: 'review' },
+    });
+    const api = await caller(['admin:treasury']);
+    const open = (await api.fraud.listOpenReviews({ limit: 200 })).find((r) => r.id === id);
+    expect(open).toMatchObject({ status: 'open', claimedBy: null, claimedAt: null });
+    const claim = await api.fraud.claimReview({ id });
+    const claimed = (await api.fraud.listOpenReviews({ limit: 200 })).find((r) => r.id === id);
+    expect(claimed).toMatchObject({ status: 'claimed', claimedBy: claim.claimedBy, claimedAt: claim.claimedAt });
+    expect(claimed?.claimedBy).toEqual(expect.any(String));
+    expect(claimed?.claimedAt).toEqual(expect.any(String));
   });
 
   it('refuses list, claim, and decide to a caller who is not an operator', async () => {
@@ -2127,5 +2243,90 @@ describe('a stored pay scope is rechecked against the live owner grant', () => {
       },
     });
     await expect(team.merchant.me()).resolves.toMatchObject({ id: MERCHANT });
+  });
+});
+
+describe('the sandbox fence (#12767): a sandbox key never reaches a live merchant record', () => {
+  const sandboxKey = () => caller(['pay:read', 'pay:write', 'pay:refund'], { apiKeyId: 'k-sandbox-fence', keyEnv: 'sandbox' });
+  const LINK = '66666666-6666-4666-8666-666666666666';
+  const refusal = (p: Promise<unknown>) =>
+    p.then(
+      () => 'served',
+      (err: { code?: string; message?: string }) => `${err.code} ${err.message?.split(':')[0]}`,
+    );
+
+  /** One HTTP request to the tRPC door, through the context gate svc-pay's `index.ts` uses. */
+  const overHttp = async (path: string, input: unknown, keyEnv: 'live' | 'sandbox', method: 'GET' | 'POST' = 'GET') => {
+    const keyCtx = await ctx(['pay:read', 'pay:write', 'pay:refund'], { apiKeyId: 'k-fence', keyEnv });
+    const url = `http://localhost/trpc/${path}`;
+    const res = await fetchRequestHandler({
+      endpoint: '/trpc',
+      req:
+        method === 'GET'
+          ? new Request(`${url}?${path.includes(',') ? 'batch=1&' : ''}input=${encodeURIComponent(JSON.stringify(input))}`)
+          : new Request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) }),
+      router,
+      createContext: async ({ info }) => fenceSandboxKeyCalls(keyCtx, info.calls),
+    });
+    const body = (await res.json()) as { error?: { message: string } } | Array<{ error?: { message: string } }>;
+    const first = Array.isArray(body) ? body[0] : body;
+    return [res.status, first?.error?.message.split(':')[0] ?? 'served'];
+  };
+
+  it('refuses a sandbox key on every call that has no sandbox mode, before it runs', async () => {
+    const answers = {
+      balances: await overHttp('merchant.balances', { merchantId: MERCHANT, assetId: 'USDT' }, 'sandbox'),
+      listLinks: await overHttp('merchant.listLinks', { merchantId: MERCHANT, limit: 50 }, 'sandbox'),
+      getLink: await overHttp('merchant.getLink', { merchantId: MERCHANT, linkId: LINK }, 'sandbox'),
+      createLink: await overHttp('merchant.createLink', { merchantId: MERCHANT, label: 'TEST link' }, 'sandbox', 'POST'),
+      deactivateLink: await overHttp('merchant.deactivateLink', { merchantId: MERCHANT, linkId: LINK }, 'sandbox', 'POST'),
+      settlementList: await overHttp('settlement.list', { merchantId: MERCHANT, limit: 25 }, 'sandbox'),
+      settlementRelease: await overHttp('settlement.release', { settlementId: SETTLEMENT, reason: 'TEST' }, 'sandbox', 'POST'),
+      // A batch that hides one fenced call behind a payment call is refused whole.
+      batch: await overHttp(
+        'payment.get,merchant.balances',
+        { 0: { paymentId: PAYMENT }, 1: { merchantId: MERCHANT, assetId: 'USDT' } },
+        'sandbox',
+      ),
+    };
+    for (const [call, answer] of Object.entries(answers)) {
+      expect(answer, call).toEqual([403, 'pay.sandbox_key_refused']);
+    }
+    expect(stub.calls).toEqual([]);
+  });
+
+  it('lets a sandbox key make the payment calls, and a live key any call', async () => {
+    expect(await overHttp('payment.get', { paymentId: PAYMENT }, 'sandbox')).toEqual([200, 'served']);
+    expect(await overHttp('merchant.balances', { merchantId: MERCHANT, assetId: 'USDT' }, 'live')).toEqual([200, 'served']);
+  });
+
+  it('refuses a sandbox key a live payment and its history, and lists sandbox payments only', async () => {
+    const read = stub.service.getPayment.bind(stub.service);
+    const livePayment: PayService = Object.assign(Object.create(stub.service) as PayService, {
+      getPayment: async (id: string) => ({ ...(await read(id)), railAdapter: 'crypto-native' }),
+    });
+    router = createPayRouter(livePayment, rails, money.service);
+    const api = await sandboxKey();
+    expect(await refusal(api.payment.get({ paymentId: PAYMENT }))).toBe('FORBIDDEN pay.sandbox_looks_live');
+    expect(await refusal(api.payment.history({ paymentId: PAYMENT, limit: 50 }))).toBe('FORBIDDEN pay.sandbox_looks_live');
+    expect(await refusal(api.payment.authorize({ paymentId: PAYMENT }))).toBe('FORBIDDEN pay.sandbox_looks_live');
+    expect(await refusal(api.payment.capture({ paymentId: PAYMENT }))).toBe('FORBIDDEN pay.sandbox_looks_live');
+    expect(await refusal(api.payment.refund({ paymentId: PAYMENT, amount: '1', refundId: 'refund:fence:1' }))).toBe(
+      'FORBIDDEN pay.sandbox_looks_live',
+    );
+    expect(stub.calls.filter((c) => ['history', 'authorize', 'capture', 'refund'].includes(c.method))).toEqual([]);
+
+    await api.payment.list({ merchantId: MERCHANT, limit: 25 });
+    const listed = stub.calls.find((c) => c.method === 'listPayments')!.args[0] as { railMode?: string };
+    expect(listed.railMode).toBe('sandbox');
+  });
+
+  it('still serves a live key', async () => {
+    router = createPayRouter(stub.service, rails, money.service);
+    const live = await caller(['pay:read'], { apiKeyId: 'k-live-fence', keyEnv: 'live' });
+    expect(await live.merchant.balances({ merchantId: MERCHANT, assetId: 'USDT' })).toEqual({ clearing: '100.5', available: '97.5' });
+    await live.payment.list({ merchantId: MERCHANT, limit: 25 });
+    const listed = stub.calls.find((c) => c.method === 'listPayments')!.args[0] as { railMode?: string };
+    expect(listed.railMode).toBeUndefined();
   });
 });

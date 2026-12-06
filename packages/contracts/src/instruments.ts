@@ -35,8 +35,6 @@ import { PLANES, type Plane } from '@intafaced/config/modules';
  * a `number` in this file that describes a price or a size.
  */
 
-// ── Primitives ───────────────────────────────────────────────────────────────
-
 /**
  * Decimal string. Deliberately identical to `@intafaced/exchange-contract`'s
  * rule rather than imported from it: `@intafaced/contracts` is the package every
@@ -108,8 +106,6 @@ export type InstrumentKind = z.infer<typeof instrumentKindSchema>;
 export const instrumentStatusSchema = z.enum(['pending', 'active', 'halted', 'delisted']);
 export type InstrumentStatus = z.infer<typeof instrumentStatusSchema>;
 
-// ── Quote convention ─────────────────────────────────────────────────────────
-
 /**
  * How to read a price on this instrument.
  *
@@ -138,8 +134,6 @@ export const quoteConventionSchema = z.object({
   pipSize: positiveDecimal.nullable(),
 });
 export type QuoteConvention = z.infer<typeof quoteConventionSchema>;
-
-// ── Trading hours ────────────────────────────────────────────────────────────
 
 /** Minutes-from-midnight is not used on the wire; sessions are `HH:MM` so a listing is readable. */
 const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'session times are HH:MM, 24-hour');
@@ -229,6 +223,19 @@ export const CME_GLOBEX: TradingSchedule = {
 };
 
 /**
+ * TEST only: a session that is open one minute a week, Sunday 00:00 to 00:01 UTC, and shut the rest of the time. The
+ * local test stack lists one TEST market on it so a journey can meet a market whose session is shut now, with a real
+ * next opening time (J-cex-spot-14 #6), without waiting for a weekend. svc-trade's database refuses it on any row that
+ * is not a TEST listing (`markets_test_schedule_only_test_ck`); no venue keeps these hours.
+ */
+export const TEST_SUNDAY_MINUTE: TradingSchedule = {
+  kind: 'sessions',
+  timezone: 'UTC',
+  windows: [{ open: { day: 0, time: '00:00' }, close: { day: 0, time: '00:01' } }],
+  holidays: [],
+};
+
+/**
  * Stable keys so a database row can name a schedule without embedding it.
  *
  * THIS OBJECT IS THE AUTHORITY (ADR 2026-08-04 instrument-enum-authority).
@@ -241,6 +248,7 @@ export const TRADING_SCHEDULES = {
   'crypto-24x7': CONTINUOUS,
   'fx-global': FX_GLOBAL,
   'cme-globex': CME_GLOBEX,
+  'test-sunday-minute': TEST_SUNDAY_MINUTE,
 } as const satisfies Record<string, TradingSchedule>;
 
 export type ScheduleKey = keyof typeof TRADING_SCHEDULES;
@@ -259,8 +267,6 @@ export function isScheduleKey(value: unknown): value is ScheduleKey {
 export function isAssetClass(value: unknown): value is AssetClass {
   return typeof value === 'string' && (ASSET_CLASSES as readonly string[]).includes(value);
 }
-
-// ── Schedule evaluation ──────────────────────────────────────────────────────
 
 const WEEKDAY_INDEX: Readonly<Record<string, number>> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
@@ -357,9 +363,10 @@ export function nextScheduleTransition(schedule: TradingSchedule, from: Date = n
 
   const start = isScheduleOpen(schedule, from);
   const limit = WEEK_MINUTES + 2 * 1440;
+  const startOfReadMinute = Math.floor(from.getTime() / 60_000) * 60_000;
 
   for (let step = 1; step <= limit; step++) {
-    const at = new Date(from.getTime() + step * 60_000);
+    const at = new Date(startOfReadMinute + step * 60_000);
     if (isScheduleOpen(schedule, at) !== start) return { open: !start, at };
   }
 
@@ -367,8 +374,6 @@ export function nextScheduleTransition(schedule: TradingSchedule, from: Date = n
   // straight, which no window table above can express.
   return null;
 }
-
-// ── The instrument ───────────────────────────────────────────────────────────
 
 const planeSchema = z.enum(PLANES);
 
@@ -475,8 +480,6 @@ export function instrumentsByClass(catalogue: readonly Instrument[], assetClass:
   return catalogue.filter((i) => i.assetClass === assetClass);
 }
 
-// ── The catalogue ────────────────────────────────────────────────────────────
-
 const id = (v: string): InstrumentId => instrumentIdSchema.parse(v);
 
 /**
@@ -572,14 +575,12 @@ const forex = (base: string, quote: string, displayName: string, tickSize: strin
  * `instrumentSchema`, and by the migration, which seeds exactly these symbols.
  */
 export const INSTRUMENTS: readonly Instrument[] = [
-  // ── Crypto · continuous, both planes ──────────────────────────────────────
   crypto('BTC', 'USDT', 'Bitcoin', '0.01', '0.00001', '5'),
   crypto('ETH', 'USDT', 'Ether', '0.01', '0.0001', '5'),
   crypto('BTC', 'USDC', 'Bitcoin', '0.01', '0.00001', '5'),
   crypto('ETH', 'USDC', 'Ether', '0.01', '0.0001', '5'),
   crypto('IFC', 'USDT', 'INTAFACED Coin', '0.0001', '0.01', '5'),
 
-  // ── Commodities · CME Globex hours, Fiat Plane ────────────────────────────
   // Gold and silver price per TROY OUNCE; the energies per barrel and per
   // MMBtu. `unit` is what makes those three different products rather than
   // three numbers.
@@ -589,7 +590,6 @@ export const INSTRUMENTS: readonly Instrument[] = [
   commodity('BRENT', 'Crude Oil (Brent)', 'barrel', '0.01', '1', '0.01', '10'),
   commodity('NATGAS', 'Natural Gas', 'mmbtu', '0.001', '10', '0.001', '10'),
 
-  // ── Forex majors · interbank week, Fiat Plane ─────────────────────────────
   // Tick is a FRACTIONAL pip on every pair — a tenth of `pipSize` — which is how
   // the interbank market has quoted for two decades. JPY crosses pip at 0.01
   // rather than 0.0001 because the yen is quoted to two places, and that single

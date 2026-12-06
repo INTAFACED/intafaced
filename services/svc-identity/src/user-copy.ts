@@ -40,6 +40,9 @@ const CATALOG_ALIAS: Readonly<Record<string, string>> = {
  * `auth.mfa_required` already aliases a catalog row.
  */
 const LOCAL_COPY: Readonly<Record<string, string>> = {
+  'auth.device_signature_required':
+    'This device holds a signing key, so this confirmation must be signed by it. Confirm again in the browser that made the key.',
+  'auth.device_signature_invalid': 'This device’s signature on the confirmation did not verify. Nothing was approved.',
   'auth.session_idle': 'You were signed out because this device was idle for longer than your idle sign-out. Sign in again.',
   'auth.password_unchanged': 'Choose a new password that is different from your current one.',
   'auth.password_policy': 'Choose a password of at least 12 characters and at most 72 bytes, and not one character repeated.',
@@ -53,6 +56,10 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
   'auth.challenge_used': 'That sign-in check was already used. Sign in again to get a new one.',
   'identity.challenge_unconfigured': 'Sign-in needs a check whose settings the owner has not set yet, so signing in is closed for now.',
   'identity.compromise_no_case': 'There is no open case for a compromised account. Secure your account first.',
+  'identity.extra_controls_unset':
+    'Extra checks cannot be set up yet: INTAFACED has not published how many checks a large send needs. Nothing was changed.',
+  'identity.extra_controls_too_few': 'Choose more checks: a large send needs at least the number shown.',
+  'identity.location_consent_required': 'Known locations needs location sharing on first. Turn it on, then choose known locations.',
   'auth.email_confirm_invalid': 'That confirmation link is not valid. Request a new one.',
   'auth.email_confirm_unwired': 'Email confirmation is not available yet.',
   'auth.email_confirm_rate_limited': 'Too many confirmation emails. Try again later.',
@@ -228,6 +235,7 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
   'identity.key_not_found': 'No key with this id is on your account.',
   'identity.key_not_live': 'This key is revoked or has ended. Make a new key instead.',
   'identity.key_revoke_reason_invalid': 'Use a reason of at most 200 characters, with no control characters.',
+  'identity.use_developer_keys_create': 'Keys that can place orders must be created through developerKeys.create.',
 };
 
 export function userCopy(key: string, params: Readonly<Record<string, string | number | bigint>> = {}): string {

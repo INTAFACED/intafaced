@@ -13,6 +13,7 @@ export const CHART_SCALAR_KEYS = [
   'drawingCap',
   'brushPointCap',
   'delayedBoundarySeconds',
+  'staleAgeSeconds',
   'renderBudgetMs',
   'orderProtectionBps',
   'queueFillWindowSeconds',
@@ -35,6 +36,11 @@ export const CHART_SCALARS: readonly ChartScalarInfo[] = [
     key: 'delayedBoundarySeconds',
     label: 'Delayed boundary (seconds)',
     meaning: 'Age of the newest candle after which a stream reads "delayed".',
+  },
+  {
+    key: 'staleAgeSeconds',
+    label: 'Stale age (seconds)',
+    meaning: 'Age of the newest candle after which a stream reads "stale" and the feed watcher journals a drop.',
   },
   {
     key: 'renderBudgetMs',
@@ -154,7 +160,7 @@ export function parseWholeNumberText(text: string): WholeNumberText {
 }
 
 /** A reason is the audit's sentence. The page asks for this many characters before it enables a write. */
-export const CHART_REASON_MIN = 12;
+const CHART_REASON_MIN = 12;
 
 export function reasonReady(reason: string): boolean {
   return reason.trim().length >= CHART_REASON_MIN;

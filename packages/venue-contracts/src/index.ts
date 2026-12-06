@@ -1,9 +1,7 @@
 /**
  * @intafaced/venue-contracts — the unified venue schema (§27 INTAFACED CONNECT).
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY THIS PACKAGE EXISTS AND CCXT DOES NOT
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * §27: *"Our own CCXT-class layer, built past it: typed, streaming-first,
  * latency-graded, and wired into the ledger. No third-party connectivity
@@ -22,9 +20,7 @@
  *     is down, stale, rate-limited or desynced is EXCLUDED AND REPORTED
  *     (`errors.ts`), never quietly dropped so the survivors look like consensus.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT IS AND IS NOT IN HERE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Types, parsers and pure functions. No transport, no sockets, no venue names.
  * The machinery that uses these — the sequenced book tracker, the rate-limit
@@ -46,6 +42,11 @@ export * from './latency.js';
 export * from './adapter.js';
 export * from './user-venue.js';
 export * from './user-venue-wire.js';
+export * from './user-venue-calls.js';
 export * from './agent-cap.js';
 export * from './held-figure.js';
 export * from './venue-figure.js';
+export * from './position-net.js';
+export * from './fill-result.js';
+export * from './position-liquidation.js';
+export * from './order-history.js';

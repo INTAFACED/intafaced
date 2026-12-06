@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createServiceSigner, createServiceVerifier, verifyServiceRequest, type Keyring, type ServiceAuthMode } from '@intafaced/contracts';
-import { recipes, parseAmount, type PostRequest } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { createLedgerClient } from './ledger-client.js';
 
 /**
@@ -36,7 +36,7 @@ function capture(): Sent[] {
       headers: init?.headers as Record<string, string>,
       body: String(init?.body),
     });
-    const body = /\/trpc\/balances$/.test(String(input))
+    const body = String(input).endsWith('/trpc/balances')
       ? []
       : { accountId: 'a-1', assetId: 'USDT', kind: 'available', purpose: '', amount: '5' };
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -55,10 +55,12 @@ afterEach(() => {
 });
 
 describe('svc-mining-pool -> svc-ledger with its own key', () => {
-  const post = (id: string): PostRequest =>
-    recipes.rewardPay({ rewardId: id, userId: USER, assetId: 'USDT', amount: parseAmount('1'), reason: 'affiliate.commission.paid' });
+  const post = (id: string): PostRecipeCall => ({
+    recipe: 'rewardPay',
+    input: { rewardId: id, userId: USER, assetId: 'USDT', amount: '1', reason: 'affiliate.commission.paid' },
+  });
   // The fake ledger answers with a body that is not a post ack: only the request on the wire matters here.
-  const send = (client: ReturnType<typeof createLedgerClient>, id: string) => client.post(post(id)).catch(() => undefined);
+  const send = (client: ReturnType<typeof createLedgerClient>, id: string) => client.postRecipe(post(id)).catch(() => undefined);
 
   it('without a signing key the call is signed with the shared secret as before', async () => {
     const sent = capture();
@@ -92,7 +94,7 @@ describe('svc-mining-pool -> svc-ledger with its own key', () => {
     await send(client, 'r-1');
     await send(client, 'r-2');
     const verifier = k.verifier();
-    expect(sent.map((s) => s.url.pathname)).toEqual(['/trpc/post', '/trpc/post']);
+    expect(sent.map((s) => s.url.pathname)).toEqual(['/trpc/postRecipe', '/trpc/postRecipe']);
     for (const s of sent) expect(judged(s, verifier, 'keypair').service).toBe('svc-mining-pool');
     // Moving a signed post to another path is refused.
     const moved = { ...sent[0]!, url: new URL('http://ledger.test/trpc/balance') };

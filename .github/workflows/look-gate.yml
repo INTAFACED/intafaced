@@ -1,29 +1,28 @@
-# The look gate (tooling/ci/look-gate/look-gate.mjs): the kit gallery and every Customer room, built and served under the
-# production security headers, checked for axe, worst-pixel contrast, money on glass, target size, obscured focus, CSP
-# violations, the rendered font and pixel baselines; and Home's boot frame against Home's loading boxes. Rendering happens in one pinned Playwright image (by
-# digest), so baselines taken from it compare pixel for pixel.
+# The look gate (tooling/ci/look-gate/look-gate.mjs): the kit gallery, every Customer room and the founder console, built and
+# served under the production security headers, checked for axe, worst-pixel contrast, money on glass, target size,
+# obscured focus, CSP violations and the rendered font; and Home's boot frame against Home's loading boxes. Rendering
+# happens in one pinned Playwright image (by digest). No picture is stored or compared with a stored one (#12937).
 #
 # It reports, and is not a required check. The script itself decides when a failure blocks (policy.mjs BLOCKING_FROM:
 # report-only for two weeks, then a failing row blocks only a pull request that changes what it draws: the kit answers
-# for every row, a baseline for its own room's rows, a migrated room for the new-look Customer pages; every row reports).
+# for every row, a migrated room for the new-look Customer pages; every row reports).
 # The rules come from main: the job runs main's copy of the script, so a pull request cannot loosen the gate it is
 # judged by (the pull request's own copy runs only while main has none).
 name: Look gate
 
-# It runs on main after each merge, not on pull requests (project-state row d62, 14 Nov): nothing that decides a merge reads
-# it (the merge seal's inputs are CI, the CI review and the journeys a change needs), and on pull requests it took 3 runners
-# for a median 15 minutes on 1,587 runs in 7 days, beside the journey shards. A changed screen is still drawn and checked on
-# main's run after its merge, and by hand on any branch (workflow_dispatch).
+# It runs once a day on main and by hand on any branch (workflow_dispatch), not on pull requests (project-state row d62,
+# 14 Nov) and no longer after each merge (project-state #2589, 15 Nov): nothing that decides a merge reads it (the merge
+# seal's inputs are CI, the CI review and the journeys a change needs), and on main it diffs against itself, so it can
+# only report (policy.mjs: "no blocking path changed"); after each merge it held 3 runners for about 13 minutes, 82 times
+# in 24 hours. It stays as the one run of Home's boot-frame test (boot-frame.pw.mjs) and of the founder console's
+# checks, which no pull request's run draws; its report and shots are a run's artifact (kept 7 days). Raw values on a
+# changed room stay refused on every pull request by look-drift.mjs.
+# A pull request that changes a Customer room or the kit gets its own run, on the rooms it reaches, before and after:
+# look-pr.yml (#9325), which CI calls.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'apps/customer/**'
-      - 'apps/admin/**'
-      - 'packages/ui/**'
-      - 'tooling/ci/look-gate/**'
-      - '.github/workflows/look-gate.yml'
+  schedule:
+    - cron: '17 19 * * *' # 03:17 Bali
 
 permissions:
   contents: read
@@ -38,7 +37,7 @@ env:
 jobs:
   look:
     name: Look gate (${{ matrix.shard }}/3)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
       # mcr.microsoft.com/playwright:v1.65.0-noble, the version in the lockfile.

@@ -1,8 +1,9 @@
+import { payLedgerOver } from './ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
@@ -19,7 +20,7 @@ import {
   userAvailable,
   parseAmount as amt,
   type AccountRef,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { PayService } from './payment-service.js';
 import { createPayRouter } from './router.js';
@@ -61,7 +62,7 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
     if (!name.endsWith('_test')) parsed.pathname = '/intafaced_test';
     return { url: parsed.toString(), stop: async () => undefined };
   }
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_sandbox_isolation_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -98,7 +99,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
       new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
       new BankPayoutAbsentAdapter(),
     ]);
-    pay = new PayService(sql, ledger as LedgerClient, rails, {});
+    pay = new PayService(sql, payLedgerOver(ledger as MemoryLedgerBook), rails, {});
   }, 30_000);
 
   afterAll(async () => {
@@ -317,7 +318,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
     const api = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger as LedgerClient, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger as MemoryLedgerBook), rails, { operatorCreditRails: [] }),
     ).createCaller({
       principal,
       service: null,

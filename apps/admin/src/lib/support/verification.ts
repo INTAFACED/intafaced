@@ -9,9 +9,7 @@ import {
   type SupportVerificationCheckKind,
   type SupportVerificationChecks,
 } from '@intafaced/contracts/support-verification-checks';
-import type { FounderCallFailure } from '@/lib/desk/founder-call';
-import type { Part } from '@/lib/desk/part';
-import type { RefusalView } from '@/lib/desk/refusal-copy';
+import type { FounderCallFailure, Part, RefusalView } from '@/lib/desk';
 import { explainSupportFailure, supportCodeOf } from './refusal';
 import { isTicketId } from './model';
 
@@ -21,7 +19,7 @@ import { isTicketId } from './model';
  */
 
 export type { SupportVerificationChecks };
-export const CHECK_KINDS = SUPPORT_VERIFICATION_CHECK_KINDS;
+const CHECK_KINDS = SUPPORT_VERIFICATION_CHECK_KINDS;
 export const CHECK_OWNER = SUPPORT_VERIFICATION_CHECK_OWNER;
 export const RECORD_KINDS = SUPPORT_VERIFICATION_RECORD_KINDS;
 export type RecordKind = (typeof RECORD_KINDS)[number];

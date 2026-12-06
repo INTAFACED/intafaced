@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
@@ -10,6 +10,7 @@ import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-cli
 import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY, TAKE_REFUSED_MESSAGE } from './instruments.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -96,6 +97,8 @@ const migrations = [
   '20261030194000_p2p_presence_console.sql',
   // P-trade-orders-15: an ad's own release window, copied onto the order at take.
   '20261106120000_p2p_ad_release_window.sql',
+  '20261118060000_p2p_contract_escrow.sql',
+  '20261130150000_p2p_ad_taker_requirements.sql',
 ].map((file) => readFileSync(join(here, '..', 'drizzle', file), 'utf8'));
 
 const SELLER = '11111111-1111-4111-8111-111111111111';
@@ -129,7 +132,7 @@ const WEDGED_AFTER_MS = 15_000;
  */
 function within<T>(promise: Promise<T>, ms: number, value: T): Promise<T> {
   const expiry = new Promise<T>((resolve) => {
-    const timer = setTimeout(() => resolve(value), ms) as unknown as { unref?: () => void };
+    const timer = setTimeout(() => resolve(value), ms) as { unref?: () => void };
     timer.unref?.();
   });
   return Promise.race([promise, expiry]).catch(() => value);
@@ -144,7 +147,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -275,7 +278,7 @@ describe('svc-p2p take refusal under concurrency', () => {
   beforeEach(async () => {
     await db!.truncateAll();
     ledger = new MemoryLedger();
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0 });
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0 });
     await registerMethod();
   });
 

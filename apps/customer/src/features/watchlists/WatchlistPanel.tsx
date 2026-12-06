@@ -3,18 +3,18 @@ import {
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
   type DragEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
-import { Dialog, DialogContent, DialogTitle } from '@intafaced/ui';
-import { fmtAmount, fmtPct, fmtPrice, refusalCopy, useMarkets, useTickers, type MarketRow, type TickerRow } from '../../data';
+import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Dialog, FileField } from '@intafaced/ui/lit/templates';
+import { everyMarket, fmtAmount, fmtPct, fmtPrice, refusalCopy, useMarketCatalogue, type MarketRow, type TickerRow } from '../../data';
 import { compareDecimal } from '../../data/decimal';
 import { navigate } from '../../app/location';
-import { useSession } from '../session/session';
+import { useSession } from '../session';
 import { watchlistsCopy } from './copy';
 import { chartHrefFor, WATCHLIST_DRAG_TYPE } from './links';
 import {
@@ -142,33 +142,30 @@ function Details({ row, onClose }: { row: WatchRow; onClose: () => void }) {
   const { ticker, market } = row;
   const or = (value: string | null | undefined) => value ?? t('not served');
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogTitle>{t('Details title', { symbol: row.symbol })}</DialogTitle>
-        <h3 className="wl-sub">{t('Statistics')}</h3>
-        <dl className="wl-stats" aria-label={t('Statistics')}>
-          <DetailRow label={t('Stat last')} value={or(ticker?.last)} />
-          <DetailRow label={t('Stat bid')} value={or(ticker?.bid)} />
-          <DetailRow label={t('Stat ask')} value={or(ticker?.ask)} />
-          <DetailRow label={t('Stat open')} value={or(ticker?.open24h)} />
-          <DetailRow label={t('Stat high')} value={or(ticker?.high24h)} />
-          <DetailRow label={t('Stat low')} value={or(ticker?.low24h)} />
-          <DetailRow label={t('Stat change')} value={ticker?.changePct24h ? fmtPct(ticker.changePct24h) : t('not served')} />
-          <DetailRow label={t('Stat base volume')} value={or(ticker?.baseVolume24h)} />
-          <DetailRow label={t('Stat quote volume')} value={or(ticker?.quoteVolume24h)} />
-          <DetailRow label={t('Stat open interest')} value={t('Not served on spot')} />
-        </dl>
-        <h3 className="wl-sub">{t('Market rules')}</h3>
-        <dl className="wl-stats" aria-label={t('Market rules')}>
-          <DetailRow label={t('Rule price step')} value={market?.tickSize ?? t('not served')} />
-          <DetailRow label={t('Rule amount step')} value={market?.lotSize ?? t('not served')} />
-          <DetailRow label={t('Rule minimum amount')} value={market?.minAmount ?? t('not served')} />
-          <DetailRow
-            label={t('Rule trading')}
-            value={market ? (market.orderable ? t('Trading open') : t('Trading closed')) : t('not served')}
-          />
-        </dl>
-      </DialogContent>
+    <Dialog title={t('Details title', { symbol: row.symbol })} closeLabel={t('Close')} onClose={onClose}>
+      <h3 className="wl-sub">{t('Statistics')}</h3>
+      <dl className="wl-stats" aria-label={t('Statistics')}>
+        <DetailRow label={t('Stat last')} value={or(ticker?.last)} />
+        <DetailRow label={t('Stat bid')} value={or(ticker?.bid)} />
+        <DetailRow label={t('Stat ask')} value={or(ticker?.ask)} />
+        <DetailRow label={t('Stat open')} value={or(ticker?.open24h)} />
+        <DetailRow label={t('Stat high')} value={or(ticker?.high24h)} />
+        <DetailRow label={t('Stat low')} value={or(ticker?.low24h)} />
+        <DetailRow label={t('Stat change')} value={ticker?.changePct24h ? fmtPct(ticker.changePct24h) : t('not served')} />
+        <DetailRow label={t('Stat base volume')} value={or(ticker?.baseVolume24h)} />
+        <DetailRow label={t('Stat quote volume')} value={or(ticker?.quoteVolume24h)} />
+        <DetailRow label={t('Stat open interest')} value={t('Not served on spot')} />
+      </dl>
+      <h3 className="wl-sub">{t('Market rules')}</h3>
+      <dl className="wl-stats" aria-label={t('Market rules')}>
+        <DetailRow label={t('Rule price step')} value={market?.tickSize ?? t('not served')} />
+        <DetailRow label={t('Rule amount step')} value={market?.lotSize ?? t('not served')} />
+        <DetailRow label={t('Rule minimum amount')} value={market?.minAmount ?? t('not served')} />
+        <DetailRow
+          label={t('Rule trading')}
+          value={market ? (market.orderable ? t('Trading open') : t('Trading closed')) : t('not served')}
+        />
+      </dl>
     </Dialog>
   );
 }
@@ -186,8 +183,9 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
   const { t } = watchlistsCopy.useCopy();
   const { userId } = useSession();
   const store = useWatchlists();
-  const markets = useMarkets({ includeClosed: true });
-  const tickers = useTickers({ intervalMs: 5000 });
+  const catalogue = useMarketCatalogue({ intervalMs: 5000 });
+  const markets = useMemo(() => everyMarket(catalogue), [catalogue]);
+  const tickers = catalogue.tickers;
   const listing: MarketRow[] = markets.status === 'ready' ? markets.data : [];
   const tickerMap = tickers.status === 'ready' ? tickers.data : undefined;
   const ticks = useTicks(tickerMap);
@@ -333,9 +331,8 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
     setNotice({ tone: 'ok', text: t('Export ready', { file }) });
   };
 
-  const importCsv = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+  const importCsv = async (file: File | null) => {
+    if (fileInput.current) fileInput.current.value = '';
     if (!file || !userId) return;
     if (file.size > IMPORT_MAX_BYTES) {
       setNotice({ tone: 'warn', text: t('Import too large') });
@@ -458,52 +455,50 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
         <h2>{t('Watchlists')}</h2>
         <div className="wl-head-actions">
           {store.value.length > 0 && (
-            <label className="wl-field">
-              <span>{t('List')}</span>
-              <select aria-label={t('List')} value={list?.id ?? ''} onChange={(event) => setSelectedId(event.target.value)}>
-                {store.value.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              className="wl-field"
+              label={t('List')}
+              aria-label={t('List')}
+              value={list?.id ?? ''}
+              onChange={setSelectedId}
+              options={store.value.map((item) => ({ value: item.id, label: item.name }))}
+            />
           )}
           {list && (
-            <label className="wl-field">
-              <span>{t('Flag')}</span>
-              <select aria-label={t('Flag')} value={list.flag ?? ''} disabled={locked} onChange={(event) => chooseFlag(event.target.value)}>
-                <option value="">{t('No flag')}</option>
-                {WATCHLIST_FLAG_IDS.map((flag) => (
-                  <option key={flag} value={flag}>
-                    {t(FLAG_KEY[flag])}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              className="wl-field"
+              label={t('Flag')}
+              aria-label={t('Flag')}
+              value={list.flag ?? ''}
+              disabled={locked}
+              onChange={chooseFlag}
+              options={[
+                { value: '', label: t('No flag') },
+                ...WATCHLIST_FLAG_IDS.map((flag) => ({ value: flag, label: t(FLAG_KEY[flag]) })),
+              ]}
+            />
           )}
-          <button type="button" className="wl-btn" disabled={locked} onClick={() => setNewName(newName === null ? '' : null)}>
+          <Button tone="bare" type="button" className="wl-btn" disabled={locked} onClick={() => setNewName(newName === null ? '' : null)}>
             {t('New list')}
-          </button>
-          <button type="button" className="wl-btn" disabled={!list} onClick={exportCsv}>
+          </Button>
+          <Button tone="bare" type="button" className="wl-btn" disabled={!list} onClick={exportCsv}>
             {t('Export CSV')}
-          </button>
-          <label className="wl-btn" aria-disabled={signedOut || undefined}>
-            {t('Import CSV')}
-            <input
+          </Button>
+          <div className="wl-btn wl-import" aria-disabled={signedOut || undefined}>
+            <FileField
               ref={fileInput}
-              type="file"
+              label={t('Import CSV')}
               accept=".csv,text/csv"
               aria-label={t('Import CSV file')}
               className="wl-file"
               disabled={locked}
-              onChange={(event) => void importCsv(event)}
+              onChange={(file) => void importCsv(file)}
             />
-          </label>
+          </div>
         </div>
       </header>
 
-      {signedOut && <p className="wl-note">{t('Signed out')}</p>}
+      {signedOut && <p className="lt-hint">{t('Signed out')}</p>}
       {newName !== null && (
         <form
           className="wl-inline"
@@ -512,51 +507,48 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
             void createNamed();
           }}
         >
-          <input aria-label={t('New list name')} value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={40} />
-          <button type="submit" className="wl-btn" disabled={locked}>
+          <Field label={t('New list name')} value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={40} />
+          <Button tone="bare" type="submit" className="wl-btn" disabled={locked}>
             {t('Create list')}
-          </button>
+          </Button>
         </form>
       )}
 
       {store.status === 'error' && (
-        <p role="alert" className="wl-note">
+        <p role="alert" className="lt-hint">
           {t('Could not read your lists')}{' '}
-          <button type="button" className="wl-btn" onClick={store.reload}>
+          <Button tone="bare" type="button" className="wl-btn" onClick={store.reload}>
             {t('Try again')}
-          </button>
+          </Button>
         </p>
       )}
       {!signedOut && store.status !== 'error' && (
         <div className="wl-add">
-          <label className="wl-field wl-search">
-            <span>{t('Add a market')}</span>
-            <input
-              type="search"
-              disabled={locked}
-              aria-label={t('Add a market')}
-              placeholder={t('Search markets')}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
+          <Field
+            className="wl-field wl-search"
+            label={t('Add a market')}
+            type="search"
+            disabled={locked}
+            placeholder={t('Search markets')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
           {list && list.sections.length > 1 && (
-            <label className="wl-field">
-              <span>{t('Section to add to')}</span>
-              <select aria-label={t('Section to add to')} value={section?.id ?? ''} onChange={(event) => setSectionId(event.target.value)}>
-                {list.sections.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              className="wl-field"
+              label={t('Section to add to')}
+              aria-label={t('Section to add to')}
+              value={section?.id ?? ''}
+              onChange={setSectionId}
+              options={list.sections.map((item) => ({ value: item.id, label: item.title }))}
+            />
           )}
           {query.trim() !== '' && (
             <ul className="wl-results" aria-label={t('Matching markets')}>
               {matches.map((market) => (
                 <li key={market.symbol}>
-                  <button
+                  <Button
+                    tone="bare"
                     type="button"
                     className="wl-btn"
                     aria-label={t('Add to list', { symbol: market.symbol })}
@@ -564,11 +556,11 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                     onClick={() => void addMarket(market)}
                   >
                     {market.symbol}
-                  </button>
+                  </Button>
                 </li>
               ))}
               {matches.length === 0 && (
-                <li className="wl-note">
+                <li className="lt-hint">
                   {markets.status === 'loading'
                     ? t('Markets loading')
                     : markets.status === 'ready' || markets.status === 'empty'
@@ -603,7 +595,8 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                   const label = t(COLUMN_LABEL[column]);
                   return (
                     <th key={column} scope="col" aria-sort={active === 'asc' ? 'ascending' : active === 'desc' ? 'descending' : undefined}>
-                      <button
+                      <Button
+                        tone="bare"
                         type="button"
                         className="wl-sort"
                         aria-label={t('Sort by {column}', { column: label })}
@@ -611,7 +604,7 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                       >
                         {label}
                         {active && <span aria-hidden="true">{active === 'asc' ? ' ▲' : ' ▼'}</span>}
-                      </button>
+                      </Button>
                       <span
                         role="separator"
                         aria-orientation="vertical"
@@ -625,7 +618,7 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                   );
                 })}
                 <th scope="col">
-                  <span className="wl-sr">{t('Remove')}</span>
+                  <span className="lt-sr">{t('Remove')}</span>
                 </th>
               </tr>
             </thead>
@@ -635,7 +628,8 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                 <tbody key={item.id} data-section={item.id}>
                   <tr className="wl-section">
                     <th colSpan={WATCHLIST_COLUMNS.length + 1} scope="rowgroup">
-                      <button
+                      <Button
+                        tone="bare"
                         type="button"
                         className="wl-collapse"
                         aria-expanded={!item.collapsed}
@@ -648,7 +642,7 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                         onClick={() => toggleSection(item.id, !item.collapsed)}
                       >
                         {item.title}
-                      </button>
+                      </Button>
                       <span className="wl-count">{t('{count} markets', { count: item.symbols.length })}</span>
                     </th>
                   </tr>
@@ -674,15 +668,17 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                             </td>
                           ))}
                           <td className="wl-actions">
-                            <button
+                            <Button
+                              tone="bare"
                               type="button"
                               className="wl-btn"
                               aria-label={t('Details for {symbol}', { symbol: row.symbol })}
                               onClick={() => setDetails(row.symbol)}
                             >
                               {t('Details')}
-                            </button>
-                            <button
+                            </Button>
+                            <Button
+                              tone="bare"
                               type="button"
                               className="wl-btn"
                               aria-label={t('Remove {symbol}', { symbol: row.symbol })}
@@ -690,7 +686,7 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                               onClick={() => void removeMarket(row.symbol)}
                             >
                               {t('Remove')}
-                            </button>
+                            </Button>
                           </td>
                         </tr>
                       );
@@ -711,23 +707,17 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
               void createSection();
             }}
           >
-            <input
-              aria-label={t('New section name')}
-              placeholder={t('New section name')}
-              value={newTitle}
-              onChange={(event) => setNewTitle(event.target.value)}
-              maxLength={40}
-            />
-            <button type="submit" className="wl-btn" disabled={locked}>
+            <Field label={t('New section name')} value={newTitle} onChange={(event) => setNewTitle(event.target.value)} maxLength={40} />
+            <Button tone="bare" type="submit" className="wl-btn" disabled={locked}>
               {t('Add section')}
-            </button>
+            </Button>
           </form>
         </div>
       )}
 
-      {!list && store.status === 'ready' && <p className="wl-note">{t('No lists')}</p>}
+      {!list && store.status === 'ready' && <p className="lt-hint">{t('No lists')}</p>}
       {store.status === 'loading' && (
-        <p className="wl-note" role="status">
+        <p className="lt-hint" role="status">
           {t('Prices have not arrived')}
         </p>
       )}

@@ -1,5 +1,6 @@
 import {
   CHANNEL_IDS,
+  ChannelRefusal,
   OUT_OF_APP_CHANNELS,
   type ChannelId,
   type NotificationChannel,
@@ -9,7 +10,7 @@ import {
 import { InAppChannel, UnconfiguredChannel } from './gateway.js';
 import { EmailChannel, PushChannel, SmsChannel } from './adapters.js';
 import { TestMerchantEmlChannel } from '../merchant-email/merchant-email.js';
-import { TestOutboxEmailChannel, testEmailOutbox } from './test-outbox.js';
+import { TestOutboxEmailChannel, TestOutboxPushChannel, testEmailOutbox, testPushOutbox } from './test-outbox.js';
 import { socketIdForChannel, type NotifyChannelSocketId } from './mountain-vs-sockets.js';
 
 /**
@@ -70,6 +71,8 @@ export interface ChannelEnv {
   readonly NOTIFY_MERCHANT_EMAIL_TEST_DIR?: string | undefined;
   /** The TEST email stand-in's file (test-outbox.ts). Used only when the email gateway URL and token are both blank. */
   readonly NOTIFY_EMAIL_TEST_OUTBOX?: string | undefined;
+  /** The TEST push stand-in's file (test-outbox.ts): dev or test only, used while no push gateway is set. */
+  readonly NOTIFY_PUSH_TEST_OUTBOX?: string | undefined;
   readonly APP_ENV?: string | undefined;
 }
 
@@ -188,7 +191,7 @@ export class ChannelRegistry {
     // better message; this catches the caller that built a registry by hand — the
     // tests, and any future wiring that does not come through `channelsFromEnv`.
     for (const id of this.required) {
-      if (this.get(id).unavailableReason !== null) {
+      if (this.raw(id).unavailableReason !== null) {
         throw new Error(
           `ChannelRegistry: "${id}" is listed in NOTIFY_REQUIRED_CHANNELS but has no credentials. ` +
             'A deployment that depends on this channel must not start without it — either configure it, or stop requiring it.',
@@ -197,9 +200,28 @@ export class ChannelRegistry {
     }
   }
 
-  get(channel: ChannelId): NotificationChannel {
+  /** The adapter as registered, for the registry's own reads of credentials and kind. */
+  private raw(channel: ChannelId): NotificationChannel {
     // The constructor proved every id is present.
     return this.channels.get(channel)!;
+  }
+
+  /**
+   * The channel every caller sends through. With the operator switch off, an out-of-app channel refuses
+   * `channel.disabled` before any POST, whoever calls it: the dispatcher, a verification code, a template test send,
+   * status mail or guest mail. `unavailableReason` stays the credentials' answer, so boot and `/ready` still
+   * read what is configured.
+   */
+  get(channel: ChannelId): NotificationChannel {
+    const adapter = this.raw(channel);
+    if (this.outOfAppEnabled || adapter.channel === 'inapp') return adapter;
+    return {
+      channel: adapter.channel,
+      unavailableReason: adapter.unavailableReason,
+      deliver: async () => {
+        throw new ChannelRefusal(adapter.channel, 'channel.disabled');
+      },
+    };
   }
 
   /**
@@ -229,19 +251,20 @@ export class ChannelRegistry {
   private doorReason(channel: NotificationChannel): RefusalCode | null {
     const blocked = this.blockedReason(channel);
     if (blocked !== null) return blocked;
-    if (channel.channel !== 'inapp' && !(channel instanceof TestOutboxEmailChannel)) return 'channel.unprobed';
+    if (channel.channel !== 'inapp' && !(channel instanceof TestOutboxEmailChannel) && !(channel instanceof TestOutboxPushChannel))
+      return 'channel.unprobed';
     return null;
   }
 
   /** Channels whose door status is available. `inapp` only — gateways are unprobed. */
   availableChannels(): readonly ChannelId[] {
-    return CHANNEL_IDS.filter((id) => this.doorReason(this.get(id)) === null);
+    return CHANNEL_IDS.filter((id) => this.doorReason(this.raw(id)) === null);
   }
 
   /** The operator's view: what is configured, what is unprobed, what to set. */
   status(): readonly ChannelStatus[] {
     return CHANNEL_IDS.map((id) => {
-      const channel = this.get(id);
+      const channel = this.raw(id);
       const requires = channel instanceof UnconfiguredChannel ? channel.missingEnv : [];
       const reason = this.doorReason(channel);
       return {
@@ -286,6 +309,14 @@ export function channelsFromEnv(env: ChannelEnv, fetchImpl: typeof fetch = fetch
       const outbox = testEmailOutbox(env.NOTIFY_EMAIL_TEST_OUTBOX, env.APP_ENV);
       if (outbox) {
         channels.push(new TestOutboxEmailChannel(outbox));
+        continue;
+      }
+    }
+
+    if (id === 'push' && !url && !token) {
+      const outbox = testPushOutbox(env.NOTIFY_PUSH_TEST_OUTBOX, env.APP_ENV);
+      if (outbox) {
+        channels.push(new TestOutboxPushChannel(outbox));
         continue;
       }
     }

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { postgresAvailable, type TestDatabase } from '@intafaced/db';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
@@ -20,6 +20,7 @@ import {
 } from '../agents/navigator-session-projection-sync.js';
 import { createNavigatorSessionStore } from '../agents/navigator-session-store.js';
 import { lockFounderControls } from './founder-control-lock.js';
+import { relayStaffAccountFreezeEvents } from './staff-account-freeze.js';
 
 const url = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const migrationDirectory = join(dirname(fileURLToPath(import.meta.url)), '../../drizzle');
@@ -431,6 +432,46 @@ if (!available) {
       expect(await state()).toEqual({ status: 'closed', version: '0' });
     });
 
+    it('a freeze records one staff freeze row under its audit id; the relay announces it once; a repeat or a restore records none (J-ops-console-04 #1)', async () => {
+      const freezes = async () =>
+        db.sql<
+          Array<{ id: string; user_id: string; published: boolean }>
+        >`SELECT id, user_id, published_at IS NOT NULL AS published FROM staff_account_freezes ORDER BY recorded_at`;
+      const frozen = await controls.change(first, command());
+      expect(frozen).toMatchObject({ outcome: 'changed' });
+      expect(await freezes()).toEqual([{ id: frozen.auditId, user_id: target, published: false }]);
+      // Freezing an account already frozen changes nothing and records no second freeze.
+      expect(await controls.change(second, command('restrict', '1'))).toMatchObject({ outcome: 'noop' });
+      expect(await freezes()).toHaveLength(1);
+      const bus = new MemoryEventBus('svc-identity');
+      const publish = vi.spyOn(bus, 'publish');
+      expect(await relayStaffAccountFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
+      expect(await relayStaffAccountFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(0);
+      expect(publish).toHaveBeenCalledTimes(1);
+      expect(publish).toHaveBeenCalledWith(
+        'staffAccountFrozen',
+        { userId: target, freezeId: frozen.auditId, since: expect.any(String) },
+        { idempotencyKey: `identity.staff_account_freeze.frozen:${frozen.auditId}` },
+      );
+      expect(await freezes()).toEqual([{ id: frozen.auditId, user_id: target, published: true }]);
+      // The row is append-only: the relay's stamp was its one change.
+      await expect(db.sql`UPDATE staff_account_freezes SET published_at = now() WHERE id = ${frozen.auditId}`).rejects.toThrow(
+        /append-only/,
+      );
+      await expect(db.sql`DELETE FROM staff_account_freezes WHERE id = ${frozen.auditId}`).rejects.toThrow(/append-only/);
+      // Lifting the freeze records no freeze.
+      await controls.change(second, await approvedRestore(second, first.principal!.userId, '1'));
+      expect(await freezes()).toHaveLength(1);
+    });
+
+    it('a publish that fails leaves the staff freeze for the next relay run', async () => {
+      await controls.change(first, command());
+      const bus = new MemoryEventBus('svc-identity');
+      vi.spyOn(bus, 'publish').mockRejectedValueOnce(new Error('TEST bus down'));
+      await expect(relayStaffAccountFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).rejects.toThrow('TEST bus down');
+      expect(await relayStaffAccountFreezeEvents({ sql: db.sql, bus, now: () => new Date() })).toBe(1);
+    });
+
     it('rolls back all status, version and credential changes if durable audit fails', async () => {
       await db.sql.unsafe(
         `CREATE FUNCTION identity.test_reject_control_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.kind = 'identity' THEN RAISE EXCEPTION 'injected audit failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER test_control_audit_failure BEFORE INSERT ON identity.founder_control_audit FOR EACH ROW EXECUTE FUNCTION identity.test_reject_control_audit()`,
@@ -439,6 +480,7 @@ if (!available) {
         await expect(controls.change(first, command())).rejects.toMatchObject({ code: 'identity.controls_unavailable' });
         expect(await state()).toEqual({ status: 'active', version: '0' });
         expect((await db.sql<Array<{ revoked: boolean }>>`SELECT revoked FROM sessions WHERE user_id = ${target}`)[0]!.revoked).toBe(false);
+        expect(await db.sql`SELECT id FROM staff_account_freezes`).toHaveLength(0);
       } finally {
         await db.sql.unsafe(
           'DROP TRIGGER test_control_audit_failure ON identity.founder_control_audit; DROP FUNCTION identity.test_reject_control_audit()',

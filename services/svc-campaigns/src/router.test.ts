@@ -4,7 +4,21 @@ import type { Context } from '@intafaced/contracts';
 import type { CampaignService } from './campaigns.js';
 import { CampaignsError } from './codes.js';
 import type { DropService } from './drops.js';
-import { createCampaignsRouter } from './router.js';
+import { partial } from '@intafaced/service-kit/testing';
+import { createCampaignsRouter, type CampaignServices } from './router.js';
+import { campaignRoutes } from './routes/campaigns.js';
+import { competitionRoutes } from './routes/competitions.js';
+import { distributionRoutes } from './routes/distributions.js';
+import { drawRoutes } from './routes/draws.js';
+import { dropRoutes } from './routes/drops.js';
+import { pointsRoutes } from './routes/points.js';
+import { poolRoutes } from './routes/pools.js';
+import { referralRoutes } from './routes/referrals.js';
+import { riskRoutes } from './routes/risk.js';
+import { taskRoutes } from './routes/tasks.js';
+import { trialPassRoutes } from './routes/trial-passes.js';
+import { voucherRoutes } from './routes/vouchers.js';
+import { watchRoutes } from './routes/watch.js';
 import type { TaskService } from './tasks.js';
 import type { VoucherService } from './vouchers.js';
 import type { WatchService } from './watch.js';
@@ -43,6 +57,7 @@ function setup(schedule: string | undefined = undefined) {
         claimKey: `drop:${input.dropId}:${input.accountId}`,
         kind: 'entitlement' as const,
         claimedAt: '2026-10-24T12:00:00.000Z',
+        reward: null,
       },
       created: true,
       remaining: 2,
@@ -100,13 +115,13 @@ function setup(schedule: string | undefined = undefined) {
     campaigns,
     tasks,
     api: (c: Context) =>
-      createCampaignsRouter(
-        drops as unknown as DropService,
-        campaigns as unknown as CampaignService,
-        tasks as unknown as TaskService,
-        {} as VoucherService,
-        {} as WatchService,
-      ).createCaller(c),
+      createCampaignsRouter({
+        drops: drops as unknown as DropService,
+        campaigns: campaigns as unknown as CampaignService,
+        tasks: tasks as unknown as TaskService,
+        vouchers: {} as VoucherService,
+        watch: {} as WatchService,
+      }).createCaller(c),
   };
 }
 
@@ -116,7 +131,7 @@ describe('campaigns router', () => {
   it('claims for the signed-in account, never one named in the request', async () => {
     const { drops, api } = setup();
     const out = await api(await ctx(['campaigns:read', 'campaigns:write'])).drops.claim({ dropId: 'drop_1' });
-    expect(drops.claim).toHaveBeenCalledWith({ dropId: 'drop_1', accountId: ME });
+    expect(drops.claim).toHaveBeenCalledWith({ dropId: 'drop_1', accountId: ME, forwarded: expect.any(Object) });
     expect(out.claim.claimKey).toBe(`drop:drop_1:${ME}`);
     await expect(
       api(await ctx(['campaigns:write'])).drops.claim({ dropId: 'drop_1', accountId: 'someone-else' } as never),
@@ -227,5 +242,54 @@ describe('campaigns router', () => {
     expect(parseTgeSchedule('   ')).toBeNull();
     expect(() => parseTgeSchedule('soon')).toThrow(/CAMPAIGNS_TGE_SCHEDULE_JSON/);
     expect(() => parseTgeSchedule('{"claimOpensAt":"2026-12-01"}')).toThrow(/CAMPAIGNS_TGE_SCHEDULE_JSON/);
+  });
+});
+
+/**
+ * `router.ts` composes only, so a change to one feature never edits the file every other feature shares: the router it
+ * builds serves exactly the procedures the feature files make (their customer doors at the top, `ops` under `ops.`,
+ * `opsCampaigns` under `ops.campaigns.`) and the kit's `health`, and nothing of its own.
+ */
+type AnyRouter = { _def: { procedure?: boolean; procedures: Record<string, unknown> } };
+const FEATURES = [
+  campaignRoutes,
+  referralRoutes,
+  competitionRoutes,
+  drawRoutes,
+  distributionRoutes,
+  poolRoutes,
+  trialPassRoutes,
+  taskRoutes,
+  voucherRoutes,
+  watchRoutes,
+  dropRoutes,
+  () => pointsRoutes(),
+  riskRoutes,
+] as const;
+/** Every procedure path one made entry serves: a procedure is itself, a nested router is each of its procedures. */
+function paths(made: unknown, name: string): string[] {
+  const def = (made as AnyRouter)._def;
+  return def.procedure ? [name] : Object.keys(def.procedures).map((path) => `${name}.${path}`);
+}
+const SECTION_PREFIX: Record<string, string> = { customer: '', ops: 'ops.', opsCampaigns: 'ops.campaigns.' };
+
+describe('router.ts', () => {
+  it("serves only its features' procedures: each lives in its own routes/<feature>.ts", () => {
+    // Building the doors calls no service: each is reached only when a door is called.
+    const services = partial<CampaignServices>({});
+    const fromFeatures = ['health'];
+    for (const feature of FEATURES) {
+      for (const [section, procedures] of Object.entries(feature(services) as Record<string, Record<string, unknown>>)) {
+        const prefix = SECTION_PREFIX[section];
+        expect(prefix, `a feature section router.ts does not mount: ${section}`).toBeDefined();
+        for (const [name, made] of Object.entries(procedures)) fromFeatures.push(...paths(made, `${prefix}${name}`));
+      }
+    }
+    const served = Object.keys(createCampaignsRouter(services)._def.procedures);
+    expect(fromFeatures.length).toBeGreaterThan(FEATURES.length);
+    expect(
+      served.sort(),
+      'Write the procedure in services/svc-campaigns/src/routes/<feature>.ts and spread that file into createCampaignsRouter',
+    ).toEqual(fromFeatures.sort());
   });
 });

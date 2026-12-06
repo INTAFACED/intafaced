@@ -25,7 +25,8 @@ const BLOCKS = {
   // withdrawals go on; `OperationIdentityDecisions.decide` refuses every fresh svc-trade operation.
   closing: ['trade'],
   // `AuthService.createApiKey` refuses `identity.account_frozen_self`; the freeze revoked every session and key when set.
-  self_freeze: ['create_api_key'],
+  // `OperationIdentityDecisions.decide` cancels every fresh svc-trade operation with the same code (J-wallet-13 #2).
+  self_freeze: ['create_api_key', 'trade'],
   // `assertNotSecurityLocked` (password change, sign-in methods, password and second-factor resets, adding recovery keys
   // and setting their plan) and svc-bank's `bank.security_locked` (adding a withdrawal address, starting a send to one).
   // Removing an address and revoking a recovery key read no lock, so they are not listed.
@@ -41,9 +42,6 @@ const BLOCKS = {
   // Founder controls, trading area: `OperationIdentityDecisions.decide` cancels every fresh svc-trade operation (placing
   // or enlarging an order, starting a bot, a bot's or a copy's child order) with `trade.account_restricted`.
   trading_restricted: ['trade'],
-  // KYC capability switched off: identity refuses a request for the level whose own list grants it (`assertRequestable`,
-  // `kyc.capability_inactive`), so it blocks only while the owner's level map grants it somewhere; no service outside
-  // identity reads capability states, so orders and transfers go on.
   capability_off: ['request_level_with_switched_off_capability'],
 } as const satisfies Record<AccountRestriction['kind'] | 'closing', readonly AccountAction[]>;
 
@@ -171,11 +169,15 @@ export class AccountStatusDesk {
     for (const row of [...capabilities].sort((a, b) => KYC_CAPABILITIES.indexOf(a.capability) - KYC_CAPABILITIES.indexOf(b.capability))) {
       const listed = this.capabilityReasons.get(row.reason_code);
       const granted = [...this.capabilityMap.values()].some((own) => own.includes(row.capability));
+      const blocks: AccountAction[] = [];
+      if (row.capability === 'trade_crypto') blocks.push('trade');
+      if (row.capability === 'transfer_crypto' || row.capability === 'transfer_fiat') blocks.push('withdraw_to_address');
+      if (granted) blocks.push(...BLOCKS.capability_off);
       restrictions.push({
         kind: 'capability_off',
         reasonCode: null,
         since: iso(row.at),
-        blocks: granted ? [...BLOCKS.capability_off] : [],
+        blocks,
         lift: { by: 'none' },
         capability: row.capability,
         owner: { code: row.reason_code, text: listed?.reason ?? null, guidance: listed?.guidance ?? null },

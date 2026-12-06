@@ -162,6 +162,50 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     expect(await decisions.decide(grant(intent()), 'svc-trade')).toMatchObject({ status: 'granted' });
   });
 
+  it("refuses every fresh trading operation while the owner's own freeze holds, a bot's child, a copy and a standing order included, and grants again once lifted (J-wallet-13 #2)", async () => {
+    const userId = target.principal!.userId;
+    const before = intent();
+    const original = await decisions.decide(grant(before), 'svc-trade');
+    const bot = await decisions.decide(grant(intent('strategy.start')), 'svc-trade');
+    expect(bot).toMatchObject({ status: 'granted' });
+    await db.sql`INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, 'compromise')`;
+    // An earlier grant stays that intent's answer; everything fresh is refused with the owner's freeze.
+    expect(await decisions.decide(grant(before), 'svc-trade')).toEqual(original);
+    const during = intent();
+    const refused = await decisions.decide(grant(during), 'svc-trade');
+    expect(refused).toMatchObject({ status: 'cancelled', code: 'identity.account_frozen_self', intent: during });
+    expect(await decisions.decide(grant(intent('strategy.start')), 'svc-trade')).toMatchObject({ code: 'identity.account_frozen_self' });
+    const child: IdentityOperationIntent = {
+      ...intent(),
+      operation: { service: 'svc-trade', kind: 'algo.child', userId },
+      authority: { kind: 'delegation', parentGrantId: (bot as { grantId: string }).grantId },
+    };
+    expect(await decisions.decide(grant(child), 'svc-trade')).toMatchObject({ code: 'identity.account_frozen_self' });
+    for (const ownerService of ['svc-trade', 'svc-bank'] as const) {
+      const standing: IdentityOperationIntent = {
+        businessId: `${ownerService}:${randomUUID()}`,
+        payloadHash: 'sha256:' + 'a'.repeat(64),
+        operation: { service: 'svc-trade', kind: 'order.place', userId },
+        authority: { kind: 'standing_instruction', instructionId: randomUUID(), ownerService },
+      };
+      expect(await decisions.decide(grant(standing), 'svc-trade')).toMatchObject({ code: 'identity.account_frozen_self' });
+    }
+    // Another person trades on.
+    const other = await seed();
+    const theirs: IdentityOperationIntent = {
+      ...intent(),
+      operation: { service: 'svc-trade', kind: 'order.place', userId: other.principal!.userId },
+      authority: {
+        kind: 'credential',
+        subject: { userId: other.principal!.userId, credential: { kind: 'session', sessionId: other.principal!.sid } },
+      },
+    };
+    expect(await decisions.decide(grant(theirs), 'svc-trade')).toMatchObject({ status: 'granted' });
+    await db.sql`UPDATE account_self_freezes SET state = 'lifted', lifted_at = now() WHERE user_id = ${userId}`;
+    expect(await decisions.decide(grant(during), 'svc-trade')).toEqual(refused);
+    expect(await decisions.decide(grant(intent()), 'svc-trade')).toMatchObject({ status: 'granted' });
+  });
+
   it('refuses every fresh trading operation while a staff close with a grace date waits for its date (J-identity-14 #1)', async () => {
     const userId = target.principal!.userId;
     const before = intent();
@@ -295,6 +339,30 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     expect(await decisions.decide(cancel(bound), 'svc-trade')).toEqual(admitted);
   });
 
+  it('refuses fresh admission on a frozen sub-account as currentAuthority does, keeps an earlier grant, and grants again once unfrozen (#10101)', async () => {
+    const subId = randomUUID();
+    const userId = target.principal!.userId;
+    await db.sql`INSERT INTO sub_accounts(id,parent_user_id,label) VALUES (${subId},${userId},'Paused partition')`;
+    const onSub = (): IdentityOperationIntent => ({
+      ...intent(),
+      authority: {
+        kind: 'credential',
+        subject: { userId, credential: { kind: 'session', sessionId: target.principal!.sid }, subAccountId: subId },
+      },
+    });
+    const earlier = onSub();
+    const admitted = await decisions.decide(grant(earlier), 'svc-trade');
+    expect(admitted).toMatchObject({ status: 'granted' });
+    await db.sql`UPDATE sub_accounts SET frozen=1 WHERE id=${subId}`;
+    const during = onSub();
+    const subject = during.authority.kind === 'credential' ? during.authority.subject : null;
+    expect(await controls.currentAuthority(subject!)).toMatchObject({ status: 'denied', code: 'auth.sub_account_denied' });
+    expect(await decisions.decide(grant(during), 'svc-trade')).toMatchObject({ status: 'cancelled', code: 'auth.sub_account_denied' });
+    expect(await decisions.decide(cancel(earlier), 'svc-trade')).toEqual(admitted);
+    await db.sql`UPDATE sub_accounts SET frozen=0 WHERE id=${subId}`;
+    expect(await decisions.decide(grant(onSub()), 'svc-trade')).toMatchObject({ status: 'granted' });
+  });
+
   it('hosted merchant policy still requires the real active identity', async () => {
     const input: IdentityOperationIntent = {
       businessId: randomUUID(),
@@ -405,6 +473,33 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     });
   });
 
+  it('grants payment.refund with area payment.refund and cancels revoked or foreign credentials (#4538)', async () => {
+    const actor = await seed();
+    const actorMerchantId = randomUUID();
+    const subjectMerchantId = randomUUID();
+    const refundIntent: IdentityOperationIntent = {
+      businessId: `payment.refund:${randomUUID()}:rf-1`,
+      payloadHash: 'sha256:' + 'b'.repeat(64),
+      operation: { service: 'svc-pay', kind: 'payment.refund', userId: target.principal!.userId, merchantId: subjectMerchantId },
+      authority: {
+        kind: 'payfac_credential',
+        subject: { userId: actor.principal!.userId, credential: { kind: 'session', sessionId: actor.principal!.sid } },
+        area: 'payment.refund',
+        proof: { kind: 'explicit_grant', actorMerchantId, subjectMerchantId, grantEventId: randomUUID(), grantSequence: '9' },
+      },
+    };
+    const admitted = await decisions.decide(grant(refundIntent), 'svc-pay');
+    expect(admitted).toMatchObject({ status: 'granted', intent: refundIntent });
+
+    await db.sql`UPDATE sessions SET revoked=true WHERE id=${actor.principal!.sid}`;
+    expect(await decisions.decide(grant({ ...refundIntent, businessId: `payment.refund:${randomUUID()}:rf-2` }), 'svc-pay')).toMatchObject({
+      status: 'cancelled',
+      code: 'auth.credential_denied',
+    });
+    // Previously granted refund decision remains immutable on resolve_or_cancel.
+    expect(await decisions.decide(cancel(refundIntent), 'svc-pay')).toEqual(admitted);
+  });
+
   it('concurrent grant/cancellation resolves one immutable outcome, never a later upgrade', async () => {
     for (let n = 0; n < 8; n++) {
       const input = intent();
@@ -432,5 +527,20 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     await decisions.decide(grant(input), 'svc-trade');
     await expect(db.sql`UPDATE operation_identity_decisions SET decision=decision`).rejects.toThrow('immutable');
     await expect(db.sql`DELETE FROM operation_identity_decisions`).rejects.toThrow('immutable');
+  });
+
+  it('cancels fresh svc-trade operations with trade.capability_inactive when trade_crypto is inactive, while reduce-only stops stay open', async () => {
+    await db.sql`
+      INSERT INTO kyc_capabilities (user_id, capability, state, decided_by, reason_code)
+      VALUES (${target.principal!.userId}, 'trade_crypto', 'inactive', 'reviewer', 'compliance_hold')`;
+    expect(await decisions.decide(grant(intent()), 'svc-trade')).toMatchObject({
+      status: 'cancelled',
+      code: 'trade.capability_inactive',
+    });
+    const reduceOnly: IdentityOperationIntent = {
+      ...intent('order.place'),
+      authority: { kind: 'standing_instruction', instructionId: randomUUID(), ownerService: 'svc-trade' },
+    };
+    expect(await decisions.decide(grant(reduceOnly), 'svc-trade')).toMatchObject({ status: 'granted' });
   });
 });

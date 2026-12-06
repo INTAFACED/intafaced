@@ -15,7 +15,7 @@ export function ageSeconds(asOf: string, now: number, lagSeconds = 0): number {
  */
 export function Freshness({ asOf, lagSeconds = 0 }: { asOf: string | null; lagSeconds?: number }) {
   const { t } = uiCopy.useCopy();
-  const now = useNow();
+  const now = useNow(30_000);
   if (!asOf) return null;
   const age = ageSeconds(asOf, now, lagSeconds);
   const text =

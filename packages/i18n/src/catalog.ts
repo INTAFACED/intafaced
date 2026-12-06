@@ -32,10 +32,7 @@ export type PluralMessage = { readonly [C in PluralCategory]?: string } & { read
 
 export type Message = string | PluralMessage;
 
-// ── English — the source of truth ───────────────────────────────────────────
-
 export const en = {
-  // ── common · actions, states, labels ──────────────────────────────────────
   'common.action.confirm': 'Confirm',
   'common.action.cancel': 'Cancel',
   'common.action.save': 'Save',
@@ -55,7 +52,6 @@ export const en = {
   'common.label.date': 'Date',
   'common.results': { one: '{count} result', other: '{count} results' },
 
-  // ── auth ──────────────────────────────────────────────────────────────────
   'auth.login.title': 'Sign in',
   'auth.login.subtitle': 'Sovereign access to your account.',
   'auth.login.emailLabel': 'Email',
@@ -76,7 +72,6 @@ export const en = {
   'auth.handle_taken': 'That handle is already taken.',
   'auth.kyc.upgrade': 'Raise your limits',
 
-  // ── trade ─────────────────────────────────────────────────────────────────
   'trade.order.submit': 'Place order',
   'trade.order.buy': 'Buy',
   'trade.order.sell': 'Sell',
@@ -98,7 +93,6 @@ export const en = {
   'trade.convert.title': 'Convert',
   'trade.convert.rate': '1 {from} = {rate} {to}',
 
-  // ── wallet · balances ─────────────────────────────────────────────────────
   'wallet.title': 'Wallet',
   'wallet.balance.available': 'Available',
   'wallet.balance.locked': 'On hold',
@@ -115,7 +109,6 @@ export const en = {
   'wallet.assets': { one: '{count} asset', other: '{count} assets' },
   'wallet.confirmations': { one: '{count} confirmation', other: '{count} confirmations' },
 
-  // ── p2p ───────────────────────────────────────────────────────────────────
   'p2p.title': 'P2P',
   'p2p.offer.buy': 'Buy {asset}',
   'p2p.offer.sell': 'Sell {asset}',
@@ -221,6 +214,24 @@ export const en = {
   'notify.agents.usage_alert.crossed.title': 'Agent spend passed your alert',
   'notify.agents.usage_alert.crossed.body':
     'Your agent has spent {amount} {asset} in {month}, reaching the alert you set at {alertAt} {asset}. Open the agent to see its limits.',
+  'notify.agents.alert.fired.title': 'Agent alert: {rule}',
+  'notify.agents.alert.fired.body': '{measure} was {value} from {from} to {to}, above the rule’s threshold of {threshold}.',
+  'notify.trade.risk.margin.title': 'Margin alert: {symbol}',
+  'notify.trade.risk.margin.body':
+    'The margin on your {symbol} position, with its unrealised result, fell to {margin} {asset}, at or below your level of {level} {asset}.',
+  'notify.trade.risk.margin_call.title': 'Margin call: {symbol}',
+  'notify.trade.risk.margin_call.body':
+    'Your {symbol} margin ratio reached {ratio}%, at or above your level of {level}%. Add {asked} {asset} of margin to bring it back to {level}%.',
+  'notify.trade.risk.liquidation.title': 'Liquidation alert: {symbol}',
+  'notify.trade.risk.liquidation.body':
+    'Your {symbol} margin ratio reached {ratio}%: at {level}% the venue liquidates the position. Add {asked} {asset} of margin to bring it back to {level}%.',
+  'notify.trade.margin_use.title': 'Margin use at {use}%',
+  'notify.trade.margin_use.title_test': 'TEST · Margin use at {use}%',
+  'notify.trade.margin_use.body':
+    'Your venue account uses {used} {asset} of margin on {value} {asset}: {use}%, at or past {level}%. The closer it gets to 100%, the nearer your positions are to liquidation. Add margin or reduce a position.',
+  'notify.trade.profit_lock.ready.title': 'Profit lock ready',
+  'notify.trade.profit_lock.ready.body':
+    'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
   'notify.agents.approval.requested.comment.title': 'Your agent wants to send a comment',
   'notify.agents.approval.requested.title': 'Your agent wants to use a tool that needs your approval',
   'notify.agents.approval.requested.body': 'It waits for your approval in the Approvals inbox. Nothing runs until you approve it.',
@@ -248,9 +259,16 @@ export const en = {
     'A copy would have gone past your per-order or total limit, so it was skipped. You can raise the limit on the follow.',
   'notify.trade.copy_skipped.body.copy_slippage_exceeded':
     'The price had moved past your slippage limit, so a copy was skipped. You can widen the limit on the follow.',
+  'notify.trade.copy_skipped.body.per_contract_cap':
+    'A copy would have gone past your most per contract, so it was skipped. Copies in your other markets go on. You can raise the limit with Edit limits on the follow.',
+  'notify.trade.copy_skipped.body.daily_cap':
+    'A copy would have gone past your most per day, so it was skipped. Copying resumes when the next day starts. You can raise the limit with Edit limits on the follow.',
   'notify.trade.copy_skipped.body.position_closed':
     'The leader closed a trade you no longer hold, so nothing was sold for you. You can see your positions on the follow.',
   'notify.trade.copy_skipped.body.refused': 'A copy of the leader’s trade could not be placed. You can see why in the follow’s skip log.',
+  'notify.trade.recurring_buy_suspended.title': 'Recurring buy paused: not enough {asset}',
+  'notify.trade.recurring_buy_suspended.body':
+    'Your recurring buy needed {amount} {asset} and your venue account had {free} {asset} free, so nothing was bought. It resumes by itself once the funds arrive.',
   'notify.trade.copy_stopped.title': 'Your follow stopped copying',
   'notify.trade.copy_stopped.body.follower': 'You stopped this follow. No new trades are copied for you. You can follow again any time.',
   'notify.trade.copy_stopped.body.follower_close_only':
@@ -288,7 +306,6 @@ export const en = {
   'notify.bank.margin_call.body':
     'Add {cureCollateralAmount} {collateralAssetId} before {graceExpiresAt} or part of your collateral may be sold.',
 
-  // ── notify · out-of-app channels ──────────────────────────────────────────
   // Rendered server-side by svc-notify for email / SMS / push, from this same
   // catalog — so an out-of-app message can never carry copy that a screen could
   // not (§9), and never a provider's name (§0.7).
@@ -311,7 +328,6 @@ export const en = {
   'notify.alert.whale.crossed.title': 'Whale-flow watch',
   'notify.alert.whale.crossed.body': 'Whale-flow watch on {marketId} crossed {direction} {targetPrice} (flow {markPrice}).',
 
-  // ── errors ────────────────────────────────────────────────────────────────
   'error.insufficientFunds': 'Insufficient balance.',
   'error.generic': 'Something went wrong. Try again.',
   'error.custodyLayerOff': 'INTAFACED does not hold customer money, so this money movement is not offered. Nothing was moved.',
@@ -331,7 +347,6 @@ export const en = {
   'error.kyc.required': 'Verification is required for this action.',
   'error.region.blocked': 'This is not available in your region.',
 
-  // ── support · KB spine (keys only — svc-support listKb) ───────────────────
   // No third-party product names (§0.7). Bodies stay general platform help.
   'support.kb.account_access.title': 'Sign-in and account access',
   'support.kb.account_access.body':
@@ -361,7 +376,6 @@ export const en = {
   'support.kb.email_compromise.body':
     'Someone with access to your email can try to reset your sign-in. If you think your email was taken over, secure the email account first, then change your password, review your devices and sessions, and check your two-factor settings. Turn on two-factor verification that does not rely on email alone. If you see activity you did not start, write to support from a different channel.',
 
-  // ── agents · grounded refuse copy ─────────────────────────────────────────
   'agents.session.opened': 'Sovereign Intelligence session opened for {agent}.',
   'agents.session.closed': 'Session closed. {steps} action(s) recorded.',
   'agents.action.completed': 'The Neural Engine answered for “{task}”.',
@@ -396,6 +410,9 @@ export const en = {
   'agents.refused.place_idempotency_required':
     'Refused: placing an order needs a stable intent key so a repeated message cannot duplicate it.',
   'agents.refused.place_key_conflict': 'Refused: this intent key is already in use for a place on this session, so {tool} was not run.',
+  'agents.refused.analytics_from_unset': 'Refused: the dashboard range has no From day — choose one.',
+  'agents.refused.analytics_to_unset': 'Refused: the dashboard range has no To day — choose one.',
+  'agents.refused.analytics_range_invalid': 'Refused: the dashboard range is not a range of days — check From and To.',
   'agents.refused.log_mine_limit_unset': 'Refused: a page size is required for your activity log — none was given.',
   'agents.refused.cursor_invalid': 'Refused: that page cursor is not valid — ask for the list again from the start.',
   'agents.refused.fee_asset_unset': 'Refused: the fee asset for settled usage is unset, so spend cannot be labelled.',
@@ -444,7 +461,6 @@ export const en = {
     'This Sovereign Intelligence support action is closed until product tier rules are published — nothing was read or answered.',
   'agents.support.escalated': 'This one goes to a person — a support ticket has the answer, and nothing was guessed here.',
 
-  // ── admin · operator console (status / kill-switch / banner) ──────────────
   'admin.console.reach.module': 'halt a module (stop new commitments on one market)',
   'admin.console.reach.treasury': 'freeze the ledger (stop ALL value movement platform-wide)',
   'admin.console.unconfigured.one': 'This console cannot {reach} — {name} is not set on this app.',
@@ -525,8 +541,6 @@ export function coverage(catalog: PartialCatalog): { translated: number; total: 
   const missing = MESSAGE_KEYS.filter((key) => catalog[key] === undefined);
   return { translated: MESSAGE_KEYS.length - missing.length, total: MESSAGE_KEYS.length, missing };
 }
-
-// ── Placeholder types ───────────────────────────────────────────────────────
 
 /** Pull `{name}` placeholders out of a literal message at the type level. */
 type Placeholders<S extends string> = S extends `${string}{${infer P}}${infer Rest}` ? P | Placeholders<Rest> : never;

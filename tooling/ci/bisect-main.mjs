@@ -15,18 +15,33 @@
  * within 2 hours). (Failure it prevents: on 9 Nov 2026 main's Doctrine gates stayed red on #7602's
  * journey-reach-map.test.mjs:555, and builders merged main three times to clear it.)
  *
+ * A red Customer Money browser check on main (post-merge-trust.mjs, after its one re-run) is searched the same way with the
+ * failing step's Playwright config (BROWSER_CHECK: a `.playwright.config.mjs` under `apps/customer/src`): each probe builds what the
+ * customer app imports, readies the browser that commit pins and runs the config, failing only if it fails twice. Its
+ * result goes on the "Broken on main: Customer Money browser checks" issue instead of "Main is red", and the same revert
+ * job opens the culprit's revert (intafaced#13596: main's money check was red 6.6 of 24 hours on 4 Dec, holding 86% of
+ * pull requests, and nothing reverted it).
+ *
  * It runs from a copy outside the checkout (the workflow copies it to RUNNER_TEMP first) because the search checks out
  * old commits, which would swap this file for an older one mid-run.
  *
- *   node bisect-main.mjs --self-test
  *   (CI) GOOD BAD TESTS GH_TOKEN GITHUB_REPOSITORY node bisect-main.mjs
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { countCall } from './api-count.mjs';
 
-const SHA = /^[0-9a-f]{40}$/;
+export const SHA = /^[0-9a-f]{40}$/;
 const TEST_PATH = /^(apps|services|packages|tooling)\/[\w.-]+\/[\w./@-]+\.(test|spec)\.[cm]?[jt]sx?$/;
+/** A Customer Money browser check's step, named by its Playwright config (customer-money-browser.yml). */
+export const BROWSER_CHECK = /^apps\/customer\/src\/[\w./@-]+\.playwright\.config\.mjs$/;
+/** The issue each kind of red is told on: main-trust.mjs's for CI, post-merge-trust.mjs checkIssueTitle for the money
+ *  check (this file runs alone from RUNNER_TEMP, so the title is written here; bisect-main.test.mjs holds them equal). */
+export const MAIN_RED_TITLE = 'Main is red';
+export const MONEY_RED_TITLE = 'Broken on main: Customer Money browser checks';
+export const redIssueTitle = (tests) => (tests.some((t) => BROWSER_CHECK.test(t)) ? MONEY_RED_TITLE : MAIN_RED_TITLE);
 export const MAX_COMMITS = 200;
 /** CI jobs on main whose failure names no test file, with the command that decides them: each probe runs it twice. */
 export const JOB_PROBES = {
@@ -39,7 +54,8 @@ export const JOB_PROBES = {
 /**
  * The pick 1 labels of the "Main is red" issue (project-state BUILDER.md; RULING 7, project-state #2065): it opens as
  * `main-unknown-red` (main-trust.mjs) and switches to `regression` once this bisect names the merge that broke it.
- * Defined here, not in main-trust.mjs, because this file runs alone from RUNNER_TEMP and may import nothing of ours.
+ * Defined here, not in main-trust.mjs, because this file runs from RUNNER_TEMP with only the files main-bisect.yml
+ * copies beside it (api-count.mjs; tooling/ci/runner-temp-copies.test.mjs).
  */
 export const RED_LABELS = { untraced: 'main-unknown-red', traced: 'regression' };
 
@@ -83,7 +99,7 @@ export function parseTests(text) {
     .split(/[\n,]+/)
     .map((s) => s.trim())
     .filter(Boolean);
-  const bad = tests.filter((t) => !TEST_PATH.test(t) || t.includes('..'));
+  const bad = tests.filter((t) => !(TEST_PATH.test(t) || BROWSER_CHECK.test(t)) || t.includes('..'));
   if (bad.length) throw new Error(`not a test file path: ${bad.join(', ')}`);
   return tests;
 }
@@ -126,11 +142,11 @@ export function confirmBlame({ commits, culprit, probed, good }, isBad) {
   };
 }
 
-/** No commit is to blame: say why on the open "Main is red" issue, which keeps its `main-unknown-red` label. */
-async function noteUntracedRed(repo, body) {
-  const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title "Main is red"`);
+/** No commit is to blame: say why on the open red issue (`title`), which keeps its labels. */
+async function noteUntracedRed(repo, body, title = MAIN_RED_TITLE) {
+  const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title "${title}"`);
   const found = await gh('GET', `/search/issues?q=${q}&per_page=5`);
-  const issue = (found.json?.items ?? []).find((i) => i.title === 'Main is red');
+  const issue = (found.json?.items ?? []).find((i) => i.title === title);
   if (issue) await gh('POST', `/repos/${repo}/issues/${issue.number}/comments`, { body });
   return issue?.number ?? null;
 }
@@ -140,7 +156,40 @@ export function installOrStop(run = sh) {
   throw new Error("can't probe: pnpm install --frozen-lockfile failed twice at this commit; stopping with no culprit");
 }
 
-function failsHere(tests, jobs = []) {
+/**
+ * Readies the browser the probed commit's lockfile pins (a no-op when the runner has it), trying twice. Two failures say
+ * nothing about the commit, so they stop the search with no culprit, as installOrStop does.
+ */
+export function browserOrStop(run = sh) {
+  for (let attempt = 1; attempt <= 2; attempt++)
+    if (run('timeout', ['--kill-after=30', '240', 'pnpm', 'exec', 'playwright', 'install', 'chromium']).status === 0) return;
+  throw new Error("can't probe: the browser couldn't be readied twice at this commit; stopping with no culprit");
+}
+
+/**
+ * The Customer Money browser checks' configs at the checked-out commit: true = one of them fails twice (or what they
+ * are built from fails to build). A config the commit doesn't hold can't fail there. `run` stands in for the commands
+ * and `exists` for the file check in the tests.
+ */
+export function browserChecksFail(configs, { run = sh, exists = existsSync } = {}) {
+  const here = configs.filter((c) => exists(c));
+  if (!here.length) return false;
+  installOrStop(run);
+  if (run('pnpm', ['exec', 'turbo', 'run', 'build', '--filter=@intafaced/customer^...']).status !== 0) return true;
+  browserOrStop(run);
+  for (const config of here) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (run('pnpm', ['exec', 'playwright', 'test', '--config', config]).status === 0) break;
+      if (attempt === 2) return true;
+    }
+  }
+  return false;
+}
+
+function failsHere(allTests, jobs = []) {
+  const configs = allTests.filter((t) => BROWSER_CHECK.test(t));
+  const tests = allTests.filter((t) => !BROWSER_CHECK.test(t));
+  if (configs.length && browserChecksFail(configs)) return true;
   if (jobs.length) {
     installOrStop();
     for (const job of jobs) {
@@ -180,6 +229,7 @@ async function gh(method, path, body) {
     },
     body: body ? JSON.stringify(body) : undefined,
   });
+  countCall(res);
   if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on ${method} ${path}: stopping, not retrying`);
   const text = await res.text();
   return { status: res.status, json: text ? JSON.parse(text) : null };
@@ -199,7 +249,7 @@ async function report(repo, culprit, tests, probed, runUrl, jobs = []) {
   ];
   const body = lines.join('\n');
   if (pr) await gh('POST', `/repos/${repo}/issues/${pr}/comments`, { body });
-  const issue = await noteTracedRed(repo, body);
+  const issue = await noteTracedRed(repo, body, redIssueTitle(tests));
   console.log(`culprit ${culprit} (${subject}); commented on ${pr ? `#${pr}` : 'no PR'}${issue ? ` and issue #${issue}` : ''}`);
 }
 
@@ -207,10 +257,10 @@ async function report(repo, culprit, tests, probed, runUrl, jobs = []) {
  * The bisect named a merge: comment on the open "Main is red" issue and switch its pick 1 label from
  * `main-unknown-red` to `regression`. Returns the issue number, or null when none is open.
  */
-export async function noteTracedRed(repo, body) {
-  const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title "Main is red"`);
+export async function noteTracedRed(repo, body, title = MAIN_RED_TITLE) {
+  const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title "${title}"`);
   const found = await gh('GET', `/search/issues?q=${q}&per_page=5`);
-  const issue = (found.json?.items ?? []).find((i) => i.title === 'Main is red');
+  const issue = (found.json?.items ?? []).find((i) => i.title === title);
   if (!issue) return null;
   await gh('POST', `/repos/${repo}/issues/${issue.number}/comments`, { body });
   // Add the new label before removing the old, so the issue is never without a pick 1 label.
@@ -220,111 +270,13 @@ export async function noteTracedRed(repo, body) {
   return issue.number;
 }
 
-function selfTest() {
-  const assert = (cond, msg) => {
-    if (!cond) throw new Error(msg);
-  };
-  // The install: one flake is retried, two stop the search, and nothing counts the commit as failing.
-  let calls = 0;
-  const flaky = () => ({ status: calls++ === 0 ? 1 : 0 });
-  installOrStop(flaky);
-  assert(calls === 2, 'a single install flake is retried');
-  let stopped = false;
-  try {
-    installOrStop(() => ({ status: 1 }));
-  } catch (e) {
-    stopped = /no culprit/.test(e.message);
-  }
-  assert(stopped, 'an install that fails twice stops the search with no culprit');
-  const commits = Array.from({ length: 13 }, (_, i) => `c${i}`);
-  for (let culpritIdx = 0; culpritIdx < commits.length; culpritIdx++) {
-    let calls = 0;
-    const r = firstBad(commits, (sha) => {
-      calls += 1;
-      return Number(sha.slice(1)) >= culpritIdx;
-    });
-    assert(r.culprit === commits[culpritIdx], `finds commit ${culpritIdx}, got ${r.culprit}`);
-    assert(calls <= 4, `13 commits take at most 4 probes, took ${calls} for ${culpritIdx}`);
-  }
-  assert(firstBad(['only'], () => assert(false, 'a single commit needs no probe')).culprit === 'only', 'one commit is the culprit');
-  // The culprit's parent must pass on this runner (11 Nov 2026: a runner-image red blamed #7926).
-  const cs = ['c0', 'c1', 'c2'];
-  let asked = [];
-  const bad = (set) => (sha) => (asked.push(sha), set.includes(sha));
-  let b = confirmBlame({ commits: cs, culprit: 'c1', probed: [{ sha: 'c1', bad: true }], good: 'g' }, bad(['c1', 'c2']));
-  assert(b.culprit === 'c1' && asked.join() === 'c0', 'a parent that passes here confirms the culprit');
-  asked = [];
-  b = confirmBlame({ commits: cs, culprit: 'c1', probed: [{ sha: 'c1', bad: true }], good: 'g' }, bad(['c0', 'c1', 'c2']));
-  assert(b.culprit === null && /fails here too/.test(b.why), 'a parent that fails here too blames no one');
-  asked = [];
-  b = confirmBlame({ commits: cs, culprit: 'c0', probed: [], good: 'g' }, bad(['g', 'c0', 'c1', 'c2']));
-  assert(b.culprit === null && asked.join() === 'g', 'the first commit is checked against the last green, probed here');
-  asked = [];
-  b = confirmBlame({ commits: cs, culprit: 'c2', probed: [{ sha: 'c1', bad: false }], good: 'g' }, bad(['c2']));
-  assert(b.culprit === 'c2' && asked.length === 0, 'a parent the search found passing costs no probe');
-  assert(splitTestPath('services/svc-x/src/a.test.ts').join('|') === 'services/svc-x|src/a.test.ts', 'splits a test path');
-  assert(parseTests('services/svc-x/src/a.test.ts\npackages/y/b.spec.tsx').length === 2, 'parses a list');
-  let threw = false;
-  try {
-    parseTests('services/svc-x/../../etc/passwd.test.ts');
-  } catch {
-    threw = true;
-  }
-  assert(threw, 'a path with .. is refused');
-  threw = false;
-  try {
-    parseTests('rm -rf /');
-  } catch {
-    threw = true;
-  }
-  assert(threw, 'a non-path is refused');
-  assert(SHA.test('a'.repeat(40)) && !SHA.test('main'), 'only full shas are accepted');
-  assert(parseJobs('Doctrine gates').join() === 'Doctrine gates', 'a probed job is taken');
-  assert(parseJobs('Typecheck & build').join() === 'Typecheck & build', 'a build red is probed (ci.yml build job name)');
-  assert(JOB_PROBES['Typecheck & build'].join(' ') === 'sh -c pnpm build && pnpm typecheck', "the build job's own commands on main");
-  assert(parseJobs('').length === 0, 'no jobs is none');
-  threw = false;
-  try {
-    parseJobs('Doctrine gates,rm -rf /');
-  } catch {
-    threw = true;
-  }
-  assert(threw, 'a job with no probe is refused, so no input becomes a command');
-}
-
-/** The traced-red path against a stub GitHub: what the bisect writes on the "Main is red" issue. */
-async function selfTestTraced() {
-  const assert = (cond, msg) => {
-    if (!cond) throw new Error(msg);
-  };
-  const calls = [];
-  const real = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    const path = String(url).replace('https://api.github.com', '');
-    calls.push({ method: init.method, path, body: init.body ? JSON.parse(init.body) : null });
-    const json = path.startsWith('/search/issues') ? { items: [{ number: 7881, title: 'Main is red' }] } : {};
-    return new Response(JSON.stringify(json), { status: init.method === 'DELETE' ? 200 : 201 });
-  };
-  try {
-    assert((await noteTracedRed('o/r', 'culprit body')) === 7881, 'the open "Main is red" issue is found');
-  } finally {
-    globalThis.fetch = real;
-  }
-  const writes = calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path} ${JSON.stringify(c.body)}`);
-  assert(
-    JSON.stringify(writes) ===
-      JSON.stringify([
-        'POST /repos/o/r/issues/7881/comments {"body":"culprit body"}',
-        'POST /repos/o/r/issues/7881/labels {"labels":["regression"]}',
-        'DELETE /repos/o/r/issues/7881/labels/main-unknown-red null',
-      ]),
-    `a traced red comments, adds regression, then removes main-unknown-red; got ${JSON.stringify(writes)}`,
-  );
-  console.log('✓ bisect-main --self-test OK');
-}
+/** Whether a search writes its result to pull requests and main's red issues: only a search of main's own red. One a
+ *  person starts on a test branch (`base`, to prove the search on a planted fault) only logs and sets its output: run
+ *  47540632496's planted culprit landed on main's money issue #13482 before this. Pure. */
+export const writesToMain = (base) => (base || 'main') === 'main';
 
 async function main() {
-  const { GOOD, BAD, TESTS, JOBS, GITHUB_REPOSITORY: repo, GITHUB_SERVER_URL, GITHUB_RUN_ID, GITHUB_OUTPUT } = process.env;
+  const { GOOD, BAD, TESTS, JOBS, BASE, GITHUB_REPOSITORY: repo, GITHUB_SERVER_URL, GITHUB_RUN_ID, GITHUB_OUTPUT } = process.env;
   if (!SHA.test(GOOD ?? '') || !SHA.test(BAD ?? '')) throw new Error('GOOD and BAD must be full commit shas');
   const tests = parseTests(TESTS);
   const jobs = parseJobs(JOBS);
@@ -346,25 +298,19 @@ async function main() {
   const runUrl = `${GITHUB_SERVER_URL}/${repo}/actions/runs/${GITHUB_RUN_ID}`;
   if (!blame.culprit) {
     const body = `Bisect of the red on main: the search pointed at \`${found.slice(0, 10)}\`, but ${blame.why}. [Bisect run](${runUrl}).\n\n_Opened by tooling/ci/bisect-main.mjs._`;
-    const issue = await noteUntracedRed(repo, body);
+    const issue = writesToMain(BASE) ? await noteUntracedRed(repo, body, redIssueTitle(tests)) : null;
     console.log(`no culprit: ${blame.why}${issue ? `; commented on issue #${issue}` : ''}`);
     if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, 'culprit=\n');
     return;
   }
   const culprit = blame.culprit;
-  await report(repo, culprit, tests, probed, runUrl, jobs);
+  if (writesToMain(BASE)) await report(repo, culprit, tests, probed, runUrl, jobs);
+  else console.log(`culprit ${culprit}; a search on \`${BASE}\`, not main: nothing written to pull requests or issues`);
   // The revert job (main-bisect.yml revert-open) opens the culprit's revert through the normal seal.
   if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `culprit=${culprit}\n`);
 }
 
-const runAsScript = import.meta.url === `file://${process.argv[1]}`;
-if (runAsScript && process.argv.includes('--self-test')) {
-  selfTest();
-  selfTestTraced().catch((e) => {
-    console.error(`✖ bisect-main --self-test: ${e.message}`);
-    process.exit(1);
-  });
-} else if (runAsScript) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main().catch((e) => {
     console.error(`✖ bisect-main: ${e.message}`);
     process.exit(1);

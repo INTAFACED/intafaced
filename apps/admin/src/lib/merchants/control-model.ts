@@ -1,5 +1,5 @@
 import type { MerchantControlProfile, PayCap, PayPricingRule } from '@intafaced/contracts';
-import { compareDecimal, formatAmount, isDecimalString, permille } from './money';
+import { compareDecimal, formatAmount, isDecimalString, permille } from '@/lib/money';
 
 /**
  * Merchant control room (svc-pay `founderAdmin.control.*`, `founderAdmin.changes.*`).
@@ -13,8 +13,6 @@ import { compareDecimal, formatAmount, isDecimalString, permille } from './money
  * Nothing in this file carries a commercial number. Forms start empty; an unset section is "not configured:
  * payments refuse", never a placeholder.
  */
-
-// ── views the service returns that the contract package does not publish ────
 
 export interface Threshold {
   readonly assetCode: string;
@@ -82,8 +80,6 @@ export const CAP_HINT: Record<CapKind, string> = {
   beneficiaries_per_day: 'How many different payout destinations can receive money in one UTC day.',
 };
 
-// ── strict readers ──────────────────────────────────────────────────────────
-
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === 'string';
@@ -93,7 +89,7 @@ const isBps = (v: unknown): v is number => isInt(v) && v >= 0 && v <= 10_000;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const isIso = (v: unknown): v is string => isStr(v) && ISO.test(v) && Number.isFinite(Date.parse(v));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const SLUG = /^[a-z][a-z0-9_-]{1,31}$/;
+const SLUG = /^[a-z][a-z0-9_-]{1,31}$/;
 const isDec = (v: unknown): v is string => isDecimalString(v);
 
 function listOf<T>(raw: unknown, each: (x: unknown) => T | null): T[] | null {
@@ -226,8 +222,6 @@ export function asUsage(raw: unknown): UsageView | null {
   return { merchantId: raw.merchantId, tierId: raw.tierId, asOf: raw.asOf, rows };
 }
 
-// ── describing values in words ──────────────────────────────────────────────
-
 /** 150 -> "1.50% (150 bps)". Integer arithmetic only. */
 export function bpsText(bps: number): string {
   return `${Math.floor(bps / 100)}.${String(bps % 100).padStart(2, '0')}% (${bps} bps)`;
@@ -245,7 +239,7 @@ export function capLimitText(cap: PayCap): string {
 }
 
 export const LAYER_LABEL: Record<PricingRuleView['layer'], string> = { global: 'Global', tier: 'Tier', merchant: 'This merchant' };
-export const LAYER_RANK: Record<PricingRuleView['layer'], number> = { merchant: 3, tier: 2, global: 1 };
+const LAYER_RANK: Record<PricingRuleView['layer'], number> = { merchant: 3, tier: 2, global: 1 };
 
 export interface UsageMeter {
   /** 0 to 1000, for the bar width only. Null when usage is not measured (a per-payment cap has no counter). */
@@ -278,8 +272,6 @@ export function pricingChain(rules: readonly PricingRuleView[]): PricingChainRow
     return { assetCode, layers };
   });
 }
-
-// ── the change form ─────────────────────────────────────────────────────────
 
 export const CHANGE_KINDS = [
   {
@@ -519,8 +511,6 @@ export function acceptControlChange(raw: unknown, merchantId: string): ControlCh
   return null;
 }
 
-// ── the change in words ─────────────────────────────────────────────────────
-
 export interface SummaryLine {
   readonly key: string;
   readonly label: string;
@@ -603,8 +593,6 @@ function capToRow(cap: PayCap): CapRow {
     : { kind: cap.kind, assetCode: cap.assetCode, limit: cap.limit };
 }
 
-// ── hand-off between the two founders ───────────────────────────────────────
-
 export interface Handoff {
   readonly requestId: string;
   readonly merchantId: string;
@@ -653,7 +641,6 @@ export function isSameChange(a: { change: ControlChange; reason: string } | null
 const sortRules = <T extends { assetCode: string }>(list: readonly T[]) =>
   [...list].sort((a, b) => (a.assetCode < b.assetCode ? -1 : a.assetCode > b.assetCode ? 1 : 0));
 
-// ── comparing what the service reports with what a change should produce ────
 // Amounts are compared by VALUE (the service re-formats them: "0.30" comes back as "0.3"), never as strings.
 
 const amountEq = (a: string, b: string): boolean => (isDec(a) && isDec(b) ? compareDecimal(a, b) === 0 : a === b);
@@ -812,8 +799,6 @@ export function relevantTiersChanged(
     return stable(relevant(a)) !== stable(relevant(b));
   });
 }
-
-// ── approvals: age and expiry in words ──────────────────────────────────────
 
 export interface AgeView {
   readonly age: string;

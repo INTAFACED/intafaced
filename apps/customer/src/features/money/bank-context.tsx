@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useCommitted } from '../../shared/committed';
+import { useMounted } from '../../shared/outside';
 import { z } from 'zod';
 import { usePreferences } from '../../shared/preferences';
-import { useSession } from '../session/session';
-import { stamp } from '../../screens/money/time';
+import { useSession } from '../session';
+import { stamp } from '../../shared/time';
 import { Text } from './copy';
 
 /** A reference identifies one record in the current owner response. This
@@ -18,22 +19,24 @@ export function currentOwnerRecord<T extends { id: string }>(rows: readonly T[],
  * canWrite is the API's identity lease, not permission to dispatch a bank action. */
 export function useBankView() {
   const { api, userId } = useSession();
-  const mounted = useRef(false);
+  const mounted = useMounted();
   const view = { api, userId, href: location.href };
-  const latest = useRef(view);
   // Publish the lease with the committed handlers. A discarded render must not
   // retire the still-visible controls (for example, a same-value state update).
   // Immediate URL/API retirement still belongs to MoneyRooms and api.canWrite.
-  useLayoutEffect(() => {
-    latest.current = view;
-  });
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  return () => mounted.current && latest.current === view && location.href === view.href && !!userId && api.canWrite();
+  const latest = useCommitted(view);
+  return () => {
+    const now = latest.current;
+    return (
+      mounted.current &&
+      now.api === view.api &&
+      now.userId === view.userId &&
+      now.href === view.href &&
+      location.href === view.href &&
+      !!userId &&
+      api.canWrite()
+    );
+  };
 }
 
 /** Returned timestamps share the app's one look ("18 Oct, 01:05") in the viewer's zone, with a picked zone named. */

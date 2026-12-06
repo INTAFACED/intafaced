@@ -6,6 +6,7 @@
  * (never invented). Bound is a test fixture only (owner residual D2).
  */
 import { describe, expect, it } from 'vitest';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { parseAmount as amt, type PostRequest } from '@intafaced/ledger-client';
 import {
   assertFundingNetsZero,
@@ -58,12 +59,12 @@ function recordingLedger() {
   const posts: PostRequest[] = [];
   return {
     posts,
-    ledger: {
+    ledger: recipePosterOver({
       async post(req: PostRequest) {
         posts.push(req);
         return { id: `tx-${posts.length}`, idempotencyKey: req.idempotencyKey } as never;
       },
-    },
+    }),
   };
 }
 

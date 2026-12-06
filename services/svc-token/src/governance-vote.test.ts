@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
@@ -13,6 +13,7 @@ import { parseVoteRule, readSealedSnapshot, sealSnapshot, snapshotHash } from '.
 import { TokenError, TokenService, type TokenServiceOptions } from './token-service.js';
 import { voteMessage } from './vote-signature.js';
 import { TEST_VOTE_SIGNATURE, TEST_VOTE_SIGNER, testVoteSignatures } from './vote-signature.testkit.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * MC-token-03. Voting power is fixed when a proposal is created, who may vote
@@ -67,7 +68,7 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
   try {
-    const container = await new PostgreSqlContainer('postgres:16-alpine')
+    const container = await testPostgres('postgres:16-alpine')
       .withDatabase('intafaced_vote_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -120,7 +121,7 @@ describe('MC-token-03 voting power and voting types', () => {
 
   beforeEach(async () => {
     ledger = new MemoryLedger();
-    token = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), options);
+    token = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), options);
     await sql`TRUNCATE token.governance_votes, token.governance_snapshots, token.proposals, token.stakes RESTART IDENTITY CASCADE`;
     await sql`
       UPDATE token.governance_proposer
@@ -228,11 +229,11 @@ describe('MC-token-03 voting power and voting types', () => {
     const saved = process.env.TOKEN_VOTE_RULE;
     delete process.env.TOKEN_VOTE_RULE;
     try {
-      const blank = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), { ...options, voteRule: undefined });
+      const blank = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), { ...options, voteRule: undefined });
       expect(
         await codeOf(blank.castVote({ signature: TEST_VOTE_SIGNATURE, proposalId: proposal.id, userId: USER_A, choice: 'for', now: NOW })),
       ).toBe('token.vote_rule_unset');
-      const spaces = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), { ...options, voteRule: '  ' });
+      const spaces = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), { ...options, voteRule: '  ' });
       expect(
         await codeOf(spaces.castVote({ signature: TEST_VOTE_SIGNATURE, proposalId: proposal.id, userId: USER_A, choice: 'for', now: NOW })),
       ).toBe('token.vote_rule_unset');
@@ -249,7 +250,7 @@ describe('MC-token-03 voting power and voting types', () => {
     await fundStake(USER_A, '1000');
     await fundStake(USER_B, '2000');
     const proposal = await create('rule');
-    const ruled = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), { ...options, voteRule: 'power:1500' });
+    const ruled = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), { ...options, voteRule: 'power:1500' });
     expect(
       await codeOf(ruled.castVote({ signature: TEST_VOTE_SIGNATURE, proposalId: proposal.id, userId: USER_A, choice: 'for', now: NOW })),
     ).toBe('token.vote_rule_not_met');
@@ -267,7 +268,10 @@ describe('MC-token-03 voting power and voting types', () => {
     await fundStake(USER_A, '1000');
     const proposal = await create('unsigned');
     const identity = testVoteSignatures();
-    const signedOnly = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), { ...options, voteSignatures: identity });
+    const signedOnly = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
+      ...options,
+      voteSignatures: identity,
+    });
     expect(await codeOf(signedOnly.castVote({ proposalId: proposal.id, userId: USER_A, choice: 'for', now: NOW }))).toBe(
       'token.vote_signature_required',
     );
@@ -286,7 +290,7 @@ describe('MC-token-03 voting power and voting types', () => {
       { ...options, voteSignatures: testVoteSignatures({ state: 'account_inactive' }) },
     ];
     for (const opts of cases) {
-      const service = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), opts);
+      const service = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), opts);
       expect(
         await codeOf(
           service.castVote({ signature: TEST_VOTE_SIGNATURE, proposalId: proposal.id, userId: USER_A, choice: 'for', now: NOW }),
@@ -300,7 +304,7 @@ describe('MC-token-03 voting power and voting types', () => {
     await fundStake(USER_A, '1000');
     const proposal = await create('invalid');
     for (const answer of [{ state: 'not_linked' as const }, { state: 'invalid' as const }]) {
-      const service = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+      const service = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
         ...options,
         voteSignatures: testVoteSignatures(answer),
       });
@@ -317,7 +321,10 @@ describe('MC-token-03 voting power and voting types', () => {
     await fundStake(USER_A, '1000');
     const proposal = await create('signed');
     const identity = testVoteSignatures();
-    const service = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), { ...options, voteSignatures: identity });
+    const service = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
+      ...options,
+      voteSignatures: identity,
+    });
     const vote = await service.castVote({
       signature: TEST_VOTE_SIGNATURE,
       proposalId: proposal.id,

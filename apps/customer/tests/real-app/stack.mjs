@@ -1,5 +1,6 @@
+import { answerAfterNavigation } from './navigation.mjs';
 import { execFile, execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,7 @@ import {
 } from '../../../../tooling/scripts/local-test-facts.mjs';
 export { HOOK_PORTS, STACK_PORTS, stackUrl } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { noteStackTool } from './partner-start.mjs';
+import { untilQuoted } from './book-wait.mjs';
 
 // The parts of a real-app journey that are not the customer's browser: the stack's own tools (the TEST operators,
 // TEST funding, the other TEST trader) and the customer's own API through Edge, to read what the ledger holds.
@@ -52,9 +54,14 @@ export const worldState = {
   read() {
     try {
       const state = JSON.parse(readFileSync(WORLD_FILE, 'utf8'));
-      return { file: state.file ?? null, makerArgs: state.makerArgs ?? null, accounts: state.accounts ?? [] };
+      return {
+        file: state.file ?? null,
+        makerArgs: state.makerArgs ?? null,
+        accounts: state.accounts ?? [],
+        venueId: state.venueId ?? null,
+      };
     } catch {
-      return { file: null, makerArgs: null, accounts: [] };
+      return { file: null, makerArgs: null, accounts: [], venueId: null };
     }
   },
   write(state) {
@@ -96,6 +103,13 @@ export function recordSignIn(url, body) {
 }
 
 /** One file per journey run, so a later step (a new worker after a failure) finds the account an earlier step made. */
+/** The account an earlier step of `journey` kept in its journey state (`run.write({ who })`); a step with none fails in words. */
+export function stepAccount(run, journey) {
+  const kept = run.read().who;
+  if (!kept) throw new Error(`${journey}: step 1 left no account, so this step has no one to sign in`);
+  return kept;
+}
+
 export function journeyState(id) {
   const file = path.join(RUN, `${id}.json`);
   return {
@@ -109,6 +123,15 @@ export function journeyState(id) {
       writeFileSync(file, JSON.stringify(state, null, 2), { mode: 0o600 });
       return state;
     },
+  };
+}
+
+/** A step's read of its run (`journeyState`), refusing by name when an earlier step left one of `keys` unset. */
+export function stepState(run, J) {
+  return function state(...keys) {
+    const s = run.read();
+    for (const k of keys) if (!s[k]) throw new Error(`${J}: an earlier step left no ${k}, so this step has nothing to act on`);
+    return s;
   };
 }
 
@@ -233,6 +256,18 @@ const run = (script, args, timeout) =>
   });
 
 /**
+ * Gives `fetch` a new connection pool, so the next request opens its own socket. Edge closes an idle kept-alive socket
+ * after 72 s; a worker blocked in a stack tool does not see it, and a request sent as the block ends goes out on the
+ * closed socket ("other side closed"). Requests already in flight finish on the old pool. Node has no
+ * public name for its own pool; real-app-fresh-sockets.test.mjs fails if a Node release moves it.
+ */
+function freshSockets() {
+  const pool = Symbol.for('undici.globalDispatcher.1');
+  // Unset until the process's first fetch: there is no old socket to leave behind.
+  if (globalThis[pool]) globalThis[pool] = new globalThis[pool].constructor();
+}
+
+/**
  * A stack tool, as `node tooling/scripts/<script> ...args`; returns its output. A failure, a timeout included, carries
  * the tool's own stdout and stderr.
  */
@@ -242,6 +277,8 @@ export function tool(script, ...args) {
     return run(script, args, TOOL_CAP_MS);
   } catch (error) {
     throw toolError(error, script, args);
+  } finally {
+    freshSockets();
   }
 }
 
@@ -268,6 +305,65 @@ export async function toolAwaited(script, ...args) {
     if (typeof raw?.code === 'number') Object.assign(raw, { status: raw.code, code: null });
     throw toolError(raw, script, args);
   }
+}
+
+/**
+ * After a stop, start or restart: cheap reads of Edge's own health (unthrottled, it moves nothing) drop every kept-alive
+ * socket Edge closed while the stack tool ran, until three in a row answer, so the next request, a write included, goes
+ * out on a live socket and is never sent twice. A read that meets a closed socket fails before any answer
+ * (`UND_ERR_SOCKET`, "other side closed").
+ */
+async function dropClosedSockets() {
+  for (let i = 0, live = 0; i < 20 && live < 3; i++) {
+    try {
+      await fetch(`${EDGE}/health`, { headers: { origin: ORIGIN } }).then((r) => r.arrayBuffer());
+      live += 1;
+    } catch (error) {
+      if (error?.cause?.code !== 'UND_ERR_SOCKET') throw error;
+      live = 0;
+    }
+  }
+}
+
+/** Runs `fn` with these stack settings set (a string) or unset (`undefined` or `null`), and puts the environment back. */
+async function withSettings(settings, fn) {
+  const before = Object.fromEntries(Object.keys(settings).map((k) => [k, process.env[k]]));
+  const put = (values) => {
+    for (const [k, v] of Object.entries(values)) {
+      if (v === undefined || v === null) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  put(settings);
+  try {
+    return await fn();
+  } finally {
+    put(before);
+  }
+}
+
+/**
+ * The one supported way a journey stops, starts or restarts a stack service. The stack tool waits for the service's
+ * health (local-test-stack.mjs `waitHealthy`); it runs awaited, so this worker's event loop sees Edge close an idle
+ * kept-alive socket while it runs, and then every closed socket is dropped (`dropClosedSockets`). A blocking `tool(…)`
+ * restart froze the worker past Edge's 72 s keep-alive, and the next call through Edge failed with "other side closed"
+ * (#7449, #8395). `settings` are `LOCAL_STACK_*` values for this call only (`undefined` or `null` unsets one).
+ */
+export async function restartService(service, settings = {}) {
+  await withSettings(settings, () => toolAwaited('local-test-stack.mjs', 'restart', service));
+  await dropClosedSockets();
+}
+
+/** A stack service stopped, as `restartService` (awaited, closed sockets dropped). */
+export async function stopService(service, settings = {}) {
+  await withSettings(settings, () => toolAwaited('local-test-stack.mjs', 'stop', service));
+  await dropClosedSockets();
+}
+
+/** A stopped stack service started again on its own (`start --only`), as `restartService`. */
+export async function startService(service, settings = {}) {
+  await withSettings(settings, () => toolAwaited('local-test-stack.mjs', 'start', '--only', service));
+  await dropClosedSockets();
 }
 
 /**
@@ -300,6 +396,18 @@ export function restartWithSetting(service, envKey, value) {
     if (before === undefined) delete process.env[envKey];
     else process.env[envKey] = before;
   }
+}
+
+/** The LOCAL-TEST text-message codes the stack sent to `phone` (svc-identity's sms-outbox.log), oldest first. */
+export function textedCodes(phone) {
+  const file = stackFile('sms-outbox.log');
+  if (!existsSync(file)) return [];
+  const digits = phone.replace(/\D/g, '');
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.replace(/\D/g, '').includes(digits))
+    .map((line) => /code=(\d{6})/.exec(line)?.[1])
+    .filter(Boolean);
 }
 
 /** Every LOCAL-TEST sign-up code the stack's identity service mailed to `email`, oldest first (its outbox file). */
@@ -360,25 +468,79 @@ export async function nextMailedCode(email, seen = 0, waitMs = 20_000, purpose =
 }
 
 /**
- * Sign up through /register as a real person would: details, then the mailed code. `who` needs handle, email and
- * password; the country and birth date are TEST answers. Lands signed in, off /register.
+ * A fresh TEST person: a handle that starts with `prefix`, its LOCAL-TEST address, and a TEST password made for this run,
+ * kept only in the run file (mode 600). Nothing is signed up.
  */
-export async function signUpInBrowser(page, who, { country = 'DE', dateOfBirth = '1990-05-01', accountType = 'individual' } = {}) {
+export function testPerson(prefix) {
+  const handle = `${prefix}${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
+  return { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
+}
+
+/** One identity call as the open page makes it: its own origin, cookies and device. */
+async function identityCall(page, procedure, input) {
+  const { status, text } = await page.evaluate(
+    async ([path, body]) => {
+      const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      return { status: res.status, text: await res.text() };
+    },
+    [`/api/identity/trpc/${procedure}`, JSON.stringify(input)],
+  );
+  if (status !== 200) throw new Error(`${procedure} refused: ${status} ${text.slice(0, 300)}`);
+  return JSON.parse(text).result.data;
+}
+
+/**
+ * A new TEST person's account, made in this browser through the same three calls the sign-up sheet makes: the code to the
+ * address, the code back, then the details. `who` needs handle, email and password; the country and birth date are TEST
+ * answers. Lands signed in, on `landing`, and returns what the trading checks answered. The sheet itself is J-identity-01's.
+ */
+export async function signUpInBrowser(
+  page,
+  who,
+  { country = 'DE', dateOfBirth = '1990-05-01', accountType = 'individual', landing = '/home' } = {},
+) {
   actedAs(who);
   const seen = mailedCodes(who.email).length;
-  await page.goto('/register');
-  if (accountType === 'business') await page.getByRole('radio', { name: /Business/ }).check();
-  await page.getByLabel('Email address').fill(who.email);
-  await page.getByLabel('Handle').fill(who.handle);
-  await page.getByLabel('Password').fill(who.password);
-  await page.getByLabel('Country you live in').selectOption(country);
-  await page.getByRole('radio', { name: 'No, I am not a US person' }).check();
-  await page.getByLabel('Date of birth').fill(dateOfBirth);
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
-  await page.getByLabel('Code from the email').fill(await nextMailedCode(who.email, seen));
-  await page.getByRole('button', { name: 'Confirm and open my account' }).click();
-  await page.waitForURL((url) => url.pathname !== '/register');
+  await page.goto('/login');
+  const { flowId } = await identityCall(page, 'auth.loginCodeRequest', { identifier: who.email });
+  const opened = await identityCall(page, 'auth.loginWithCode', { flowId, code: await nextMailedCode(who.email, seen) });
+  if (opened.next !== 'about_you') throw new Error(`${who.email} already has an account`);
+  const { trading } = await identityCall(page, 'auth.signUpFinish', {
+    flowId: opened.flowId,
+    ticket: opened.ticket,
+    email: who.email,
+    legalName: 'TEST Person',
+    handle: who.handle,
+    password: who.password,
+    country,
+    usPerson: false,
+    dateOfBirth,
+    accountType,
+  });
+  // The page restores the session as it loads and the answer sets new cookies: a sign-out before it would be undone.
+  await answerAfterNavigation(
+    page,
+    (res) => res.url().includes('auth.refresh'),
+    () => page.goto(landing),
+  );
+  return trading;
+}
+
+/**
+ * These TEST people's accounts, made while the owner's sanctions list is blank, so the trading checks could not run and
+ * the accounts hold no level. Each is signed out again; `restart` World.
+ */
+export async function signUpUnchecked(page, ...people) {
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
+  try {
+    for (const who of people) {
+      const { state } = await signUpInBrowser(page, who);
+      if (state !== 'not_run') throw new Error(`the trading checks answered "${state}" for ${who.email} with the list blank`);
+      await signOutBrowser(page.context());
+    }
+  } finally {
+    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
+  }
 }
 
 /** TEST funding through the real ledger; `ref` makes a replay of the same deposit. */
@@ -416,6 +578,29 @@ export function withFeeNote(route, body, res) {
   if (!short) return res;
   const note = ` (journey helper: a buy's fee is taken in the asset bought, so a sell of what was bought asks for more than the buy left; sell what the balance holds, (await api(who).balances()).${m[1]}.free)`;
   return { ...res, body: { ...res.body, message: `${message}${note}` } };
+}
+
+/**
+ * A signed-out read (a GET, no session) of `url`, as a visitor's browser sends it: `{ status, body }`, the body parsed
+ * as JSON when it is JSON. A kept-alive socket the server closed while the test did other work (each server closes an
+ * idle one after its own keep-alive timeout) fails before any answer (`UND_ERR_SOCKET`, "other side closed"); the read
+ * is sent once more, and the closed socket is not reused. It moves nothing, so a second send doubles nothing. Any other
+ * failure, and a second socket failure, fails the test.
+ */
+export async function signedOutRead(url, init = {}) {
+  const send = () => fetch(url, { ...init, method: 'GET' });
+  const res = await send().catch((error) => {
+    if (error?.cause?.code !== 'UND_ERR_SOCKET') throw error;
+    return send();
+  });
+  const text = await res.text();
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    /* not JSON: the body reads as null, as `res.json().catch(() => null)` did */
+  }
+  return { status: res.status, body };
 }
 
 /**
@@ -497,6 +682,24 @@ const frozenAt = new Map();
 export async function staffRestore(userId, reason = 'LOCAL TEST journey freeze lifted') {
   const expectedVersion = frozenAt.get(userId);
   if (!expectedVersion) throw new Error(`no staffFreeze of ${userId} in this run to lift`);
+  await restoreAt(userId, expectedVersion, reason);
+}
+
+/**
+ * Lifts a freeze a founder set some other way (the console's Account controls), at the version identity holds now, the
+ * same two-founder way as `staffRestore`.
+ */
+export async function staffRestoreCurrent(userId, reason = 'LOCAL TEST journey freeze lifted') {
+  const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
+  const ctx = await gates.makeContext({ log: () => {} });
+  const founders = await gates.approverSessions(ctx);
+  const read = await ctx.edge.query('identity', 'accountControls.getState', { target: { area: 'identity', userId } }, founders.a.token);
+  const current = read.json?.result?.data;
+  if (!current?.restricted) throw new Error(`no freeze of ${userId} to lift: ${read.status} ${read.text.slice(0, 300)}`);
+  await restoreAt(userId, current.version, reason);
+}
+
+async function restoreAt(userId, expectedVersion, reason) {
   const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
   const ctx = await gates.makeContext({ log: () => {} });
   const founders = await gates.approverSessions(ctx);
@@ -547,18 +750,16 @@ export function otherTrader() {
 /** Best bid and ask on the real book, as decimal strings, with up to `depth` levels a side in `body`. The journey's own
  * fills can take one side for a moment, so this waits for the market maker's next quote before it refuses. */
 export async function bestPrices(symbol = 'BTC/USDT', depth = 50, waitMs = 15_000) {
-  const until = Date.now() + waitMs;
-  for (;;) {
-    const { status, body } = await fetch(`${EDGE}/api/v1/orderbook/${encodeURIComponent(symbol)}?limit=${depth}`, {
-      headers: { origin: ORIGIN },
-    }).then(json);
-    if (status !== 200) throw new Error(`depth read refused: ${status} ${JSON.stringify(body).slice(0, 300)}`);
-    const bid = body.bids?.[0]?.[0];
-    const ask = body.asks?.[0]?.[0];
-    if (bid && ask) return { bid, ask, body };
-    if (Date.now() >= until) throw new Error(`the ${symbol} book has no bid or no ask: ${JSON.stringify(body).slice(0, 300)}`);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
+  return untilQuoted(
+    async () => {
+      const { status, body } = await fetch(`${EDGE}/api/v1/orderbook/${encodeURIComponent(symbol)}?limit=${depth}`, {
+        headers: { origin: ORIGIN },
+      }).then(json);
+      if (status !== 200) throw new Error(`depth read refused: ${status} ${JSON.stringify(body).slice(0, 300)}`);
+      return body;
+    },
+    { symbol, waitMs, between: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) },
+  );
 }
 
 /** Decimal strings as scaled bigints, 18 places (the ledger answers USDT with more than 8; no floats near money). */
@@ -579,3 +780,12 @@ export function fromUnits(units) {
 }
 /** price x amount, in units. */
 export const times = (a, b) => (toUnits(a) * toUnits(b)) / SCALE;
+
+/** The svc-trade market id of a listed spot symbol, from the public markets list; throws by name when it is not listed. */
+export async function marketIdOf(symbol) {
+  const res = await fetch(`${EDGE}/api/v1/markets?limit=500`);
+  if (res.status !== 200) throw new Error(`the public markets list answered ${res.status}`);
+  const market = (await res.json()).find((m) => m.symbol === symbol);
+  if (!market) throw new Error(`${symbol} is not listed on the stack`);
+  return market.id;
+}

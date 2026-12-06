@@ -1,24 +1,26 @@
-import { P2P_DELIST_REASONS, type P2pDelistReason } from '@intafaced/contracts';
+import type { P2pDelistReason } from '@intafaced/contracts';
+import {
+  CASH_RELEASE_MAX_SECONDS,
+  CASH_RELEASE_MIN_SECONDS,
+  CASH_TEXT_MAX,
+  NOTE_FORBIDDEN_MAX_WORDS,
+  NOTE_FORBIDDEN_WORD_MAX,
+  NOTE_GUIDANCE_MAX,
+  SETTLEMENT_WINDOW_MAX_SECONDS,
+  SETTLEMENT_WINDOW_MIN_SECONDS,
+} from '@intafaced/contracts/p2p-procedures';
 import { P2pError } from './p2p-service.js';
 import type { Sql } from 'postgres';
 import { isSupportedFiat } from '@intafaced/config';
 import {
   ANY_COUNTRY,
-  CASH_RELEASE_MAX_SECONDS,
-  CASH_RELEASE_MIN_SECONDS,
-  CASH_TEXT_MAX,
   InstrumentError,
-  NOTE_FORBIDDEN_MAX_WORDS,
-  NOTE_FORBIDDEN_WORD_MAX,
-  NOTE_GUIDANCE_MAX,
   fingerprintDetails,
   methodIdKey,
   normaliseCountry,
   normaliseMethodId,
   parseFieldSpecs,
   pickSchema,
-  SETTLEMENT_WINDOW_MAX_SECONDS,
-  SETTLEMENT_WINDOW_MIN_SECONDS,
   takeRefused,
   validateDetails,
   type FieldSpec,
@@ -41,7 +43,6 @@ import {
 /**
  * PAYMENT INSTRUMENTS — storage, disclosure, and the record of both.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE ONE THING THIS FILE IS FOR
  *
  * A seller's account details are visible to exactly one person, for exactly as
@@ -61,7 +62,6 @@ import {
  *   · not at `released` / `cancelled`, so a completed trade is not a permanent
  *     licence to read the account of someone you dealt with once.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * HOW "NOT LOGGED" IS MADE IMPOSSIBLE
  *
  * Not by discipline. The reveal is ONE statement, in which the SELECT of the
@@ -73,7 +73,6 @@ import {
  * The database holds up the other end: `instrument_access_log` has a BEFORE
  * UPDATE OR DELETE trigger that raises. The log cannot be tidied afterwards.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THERE ARE TWO COPIES OF THE DETAILS
  *
  * `payment_instruments.details` is the live one the owner maintains.
@@ -92,7 +91,6 @@ import {
  * appeal can still ask "was this the account the buyer was shown" without us
  * still holding the account.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * Doctrine §0.6: there is no money in this file. An instrument is a
  * destination; the value is in svc-ledger and moves only through recipes.
  */
@@ -239,7 +237,6 @@ interface InstrumentRow {
 }
 
 /** Why an operator retired a payment method in a market: the one list in contracts, which customer copy words. */
-export const DELIST_REASONS = P2P_DELIST_REASONS;
 export type DelistReason = P2pDelistReason;
 
 interface SchemaRow {
@@ -356,8 +353,6 @@ export class InstrumentService {
     const plain = this.keyProvider.open(stored._sealed, instrumentDetailsAad(instrumentId, ownerId));
     return parseOpenedInstrumentDetails(plain);
   }
-
-  // ── The operator's registry (§6.2 "any payment method", as data) ───────────
 
   /**
    * Register or replace what a method requires in a country.
@@ -514,8 +509,6 @@ export class InstrumentService {
     `;
     return pickSchema(rows.map(toSchema), methodId, country);
   }
-
-  // ── The owner's instruments ────────────────────────────────────────────────
 
   async createInstrument(input: {
     ownerId: string;
@@ -851,8 +844,6 @@ export class InstrumentService {
     }));
   }
 
-  // ── Attaching a destination to a trade ─────────────────────────────────────
-
   /**
    * Freeze the seller's destination onto a trade, inside the caller's
    * transaction.
@@ -1187,8 +1178,6 @@ export class InstrumentService {
     });
   }
 
-  // ── Retention ──────────────────────────────────────────────────────────────
-
   /**
    * Wipe the account details off closed trades past the retention window.
    *
@@ -1226,8 +1215,6 @@ export class InstrumentService {
     `;
     return { purged: rows.length };
   }
-
-  // ── internals ──────────────────────────────────────────────────────────────
 
   /**
    * Zero enabled schemas is not an empty picker — it is no payable rail.
@@ -1278,8 +1265,6 @@ export class InstrumentService {
   }
 }
 
-// ── Authorisation, as a pure decision ────────────────────────────────────────
-
 /**
  * WHO MAY SEE A TRADE'S PAYMENT DESTINATION.
  *
@@ -1316,8 +1301,6 @@ function decideRole(
   }
   return { role: null, reason: 'not_a_party' };
 }
-
-// ── Row mapping ──────────────────────────────────────────────────────────────
 
 /**
  * Labels for a snapshot's keys, from the method's schema whether or not the method is still accepted: a buyer paying an

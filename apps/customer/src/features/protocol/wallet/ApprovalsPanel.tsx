@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ProtocolAllowanceRow, ProtocolAllowances, ProtocolSwapToken } from '@intafaced/contracts/protocol-swap';
-import { Button, DataTable, EmptyState, Failure, Panel } from '../../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
+import { DataTable, EmptyState, Failure, Panel } from '../volt/parts';
 import { usePreferences } from '../../../shared/preferences';
-import { useResource } from '../../../shared/resource';
-import { useApi } from '../../session/session';
+import { useTimeout, useWhenSet } from '../../../shared/outside';
+import { held, useResource } from '../../../shared/resource';
+import { useApi } from '../../session';
 import { createProtocolApi, type RepresentationStatus } from '../api';
-import { REGION_BLOCKED_CODE } from '../region';
+import { isRegionBlocked } from '../region';
 import { formatUnits } from '../swap/swap-math';
 import { walletCopy } from './copy';
 import { RepresentationPanel } from './RepresentationPanel';
@@ -84,7 +86,7 @@ function Allowances({ owner, headers }: { owner: string; headers: string[] }) {
       setPending(null);
       return setProblem(
         t(
-          gate.code === REGION_BLOCKED_CODE
+          isRegionBlocked(gate.code)
             ? 'permitRefused_region'
             : gate.code === 'compliance.representation_unset'
               ? 'permitRefused_representation_unset'
@@ -127,50 +129,59 @@ function Allowances({ owner, headers }: { owner: string; headers: string[] }) {
   // A sent revoke is followed until it is mined; then the list is read again from the chain, and the row goes when it
   // reads zero. The service's node can be a block behind the wallet's, so the list is read again until its block reaches
   // the revoke's. A revert says so and leaves the row.
-  useEffect(() => {
-    const hash = pending?.hash;
-    if (!hash || pending.minedAt !== undefined) return;
-    let stopped = false;
-    void (async () => {
-      const mined = await waitMined(
-        (receipt) => wallet.read('eth_getTransactionReceipt', [receipt]),
-        hash,
-        REVOKE_FOLLOW_MS,
-        () => stopped,
-      );
-      if (stopped) return;
-      if (mined.status === 'timeout') {
-        setPending(null);
-        return setProblem(t('revokeNotMined'));
-      }
-      if (mined.status === 'reverted') {
-        setPending(null);
-        return setProblem(t('revokeReverted'));
-      }
-      setPending((now) => (now?.hash === hash ? { ...now, minedAt: mined.blockNumber ?? 0n } : now));
-      reload();
-    })();
-    return () => {
-      stopped = true;
-    };
-    // Follows one revoke by its hash.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending?.hash]);
-
-  useEffect(() => {
-    if (pending?.minedAt === undefined || !data) return;
-    if (BigInt(data.blockNumber) >= pending.minedAt) return setPending(null);
-    if (catchUp >= CATCH_UP_READS) {
+  const following = pending?.hash && pending.minedAt === undefined ? pending.hash : null;
+  const mined = useResource(
+    async (signal) =>
+      following
+        ? {
+            ok: true as const,
+            data: {
+              hash: following,
+              mined: await waitMined(
+                (receipt) => wallet.read('eth_getTransactionReceipt', [receipt]),
+                following,
+                REVOKE_FOLLOW_MS,
+                () => signal.aborted,
+              ),
+            },
+          }
+        : held<{ hash: string; mined: Awaited<ReturnType<typeof waitMined>> }>(),
+    `wallet:approvals:mined:${following ?? ''}`,
+  );
+  useWhenSet(mined.resource.status === 'ready' ? mined.resource.data : null, ({ hash, mined: outcome }) => {
+    if (outcome.status === 'timeout') {
       setPending(null);
-      return setProblem(t('revokeNotRead'));
+      return setProblem(t('revokeNotMined'));
     }
-    const timer = setTimeout(() => {
+    if (outcome.status === 'reverted') {
+      setPending(null);
+      return setProblem(t('revokeReverted'));
+    }
+    setPending((now) => (now?.hash === hash ? { ...now, minedAt: outcome.blockNumber ?? 0n } : now));
+    reload();
+  });
+
+  const catching =
+    pending?.minedAt === undefined || !data
+      ? null
+      : BigInt(data.blockNumber) >= pending.minedAt
+        ? 'read'
+        : catchUp >= CATCH_UP_READS
+          ? 'late'
+          : 'waiting';
+  if (catching === 'read') setPending(null);
+  if (catching === 'late') {
+    setPending(null);
+    setProblem(t('revokeNotRead'));
+  }
+  useTimeout(
+    () => {
       setCatchUp((count) => count + 1);
       reload();
-    }, CATCH_UP_EVERY_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending?.minedAt, data?.blockNumber, catchUp]);
+    },
+    catching === 'waiting' ? CATCH_UP_EVERY_MS : null,
+    `${pending?.minedAt}:${data?.blockNumber}:${catchUp}`,
+  );
 
   const tokens = data?.tokens ?? [];
   return (
@@ -194,8 +205,8 @@ function Allowances({ owner, headers }: { owner: string; headers: string[] }) {
           }}
         />
       )}
-      {data && <p className="muted">{t('approvalsNote', { block: data.blockNumber, from: data.logsFromBlock })}</p>}
-      {data?.approvalLogsUnread && <p className="muted">{t('approvalsLogsUnread')}</p>}
+      {data && <p className="lt-hint">{t('approvalsNote', { block: data.blockNumber, from: data.logsFromBlock })}</p>}
+      {data?.approvalLogsUnread && <p className="lt-hint">{t('approvalsLogsUnread')}</p>}
       {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
       <DataTable label={t('section_approvals')} headers={headers}>
         {resource.status === 'loading' && (
@@ -220,10 +231,10 @@ function Allowances({ owner, headers }: { owner: string; headers: string[] }) {
               <td>
                 {token ? tokenLabel(token, tokens) : row.token}
                 <br />
-                <small className="muted numeric">{shortContract(row.token)}</small>
+                <small className="lt-hint lt-mono">{shortContract(row.token)}</small>
               </td>
-              <td className="numeric">{spenderText(row, tokens, (pair) => t('approvalPool', { pair }))}</td>
-              <td className="numeric">
+              <td className="lt-mono">{spenderText(row, tokens, (pair) => t('approvalPool', { pair }))}</td>
+              <td className="lt-mono">
                 {row.unlimited
                   ? t('approvalUnlimited')
                   : token
@@ -234,7 +245,7 @@ function Allowances({ owner, headers }: { owner: string; headers: string[] }) {
                 {busy && pending?.hash ? (
                   <span role="status">{t('revoking')}</span>
                 ) : (
-                  <Button variant="secondary" disabled={pending !== null} onClick={() => void revoke(row, token)}>
+                  <Button tone="secondary" disabled={pending !== null} onClick={() => void revoke(row, token)}>
                     {t('revoke')}
                   </Button>
                 )}
@@ -243,8 +254,8 @@ function Allowances({ owner, headers }: { owner: string; headers: string[] }) {
           );
         })}
       </DataTable>
-      {data && data.unread > 0 && <p className="muted">{t('approvalsUnread', { count: String(data.unread) })}</p>}
-      {data?.truncated && <p className="muted">{t('approvalsTruncated')}</p>}
+      {data && data.unread > 0 && <p className="lt-hint">{t('approvalsUnread', { count: String(data.unread) })}</p>}
+      {data?.truncated && <p className="lt-hint">{t('approvalsTruncated')}</p>}
       {problem && <p role="alert">{problem}</p>}
     </>
   );

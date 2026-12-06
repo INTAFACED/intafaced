@@ -3,13 +3,12 @@
  * follower limit 100.5 against leader price 100 is 50 bps
  * (0.5 / 100 × 10000). Peak 100 minus current 60 is 40.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { CopyService } from '../controls/test-admission.js';
 import type { LookupLeaderFillPort } from './copy-service.js';
+import type { PlaceFollowerOrderInput } from './auto-mirror-place.js';
+import type { CopiedPosition } from './copied-positions.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { followResultFigure, type FollowResult } from './follow-result.js';
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './fee-share-law.js';
@@ -18,7 +17,7 @@ const FOLLOWER = '00000000-0000-4000-8000-0000000000a1';
 const LEADER = '00000000-0000-4000-8000-0000000000a2';
 const LEADER_B = '00000000-0000-4000-8000-0000000000a3';
 const principal = { userId: FOLLOWER } as import('@intafaced/auth').Principal;
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 const publishedFee: CopyFeeShareLaw = {
   published: true,
@@ -29,8 +28,6 @@ const publishedFee: CopyFeeShareLaw = {
 };
 
 const publishedJur: CopyJurisdictionLaw = { published: true, allowedRegions: ['SG'] };
-
-const here = dirname(fileURLToPath(import.meta.url));
 
 function baseFollow(leaderId = LEADER) {
   return {
@@ -43,12 +40,15 @@ function baseFollow(leaderId = LEADER) {
   };
 }
 
-function fill(fillId: string, input: { qty: string; notional: string; price?: string; marketId?: string; userId?: string }) {
+function fill(
+  fillId: string,
+  input: { qty: string; notional: string; price?: string; marketId?: string; userId?: string; side?: 'buy' | 'sell' },
+) {
   return {
     fillId,
     userId: input.userId ?? LEADER,
     marketId: input.marketId ?? 'BTC-USDT',
-    side: 'buy' as const,
+    side: input.side ?? ('buy' as const),
     qty: parseAmount(input.qty),
     notional: parseAmount(input.notional),
     ...(input.price !== undefined ? { price: parseAmount(input.price) } : {}),
@@ -65,6 +65,8 @@ function service(options: {
   place?: (orderId: string) => { orderId: string };
   figure?: () => { figure: Amount | null; missing: string | null };
   places?: { n: number };
+  placed?: PlaceFollowerOrderInput[];
+  copied?: CopiedPosition[];
 }) {
   const places = options.places ?? { n: 0 };
   return new CopyService(new MemoryLedger(), {
@@ -74,11 +76,13 @@ function service(options: {
     placeMirrorEnabled: true,
     inspectMarket: async () => ({ paper: false }),
     lookupLeaderFill: lookup(options.rows ?? []),
-    placeFollowerOrder: async () => {
+    placeFollowerOrder: async (_principal, input) => {
+      options.placed?.push(input);
       places.n += 1;
       return options.place ? options.place(`ord-${places.n}`) : { orderId: `ord-${places.n}` };
     },
     ...(options.figure ? { readResultFigure: async () => options.figure!() } : {}),
+    ...(options.copied ? { copiedPositions: async () => options.copied! } : {}),
   });
 }
 
@@ -306,6 +310,68 @@ describe('concurrency cap', () => {
   });
 });
 
+describe('concurrency cap holds new buys only (#12975)', () => {
+  it("plans the leader's sell on a follow at its limit, while a new buy is still refused", async () => {
+    const store = new MemoryCopyFollowStore();
+    const rows = [
+      fill('b1', { qty: '0.01', notional: '10', price: '1000' }),
+      fill('b2', { qty: '0.01', notional: '10', price: '1000' }),
+      fill('s1', { qty: '0.01', notional: '10', price: '1000', side: 'sell' }),
+    ];
+    // The b1 copy, bought and still open: what the leader's sell closes.
+    const copied: CopiedPosition[] = [];
+    const copy = service({ store, rows, copied });
+    const followed = await copy.follow(principal, { ...baseFollow(), maxConcurrent: 1 });
+    await copy.planMirrorForFollow(principal, {
+      followId: followed.followId,
+      fillId: 'b1',
+      marketId: 'BTC-USDT',
+      side: 'buy',
+      qty: '0.01',
+      notional: '10',
+    });
+    await copy.grantSessionKey(principal, { followId: followed.followId });
+    const first = await copy.placeMirrorForFollow(principal, { followId: followed.followId, fillId: 'b1', leaderPaper: false });
+    store.noteMirrorOrderState(first.orderId, 'open');
+    copied.push({
+      orderId: first.orderId,
+      leaderFillId: 'b1',
+      symbol: 'BTC-USDT',
+      marketId: 'BTC-USDT',
+      baseAsset: 'BTC',
+      lotSize: parseAmount('0.0001'),
+      bought: parseAmount('0.01'),
+      open: parseAmount('0.01'),
+      closing: 0n,
+      status: 'open',
+      placedAt: new Date(),
+    });
+
+    await expect(
+      copy.planMirrorForFollow(principal, {
+        followId: followed.followId,
+        fillId: 'b2',
+        marketId: 'BTC-USDT',
+        side: 'buy',
+        qty: '0.01',
+        notional: '10',
+      }),
+    ).rejects.toMatchObject({ code: 'trade.copy_concurrency_exceeded' });
+
+    const sell = await copy.planMirrorForFollow(principal, {
+      followId: followed.followId,
+      fillId: 's1',
+      marketId: 'BTC-USDT',
+      side: 'sell',
+      qty: '0.01',
+      notional: '10',
+    });
+    expect(sell.reason).toBe('within_envelope');
+    const closed = await copy.placeMirrorForFollow(principal, { followId: followed.followId, fillId: 's1', leaderPaper: false });
+    expect(closed.orderId).toBe('ord-2');
+  });
+});
+
 describe('drawdown stop', () => {
   it('refuses peak 100 current 60 against cap 30, passes cap 50, and refuses a null figure', async () => {
     const store = new MemoryCopyFollowStore();
@@ -426,9 +492,23 @@ describe('leverage is a typed door only', () => {
       code: 'trade.copy_leverage_unsupported',
     });
     expect(await copy.listMyFollows(principal, 10)).toEqual([]);
-    const src = readFileSync(join(here, 'auto-mirror-place.ts'), 'utf8');
-    expect(src).not.toMatch(/leverage/);
-    expect(src).toMatch(/limit/);
+    // A follow without it mirrors as a plain limit order: a price from the plan, and no leverage or margin to carry.
+    const placed: PlaceFollowerOrderInput[] = [];
+    const plain = service({ rows: [fill('lev-0', { qty: '1', notional: '100', price: '100' })], placed });
+    const followed = await plain.follow(principal, baseFollow());
+    await plain.planMirrorForFollow(principal, {
+      followId: followed.followId,
+      fillId: 'lev-0',
+      marketId: 'BTC-USDT',
+      side: 'buy',
+      qty: '1',
+      notional: '100',
+    });
+    await plain.grantSessionKey(principal, { followId: followed.followId });
+    await plain.placeMirrorForFollow(principal, { followId: followed.followId, fillId: 'lev-0', leaderPaper: false });
+    expect(placed).toHaveLength(1);
+    expect(formatAmount(placed[0]!.price)).toBe('100');
+    expect(Object.keys(placed[0]!).filter((key) => /leverage|margin/i.test(key))).toEqual([]);
   });
 });
 
@@ -485,6 +565,10 @@ describe('presented follow keys', () => {
       'maxNotionalPerOrder',
       'maxAggregateExposure',
       'fixedOrderSize',
+      'sizingMode',
+      'smartSync',
+      'maxPerMarket',
+      'maxPerDay',
       'reserve',
       'maxLoss',
       'maxSlippageBps',

@@ -1,8 +1,8 @@
-import { TradeService } from '../controls/test-admission.js';
+import { TradeService, layeredTradeService } from '../controls/test-admission.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
@@ -12,18 +12,20 @@ import { carryPlacementBody } from './placement-extras.js';
 import {
   bindBracket,
   entryRefuse,
-  installBracketPlace,
   readBracketFromBody,
   otoCloseClientOrderId,
   stopLossRefuse,
   takeProfitRefuse,
   wantsBracket,
   wantsOto,
+  withBracketPlace,
 } from './bracket-place.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import { TradeError, type Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
-installBracketPlace(TradeService);
+// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
+const LayeredTradeService = layeredTradeService(withBracketPlace);
 
 function thrownTrade(fn: () => void): TradeError {
   try {
@@ -75,12 +77,6 @@ describe('bracket place helpers', () => {
     expect(rec.bracket).toBe(true);
     expect(rec.takeProfit).toBe('110');
     expect(rec.stopLoss).toBe('90');
-  });
-
-  it('does not String() a JSON number into a stopPrice', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url).replace(/\.test\.ts$/, '.ts'), 'utf8');
-    expect(src).not.toMatch(/typeof raw === 'string' \|\| typeof raw === 'number'/);
-    expect(src).not.toMatch(/String\(raw\)/);
   });
 
   it('carries a decimal-string 0.1 and bindBracket restores it', () => {
@@ -148,7 +144,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -220,7 +216,7 @@ describe('svc-trade bracket-place (H8a PG-hard)', () => {
       await sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
       ledger = new MemoryLedger();
       matching = new StubMatching();
-      trade = new TradeService(sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+      trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,

@@ -1,0 +1,335 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_RECORD_DEPOSIT } from '@intafaced/contracts/bank-own-moves-procedures';
+import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
+import type { VenueUp } from '../venue-api';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
+
+// The trading account sheet's move in, its second leg: the wallet's own deposit to the venue is asked of the wallet
+// once per move, whether svc-bank's record of it fails, the button is pressed twice, or two tabs press it; and the room
+// says the venue credited it only when the venue's own deposit record for the sent hash says so.
+
+const OWNER = '0x1111111111111111111111111111111111111111';
+const HASH = `0x${'ab'.repeat(32)}`;
+const ROUTE = {
+  chainId: 84532,
+  token: '0x2222222222222222222222222222222222222222',
+  tokenDecimals: 6,
+  address: '0x3333333333333333333333333333333333333333',
+  asset: 'USDC',
+};
+// One move whose partner leg is sent and whose deposit leg is not: the room offers its deposit.
+const MOVE = {
+  id: 'move-1',
+  direction: 'in' as const,
+  assetId: 'USDC',
+  amount: '600',
+  wallet: OWNER,
+  status: 'sent' as const,
+  partner: 'TEST partner',
+  partnerRef: null,
+  partnerFee: null,
+  deliveryTx: `0x${'cd'.repeat(32)}`,
+  depositTx: null as string | null,
+  depositConfirmed: false,
+  createdAt: '2026-12-04T00:00:00.000Z',
+  sentAt: '2026-12-04T00:00:01.000Z',
+  depositAt: null as string | null,
+};
+const refused = (code: string) => ({ ok: false as const, reason: 'unavailable', message: `refused: ${code}`, code });
+
+const world = vi.hoisted(() => ({
+  sends: 0,
+  recordRefusals: 0,
+  recorded: [] as string[],
+  deposits: null as null | { ok: boolean; data?: unknown },
+  balances: null as null | { ok: boolean; data?: unknown },
+  spaces: [] as unknown[],
+}));
+
+function callFor(record: unknown, input: { depositTx?: string }) {
+  if (record === BANK_SPACES_LIST) return { ok: true, data: world.spaces };
+  if (record === BANK_OWN_MOVES_LIST)
+    return { ok: true, data: [world.recorded.length > 0 && world.recordRefusals === 0 ? { ...MOVE, depositTx: world.recorded[0] } : MOVE] };
+  if (record === BANK_OWN_MOVES_RECORD_DEPOSIT) {
+    world.recorded.push(input.depositTx!);
+    if (world.recordRefusals > 0) {
+      world.recordRefusals -= 1;
+      return refused('bank.unavailable');
+    }
+    return { ok: true, data: { ...MOVE, depositTx: input.depositTx, depositAt: '2026-12-04T00:00:02.000Z' } };
+  }
+  return refused('not.in.this.test');
+}
+
+const api = {
+  call: vi.fn(async (record: unknown, input: { depositTx?: string }) => callFor(record, input)),
+  rest: vi.fn(async (path: string) => {
+    if (path === '/venue/status')
+      return { ok: true, data: { enabled: true, available: true, test: true, chainId: ROUTE.chainId, deposit: ROUTE } };
+    if (path === '/venue/deposits') return world.deposits;
+    if (path === '/venue/balances') return world.balances;
+    return refused('not.in.this.test');
+  }),
+};
+// Every other venue read the room makes answers that the venue is down; the move in's balance read answers the world's.
+const venueApi = new Proxy(
+  {},
+  { get: (_, name) => (name === 'then' ? undefined : async () => (name === 'balances' ? world.balances : refused('venue_down'))) },
+);
+const STATUS = {
+  enabled: true,
+  available: true,
+  test: true,
+  chainId: null,
+  venue: { id: 'test-venue', displayName: 'TEST venue simulator', proofLevel: 'simulator' },
+  venues: [],
+} as Partial<VenueUp> as VenueUp;
+
+vi.mock('../../session', async (original) => ({
+  ...(await original<typeof import('../../session')>()),
+  useSession: () => ({ api, userId: 'u-1' }),
+}));
+vi.mock('../venue/VenueKit', async (original) => ({
+  ...(await original<typeof import('../venue/VenueKit')>()),
+  useVenueApi: () => venueApi,
+  useOwner: () => OWNER,
+  useVenueActions: () => ({ run: vi.fn() }),
+}));
+vi.mock('./TradingStatement', () => ({ TradingStatement: () => null }));
+vi.mock('../../protocol', async (original) => ({
+  ...(await original<typeof import('../../protocol')>()),
+  useWallet: () => ({
+    sign: async (request: { kind: string }) => {
+      if (request.kind !== 'transaction') return { status: 'failed', message: 'not in this test' };
+      world.sends += 1;
+      await Promise.resolve();
+      return { status: 'sent', hash: HASH };
+    },
+  }),
+}));
+vi.mock('../../../shared/preferences', async (original) => {
+  const real = await original<typeof import('../../../shared/preferences')>();
+  return { ...real, usePreferences: () => real.currentPreferences() };
+});
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const { TradingAccountSheet } = await import('./TradingAccountSheet');
+const recorded = await recordedVenueAccount('J-derivatives-03-hl-venue');
+
+/** Web Locks across the tabs of one browser: a lock asked for "if available" while held answers null. */
+function installLocks() {
+  const held = new Set<string>();
+  const locks = {
+    request: async (name: string, _opts: unknown, run: (lock: { name: string } | null) => unknown) => {
+      if (held.has(name)) return run(null);
+      held.add(name);
+      try {
+        return await run({ name });
+      } finally {
+        held.delete(name);
+      }
+    },
+  };
+  Object.defineProperty(navigator, 'locks', { value: locks, configurable: true });
+}
+
+let tabs: { host: HTMLDivElement; root: Root }[];
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  installLocks();
+  world.sends = 0;
+  world.recordRefusals = 0;
+  world.recorded = [];
+  world.spaces = [];
+  world.deposits = { ok: true, data: { venueId: 'test-venue', asOf: '2026-12-04T00:00:00.000Z', value: [] } };
+  world.balances = { ok: true, data: { venueId: 'test-venue', asOf: '2026-12-04T00:00:00.000Z', value: recorded.balances } };
+  tabs = [];
+});
+afterEach(() => {
+  for (const tab of tabs) {
+    act(() => tab.root.unmount());
+    tab.host.remove();
+  }
+  vi.useRealTimers();
+});
+
+async function openTab() {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  tabs.push({ host, root });
+  await act(async () => root.render(<TradingAccountSheet status={STATUS} onClose={() => {}} />));
+  await advance(10);
+  return host;
+}
+const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+/** The room's button that finishes the unfinished move: its deposit, or its record when the deposit was sent. */
+const finish = (host: HTMLElement) =>
+  [...host.querySelectorAll<HTMLButtonElement>('[data-testid="move-in"] button')].find((b) =>
+    /^(Deposit to|Record it)/.test(b.textContent ?? ''),
+  );
+
+describe('the move in: one deposit per move', () => {
+  it('svc-bank fails to record the deposit: pressed again, the wallet is not asked again and the same hash is recorded', async () => {
+    world.recordRefusals = 3;
+    const tab = await openTab();
+    await act(async () => finish(tab)!.click());
+    await advance(10_000);
+    expect(world.sends).toBe(1);
+    const again = finish(tab);
+    expect(again, 'the room offers to finish the move again').toBeTruthy();
+    await act(async () => again!.click());
+    await advance(10_000);
+    expect(world.sends, 'the wallet is asked for one transfer').toBe(1);
+    expect(world.recorded.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(world.recorded)).toEqual(new Set([HASH]));
+  });
+
+  it('a second press before the first one moves on asks the wallet for nothing more', async () => {
+    const tab = await openTab();
+    const button = finish(tab)!;
+    await act(async () => {
+      button.click();
+      button.click();
+    });
+    await advance(10_000);
+    expect(world.sends).toBe(1);
+  });
+
+  it('two tabs press it: the wallet is asked once', async () => {
+    const first = await openTab();
+    const second = await openTab();
+    await act(async () => {
+      finish(first)!.click();
+      finish(second)!.click();
+    });
+    await advance(10_000);
+    expect(world.sends).toBe(1);
+  });
+});
+
+describe('the move in: "credited" only from the venue', () => {
+  it('the venue can’t be read: the move never reads credited', async () => {
+    world.deposits = refused('venue_down');
+    world.balances = refused('venue_down');
+    const tab = await openTab();
+    await act(async () => finish(tab)!.click());
+    await advance(130_000);
+    const said = tab.querySelector('[data-testid="move-in"]')!.textContent ?? '';
+    expect(said).not.toMatch(/credited/);
+    expect(said).toContain('Sent 600.00 USDC to TEST venue simulator, waiting for it to credit it.');
+  });
+
+  it('the venue never reports it credited: after the room stops waiting, it never reads credited', async () => {
+    const tab = await openTab();
+    await act(async () => finish(tab)!.click());
+    await advance(130_000);
+    const said = tab.querySelector('[data-testid="move-in"]')!.textContent ?? '';
+    expect(said).not.toMatch(/credited/);
+    expect(tab.querySelector('[data-testid="move-result"]')?.getAttribute('data-credit')).toBe('waiting');
+  });
+
+  it('the venue’s deposit record for the sent hash says credited: done, credited', async () => {
+    world.deposits = {
+      ok: true,
+      data: {
+        venueId: 'test-venue',
+        asOf: '2026-12-04T00:00:03.000Z',
+        value: [
+          {
+            depositRef: 'dep-1',
+            txHash: HASH,
+            asset: 'USDC',
+            amount: '600',
+            status: 'credited',
+            confirmations: 1,
+            required: 1,
+            reason: null,
+            seenAt: '2026-12-04T00:00:03.000Z',
+            explorerUrl: null,
+          },
+        ],
+      },
+    };
+    const tab = await openTab();
+    await act(async () => finish(tab)!.click());
+    await advance(5_000);
+    expect(world.sends).toBe(1);
+    expect(tab.querySelector('[data-testid="move-result"]')?.textContent).toContain('Done: TEST venue simulator credited 600.00 USDC.');
+  });
+});
+
+/** The partner's main account in an asset, as svc-bank's spaces list reads it from the partner. */
+const held = (assetId: string, balance: string) => ({
+  id: `space-${assetId}`,
+  assetId,
+  kind: 'primary',
+  name: 'Main',
+  balance,
+  ledgerAccount: null,
+  heldAt: {
+    label: 'TEST partner bank',
+    asOf: '2026-12-04T00:00:00.000Z',
+    figure: {
+      state: 'known',
+      source: 'TEST partner bank',
+      amount: balance,
+      asOf: '2026-12-04T00:00:00.000Z',
+      staleAfterMs: 60_000,
+      reason: null,
+    },
+  },
+});
+
+/** Types an amount into the move in and presses Review move. */
+async function review(host: HTMLElement, amount: string) {
+  const field = host.querySelector<HTMLInputElement>('[data-testid="move-in"] input[name="move-amount"]')!;
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  await act(async () => {
+    set.call(field, amount);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const button = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="move-in"] button')].find(
+    (b) => b.textContent === 'Review move',
+  )!;
+  await act(async () => button.click());
+  await advance(10);
+}
+
+describe('the move in above what the partner reports free (J-derivatives-25 #3)', () => {
+  it('is refused at Review with the partner’s free figure, before the second factor or the wallet is asked', async () => {
+    world.spaces = [held('USDC', '1000')];
+    const tab = await openTab();
+    await review(tab, '5000');
+    const refusal = tab.querySelector('[data-testid="move-refusal"] [data-refusal-body]');
+    expect(refusal?.textContent).toBe(
+      'TEST partner bank reports 1000 USDC free in your account, so 5000 USDC cannot move. Nothing was sent.',
+    );
+    expect(tab.querySelector('[data-testid="move-refusal"] code')?.textContent).toBe('bank.own_move_above_free');
+    expect(tab.querySelector('[data-testid="move-review"]'), 'no review, so no second factor is asked').toBeNull();
+    expect(world.sends).toBe(0);
+  });
+
+  it('the partner holds the person’s money in another asset only: refused, naming that it reports no figure in the move’s asset', async () => {
+    world.spaces = [held('USDT', '1000')];
+    const tab = await openTab();
+    await review(tab, '5000');
+    expect(tab.querySelector('[data-testid="move-refusal"] [data-refusal-body]')?.textContent).toBe(
+      'TEST partner bank does not report a figure for USDC in your account, so 5000 USDC cannot move. Nothing was sent.',
+    );
+    expect(tab.querySelector('[data-testid="move-review"]')).toBeNull();
+  });
+
+  it('exactly the free figure goes on to review', async () => {
+    world.spaces = [held('USDC', '1000')];
+    const tab = await openTab();
+    await review(tab, '1000');
+    expect(tab.querySelector('[data-testid="move-refusal"]')).toBeNull();
+    expect(tab.querySelector('[data-testid="move-review"]')).not.toBeNull();
+  });
+});

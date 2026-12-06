@@ -1,6 +1,6 @@
 /**
- * Access rules for the Lit glass look (WCAG 2.2 AA). Loaded after lit.css; every rule is scoped to
- * data-look="lit", so the app with the look off is unchanged. Owner: the access lane (B4).
+ * Access rules for the Volt look (WCAG 2.2 AA). Loaded after lit.css; every rule is scoped to
+ * data-look="lit", which the customer app's root always carries. Owner: the access lane (B4).
  * Logical properties only, so a right-to-left page is a dir flip, not a second stylesheet.
  */
 
@@ -52,7 +52,7 @@
   :where(:root[data-look='lit']) :where(.lit-surface, .lit-key__face, .lit-segmented, .lit-field-control input) {
     border: 1px solid CanvasText;
   }
-  :where(:root[data-look='lit']) :where(.lit-button, .lit-key, [role='switch'], [role='tab']) {
+  :where(:root[data-look='lit']) :where(.lit-button, [role='switch'], [role='tab']) {
     border: 1px solid ButtonText;
     forced-color-adjust: auto;
   }

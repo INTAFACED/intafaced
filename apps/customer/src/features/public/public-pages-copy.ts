@@ -2,7 +2,6 @@ import { defineCopy } from '../../shared/i18n';
 
 // English source only. Every page here says what exists and what does not; nothing is promised that the product cannot do today.
 export const pagesCopy = defineCopy('public-pages', {
-  // Partner
   partnerTitle: 'Work with Intafaced',
   partnerLead: 'Partner, integration and referral enquiries are read by a person.',
   partnerFormTitle: 'Send an enquiry',
@@ -27,7 +26,6 @@ export const pagesCopy = defineCopy('public-pages', {
   partnerMerchantTitle: 'Taking payments for a business?',
   partnerMerchantBody: 'Merchant accounts are opened from Pay, with business verification, not through a partner enquiry.',
   partnerMerchantOpen: 'Open merchant set-up',
-  // Notices
   noticeTitle: 'Notices',
   noticeAccountTitle: 'Notices about your account',
   noticeAccountBody: 'Order fills, verification results and rank changes arrive in your private inbox, not on this page.',
@@ -37,7 +35,6 @@ export const pagesCopy = defineCopy('public-pages', {
   noticeStuckBody: 'Search the help centre first. If it does not cover it, write to us.',
   noticeHelp: 'Open the help centre',
   noticeBack: 'Back to notices',
-  // App
   appTitle: 'Get the app',
   appNoneTitle: 'There is no store app',
   appNoneBody: 'No App Store or Google Play release has been published. The web app works in your phone browser and uses the same account.',
@@ -62,9 +59,7 @@ export const pagesCopy = defineCopy('public-pages', {
   campSignIn: 'Sign in to open',
   // About and landing
   insideTitle: 'What is inside today',
-  insideIntro: 'Every room below is part of the app now. Some wait on a connected service and say so when you open them.',
-  rooms: '{count} rooms',
-  roomsOne: '1 room',
+  insideIntro: 'Explore what is in your account today. Anything still being rolled out says so when you open it.',
   andMore: 'and {count} more',
   openDoor: 'Open {door}',
   reachTitle: 'Talk to us',

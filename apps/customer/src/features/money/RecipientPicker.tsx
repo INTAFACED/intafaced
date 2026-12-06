@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { Button } from '../../shared/ui';
+import { Button as KitButton, Field as KitField } from '@intafaced/ui/lit';
 import { cleanHandle, resolveHandle } from '../../data/identity';
 import { useActivity } from '../../data/activity';
-import { useSession } from '../session/session';
-import { filterPayees, forgetPayee, identityChanged, readPayees, recentHandles, rememberPayee, type Payee } from './payees';
+import { useSession } from '../session';
+import { filterPayees, forgetPayee, identityChanged, readPayees, recentHandles, rememberPayee, type Payee } from '../../shared/payees';
 import { recipientCopy } from './recipient-copy';
 import './bank-depth.css';
 
@@ -75,8 +76,8 @@ export function RecipientPicker({ value, onChange }: { value: Payee | null; onCh
             <Copy k="selected" params={{ handle: value.handle }} />
           </strong>
           {userId && (
-            <button
-              type="button"
+            <KitButton
+              tone="bare"
               className="bd-link"
               disabled={remembered || saved.some((row) => row.userId === value.userId)}
               onClick={() => {
@@ -85,7 +86,7 @@ export function RecipientPicker({ value, onChange }: { value: Payee | null; onCh
               }}
             >
               {remembered || saved.some((row) => row.userId === value.userId) ? t('saveDone') : t('save')}
-            </button>
+            </KitButton>
           )}
         </div>
         <Button
@@ -103,14 +104,14 @@ export function RecipientPicker({ value, onChange }: { value: Payee | null; onCh
   const shown = filterPayees(saved, text);
   if (moved)
     return (
-      <div className="bd-recipient" role="alert">
+      <div className="lt-stack" role="alert">
         <h4 className="bd-subhead">
           <Copy k="changedTitle" />
         </h4>
         <p>
           <Copy k="changedBody" params={{ handle: moved.handle }} />
         </p>
-        <div className="actions">
+        <div className="lt-actions">
           <Button
             onClick={() => {
               if (userId)
@@ -128,7 +129,7 @@ export function RecipientPicker({ value, onChange }: { value: Payee | null; onCh
       </div>
     );
   return (
-    <div className="bd-recipient">
+    <div className="lt-stack">
       <form
         className="bd-recipient__search"
         onSubmit={(event) => {
@@ -136,27 +137,21 @@ export function RecipientPicker({ value, onChange }: { value: Payee | null; onCh
           void lookup(text);
         }}
       >
-        <label className="field">
-          <span>
-            <Copy k="label" />
-          </span>
-          <input
-            value={text}
-            placeholder={t('placeholder')}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            aria-invalid={problem !== null}
-            aria-describedby="bd-recipient-help"
-            onChange={(event) => {
-              setText(event.target.value);
-              setProblem(null);
-            }}
-          />
-          <small id="bd-recipient-help" className={problem ? 'error-text' : ''} role={problem ? 'alert' : undefined}>
-            {problem ? t(problem) : t('hint')}
-          </small>
-        </label>
+        <KitField
+          id="bd-recipient"
+          label={t('label')}
+          value={text}
+          placeholder={t('placeholder')}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          hint={problem ? undefined : t('hint')}
+          error={problem ? t(problem) : undefined}
+          onChange={(event) => {
+            setText(event.target.value);
+            setProblem(null);
+          }}
+        />
         <Button type="submit" variant="secondary" disabled={busy || !text.trim()}>
           {busy ? t('finding') : t('find')}
         </Button>
@@ -169,21 +164,21 @@ export function RecipientPicker({ value, onChange }: { value: Payee | null; onCh
           <ul className="bd-chips">
             {shown.map((row) => (
               <li key={row.userId}>
-                <button type="button" className="bd-chip" disabled={busy} onClick={() => void lookup(row.handle)}>
+                <KitButton tone="bare" className="bd-chip" disabled={busy} onClick={() => void lookup(row.handle)}>
                   @{row.handle}
-                </button>
-                <button
-                  type="button"
+                </KitButton>
+                <KitButton
+                  tone="bare"
                   className="bd-chip-x"
                   aria-label={t('remove', { handle: row.handle })}
                   onClick={() => userId && setSaved(forgetPayee(userId, row.userId))}
                 >
                   ×
-                </button>
+                </KitButton>
               </li>
             ))}
           </ul>
-          <small className="money-caption">
+          <small className="lt-muted">
             <Copy k="savedNote" />
           </small>
         </section>
@@ -196,14 +191,14 @@ export function RecipientPicker({ value, onChange }: { value: Payee | null; onCh
           <ul className="bd-chips">
             {recents.map((handle) => (
               <li key={handle}>
-                <button type="button" className="bd-chip" disabled={busy} onClick={() => void lookup(handle)}>
+                <KitButton tone="bare" className="bd-chip" disabled={busy} onClick={() => void lookup(handle)}>
                   @{handle}
-                </button>
+                </KitButton>
               </li>
             ))}
           </ul>
         ) : (
-          <small className="money-caption">
+          <small className="lt-muted">
             <Copy k="recentNone" />
           </small>
         )}

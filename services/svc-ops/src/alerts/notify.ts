@@ -20,7 +20,7 @@ import {
   VENDOR_EMAIL,
   VENDOR_PUSH,
   VENDOR_SMS,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/ops-alert-notify';
 import { OpsError } from '../codes.js';
 import { assertChannelTarget } from './channel-target.js';
 
@@ -212,9 +212,26 @@ export function parseMatchers(raw: unknown): OpsAlertMatcher[] {
   });
 }
 
+const STAR_STOPS_AT = new Set(['\n', '\r', '\u2028', '\u2029']);
+
 function wildcard(pattern: string, value: string): boolean {
-  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*');
-  return new RegExp(`^${escaped}$`).test(value.slice(0, 200));
+  const text = value.slice(0, 200);
+  const size = pattern.length;
+  const emptyRow = (): boolean[] => Array.from({ length: size + 1 }, () => false);
+  let matchedPrefixes = emptyRow();
+  matchedPrefixes[0] = true;
+  for (let j = 1; j <= size && pattern[j - 1] === '*'; j += 1) matchedPrefixes[j] = true;
+  for (const char of text.split('')) {
+    const next = emptyRow();
+    for (let j = 1; j <= size; j += 1) {
+      next[j] =
+        pattern[j - 1] === '*'
+          ? next[j - 1] === true || (matchedPrefixes[j] === true && !STAR_STOPS_AT.has(char))
+          : matchedPrefixes[j - 1] === true && pattern[j - 1] === char;
+    }
+    matchedPrefixes = next;
+  }
+  return matchedPrefixes[size] === true;
 }
 
 export function matchersHold(matchers: readonly OpsAlertMatcher[], labels: Readonly<Record<string, string>>): boolean {

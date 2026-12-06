@@ -1,12 +1,13 @@
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { MODULE_IDS, isModuleId, type ModuleId } from '@intafaced/config';
+import { notNormalReason } from './path-normal-form.js';
 import { UPSTREAMS } from './routes.js';
 
 /**
  * THE OPERATOR KILL-SWITCH, AT THE FRONT DOOR (§14.6).
  *
- * ── What was actually there before this file ────────────────────────────────
+ * ── What was actually there before this file
  *
  * `packages/config/src/flags.ts` has held a complete kill-switch model since
  * the beginning: `FlagContext.disabledModules`, and `isEnabled()` giving it
@@ -28,7 +29,7 @@ import { UPSTREAMS } from './routes.js';
  * an operator can reach, and this is the first thing in the platform that is
  * reachable.
  *
- * ── Why the edge, and not each service ──────────────────────────────────────
+ * ── Why the edge, and not each service
  *
  * Because the edge is the one component every request already passes through,
  * and because a switch that lives in fifteen processes has to be flipped
@@ -41,7 +42,7 @@ import { UPSTREAMS } from './routes.js';
  * Defence in depth means both, and the one that can be flipped without a deploy
  * is the one an operator can actually use.
  *
- * ── The rule that makes it a safety control rather than a trap ──────────────
+ * ── The rule that makes it a safety control rather than a trap
  *
  * A killed module refuses NEW COMMITMENTS and keeps LETTING PEOPLE OUT. That is
  * §14's own example — "`trade.spot` disabled refuses new orders while still
@@ -111,6 +112,7 @@ export interface RestRelease {
 export const ALWAYS_ALLOWED_REST: readonly RestRelease[] = [
   { method: 'DELETE', pattern: /^\/api\/v1\/orders\/[^/]+$/, what: 'cancel one order (CCXT REST)' },
   { method: 'DELETE', pattern: /^\/api\/v1\/orders$/, what: 'cancel all orders (CCXT REST)' },
+  { method: 'DELETE', pattern: /^\/api\/v1\/futures\/orders\/[^/]+$/, what: 'cancel one futures order' },
   // DELETE /positions/:id is cancel-shaped and does not release margin. The close
   // routes do. A kill that traps open positions is not a safety control.
   {
@@ -198,6 +200,15 @@ export function procedureLeaf(procedure: string): string {
   return parts[parts.length - 1] ?? procedure;
 }
 
+function rawDotSegment(rawUrl: string): boolean {
+  const raw = rawUrl.split(/[?#]/)[0] ?? '';
+  const path = raw.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/\\]*/i, '');
+  return path.split(/[/\\]/).some((segment) => {
+    const dots = segment.replace(/%2e/gi, '.');
+    return dots === '.' || dots === '..';
+  });
+}
+
 /**
  * The path this request will actually reach an upstream on — or null when there
  * is no single answer, which is itself a refusal.
@@ -222,8 +233,9 @@ export function procedureLeaf(procedure: string): string {
  *
  * `new URL` collapses `.` and `..` INCLUDING their percent-encoded forms —
  * `%2e%2e` and `%2E%2E` resolve exactly like `..` (checked against this Node,
- * not assumed). So for those the resolved path is already the one the proxy
- * will use, and there is nothing to refuse.
+ * not assumed). The resolved path would be the one the proxy uses, but any
+ * check that read the raw target first (the beta's public front) named
+ * another, so a raw dot segment (`/` or `\\` separated) is refused before resolving.
  *
  * What it does NOT collapse is a dot segment hidden behind an ENCODED SLASH.
  * `/api/trade/..%2fidentity/x` and `/api/trade/%2f../identity/x` survive
@@ -234,6 +246,10 @@ export function procedureLeaf(procedure: string): string {
  * means the edge and the upstream cannot be made to agree, and a request nobody
  * can route to one place does not get to pick.
  *
+ * Also refused: a path not in normal form (`path-normal-form.ts`), such as an
+ * escaped unreserved character. `/api/trade/%69nternal/x` passed every string
+ * comparison here and was served by the upstream's `/internal/x` handler.
+ *
  * Deliberately NOT refused: a segment that merely decodes to contain a slash,
  * such as `/api/v1/orders/BTC%2FUSDT`. That is an ordinary CCXT symbol, and the
  * cancel paths in `ALWAYS_ALLOWED_REST` are the release routes that let users
@@ -241,6 +257,8 @@ export function procedureLeaf(procedure: string): string {
  * closes. Only a decoded DOT SEGMENT is refused.
  */
 export function resolvedPathname(rawUrl: string): string | null {
+  if (rawDotSegment(rawUrl)) return null;
+
   let pathname: string;
   try {
     pathname = new URL(rawUrl, 'http://edge.invalid').pathname;
@@ -256,6 +274,10 @@ export function resolvedPathname(rawUrl: string): string | null {
     return null;
   }
   if (decoded.split('/').some((segment) => segment === '.' || segment === '..')) return null;
+
+  // A path not in normal form (`%69nternal`, `//`, `%2569`) is one the service behind the edge may read differently
+  // from every string comparison made here. See `path-normal-form.ts` (project-state #2703).
+  if (notNormalReason(pathname) !== null) return null;
 
   return pathname;
 }

@@ -4,7 +4,7 @@
  * which the tab says and the export marks.
  */
 import { useMemo, useState } from 'react';
-import { Button, SegmentedControl } from '../rooms/ui';
+import { Button, Segmented } from '@intafaced/ui/lit';
 import { Freshness } from '../rooms/RoomNotices';
 import { useClosedOrders, useFills, useOpenOrders, useRefreshPrivate } from '../desk/data';
 import { execCopy } from './copy';
@@ -61,8 +61,8 @@ export function BlotterTab({ parents }: { parents: readonly ParentRead[] }) {
   const set = <K extends keyof BlotterFilter>(key: K, value: BlotterFilter[K]) => setFilter((f) => ({ ...f, [key]: value }));
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-3">
+    <div className="lt-stack">
+      <div className="lt-field-row">
         <div className="w-44">
           <Pick
             label={t('Market')}
@@ -107,12 +107,11 @@ export function BlotterTab({ parents }: { parents: readonly ParentRead[] }) {
             onChange={(v) => set('parent', v)}
           />
         </div>
-        <SegmentedControl
-          aria-label={t('Source')}
-          size={32}
+        <Segmented<'all' | Source>
+          label={t('Source')}
           value={filter.source}
-          onValueChange={(v) => set('source', v as 'all' | Source)}
-          items={[
+          onChange={(v) => set('source', v)}
+          options={[
             { value: 'all', label: t('Source all') },
             { value: 'scaled', label: t('Source scaled') },
             { value: 'algo', label: t('Source algo') },
@@ -120,17 +119,17 @@ export function BlotterTab({ parents }: { parents: readonly ParentRead[] }) {
           ]}
         />
         <Freshness asOf={asOf.length ? Math.min(...asOf) : null} />
-        <Button variant="secondary" size={32} disabled={shown.length === 0} onClick={() => download(blotterCsv(shown))}>
+        <Button size="sm" disabled={shown.length === 0} onClick={() => download(blotterCsv(shown))}>
           {t('Export what you see')}
         </Button>
       </div>
-      <p className="m-0 text-sm text-fg-2">{t('How rows are matched')}</p>
-      <p className="m-0 text-sm text-fg-2">{t('CSV is not a statement')}</p>
+      <p className="lt-hint">{t('How rows are matched')}</p>
+      <p className="lt-hint">{t('CSV is not a statement')}</p>
       {partial && open.status === 'ready' ? <Why>{t('History partly unread')}</Why> : null}
       {groups.length > 0 ? (
-        <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm text-fg-2" aria-label={t('Scaled groups')}>
+        <ul className="lt-note m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0" aria-label={t('Scaled groups')}>
           {groups.map(([prefix, n], i) => (
-            <li key={prefix}>{t('Ladder {i}: {n} orders shown', { i: String(i + 1), n: String(n) })}</li>
+            <li key={prefix}>{t('Ladder orders shown', { i: String(i + 1), count: String(n) })}</li>
           ))}
         </ul>
       ) : null}

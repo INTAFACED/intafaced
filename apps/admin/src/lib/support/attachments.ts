@@ -95,19 +95,9 @@ export function readAttachmentLimits(raw: unknown): AttachmentLimits | null {
   return { maxBytes, allowedTypes: allowedTypes as readonly string[] | null, maxCount, missing, revision, updatedAt };
 }
 
-export function readAttachmentStatus(raw: unknown): AttachmentStatus | null {
-  if (!isRecord(raw) || Object.keys(raw).sort().join(',') !== 'limits,pieces') return null;
-  const limits = readAttachmentLimits(raw.limits);
-  if (!limits || !Array.isArray(raw.pieces) || raw.pieces.length !== ATTACHMENT_KEYS.length) return null;
-  const pieces: AttachmentPiece[] = [];
-  for (let i = 0; i < ATTACHMENT_KEYS.length; i += 1) {
-    const p: unknown = raw.pieces[i];
-    if (!isRecord(p) || Object.keys(p).sort().join(',') !== 'key,set') return null;
-    if (p.key !== ATTACHMENT_KEYS[i] || typeof p.set !== 'boolean') return null;
-    pieces.push({ key: ATTACHMENT_KEYS[i]!, set: p.set });
-  }
-  return { pieces, limits };
-}
+/** The desk lists the five pieces in the order an attach needs them, each once. */
+export const piecesInOrder = (status: AttachmentStatus): boolean =>
+  status.pieces.length === ATTACHMENT_KEYS.length && status.pieces.every((piece, i) => piece.key === ATTACHMENT_KEYS[i]);
 
 export type AttachmentDrafts = Readonly<Record<AttachmentSetting, string>>;
 
@@ -192,13 +182,25 @@ export interface AttachmentSetRequest {
   readonly changes: AttachmentChanges;
   readonly expectedRevision: number;
   readonly reason: string;
+  readonly approvalId?: string;
+  readonly operationId?: string;
 }
+
+const optionalId = (value: unknown): string | undefined | null => {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed === '' || trimmed.length > 128 ? null : trimmed;
+};
 
 export function readAttachmentSetRequest(raw: Record<string, unknown>): AttachmentSetRequest | null {
   const { changes, expectedRevision, reason } = raw;
   if (!isRecord(changes) || typeof expectedRevision !== 'number' || !Number.isInteger(expectedRevision) || expectedRevision < 0)
     return null;
   if (typeof reason !== 'string' || reason.trim() === '' || reason.trim().length > REASON_MAX) return null;
+  const approvalId = optionalId(raw.approvalId);
+  const operationId = optionalId(raw.operationId);
+  if (approvalId === null || operationId === null) return null;
   const out: AttachmentChanges = {};
   for (const [key, value] of Object.entries(changes)) {
     if (key === 'maxBytes' || key === 'maxCount') {
@@ -213,5 +215,13 @@ export function readAttachmentSetRequest(raw: Record<string, unknown>): Attachme
       }
     } else return null;
   }
-  return Object.keys(out).length === 0 ? null : { changes: out, expectedRevision, reason: reason.trim() };
+  return Object.keys(out).length === 0
+    ? null
+    : {
+        changes: out,
+        expectedRevision,
+        reason: reason.trim(),
+        ...(approvalId !== undefined ? { approvalId } : {}),
+        ...(operationId !== undefined ? { operationId } : {}),
+      };
 }

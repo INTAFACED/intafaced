@@ -81,6 +81,11 @@
       "value": "100000000000",
       "note": "TEST fee cap (100 gwei per gas) on the local TEST chain: the most any fee level or custom fee may offer. Blank in production refuses protocol.swap_fee_cap_unset."
     },
+    "PROTOCOL_SWAP_PAYMASTER_ADDRESS": {
+      "service": "protocol",
+      "value": "TEST:seeded-swap-paymaster",
+      "note": "LOCAL TEST ONLY, served only with LOCAL_STACK_PROTOCOL_SWAP_PAYMASTER=on: the seeded funded ScopedPaymaster on the local TEST chain (J-dex-protocol-02 #7). Off by default and blank in production, where `amm.feeLevels` reports `sponsored: false`."
+    },
     "PROTOCOL_PRICE_USD_TOKENS": {
       "service": "protocol",
       "value": "0x000000000000000000000000000000000000d011",
@@ -101,10 +106,25 @@
       "value": "TEST:300",
       "note": "TEST lifetime of a contract ownership challenge. Blank in production refuses protocol.listing.challenge_ttl_unset."
     },
+    "PROTOCOL_BRIDGE_ATTESTER_URL": {
+      "service": "protocol",
+      "value": "http://127.0.0.1:14535/bridge-attestation",
+      "note": "LOCAL TEST ONLY, served only with LOCAL_STACK_PROTOCOL_BRIDGE=on: the TEST bridge attester local-test-chain.mjs serves, beside the TEST route table (PROTOCOL_BRIDGE_ROUTES=TEST), the TEST bridge token on both TEST chains (PROTOCOL_BRIDGE_TOKEN_ADDRESS) and their gates (PROTOCOL_BRIDGE_RPC_URLS). No provider is chosen in production: blank refuses bridge.provider_unset."
+    },
     "PROTOCOL_FEE_RELAY_URL": {
       "service": "protocol",
       "value": "http://127.0.0.1:14535/relay",
       "note": "The TEST relayer stand-in local-test-chain.mjs serves: it sends a signed fee-token swap and pays its gas in TEST ETH. The relay contract's address (PROTOCOL_FEE_RELAY_ADDRESS) comes from the seeded TEST chain, like the pool factory. Blank in production refuses protocol.fee_relay_unset."
+    },
+    "PROTOCOL_PQ_RELAY_URL": {
+      "service": "protocol",
+      "value": "http://127.0.0.1:14535/pq-relay",
+      "note": "The TEST relayer stand-in local-test-chain.mjs serves: it sends a person's signed post-quantum account turn-on and pays its gas in TEST ETH. The factory's address (PROTOCOL_PQ_FACTORY_ADDRESS) comes from the seeded TEST chain. Blank in production refuses protocol.pq_account_unset."
+    },
+    "PROTOCOL_PQ_RELAY_SENDS_PER_DAY": {
+      "service": "protocol",
+      "value": "1000",
+      "note": "TEST daily cap on the post-quantum account relayer's sends on the local TEST chain, one person a tenth of it (#13748). Blank in production leaves the account not set up (protocol.pq_account_unset)."
     },
     "PROTOCOL_FEE_RELAY_GAS_LIMIT": {
       "service": "protocol",

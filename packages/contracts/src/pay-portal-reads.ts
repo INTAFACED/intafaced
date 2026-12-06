@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { assetIdSchema } from './asset-id.js';
 import { payAmountStringSchema, payAssetCodeSchema, payMerchantIdSchema, payTimestampSchema } from './merchant-control.js';
 import { payListCursorSchema, payListSearchSchema, payMerchantFailureSchema, payPageSchema } from './pay-merchant-reads.js';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 /**
  * Merchant portal reads that main did not expose: destination inventory,
@@ -20,7 +22,7 @@ const pageLimitSchema = z.number().int().min(1).max(200).optional();
  * including an empty object or an empty domain list. This read does not fill
  * a fee, a domain, or a brand. `feeRouting` is null when hidden for this role.
  */
-const checkoutSettingsRecordSchema = z.record(z.string(), z.unknown());
+const checkoutSettingsRecordSchema = z.record(z.string(), jsonValueSchema);
 
 export const payCheckoutSettingsGetInputSchema = z
   .object({
@@ -86,6 +88,88 @@ export const payDestinationCancelHoldOutputSchema = z
     changed: z.boolean(),
   })
   .strict();
+
+/** `merchant.payoutDestinations.add`: the destination as saved, unverified; nothing is paid to it until it is verified. */
+export const payDestinationAddOutputSchema = z.object({
+  kind: z.string(),
+  ref: z.string(),
+  railId: z.string(),
+  status: z.literal('unverified'),
+  activatesAt: z.null(),
+});
+
+/** `merchant.payoutDestinations.remove`. */
+export const payDestinationRemoveOutputSchema = z.object({ removed: z.literal(true) });
+
+/** One settlement as `merchantOps.payouts.list` shows it: the reference is masked when it is an address. */
+export const payPayoutListItemSchema = z.object({
+  id: z.string(),
+  merchantId: z.string(),
+  window: z.string(),
+  assetId: payAssetCodeSchema,
+  gross: payAmountStringSchema,
+  fees: payAmountStringSchema,
+  net: payAmountStringSchema,
+  status: z.enum(['pending', 'posted', 'paid_out', 'failed']),
+  payoutMethod: z.string().nullable(),
+  payoutReference: z.string().nullable(),
+  createdAt: payTimestampSchema,
+});
+export type PayPayoutListItem = z.infer<typeof payPayoutListItemSchema>;
+
+/** What a merchant may export (`merchantOps.exports.*`). */
+export const PAY_EXPORT_KINDS = ['payments', 'settlements', 'payouts', 'refunds', 'ledger_statement', 'disputes', 'fees'] as const;
+export type PayExportKind = (typeof PAY_EXPORT_KINDS)[number];
+
+/** One export job, as `merchantOps.exports.create` answers it. A field not reached yet is null. */
+export const payExportJobSchema = z.object({
+  jobId: z.string(),
+  kind: z.enum(PAY_EXPORT_KINDS),
+  filters: z.object({
+    from: z.string().optional(),
+    to: z.string().optional(),
+    status: z.string().optional(),
+    assetId: assetIdSchema.optional(),
+    amountMin: z.string().optional(),
+    amountMax: z.string().optional(),
+  }),
+  columns: z.array(z.string()),
+  status: z.enum(['queued', 'running', 'ready', 'failed', 'expired']),
+  failureCode: z.string().nullable(),
+  fileName: z.string().nullable(),
+  sizeBytes: z.string().nullable(),
+  rowCount: z.number().int().nullable(),
+  sha256: z.string().nullable(),
+  requestedBy: z.string(),
+  asOf: payTimestampSchema.nullable(),
+  generatedAt: payTimestampSchema.nullable(),
+  expiresAt: payTimestampSchema.nullable(),
+  createdAt: payTimestampSchema,
+  completedAt: payTimestampSchema.nullable(),
+});
+export type PayExportJob = z.infer<typeof payExportJobSchema>;
+
+/** The stored file of a ready export job, as `merchantOps.exports.download` answers it. */
+export const payExportDownloadSchema = z.object({
+  fileName: z.string(),
+  contentType: z.string(),
+  content: z.string(),
+  sha256: z.string(),
+  rowCount: z.number().int(),
+});
+export type PayExportDownload = z.infer<typeof payExportDownloadSchema>;
+
+/** One row of the merchant's activity feed, as `merchantOps.activity.list` answers it. Details are an allowlist of short labels and amounts. */
+export const payActivityItemSchema = z.object({
+  id: z.string(),
+  occurredAt: payTimestampSchema,
+  actorId: z.string(),
+  action: z.string(),
+  objectType: z.string(),
+  objectId: z.string(),
+  detail: z.record(z.string(), z.string()),
+});
+export type PayActivityItem = z.infer<typeof payActivityItemSchema>;
 
 export const payPayoutDestinationListInputSchema = z
   .object({
@@ -283,6 +367,7 @@ export const payStatementPageSchema = payPageSchema(payStatementLineSchema).exte
     })
     .strict(),
 });
+export type PayStatementPage = z.infer<typeof payStatementPageSchema>;
 
 export const payLifecycleKindSchema = z.enum([
   'settlement.opened',

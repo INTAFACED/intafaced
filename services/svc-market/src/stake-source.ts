@@ -1,4 +1,5 @@
-import { serviceCallSigner, type ServiceAuthMode, type ServiceSigner } from '@intafaced/contracts';
+import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { MarketError } from './vendor-service.js';
 
 /**
@@ -10,7 +11,7 @@ import { MarketError } from './vendor-service.js';
  * a cached entitlement is a gate that keeps admitting somebody after they have
  * unstaked.
  *
- * ── FAILS CLOSED, ON EVERY PATH ─────────────────────────────────────────────
+ * ── FAILS CLOSED, ON EVERY PATH
  *
  * Network throw, non-2xx, a payload that is not the shape expected, a
  * `vendorSlots` that is not a non-negative integer — all four refuse with
@@ -23,14 +24,14 @@ import { MarketError } from './vendor-service.js';
  * claim path entirely. That is the correct trade — a slot claimed during an
  * outage is a listing nobody can prove was entitled.
  *
- * ── THE INTERNAL ENDPOINT, NOT THE tRPC PROCEDURE ───────────────────────────
+ * ── THE INTERNAL ENDPOINT, NOT THE tRPC PROCEDURE
  *
  * `token.stakeOf` / `token.accessOf` are `scopedProcedure('token:read')` and
  * SELF-ONLY: they resolve the caller's own principal, which svc-market does not
  * hold. `GET /internal/stake/:userId` is the only surface that exposes the whole
  * `AccessTier` — and therefore `vendorSlots` — across a service boundary.
  *
- * ── NO AMOUNT CROSSES THIS BOUNDARY, AND THAT IS ON PURPOSE ─────────────────
+ * ── NO AMOUNT CROSSES THIS BOUNDARY, AND THAT IS ON PURPOSE
  *
  * The response also carries `staked` and `tier.minStake` as decimal strings.
  * This service reads NEITHER. It needs a capacity, not a balance, and svc-market
@@ -41,7 +42,7 @@ import { MarketError } from './vendor-service.js';
  * it with `parseAmount` would read a stake 10^18 too large and admit everybody.
  * A field that is never read cannot be double-scaled.
  *
- * ── PR #1100 (merged) ───────────────────────────────────────────────────────
+ * ── PR #1100 (merged)
  *
  * That fix stopped `/internal/stake/:userId` 500ing on bigint `minStake`. This
  * client still fails closed on any non-2xx or unusable payload — a 500 remains

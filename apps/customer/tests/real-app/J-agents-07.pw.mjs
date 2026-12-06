@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from './journey.mjs';
 import { OWN_AGENT, UNBUILT, agentsRun, createOwnAgent, openOwnAgent, tableIn } from './agents.mjs';
 import { signIn } from './desk.mjs';
-import { api } from './stack.mjs';
+import { api, STACK_PORTS } from './stack.mjs';
+import { agePast } from './test-age.mjs';
 
 // J-agents-07, in the running app (docs/roadmap/journeys.json): schedule an agent, trigger it from an event and hand
 // work to a specialist. One test per step, titled "J-agents-07 #<n>", run in order on one verified TEST account with a
@@ -51,6 +52,31 @@ async function ownAgent(name = OWN_AGENT) {
 }
 const schedulesHeld = async () => (await ownRead('schedules.list', { id: (await ownAgent()).id })).schedules;
 const triggersHeld = async () => ownRead('triggers.list', { id: (await ownAgent()).id });
+
+let stackCtx;
+/**
+ * One whole tick of svc-agents' due-run workers now, through its signed schedule pass door, after any tick already
+ * running: the tick the schedule timer would run next, without waiting for it. Answers the run keys it claimed and the
+ * runs it resumed; anything but a 200 fails the step with the answer.
+ */
+async function schedulePass() {
+  stackCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
+  const ctx = await stackCtx;
+  const raw = '{}';
+  const res = await fetch(`${ctx.url('agents')}/internal/jobs/schedule-pass`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'content-type': 'application/json',
+      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+    },
+    body: raw,
+    signal: AbortSignal.timeout(60_000),
+  });
+  const answer = await res.json().catch(() => null);
+  if (res.status !== 200) throw new Error(`svc-agents schedule pass door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
+  return answer;
+}
 
 test(`${J} starts: a verified TEST account with a published agent of its own and a specialist agent`, async ({ page }) => {
   test.setTimeout(240_000);
@@ -131,11 +157,13 @@ test(`${J} #2 sets a cadence and a per-run cap: the schedule list with status an
     .poll(
       async () => {
         held = await schedulesHeld();
-        return held.find((s) => s.repeat === 'repeat')?.recent.find((r) => r.ordinal === 1)?.state ?? 'none';
+        // Both workers' wakes are written as they wake, so the second can land just after the run reads 'ran'.
+        const run = held.find((s) => s.repeat === 'repeat')?.recent.find((r) => r.ordinal === 1);
+        return { state: run?.state ?? 'none', wakes: run?.wakes ?? 0 };
       },
       { timeout: 60_000 },
     )
-    .toBe('ran');
+    .toEqual({ state: 'ran', wakes: 2 });
   const capped = held.find((s) => s.repeat === 'repeat');
   expect(capped).toMatchObject({ state: 'active', intervalMinutes: 1, perRunCap: '0.1', ask: ASK });
   expect(capped.nextDueAt).not.toBeNull();
@@ -213,7 +241,7 @@ function redeliverFill(userId) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
     cwd: path.join(root, 'packages', 'events'),
-    env: { ...process.env, NATS_URL: 'nats://127.0.0.1:14232', NATS_STREAM_PREFIX: 'LOCAL_TEST', USER_ID: userId },
+    env: { ...process.env, NATS_URL: `nats://127.0.0.1:${STACK_PORTS.nats}`, NATS_STREAM_PREFIX: 'LOCAL_TEST', USER_ID: userId },
     encoding: 'utf8',
     timeout: 60_000,
   });
@@ -267,7 +295,6 @@ test(`${J} #3 adds an event trigger and the same event id arrives twice: one run
 });
 
 test(`${J} #4 cancels the schedule: no further occurrences`, async ({ page }) => {
-  test.setTimeout(150_000);
   await openOwnAgent(page, agents, 'Schedules');
   const row = schedules(page).getByRole('row').filter({ hasText: 'Every 1 min' });
   await row.getByRole('button', { name: 'Cancel' }).click();
@@ -276,9 +303,19 @@ test(`${J} #4 cancels the schedule: no further occurrences`, async ({ page }) =>
   const cancelled = (await schedulesHeld()).find((s) => s.repeat === 'repeat');
   expect(cancelled).toMatchObject({ state: 'cancelled', nextDueAt: null });
   const count = cancelled.recent.length;
-  // Wait past when its next occurrence would have been due (one interval after the last, plus the workers' tick).
+  // No further occurrence: the schedule is aged past when its next occurrence would have been due (one interval after
+  // the last, plus the workers' tick), as the wait it replaces let that time pass. Its stored times move back together,
+  // its stored next due time with them if the cancel had left one. Then one whole tick of the due-run workers, begun
+  // once any tick already running has ended, claims none of this schedule's.
   const last = Math.max(...cancelled.recent.map((r) => Date.parse(r.dueAt)));
-  await page.waitForTimeout(Math.max(0, last + 60_000 + 10_000 - Date.now()));
+  const aged = await agePast('agents', 'schedule', cancelled.id, new Date(last + 60_000 + 10_000).toISOString());
+  expect(aged).toMatchObject({ ok: true, nextDueAt: null });
+  expect(aged.occurrences).toBeGreaterThanOrEqual(count);
+  const pass = await schedulePass();
+  expect(
+    pass.runs.filter((key) => key.startsWith(`agents:schedule:${cancelled.id}:`)),
+    `the tick after the cancel claimed: ${JSON.stringify(pass.runs).slice(0, 400)}`,
+  ).toEqual([]);
   const after = (await schedulesHeld()).find((s) => s.id === cancelled.id);
   expect(after).toMatchObject({ state: 'cancelled', nextDueAt: null });
   expect(after.recent).toHaveLength(count);

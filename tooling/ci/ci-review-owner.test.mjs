@@ -14,6 +14,8 @@ import {
   ownerItems,
   ownerRecordSection,
   readOwnerRecord,
+  OWNER_TAG,
+  OWNER_COMMIT,
   writeReviewInputs,
   readVerdicts,
 } from './ci-review.mjs';
@@ -64,13 +66,13 @@ test("an item's text runs from its number to the next item or heading; a missing
   assert.equal(items.get(278), '278. A third item about the quarterly treasury float schedule.');
   assert.equal(items.get(404), null);
   const block = ownerRecordSection({ items, ref: REF });
-  assert.match(block, new RegExp(`OWNER.md at ${REF}`));
+  assert.match(block, new RegExp(`OWNER.md \\(tag ${OWNER_TAG}, commit ${OWNER_COMMIT.slice(0, 9)}\\) at ${REF}`));
   assert.match(block, /OWNER.md has no item 404\./);
   assert.match(block, /\nBEGIN OWNER RECORD\n[\s\S]*\nEND OWNER RECORD$/);
   assert.doesNotMatch(block, /Prose that belongs to no item/);
 });
 
-test("the owner's record is read from project-state's main, at the commit it names, and fails closed", async () => {
+test("the owner's record is read at its attic tag, the rows at project-state main's commit, and fails closed", async () => {
   const calls = [];
   const get = (status) => async (path, accept, token) => {
     assert.equal(token, 't', 'every read carries the project-state token');
@@ -80,7 +82,12 @@ test("the owner's record is read from project-state's main, at the commit it nam
   const got = await readOwnerRecord('t', get(200));
   assert.equal(got.ref, REF);
   assert.equal(got.text, OWNER);
-  assert.ok(calls.some((p) => p === `/repos/INTAFACED/project-state/contents/OWNER.md?ref=${REF}`));
+  assert.ok(
+    calls.some((p) => p === `/repos/INTAFACED/project-state/contents/OWNER.md?ref=${OWNER_COMMIT}`),
+    'OWNER.md is read at the attic commit, by SHA',
+  );
+  assert.ok(!calls.some((p) => /OWNER\.md\?ref=(main|attic-)/.test(p)), 'never at main or at the movable tag name');
+  assert.match(OWNER_COMMIT, /^[0-9a-f]{40}$/);
   await assert.rejects(readOwnerRecord('t', get(404)), /could not read project-state OWNER.md: HTTP 404/);
   await assert.rejects(
     readOwnerRecord('t', async () => ({ status: 500, text: '' })),
@@ -226,5 +233,125 @@ test('a diff citing a row gives the reviewer that row as trusted input; a missin
   await assert.rejects(
     writeReviewInputs(tmp(), { diff, base: BASE, head: HEAD, pr: 7, src: srcOf(diff), loadWords: never, ...briefs }),
     /cites rows d74, d99 and the job can't read the owner's record/,
+  );
+});
+
+// A decision after the row files closed (project-state row d117, 17 Nov) stands in a merged project-state PR labelled
+// `decision`, whose body quotes him: intafaced #9186's CI review FAILed on 8b3f6cdc because the 20 Nov look decision had
+// no row to cite.
+const MERGED = '2026-11-20T04:26:01Z';
+const PR = (over = {}) => ({
+  mergedAt: MERGED,
+  baseRefName: 'main',
+  body: 'His words (20 Nov, his card): "the private pull quote".',
+  lastEditedAt: '2026-11-20T04:24:09Z',
+  labels: { nodes: [{ name: 'decision' }] },
+  timelineItems: { nodes: [{ createdAt: '2026-11-20T04:21:16Z', label: { name: 'decision' } }] },
+  ...over,
+});
+const gqlOf =
+  (pr, status = 200) =>
+  async (query, vars, token) => {
+    assert.equal(token, 't');
+    assert.equal(typeof vars.n, 'number');
+    if (status !== 200) return { status, text: '' };
+    if (pr === 'missing')
+      return { status, text: JSON.stringify({ data: { repository: { pullRequest: null } }, errors: [{ type: 'NOT_FOUND' }] }) };
+    if (pr === 'other') return { status, text: JSON.stringify({ data: null, errors: [{ type: 'RATE_LIMITED' }] }) };
+    return { status, text: typeof pr === 'string' ? pr : JSON.stringify({ data: { repository: { pullRequest: pr } } }) };
+  };
+const restOnly = async (path) => (path.includes('/commits/main') ? { status: 200, text: REF } : { status: 200, text: OWNER });
+
+test("any file's added lines cite project-state decision PRs as #N; rows only in the brief; bare numbers cite none", () => {
+  assert.deepEqual(
+    citedRows(file(BRIEF_PATH, ['(project-state decision PR #3428, and project-state row d74)'])),
+    ['d74', '#3428'],
+    'rows first, then PRs',
+  );
+  // The change that carries out a decision cites it itself, with no entry PR in the brief first (#10643, #10644).
+  assert.deepEqual(citedRows(file('tooling/ci/x.mjs', ['// project-state decision PR #3989'])), ['#3989']);
+  assert.deepEqual(citedRows(file('docs/other.md', ['project-state row d74'])), [], 'a row is cited only in the brief');
+  assert.deepEqual(citedRows(file('tooling/ci/x.mjs', ['// project-state decision PR #3989'], '-')), [], 'a removed line cites none');
+  assert.deepEqual(citedRows(file(BRIEF_PATH, ['PR #3428 alone is not a citation'])), []);
+});
+
+test('a code change citing a decision PR gets its record; one claiming a decision without citing one gets none', async () => {
+  const run = async (lines) => {
+    const dir = tmp();
+    const diff = file('.github/workflows/daily.yml', lines);
+    let asked = null;
+    await writeReviewInputs(dir, {
+      diff,
+      base: BASE,
+      head: HEAD,
+      pr: 10500,
+      src: srcOf(diff),
+      loadWords: never,
+      ...briefs,
+      loadOwner: async (rows) => {
+        asked = rows;
+        return { text: OWNER, ref: REF, rows: new Map([['#3989', PR().body]]) };
+      },
+    });
+    return { asked, trusted: readFileSync(join(dir, 'prompt.txt'), 'utf8').split('\nBEGIN UNTRUSTED DIFF\n')[0] };
+  };
+  const cited = await run(['# The owner said yes in project-state decision PR #3989.', 'run: trade']);
+  assert.deepEqual(cited.asked, ['#3989']);
+  assert.match(cited.trusted, /Decision PR #3989 \(project-state, merged into main, labelled `decision`; its body\):\nHis words/);
+  const claimed = await run(['# The owner said yes to this (decision 3989).', 'run: trade']);
+  assert.equal(claimed.asked, null, 'no citation, no record read');
+  assert.doesNotMatch(claimed.trusted, /BEGIN OWNER RECORD/);
+});
+
+test('readOwnerRecord takes a cited PR only as it stood when it merged into main, labelled decision; errors stop', async () => {
+  const one = async (pr, status) => (await readOwnerRecord('t', restOnly, ['#3428'], gqlOf(pr, status))).rows.get('#3428');
+  assert.match(await one(PR()), /the private pull quote/);
+  assert.equal(await one(PR({ lastEditedAt: null })), PR().body, 'never edited is fine');
+  assert.equal(await one('missing'), null, 'a missing PR is no record');
+  const late = '2026-11-20T05:00:00Z';
+  for (const over of [
+    { mergedAt: null },
+    { baseRefName: 'other' },
+    { labels: { nodes: [{ name: 'ask' }] } },
+    { body: '' },
+    { lastEditedAt: late },
+    { timelineItems: { nodes: [{ createdAt: late, label: { name: 'decision' } }] } },
+    { timelineItems: { nodes: [] } },
+  ])
+    assert.equal(await one(PR(over)), null, JSON.stringify(over));
+  await assert.rejects(one(PR(), 500), /could not read project-state pull request #3428: HTTP 500/);
+  await assert.rejects(one('not json'), /no JSON/);
+  await assert.rejects(one('other'), /RATE_LIMITED/);
+});
+
+test('a diff citing a decision PR gives the reviewer its body as trusted input; one that is no record is named so', async () => {
+  const dir = tmp();
+  const diff = file(BRIEF_PATH, ['- **2026-11-20, x** (project-state decision PR #3428, and project-state decision PR #7)']);
+  await writeReviewInputs(dir, {
+    diff,
+    base: BASE,
+    head: HEAD,
+    pr: 7,
+    src: srcOf(diff),
+    loadWords: never,
+    ...briefs,
+    loadOwner: async () => ({
+      text: OWNER,
+      ref: REF,
+      rows: new Map([
+        ['#3428', PR().body],
+        ['#7', null],
+      ]),
+    }),
+  });
+  const [trusted] = readFileSync(join(dir, 'prompt.txt'), 'utf8').split('\nBEGIN UNTRUSTED DIFF\n');
+  assert.match(
+    trusted,
+    /\nBEGIN OWNER RECORD\n[^]*Decision PR #3428 \(project-state, merged into main, labelled `decision`; its body\):\nHis words/,
+  );
+  assert.match(trusted, /Decision PR #7: project-state has no merged pull request #7 into main labelled `decision`\./);
+  assert.ok(
+    JSON.parse(readFileSync(join(dir, 'owner-shingles.json'), 'utf8')).length > 0,
+    "the PR's private words are guarded from the public log",
   );
 });

@@ -1,6 +1,7 @@
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueAccount } from '@intafaced/venue-contracts';
+import { z } from 'zod';
 
 /**
  * The account part of a builder fee's ledger key (OWNER 288 change 1a): the owner, or `<owner>/<subAccount>`. The two
@@ -65,7 +66,8 @@ export interface BuilderFeeStore {
   /**
    * Our users' accounts on `venueId` that sent an order carrying our builder fee, once per venue account (under the user
    * who sent its first such order), each with the time to read fills from: a minute before the latest fill already
-   * recorded for it, else its first such order.
+   * recorded for it, or its oldest refused fill when that is earlier, so a refused fill is always read and tried again;
+   * else its first such order.
    */
   accounts(venueId: string): Promise<BuilderFeeAccount[]>;
   /**
@@ -80,6 +82,11 @@ export interface BuilderFeeStore {
   /** A poster run on `venueId` stopped. */
   markStopped(stop: BuilderFeeStop, at: Date): Promise<void>;
   runState(venueId: string): Promise<BuilderFeeRunState>;
+  /**
+   * J-derivatives-12 #4: the builder fees recorded on one venue account's fills of `userId`'s own orders since `since`,
+   * oldest first, each with the ledger transaction it posted (null until posted). A read for that person only.
+   */
+  ofUser(userId: string, account: UserVenueAccount, since: Date): Promise<LoggedBuilderFee[]>;
 }
 
 const NO_RUNS: BuilderFeeRunState = { lastCompleteAt: null, lastStopAt: null, lastStop: null };
@@ -88,6 +95,11 @@ const rowId = (row: Pick<LoggedBuilderFee, 'venueId' | 'account' | 'fillId'>) =>
 
 /** Fills already read are read again for this long, so a fill the venue reports late is not missed; the key keeps it once. */
 export const BUILDER_FEE_READ_OVERLAP_MS = 60_000;
+
+/** A minute before the latest recorded fill, or the oldest refused fill when earlier: a refused fill is read again. */
+function readFrom(latestMs: number, refusedMs: readonly number[]): number {
+  return Math.min(latestMs - BUILDER_FEE_READ_OVERLAP_MS, ...refusedMs);
+}
 
 export class InMemoryBuilderFeeStore implements BuilderFeeStore {
   readonly rows = new Map<string, LoggedBuilderFee>();
@@ -98,10 +110,12 @@ export class InMemoryBuilderFeeStore implements BuilderFeeStore {
     return this.orderAccounts()
       .filter((a) => a.account.venueId === venueId)
       .map((a) => {
-        const latest = [...this.rows.values()]
-          .filter((r) => r.venueId === venueId && r.account.owner === a.account.owner && r.account.subAccount === a.account.subAccount)
-          .reduce<number | null>((max, r) => (max === null || r.filledAt.getTime() > max ? r.filledAt.getTime() : max), null);
-        return latest === null ? a : { ...a, since: new Date(latest - BUILDER_FEE_READ_OVERLAP_MS) };
+        const mine = [...this.rows.values()].filter(
+          (r) => r.venueId === venueId && r.account.owner === a.account.owner && r.account.subAccount === a.account.subAccount,
+        );
+        const times = (rows: LoggedBuilderFee[]) => rows.map((r) => r.filledAt.getTime());
+        if (mine.length === 0) return a;
+        return { ...a, since: new Date(readFrom(Math.max(...times(mine)), times(mine.filter((r) => r.status === 'refused')))) };
       });
   }
 
@@ -121,6 +135,18 @@ export class InMemoryBuilderFeeStore implements BuilderFeeStore {
 
   async runState(venueId: string): Promise<BuilderFeeRunState> {
     return this.runs.get(venueId) ?? NO_RUNS;
+  }
+
+  async ofUser(userId: string, account: UserVenueAccount, since: Date): Promise<LoggedBuilderFee[]> {
+    return [...this.rows.values()]
+      .filter(
+        (r) =>
+          r.userId === userId &&
+          r.venueId === account.venueId &&
+          builderFeeVenueAccount(r.account) === builderFeeVenueAccount(account) &&
+          r.filledAt >= since,
+      )
+      .sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime() || a.fillId.localeCompare(b.fillId));
   }
 
   async inPeriod(venueId: string, from: Date, to: Date): Promise<LoggedBuilderFee[]> {
@@ -148,10 +174,17 @@ export class SqlBuilderFeeStore implements BuilderFeeStore {
   constructor(private readonly sql: Sql) {}
 
   async accounts(venueId: string): Promise<BuilderFeeAccount[]> {
-    const rows = await this.sql<{ user_id: string; owner: string; sub_account: string | null; first_at: Date; latest_fill: Date | null }[]>`
-      SELECT a.user_id, a.owner, a.sub_account, a.first_at,
-             (SELECT max(f.filled_at) FROM trade.venue_builder_fees f
-               WHERE f.venue_id = ${venueId} AND f.owner = a.owner AND f.sub_account IS NOT DISTINCT FROM a.sub_account) AS latest_fill
+    const rows = await this.sql<
+      {
+        user_id: string;
+        owner: string;
+        sub_account: string | null;
+        first_at: Date;
+        latest_fill: Date | null;
+        oldest_refused: Date | null;
+      }[]
+    >`
+      SELECT a.user_id, a.owner, a.sub_account, a.first_at, f.latest_fill, f.oldest_refused
       FROM (
         -- One row per venue account: a wallet that sent orders under two of our users is read once, under the user who
         -- sent its first one, so each fill posts under one key with one user.
@@ -166,11 +199,16 @@ export class SqlBuilderFeeStore implements BuilderFeeStore {
         ) per_user
         ORDER BY owner, sub_account, first_at, user_id
       ) a
+      LEFT JOIN LATERAL (
+        SELECT max(filled_at) AS latest_fill, min(filled_at) FILTER (WHERE status = 'refused') AS oldest_refused
+        FROM trade.venue_builder_fees
+        WHERE venue_id = ${venueId} AND owner = a.owner AND sub_account IS NOT DISTINCT FROM a.sub_account
+      ) f ON true
       ORDER BY a.first_at, a.owner`;
     return rows.map((r) => ({
       userId: r.user_id,
       account: { venueId, owner: r.owner, subAccount: r.sub_account },
-      since: r.latest_fill ? new Date(r.latest_fill.getTime() - BUILDER_FEE_READ_OVERLAP_MS) : r.first_at,
+      since: r.latest_fill ? new Date(readFrom(r.latest_fill.getTime(), r.oldest_refused ? [r.oldest_refused.getTime()] : [])) : r.first_at,
     }));
   }
 
@@ -213,17 +251,49 @@ export class SqlBuilderFeeStore implements BuilderFeeStore {
       FROM trade.venue_builder_fees
       WHERE venue_id = ${venueId} AND filled_at >= ${from} AND filled_at < ${to}
       ORDER BY filled_at, fill_id, venue_account`;
-    return rows.map((r) => ({
-      venueId: r.venue_id,
-      fillId: r.fill_id,
-      userId: r.user_id,
-      account: { venueId: r.venue_id, owner: r.owner, subAccount: r.sub_account },
-      assetId: r.asset_id,
-      amount: parseAmount(r.amount),
-      filledAt: r.filled_at,
-      status: r.status,
-      refusalCode: r.refusal_code,
-      ledgerTxId: r.ledger_tx_id,
-    }));
+    return rows.map(fromRow);
   }
+
+  async ofUser(userId: string, account: UserVenueAccount, since: Date): Promise<LoggedBuilderFee[]> {
+    const rows = FeeRow.array().parse(
+      await this.sql`
+      SELECT venue_id, fill_id, user_id, owner, sub_account, asset_id, amount::text AS amount, filled_at, status, refusal_code,
+             ledger_tx_id
+      FROM trade.venue_builder_fees
+      WHERE user_id = ${userId} AND venue_id = ${account.venueId} AND venue_account = ${builderFeeVenueAccount(account)}
+        AND filled_at >= ${since}
+      ORDER BY filled_at, fill_id`,
+    );
+    return rows.map(fromRow);
+  }
+}
+
+/** A `trade.venue_builder_fees` row as read, checked where it is read. */
+const FeeRow = z.object({
+  venue_id: z.string(),
+  fill_id: z.string(),
+  user_id: z.string(),
+  owner: z.string(),
+  sub_account: z.string().nullable(),
+  asset_id: z.string(),
+  amount: z.string(),
+  filled_at: z.date(),
+  status: z.enum(['posted', 'refused', 'not_our_order']),
+  refusal_code: z.string().nullable(),
+  ledger_tx_id: z.string().nullable(),
+});
+
+function fromRow(r: Row): LoggedBuilderFee {
+  return {
+    venueId: r.venue_id,
+    fillId: r.fill_id,
+    userId: r.user_id,
+    account: { venueId: r.venue_id, owner: r.owner, subAccount: r.sub_account },
+    assetId: r.asset_id,
+    amount: parseAmount(r.amount),
+    filledAt: r.filled_at,
+    status: r.status,
+    refusalCode: r.refusal_code,
+    ledgerTxId: r.ledger_tx_id,
+  };
 }

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import {
   MemoryLedger,
@@ -19,6 +19,7 @@ import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter, SANDBOX_FUNDS_HELD_TOKEN } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * RC-merchant-10: funds move from clearing to available only once the rail says so.
@@ -41,7 +42,7 @@ const FEE_BPS = 100;
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_funds_clearing_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -77,14 +78,19 @@ describe('clearing to available (RC-merchant-10)', { timeout: 30_000 }, () => {
       posts.push(request);
       return realPost(request);
     };
-    pay = new PayService(sql, ledger, new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]), {
-      payoutDestinations: memoryPayoutDestinations(),
-      linkDefaultTtlDays: 30,
-      linkMaxTtlDays: 365,
-      checkoutSessionTtlSeconds: 900,
-      maxOpenSessionsPerLink: 25,
-      disputeCases: new PostgresDisputeCaseStore(sql),
-    });
+    pay = new PayService(
+      sql,
+      payLedgerOver(ledger),
+      new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]),
+      {
+        payoutDestinations: memoryPayoutDestinations(),
+        linkDefaultTtlDays: 30,
+        linkMaxTtlDays: 365,
+        checkoutSessionTtlSeconds: 900,
+        maxOpenSessionsPerLink: 25,
+        disputeCases: new PostgresDisputeCaseStore(sql),
+      },
+    );
   }, 30_000);
 
   afterAll(async () => {

@@ -1,6 +1,24 @@
 // The help centre's owner settings on the local stack (SP-help-centre-03), as a support lead sets them through Edge. The
 // lead is the stack's founder A with the support desk staff scope on its own signed-in session; on a stack with no support
 // staff yet it is appointed the first lead, which is the only appointment svc-support takes from someone who is not one.
+import {
+  SUPPORT_ATTACHMENT_SETTINGS_SET_ACTION,
+  SUPPORT_CONTACT_SET_ACTION,
+  SUPPORT_HELP_CENTRE_SET_ACTION,
+  SUPPORT_HELP_CENTRE_TRANSLATION_SET_ACTION,
+  SUPPORT_MACRO_SAVE_ACTION,
+  SUPPORT_REQUEST_FIELD_DEFINE_ACTION,
+  SUPPORT_REQUEST_FORM_DEFINE_ACTION,
+  SUPPORT_RESPONSE_TARGETS_SAVE_ACTION,
+  supportAttachmentSettingsSetPayloadHash,
+  supportContactSetPayloadHash,
+  supportHelpCentreSetPayloadHash,
+  supportHelpCentreTranslationSetPayloadHash,
+  supportMacroSavePayloadHash,
+  supportRequestFieldDefinePayloadHash,
+  supportRequestFormDefinePayloadHash,
+  supportResponseTargetsSavePayloadHash,
+} from '@intafaced/contracts/support-settings-approval';
 
 let gates;
 let ctx;
@@ -10,7 +28,52 @@ async function founders() {
   gates ??= await import('../../../../tooling/scripts/local-test-gates.mjs');
   ctx ??= await gates.makeContext({ log: () => {} });
   pair ??= await gates.approverSessions(ctx);
-  return { ctx, pair };
+  return { gates, ctx, pair };
+}
+
+const SETTINGS_APPROVAL = {
+  setContactChannels: { actionType: SUPPORT_CONTACT_SET_ACTION, hash: supportContactSetPayloadHash },
+  setAttachmentSettings: { actionType: SUPPORT_ATTACHMENT_SETTINGS_SET_ACTION, hash: supportAttachmentSettingsSetPayloadHash },
+  setHelpCentre: { actionType: SUPPORT_HELP_CENTRE_SET_ACTION, hash: supportHelpCentreSetPayloadHash },
+  setHelpCentreTranslation: {
+    actionType: SUPPORT_HELP_CENTRE_TRANSLATION_SET_ACTION,
+    hash: supportHelpCentreTranslationSetPayloadHash,
+  },
+  defineRequestField: { actionType: SUPPORT_REQUEST_FIELD_DEFINE_ACTION, hash: supportRequestFieldDefinePayloadHash },
+  defineRequestForm: { actionType: SUPPORT_REQUEST_FORM_DEFINE_ACTION, hash: supportRequestFormDefinePayloadHash },
+  responseTargetsSave: { actionType: SUPPORT_RESPONSE_TARGETS_SAVE_ACTION, hash: supportResponseTargetsSavePayloadHash },
+  macroSave: { actionType: SUPPORT_MACRO_SAVE_ACTION, hash: supportMacroSavePayloadHash },
+};
+
+/** Dual-control approval for one svc-support desk settings mutation: founder A proposes, founder B approves. */
+async function approveSetting(procedure, input) {
+  const entry = SETTINGS_APPROVAL[procedure];
+  if (!entry || !input || typeof input !== 'object' || 'approvalId' in input) return input;
+  const { gates, ctx, pair } = await founders();
+  const payloadHash = entry.hash(input);
+  const proposal = {
+    actionType: entry.actionType,
+    targetService: 'svc-support',
+    targetId: entry.actionType,
+    expectedVersion: '1',
+    payloadHash,
+    policyVersion: gates.MARKERS.policyVersion,
+  };
+  const proposed = data(
+    await ctx.edge.mutate('identity', 'actionApproval.propose', proposal, await pair.a.approvalToken()),
+    'actionApproval.propose',
+  );
+  const approved = data(
+    await ctx.edge.mutate(
+      'identity',
+      'actionApproval.approve',
+      { approvalId: proposed.approvalId, expectedPayloadHash: payloadHash },
+      await pair.b.approvalToken(),
+    ),
+    'actionApproval.approve',
+  );
+  if (approved.status !== 'APPROVED') throw new Error(`approval ${proposed.approvalId} is ${approved.status}`);
+  return { ...input, approvalId: proposed.approvalId, operationId: proposed.operationId };
 }
 
 const data = (res, what) => {
@@ -57,20 +120,16 @@ export async function setHelpCentre(changes, reason) {
   const { ctx } = await founders();
   const token = await leadToken();
   const current = await helpCentre();
-  return data(
-    await ctx.edge.mutate('support', 'setHelpCentre', { ...changes, expectedRevision: current.revision, reason }, token),
-    'setHelpCentre',
-  );
+  const payload = await approveSetting('setHelpCentre', { ...changes, expectedRevision: current.revision, reason });
+  return data(await ctx.edge.mutate('support', 'setHelpCentre', payload, token), 'setHelpCentre');
 }
 
 /** Set the published contact details (a field `null` clears it) from the revision just read. Returns the stored details. */
 export async function setContact(changes, reason) {
   const { ctx } = await founders();
   const current = await contactChannels();
-  return data(
-    await ctx.edge.mutate('support', 'setContactChannels', { ...changes, expectedRevision: current.revision, reason }, await leadToken()),
-    'setContactChannels',
-  );
+  const payload = await approveSetting('setContactChannels', { ...changes, expectedRevision: current.revision, reason });
+  return data(await ctx.edge.mutate('support', 'setContactChannels', payload, await leadToken()), 'setContactChannels');
 }
 
 /** Create or change a help library category as the support lead. */
@@ -132,13 +191,15 @@ export async function setStatusAsLead(ticketId, status, note) {
 /** Define or change a ticket field (SP-tickets-03) as the support lead. */
 export async function defineRequestField(row) {
   const { ctx } = await founders();
-  return data(await ctx.edge.mutate('support', 'defineRequestField', row, await leadToken()), 'defineRequestField');
+  const payload = await approveSetting('defineRequestField', row);
+  return data(await ctx.edge.mutate('support', 'defineRequestField', payload, await leadToken()), 'defineRequestField');
 }
 
 /** Define or change a request type's form as the support lead. */
 export async function defineRequestForm(row) {
   const { ctx } = await founders();
-  return data(await ctx.edge.mutate('support', 'defineRequestForm', row, await leadToken()), 'defineRequestForm');
+  const payload = await approveSetting('defineRequestForm', row);
+  return data(await ctx.edge.mutate('support', 'defineRequestForm', payload, await leadToken()), 'defineRequestForm');
 }
 
 /** The desk group with this name, made by the support lead when the desk has none (the TEST fraud-report route). */
@@ -213,7 +274,21 @@ async function appointAgent() {
 export async function asDesk(who, kind, procedure, input) {
   const { ctx } = await founders();
   const token = who === 'lead' ? await deskLeadToken() : await agentToken();
-  return kind === 'query' ? ctx.edge.query('support', procedure, input, token) : ctx.edge.mutate('support', procedure, input, token);
+  if (kind === 'query') return ctx.edge.query('support', procedure, input, token);
+  const payload = who === 'lead' ? await approveSetting(procedure, input) : input;
+  return ctx.edge.mutate('support', procedure, payload, token);
+}
+
+/** A desk call as the lead that must be answered: its data, or an error naming the refusal. */
+export async function leadAnswers(kind, procedure, input) {
+  return data(await asDesk('lead', kind, procedure, input), procedure);
+}
+
+/** A desk call as the lead that must be refused: the reply's text, which holds its typed code. Answered, it throws. */
+export async function leadRefused(kind, procedure, input) {
+  const res = await asDesk('lead', kind, procedure, input);
+  if (res.json?.result?.data !== undefined) throw new Error(`${procedure} was not refused: ${res.text.slice(0, 300)}`);
+  return res.text;
 }
 
 /** The user ids of the lead (founder A) and the agent (founder B). */
@@ -225,7 +300,7 @@ export async function deskPeople() {
 /**
  * Waits, if needed, until the guest request limit's current window has `headroomMs` left. svc-support counts a guest
  * address's requests in fixed windows (floor(now / SUPPORT_GUEST_RATE_WINDOW_SECONDS)), so sends that straddle a window
- * edge start a fresh count and the send that should be refused is taken (J-identity-13 #2 on main, issue #8365).
+ * edge start a fresh count and the send that should be refused is taken.
  * Waits at most `headroomMs` and a few seconds, which a step adds to its own timeout before it calls this.
  */
 export async function clearOfGuestWindowEdge(headroomMs = 120_000) {
@@ -238,4 +313,11 @@ export async function clearOfGuestWindowEdge(headroomMs = 120_000) {
   // The event waited on is the window's edge: polled, so the wait ends the moment a fresh window has begun.
   const { expect } = await import('./journey.mjs');
   await expect.poll(left, { timeout: headroomMs + 5_000, intervals: [1_000] }).toBeGreaterThanOrEqual(headroomMs);
+}
+
+/** A desk call that must succeed: its data, or an error naming the procedure and the refusal. */
+export async function deskData(who, kind, procedure, input) {
+  const res = await asDesk(who, kind, procedure, input);
+  if (res.json?.result?.data === undefined) throw new Error(`${procedure} refused (${res.status}): ${res.text.slice(0, 300)}`);
+  return res.json.result.data;
 }

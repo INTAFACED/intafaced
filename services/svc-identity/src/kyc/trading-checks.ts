@@ -7,7 +7,7 @@
  * are sealed under the KYC document key (unset refuses `kyc.trading_checks_unconfigured`) and never logged.
  */
 import { checkAccess, type KycTier } from '@intafaced/config';
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { countryCode } from '../auth/sign-up.js';
 import { capabilitiesOfLevel, grantOnApproval, markRequested, type KycCapabilityMap } from './capabilities.js';
@@ -137,6 +137,14 @@ export function screeningCountry(recorded: string | null, submitted: string): st
   return onRecord;
 }
 
+/** The legal name as it is screened and kept, or `kyc.legal_name_invalid`. Sign-up asks before it makes the account. */
+export function assertLegalName(value: string): string {
+  const legalName = value.trim().replace(/\s+/g, ' ');
+  if (legalName.length < 2 || legalName.length > 200 || !/\p{L}/u.test(legalName))
+    throw new TradingCheckError('Enter your legal name as you use it.', 'kyc.legal_name_invalid');
+  return legalName;
+}
+
 export function tradingCheckKey(userId: string): string {
   return `kyc:trading-checks:${userId}`;
 }
@@ -160,7 +168,7 @@ export interface TradingChecksDeps {
   readonly list: SanctionsPersonList | null;
   readonly capabilities: KycCapabilityMap;
   /** The level the person holds now, read the way the token issuer reads it. */
-  readonly kycTier: (userId: string, sql: Sql) => Promise<KycTier>;
+  readonly kycTier: (userId: string, sql: Queryable) => Promise<KycTier>;
   /** After a clear commits: the approval event and its XP, as an operator's approval sends them. */
   readonly now?: () => Date;
 }
@@ -186,9 +194,7 @@ export class TradingChecksDesk {
 
   async run(userId: string, input: { legalName: string; country: string; confirmed: boolean }): Promise<TradingChecksResult> {
     const key = this.requireKey();
-    const legalName = input.legalName.trim().replace(/\s+/g, ' ');
-    if (legalName.length < 2 || legalName.length > 200 || !/\p{L}/u.test(legalName))
-      throw new TradingCheckError('Enter your legal name as you use it.', 'kyc.legal_name_invalid');
+    const legalName = assertLegalName(input.legalName);
     const submitted = countryCode(input.country);
     if (!submitted) throw new TradingCheckError('Choose the country you live in from the list.', 'kyc.country_invalid');
     if (!input.confirmed) throw new TradingCheckError('Confirm the country you live in.', 'kyc.country_unconfirmed');
@@ -211,7 +217,7 @@ export class TradingChecksDesk {
       if (!decision.allowed) {
         if (decision.code === 'denied.screening_unconfigured' || decision.code === 'denied.screening_fixture')
           throw new TradingCheckError('The trading checks are paused: no list is set.', 'kyc.screening_list_unset');
-        throw new TradingCheckError('Trading is not offered for this country right now.', 'kyc.region_blocked');
+        throw new TradingCheckError('This country is not served, so trading is not offered there.', 'kyc.region_blocked');
       }
       const [birth] = await tx<
         Array<{ ciphertext: Buffer; nonce: Buffer }>

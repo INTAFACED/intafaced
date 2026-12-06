@@ -1,0 +1,49 @@
+import type { VenueIntent } from '@intafaced/venue-contracts';
+
+/** The intents this adapter builds and signs (`HyperliquidTestnetUserVenue.buildOwn` in `venue.ts`). */
+export type BuiltIntentKind =
+  | 'place_order'
+  | 'place_orders'
+  | 'cancel_order'
+  | 'cancel_orders'
+  | 'schedule_cancel'
+  | 'amend_order'
+  | 'replace_order'
+  | 'update_leverage'
+  | 'update_isolated_margin'
+  | 'withdraw'
+  | 'usd_send'
+  | 'spot_perps_transfer'
+  | 'set_account_mode'
+  | 'approve_builder_fee'
+  | 'approve_agent'
+  | 'revoke_agent';
+
+export type BuiltIntent = Extract<VenueIntent, { kind: BuiltIntentKind }>;
+
+/**
+ * Every other `VenueIntent` kind, with why this adapter refuses it `not_offered` before anything is signed. A kind the
+ * contract adds lands here by type: this record fails to compile until it names it. When the adapter starts building a
+ * kind, move it into `BuiltIntentKind` and build it in `venue.ts`.
+ */
+export const NOT_OFFERED: Readonly<Record<Exclude<VenueIntent['kind'], BuiltIntentKind>, string>> = {
+  create_sub_account: 'sub-accounts are not offered by this adapter yet',
+  sub_account_transfer: 'sub-accounts are not offered by this adapter yet',
+  market_margin_transfer: "a HIP-3 deployer's own margin account is not offered by this adapter yet",
+  // The venue holds one net position per contract and moves no open position between accounts: there is nothing to build.
+  set_position_mode: 'a position mode switch is not offered: the venue holds one net position per contract',
+  move_position: 'moving an open position between accounts is not offered by the venue',
+  // Hyperliquid's `modify` would move a trigger order in place, but it carries no builder field, and our builder fee is
+  // never dropped: a stop or target there is moved by placing it again and cancelling the old one (a dragged line), or
+  // by cancelling it and placing it again (the breakeven press).
+  move_trigger: 'moving a stop or target in place is not offered on this venue: its one-action change carries no builder fee',
+  // Hyperliquid has one (`vaultTransfer`), and lists its vaults; this adapter builds neither the move nor the reads yet.
+  vault_transfer: 'a move into or out of a vault is not offered by this adapter yet',
+  // Hyperliquid has these (`cDeposit`, `cWithdraw`, `tokenDelegate`) and lists its validators; this adapter builds none yet.
+  staking_transfer: 'a move into or out of staking is not offered by this adapter yet',
+  staking_delegate: 'delegating to a validator is not offered by this adapter yet',
+};
+
+export function isBuiltIntent(intent: VenueIntent): intent is BuiltIntent {
+  return !Object.hasOwn(NOT_OFFERED, intent.kind);
+}

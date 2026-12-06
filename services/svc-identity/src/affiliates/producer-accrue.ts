@@ -12,15 +12,15 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { retainRawBody } from '@intafaced/contracts';
+import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 import { z } from 'zod';
 import { accrueTreeUnderRateAuthority } from './accrual-tree-authority.js';
-import type { AccrualStore } from './accrual-store.js';
+import { AccrualConflictError, type AccrualStore } from './accrual-store.js';
 import { AccrualRateRefuseError } from './commission-rate-law.js';
 import type { AccrualTierLaw } from './commission-rate-law.js';
 import { CommissionError } from './commission.js';
-import { AffiliateProgrammeDepthUnsetError, requireProgrammeDepth } from './programme-depth.js';
+import { AffiliateProgrammeDepthInvalidError, AffiliateProgrammeDepthUnsetError, requireProgrammeDepth } from './programme-depth.js';
 
 /** Callers that own a live fee pool this mountain may accrue from. */
 export const AFFILIATE_PRODUCER_SOURCE_BY_SERVICE = {
@@ -145,6 +145,12 @@ export function registerAffiliateProducerAccrue(app: FastifyInstance, deps: Affi
     } catch (err) {
       if (err instanceof AffiliateProgrammeDepthUnsetError) {
         return reply.code(412).send({ error: err.message, code: err.code });
+      }
+      if (err instanceof AffiliateProgrammeDepthInvalidError) {
+        return reply.code(400).send({ error: err.message, code: err.code });
+      }
+      if (err instanceof AccrualConflictError) {
+        return reply.code(409).send({ error: err.message, code: err.code });
       }
       if (err instanceof AccrualRateRefuseError) {
         return reply.code(412).send({

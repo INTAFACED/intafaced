@@ -1,5 +1,7 @@
 import type postgres from 'postgres';
-import { transaction } from '@intafaced/db';
+import type { PayoutBoard } from '@intafaced/contracts/campaigns-payout-board';
+import { payoutBoard } from './payout-board.js';
+import { transaction, type Queryable } from '@intafaced/db';
 import { REWARD_ASSET, formatAmount, parseAmount } from '@intafaced/ledger-client';
 import {
   REWARD_STATUS_OF,
@@ -178,10 +180,10 @@ export const rewardKeyOf = (campaignId: string, accountId: string, period: strin
  * intents that hold or spent value count, as for the budget.
  */
 /** Intent states that hold or spent none of a campaign's budget or limits: every other state counts against both. */
-export const NOT_HOLDING = ['failed', 'forfeited', 'withheld'] as const;
+export const NOT_HOLDING = ['failed', 'forfeited', 'withheld', 'cancelled'] as const;
 
 export async function limitRefusalOf(
-  tx: postgres.Sql,
+  tx: Queryable,
   campaignId: string,
   accountId: string,
   limits: CampaignLimits | null,
@@ -211,7 +213,7 @@ export const LIMIT_WORDS = {
  * What a campaign's reward intents hold or spent of its budget: every one not failed, forfeited or withheld (as the
  * `campaign_rows` view counts it). Read with the campaign row locked, so two writes never both fit the last room.
  */
-export async function drawnOf(tx: postgres.Sql, campaignId: string): Promise<bigint> {
+export async function drawnOf(tx: Queryable, campaignId: string): Promise<bigint> {
   const [drawn] = await tx<{ total: string }[]>`
     SELECT COALESCE(sum(amount), 0)::text AS total FROM campaigns.reward_intents
     WHERE campaign_id = ${campaignId} AND state NOT IN ${tx(NOT_HOLDING)}`;
@@ -384,8 +386,6 @@ export class TaskService {
     this.now = options.now ?? (() => new Date());
   }
 
-  // ── Events ────────────────────────────────────────────────────────────────
-
   /**
    * One settled fill. Idempotent: progress rows are keyed by the fill id, and a completion is written once. Returns how
    * many campaigns it moved, for the logs.
@@ -547,7 +547,7 @@ export class TaskService {
       const [sums] = await tx<{ campaign: string; mine: string }[]>`
         SELECT COALESCE(sum(amount), 0)::text AS campaign,
           COALESCE(sum(amount) FILTER (WHERE account_id = ${row.account_id}), 0)::text AS mine
-        FROM campaigns.reward_intents WHERE campaign_id = ${row.id} AND state NOT IN ('failed', 'forfeited', 'withheld')`;
+        FROM campaigns.reward_intents WHERE campaign_id = ${row.id} AND state NOT IN ${tx(NOT_HOLDING)}`;
       const budgetRoom = parseAmount(locked.budget_limit) - parseAmount(sums!.campaign);
       const personRoom = parseAmount(locked.reward_amount) - parseAmount(sums!.mine);
       const pay = [amount, budgetRoom, personRoom].reduce((a, b) => (b < a ? b : a));
@@ -620,8 +620,6 @@ export class TaskService {
     return decided;
   }
 
-  // ── Customer (own account only) ───────────────────────────────────────────
-
   async progress(input: { campaignId: string; accountId: string; forwarded?: Record<string, string> }): Promise<TaskProgress> {
     const row = await this.taskCampaign(input.campaignId);
     const tasks = row.tasks!;
@@ -674,7 +672,7 @@ export class TaskService {
     if (!row.budget_asset || row.budget_limit === null) return null;
     const [sums] = await this.sql<{ reserved: string; spent: string }[]>`
       SELECT
-        coalesce(sum(amount) FILTER (WHERE state NOT IN ('paid', 'posted', 'failed', 'forfeited', 'withheld')), 0)::text AS reserved,
+        coalesce(sum(amount) FILTER (WHERE state NOT IN ('paid', 'posted', 'failed', 'forfeited', 'withheld', 'cancelled')), 0)::text AS reserved,
         coalesce(sum(amount) FILTER (WHERE state IN ('paid', 'posted')), 0)::text AS spent
       FROM campaigns.reward_intents WHERE campaign_id = ${row.id}`;
     const limit = parseAmount(row.budget_limit);
@@ -822,8 +820,10 @@ export class TaskService {
     if (holdSeconds === null) throw new CampaignsError('campaigns.hold_period_unset', 'This campaign has no hold period set');
     const terms = lockTermsOf(tasks);
     const now = this.now();
-    // Withheld when its hold ended: it was claimed inside the window and served its hold, so neither applies again.
-    const served = existing?.state === 'withheld' && existing.hold_until !== null;
+    // Withheld with a hold: claimed inside the window, so the window never applies again; it keeps what is left of the hold.
+    const kept = existing?.state === 'withheld' ? existing.hold_until : null;
+    const served = kept !== null;
+    const holdLeft = kept !== null && kept > now ? kept : null;
     const closes = new Date(completion.completed_at.getTime() + tasks.claimWindowSeconds * 1000);
     if (!served && now >= closes) {
       await this.write(row, input.accountId, key, 'forfeited', 'campaigns.claim_expired', null, terms);
@@ -839,7 +839,7 @@ export class TaskService {
       const made = await this.write(row, input.accountId, key, 'withheld', `account.${who.status}`, null, terms);
       return { reward: await this.record(made.intent), created: made.created };
     }
-    const holdUntil = holdSeconds > 0 && !served ? new Date(now.getTime() + holdSeconds * 1000) : null;
+    const holdUntil = served ? holdLeft : holdSeconds > 0 ? new Date(now.getTime() + holdSeconds * 1000) : null;
     // A reward INTAFACED owes is owed at its claim; its hold only delays the payment to the customer's own wallet, and
     // the account check at hold end (checkOwedHolds) gates that payment.
     if (holdUntil && !owesReward({ form: terms.form, asset: row.reward_asset ?? '' })) {
@@ -1024,8 +1024,6 @@ export class TaskService {
     });
   }
 
-  // ── Welcome checklist (CM-rewards-hub-03) ─────────────────────────────────
-
   /**
    * An account signed up (`identity.user.created`): its welcome window opens then, under the welcome campaign that was
    * live at that moment (the one started last), or none. Written once; a redelivered sign-up changes nothing.
@@ -1189,9 +1187,11 @@ export class TaskService {
     if (existing && existing.state !== 'withheld') return { reward: await this.record(existing), created: false };
     if (!this.saga) throw new CampaignsError('campaigns.reward_saga_unwired', 'Rewards cannot be paid: the ledger is not connected');
     const now = this.now();
-    // Withheld when its hold ended: it was claimed inside the window and served its hold, so neither applies again, and it
-    // keeps the terms it was claimed under.
-    const served = existing?.state === 'withheld' && existing.hold_until !== null;
+    // Withheld with a hold: claimed inside the window, so the window never applies again, and it keeps the terms it was
+    // claimed under and what is left of the hold.
+    const kept = existing?.state === 'withheld' ? existing.hold_until : null;
+    const served = kept !== null;
+    const holdLeft = kept !== null && kept > now ? kept : null;
     const window = welcomeWindowOf(account.signed_up_at, campaign.tasks, now);
     if (!served) {
       if (window.state === 'unset') throw new CampaignsError('campaigns.window_unset', 'This welcome checklist has no window set');
@@ -1221,7 +1221,7 @@ export class TaskService {
       const made = await this.write(row, account.account_id, key, 'withheld', `account.${who.status}`, null, terms, period);
       return { reward: await this.record(made.intent), created: made.created };
     }
-    const until = holdSeconds > 0 && !served ? new Date(now.getTime() + holdSeconds * 1000) : null;
+    const until = served ? holdLeft : holdSeconds > 0 ? new Date(now.getTime() + holdSeconds * 1000) : null;
     // A reward INTAFACED owes is owed at its claim; its hold only delays the payment to the customer's own wallet, and
     // the account check at hold end (checkOwedHolds) gates that payment.
     if (until && !owesReward({ form: terms.form, asset: terms0.asset })) {
@@ -1250,7 +1250,10 @@ export class TaskService {
     return { account, campaign, events: new Map(rows.map((r) => [r.event, r.occurred_at])) };
   }
 
-  // ── Operators (campaigns:ops) ─────────────────────────────────────────────
+  /** The payout board (J-campaigns-19 #1 #2): every intent by where it stands, with its keys and its payment. Read only. */
+  payoutBoard(input: { campaignId?: string }): Promise<PayoutBoard> {
+    return payoutBoard(this.sql, input);
+  }
 
   /** Every reward record with its account and its attempts, newest first, for founder-ops and finance. */
   async payoutRecords(input: { campaignId?: string }): Promise<PayoutRecordList> {
@@ -1350,8 +1353,6 @@ export class TaskService {
     >`SELECT *, amount::text AS amount FROM campaigns.pot_fundings ORDER BY created_at DESC LIMIT 200`;
     return rows.map(toFunding);
   }
-
-  // ── Reads ─────────────────────────────────────────────────────────────────
 
   /** A task campaign a customer may see, with steps. Anything else reads `campaign.unknown`, or `campaigns.no_tasks`. */
   private async taskCampaign(id: string): Promise<TaskCampaignRow> {

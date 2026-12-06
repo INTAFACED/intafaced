@@ -16,6 +16,7 @@
  * unrealised figure, reason `trade.mark_unavailable`.
  */
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { add, div, formatAmount, mul, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import { acceptableForAlgo, DEFAULT_ALGO_MARK_POLICY, type AlgoMarkPolicy } from '../algo/mark-gate.js';
 import type { AlgoQuotedMark } from '../algo/types.js';
@@ -31,6 +32,7 @@ export const FEE_ASSET_NOT_QUOTE = 'fee_asset_not_quote' as const;
 export const PNL_FEE_ASSET_UNCONVERTED = 'pnl_fee_asset_unconverted' as const;
 export const PNL_SHORT_UNSET = 'pnl_short_unset' as const;
 export const QUOTE_ASSET_UNSET = 'quote_asset_unset' as const;
+export const VENUE_RESULT_UNAVAILABLE = 'trade.venue_result_unavailable' as const;
 
 export type FollowerFillFeeLookup = (fillId: string) => Promise<{ feeAsset: string; feeAmount: Amount } | null>;
 
@@ -72,10 +74,65 @@ export interface FollowResultPorts {
   readonly markPolicy?: AlgoMarkPolicy;
 }
 
-interface PlanRow {
-  fill_id: string;
-  market_id: string;
+export interface FollowResultPlan {
+  readonly fillId: string;
+  readonly marketId: string;
 }
+
+export interface FollowResultPlaced {
+  readonly fillId: string;
+  readonly orderId: string;
+  readonly marketId?: string | null;
+}
+
+export interface FollowResultFill {
+  readonly id: string;
+  readonly marketId: string | null;
+  readonly side: 'buy' | 'sell';
+  readonly price: Amount;
+  readonly qty: Amount;
+  readonly ts: Date;
+  readonly fee?: { readonly asset: string; readonly amount: Amount } | null;
+}
+
+export interface FollowResultShare {
+  readonly assetId: string;
+  readonly cappedLeaderShare: Amount;
+  readonly skippedReason: string | null;
+  readonly settled: boolean;
+}
+
+export interface FollowResultMarket {
+  readonly baseAsset: string | null;
+  readonly quoteAsset: string | null;
+}
+
+export interface FollowResultMeta {
+  readonly plans: readonly FollowResultPlan[];
+  readonly shares: readonly FollowResultShare[];
+  readonly rejects: number;
+}
+
+const PlanRowSchema = z.object({
+  fill_id: z.string(),
+  market_id: z.string(),
+});
+
+const ShareRowSchema = z.object({
+  asset_id: z.string(),
+  capped_leader_share: z.string(),
+  skipped_reason: z.string().nullable(),
+  settled: z.boolean(),
+});
+
+const CountRowSchema = z.object({
+  n: z.coerce.number().int(),
+});
+
+const MarketAssetRowSchema = z.object({
+  base_asset: z.string(),
+  quote_asset: z.string(),
+});
 
 interface PlaceRow {
   fill_id: string;
@@ -91,13 +148,6 @@ interface FillRow {
   ts: Date;
 }
 
-interface ShareRow {
-  asset_id: string;
-  capped_leader_share: string;
-  skipped_reason: string | null;
-  settled: boolean;
-}
-
 interface MarketPosition {
   qty: Amount;
   avg: Amount;
@@ -105,16 +155,50 @@ interface MarketPosition {
   reason: string | null;
 }
 
-const EMPTY_MONEY = {
-  tradingFee: '0' as string | null,
-  tradingFeeReason: null as string | null,
-  leaderShare: '0' as string | null,
-  leaderShareReason: null as string | null,
-  realisedPnl: null as string | null,
+export const EMPTY_FOLLOW_RESULT_MONEY: Pick<
+  FollowResult,
+  | 'tradingFee'
+  | 'tradingFeeReason'
+  | 'leaderShare'
+  | 'leaderShareReason'
+  | 'realisedPnl'
+  | 'realisedPnlReason'
+  | 'unrealisedPnl'
+  | 'unrealisedPnlReason'
+> = {
+  tradingFee: '0',
+  tradingFeeReason: null,
+  leaderShare: '0',
+  leaderShareReason: null,
+  realisedPnl: null,
   realisedPnlReason: PNL_NO_POSITION,
-  unrealisedPnl: null as string | null,
+  unrealisedPnl: null,
   unrealisedPnlReason: PNL_NO_POSITION,
 };
+
+export function unavailableFollowResult(input: {
+  readonly followId: string;
+  readonly mirroredOrders: number;
+  readonly rejects: number;
+  readonly reason: string;
+}): FollowResult {
+  const { followId, mirroredOrders, rejects, reason } = input;
+  return {
+    followId,
+    mirroredOrders,
+    fills: 0,
+    rejects,
+    tradingFee: null,
+    tradingFeeReason: reason,
+    leaderShare: null,
+    leaderShareReason: reason,
+    realisedPnl: null,
+    realisedPnlReason: reason,
+    unrealisedPnl: null,
+    unrealisedPnlReason: reason,
+    assets: [],
+  };
+}
 
 export interface FollowResultFigure {
   /** Realised plus unrealised inside the one quote asset, or `0` when there is no position. */
@@ -123,17 +207,33 @@ export interface FollowResultFigure {
   readonly missing: string | null;
 }
 
+function isBlockingReason(reason: string | null): boolean {
+  return reason !== null && reason !== PNL_NO_POSITION && reason !== PNL_PER_QUOTE_ASSET;
+}
+
 /**
- * One result figure for the drawdown stop.
+ * One result figure for the drawdown and loss stops.
  *
- * No mirrors: `0` (there is no P&L yet, and that is not a missing method).
+ * No mirrors and no failure reason: `0` (there is no P&L yet, and that is not a missing method).
+ * Non-empty activity with no asset lines, or an unavailable/unset reason, fails closed — never `0`.
  * One quote asset with both realised and unrealised: their exact sum.
  * A null leg (no fresh mark, unwired fee, more than one quote asset) stays
  * null and names the reason. Assets are not added together.
  */
 export function followResultFigure(result: FollowResult): FollowResultFigure {
   if (result.assets.length === 0) {
+    if (
+      result.mirroredOrders > 0 ||
+      result.fills > 0 ||
+      isBlockingReason(result.realisedPnlReason) ||
+      isBlockingReason(result.unrealisedPnlReason)
+    ) {
+      return { figure: null, missing: result.realisedPnlReason ?? result.unrealisedPnlReason ?? QUOTE_ASSET_UNSET };
+    }
     return { figure: '0', missing: null };
+  }
+  if (result.realisedPnlReason === QUOTE_ASSET_UNSET || result.unrealisedPnlReason === QUOTE_ASSET_UNSET) {
+    return { figure: null, missing: QUOTE_ASSET_UNSET };
   }
   if (result.assets.length !== 1) {
     return { figure: null, missing: result.realisedPnlReason ?? PNL_PER_QUOTE_ASSET };
@@ -151,11 +251,41 @@ export function followResultFigure(result: FollowResult): FollowResultFigure {
   };
 }
 
+export function sqlFollowResultMeta(sql: Sql): (followId: string) => Promise<FollowResultMeta> {
+  return async (followId) => {
+    const plans = PlanRowSchema.array().parse(
+      await sql`
+        SELECT fill_id, market_id FROM copy_mirrored_fills WHERE follow_id = ${followId}
+      `,
+    );
+    const shares = ShareRowSchema.array().parse(
+      await sql`
+        SELECT asset_id, capped_leader_share::text AS capped_leader_share, skipped_reason, settled
+          FROM copy_settled_fee_shares
+         WHERE follow_id = ${followId}
+      `,
+    );
+    const rejected = CountRowSchema.array().parse(
+      await sql`
+        SELECT count(*)::int AS n FROM copy_mirror_events WHERE follow_id = ${followId} AND kind = 'rejected'
+      `,
+    );
+    return {
+      plans: plans.map((row) => ({ fillId: row.fill_id, marketId: row.market_id })),
+      shares: shares.map((row) => ({
+        assetId: row.asset_id,
+        cappedLeaderShare: parseAmount(row.capped_leader_share),
+        skippedReason: row.skipped_reason,
+        settled: row.settled,
+      })),
+      rejects: rejected[0]?.n ?? 0,
+    };
+  };
+}
+
 export async function readFollowResult(sql: Sql, follow: CopyFollow, ports: FollowResultPorts): Promise<FollowResult> {
   const followId = follow.followId;
-  const plans = await sql<PlanRow[]>`
-    SELECT fill_id, market_id FROM copy_mirrored_fills WHERE follow_id = ${followId}
-  `;
+  const meta = await sqlFollowResultMeta(sql)(followId);
   const placed = await sql<PlaceRow[]>`
     SELECT fill_id, order_id FROM copy_placed_mirrors WHERE follow_id = ${followId}
   `;
@@ -166,40 +296,74 @@ export async function readFollowResult(sql: Sql, follow: CopyFollow, ports: Foll
      WHERE p.follow_id = ${followId}
      ORDER BY f.ts ASC, f.id ASC
   `;
-  const shares = await sql<ShareRow[]>`
-    SELECT asset_id, capped_leader_share::text AS capped_leader_share, skipped_reason, settled
-      FROM copy_settled_fee_shares
-     WHERE follow_id = ${followId}
-  `;
-  const rejected = await sql<Array<{ n: number }>>`
-    SELECT count(*)::int AS n FROM copy_mirror_events WHERE follow_id = ${followId} AND kind = 'rejected'
-  `;
-  const rejects = Number(rejected[0]?.n ?? 0);
 
-  if (plans.length === 0 && placed.length === 0 && fills.length === 0) {
-    return { followId, mirroredOrders: 0, fills: 0, rejects, ...EMPTY_MONEY, assets: [] };
+  if (meta.plans.length === 0 && placed.length === 0 && fills.length === 0 && meta.shares.length === 0) {
+    return { followId, mirroredOrders: 0, fills: 0, rejects: meta.rejects, ...EMPTY_FOLLOW_RESULT_MONEY, assets: [] };
   }
 
-  const marketByLeaderFill = new Map(plans.map((plan) => [plan.fill_id, plan.market_id]));
+  const marketByLeaderFill = new Map(meta.plans.map((plan) => [plan.fillId, plan.marketId]));
   const leaderFillByOrder = new Map(placed.map((row) => [row.order_id, row.fill_id]));
-  const quoteByMarket = new Map<string, string | null>();
-  for (const marketId of new Set(plans.map((plan) => plan.market_id))) {
-    const found = await sql<Array<{ quote_asset: string }>>`
-      SELECT quote_asset FROM trade.markets WHERE symbol = ${marketId} LIMIT 1
-    `;
-    quoteByMarket.set(marketId, found[0]?.quote_asset ?? null);
+  const markets = new Map<string, FollowResultMarket>();
+  for (const marketId of new Set(meta.plans.map((plan) => plan.marketId))) {
+    const found = MarketAssetRowSchema.array().parse(
+      await sql`
+        SELECT base_asset, quote_asset FROM trade.markets WHERE symbol = ${marketId} LIMIT 1
+      `,
+    );
+    markets.set(marketId, {
+      baseAsset: found[0]?.base_asset ?? null,
+      quoteAsset: found[0]?.quote_asset ?? null,
+    });
   }
 
-  const marketOfFill = (fill: FillRow): string | null => {
-    const leaderFill = leaderFillByOrder.get(fill.order_id);
-    return leaderFill ? (marketByLeaderFill.get(leaderFill) ?? null) : null;
-  };
+  return computeFollowResult({
+    followId,
+    plans: meta.plans,
+    placed: placed.map((row) => ({ fillId: row.fill_id, orderId: row.order_id })),
+    fills: fills.map((fill) => {
+      const leaderFill = leaderFillByOrder.get(fill.order_id);
+      return {
+        id: fill.id,
+        marketId: leaderFill ? (marketByLeaderFill.get(leaderFill) ?? null) : null,
+        side: fill.side,
+        price: parseAmount(fill.price),
+        qty: parseAmount(fill.qty),
+        ts: fill.ts instanceof Date ? fill.ts : new Date(fill.ts),
+      };
+    }),
+    shares: meta.shares,
+    rejects: meta.rejects,
+    markets,
+    ports,
+    feePortWired: ports.lookupFollowerFillFee !== null,
+  });
+}
+
+export async function computeFollowResult(input: {
+  readonly followId: string;
+  readonly plans: readonly FollowResultPlan[];
+  readonly placed: readonly FollowResultPlaced[];
+  readonly fills: readonly FollowResultFill[];
+  readonly shares: readonly FollowResultShare[];
+  readonly rejects: number;
+  readonly markets: ReadonlyMap<string, FollowResultMarket>;
+  readonly ports: FollowResultPorts;
+  readonly feePortWired: boolean;
+}): Promise<FollowResult> {
+  const { followId, plans, placed, fills, shares, rejects, markets, ports, feePortWired } = input;
+  if (plans.length === 0 && placed.length === 0 && fills.length === 0 && shares.length === 0) {
+    return { followId, mirroredOrders: 0, fills: 0, rejects, ...EMPTY_FOLLOW_RESULT_MONEY, assets: [] };
+  }
+
+  const marketByLeaderFill = new Map(plans.map((plan) => [plan.fillId, plan.marketId]));
+  const quoteOf = (marketId: string | null | undefined): string | null => (marketId ? (markets.get(marketId)?.quoteAsset ?? null) : null);
+  const baseOf = (marketId: string): string | null => markets.get(marketId)?.baseAsset ?? null;
 
   const ordersByQuote = new Map<string, number>();
   let quoteUnset = false;
   for (const row of placed) {
-    const market = marketByLeaderFill.get(row.fill_id);
-    const quote = market ? quoteByMarket.get(market) : null;
+    const market = row.marketId ?? marketByLeaderFill.get(row.fillId) ?? null;
+    const quote = quoteOf(market);
     if (!quote) {
       quoteUnset = true;
       continue;
@@ -207,10 +371,10 @@ export async function readFollowResult(sql: Sql, follow: CopyFollow, ports: Foll
     ordersByQuote.set(quote, (ordersByQuote.get(quote) ?? 0) + 1);
   }
 
-  const fillsByMarket = new Map<string, FillRow[]>();
+  const fillsByMarket = new Map<string, FollowResultFill[]>();
   for (const fill of fills) {
-    const market = marketOfFill(fill);
-    const quote = market ? quoteByMarket.get(market) : null;
+    const market = fill.marketId;
+    const quote = quoteOf(market);
     if (!market || !quote) {
       quoteUnset = true;
       continue;
@@ -221,39 +385,53 @@ export async function readFollowResult(sql: Sql, follow: CopyFollow, ports: Foll
   }
 
   const feeByFill = new Map<string, { asset: string; amount: Amount } | null>();
-  if (ports.lookupFollowerFillFee) {
+  if (feePortWired) {
     for (const fill of fills) {
-      const looked = await ports.lookupFollowerFillFee(fill.id);
-      feeByFill.set(fill.id, looked ? { asset: looked.feeAsset, amount: looked.feeAmount } : null);
+      if (fill.fee !== undefined) {
+        feeByFill.set(fill.id, fill.fee);
+      } else if (ports.lookupFollowerFillFee) {
+        const looked = await ports.lookupFollowerFillFee(fill.id);
+        feeByFill.set(fill.id, looked ? { asset: looked.feeAsset, amount: looked.feeAmount } : null);
+      }
     }
   }
 
   const sharesByAsset = new Map<string, { amount: Amount; skipped: string[]; any: boolean }>();
   for (const share of shares) {
-    const bucket = sharesByAsset.get(share.asset_id) ?? { amount: 0n, skipped: [], any: false };
+    const bucket = sharesByAsset.get(share.assetId) ?? { amount: 0n, skipped: [], any: false };
     bucket.any = true;
-    if (share.settled) bucket.amount = add(bucket.amount, parseAmount(share.capped_leader_share));
-    if (share.skipped_reason) bucket.skipped.push(share.skipped_reason);
-    sharesByAsset.set(share.asset_id, bucket);
+    if (share.settled) bucket.amount = add(bucket.amount, share.cappedLeaderShare);
+    if (share.skippedReason) bucket.skipped.push(share.skippedReason);
+    sharesByAsset.set(share.assetId, bucket);
   }
 
   const quotes = new Set<string>();
-  for (const [market, quote] of quoteByMarket) {
-    if (quote) quotes.add(quote);
-    else if (plans.some((plan) => plan.market_id === market)) quoteUnset = true;
+  for (const [market, info] of markets) {
+    if (info.quoteAsset) quotes.add(info.quoteAsset);
+    else if (
+      plans.some((plan) => plan.marketId === market) ||
+      placed.some((row) => (row.marketId ?? marketByLeaderFill.get(row.fillId)) === market) ||
+      fills.some((fill) => fill.marketId === market)
+    ) {
+      quoteUnset = true;
+    }
+  }
+  for (const plan of plans) {
+    if (!quoteOf(plan.marketId)) quoteUnset = true;
   }
   for (const asset of sharesByAsset.keys()) quotes.add(asset);
 
   const assets: FollowResultAsset[] = [];
   for (const quoteAsset of [...quotes].sort()) {
-    const markets = [...quoteByMarket.entries()].filter(([, quote]) => quote === quoteAsset).map(([market]) => market);
+    const assetMarkets = [...markets.entries()].filter(([, info]) => info.quoteAsset === quoteAsset).map(([market]) => market);
     assets.push(
       await assetLine({
         quoteAsset,
-        markets,
+        markets: assetMarkets,
+        baseOf,
         fillsByMarket,
         feeByFill,
-        feePortWired: ports.lookupFollowerFillFee !== null,
+        feePortWired,
         mirroredOrders: ordersByQuote.get(quoteAsset) ?? 0,
         share: sharesByAsset.get(quoteAsset) ?? null,
         ports,
@@ -282,7 +460,8 @@ export async function readFollowResult(sql: Sql, follow: CopyFollow, ports: Foll
 async function assetLine(input: {
   quoteAsset: string;
   markets: readonly string[];
-  fillsByMarket: ReadonlyMap<string, readonly FillRow[]>;
+  baseOf: (market: string) => string | null;
+  fillsByMarket: ReadonlyMap<string, readonly FollowResultFill[]>;
   feeByFill: ReadonlyMap<string, { asset: string; amount: Amount } | null>;
   feePortWired: boolean;
   mirroredOrders: number;
@@ -305,7 +484,7 @@ async function assetLine(input: {
         reason = FEE_ROW_MISSING;
         break;
       }
-      if (fee.asset !== input.quoteAsset) {
+      if (fee.amount > 0n && fee.asset !== input.quoteAsset) {
         reason = FEE_ASSET_NOT_QUOTE;
         break;
       }
@@ -321,7 +500,13 @@ async function assetLine(input: {
   let unrealisedReason: string | null = null;
   let open = false;
   for (const market of input.markets) {
-    const position = walkMarket(input.fillsByMarket.get(market) ?? [], input.feeByFill, input.quoteAsset, input.feePortWired);
+    const position = walkMarket(
+      input.fillsByMarket.get(market) ?? [],
+      input.feeByFill,
+      input.baseOf(market),
+      input.quoteAsset,
+      input.feePortWired,
+    );
     if (position.reason) realisedReason = position.reason;
     else realised = add(realised, position.realised);
     if (position.qty === 0n) continue;
@@ -359,8 +544,9 @@ async function assetLine(input: {
 }
 
 function walkMarket(
-  fills: readonly FillRow[],
+  fills: readonly FollowResultFill[],
   feeByFill: ReadonlyMap<string, { asset: string; amount: Amount } | null>,
+  baseAsset: string | null,
   quoteAsset: string,
   feePortWired: boolean,
 ): MarketPosition {
@@ -368,11 +554,19 @@ function walkMarket(
   let avg = 0n;
   let realised = 0n;
   for (const fill of fills) {
-    const price = parseAmount(fill.price);
-    const size = parseAmount(fill.qty);
+    const price = fill.price;
+    const size = fill.qty;
     if (fill.side === 'buy') {
-      const cost = add(mul(qty, avg, 'half-up'), mul(size, price, 'half-up'));
-      qty = add(qty, size);
+      const fillCost = mul(size, price, 'half-up');
+      const fee = feePortWired ? feeByFill.get(fill.id) : null;
+      const feeInBase = fee && baseAsset !== null && fee.asset === baseAsset && fee.amount > 0n ? fee.amount : 0n;
+      if (feeInBase >= size) {
+        realised = sub(realised, fillCost);
+        continue;
+      }
+      const received = sub(size, feeInBase);
+      const cost = add(mul(qty, avg, 'half-up'), fillCost);
+      qty = add(qty, received);
       avg = qty === 0n ? 0n : div(cost, qty, 'half-up');
       continue;
     }

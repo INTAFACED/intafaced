@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Field, Input, KeyValue } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
+import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
 import { StepUpConfirm } from '../../../features/money/StepUpConfirm';
 import { displayAmount } from '../../../shared/money';
 import type { createRoomApi, GridBot, GridWithdrawal } from './api';
 import { roomCopy } from './copy';
 import type { Failure } from './guard';
+import { KeyValue } from './kit';
 import { AccountBadge, RefusalNote } from './parts';
 
 // One key per withdrawal intent: kept while a reply is lost, so a resend is the same withdrawal; renewed after any answer.
@@ -54,30 +56,26 @@ export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: ReturnTy
 
   return (
     <>
-      <div className="cb-action-row">
-        <Button variant="secondary" onClick={() => setOpen(true)}>
-          {t('Withdraw profit')}
-        </Button>
+      <div className="lt-actions">
+        <Button onClick={() => setOpen(true)}>{t('Withdraw profit')}</Button>
       </div>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) reset();
-        }}
-      >
-        <DialogContent className="cb-dialog">
-          <DialogHeader>
-            <DialogTitle>{t('Withdraw profit')}</DialogTitle>
-            <DialogDescription>
-              {t(
-                'This lowers what your bot sets aside by the amount. No money moves: the profit is already in your {asset} balance, and it is no longer held for the bot. The bot keeps its investment.',
-                { asset },
-              )}
-            </DialogDescription>
-          </DialogHeader>
+      {open ? (
+        <Dialog
+          title={t('Withdraw profit')}
+          closeLabel={t('Close')}
+          onClose={() => {
+            setOpen(false);
+            reset();
+          }}
+        >
+          <p className="lt-hint">
+            {t(
+              'This lowers what your bot sets aside by the amount. No money moves: the profit is already in your {asset} balance, and it is no longer held for the bot. The bot keeps its investment.',
+              { asset },
+            )}
+          </p>
           {receipt ? (
-            <section aria-label={t('Withdrawal receipt')} data-testid="grid-withdraw-receipt" className="cb-form">
+            <section aria-label={t('Withdrawal receipt')} data-testid="grid-withdraw-receipt" className="lt-stack">
               <AccountBadge paper={false} />
               <p className="cb-note-body">
                 {t('Your bot’s reserve was lowered by {amount} {asset}. No money moved.', {
@@ -88,7 +86,7 @@ export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: ReturnTy
               <KeyValue
                 items={[
                   { label: t('Withdrawal ID'), value: receipt.withdrawalId },
-                  { label: t('Bot ID'), value: receipt.botId },
+                  { label: t('Bot reference'), value: receipt.botId },
                   { label: t('Asset'), value: receipt.asset },
                   { label: t('Amount'), value: `${displayAmount(receipt.amount)} ${receipt.asset}` },
                   { label: t('Profit before'), value: `${displayAmount(receipt.profitBefore)} ${receipt.asset}` },
@@ -104,22 +102,20 @@ export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: ReturnTy
               />
             </section>
           ) : (
-            <div className="cb-form">
-              <Field label={t('Amount, {asset}', { asset })}>
-                <Input
-                  kind="decimal"
-                  value={amount}
-                  onValueChange={setAmount}
-                  precision={8}
-                  trailing={asset}
-                  disabled={busy || confirmFor !== null}
-                />
-              </Field>
+            <div className="lt-stack">
+              <DecimalInput
+                label={t('Amount, {asset}', { asset })}
+                value={amount}
+                onValueChange={setAmount}
+                precision={8}
+                unit={asset}
+                disabled={busy || confirmFor !== null}
+              />
               <p className="cb-note-body">
                 {t('Withdrawable now: {amount} {asset}', { amount: displayAmount(bot.withdrawableProfit), asset })}
               </p>
               {confirmFor === null ? (
-                <Button disabled={busy} onClick={() => setConfirmFor(amount)}>
+                <Button tone="primary" disabled={busy} onClick={() => setConfirmFor(amount)}>
                   {t('Continue')}
                 </Button>
               ) : (
@@ -146,8 +142,8 @@ export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: ReturnTy
               {failure ? <RefusalNote failure={failure} /> : null}
             </div>
           )}
-        </DialogContent>
-      </Dialog>
+        </Dialog>
+      ) : null}
     </>
   );
 }

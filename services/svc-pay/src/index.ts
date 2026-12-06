@@ -26,6 +26,7 @@ import { createRegistryReader } from './registries/read-api.js';
 import { JetStreamEventBus } from '@intafaced/events';
 import { createIdentityLimitOverrideClient } from './limits/identity-override.js';
 import { createIdentityKycTierClient } from './limits/identity-tier.js';
+import { createIdentityKycGatesClient } from './limits/identity-kyc-gates.js';
 import { PAY_WITHDRAWAL_LIMITS_ENV, loadWithdrawalLimitMode } from './limits/config.js';
 import { createWithdrawalEligibility, ledgerNegativeBalanceSource } from './withdrawals/eligibility.js';
 import { PurchaseHoldService } from './withdrawals/purchase-holds/service.js';
@@ -52,6 +53,7 @@ import { loadScreeningReleaseTtl } from './screening/desk-config.js';
 import { createScreeningRouter } from './screening/desk-router.js';
 import { ScreeningDeskService } from './screening/desk-service.js';
 import { resolveMerchantControlsMode } from './control/mode.js';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
 import { assertNoLocalTestFixtures, edgeTrustFromEnv, isExplicitDevOrTestEnv } from '@intafaced/config';
 import Fastify from 'fastify';
 import postgres from 'postgres';
@@ -59,6 +61,7 @@ import { env } from './env.js';
 import { readMerchantStarterFee } from './starter-fee.js';
 import { registerClosureCheckRoute, runPayClosureCheck } from './closure-check.js';
 import { recordOwned, registerSupportRecordOwnershipRoute } from './support-record-ownership.js';
+import { registerSupportWithdrawalDestinationsRoute, withdrawalDestinations } from './support-withdrawal-destinations.js';
 import { CustodyDepositBook } from './custody/deposits/book.js';
 import { CustodyDepositService } from './custody/deposits/service.js';
 import { registerCustodyDepositRoutes } from './custody/deposits/routes.js';
@@ -72,12 +75,14 @@ import { mfaRuleForUser } from './merchant-ops/security.js';
 import { roleOnMerchantForUser } from './control/access.js';
 import { assertOwnerPayScopeStillGranted, teamMerchantStatusesFromSql } from './owner-pay-grant-recheck.js';
 import { PayError, PayService } from './payment-service.js';
+import { loadDestinationHoldSeconds } from './payout-destination-change.js';
 import { startPayoutReconciler } from './payout-reconciler.js';
 import { resolveWithdrawAdvanceConfig, startWithdrawAdvanceWorker } from './withdrawals/advance-worker.js';
 import { UserMoneyService, openWithdrawalHolds } from './user-money-service.js';
 import { WalletPay, failClosedWalletPublish } from './wallet/wallet-pay.js';
 import { SendOutDoor } from './withdrawals/send-out/door.js';
 import { setWithdrawFeeUnboundSink } from './withdrawals/send-out/fee-unbound.js';
+import { setLinkOverpaymentSink } from './payment-service/link-overpayment.js';
 import { assertWithdrawSignerPosture } from './withdrawals/send-out/signer-posture.js';
 import { recordingChainFor } from './rails/recording-chain.js';
 import { createLedgerClient, createReceiptAssetPlaces } from './ledger-client.js';
@@ -94,6 +99,7 @@ import { RailHealthProbeLoop } from './rails/rail-health-probe.js';
 import { EvmLiveChain } from './rails/evm-chain.js';
 import { restoreOpenDepositWatches } from './rails/watch-restore.js';
 import { PostgresBroadcastStore } from './rails/broadcast-store.js';
+import { PostgresDepositAddressStore } from './rails/deposit-address-store.js';
 import { PostgresRestIdempotencyStore } from './rest-idempotency.js';
 import { MerchantWebhookService, PostgresMerchantWebhookStore } from './merchant-webhooks.js';
 import {
@@ -124,6 +130,7 @@ import { KYB_DOC_KEY_ENV, KybDocumentService, parseKybDocKey } from './kyb-docum
 import { KybInformationRequestService } from './kyb-information-requests.js';
 import { KYB_MALWARE_SCANNER_ENV, openKybMalwareScanner } from './kyb-malware-scan.js';
 import { SCREENING_SCREENER_ENV, openScreeningScreener } from './screening/local-test-screener.js';
+import { OPENSANCTIONS_API_KEY_ENV, createPayPartyResolver } from './screening/opensanctions-screener.js';
 import { SubMerchantService } from './submerchants.js';
 import { createSubMerchantRouter } from './submerchant-router.js';
 import { createSubscriptionRouter } from './subscription-router.js';
@@ -134,21 +141,21 @@ import { createMerchantWatchMetricsStore } from './agents/merchant-watch-metrics
 import { readPayWatermark, registerRestoreWatermarkRoute } from './restore-watermark.js';
 import { registerMerchantWatchMetricsRoutes } from './agents/merchant-watch-metrics-routes.js';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
-import {
-  createEdgeContext,
-  mergeRouters,
-  retainRawBody,
-  createIdentityOperationDecisionClient,
-  createBankApproverEligibilityClient,
-  createBankInternalWithdrawalClient,
-  createBankSendDestinationClient,
-  s2sFromEnv,
-} from '@intafaced/contracts';
+import { createBankApproverEligibilityClient } from '@intafaced/contracts/bank-approver-eligibility-client';
+import { createBankInternalWithdrawalClient } from '@intafaced/contracts/bank-internal-withdrawal-client';
+import { createBankSendDestinationClient } from '@intafaced/contracts/bank-send-destination-client';
+import { createEdgeContext } from '@intafaced/contracts/edge';
+import { createIdentityOperationDecisionClient } from '@intafaced/contracts/operation-identity-client';
+import { retainRawBody } from '@intafaced/contracts/raw-body';
+import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
+import { mergeRouters } from '@intafaced/contracts/trpc';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { setIsolationDenialSink } from './isolation-log.js';
 import { onCapturedOverCap } from './control/over-cap-signal.js';
 import { setOverCapNoticeLogger } from './control/guards.js';
 import { registerCaptureReconcileRoutes } from './capture-reconcile-routes.js';
+import { drainPasses, registerWebhookDrainDoor } from './webhook-drain-door.js';
+import { ageWebhookDelivery } from './webhook-test-age.js';
 import { setCaptureReconcileLogger } from './capture-reconcile.js';
 import { loadTeamEmailInviteLimit } from './merchant-ops/team-email.js';
 import { loadWebhookRetryLimit, loadWebhookSettings, testDnsResolver } from './merchant-ops/webhooks.js';
@@ -160,6 +167,7 @@ import { claimEmailTeamInvites } from './merchant-ops/team-email-claim.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import { parseCheckoutSuccessRates, withSuccessRates } from './routing/success-rates-env.js';
 import { feedSandboxChain } from './rails/sandbox-chain-feed.js';
+import { fenceSandboxKeyCalls } from './sandbox-key-routing.js';
 
 // §9 — register the TracerProvider before the first span is created.
 // `@opentelemetry/api` alone is a no-op: without this call every span in
@@ -194,6 +202,7 @@ assertNoThirdPartyMoneyLibrary();
 // LOCAL_TEST_KMS) refuse unless APP_ENV is exactly dev or test. Reads the raw APP_ENV:
 // unset, blank and typos are not dev. Throws before postgres opens.
 assertNoLocalTestFixtures(process.env);
+const testAgeDoor = testAgeDoorOpen(process.env);
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
@@ -232,11 +241,12 @@ const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, s
  * Unconfigured/Memory chain paths ignore the store.
  */
 const broadcasts = new PostgresBroadcastStore(sql);
+const depositAddresses = new PostgresDepositAddressStore(sql);
 const watcherCursors = new PostgresChainWatcherCursorStore(sql);
 const watcherDeadLetters = new PostgresChainWatcherDeadLetterStore(sql);
 // LOCAL TEST: on a stack that names its records folder, the TEST chain keeps its own record of what it sent (refused at
 // boot anywhere but an explicit dev or test process over a sandbox chain; unset, the chain as it is).
-const bareChain = defaultChainFor(process.env, broadcasts);
+const bareChain = defaultChainFor(process.env, broadcasts, undefined, undefined, depositAddresses);
 const chain = recordingChainFor(bareChain, process.env);
 
 const cryptoRail = new CryptoNativeAdapter({
@@ -366,6 +376,9 @@ if (process.env[PAY_WITHDRAWAL_LIMITS_ENV]?.trim()) {
 const kycTierSource = env.IDENTITY_URL
   ? createIdentityKycTierClient({ baseUrl: env.IDENTITY_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey })
   : undefined;
+const kycGatesSource = env.IDENTITY_URL
+  ? createIdentityKycGatesClient({ baseUrl: env.IDENTITY_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey })
+  : undefined;
 // A founder's override for one customer and asset (J-ops-console-04 #12) comes from the same identity service, per request.
 const limitOverrideSource = env.IDENTITY_URL
   ? createIdentityLimitOverrideClient({ baseUrl: env.IDENTITY_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey })
@@ -383,11 +396,19 @@ const payGuards = buildPayGuards({
   sql,
   ledger,
   kycTierOf: kycTierSource,
+  kycGatesOf: kycGatesSource,
+  kycGatesMode: 'required',
   limitOverrideOf: limitOverrideSource,
   limitSource,
   custodyPolicyMode: loadCustodyPolicyMode(process.env),
-  // No screener is connected: blank refuses every custodial send. `local-test` is the test stack's stand-in (dev/test only).
-  screening: openScreeningScreener({ appEnv: process.env.APP_ENV, setting: process.env[SCREENING_SCREENER_ENV] }) ?? undefined,
+  // Blank refuses every custodial send. `opensanctions` needs its key; `local-test` is the test stack's stand-in (dev/test only).
+  screening:
+    openScreeningScreener({
+      appEnv: process.env.APP_ENV,
+      setting: process.env[SCREENING_SCREENER_ENV],
+      openSanctionsApiKey: process.env[OPENSANCTIONS_API_KEY_ENV],
+      resolveParty: createPayPartyResolver(sql),
+    }) ?? undefined,
 });
 const conversion = new ConversionService({
   sql,
@@ -697,7 +718,7 @@ const pspMode = new PspModeService(sql);
  * anyway.
  */
 const actionApprovals = env.IDENTITY_URL
-  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET)
+  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 
 /** One live founder authority, shared by the founder console writer and every founder-only namespace. */
@@ -788,7 +809,11 @@ export const appRouter = mergeRouters(
     catalog: { sql, imageRule: readProductImageRule(process.env) },
     checkoutBranding: { sql, logoRule: readCheckoutLogoRule(process.env) },
     checkoutMethods: { sql, rails: () => pay.checkoutMethodRails() },
-    receivingWallet: { sql },
+    receivingWallet: {
+      sql,
+      approvals: actionApprovals,
+      holdSeconds: loadDestinationHoldSeconds(process.env.PAY_DESTINATION_HOLD_SECONDS),
+    },
     limits: { sql, approvals: actionApprovals, reader: withdrawalLimitReader },
     custody: {
       sql,
@@ -1012,6 +1037,14 @@ registerSupportRecordOwnershipRoute(app, {
   owned: (input) => recordOwned(sql, input),
 });
 
+// Where a customer's linked withdrawals go, for svc-support under the customer's own grant (J-support-public-20 #2).
+registerSupportWithdrawalDestinationsRoute(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  installRawBody: false,
+  destinations: (input) => withdrawalDestinations(sql, input),
+});
+
 const custodyDeposits = new CustodyDepositService({ sql, chain, registries: createRegistryReader(sql) });
 registerCustodyDepositRoutes(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1088,22 +1121,41 @@ await registerPublicPayRest(app, {
     assertOwnerPayScopeStillGranted(principal, scope, (userId) => pay.getMerchantByUserId(userId)),
 });
 
-/** Drain outbound merchant webhook deliveries (ADR §2.4 retry). */
+/**
+ * Drain outbound merchant webhook deliveries (ADR §2.4 retry). The timer and the signed job door
+ * (`webhook-drain-door.ts`) run the same pass, one at a time: a timer tick skips while a pass runs.
+ */
 let webhookDrainPausedLogged = false;
+const webhookDrains = drainPasses(() => merchantWebhooks.processDue(25));
 const webhookDrain = setInterval(() => {
-  void merchantWebhooks
-    .processDue(25)
+  void webhookDrains
+    .tick((err) => {
+      app.log.warn({ err }, 'merchant webhook drain failed');
+    })
     .then((pass) => {
+      if (!pass) return;
       // Said once, not every 15 seconds: the owner has not set a retry policy, so nothing is sent.
       if (pass.paused && !webhookDrainPausedLogged)
         app.log.warn({ code: pass.paused }, 'merchant webhooks: no retry policy set, nothing is sent');
       webhookDrainPausedLogged = Boolean(pass.paused);
-    })
-    .catch((err) => {
-      app.log.warn({ err }, 'merchant webhook drain failed');
     });
 }, 15_000);
 webhookDrain.unref?.();
+
+registerWebhookDrainDoor(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  pass: () => webhookDrains.pass(),
+  installRawBody: false,
+});
+
+registerTestAgeDoor(app, {
+  open: testAgeDoor,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  subjects: { webhook_delivery: ageWebhookDelivery(sql) },
+  installRawBody: false,
+});
 
 /**
  * Late-fill detection stays off the quote and execute path. A venue or rate
@@ -1270,13 +1322,17 @@ await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
   trpcOptions: {
     router: appRouter,
-    createContext: ({ req }) => ({
-      ...edgeContext(req),
-      ownerPayGrant: {
-        assertStillGranted: (principal, scope) =>
-          assertOwnerPayScopeStillGranted(principal, scope, (userId) => pay.getMerchantByUserId(userId), teamStatuses),
-      },
-    }),
+    createContext: ({ req, info }) =>
+      fenceSandboxKeyCalls(
+        {
+          ...edgeContext(req),
+          ownerPayGrant: {
+            assertStillGranted: (principal, scope) =>
+              assertOwnerPayScopeStillGranted(principal, scope, (userId) => pay.getMerchantByUserId(userId), teamStatuses),
+          },
+        },
+        info.calls,
+      ),
     responseMeta({ ctx }) {
       const requestId = ctx?.requestId;
       if (!requestId) return {};
@@ -1332,12 +1388,16 @@ if (chain instanceof EvmLiveChain && env.PAY_CRYPTO_WATCHER_ENABLED === 'true') 
     chain,
     async () => [
       ...(
-        await sql<Array<{ id: string; currency: string; address: string | null }>>`
-          SELECT p.id, p.currency, a.address FROM pay.payments p
+        await sql<Array<{ id: string; currency: string; address: string | null; rail_ref: string | null }>>`
+          SELECT p.id, p.currency, a.address, p.rail_ref FROM pay.payments p
             LEFT JOIN pay.merchant_receive_addresses a ON a.payment_id = p.id
            WHERE p.rail_adapter = 'crypto-native' AND p.rail_ref IS NOT NULL AND p.status IN ('created', 'authorized')
         `
-      ).map((row) => ({ paymentId: row.id, assetId: row.currency, ...(row.address ? { address: row.address } : {}) })),
+      ).map((row) => ({
+        paymentId: row.id,
+        assetId: row.currency,
+        ...(row.address ? { address: row.address } : row.rail_ref ? { recordedAddress: row.rail_ref } : {}),
+      })),
       ...(await listIssuedDepositWatches(sql)),
     ],
     (msg, extra) => app.log.warn(extra ?? {}, msg),
@@ -1358,6 +1418,27 @@ const announceOwedCredits = () =>
 void announceOwedCredits();
 const creditAnnouncements = setInterval(() => void announceOwedCredits(), 60_000);
 creditAnnouncements.unref();
+let affiliateAccrualSweepRunning = false;
+const runAffiliateAccrualSweep = async () => {
+  if (affiliateAccrualSweepRunning) return;
+  affiliateAccrualSweepRunning = true;
+  try {
+    const pass = await pay.sweepAffiliateAccruals(100);
+    for (const failure of pass.failures) {
+      app.log.warn(
+        { settlementId: failure.settlementId, feeEventId: failure.feeEventId, error: failure.error },
+        'pay affiliate accrual retry failed; retry next tick',
+      );
+    }
+  } catch (err: unknown) {
+    app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'pay affiliate accrual sweep failed');
+  } finally {
+    affiliateAccrualSweepRunning = false;
+  }
+};
+void runAffiliateAccrualSweep();
+const affiliateAccrualSweep = setInterval(() => void runAffiliateAccrualSweep(), 60_000);
+affiliateAccrualSweep.unref();
 // W-deposit-07: a counterparty wait on a deposit held for the travel rule that ran out is recorded, with or without the chain
 // watcher. The deposit stays held: a timer never releases it.
 const travelRuleWaits = setInterval(
@@ -1382,6 +1463,9 @@ if (railStatus.sandbox.length > 0) {
 // svc-ledger refusing a withdrawal's fee is never routine: the post did not happen and a retry would be refused again.
 setWithdrawFeeUnboundSink((alert) =>
   app.log.error({ ...alert, alert: 'pay.withdrawal_fee_unbound' }, 'withdrawal fee refused by the ledger'),
+);
+setLinkOverpaymentSink((alert) =>
+  app.log.error({ ...alert, alert: 'pay.link_overpayment' }, 'payment captured past its link: recorded for review'),
 );
 // A TEST withdrawal signer is said on every start, like the sandbox rails: sends out on these networks go through the
 // crypto-native rail, which is the in-memory dev chain or a test chain wherever this boots.
@@ -1420,6 +1504,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(lateFillSweep);
       clearInterval(holdSweep);
       clearInterval(creditAnnouncements);
+      clearInterval(affiliateAccrualSweep);
       clearInterval(travelRuleWaits);
       payoutReconciler?.stop();
       withdrawAdvanceWorker?.stop();

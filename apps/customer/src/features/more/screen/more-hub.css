@@ -1,0 +1,164 @@
+/*
+ * More in the new look (issue 12077): each group is its own dense panel with a small panel title, its pages as compact
+ * rows on hairlines, two columns of panels on a computer and one on a phone, then every page by area in one wide
+ * panel. Colour, type and radius come only from the kit's role tokens.
+ */
+
+/* The overview's sections slot draws no panel of its own here: each group below is its own panel. */
+.lt-region[data-region='sections']:has(> .more-hub) {
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.more-hub {
+  min-inline-size: 0;
+}
+
+/* Two columns of panels from a computer's width, each panel kept whole; the reading order runs down the first column,
+   then the second. */
+.more-hub-columns {
+  column-gap: var(--lit-gap-item);
+}
+@media (min-width: 64rem) {
+  .more-hub-columns {
+    columns: 2;
+  }
+}
+
+.lt-region .more-hub section.more-panel {
+  break-inside: avoid;
+  margin: 0;
+  padding-block: 1.125rem 0.375rem;
+  padding-inline: 1.375rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-solid-bg);
+}
+.lt-region .more-hub-columns > section.more-panel {
+  margin-block-end: var(--lit-gap-item);
+}
+.lt-region .more-hub section.more-index {
+  padding-block-end: 1.125rem;
+}
+
+.more-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-block-end: 0.75rem;
+}
+.more-panel-head .more-panel-title {
+  margin: 0;
+}
+
+.lt-region .more-hub .more-panel-title {
+  margin-block: 0 0.5rem;
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
+  font-weight: var(--lit-type-heading-weight);
+  letter-spacing: 0;
+  color: var(--lit-text-1);
+}
+
+/* A page's row: its mark, its name over its line, on a hairline; the whole row is the link and a full tap target. */
+.lt-region .more-tiles > li {
+  padding: 0;
+  border-block-end: 0;
+  border-block-start: 1px solid var(--lit-line);
+}
+
+.more-tile.lt-row-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  inline-size: 100%;
+  min-block-size: 2.875rem;
+  padding-block: 0.5rem;
+  color: var(--lit-text-1);
+}
+
+.more-tile .lt-lines {
+  gap: 0.125rem;
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
+}
+.more-tile .lt-lines > :first-child {
+  font-weight: 500;
+}
+.more-tile .lt-hint {
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+}
+.more-tile:hover .lt-lines > :first-child {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.more-tile-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: var(--lit-radius-control);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-2);
+}
+
+/* Every page by area: the areas flow in columns as many as the panel holds, each kept whole, a small label over its
+   links. */
+.more-index-groups {
+  columns: 11rem;
+  column-gap: 1.5rem;
+}
+
+.lt-region .more-hub section.more-index-group {
+  break-inside: avoid;
+  margin: 0;
+  margin-block-end: 1.25rem;
+  padding: 0;
+  border: 0;
+}
+
+.more-index-group h3 {
+  margin-block: 0 0.375rem;
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+  font-weight: var(--lit-type-heading-weight);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--lit-text-2);
+}
+
+.more-index-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.more-index-links a.lt-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: max(1.5rem, 24px); /* look-drift-allow: WCAG 2.5.8 sets the minimum target in CSS pixels */
+  font-size: var(--lit-type-label-size);
+  color: var(--lit-text-1);
+  text-decoration: none;
+}
+.more-index-links a.lt-link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 40rem) {
+  .lt-region .more-hub section.more-panel {
+    padding-inline: 1rem;
+  }
+  .more-index-groups {
+    columns: 2;
+    column-gap: 1rem;
+  }
+}

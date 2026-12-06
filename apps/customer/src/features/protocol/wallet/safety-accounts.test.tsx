@@ -2,7 +2,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AccountsPanel, isFactoryUnset } from './AccountsPanel';
+import { authoredRefusal } from '../../../shared/api';
+import { AccountsPanel } from './AccountsPanel';
+import { isFactoryUnset } from './wallet-text';
 import { COMPROMISE_STEPS, SAFETY_LESSONS, SafetyPanel } from './SafetyPanel';
 import { WEB3_ROUTES } from '../routes';
 
@@ -12,14 +14,17 @@ const wallet = { status: 'connected', address: ME as string | null, guard: { ok:
 const predictAccount = vi.fn();
 vi.mock('./WalletProvider', async (actual) => ({ ...(await actual<typeof import('./WalletProvider')>()), useWallet: () => wallet }));
 vi.mock('../api', () => ({ createProtocolApi: () => ({ predictAccount }) }));
-const session = { userId: 'u1' as string | null, api: {} };
 const venueStatus = vi.fn();
 const venueSubs = vi.fn();
+// The venue is faked at the session's transport, so trade's own venue client and venue mode run as they do in the app.
+type RestOptions = { query?: Record<string, string | undefined>; signal?: AbortSignal };
+const rest = (path: string, _schema: unknown, options: RestOptions = {}) => {
+  if (path === '/venue/status') return venueStatus(options.signal);
+  if (path === '/venue/sub-accounts') return venueSubs(options.query?.owner, options.signal);
+  throw new Error(`unexpected ${path}`);
+};
+const session = { userId: 'u1' as string | null, api: { rest } };
 vi.mock('../../session/session', () => ({ useApi: () => ({}), useSession: () => session }));
-vi.mock('../../trade/venue-api', async (actual) => ({
-  ...(await actual<typeof import('../../trade/venue-api')>()),
-  venueApi: () => ({ status: venueStatus, subAccounts: venueSubs }),
-}));
 const VENUE_UP = {
   enabled: true,
   available: true,
@@ -125,6 +130,25 @@ describe('wallet Accounts (D-portfolio-wallet-02)', () => {
     await act(async () => {});
     expect(text()).toContain('The trading venue did not answer, so its sub-accounts cannot be read: TEST venue is down');
     expect(venueSubs).not.toHaveBeenCalled();
+  });
+
+  it('says it is reconnecting while the venue status read keeps failing and is retried (#13031)', async () => {
+    vi.useFakeTimers();
+    try {
+      predictAccount.mockResolvedValue({
+        ok: true,
+        data: { address: SMART, chainId: 84532, factory: ME, implementation: ME, deployed: true },
+      });
+      venueStatus.mockResolvedValue(authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 503));
+      await mount(<AccountsPanel />);
+      for (let elapsed = 0; elapsed < 20_000; elapsed += 1_000) await act(async () => void vi.advanceTimersByTime(1_000));
+      expect(venueStatus.mock.calls.length).toBeGreaterThan(3);
+      const status = [...host.querySelectorAll('[role="status"]')].map((node) => node.textContent);
+      expect(status).toContain('Reconnecting to the trading service. This opens when it answers.');
+      expect(venueSubs).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows the multi-signature control disabled with its blocker', async () => {

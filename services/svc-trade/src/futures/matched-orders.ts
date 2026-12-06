@@ -32,9 +32,7 @@
  * off, because a fill the engine has already matched is final and a hold that is not released strands the
  * trader's margin. A kill switch that traps funds is not a safety control.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * EVERY MONEY STEP, ITS KEY, AND WHAT STRANDS IF IT CRASHES THERE
- * ─────────────────────────────────────────────────────────────────────────────
  *
  *   hold      `futures.order.margin.hold:<orderId>`    order row `pending`, then `held`. A crash after the post
  *                                                      and before `held`: the retry posts the same key, which
@@ -63,8 +61,19 @@
  */
 import { createHash } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
+import { claimRow } from '@intafaced/db';
+import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, parseAmount, recipes, userAvailable, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import {
+  formatAmount,
+  MoneyError,
+  parseAmount,
+  positionCollateralAccount,
+  refusedWith,
+  userAvailable,
+  type Amount,
+} from '@intafaced/ledger-client';
+import type { TradeLedger } from '../trade-ledger.js';
 import type { EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
 import type { TradingAdmissionPort } from '../controls/trading-controls.js';
@@ -73,8 +82,11 @@ import { checkLeverage, LEVERAGE_STEP } from './initial-margin.js';
 import { checkCollateralClassForMargin, checkMarginModeForFuturesOpen, UNSUPPORTED_COLLATERAL_CLASS } from './margin-mode.js';
 import { HAIRCUT_CREDIT_SHORT, HAIRCUT_UNSET } from './haircut-credit.js';
 import { checkOpenAdmission, LIMIT_MAX_ORDER, limitAmount, PRETRADE_LIMIT_HTTP_STATUS, resolveAdmissionLimits } from './pretrade-limits.js';
-import { assertDatedFuturesTradable } from './dated-futures.js';
-import { CLEARING_POT_SHORT, isInsufficientFunds, payOrOweProfit } from './futures-payouts.js';
+import { assertDatedFuturesTradable, DATED_FUTURES_EXPIRED } from './dated-futures.js';
+import type { DatedSettlementRestingOrderFailure, DatedSettlementRestingOrdersCancelResult } from './dated-futures-settlement.js';
+import { callKey, futuresLossCall, futuresReleaseCall } from './close-calls.js';
+import { futuresOrderApplyCall, futuresOrderHoldCall, futuresOrderReleaseCall } from './margin-recipe-calls.js';
+import { CLEARING_POT_SHORT, payOrOweProfit } from './futures-payouts.js';
 import type { DerivativesAccessGate } from './derivatives-access.js';
 import { unconfirmedTierRefusal, type RiskTierCrossing } from './risk-tier-confirm.js';
 import { OI_LIMIT_UNSET, openInterestRefusal, type OpenInterestRoom } from './open-interest-limits.js';
@@ -108,7 +120,7 @@ import {
   SPLIT_MAX_CHILDREN,
   honouredSlippageCapBps,
   reduceFillProfitId,
-  reduceFillRecipes,
+  reduceFillCalls,
   reducingSide,
   weightedEntry,
   withinBankruptcy,
@@ -144,6 +156,7 @@ export const FILL_WAIT_CODES: readonly string[] = [
   'trade.position_under_review',
   'trade.futures_fill_in_progress',
   'trade.margin_adjustment_in_progress',
+  'trade.funding_in_progress',
   INSURANCE_UNDERFUNDED,
 ];
 
@@ -184,6 +197,18 @@ export const MATCHED_ORDER_STATUSES = [
   'submit_unknown',
 ] as const;
 export type MatchedOrderStatus = (typeof MATCHED_ORDER_STATUSES)[number];
+/** Whether each matched order status is final: the engine fills nothing more of it (`refused` after the hold, too). */
+export const MATCHED_ORDER_FINAL = {
+  pending: false,
+  held: false,
+  submitting: false,
+  open: false,
+  filled: true,
+  cancelled: true,
+  rejected: true,
+  refused: true,
+  submit_unknown: false,
+} as const satisfies Record<MatchedOrderStatus, boolean>;
 
 /**
  * Who placed a futures order (migration 20261106005604): the trader, one of their fired conditional orders, a
@@ -315,7 +340,7 @@ export interface MatchedFillEvent {
 
 export interface MatchedOrdersDeps {
   readonly sql: Sql;
-  readonly ledger: LedgerClient;
+  readonly ledger: TradeLedger;
   /** Null when the engine is not configured on this deployment. New orders refuse; settlement still runs. */
   readonly matching: MatchingClient | null;
   /** TRADE_FUTURES_MATCHING_ENABLED. OFF refuses new orders only. */
@@ -410,100 +435,167 @@ interface TierContext {
   readonly depthNotional?: Amount | undefined;
 }
 
-export interface OrderRow {
-  id: string;
-  user_id: string;
-  market_id: string;
-  client_order_id: string;
-  side: OrderSide;
-  order_type: 'limit' | 'market';
-  qty: string;
-  limit_price: string;
-  mark_price: string;
-  band_low: string;
-  band_high: string;
-  leverage: string;
-  hold_asset: string;
-  filled_qty: string;
-  adverse_num: string;
-  applied_amount: string;
-  released_amount: string;
-  engine_filled_qty: string | null;
-  status: MatchedOrderStatus;
-  refusal_code: string | null;
-  reduce_only: boolean;
-  position_id: string | null;
-  bankruptcy_price: string | null;
+/**
+ * The rows this file reads, parsed where they are read (migrations 0003, 0045, 0052, 0095-0099 and 20261106005604):
+ * numeric and int8 come back as decimal strings, uuid and text as strings, timestamptz as a Date.
+ */
+export const OrderRow = z.object({
+  id: z.string(),
+  user_id: z.string(),
+  market_id: z.string(),
+  client_order_id: z.string(),
+  side: z.enum(['buy', 'sell']),
+  order_type: z.enum(['limit', 'market']),
+  qty: z.string(),
+  limit_price: z.string(),
+  mark_price: z.string(),
+  band_low: z.string(),
+  band_high: z.string(),
+  leverage: z.string(),
+  hold_asset: z.string(),
+  filled_qty: z.string(),
+  adverse_num: z.string(),
+  applied_amount: z.string(),
+  released_amount: z.string(),
+  engine_filled_qty: z.string().nullable(),
+  status: z.enum(MATCHED_ORDER_STATUSES),
+  refusal_code: z.string().nullable(),
+  reduce_only: z.boolean(),
+  position_id: z.string().nullable(),
+  bankruptcy_price: z.string().nullable(),
   /** The matched liquidation rung this order works for (slice 7); null for every trader's order. */
-  liquidation_rung_id: string | null;
-  origin: FuturesOrderOrigin;
-  origin_ref: string | null;
-  order_label: string | null;
+  liquidation_rung_id: z.string().nullable(),
+  origin: z.enum(FUTURES_ORDER_ORIGINS),
+  origin_ref: z.string().nullable(),
+  order_label: z.string().nullable(),
   /** The listing's published rates when the order was accepted (migration 0099). Zero on an older order. */
-  maker_fee_bps: string;
-  taker_fee_bps: string;
+  maker_fee_bps: z.string(),
+  taker_fee_bps: z.string(),
   /** What this opening order's fills have paid in fees from its hold so far. Zero on a reduce-only order. */
-  fee_charged: string;
-}
+  fee_charged: z.string(),
+});
+export type OrderRow = z.infer<typeof OrderRow>;
 
-interface FillRow {
-  fill_key: string;
-  order_id: string;
-  market_id: string;
-  engine_sequence: string;
-  position_id: string;
-  qty: string;
-  price: string;
-  amount: string;
-  new_filled: string;
-  new_adverse: string;
-  new_applied: string;
-  state: 'pending' | 'applied';
-  kind: 'open' | 'reduce';
-  realized_pnl: string | null;
-  loss_from_margin: string | null;
-  loss_from_insurance: string | null;
-  loss_unbooked: string | null;
-  profit: string | null;
-  margin_release: string | null;
-  pot_out: string | null;
-  initial_out: string | null;
-  closes_position: boolean | null;
+/** An order row with its market's symbol and its own creation time, as the caller's order list reads it. */
+const ListedOrderRow = OrderRow.extend({ symbol: z.string(), created_at: z.date() });
+
+const FillRow = z.object({
+  fill_key: z.string(),
+  order_id: z.string(),
+  market_id: z.string(),
+  engine_sequence: z.string(),
+  position_id: z.string(),
+  qty: z.string(),
+  price: z.string(),
+  amount: z.string(),
+  new_filled: z.string(),
+  new_adverse: z.string(),
+  new_applied: z.string(),
+  state: z.enum(['pending', 'applied']),
+  kind: z.enum(['open', 'reduce']),
+  realized_pnl: z.string().nullable(),
+  loss_from_margin: z.string().nullable(),
+  loss_from_insurance: z.string().nullable(),
+  loss_unbooked: z.string().nullable(),
+  profit: z.string().nullable(),
+  margin_release: z.string().nullable(),
+  pot_out: z.string().nullable(),
+  initial_out: z.string().nullable(),
+  closes_position: z.boolean().nullable(),
   /** The fee this fill paid, and the part its source could not cover (recorded, never posted). */
-  fee: string;
-  fee_waived: string;
-  fee_role: FeeRole | null;
+  fee: z.string(),
+  fee_waived: z.string(),
+  fee_role: z.enum(['maker', 'taker']).nullable(),
+});
+type FillRow = z.infer<typeof FillRow>;
+
+/** A position as this file reads it. `leverage` is null on a legacy row (migration 0052): read it with `leverageOf`. */
+const PositionRowLite = z.object({
+  id: z.string(),
+  user_id: z.string(),
+  market_id: z.string(),
+  side: z.enum(['long', 'short']),
+  status: z.string(),
+  size: z.string(),
+  entry_price: z.string(),
+  leverage: z.string().nullable(),
+  margin_initial: z.string(),
+  margin_current: z.string(),
+  margin_asset: z.string(),
+  margin_adjust_request: z.string().nullable(),
+});
+type PositionRowLite = z.infer<typeof PositionRowLite>;
+
+/**
+ * A position's leverage as an amount. A legacy row with none throws exactly as `parseAmount` always did on it, so a
+ * row the database holds without leverage refuses here as it did before the read was parsed.
+ */
+function leverageOf(row: { leverage: string | null }): Amount {
+  if (row.leverage === null) throw new MoneyError('Amount must be a decimal string, got object');
+  return parseAmount(row.leverage);
 }
 
-interface PositionRowLite {
-  id: string;
-  user_id: string;
-  market_id: string;
-  side: PositionSide;
-  status: string;
-  size: string;
-  entry_price: string;
-  leverage: string;
-  margin_initial: string;
-  margin_current: string;
-  margin_asset: string;
-  margin_adjust_request: string | null;
-}
+const MarketRow = z.object({
+  id: z.string(),
+  symbol: z.string(),
+  kind: z.string(),
+  status: z.string(),
+  base_asset: z.string(),
+  quote_asset: z.string(),
+  lot_size: z.string().nullable(),
+  futures_contract_style: z.enum(['perpetual', 'dated']).nullable(),
+  futures_expiry_at: z.date().nullable(),
+  futures_settlement_fixing: z.string().nullable(),
+});
+type MarketRow = z.infer<typeof MarketRow>;
 
-interface MarketRow {
-  id: string;
-  symbol: string;
-  kind: string;
-  status: string;
-  base_asset: string;
-  quote_asset: string;
-  lot_size: string | null;
-  futures_contract_style: 'perpetual' | 'dated' | null;
-  futures_expiry_at: Date | null;
-  futures_settlement_fixing: string | null;
-}
+/** Shapes of the narrower reads below. */
+const IdRow = z.object({ id: z.string() });
+const OneRow = z.object({ n: z.number() });
+const CountTextRow = z.object({ n: z.string() });
+const ReduceOnlyRow = z.object({ reduce_only: z.boolean() });
+const StateRow = z.object({ state: z.string() });
+const BookSettlementPlan = z.object({ fromInsurance: z.string(), release: z.string(), profit: z.string() });
+const RungSettlementRow = z.object({ state: z.string(), book_settlement: BookSettlementPlan.nullable() });
+const StatusSizeRow = z.object({ status: z.string(), size: z.string() });
+const IntRow = z.object({ n: z.number() });
+const ModeRow = z.object({ mode: z.string() });
+const WhatRow = z.object({ what: z.string() });
+const StatusRow = z.object({ status: z.string() });
+const PositionIdRow = z.object({ position_id: z.string() });
+const LiquidationIdRow = z.object({ liquidation_id: z.string() });
+const LotSizeRow = z.object({ lot_size: z.string().nullable() });
+const MarketSymbolRow = z.object({ market_id: z.string(), symbol: z.string() });
+const PositionHoldRow = z.object({
+  live_rung: z.boolean(),
+  adl_planned: z.boolean(),
+  parked: z.boolean(),
+  adjusting: z.boolean(),
+  funding_in_progress: z.boolean(),
+});
+const LiquidationSumsRow = z.object({ qty: z.string(), pnl: z.string(), from_margin: z.string() });
+const ReduceClaimRow = z.object({
+  id: z.string(),
+  origin: z.string(),
+  qty: z.string(),
+  filled_qty: z.string(),
+  engine_filled_qty: z.string().nullable(),
+  status: z.string(),
+});
+/** An open slot's leverage; null on a legacy row (migration 0052), read with `leverageOf`. */
+const SlotRow = z.object({ id: z.string(), leverage: z.string().nullable() });
+const PositionSizeRow = z.object({ id: z.string(), status: z.string(), size: z.string() });
+const PositionMarginRow = z.object({
+  id: z.string(),
+  size: z.string(),
+  entry_price: z.string(),
+  margin_initial: z.string(),
+  margin_current: z.string(),
+  status: z.string(),
+});
+const IncreasingOrderRow = z.object({ id: z.string(), side: z.enum(['buy', 'sell']), reduce_only: z.boolean() });
 
-const ORDER_TERMINAL = ['filled', 'cancelled', 'rejected'] as const;
+const ORDER_TERMINAL: readonly string[] = ['filled', 'cancelled', 'rejected', 'refused'];
 
 function lotOf(market: MarketRow): Amount | null {
   return market.lot_size == null ? null : parseAmount(market.lot_size);
@@ -517,7 +609,7 @@ function lotOf(market: MarketRow): Amount | null {
 const ORDER_ID_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const mayBeMatchedOrderId = (id: string): boolean => ORDER_ID_UUID.test(id);
 /** States in which the order may still be live at the engine, so a cancel must ask it. */
-const LIVE_OR_UNKNOWN = ['held', 'submitting', 'open', 'submit_unknown'] as const;
+const LIVE_OR_UNKNOWN: readonly string[] = ['held', 'submitting', 'open', 'submit_unknown'];
 
 /**
  * The hold the order locked at placement, from its own terms. It is never stored as a figure: the ledger hold is
@@ -576,6 +668,7 @@ function assertWithinHold(order: OrderRow, applied: Amount, feeCharged: Amount, 
  */
 function engineFilled(order: OrderRow): Amount | null {
   if (order.status === 'filled') return parseAmount(order.qty);
+  if (order.status === 'refused') return 0n;
   return order.engine_filled_qty == null ? null : parseAmount(order.engine_filled_qty);
 }
 
@@ -671,7 +764,8 @@ function refuse(code: string, message: string, status = 400): never {
  * and since a position has at most one live rung, nothing else is let through.
  */
 async function refuseIfPositionBusy(sql: Sql | TransactionSql, positionId: string, ownRungId: string | null = null): Promise<void> {
-  const [hold] = await sql<{ live_rung: boolean; adl_planned: boolean; parked: boolean; adjusting: boolean }[]>`
+  const [hold] = PositionHoldRow.array().parse(
+    await sql`
     SELECT
       EXISTS (SELECT 1 FROM trade.positions p
                WHERE p.id = ${positionId} AND p.margin_adjust_request IS NOT NULL) AS adjusting,
@@ -680,10 +774,14 @@ async function refuseIfPositionBusy(sql: Sql | TransactionSql, positionId: strin
                  AND r.rung_id IS DISTINCT FROM ${ownRungId}::uuid) AS live_rung,
       EXISTS (SELECT 1 FROM trade.futures_adl_pairs q
                WHERE q.state = 'planned' AND (q.bankrupt_position_id = ${positionId} OR q.candidate_position_id = ${positionId})) AS adl_planned,
+      EXISTS (SELECT 1 FROM trade.funding_period_membership m
+               WHERE ${positionId}::text = ANY(m.member_position_ids)
+                 AND NOT EXISTS (SELECT 1 FROM trade.funding_periods fp WHERE fp.period_id = m.period_id)) AS funding_in_progress,
       (COALESCE((SELECT r.state FROM trade.liquidation_rungs r WHERE r.position_id = ${positionId}
                   ORDER BY r.created_at DESC, r.rung_id DESC LIMIT 1), '') = 'abandoned'
         OR EXISTS (SELECT 1 FROM trade.liquidation_attempts a WHERE a.liquidation_id = ${defaultLiquidationId(positionId)})) AS parked
-  `;
+  `,
+  );
   if (hold?.live_rung || hold?.adl_planned) {
     refuse('trade.liquidation_in_progress', `position ${positionId} is being liquidated or deleveraged — the fill waits for it`, 409);
   }
@@ -699,6 +797,13 @@ async function refuseIfPositionBusy(sql: Sql | TransactionSql, positionId: strin
       409,
     );
   }
+  if (hold?.funding_in_progress && ownRungId === null) {
+    refuse(
+      'trade.funding_in_progress',
+      `position ${positionId} is in an unsettled funding period — the fill waits until funding finishes`,
+      409,
+    );
+  }
 }
 
 /** What a liquidation order's applied fills did so far (`planLiquidationFill`). */
@@ -706,22 +811,26 @@ async function liquidationFillsSoFar(
   sql: Sql | TransactionSql,
   orderId: string,
 ): Promise<{ qty: Amount; pnl: Amount; fromMargin: Amount }> {
-  const [row] = await sql<{ qty: string; pnl: string; from_margin: string }[]>`
+  const [row] = LiquidationSumsRow.array().parse(
+    await sql`
     SELECT COALESCE(sum(qty), 0)::text AS qty, COALESCE(sum(realized_pnl), 0)::text AS pnl,
            COALESCE(sum(loss_from_margin), 0)::text AS from_margin
       FROM trade.futures_order_fills
      WHERE order_id = ${orderId} AND kind = 'reduce' AND state = 'applied'
-  `;
+  `,
+  );
   return { qty: parseAmount(row!.qty), pnl: parseAmount(row!.pnl), fromMargin: parseAmount(row!.from_margin) };
 }
 
 /** Any fill intent on this position still being recorded. A reduce waits for every one; an opening fill waits for a reduce. */
 async function refuseIfPositionHasPendingFill(tx: Sql | TransactionSql, positionId: string, kind: 'any' | 'reduce'): Promise<void> {
-  const [pending] = await tx<{ n: number }[]>`
+  const [pending] = OneRow.array().parse(
+    await tx`
     SELECT 1 AS n FROM trade.futures_order_fills
      WHERE position_id = ${positionId} AND state = 'pending' AND (${kind} = 'any' OR kind = 'reduce')
      LIMIT 1
-  `;
+  `,
+  );
   if (pending) {
     refuse('trade.futures_fill_in_progress', `another fill on position ${positionId} is still being recorded — retry in a moment`, 409);
   }
@@ -744,13 +853,13 @@ export async function reducingClaims(
   tx: Sql | TransactionSql,
   positionId: string,
 ): Promise<{ reserved: Amount; claims: { id: string; origin: string; status: string; left: Amount }[] }> {
-  const rows = await tx<
-    { id: string; origin: string; qty: string; filled_qty: string; engine_filled_qty: string | null; status: string }[]
-  >`
+  const rows = ReduceClaimRow.array().parse(
+    await tx`
     SELECT id, origin, qty, filled_qty, engine_filled_qty, status FROM trade.futures_orders
      WHERE position_id = ${positionId} AND reduce_only AND status NOT IN ('refused', 'rejected')
      ORDER BY created_at, id
-  `;
+  `,
+  );
   let reserved = 0n;
   const claims: { id: string; origin: string; status: string; left: Amount }[] = [];
   for (const r of rows) {
@@ -770,7 +879,7 @@ export async function reducingClaims(
  * that is not known). A fill printed before a cancel can still be settling, so the two agree only once it has landed.
  */
 export async function orderFills(tx: Sql | TransactionSql, orderId: string): Promise<{ settled: Amount; engine: Amount | null } | null> {
-  const [row] = await tx<OrderRow[]>`SELECT * FROM trade.futures_orders WHERE id = ${orderId}`;
+  const [row] = OrderRow.array().parse(await tx`SELECT * FROM trade.futures_orders WHERE id = ${orderId}`);
   return row ? { settled: parseAmount(row.filled_qty), engine: engineFilled(row) } : null;
 }
 
@@ -778,14 +887,16 @@ function oppositeSide(side: PositionSide): PositionSide {
   return side === 'long' ? 'short' : 'long';
 }
 
-interface WaitRow {
-  market_id: string;
-  engine_sequence: string;
-  maker_order_id: string;
-  taker_order_id: string;
-  price: string;
-  qty: string;
-}
+/** A fill waiting to be retried; its int8 and numeric columns are read as `::text`. */
+const WaitRow = z.object({
+  market_id: z.string(),
+  engine_sequence: z.string(),
+  maker_order_id: z.string(),
+  taker_order_id: z.string(),
+  price: z.string(),
+  qty: z.string(),
+});
+type WaitRow = z.infer<typeof WaitRow>;
 
 /** Leverage is stored as numeric(8,2). A value with finer precision would be rounded in the row, not in the hold. */
 
@@ -993,10 +1104,12 @@ export class MatchedFuturesOrders {
   /** The children of a split already written under `base` on this market, with the request tag their key carries. */
   private async findSplitChildren(userId: string, marketId: string, base: string): Promise<{ row: OrderRow; tag: string }[]> {
     const prefix = `${base.replace(/[\\%_]/g, (c) => `\\${c}`)}:%`;
-    const rows = await this.deps.sql<OrderRow[]>`
+    const rows = OrderRow.array().parse(
+      await this.deps.sql`
       SELECT * FROM trade.futures_orders
        WHERE user_id = ${userId} AND market_id = ${marketId} AND client_order_id LIKE ${prefix} ESCAPE '\\'
-    `;
+    `,
+    );
     const out: { row: OrderRow; tag: string }[] = [];
     for (const row of rows) {
       // Only `<base>:<n>:<tag>` is a child of this base; `<base>:x:...` is some other key that shares the prefix.
@@ -1005,8 +1118,6 @@ export class MatchedFuturesOrders {
     }
     return out;
   }
-
-  // ── placement ─────────────────────────────────────────────────────────────
 
   async place(
     principal: Principal,
@@ -1089,14 +1200,16 @@ export class MatchedFuturesOrders {
     const mark = await this.deps.markFor(market.id, market.symbol, at, input.qty);
     const { bandAt, limit } = await this.openingLimit(input, market.id, mark, inForce);
 
-    const slot = await this.deps.sql<{ id: string; leverage: string }[]>`
+    const slot = SlotRow.array().parse(
+      await this.deps.sql`
       SELECT id, leverage FROM trade.positions
        WHERE user_id = ${input.userId} AND market_id = ${market.id} AND side = ${positionSideOf(input.side)}
          AND margin_mode = 'isolated' AND status = 'open'
        LIMIT 1
-    `;
+    `,
+    );
     if (slot[0]) {
-      if (parseAmount(slot[0].leverage) !== input.leverage) {
+      if (leverageOf(slot[0]) !== input.leverage) {
         refuse('trade.futures_leverage_mismatch', 'an order that grows this position must use its current leverage', 409);
       }
       await this.deps.assertPositionIdle(slot[0].id);
@@ -1145,7 +1258,8 @@ export class MatchedFuturesOrders {
       at: at.toISOString(),
     });
 
-    const inserted = await this.deps.sql<{ id: string }[]>`
+    const inserted = IdRow.array().parse(
+      await this.deps.sql`
       INSERT INTO trade.futures_orders (
         id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
         band_low, band_high, leverage, hold_asset, status, maker_fee_bps, taker_fee_bps, origin, origin_ref, order_label
@@ -1156,9 +1270,12 @@ export class MatchedFuturesOrders {
         ${market.quote_asset}, 'pending', ${rates.makerBps}, ${rates.takerBps},
         ${input.origin?.kind ?? 'user'}, ${input.origin?.ref ?? null}, ${input.orderLabel ?? null}
       )
-      ON CONFLICT (user_id, market_id, client_order_id) DO NOTHING
+      -- No target: the id is a hash of (user, market, clientOrderId), so the key and the primary key name one row, and
+      -- a caller that loses the insert race reaches the replay below instead of a 23505 on futures_orders_pkey (#8877).
+      ON CONFLICT DO NOTHING
       RETURNING id
-    `;
+    `,
+    );
     if (inserted.length === 0) {
       const raced = await this.findOrderByClientId(input.userId, input.symbol, clientOrderId);
       if (!raced || !sameRequest(raced, input)) refuse('trade.client_order_id_conflict', 'this clientOrderId names a different order', 409);
@@ -1213,10 +1330,7 @@ export class MatchedFuturesOrders {
     });
     const refusal = unconfirmedTierRefusal(crossing, tier.confirmTier, parseAmount(row.leverage), this.deps.maxLeverage);
     if (!refusal) return;
-    await this.deps.sql`
-      UPDATE trade.futures_orders SET status = 'refused', refusal_code = ${refusal.code}, updated_at = now()
-       WHERE id = ${row.id} AND status = 'pending'
-    `;
+    await this.refusePendingOrder(row.id, refusal.code);
     refuse(refusal.code, refusal.message, refusal.status);
   }
 
@@ -1257,10 +1371,7 @@ export class MatchedFuturesOrders {
       refusal = { code, message, status };
     }
     if (!refusal) return;
-    await this.deps.sql`
-      UPDATE trade.futures_orders SET status = 'refused', refusal_code = ${refusal.code}, updated_at = now()
-       WHERE id = ${row.id} AND status = 'pending'
-    `;
+    await this.refusePendingOrder(row.id, refusal.code);
     refuse(refusal.code, refusal.message, refusal.status);
   }
 
@@ -1271,12 +1382,15 @@ export class MatchedFuturesOrders {
    * the at-mark open treats it (`resolveOpenPositionMode`); nothing is stored by reading it.
    */
   private async refuseOneWayFlip(userId: string, marketId: string, side: PositionSide): Promise<void> {
-    const [mode] = await this.deps.sql<{ mode: string }[]>`
+    const [mode] = ModeRow.array().parse(
+      await this.deps.sql`
       SELECT mode FROM trade.account_position_modes WHERE user_id = ${userId}
-    `;
+    `,
+    );
     if (mode?.mode === 'hedge') return;
     const opposite = oppositeSide(side);
-    const [conflict] = await this.deps.sql<{ what: string }[]>`
+    const [conflict] = WhatRow.array().parse(
+      await this.deps.sql`
       SELECT 'position' AS what FROM trade.positions
        WHERE user_id = ${userId} AND market_id = ${marketId} AND side = ${opposite} AND status IN ('open', 'closing')
       UNION ALL
@@ -1285,7 +1399,8 @@ export class MatchedFuturesOrders {
          AND side = ${opposite === 'long' ? 'buy' : 'sell'}
          AND status IN ('pending', 'held', 'submitting', 'open', 'submit_unknown')
       LIMIT 1
-    `;
+    `,
+    );
     if (!conflict) return;
     refuse(
       FUTURES_ONE_WAY_FLIP_REFUSED,
@@ -1387,12 +1502,14 @@ export class MatchedFuturesOrders {
     const target = oppositeSide(positionSideOf(input.side));
     // A reduce pays its fee from the margin share each fill returns, at the rates the order keeps from now on.
     const reduceRates = await this.reducingFeeRates(input.userId);
-    const [open] = await this.deps.sql<{ id: string }[]>`
+    const [open] = IdRow.array().parse(
+      await this.deps.sql`
       SELECT id FROM trade.positions
        WHERE user_id = ${input.userId} AND market_id = ${market.id} AND side = ${target}
          AND margin_mode = 'isolated' AND status = 'open'
        LIMIT 1
-    `;
+    `,
+    );
     if (!open) {
       refuse(FUTURES_REDUCE_ONLY_NO_POSITION, `reduce-only ${input.side} needs an open isolated ${target} position on this market`, 400);
     }
@@ -1409,20 +1526,24 @@ export class MatchedFuturesOrders {
     const orderId = matchedOrderIdFor(input.userId, market.id, clientOrderId);
 
     const placed = await this.deps.sql.begin(async (tx) => {
-      const [position] = await tx<PositionRowLite[]>`
+      const [position] = PositionRowLite.array().parse(
+        await tx`
         SELECT id, user_id, market_id, side, status, size, entry_price, leverage, margin_initial, margin_current,
                margin_asset, margin_adjust_request
           FROM trade.positions WHERE id = ${open.id} FOR UPDATE
-      `;
+      `,
+      );
       if (!position || position.status !== 'open') {
         refuse(FUTURES_REDUCE_ONLY_NO_POSITION, `reduce-only ${input.side} needs an open isolated ${target} position on this market`, 400);
       }
       // The same request placed at once twice: the one that wrote its row first holds the room, and this one is its
       // replay (below), not a second claim on the same size refused as too large.
-      const [same] = await tx<{ id: string }[]>`
+      const [same] = IdRow.array().parse(
+        await tx`
         SELECT id FROM trade.futures_orders
          WHERE user_id = ${input.userId} AND market_id = ${market.id} AND client_order_id = ${clientOrderId}
-      `;
+      `,
+      );
       if (same) return false;
       // The bound below is priced from the margin; one that is mid-change would price it from a figure about to move.
       if (position.margin_adjust_request != null) {
@@ -1505,7 +1626,7 @@ export class MatchedFuturesOrders {
         qty: formatAmount(input.qty),
         limitPrice: formatAmount(limit),
         markPrice: formatAmount(mark),
-        leverage: formatAmount(parseAmount(position.leverage)),
+        leverage: formatAmount(leverageOf(position)),
         holdAmount: '0',
         reduceOnly: true,
         positionId: position.id,
@@ -1513,7 +1634,8 @@ export class MatchedFuturesOrders {
         at: at.toISOString(),
       });
 
-      const inserted = await tx<{ id: string }[]>`
+      const inserted = IdRow.array().parse(
+        await tx`
         INSERT INTO trade.futures_orders (
           id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
           band_low, band_high, leverage, hold_asset, status, reduce_only, position_id, bankruptcy_price,
@@ -1521,14 +1643,15 @@ export class MatchedFuturesOrders {
         ) VALUES (
           ${orderId}, ${input.userId}, ${market.id}, ${clientOrderId}, ${input.side}, ${input.type},
           ${formatAmount(input.qty)}, ${formatAmount(limit)}, ${formatAmount(mark)},
-          ${formatAmount(bandAt.low)}, ${formatAmount(bandAt.high)}, ${formatAmount(parseAmount(position.leverage))},
+          ${formatAmount(bandAt.low)}, ${formatAmount(bandAt.high)}, ${formatAmount(leverageOf(position))},
           ${position.margin_asset}, 'pending', true, ${position.id}, ${formatAmount(bankruptcy)},
           ${reduceRates.makerBps}, ${reduceRates.takerBps},
           ${input.origin?.kind ?? 'user'}, ${input.origin?.ref ?? null}, ${input.orderLabel ?? null}
         )
         ON CONFLICT (user_id, market_id, client_order_id) DO NOTHING
         RETURNING id
-      `;
+      `,
+      );
       return inserted.length > 0;
     });
     if (!placed) {
@@ -1554,7 +1677,41 @@ export class MatchedFuturesOrders {
         503,
       );
     }
+    if (ORDER_TERMINAL.includes(row.status)) {
+      await this.releaseWhenDone(row.id);
+      return presentOrder(await this.loadOrder(row.id));
+    }
     return presentOrder(row);
+  }
+
+  /** Whether this opening order's hold is booked on the ledger (`getTxByKey`, never a guess). */
+  private async holdBooked(order: OrderRow): Promise<boolean> {
+    if (order.reduce_only || holdOf(order) <= 0n) return false;
+    return (
+      (await this.deps.ledger.getTxByKey(
+        callKey(
+          futuresOrderHoldCall({
+            orderId: order.id,
+            userId: order.user_id,
+            assetId: order.hold_asset,
+            amount: holdOf(order),
+          }),
+        ),
+      )) !== null
+    );
+  }
+
+  /**
+   * Refuse a `pending` order before it reaches the engine, and return its hold if an earlier attempt's post
+   * committed before its reply was lost.
+   */
+  private async refusePendingOrder(orderId: string, refusalCode: string): Promise<void> {
+    await this.deps.sql`
+      UPDATE trade.futures_orders
+         SET status = 'refused', refusal_code = ${refusalCode}, engine_filled_qty = 0, updated_at = now()
+       WHERE id = ${orderId} AND status = 'pending'
+    `;
+    await this.releaseWhenDone(orderId);
   }
 
   /** Hold, then submit. Both steps are idempotent on the order id, so a retry runs them again safely. */
@@ -1571,13 +1728,38 @@ export class MatchedFuturesOrders {
       // The refusal is PositionService's FuturesError; it is matched by code, since that module imports this one.
       const code = (err as { code?: unknown } | null)?.code;
       if (code === HAIRCUT_UNSET || code === HAIRCUT_CREDIT_SHORT) {
-        await this.deps.sql`
-          UPDATE trade.futures_orders SET status = 'refused', refusal_code = ${code}, updated_at = now()
-           WHERE id = ${row.id} AND status = 'pending'
-        `;
+        await this.refusePendingOrder(row.id, code);
       }
       throw err;
     }
+  }
+
+  private expiredDatedAt(market: MarketRow): Date | null {
+    if (market.futures_contract_style !== 'dated' || market.futures_expiry_at == null) return null;
+    return this.deps.now().getTime() >= market.futures_expiry_at.getTime() ? market.futures_expiry_at : null;
+  }
+
+  /** Cancel an unsent (`pending` or `held`) order at expiry; caller releases any booked hold. */
+  private async markUnsentCancelledForExpiry(orderId: string): Promise<{ reduceOnly: boolean } | null> {
+    const unsent = ReduceOnlyRow.array().parse(
+      await this.deps.sql`
+        UPDATE trade.futures_orders
+           SET status = 'cancelled',
+               engine_filled_qty = 0,
+               refusal_code = COALESCE(refusal_code, ${DATED_FUTURES_EXPIRED}),
+               updated_at = now()
+         WHERE id = ${orderId} AND status IN ('pending', 'held')
+         RETURNING reduce_only
+      `,
+    );
+    return unsent[0] ? { reduceOnly: unsent[0].reduce_only } : null;
+  }
+
+  private async cancelUnsentForExpiry(orderId: string): Promise<boolean> {
+    const unsent = await this.markUnsentCancelledForExpiry(orderId);
+    if (!unsent) return false;
+    if (!unsent.reduceOnly) await this.releaseWhenDone(orderId);
+    return true;
   }
 
   private async continueOrder(
@@ -1586,6 +1768,15 @@ export class MatchedFuturesOrders {
     proof: LifecycleAdmissionProof,
     tier: TierContext = {},
   ): Promise<MatchedOrderView> {
+    const expiredBeforeHold = row.liquidation_rung_id == null ? this.expiredDatedAt(market) : null;
+    if (expiredBeforeHold) {
+      await this.cancelUnsentForExpiry(row.id);
+      refuse(
+        DATED_FUTURES_EXPIRED,
+        `${market.symbol} dated futures expiry ${expiredBeforeHold.toISOString()} has passed — order cancelled`,
+        403,
+      );
+    }
     if (row.status === 'pending' && row.reduce_only) {
       // Nothing to lock: a reduce-only order's loss is bounded by its position's bankruptcy price, not by a hold.
       await this.deps.sql`
@@ -1596,8 +1787,8 @@ export class MatchedFuturesOrders {
       if (this.deps.openInterest) await this.refuseOverOpenInterestOnRow(row, market);
       if (this.deps.assertCollateralCredit) await this.refuseShortOfCredit(row);
       try {
-        await this.deps.ledger.post(
-          recipes.futuresOrderMarginHold({
+        await this.deps.ledger.postRecipe(
+          futuresOrderHoldCall({
             orderId: row.id,
             userId: row.user_id,
             assetId: row.hold_asset,
@@ -1605,35 +1796,72 @@ export class MatchedFuturesOrders {
           }),
         );
       } catch (err) {
-        if (isInsufficientFunds(err)) {
-          await this.deps.sql`
-            UPDATE trade.futures_orders
-               SET status = 'refused', refusal_code = 'trade.futures_margin_insufficient', updated_at = now()
-             WHERE id = ${row.id} AND status = 'pending'
-          `;
+        if (refusedWith(err, ['ledger.insufficient_funds'])) {
+          await this.refusePendingOrder(row.id, 'trade.futures_margin_insufficient');
           refuse(
             'trade.futures_margin_insufficient',
             'available balance does not cover the initial margin and the adverse distance for this order',
             400,
           );
         }
+        try {
+          await this.releaseWhenDone(row.id);
+        } catch {
+          throw err;
+        }
         throw err;
       }
-      await this.deps.sql`
-        UPDATE trade.futures_orders SET status = 'held', updated_at = now() WHERE id = ${row.id} AND status = 'pending'
-      `;
+      const held = IdRow.array().parse(
+        await this.deps.sql`
+          UPDATE trade.futures_orders SET status = 'held', updated_at = now()
+           WHERE id = ${row.id} AND status = 'pending'
+           RETURNING id
+        `,
+      );
+      if (held.length === 0) {
+        await this.releaseWhenDone(row.id);
+        return presentOrder(await this.loadOrder(row.id));
+      }
     }
 
     const current = await this.loadOrder(row.id);
     if (current.status !== 'held') return presentOrder(current);
+    const expiredBeforeSubmit = current.liquidation_rung_id == null ? this.expiredDatedAt(market) : null;
+    if (expiredBeforeSubmit) {
+      await this.cancelUnsentForExpiry(current.id);
+      refuse(
+        DATED_FUTURES_EXPIRED,
+        `${market.symbol} dated futures expiry ${expiredBeforeSubmit.toISOString()} has passed — order cancelled`,
+        403,
+      );
+    }
     // The attempt is recorded before the engine sees the order. A crash after the engine accepted it leaves
     // `submitting`, which a retry never sends again: the engine may hold the order, and its fills still settle.
-    const claimed = await this.deps.sql<{ id: string }[]>`
+    const claimed = IdRow.array().parse(
+      await this.deps.sql`
       UPDATE trade.futures_orders SET status = 'submitting', updated_at = now()
        WHERE id = ${current.id} AND status = 'held'
        RETURNING id
-    `;
+    `,
+    );
     if (claimed.length === 0) return presentOrder(await this.loadOrder(current.id));
+    const expiredAfterClaim = current.liquidation_rung_id == null ? this.expiredDatedAt(market) : null;
+    if (expiredAfterClaim) {
+      await this.deps.sql`
+        UPDATE trade.futures_orders
+           SET status = 'cancelled',
+               engine_filled_qty = 0,
+               refusal_code = COALESCE(refusal_code, ${DATED_FUTURES_EXPIRED}),
+               updated_at = now()
+         WHERE id = ${current.id} AND status = 'submitting'
+      `;
+      if (!current.reduce_only) await this.releaseWhenDone(current.id);
+      refuse(
+        DATED_FUTURES_EXPIRED,
+        `${market.symbol} dated futures expiry ${expiredAfterClaim.toISOString()} has passed — order cancelled`,
+        403,
+      );
+    }
 
     if (!this.deps.matching) refuse('trade.futures_matching_unconfigured', 'the matching engine is not configured', 503);
     const request: EngineSubmitRequest = {
@@ -1721,8 +1949,6 @@ export class MatchedFuturesOrders {
     return presentOrder(await this.loadOrder(current.id));
   }
 
-  // ── fills ─────────────────────────────────────────────────────────────────
-
   /** Settle one engine fill into both of its orders. Each side is keyed on its own position, so the two never collide. */
   async settleFill(fill: {
     marketId: string;
@@ -1774,24 +2000,28 @@ export class MatchedFuturesOrders {
    * for another reason stays waiting and is reported, never dropped.
    */
   async retryWaitingFills(limit: number): Promise<{ settled: number; waiting: number; failed: { sequence: number; message: string }[] }> {
-    const rows = await this.deps.sql<WaitRow[]>`
+    const rows = WaitRow.array().parse(
+      await this.deps.sql`
       SELECT market_id, engine_sequence::text, maker_order_id, taker_order_id, price::text, qty::text
         FROM trade.futures_fill_waits
        WHERE settled_at IS NULL
        ORDER BY retried_at NULLS FIRST, created_at, engine_sequence
        LIMIT ${limit}
-    `;
+    `,
+    );
     return this.retryWaitRows(rows);
   }
 
   /** Retry the waiting fills of one order (a liquidation's IOC), oldest first. Same rules as `retryWaitingFills`. */
   private async retryWaitingFillsOf(orderId: string) {
-    const rows = await this.deps.sql<WaitRow[]>`
+    const rows = WaitRow.array().parse(
+      await this.deps.sql`
       SELECT market_id, engine_sequence::text, maker_order_id, taker_order_id, price::text, qty::text
         FROM trade.futures_fill_waits
        WHERE settled_at IS NULL AND (maker_order_id = ${orderId} OR taker_order_id = ${orderId})
        ORDER BY engine_sequence
-    `;
+    `,
+    );
     return this.retryWaitRows(rows);
   }
 
@@ -1840,9 +2070,11 @@ export class MatchedFuturesOrders {
   ): Promise<void> {
     for (const orderId of [fill.takerOrderId, fill.makerOrderId]) {
       const order = await this.loadOrder(orderId);
-      const [prior] = await this.deps.sql<{ n: number }[]>`
+      const [prior] = OneRow.array().parse(
+        await this.deps.sql`
         SELECT 1 AS n FROM trade.futures_order_fills WHERE order_id = ${orderId} AND engine_sequence = ${fill.sequence}
-      `;
+      `,
+      );
       if (prior) continue;
       if (order.market_id !== fill.marketId) refuse('trade.futures_market_mismatch', 'a fill names an order on another market', 500);
       if (!fillWithinLimit(order.side, price, parseAmount(order.limit_price))) {
@@ -1851,21 +2083,25 @@ export class MatchedFuturesOrders {
       assertFillFits(order, fill.sequence, qty);
       if (order.reduce_only) {
         // Repeated under the lock in recordReduceIntent; checked here too so the usual case refuses the fill whole.
-        const [position] = await this.deps.sql<{ id: string; status: string; size: string }[]>`
+        const [position] = PositionSizeRow.array().parse(
+          await this.deps.sql`
           SELECT id, status, size FROM trade.positions WHERE id = ${order.position_id}
-        `;
+        `,
+        );
         assertReduceFillFits(order, position, fill.sequence, qty);
         await refuseIfPositionBusy(this.deps.sql, position.id, order.liquidation_rung_id);
         await refuseIfPositionHasPendingFill(this.deps.sql, position.id, 'any');
         continue;
       }
       // Repeated under the lock in recordIntent; checked here too so that the usual case refuses the fill whole.
-      const [open] = await this.deps.sql<{ id: string }[]>`
+      const [open] = IdRow.array().parse(
+        await this.deps.sql`
         SELECT id FROM trade.positions
          WHERE user_id = ${order.user_id} AND market_id = ${order.market_id} AND side = ${positionSideOf(order.side)}
            AND margin_mode = 'isolated' AND status = 'open'
          LIMIT 1
-      `;
+      `,
+      );
       if (open) {
         await refuseIfPositionBusy(this.deps.sql, open.id);
         await refuseIfPositionHasPendingFill(this.deps.sql, open.id, 'reduce');
@@ -1881,9 +2117,11 @@ export class MatchedFuturesOrders {
    * TX2 (apply): lock the position and the order, mark the intent applied, move the row, count the fee, commit.
    */
   private async applyFill(input: FillShare): Promise<void> {
-    const [kind] = await this.deps.sql<{ reduce_only: boolean }[]>`
+    const [kind] = ReduceOnlyRow.array().parse(
+      await this.deps.sql`
       SELECT reduce_only FROM trade.futures_orders WHERE id = ${input.orderId}
-    `;
+    `,
+    );
     if (kind?.reduce_only) {
       await this.applyReduceFill(input);
       return;
@@ -1895,8 +2133,8 @@ export class MatchedFuturesOrders {
     }
 
     if (intent.amount > 0n) {
-      await this.deps.ledger.post(
-        recipes.futuresOrderMarginApply({
+      await this.deps.ledger.postRecipe(
+        futuresOrderApplyCall({
           orderId: intent.order.id,
           userId: intent.order.user_id,
           assetId: intent.order.hold_asset,
@@ -1934,15 +2172,17 @@ export class MatchedFuturesOrders {
     state: 'pending' | 'applied';
     order: OrderRow;
   }> {
-    const [order] = await tx<OrderRow[]>`SELECT * FROM trade.futures_orders WHERE id = ${input.orderId} FOR UPDATE`;
+    const [order] = OrderRow.array().parse(await tx`SELECT * FROM trade.futures_orders WHERE id = ${input.orderId} FOR UPDATE`);
     if (!order) refuse('trade.futures_order_not_found', `futures order ${input.orderId} is not known`, 404);
     if (order.market_id !== input.marketId) {
       refuse('trade.futures_market_mismatch', 'a fill names an order on another market', 500);
     }
 
-    const [prior] = await tx<FillRow[]>`
+    const [prior] = FillRow.array().parse(
+      await tx`
       SELECT * FROM trade.futures_order_fills WHERE order_id = ${order.id} AND engine_sequence = ${input.sequence}
-    `;
+    `,
+    );
     if (prior) {
       return {
         fill_key: prior.fill_key,
@@ -1956,9 +2196,11 @@ export class MatchedFuturesOrders {
     }
 
     assertFillFits(order, input.sequence, input.qty);
-    const [pendingOnOrder] = await tx<{ n: number }[]>`
+    const [pendingOnOrder] = OneRow.array().parse(
+      await tx`
       SELECT 1 AS n FROM trade.futures_order_fills WHERE order_id = ${order.id} AND state = 'pending' LIMIT 1
-    `;
+    `,
+    );
     if (pendingOnOrder) {
       refuse('trade.futures_fill_in_progress', 'an earlier fill of this order is still being recorded — retry in a moment', 409);
     }
@@ -1975,13 +2217,15 @@ export class MatchedFuturesOrders {
 
     const filledBefore = parseAmount(order.filled_qty);
 
-    const [open] = await tx<{ id: string }[]>`
+    const [open] = IdRow.array().parse(
+      await tx`
       SELECT id FROM trade.positions
        WHERE user_id = ${order.user_id} AND market_id = ${order.market_id} AND side = ${positionSideOf(side)}
          AND margin_mode = 'isolated' AND status = 'open'
        LIMIT 1
        FOR UPDATE
-    `;
+    `,
+    );
     let positionId: string;
     if (open) {
       // Checked under the position's lock, the same lock a rung or an ADL pair takes before it moves the row. A fill
@@ -1991,11 +2235,13 @@ export class MatchedFuturesOrders {
       await refuseIfPositionHasPendingFill(tx, open.id, 'reduce');
       positionId = open.id;
     } else {
-      const [count] = await tx<{ n: number }[]>`
+      const [count] = IntRow.array().parse(
+        await tx`
         SELECT count(*)::int AS n FROM trade.positions
          WHERE user_id = ${order.user_id} AND market_id = ${order.market_id} AND side = ${positionSideOf(side)}
            AND margin_mode = 'isolated'
-      `;
+      `,
+      );
       positionId = matchedSlotPositionIdFor(order.user_id, order.market_id, positionSideOf(side), count?.n ?? 0);
     }
 
@@ -2033,23 +2279,23 @@ export class MatchedFuturesOrders {
     tx: TransactionSql,
     intent: { fill_key: string; position_id: string; user_id: string; amount: Amount; order: OrderRow },
   ): Promise<string> {
-    const [fill] = await tx<FillRow[]>`SELECT * FROM trade.futures_order_fills WHERE fill_key = ${intent.fill_key} FOR UPDATE`;
+    const [fill] = FillRow.array().parse(await tx`SELECT * FROM trade.futures_order_fills WHERE fill_key = ${intent.fill_key} FOR UPDATE`);
     if (!fill) refuse('trade.futures_fill_missing', `fill ${intent.fill_key} has no intent`, 500);
     if (fill.state === 'applied') return fill.position_id;
 
-    const [order] = await tx<OrderRow[]>`SELECT * FROM trade.futures_orders WHERE id = ${fill.order_id} FOR UPDATE`;
+    const [order] = OrderRow.array().parse(await tx`SELECT * FROM trade.futures_orders WHERE id = ${fill.order_id} FOR UPDATE`);
     if (!order) refuse('trade.futures_order_not_found', `futures order ${fill.order_id} is not known`, 404);
 
     const qty = parseAmount(fill.qty);
     const price = parseAmount(fill.price);
     const amount = parseAmount(fill.amount);
     const side = order.side;
-    const [row] = await tx<
-      { id: string; size: string; entry_price: string; margin_initial: string; margin_current: string; status: string }[]
-    >`
+    const [row] = PositionMarginRow.array().parse(
+      await tx`
       SELECT id, size, entry_price, margin_initial, margin_current, status
         FROM trade.positions WHERE id = ${fill.position_id} FOR UPDATE
-    `;
+    `,
+    );
     if (row) {
       if (row.status !== 'open') {
         refuse(
@@ -2104,8 +2350,6 @@ export class MatchedFuturesOrders {
     return fill.position_id;
   }
 
-  // ── reduce fills ──────────────────────────────────────────────────────────
-
   /**
    * One reduce-only order's share of one fill: close `qty` of its position at the fill price.
    *
@@ -2122,7 +2366,7 @@ export class MatchedFuturesOrders {
   private async applyReduceFill(input: FillShare): Promise<void> {
     const fill = await this.deps.sql.begin(async (tx) => this.recordReduceIntent(tx, input));
     if (fill.state === 'applied') return;
-    const [order] = await this.deps.sql<OrderRow[]>`SELECT * FROM trade.futures_orders WHERE id = ${fill.order_id}`;
+    const [order] = OrderRow.array().parse(await this.deps.sql`SELECT * FROM trade.futures_orders WHERE id = ${fill.order_id}`);
     if (!order) refuse('trade.futures_order_not_found', `futures order ${fill.order_id} is not known`, 404);
 
     const profit = parseAmount(fill.profit ?? '0');
@@ -2138,7 +2382,7 @@ export class MatchedFuturesOrders {
         amount: profit,
       });
     }
-    const legs = reduceFillRecipes({
+    const legs = reduceFillCalls({
       fillKey: fill.fill_key,
       positionId: fill.position_id,
       userId: order.user_id,
@@ -2150,8 +2394,8 @@ export class MatchedFuturesOrders {
       },
       fee: parseAmount(fill.fee),
     });
-    if (legs.loss) await this.deps.ledger.post(legs.loss);
-    if (legs.release) await this.deps.ledger.post(legs.release);
+    if (legs.loss) await this.deps.ledger.postRecipe(legs.loss);
+    if (legs.release) await this.deps.ledger.postRecipe(legs.release);
 
     await this.deps.sql.begin(async (tx) => this.applyReduceIntent(tx, fill.fill_key));
     if (this.deps.publishPosition) {
@@ -2164,19 +2408,23 @@ export class MatchedFuturesOrders {
   }
 
   private async recordReduceIntent(tx: TransactionSql, input: FillShare): Promise<FillRow> {
-    const [order] = await tx<OrderRow[]>`SELECT * FROM trade.futures_orders WHERE id = ${input.orderId} FOR UPDATE`;
+    const [order] = OrderRow.array().parse(await tx`SELECT * FROM trade.futures_orders WHERE id = ${input.orderId} FOR UPDATE`);
     if (!order) refuse('trade.futures_order_not_found', `futures order ${input.orderId} is not known`, 404);
     if (order.market_id !== input.marketId) refuse('trade.futures_market_mismatch', 'a fill names an order on another market', 500);
 
-    const [prior] = await tx<FillRow[]>`
+    const [prior] = FillRow.array().parse(
+      await tx`
       SELECT * FROM trade.futures_order_fills WHERE order_id = ${order.id} AND engine_sequence = ${input.sequence}
-    `;
+    `,
+    );
     if (prior) return prior;
 
     assertFillFits(order, input.sequence, input.qty);
-    const [pendingOnOrder] = await tx<{ n: number }[]>`
+    const [pendingOnOrder] = OneRow.array().parse(
+      await tx`
       SELECT 1 AS n FROM trade.futures_order_fills WHERE order_id = ${order.id} AND state = 'pending' LIMIT 1
-    `;
+    `,
+    );
     if (pendingOnOrder) {
       refuse('trade.futures_fill_in_progress', 'an earlier fill of this order is still being recorded — retry in a moment', 409);
     }
@@ -2184,21 +2432,25 @@ export class MatchedFuturesOrders {
       refuse('trade.futures_fill_outside_limit', `fill ${input.sequence} prices outside order ${order.id}'s limit`, 500);
     }
 
-    const [position] = await tx<PositionRowLite[]>`
+    const [position] = PositionRowLite.array().parse(
+      await tx`
       SELECT id, user_id, market_id, side, status, size, entry_price, leverage, margin_initial, margin_current,
              margin_asset, margin_adjust_request
         FROM trade.positions WHERE id = ${order.position_id} FOR UPDATE
-    `;
+    `,
+    );
     assertReduceFillFits(order, position, input.sequence, input.qty);
     // The same holds an opening fill waits for, under the same lock a rung or an ADL pair takes. A liquidation order's
     // own rung does not hold it back (slice 7).
     await refuseIfPositionBusy(tx, position.id, order.liquidation_rung_id);
     await refuseIfPositionHasPendingFill(tx, position.id, 'any');
 
-    const [earlier] = await tx<{ n: string }[]>`
+    const [earlier] = CountTextRow.array().parse(
+      await tx`
       SELECT count(*)::text AS n FROM trade.futures_order_fills
        WHERE position_id = ${position.id} AND kind = 'reduce' AND state = 'applied'
-    `;
+    `,
+    );
     const figures = {
       side: (position as PositionRowLite).side,
       size: parseAmount(position.size),
@@ -2236,7 +2488,8 @@ export class MatchedFuturesOrders {
     const split = feeSplit(fee, plan.release);
     const fillKey = `${input.marketId}:${input.sequence}:${position.id}`;
     const filledNow = parseAmount(order.filled_qty) + input.qty;
-    const [inserted] = await tx<FillRow[]>`
+    const [inserted] = FillRow.array().parse(
+      await tx`
       INSERT INTO trade.futures_order_fills (
         fill_key, order_id, market_id, engine_sequence, position_id, qty, price, amount,
         new_filled, new_adverse, new_applied, state, kind,
@@ -2252,7 +2505,8 @@ export class MatchedFuturesOrders {
         ${formatAmount(split.charged)}, ${formatAmount(split.waived)}, ${input.role}
       )
       RETURNING *
-    `;
+    `,
+    );
     if (plan.profit > 0n) {
       // The payout intent is committed with the fill's, so a profit the fill realised is never lost to a crash: if
       // this process never comes back, the payout tick pays it under the same key.
@@ -2270,10 +2524,10 @@ export class MatchedFuturesOrders {
   }
 
   private async applyReduceIntent(tx: TransactionSql, fillKey: string): Promise<void> {
-    const [fill] = await tx<FillRow[]>`SELECT * FROM trade.futures_order_fills WHERE fill_key = ${fillKey} FOR UPDATE`;
+    const [fill] = FillRow.array().parse(await tx`SELECT * FROM trade.futures_order_fills WHERE fill_key = ${fillKey} FOR UPDATE`);
     if (!fill) refuse('trade.futures_fill_missing', `fill ${fillKey} has no intent`, 500);
     if (fill.state === 'applied') return;
-    const [order] = await tx<OrderRow[]>`SELECT * FROM trade.futures_orders WHERE id = ${fill.order_id} FOR UPDATE`;
+    const [order] = OrderRow.array().parse(await tx`SELECT * FROM trade.futures_orders WHERE id = ${fill.order_id} FOR UPDATE`);
     if (!order) refuse('trade.futures_order_not_found', `futures order ${fill.order_id} is not known`, 404);
 
     const qty = formatAmount(parseAmount(fill.qty));
@@ -2311,11 +2565,13 @@ export class MatchedFuturesOrders {
       // The liquidation's closing fill finishes its rung in the same transaction. The fill may arrive through the
       // engine's events after a crash, when the closed position is no longer in the liquidation scan: without this
       // the rung would stay live on a closed row for good. The tick's own finish is then a no-op.
-      const [rung] = await tx<{ liquidation_id: string }[]>`
+      const [rung] = LiquidationIdRow.array().parse(
+        await tx`
         UPDATE trade.liquidation_rungs SET state = 'applied', updated_at = now()
          WHERE rung_id = ${order.liquidation_rung_id} AND kind = 'matched' AND state IN ('planned', 'posted')
         RETURNING liquidation_id
-      `;
+      `,
+      );
       if (rung) {
         await tx`
           INSERT INTO trade.liquidation_attempts (liquidation_id) VALUES (${rung.liquidation_id})
@@ -2348,17 +2604,21 @@ export class MatchedFuturesOrders {
   private async cancelReduceOrdersPastBound(positionId: string): Promise<string[]> {
     const matching = this.deps.matching;
     if (!matching) return [];
-    const resting = await this.deps.sql<OrderRow[]>`
+    const resting = OrderRow.array().parse(
+      await this.deps.sql`
       SELECT * FROM trade.futures_orders
        WHERE position_id = ${positionId} AND reduce_only AND status = 'open'
        ORDER BY created_at, id
-    `;
+    `,
+    );
     if (resting.length === 0) return [];
-    const [position] = await this.deps.sql<PositionRowLite[]>`
+    const [position] = PositionRowLite.array().parse(
+      await this.deps.sql`
       SELECT id, user_id, market_id, side, status, size, entry_price, leverage, margin_initial, margin_current,
              margin_asset, margin_adjust_request
         FROM trade.positions WHERE id = ${positionId}
-    `;
+    `,
+    );
     const out: { order: OrderRow; code: string }[] = [];
     if (!position || position.status !== 'open') {
       for (const order of resting) out.push({ order, code: FUTURES_REDUCE_ONLY_NO_POSITION });
@@ -2396,8 +2656,6 @@ export class MatchedFuturesOrders {
     return cancelled;
   }
 
-  // ── liquidation through the book (slice 7) ───────────────────────────────
-
   /** The port the liquidation tick works a `matched` rung through (`matched-liquidation.ts`). */
   get liquidationPort(): MatchedLiquidationPort {
     return {
@@ -2406,10 +2664,15 @@ export class MatchedFuturesOrders {
       trancheFor: (input) => this.liquidationTranche(input),
       driveBook: (input) => this.driveLiquidationBook(input),
       increasingOrders: this.increasingOrderBook,
+      expiredOrders: {
+        cancelForMarket: (marketId) => this.cancelExpiredMarketOrders(marketId),
+      },
       openSize: async (positionId) => {
-        const [row] = await this.deps.sql<{ status: string; size: string }[]>`
+        const [row] = StatusSizeRow.array().parse(
+          await this.deps.sql`
           SELECT status, size FROM trade.positions WHERE id = ${positionId}
-        `;
+        `,
+        );
         return row && row.status === 'open' ? parseAmount(row.size) : null;
       },
     };
@@ -2427,9 +2690,11 @@ export class MatchedFuturesOrders {
    * than what restores the position, and capped at the position, so it never asks for more than there is.
    */
   private async liquidationTranche(input: { marketId: string; positionSize: Amount; sizeClosed: Amount }): Promise<Amount> {
-    const [market] = await this.deps.sql<{ lot_size: string | null }[]>`
+    const [market] = LotSizeRow.array().parse(
+      await this.deps.sql`
       SELECT lot_size FROM trade.markets WHERE id = ${input.marketId}
-    `;
+    `,
+    );
     const lot = market?.lot_size == null ? 0n : parseAmount(market.lot_size);
     let size = input.sizeClosed;
     if (lot > 0n && size % lot !== 0n) size = (size / lot + 1n) * lot;
@@ -2448,16 +2713,18 @@ export class MatchedFuturesOrders {
    *   refused   (no price in the band is inside the bound: nothing is sent, the book takes none of it)
    */
   private async driveLiquidationBook(input: LiquidationBookInput): Promise<LiquidationBookResult> {
-    const [position] = await this.deps.sql<PositionRowLite[]>`
+    const [position] = PositionRowLite.array().parse(
+      await this.deps.sql`
       SELECT id, user_id, market_id, side, status, size, entry_price, leverage, margin_initial, margin_current,
              margin_asset, margin_adjust_request
         FROM trade.positions WHERE id = ${input.positionId}
-    `;
+    `,
+    );
     if (!position) refuse('trade.futures_position_not_found', `position ${input.positionId} is not known`, 404);
     const clientOrderId = liquidationClientOrderId(input.liquidationId, input.rungId);
     const orderId = matchedOrderIdFor(position.user_id, position.market_id, clientOrderId);
 
-    let [order] = await this.deps.sql<OrderRow[]>`SELECT * FROM trade.futures_orders WHERE id = ${orderId}`;
+    let [order] = OrderRow.array().parse(await this.deps.sql`SELECT * FROM trade.futures_orders WHERE id = ${orderId}`);
     if (position.margin_adjust_request != null && (!order || order.status === 'pending' || order.status === 'held')) {
       // A leverage change or margin add or release is between its ledger post and its row write. Its fills would only
       // wait behind it (refuseIfPositionBusy), so nothing is stored or sent until it has finished: the rung waits and
@@ -2519,49 +2786,102 @@ export class MatchedFuturesOrders {
    * The book is done and part of the position is left: settle what the tranche's fills kept back, once
    * (`planLiquidationSettlement`), and mark the rung `posted` in the same transaction as the row moves. The free margin
    * of the filled part comes back, a net profit is paid, and a net loss past the filled part's margin is drawn from
-   * the insurance fund. Every amount is read from the applied intents and the row, which nothing else moves while the
-   * rung is planned, so a crash between the posts and the transaction replays the same posts under the same keys.
+   * the insurance fund. The settlement plan is persisted on the rung row under a lock before the first post, so a
+   * replay after a crash (even if a pre-rung funding charge moved `margin_current` meanwhile) re-posts the exact same
+   * bodies under the same keys, and the row update subtracts the released delta rather than demanding an exact snapshot.
    * Returns a waiting result when the fund cannot cover the draw now; null when settled (or nothing to settle).
    */
   private async settleLiquidationBook(orderId: string, rungId: string): Promise<LiquidationBookResult | null> {
     const order = await this.loadOrder(orderId);
-    const [position] = await this.deps.sql<PositionRowLite[]>`
-      SELECT id, user_id, market_id, side, status, size, entry_price, leverage, margin_initial, margin_current,
-             margin_asset, margin_adjust_request
-        FROM trade.positions WHERE id = ${order.position_id}
-    `;
-    // Closed by the IOC's last fill, which settled the whole tranche and finished the rung itself.
-    if (!position || position.status !== 'open') return null;
-    const [rung] = await this.deps.sql<{ state: string }[]>`SELECT state FROM trade.liquidation_rungs WHERE rung_id = ${rungId}`;
-    if (!rung || rung.state !== 'planned') return null;
-
-    const prior = await liquidationFillsSoFar(this.deps.sql, orderId);
-    const [earlier] = await this.deps.sql<{ n: string }[]>`
-      SELECT count(*)::text AS n FROM trade.futures_order_fills
-       WHERE position_id = ${position.id} AND kind = 'reduce' AND state = 'applied'
-    `;
-    const margin = parseAmount(position.margin_current);
-    const plan = planLiquidationSettlement({
-      size: parseAmount(position.size),
-      margin,
-      prior,
-      roundingAllowance: BigInt(earlier?.n ?? '0'),
-    });
+    if (order.position_id == null) return null;
+    const positionId = order.position_id;
     const root = liquidationSettlementRoot(orderId);
-    if (plan.fromInsurance > 0n) {
-      const loss = recipes.futuresRealizeLoss({
+    const planned = await claimRow(this.deps.sql, {
+      lock: (tx) => tx`
+        SELECT id, user_id, market_id, side, status, size, entry_price, leverage, margin_initial, margin_current,
+               margin_asset, margin_adjust_request
+          FROM trade.positions WHERE id = ${positionId} FOR UPDATE
+      `,
+      decide: async (rows, tx) => {
+        const [position] = PositionRowLite.array().parse(rows);
+        if (!position || position.status !== 'open') return null;
+        const [rung] = RungSettlementRow.array().parse(
+          await tx`
+            SELECT state, plan->'bookSettlement' AS book_settlement
+              FROM trade.liquidation_rungs WHERE rung_id = ${rungId} FOR UPDATE
+          `,
+        );
+        if (!rung || rung.state !== 'planned') return null;
+        if (rung.book_settlement) {
+          return {
+            position,
+            settlement: {
+              fromInsurance: parseAmount(rung.book_settlement.fromInsurance),
+              release: parseAmount(rung.book_settlement.release),
+              profit: parseAmount(rung.book_settlement.profit),
+            },
+          };
+        }
+        const releaseKey = callKey(
+          futuresReleaseCall({
+            releaseId: `${root}:release`,
+            positionId: position.id,
+            userId: order.user_id,
+            assetId: order.hold_asset,
+            amount: 1n,
+          }),
+        );
+        const booked = await this.deps.ledger.getTxByKey(releaseKey);
+        const bookedReleaseAmount = booked?.entries.find((e) => e.direction === 'credit')?.amount ?? null;
+        const prior = await liquidationFillsSoFar(tx, orderId);
+        const [earlier] = CountTextRow.array().parse(
+          await tx`
+            SELECT count(*)::text AS n FROM trade.futures_order_fills
+             WHERE position_id = ${position.id} AND kind = 'reduce' AND state = 'applied'
+          `,
+        );
+        const plan = planLiquidationSettlement({
+          size: parseAmount(position.size),
+          margin: parseAmount(position.margin_current),
+          prior,
+          roundingAllowance: BigInt(earlier?.n ?? '0'),
+        });
+        const releaseAmount = bookedReleaseAmount ?? plan.release;
+        const stored = {
+          fromInsurance: formatAmount(plan.fromInsurance),
+          release: formatAmount(releaseAmount),
+          profit: formatAmount(plan.profit),
+        };
+        await tx`
+          UPDATE trade.liquidation_rungs
+             SET plan = plan || ${tx.json({ bookSettlement: stored })}, updated_at = now()
+           WHERE rung_id = ${rungId} AND state = 'planned'
+        `;
+        return {
+          position,
+          settlement: {
+            fromInsurance: plan.fromInsurance,
+            release: releaseAmount,
+            profit: plan.profit,
+          },
+        };
+      },
+    });
+    if (!planned) return null;
+    const { position, settlement } = planned;
+    if (settlement.fromInsurance > 0n) {
+      const loss = futuresLossCall({
         positionId: position.id,
         userId: position.user_id,
         assetId: position.margin_asset,
         fromMargin: 0n,
-        fromInsurance: plan.fromInsurance,
+        fromInsurance: settlement.fromInsurance,
         lossId: `${root}:loss`,
       });
-      // A replay after the draw posted must not be refused by the balance it lowered.
-      if (!(await this.deps.ledger.getTxByKey(loss.idempotencyKey))) {
+      if (!(await this.deps.ledger.getTxByKey(callKey(loss)))) {
         const insurance = await checkInsuranceBound({
           assetId: position.margin_asset,
-          fromInsurance: plan.fromInsurance,
+          fromInsurance: settlement.fromInsurance,
           balance: (ref) => this.deps.ledger.balance(ref),
         });
         if (!insurance.ok) {
@@ -2569,22 +2889,70 @@ export class MatchedFuturesOrders {
             status: 'waiting',
             orderId,
             code: INSURANCE_UNDERFUNDED,
-            reason: `the book is done; the tranche's net loss past its margin is ${formatAmount(plan.fromInsurance)} and ${insurance.reason} — retried every tick`,
+            reason: `the book is done; the tranche's net loss past its margin is ${formatAmount(settlement.fromInsurance)} and ${insurance.reason} — retried every tick`,
           };
         }
       }
-      await this.deps.ledger.post(loss);
+      await this.deps.ledger.postRecipe(loss);
     }
-    if (plan.release > 0n) {
-      const base = recipes.futuresMarginRelease({
+    let release = settlement.release;
+    if (release > 0n) {
+      const releaseCall = futuresReleaseCall({
+        releaseId: `${root}:release`,
         positionId: position.id,
         userId: position.user_id,
         assetId: position.margin_asset,
-        amount: plan.release,
+        amount: release,
       });
-      await this.deps.ledger.post({ ...base, idempotencyKey: `futures.margin.release:${position.id}:${root}:release` });
+      try {
+        await this.deps.ledger.postRecipe(releaseCall);
+      } catch (err) {
+        if (!refusedWith(err, ['ledger.insufficient_funds'])) throw err;
+        if (await this.deps.ledger.getTxByKey(callKey(releaseCall))) throw err;
+        const { amount: pot } = await this.deps.ledger.balance(
+          positionCollateralAccount(position.user_id, position.margin_asset, position.id),
+        );
+        const affordable = pot > 0n ? (pot < release ? pot : release) : 0n;
+        const expected = formatAmount(release);
+        const nextRelease = await claimRow(this.deps.sql, {
+          lock: (tx) => tx`SELECT id FROM trade.positions WHERE id = ${position.id} FOR UPDATE`,
+          decide: async (_rows, tx) => {
+            const [live] = RungSettlementRow.array().parse(
+              await tx`
+                SELECT state, plan->'bookSettlement' AS book_settlement
+                  FROM trade.liquidation_rungs WHERE rung_id = ${rungId} FOR UPDATE
+              `,
+            );
+            if (!live || live.state !== 'planned' || !live.book_settlement) return null;
+            if (live.book_settlement.release !== expected) {
+              return parseAmount(live.book_settlement.release);
+            }
+            if (affordable >= release) return release;
+            await tx`
+              UPDATE trade.liquidation_rungs
+                 SET plan = plan || ${tx.json({ bookSettlement: { ...live.book_settlement, release: formatAmount(affordable) } })},
+                     updated_at = now()
+               WHERE rung_id = ${rungId} AND state = 'planned'
+            `;
+            return affordable;
+          },
+        });
+        if (nextRelease === null) return null;
+        release = nextRelease;
+        if (release > 0n) {
+          await this.deps.ledger.postRecipe(
+            futuresReleaseCall({
+              releaseId: `${root}:release`,
+              positionId: position.id,
+              userId: position.user_id,
+              assetId: position.margin_asset,
+              amount: release,
+            }),
+          );
+        }
+      }
     }
-    if (plan.profit > 0n) {
+    if (settlement.profit > 0n) {
       await payOrOweProfit({
         tx: this.deps.sql,
         ledger: this.deps.ledger,
@@ -2592,28 +2960,32 @@ export class MatchedFuturesOrders {
         positionId: position.id,
         userId: position.user_id,
         assetId: position.margin_asset,
-        amount: plan.profit,
+        amount: settlement.profit,
       });
     }
-    await this.deps.sql.begin(async (tx) => {
-      await tx`SELECT id FROM trade.positions WHERE id = ${position.id} FOR UPDATE`;
-      const [live] = await tx<{ state: string }[]>`
-        SELECT state FROM trade.liquidation_rungs WHERE rung_id = ${rungId} FOR UPDATE
-      `;
-      if (!live || live.state !== 'planned') return;
-      const moved = await tx`
-        UPDATE trade.positions
-           SET margin_current = margin_current - ${formatAmount(plan.release)}::numeric, updated_at = now()
-         WHERE id = ${position.id} AND status = 'open' AND margin_current = ${formatAmount(margin)}::numeric
-      `;
-      if (moved.count !== 1) {
-        refuse(
-          FUTURES_REDUCE_FILL_UNMATCHED,
-          `liquidation ${orderId} settled its book but position ${position.id} no longer matches — this needs an operator`,
-          500,
+    await claimRow(this.deps.sql, {
+      lock: (tx) => tx`SELECT id FROM trade.positions WHERE id = ${position.id} FOR UPDATE`,
+      decide: async (_rows, tx) => {
+        const [live] = StateRow.array().parse(
+          await tx`
+            SELECT state FROM trade.liquidation_rungs WHERE rung_id = ${rungId} FOR UPDATE
+          `,
         );
-      }
-      await tx`UPDATE trade.liquidation_rungs SET state = 'posted', updated_at = now() WHERE rung_id = ${rungId}`;
+        if (!live || live.state !== 'planned') return;
+        const moved = await tx`
+          UPDATE trade.positions
+             SET margin_current = margin_current - ${formatAmount(release)}::numeric, updated_at = now()
+           WHERE id = ${position.id} AND status = 'open' AND margin_current >= ${formatAmount(release)}::numeric
+        `;
+        if (moved.count !== 1) {
+          refuse(
+            FUTURES_REDUCE_FILL_UNMATCHED,
+            `liquidation ${orderId} settled its book but position ${position.id} no longer matches — this needs an operator`,
+            500,
+          );
+        }
+        await tx`UPDATE trade.liquidation_rungs SET state = 'posted', updated_at = now() WHERE rung_id = ${rungId}`;
+      },
     });
     return null;
   }
@@ -2629,12 +3001,14 @@ export class MatchedFuturesOrders {
     return {
       list: async (marketId, accountId) => {
         if (!this.deps.matching) return [];
-        const rows = await this.deps.sql<{ id: string; side: OrderSide; reduce_only: boolean }[]>`
+        const rows = IncreasingOrderRow.array().parse(
+          await this.deps.sql`
           SELECT id, side, reduce_only FROM trade.futures_orders
            WHERE market_id = ${marketId} AND user_id = ${accountId} AND NOT reduce_only
              AND status IN ('held', 'submitting', 'open', 'submit_unknown')
            ORDER BY created_at, id
-        `;
+        `,
+        );
         return rows.map((r) => ({ orderId: r.id, side: r.side, reduceOnly: r.reduce_only }));
       },
       cancelAndRelease: async (_marketId, orderId) => {
@@ -2653,13 +3027,15 @@ export class MatchedFuturesOrders {
    * resting is left as it is; a later tick sees it again if it arrives.
    */
   private async cancelForLiquidation(orderId: string): Promise<'cancelled' | 'not_resting' | 'timeout'> {
-    const unsent = await this.deps.sql<{ reduce_only: boolean }[]>`
+    const unsent = ReduceOnlyRow.array().parse(
+      await this.deps.sql`
       UPDATE trade.futures_orders
          SET status = 'cancelled', engine_filled_qty = 0, refusal_code = COALESCE(refusal_code, 'trade.liquidation_in_progress'),
              updated_at = now()
        WHERE id = ${orderId} AND status = 'held'
        RETURNING reduce_only
-    `;
+    `,
+    );
     if (unsent[0]) {
       if (!unsent[0].reduce_only) await this.releaseWhenDone(orderId);
       return 'cancelled';
@@ -2690,13 +3066,15 @@ export class MatchedFuturesOrders {
    */
   private async cancelTraderOrdersForLiquidation(position: PositionRowLite): Promise<void> {
     const growing: OrderSide = position.side === 'long' ? 'buy' : 'sell';
-    const resting = await this.deps.sql<{ id: string }[]>`
+    const resting = IdRow.array().parse(
+      await this.deps.sql`
       SELECT id FROM trade.futures_orders
        WHERE status IN ('held', 'submitting', 'open', 'submit_unknown') AND liquidation_rung_id IS NULL
          AND ((reduce_only AND position_id = ${position.id})
               OR (NOT reduce_only AND user_id = ${position.user_id} AND market_id = ${position.market_id} AND side = ${growing}))
        ORDER BY created_at, id
-    `;
+    `,
+    );
     for (const { id } of resting) {
       if ((await this.cancelForLiquidation(id)) === 'timeout') {
         refuse(
@@ -2758,12 +3136,15 @@ export class MatchedFuturesOrders {
       ) VALUES (
         ${orderId}, ${position.user_id}, ${position.market_id}, ${clientOrderId}, ${reducingSide(position.side)}, 'market',
         ${formatAmount(input.sizeClosed)}, ${formatAmount(limit ?? widened)}, ${formatAmount(input.mark)},
-        ${formatAmount(bandAt.low)}, ${formatAmount(bandAt.high)}, ${formatAmount(parseAmount(position.leverage))},
+        ${formatAmount(bandAt.low)}, ${formatAmount(bandAt.high)}, ${formatAmount(leverageOf(position))},
         ${position.margin_asset}, ${limit === null ? 'refused' : 'pending'},
         ${limit === null ? FUTURES_REDUCE_BANKRUPTCY_OUTSIDE_BAND : null}, ${limit === null ? '0' : null},
         true, ${position.id}, ${formatAmount(bankruptcy)}, ${input.rungId}, 'liquidation', ${input.rungId}
       )
-      ON CONFLICT (user_id, market_id, client_order_id) DO NOTHING
+      -- No target: the id, the client id and liquidation_rung_id all come from the rung, so every unique key names one
+      -- row, and a second process storing the same rung reads the row that won instead of a 23505 (#8877). A row that
+      -- is not this rung's IOC is refused by the identity check after the load.
+      ON CONFLICT DO NOTHING
     `;
     return this.loadOrder(orderId);
   }
@@ -2811,8 +3192,6 @@ export class MatchedFuturesOrders {
     return { status: 'done', orderId, filled, code: order.refusal_code };
   }
 
-  // ── cancel, release ───────────────────────────────────────────────────────
-
   /**
    * The caller's own matched orders, newest first. `open` is every order that can still fill or still holds margin
    * for a fill on its way (`LIVE_OR_UNKNOWN` plus `pending`); `all` is every state. The page size is the caller's.
@@ -2829,11 +3208,12 @@ export class MatchedFuturesOrders {
     const before = input.before ?? null;
     if (before) {
       const [row] = mayBeMatchedOrderId(before)
-        ? await sql<{ id: string }[]>`SELECT id FROM trade.futures_orders WHERE id = ${before} AND user_id = ${userId}`
+        ? IdRow.array().parse(await sql`SELECT id FROM trade.futures_orders WHERE id = ${before} AND user_id = ${userId}`)
         : [];
       if (!row) refuse('trade.invalid_cursor', 'before names no order of yours');
     }
-    const rows = await sql<(OrderRow & { symbol: string; created_at: Date })[]>`
+    const rows = ListedOrderRow.array().parse(
+      await sql`
       SELECT o.*, m.symbol FROM trade.futures_orders o JOIN trade.markets m ON m.id = o.market_id
        WHERE o.user_id = ${userId}
          ${input.scope === 'open' ? sql`AND o.status IN ${sql(live)}` : sql``}
@@ -2848,17 +3228,20 @@ export class MatchedFuturesOrders {
          }
        ORDER BY o.created_at DESC, o.id DESC
        LIMIT ${input.limit}
-    `;
+    `,
+    );
     return rows.map((row) => ({ ...presentOrder(row), symbol: row.symbol, createdAt: new Date(row.created_at).toISOString() }));
   }
 
   /** One of the caller's own futures orders; null when it is not theirs or not a futures order. */
   async getForUser(userId: string, orderId: string): Promise<FuturesOrderListed | null> {
     if (!mayBeMatchedOrderId(orderId)) return null;
-    const [row] = await this.deps.sql<(OrderRow & { symbol: string; created_at: Date })[]>`
+    const [row] = ListedOrderRow.array().parse(
+      await this.deps.sql`
       SELECT o.*, m.symbol FROM trade.futures_orders o JOIN trade.markets m ON m.id = o.market_id
        WHERE o.id = ${orderId} AND o.user_id = ${userId}
-    `;
+    `,
+    );
     return row ? { ...presentOrder(row), symbol: row.symbol, createdAt: new Date(row.created_at).toISOString() } : null;
   }
 
@@ -2874,12 +3257,27 @@ export class MatchedFuturesOrders {
         409,
       );
     }
-    if (!LIVE_OR_UNKNOWN.includes(row.status as (typeof LIVE_OR_UNKNOWN)[number])) {
+    if (row.status === 'pending' || row.status === 'held') {
+      const unsent = IdRow.array().parse(
+        await this.deps.sql`
+          UPDATE trade.futures_orders
+             SET status = 'cancelled', engine_filled_qty = 0, updated_at = now()
+           WHERE id = ${orderId} AND status IN ('pending', 'held')
+           RETURNING id
+        `,
+      );
+      if (unsent.length > 0) {
+        await this.releaseWhenDone(orderId);
+        return presentOrder(await this.loadOrder(orderId));
+      }
+    }
+    const current = row.status === 'pending' || row.status === 'held' ? await this.loadOrder(orderId) : row;
+    if (!LIVE_OR_UNKNOWN.includes(current.status)) {
       await this.releaseWhenDone(orderId);
       return presentOrder(await this.loadOrder(orderId));
     }
     if (!this.deps.matching) refuse('trade.futures_matching_unconfigured', 'the matching engine is not configured', 503);
-    const result = await this.deps.matching.cancel(row.market_id, orderId);
+    const result = await this.deps.matching.cancel(current.market_id, orderId);
     if (result.cancelled) {
       // Without the remainder the release waits for the engine's cancellation event, which carries it.
       await this.markLeftBook(orderId, result.cancellation ? parseAmount(result.cancellation.remainingQty) : null);
@@ -2894,7 +3292,7 @@ export class MatchedFuturesOrders {
    */
   async releaseEngineCancellation(orderId: string, remainingQty: string): Promise<boolean> {
     if (!mayBeMatchedOrderId(orderId)) return false;
-    const rows = await this.deps.sql<{ status: string }[]>`SELECT status FROM trade.futures_orders WHERE id = ${orderId}`;
+    const rows = StatusRow.array().parse(await this.deps.sql`SELECT status FROM trade.futures_orders WHERE id = ${orderId}`);
     if (!rows[0]) return false;
     await this.markLeftBook(orderId, parseAmount(remainingQty));
     await this.releaseWhenDone(orderId);
@@ -2916,6 +3314,132 @@ export class MatchedFuturesOrders {
   }
 
   /**
+   * Take every non-liquidation resting or unsent order on an expired dated market off the book, verify every printed
+   * fill has settled, and release unused opening holds. Live liquidation IOCs belong to their rung
+   * (`sqlLiquidationPositionLoader` finishes them first, and `datedSettlementHeld` keeps those positions out of
+   * settlement until they finish).
+   *
+   * Any order whose cancel fails or is rejected, whose off-book status is still uncertain (`open`, `submitting`,
+   * `submit_unknown`), whose final engine filled quantity is unknown or not yet applied in `filled_qty`, or whose hold
+   * release fails is returned in `failed` so dated settlement defers that market and the next scan retries.
+   */
+  private async cancelExpiredMarketOrders(marketId: string): Promise<DatedSettlementRestingOrdersCancelResult> {
+    const resting = IdRow.array().parse(
+      await this.deps.sql`
+        SELECT id FROM trade.futures_orders
+         WHERE market_id = ${marketId}
+           AND liquidation_rung_id IS NULL
+           AND (
+             status IN ('pending', 'held', 'submitting', 'open', 'submit_unknown')
+             OR (
+               status = 'cancelled'
+               AND (
+                 engine_filled_qty IS NULL
+                 OR filled_qty <> engine_filled_qty
+                 OR (NOT reduce_only AND released_amount = 0 AND filled_qty < qty)
+               )
+             )
+           )
+         ORDER BY created_at, id
+      `,
+    );
+    const cancelledOrderIds: string[] = [];
+    const failed: DatedSettlementRestingOrderFailure[] = [];
+    const releaseForExpiry = async (orderId: string): Promise<void> => {
+      try {
+        await this.releaseWhenDone(orderId);
+      } catch (err) {
+        failed.push({
+          orderId,
+          code: 'trade.dated_futures_release_failed',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    };
+    const fillsSettled = (order: OrderRow): boolean => {
+      const final = engineFilled(order);
+      if (final == null || parseAmount(order.filled_qty) !== final) {
+        failed.push({
+          orderId: order.id,
+          code: 'trade.dated_futures_fills_pending',
+          message:
+            final == null
+              ? `order ${order.id} left the book without its final filled quantity; settlement waits for the engine cancellation event`
+              : `order ${order.id} applied ${order.filled_qty} of ${formatAmount(final)} engine-filled; settlement waits for pending fills`,
+        });
+        return false;
+      }
+      return true;
+    };
+    for (const { id } of resting) {
+      const unsent = await this.markUnsentCancelledForExpiry(id);
+      if (unsent) {
+        cancelledOrderIds.push(id);
+        if (!unsent.reduceOnly) await releaseForExpiry(id);
+        continue;
+      }
+      const order = await this.loadOrder(id);
+      if (!LIVE_OR_UNKNOWN.includes(order.status)) {
+        if (order.status === 'cancelled' && !fillsSettled(order)) continue;
+        if (!order.reduce_only) await releaseForExpiry(order.id);
+        continue;
+      }
+      const matching = this.deps.matching;
+      if (!matching) {
+        failed.push({
+          orderId: order.id,
+          code: 'trade.futures_matching_unconfigured',
+          message: 'the matching engine is not configured',
+        });
+        continue;
+      }
+      let result: Awaited<ReturnType<MatchingClient['cancel']>>;
+      try {
+        result = await matching.cancel(order.market_id, order.id);
+      } catch (err) {
+        failed.push({
+          orderId: order.id,
+          code: 'trade.dated_futures_cancel_timeout',
+          message: err instanceof Error ? err.message : String(err),
+        });
+        continue;
+      }
+      if (result.cancelled) {
+        await this.deps.sql`
+          UPDATE trade.futures_orders SET refusal_code = ${DATED_FUTURES_EXPIRED}, updated_at = now()
+           WHERE id = ${order.id} AND refusal_code IS NULL
+        `;
+        await this.markLeftBook(order.id, result.cancellation ? parseAmount(result.cancellation.remainingQty) : null);
+        cancelledOrderIds.push(order.id);
+        const afterCancel = await this.loadOrder(order.id);
+        if (!fillsSettled(afterCancel)) continue;
+        if (!afterCancel.reduce_only) await releaseForExpiry(afterCancel.id);
+        continue;
+      }
+      if (result.rejected) {
+        failed.push({
+          orderId: order.id,
+          code: 'trade.dated_futures_cancel_rejected',
+          message: `${result.rejected.code}: ${result.rejected.message}`,
+        });
+        continue;
+      }
+      const after = await this.loadOrder(order.id);
+      if (!LIVE_OR_UNKNOWN.includes(after.status)) {
+        if (after.status === 'cancelled' && !fillsSettled(after)) continue;
+        if (!after.reduce_only) await releaseForExpiry(after.id);
+        continue;
+      }
+      failed.push({
+        orderId: order.id,
+        code: 'trade.dated_futures_order_not_confirmed_off_book',
+        message: `order ${order.id} is still ${after.status} after engine cancel returned not resting`,
+      });
+    }
+    return { cancelledOrderIds, failed };
+  }
+
+  /**
    * Take resting orders off the book once their limit has left the band around the current mark (futures ADR
    * section 1), and resting reduce-only orders once they no longer fit their position (`cancelReduceOrdersPastBound`). The engine's collar checks an incoming order only, so without this a resting order placed when the
    * mark was 100 could still fill at 100 after the mark fell to 50, far beyond the margin it holds.
@@ -2926,26 +3450,62 @@ export class MatchedFuturesOrders {
   async cancelOutsideBand(): Promise<{ cancelled: string[]; skipped: { marketId: string; reason: string }[] }> {
     const cancelled: string[] = [];
     const skipped: { marketId: string; reason: string }[] = [];
+    const at = this.deps.now();
+    const expired = IdRow.array().parse(
+      await this.deps.sql`
+        SELECT DISTINCT o.market_id AS id
+          FROM trade.futures_orders o JOIN trade.markets m ON m.id = o.market_id
+         WHERE o.liquidation_rung_id IS NULL
+           AND (
+             o.status IN ('pending', 'held', 'submitting', 'open', 'submit_unknown')
+             OR (
+               o.status = 'cancelled'
+               AND (
+                 o.engine_filled_qty IS NULL
+                 OR o.filled_qty <> o.engine_filled_qty
+                 OR (NOT o.reduce_only AND o.released_amount = 0 AND o.filled_qty < o.qty)
+               )
+             )
+           )
+           AND m.kind = 'futures'
+           AND m.futures_contract_style = 'dated'
+           AND m.futures_expiry_at IS NOT NULL
+           AND m.futures_expiry_at <= ${at}
+         ORDER BY o.market_id
+      `,
+    );
+    for (const { id } of expired) {
+      const done = await this.cancelExpiredMarketOrders(id);
+      cancelled.push(...done.cancelledOrderIds);
+      const firstFailure = done.failed[0];
+      if (firstFailure) {
+        skipped.push({ marketId: id, reason: firstFailure.code });
+      }
+    }
     const band = this.deps.priceBand;
     const matching = this.deps.matching;
     // Resting reduce orders follow their position first: no mark is needed to see that a position has gone, that its
     // reduce orders claim more than it holds, or that a limit is past the bankruptcy price after a margin change.
-    const reducing = await this.deps.sql<{ position_id: string }[]>`
+    const reducing = PositionIdRow.array().parse(
+      await this.deps.sql`
       SELECT DISTINCT position_id FROM trade.futures_orders WHERE reduce_only AND status = 'open' ORDER BY position_id
-    `;
+    `,
+    );
     for (const { position_id } of reducing) cancelled.push(...(await this.cancelReduceOrdersPastBound(position_id)));
-    const markets = await this.deps.sql<{ market_id: string; symbol: string }[]>`
+    const markets = MarketSymbolRow.array().parse(
+      await this.deps.sql`
       SELECT DISTINCT o.market_id, m.symbol
         FROM trade.futures_orders o JOIN trade.markets m ON m.id = o.market_id
        WHERE o.status = 'open'
+         AND NOT (m.futures_contract_style = 'dated' AND m.futures_expiry_at IS NOT NULL AND m.futures_expiry_at <= ${at})
        ORDER BY o.market_id
-    `;
+    `,
+    );
     if (markets.length === 0) return { cancelled, skipped };
     if (band === null || !matching) {
       const reason = band === null ? FUTURES_PRICE_BAND_UNSET : 'trade.futures_matching_unconfigured';
-      return { cancelled, skipped: markets.map((m) => ({ marketId: m.market_id, reason })) };
+      return { cancelled, skipped: [...skipped, ...markets.map((m) => ({ marketId: m.market_id, reason }))] };
     }
-    const at = this.deps.now();
     for (const market of markets) {
       let mark: Amount;
       try {
@@ -2956,9 +3516,11 @@ export class MatchedFuturesOrders {
         continue;
       }
       const bandAt = priceBandAround(mark, band);
-      const resting = await this.deps.sql<OrderRow[]>`
+      const resting = OrderRow.array().parse(
+        await this.deps.sql`
         SELECT * FROM trade.futures_orders WHERE market_id = ${market.market_id} AND status = 'open' ORDER BY id
-      `;
+      `,
+      );
       for (const order of resting) {
         // An order answers to the wider of the static band and the band it was accepted under (D-instruments-08): a band
         // narrowing again, or the dynamic range being cleared, never cancels an order its band accepted.
@@ -2987,7 +3549,9 @@ export class MatchedFuturesOrders {
   async ownsFill(fill: { makerOrderId: string; takerOrderId: string }): Promise<boolean> {
     const ids = [fill.makerOrderId, fill.takerOrderId].filter(mayBeMatchedOrderId);
     const rows =
-      ids.length === 0 ? [] : await this.deps.sql<{ id: string }[]>`SELECT id FROM trade.futures_orders WHERE id IN ${this.deps.sql(ids)}`;
+      ids.length === 0
+        ? []
+        : IdRow.array().parse(await this.deps.sql`SELECT id FROM trade.futures_orders WHERE id IN ${this.deps.sql(ids)}`);
     const known = new Set(rows.map((r) => r.id));
     const maker = known.has(fill.makerOrderId);
     const taker = known.has(fill.takerOrderId);
@@ -3006,60 +3570,70 @@ export class MatchedFuturesOrders {
    * fills, so a fill still in flight is never left without its margin.
    */
   private async releaseWhenDone(orderId: string): Promise<void> {
-    const order = await this.loadOrder(orderId).catch(() => null);
-    if (!order) return;
-    if (!ORDER_TERMINAL.includes(order.status as (typeof ORDER_TERMINAL)[number])) return;
-    // Until every fill the engine printed has settled, part of the hold still belongs to a fill on its way. Once it
-    // has, no further fill fits the order (`assertFillFits`), so what is left can go back.
-    const final = engineFilled(order);
-    if (final == null || parseAmount(order.filled_qty) !== final) return;
-    const [pending] = await this.deps.sql<{ n: number }[]>`
-      SELECT 1 AS n FROM trade.futures_order_fills WHERE order_id = ${orderId} AND state = 'pending' LIMIT 1
-    `;
-    if (pending) return;
-    const applied = parseAmount(order.applied_amount);
-    const feeCharged = parseAmount(order.fee_charged);
-    assertWithinHold(order, applied, feeCharged, 0n);
-    const remainder = holdOf(order) - applied - feeCharged;
-    if (remainder <= 0n) return;
-    if (remainder === parseAmount(order.released_amount)) return;
-    await this.deps.ledger.post(
-      recipes.futuresOrderMarginRelease({
-        orderId,
-        userId: order.user_id,
-        assetId: order.hold_asset,
-        amount: remainder,
-        sequence: 0,
-      }),
-    );
-    await this.deps.sql`
-      UPDATE trade.futures_orders SET released_amount = ${formatAmount(remainder)}, updated_at = now() WHERE id = ${orderId}
-    `;
+    await claimRow(this.deps.sql, {
+      lock: (tx) => tx`SELECT * FROM trade.futures_orders WHERE id = ${orderId} FOR UPDATE`,
+      decide: async (rows, tx) => {
+        const [order] = OrderRow.array().parse(rows);
+        if (!order) return;
+        if (!ORDER_TERMINAL.includes(order.status as (typeof ORDER_TERMINAL)[number])) return;
+        const final = engineFilled(order);
+        if (final == null || parseAmount(order.filled_qty) !== final) return;
+        const [pending] = OneRow.array().parse(
+          await tx`
+            SELECT 1 AS n FROM trade.futures_order_fills WHERE order_id = ${orderId} AND state = 'pending' LIMIT 1
+          `,
+        );
+        if (pending) return;
+        const applied = parseAmount(order.applied_amount);
+        const feeCharged = parseAmount(order.fee_charged);
+        assertWithinHold(order, applied, feeCharged, 0n);
+        const remainder = holdOf(order) - applied - feeCharged;
+        if (remainder <= 0n) return;
+        if (remainder === parseAmount(order.released_amount)) return;
+        if (applied === 0n && feeCharged === 0n && parseAmount(order.released_amount) === 0n && !(await this.holdBooked(order))) {
+          return;
+        }
+        await this.deps.ledger.postRecipe(
+          futuresOrderReleaseCall({
+            orderId,
+            userId: order.user_id,
+            assetId: order.hold_asset,
+            amount: remainder,
+            sequence: 0,
+          }),
+        );
+        await tx`
+          UPDATE trade.futures_orders SET released_amount = ${formatAmount(remainder)}, updated_at = now() WHERE id = ${orderId}
+        `;
+      },
+    });
   }
 
-  // ── reads and loads ───────────────────────────────────────────────────────
-
   private async loadOrder(orderId: string): Promise<OrderRow> {
-    const [row] = await this.deps.sql<OrderRow[]>`SELECT * FROM trade.futures_orders WHERE id = ${orderId}`;
+    const [row] = OrderRow.array().parse(await this.deps.sql`SELECT * FROM trade.futures_orders WHERE id = ${orderId}`);
     if (!row) refuse('trade.futures_order_not_found', `futures order ${orderId} not found`, 404);
     return row;
   }
 
   private async findOrderByClientId(userId: string, symbol: string, clientOrderId: string): Promise<OrderRow | null> {
-    const [row] = await this.deps.sql<OrderRow[]>`
+    const [row] = OrderRow.array().parse(
+      await this.deps.sql`
       SELECT o.* FROM trade.futures_orders o
         JOIN trade.markets m ON m.id = o.market_id
        WHERE o.user_id = ${userId} AND m.symbol = ${symbol} AND o.client_order_id = ${clientOrderId}
-    `;
+    `,
+    );
     return row ?? null;
   }
 
   private async loadMarket(symbol: string): Promise<MarketRow> {
-    const [m] = await this.deps.sql<MarketRow[]>`
+    const [m] = MarketRow.array().parse(
+      await this.deps.sql`
       SELECT id, symbol, kind, status, base_asset, quote_asset, lot_size,
              futures_contract_style, futures_expiry_at, futures_settlement_fixing
         FROM trade.markets WHERE symbol = ${symbol} LIMIT 1
-    `;
+    `,
+    );
     if (!m) refuse('trade.market_not_found', `unknown market ${symbol}`, 404);
     if (m.kind !== 'futures') refuse('trade.not_futures_market', `market ${symbol} is ${m.kind}, not futures`, 400);
     if (m.status !== 'active') refuse('trade.market_not_tradable', `market ${symbol} is ${m.status}`, 400);
@@ -3082,11 +3656,13 @@ export class MatchedFuturesOrders {
   }
 
   private async loadMarketById(marketId: string): Promise<MarketRow> {
-    const [m] = await this.deps.sql<MarketRow[]>`
+    const [m] = MarketRow.array().parse(
+      await this.deps.sql`
       SELECT id, symbol, kind, status, base_asset, quote_asset, lot_size,
              futures_contract_style, futures_expiry_at, futures_settlement_fixing
         FROM trade.markets WHERE id = ${marketId} LIMIT 1
-    `;
+    `,
+    );
     if (!m) refuse('trade.market_not_found', `market ${marketId} not found`, 404);
     return m;
   }

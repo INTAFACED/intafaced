@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY, InstrumentError } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-disputes-security-09: a method whose money arrives within a settlement window. A sell ad listing one needs the
@@ -54,7 +55,7 @@ describe('svc-p2p non-instant payment methods (P-disputes-security-09)', () => {
     await db!.truncateAll();
     ledger = new MemoryLedger();
     instruments = new InstrumentService(sql);
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: {

@@ -1,11 +1,14 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-import { findRoom } from '../../app/navigation';
-import { SessionProvider } from '../session/session';
+import betaScreens from '../../app/beta-screens.json';
+import { betaRoomList } from '../../app/beta-volt';
+import { findRoom, rooms } from '../../app/navigation';
+import { parsePortalRoute } from '../pay';
+import { SessionProvider } from '../session';
 import { DevelopersRoutes } from './DevelopersRoutes';
 import { ENVIRONMENTS, PROTOCOLS, SECTIONS, connectivityOptions, developersRoute, hostTable } from './developers-model';
 import {
@@ -40,16 +43,42 @@ describe('developer portal model', () => {
   it('gives every section id a room address', () => {
     for (const section of SECTIONS) expect(findRoom(`/developers/${section.id}`)?.area).toBe('public');
   });
+  // J-developer-01 #1: a section published elsewhere opens as itself. Its link lands on a room of the app's own route
+  // table, never the unknown address; the browser step also opens it in the running app.
+  it('links every section published elsewhere to a room the app routes', () => {
+    // A section whose published page is its own portal address (`/developers/sandbox`) opens there, as the browser step shows.
+    const elsewhere = SECTIONS.flatMap((section) =>
+      section.published && section.published.href !== `/developers/${section.id}` ? [section.published.href] : [],
+    );
+    expect(elsewhere).toEqual(['/pay/developer/webhooks', '/bank/business/cards#card-api']);
+    for (const href of elsewhere) {
+      const path = href.split('#')[0]!;
+      // The merchant portal routes its own pages under one pattern room, so its own router names the page; any other
+      // address is a room of its own in the app's route table.
+      if (path.startsWith('/pay/')) expect(parsePortalRoute(path), href).not.toBeNull();
+      else expect(findRoom(path)?.path, href).toBe(path);
+    }
+  });
 });
 
 describe('developer portal pages', () => {
-  it('home lists every audience and every section, none hidden, with the hosts link', () => {
+  const visible = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  it('home lists every audience and every section, none hidden, with the hosts link and plain customer wording', () => {
     const html = renderToString(<DevelopersRoutes path="/developers" />);
+    const shown = visible(html);
     for (const section of SECTIONS) expect(html).toContain(`href="/developers/${section.id}"`);
     expect(html).toContain('href="/developers/hosts"');
-    expect(html).toContain('Exchange API');
-    expect(html).toContain('Best practice');
-    expect(html).toContain('No access tiers are published');
+    expect(shown).toContain('Exchange API');
+    expect(shown).toContain('Best practice');
+    expect(shown).toContain('No separate access tiers are published.');
+    expect(shown).not.toContain('in this build');
+    expect(shown).not.toContain('Page in this portal');
+    expect(shown).not.toMatch(/DV-[a-z-]+-\d{2}/);
+  });
+  it('home links the market data downloads, which sit under Developers rather than the Trade menu', () => {
+    const html = renderToString(<DevelopersRoutes path="/developers" />);
+    expect(html).toContain('href="/trade/markets/downloads"');
+    expect(visible(html)).toContain('Open data downloads');
   });
   it('hosts page reads the published hosts before it draws a row, and writes no address of its own', () => {
     const html = renderToString(
@@ -58,17 +87,54 @@ describe('developer portal pages', () => {
       </SessionProvider>,
     );
     expect(html).toContain('Base addresses');
+    expect(visible(html)).not.toContain('when the owner has set it');
     expect(html).not.toMatch(/data-host-state=/);
     expect(html).not.toMatch(/https?:\/\//);
   });
-  it('a section without a page names that, and a published one links to it', () => {
-    expect(renderToString(<DevelopersRoutes path="/developers/fix" />)).toContain('No page is published for this section');
+  it('a section without a page names its plain blocker, and a published one links to it', () => {
+    const fix = renderToString(<DevelopersRoutes path="/developers/fix" />);
+    const shown = visible(fix);
+    expect(shown).toContain('No page is published for this section. It is waiting on FIX onboarding and session policy.');
+    expect(shown).not.toContain('in this build');
+    expect(shown).not.toMatch(/DV-[a-z-]+-\d{2}/);
+    expect(fix).toContain('data-waits-for="DV-fix-01"');
     expect(renderToString(<DevelopersRoutes path="/developers/webhooks" />)).toContain('href="/pay/developer/webhooks"');
+  });
+  it('strategy API page links to API keys with a plain label and avoids internal RPC jargon', () => {
+    const html = renderToString(<DevelopersRoutes path="/developers/quant" />);
+    const shown = visible(html);
+    expect(html).toContain('href="/uc/safe/api-keys/new"');
+    expect(shown).toContain('Create an API key');
+    expect(html).not.toContain('>/uc/safe/api-keys/new<');
+    expect(shown).not.toContain('tRPC');
   });
   it('an address that names no section says so and links back', () => {
     const html = renderToString(<DevelopersRoutes path="/developers/no-such" />);
     expect(html).toContain('No such developer page');
     expect(html).toContain('href="/developers"');
+  });
+});
+
+describe('a section whose page the beta leaves out (#13188)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const row = (id: string) =>
+    renderToString(<DevelopersRoutes path="/developers" />)
+      .split('<li')
+      .find((item) => item.includes(`href="/developers/${id}"`))!;
+
+  it.each(['webhooks', 'business-cards'])('%s says it is not in this beta, on the home list and on its own page', (id) => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    expect(row(id)).toContain('Not in this beta');
+    expect(row(id)).not.toContain('Published');
+    const page = renderToString(<DevelopersRoutes path={`/developers/${id}`} />);
+    expect(page).toContain('The page for this section is not part of this beta.');
+    expect(page).not.toContain('Open the published page');
+  });
+
+  it('keeps Published for a section the beta shows, and for every section in other builds', () => {
+    expect(row('webhooks')).toContain('Published');
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    expect(row('sandbox')).toContain('Published');
   });
 });
 
@@ -177,5 +243,35 @@ describe('the published developer values', () => {
       unsetCode: 'trade.developer_data_terms_unset',
     });
     expect(termsView({ status: 'failed', code: 'trade.developer_hosts_unset' })).toEqual({ kind: 'failed' });
+  });
+});
+
+describe("the portal on the desk's kit (#13328)", () => {
+  const items = () =>
+    renderToString(<DevelopersRoutes path="/developers" />)
+      .split('<li')
+      .filter((item) => /data-section-state="/.test(item));
+
+  it('draws every section as a row with its state at the end: its state in words when its page is elsewhere or waits, an arrow when it is here', () => {
+    const rows = items();
+    expect(rows).toHaveLength(SECTIONS.length);
+    for (const row of rows) {
+      expect(row).toMatch(/^ class="lt-row lt-row-between"/);
+      const end = row.slice(row.indexOf('</a>'));
+      if (row.includes('data-section-state="page"')) expect(end).toContain('lt-arrow-go');
+      else expect(end).toMatch(/<small class="lt-hint">(Published|Not in this beta|Not published)/);
+    }
+  });
+
+  it('filters the changelog with the kit controls: the area select named by its words alone, the breaking box beside its words', () => {
+    const html = renderToString(
+      <SessionProvider>
+        <DevelopersRoutes path="/developers/changelog" />
+      </SessionProvider>,
+    );
+    const label = /<span id="([^"]+)">Area<\/span><select aria-labelledby="([^"]+)"/.exec(html);
+    expect(label?.[1]).toBeTruthy();
+    expect(label?.[2]).toBe(label?.[1]);
+    expect(html).toMatch(/<label class="lt-field"><input type="checkbox"[^>]*\/><span>Breaking changes only<\/span><\/label>/);
   });
 });

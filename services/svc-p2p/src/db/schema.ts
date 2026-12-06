@@ -107,6 +107,10 @@ export const offers = p2p.table(
     acceptsNonInstant: boolean('accepts_non_instant').notNull().default(false),
     /** P-trade-orders-15: this ad's release window in seconds (60 to the published release clock); null keeps that clock. */
     releaseWindowSeconds: integer('release_window_seconds'),
+    /** P-ads-merchant-04: what a taker must have (`taker-requirements.ts`); null asks nothing more. Fixed at post. */
+    takerRequirements: jsonb('taker_requirements'),
+    /** P-ads-merchant-04: the advertiser's greeting to a taker, screened like the terms; '' when none. */
+    autoReply: text('auto_reply').notNull().default(''),
     terms: text('terms').notNull().default(''),
     /**
      * Verification tier of the maker at create. Null on older rows: a published
@@ -160,6 +164,8 @@ export const p2pTrades = p2p.table(
     /** Initial terms claimed before the first post. Legacy NULL is unproven. */
     originalTermsClaimedAt: tstz('original_terms_claimed_at'),
     escrowLockAttempts: bigint('escrow_lock_attempts', { mode: 'bigint' }),
+    /** Server timestamp of the last potentially in-flight ledger lock attempt. */
+    escrowLockAttemptedAt: tstz('escrow_lock_attempted_at'),
     /** Effective price at take — snapshotted so a float offer cannot re-price mid-trade. */
     price: amount('price').notNull(),
     /** What the buyer owes off-platform, already quantised to the currency's minor units. */
@@ -215,6 +221,20 @@ export const p2pTrades = p2p.table(
      */
     lastSettleError: text('last_settle_error'),
     lastSettleErrorAt: tstz('last_settle_error_at'),
+    /**
+     * RC-p2p-02: `ledger` (svc-ledger holds the coins) or `contract` (the SovereignEscrow contract holds them and no ledger
+     * entry is ever made). Chosen at take and fixed after (trigger `p2p_trades_contract_escrow_fixed_trg`).
+     */
+    escrowKind: text('escrow_kind').notNull().default('ledger'),
+    /** The terms the contract deal must carry, fixed at take; null on a ledger order. */
+    contractChainId: integer('contract_chain_id'),
+    contractToken: text('contract_token'),
+    contractUnits: numeric('contract_units', { precision: 78, scale: 0 }),
+    contractBuyerWallet: text('contract_buyer_wallet'),
+    contractDisputeWindowSeconds: integer('contract_dispute_window_seconds'),
+    /** The opened deal, checked against the chain and written once when the seller attaches it. */
+    contractDealId: numeric('contract_deal_id', { precision: 78, scale: 0 }),
+    contractSellerWallet: text('contract_seller_wallet'),
   },
   (t) => [
     /** The sweeper: what is overdue, oldest first. */

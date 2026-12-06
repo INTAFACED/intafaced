@@ -1,7 +1,8 @@
 import { formatAmount, type Amount } from '@intafaced/ledger-client/money';
 import { sweepCost } from '@intafaced/venue-adapter';
 import { presentRoute, route, type VenueKind as RouterVenueKind, type VenueQuote } from '../router-quote.js';
-import { dexDoorHonesty, type DexDoorHonesty } from './door-honesty.js';
+import type { DexDoorHonesty } from '@intafaced/contracts/dex-procedures';
+import { dexDoorHonesty } from './door-honesty.js';
 import { asConsolidatedBook } from './market-data-source.js';
 import type { ChainFinality, QuoteVenue, SettlementPlane, VenueUnavailableReason } from './venue.js';
 import { isCustodial, planeOf, routerKindOf, VenueUnavailableError } from './venue.js';
@@ -9,9 +10,7 @@ import { isCustodial, planeOf, routerKindOf, VenueUnavailableError } from './ven
 /**
  * THE QUOTE PATH — fetch, age-check, sweep, route, or REFUSE.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE ONE RULE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * **There is no code path in this file that returns a price it did not source.**
  *
@@ -25,9 +24,7 @@ import { isCustodial, planeOf, routerKindOf, VenueUnavailableError } from './ven
  * know it happened until the fill comes back at a number that was never on any
  * venue. An error is recoverable; a bad fill is not.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * "BEST OF N" MUST NOT MEAN "THE ONLY ONE THAT ANSWERED"
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * A cross-venue router degrades quietly by nature: three venues configured, two
  * time out, and the survivor's price is presented as the best of three. It is
@@ -39,9 +36,7 @@ import { isCustodial, planeOf, routerKindOf, VenueUnavailableError } from './ven
  * survived out of more than one. That ranking honesty is not a certified
  * best-execution claim — `bestEx.claimed` stays false until owner law is set.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT IS REUSED, AND WHY THAT SPLIT
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * · `sweepCost` — `@intafaced/venue-adapter`. Walking a book for a quantity is
  *   solved and tested there. A second implementation of the same walk is a
@@ -55,9 +50,7 @@ import { isCustodial, planeOf, routerKindOf, VenueUnavailableError } from './ven
  * the decision is on effective price alone — every venue arrives as the same
  * `LiquiditySource`, so nothing here can favour our own book.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * STALENESS
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `QUOTE_MAX_AGE_MS` (owner-published; never git-default 2000) is enforced HERE, once, against
  * `TimestampedBook.observedAt` — the moment this process finished reading the

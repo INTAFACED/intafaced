@@ -1,28 +1,31 @@
-import { type ReactNode } from 'react';
+import { useId } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Badge, Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, StatusChip } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
+import { FreshnessChip, ListSelect } from '@intafaced/ui/lit/templates';
+import { Badge } from './kit';
 import { roomCopy } from './copy';
-import { roomRefusal } from './refusals';
-import type { Failure, WriteGuard } from './guard';
+import type { WriteGuard } from './guard';
 import type { Live } from './live';
 import { isDevBuild } from '../../../app/feature-registry';
+import { isTestBuild } from '../../../shared/test-build';
 import { TradeSubNav } from '../TradeSubNav';
 import './copybots.css';
 
 /** The shared Trade sub-navigation, so every room stays one click away. */
-export function ModeNav({ active }: { active: 'copy' | 'bots' }) {
-  return <TradeSubNav active={active} className="px-0" />;
+export function ModeNav() {
+  return <TradeSubNav />;
 }
 
 /** Where the data on this screen came from and how old it is. Turns Stale by itself; says Unknown before the first read. */
 export function Freshness({ live, staleAfterMs }: { live: Pick<Live<unknown>, 'asOf' | 'failure' | 'status'>; staleAfterMs: number }) {
   const { t } = roomCopy.useCopy();
-  if (live.status === 'loading') return <StatusChip kind="unknown" reason={t('Waiting for the first read')} />;
+  if (live.status === 'loading')
+    return <FreshnessChip asOf={null} staleAfterMs={staleAfterMs} kind="unknown" reason={t('Waiting for the first read')} />;
   if (live.asOf === null) {
-    return <StatusChip kind="unknown" reason={t('Could not be read')} />;
+    return <FreshnessChip asOf={null} staleAfterMs={staleAfterMs} kind="unknown" reason={t('Could not be read')} />;
   }
   return (
-    <StatusChip
+    <FreshnessChip
       asOf={live.asOf}
       staleAfterMs={staleAfterMs}
       showAsOf
@@ -34,38 +37,12 @@ export function Freshness({ live, staleAfterMs }: { live: Pick<Live<unknown>, 'a
 /** Live money, paper or a TEST build, always visible next to the title (workspace safety, TRD-0090). The build decides: a local-test build never claims real orders. */
 export function AccountBadge({ paper }: { paper: boolean }) {
   const { t } = roomCopy.useCopy();
-  if (isDevBuild()) return <Badge tone="warn">{t('TEST account: no real money')}</Badge>;
+  if (isDevBuild() || isTestBuild(globalThis.document)) return <Badge tone="warn">{t('TEST account: no real money')}</Badge>;
   return paper ? <Badge tone="warn">{t('Paper: no money moves')}</Badge> : <Badge tone="neutral">{t('Live account: real orders')}</Badge>;
 }
 
-/** A refusal in customer words. The raw code is only a small support reference; a service sentence is never shown. */
-export function RefusalNote({ failure, retry }: { failure: Failure; retry?: () => void }) {
-  const { t } = roomCopy.useCopy();
-  const words = roomRefusal(failure);
-  return (
-    <div className="cb-note" role="alert" data-tone="warn">
-      <AlertTriangle size={16} aria-hidden="true" />
-      <div>
-        <p className="cb-note-title">{words.title}</p>
-        <p className="cb-note-body">{words.body}</p>
-        {words.code ? <p className="cb-note-ref">{t('Reference {code}', { code: words.code })}</p> : null}
-      </div>
-      {retry ? (
-        <Button variant="secondary" size={32} onClick={retry}>
-          {t('Try again')}
-        </Button>
-      ) : null}
-    </div>
-  );
-}
-
-export function InfoNote({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'warn' }) {
-  return (
-    <p className="cb-note" role="note" data-tone={tone}>
-      <span>{children}</span>
-    </p>
-  );
-}
+// The two notes are drawn from the Volt kit in ./notes, shared with the recurring buy on a coin page.
+export { InfoNote, RefusalNote } from './notes';
 
 /**
  * Shown while an earlier write has no confirmed outcome. New writes stay locked. "Check" asks the service what
@@ -93,7 +70,7 @@ export function PendingBanner({
           <p className="cb-note-title">{t('Checked')}</p>
           <p className="cb-note-body">{verdict}</p>
         </div>
-        <Button variant="secondary" size={32} onClick={onDismiss}>
+        <Button size="sm" onClick={onDismiss}>
           {t('Dismiss')}
         </Button>
       </div>
@@ -111,7 +88,7 @@ export function PendingBanner({
         {verdict ? <p className="cb-note-body">{verdict}</p> : null}
       </div>
       {guard.pending ? (
-        <Button variant="secondary" size={32} onClick={check} disabled={checking}>
+        <Button size="sm" onClick={check} disabled={checking}>
           {checking ? t('Checking') : t('Check what happened')}
         </Button>
       ) : null}
@@ -119,7 +96,7 @@ export function PendingBanner({
   );
 }
 
-/** A labelled drop-down (the kit's Field wraps text boxes only). */
+/** A labelled drop-down: the lit `ListSelect`, named by the words above it. */
 export function SelectField({
   label,
   value,
@@ -135,28 +112,18 @@ export function SelectField({
   placeholder?: string;
   disabled?: boolean;
 }) {
+  const id = useId();
   return (
-    <div className="cb-selectfield">
-      <span className="cb-label">{label}</span>
-      <Select
-        items={options}
+    <div className="lt-field">
+      <span id={`${id}-label`}>{label}</span>
+      <ListSelect
+        labelledBy={`${id}-label`}
+        options={options}
         value={value}
-        onValueChange={(next) => {
-          if (typeof next === 'string') onChange(next);
-        }}
+        onChange={onChange}
+        placeholder={placeholder}
         disabled={disabled}
-      >
-        <SelectTrigger aria-label={label} className="w-full">
-          <SelectValue placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      />
     </div>
   );
 }

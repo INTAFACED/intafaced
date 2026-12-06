@@ -6,7 +6,7 @@ import type { FeePoint } from './schemas';
 export type Point = { period: string; assetCode: string; volume: string; count: number | null };
 
 export type Preset = 'today' | '7d' | '30d' | 'custom';
-export const DAY = 86_400_000;
+const DAY = 86_400_000;
 const dayStart = (ms: number) => new Date(Math.floor(ms / DAY) * DAY).toISOString();
 
 /** The window a choice means: whole UTC days, the end exclusive. */
@@ -71,11 +71,11 @@ export const periodsWithSales = (points: readonly Point[]) =>
 /** Bars for one asset, oldest first. Heights are pixels (a drawing value, never money); the exact amount stays in the table. */
 export function barsFor(points: readonly Point[], asset: string, height: number): Array<{ period: string; h: number; volume: string }> {
   const rows = points.filter((p) => p.assetCode === asset).sort((a, b) => a.period.localeCompare(b.period));
-  const max = Math.max(0, ...rows.map((r) => Number(r.volume)));
+  const max = rows.reduce((m, r) => (parseAmount(r.volume) > m ? parseAmount(r.volume) : m), 0n);
   return rows.map((r) => ({
     period: r.period,
     volume: r.volume,
-    h: max > 0 ? Math.max(1, Math.round((Number(r.volume) / max) * height)) : 0,
+    h: max > 0n ? Math.max(1, Math.round((Number((parseAmount(r.volume) * 1_000_000n) / max) / 1_000_000) * height)) : 0,
   }));
 }
 

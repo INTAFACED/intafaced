@@ -20,7 +20,7 @@ import { findMarket, pairOf, type DeskMarket } from '../trade/desk/market';
 import type { ChartHost } from './chart-host';
 import { CHART_STYLES, type ChartStyle, type ColourScheme } from './chart-style';
 import { chartsCopy } from './copy';
-import { Dialog, DialogContent, DialogTitle, navigate, StateBlock } from './deps';
+import { Button, Checkbox, Dialog, navigate, Select, StateBlock } from './deps';
 import {
   applyChange,
   cellsFor,
@@ -48,7 +48,8 @@ import { MarketChartWidget, type AddonView, type WidgetProps } from './MarketCha
 import { joinedNonce, type GroupCommands } from './group-commands';
 import { StudiesBar } from './studies/StudiesBar';
 import type { StudyKind } from './studies/catalogue';
-import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerValues } from './owner-values';
+import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts, useChartOwnerValues } from './owner-values';
+import { useChartSource } from '../trade/chart/chart-source';
 import { chartsHref, type WorkbenchSetting } from './workbench';
 
 const LAYOUT_LABEL = {
@@ -61,7 +62,7 @@ const GROUP_LABEL = { blue: 'Group blue', green: 'Group green', orange: 'Group o
 const SYNC_LABEL = { symbol: 'Sync symbol', interval: 'Sync interval', crosshair: 'Sync crosshair', range: 'Sync range' } as const;
 
 /** Every key the workbench binds, in the order the help list shows them. The help list is built from this table. */
-export const SHORTCUTS = [
+const SHORTCUTS = [
   { keys: 'Alt+Enter', action: 'Key maximise' },
   { keys: 'Alt+1 … Alt+6', action: 'Key style' },
   { keys: 'Alt+R', action: 'Key replay' },
@@ -95,7 +96,10 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
   const [grid, setGrid] = useDeviceSetting<GridSetting>(gridKey(userId, workbench), DEFAULT_GRID, isGridSetting);
   // The object tree's indicator slot, filled by the main chart's studies bar.
   const [treeSlot, setTreeSlot] = useState<HTMLElement | null>(null);
-  const owner = useChartOwnerValues(market.symbol);
+  const source = useChartSource();
+  const engineOwner = useChartOwnerValues(market.symbol, source.kind === 'engine');
+  const venueOwner = useChartOwnerCounts(source.kind === 'venue');
+  const owner = source.kind === 'venue' ? venueOwner : engineOwner;
   const limit: LimitRead = ownerValue(owner, 'chartCountLimit');
   const limitKey = limit.ok ? String(limit.value) : limit.why;
   const [refused, setRefused] = useState<LayoutId | null>(null);
@@ -348,35 +352,28 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
   return (
     <div className="cg" onKeyDown={onKey}>
       <div className="cg-bar" role="toolbar" aria-label={t('Grid options')}>
-        <label className="cw-select cw-select--inline">
-          <span>{t('Layout')}</span>
-          {/* The layouts wait for the owner's chart limit; a choice made before it arrives would only be refused. */}
-          <select
-            value={layout}
-            disabled={!limit.ok && limit.why === 'loading'}
-            onChange={(event) => chooseLayout(event.target.value as LayoutId)}
-          >
-            {LAYOUT_IDS.map((id) => (
-              <option key={id} value={id}>
-                {t(LAYOUT_LABEL[id])}
-              </option>
-            ))}
-          </select>
-        </label>
+        {/* The layouts wait for the owner's chart limit; a choice made before it arrives would only be refused. */}
+        <Select
+          className="cw-select cw-select--inline"
+          label={t('Layout')}
+          value={layout}
+          disabled={!limit.ok && limit.why === 'loading'}
+          onChange={(value) => chooseLayout(value as LayoutId)}
+          options={LAYOUT_IDS.map((id) => ({ value: id, label: t(LAYOUT_LABEL[id]) }))}
+        />
         {cells.length > 1 && (
           <fieldset className="cg-sync">
             <legend>{t('Sync in a group')}</legend>
             {(['symbol', 'interval', 'crosshair', 'range'] as const).map((key) => (
-              <label key={key} className="cw-check">
-                <input type="checkbox" checked={grid.sync[key]} onChange={(event) => setSync(key, event.target.checked)} />
-                <span>{t(SYNC_LABEL[key])}</span>
-              </label>
+              <Checkbox key={key} className="cw-check" checked={grid.sync[key]} onCheckedChange={(checked) => setSync(key, checked)}>
+                {t(SYNC_LABEL[key])}
+              </Checkbox>
             ))}
           </fieldset>
         )}
-        <button type="button" className="cw-option" onClick={() => setHelp(true)}>
+        <Button tone="bare" type="button" className="cw-option" onClick={() => setHelp(true)}>
           {t('Shortcuts')}
-        </button>
+        </Button>
       </div>
       {note && (
         <p className="cw-note cg-note" role="status" data-code={note.code}>
@@ -405,40 +402,31 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
               {cells.length > 1 && (
                 <div className="cg-cell-bar">
                   <span>{t('Chart number', { n: String(i + 1) })}</span>
-                  <label className="cw-select cw-select--inline">
-                    <span>{t('Group')}</span>
-                    <select
-                      value={cell.group ?? 'none'}
-                      onChange={(event) => setGroup(i, event.target.value === 'none' ? null : (event.target.value as Group))}
-                    >
-                      <option value="none">{t('Group none')}</option>
-                      {GROUPS.map((g) => (
-                        <option key={g} value={g}>
-                          {t(GROUP_LABEL[g])}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <Select
+                    className="cw-select cw-select--inline"
+                    label={t('Group')}
+                    value={cell.group ?? 'none'}
+                    onChange={(value) => setGroup(i, value === 'none' ? null : (value as Group))}
+                    options={[{ value: 'none', label: t('Group none') }, ...GROUPS.map((g) => ({ value: g, label: t(GROUP_LABEL[g]) }))]}
+                  />
                   {i > 0 && (
-                    <label className="cw-select cw-select--inline">
-                      <span>{t('Choose a market')}</span>
-                      <select value={cell.symbol} onChange={(event) => change(i, { symbol: event.target.value })}>
-                        {markets.map((m) => (
-                          <option key={m.symbol} value={m.symbol}>
-                            {m.symbol}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <Select
+                      className="cw-select cw-select--inline"
+                      label={t('Choose a market')}
+                      value={cell.symbol}
+                      onChange={(value) => change(i, { symbol: value })}
+                      options={markets.map((m) => m.symbol)}
+                    />
                   )}
-                  <button
+                  <Button
+                    tone="bare"
                     type="button"
                     className="cw-option"
                     aria-pressed={maximised === i}
                     onClick={() => setMaximised((now) => (now === i ? null : i))}
                   >
                     {maximised === i ? t('Restore') : t('Maximise')}
-                  </button>
+                  </Button>
                 </div>
               )}
               {cellMarket ? (
@@ -523,9 +511,8 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
           />
         )}
       </div>
-      <Dialog open={help} onOpenChange={setHelp}>
-        <DialogContent>
-          <DialogTitle>{t('Shortcuts')}</DialogTitle>
+      {help ? (
+        <Dialog title={t('Shortcuts')} closeLabel={t('Close shortcuts')} onClose={() => setHelp(false)}>
           <dl className="cg-keys" data-testid="shortcut-list">
             {SHORTCUTS.map((row) => (
               <div key={row.keys}>
@@ -537,8 +524,8 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
             ))}
           </dl>
           <p className="cg-keys-note">{t('Keys note')}</p>
-        </DialogContent>
-      </Dialog>
+        </Dialog>
+      ) : null}
     </div>
   );
 }

@@ -89,7 +89,8 @@ export function statementRange(
   if (last < start) return { ok: false, why: 'order' };
   const dayAfter = new Date(last.getTime() + DAY_MS);
   const minute = todayEnd(asOf);
-  if (last > minute) return { ok: false, why: 'future' };
+  const todayStart = Math.floor(asOf.getTime() / DAY_MS) * DAY_MS;
+  if (last.getTime() > todayStart) return { ok: false, why: 'future' };
   const endsToday = dayAfter > minute;
   const end = endsToday ? minute : dayAfter;
   if (end <= start) return { ok: false, why: 'future' };

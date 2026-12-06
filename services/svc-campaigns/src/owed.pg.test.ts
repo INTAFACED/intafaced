@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,15 +15,17 @@ import {
   rewardOwedAccount,
   rewardsEngine,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
   type RewardCeiling,
+  stampPostAttempts,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService } from './campaigns.js';
 import { PAYOUT_UNAVAILABLE, PayoutSaga, ledgerRewardId } from './payouts.js';
 import { TaskService, rewardKeyOf } from './tasks.js';
+import { ageReward } from './test-age-door.js';
 
 /**
  * The launch reward path against real Postgres and the in-memory reference ledger (launch money model, OWNER 288;
@@ -104,9 +107,14 @@ async function joined(over: Partial<CampaignDefinitionInput> = {}, who = ME) {
 /** svc-ledger with the custodial layer off: a post that touches a customer account is refused; `frozen` refuses all. */
 function custodyOff(inner: MemoryLedger) {
   const mode = { frozen: false, loseNextReply: false, posts: [] as string[] };
-  const ledger: LedgerClient = {
+  const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
-      if (mode.frozen) throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+      if (mode.frozen) {
+        // One attempt refused by the engine: the count the HTTP client stamps on it.
+        const frozen = new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+        stampPostAttempts(frozen, 1);
+        throw frozen;
+      }
       if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
       const tx = await inner.post(request);
       mode.posts.push(request.idempotencyKey);
@@ -131,7 +139,7 @@ let saga: PayoutSaga;
 let clock: Date | null = null;
 
 function wireUp(ceiling: RewardCeiling | undefined) {
-  saga = new PayoutSaga({ sql: db!.sql, ledger: wire.ledger, reconcileAfterSeconds: 1, rewardCeiling: ceiling });
+  saga = new PayoutSaga({ sql: db!.sql, ledger: campaignsLedgerOver(wire.ledger), reconcileAfterSeconds: 1, rewardCeiling: ceiling });
   tasks = new TaskService({
     sql: db!.sql,
     participants,
@@ -372,6 +380,30 @@ if (!db) {
       expect(reward.state).toBe('owed');
       expect(reward.owed?.txId).toBe((await book.getTxByKey(`campaigns:owe:${ledgerRewardId(c.id, rewardKeyOf(c.id, ME, 'once'))}`))?.id);
       expect(await owedOnBook(reward.rewardKey)).toBe(parseAmount('10'));
+      expect(await reconciles()).toBe(parseAmount('10'));
+    });
+
+    it('the TEST age door: an owed reward made a hold earlier is released for payment once by the next pass at the real time', async () => {
+      await seedRewardsEngine('50');
+      const c = await joined({ tasks: { ...STEPS, holdSeconds: 3600 } });
+      await complete(c.id);
+      const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
+      expect(claimed.reward.state).toBe('owed');
+      const posts = wire.mode.posts.length;
+      await tasks.releaseHolds();
+      expect((await tasks.myRewards({ accountId: ME })).rewards[0]!.status).toBe('on_hold');
+      const aged = await ageReward(db!.sql)(claimed.reward.rewardKey, 3_601_000);
+      expect(aged).toMatchObject({ state: 'owed' });
+      expect(Date.parse(aged!.holdUntil!)).toBe(Date.parse(claimed.reward.holdUntil!) - 3_601_000);
+      expect(clock).toBeNull();
+      await tasks.releaseHolds();
+      await tasks.releaseHolds();
+      const mine = await tasks.myRewards({ accountId: ME });
+      expect(mine.rewards[0]).toMatchObject({ status: 'owed', state: 'owed' });
+      const attempts = (await tasks.progress({ campaignId: c.id, accountId: ME })).reward!.attempts;
+      expect(attempts.filter((a) => a.outcome === 'released')).toHaveLength(1);
+      // Aging moves no money: the reward was owed once, at its claim, and nothing more is posted.
+      expect(wire.mode.posts.length).toBe(posts);
       expect(await reconciles()).toBe(parseAmount('10'));
     });
 

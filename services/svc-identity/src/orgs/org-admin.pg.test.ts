@@ -11,7 +11,7 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from '../auth/auth-service.js';
 import { RankService } from '../rank/rank-service.js';
-import { addOrgMember, createOrg } from './org-service.js';
+import { acceptOrgInvite, addOrgMember, createOrg } from './org-service.js';
 import { getOrg, listOrgs, removeOrgMember, renameOrg } from './org-admin.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
@@ -73,6 +73,7 @@ if (!available) {
     const trader = await register();
     const org = await createOrg(db.sql, admin.userId, 'TEST Desk');
     await addOrgMember(db.sql, admin.userId, org.id, trader.userId, 'trader');
+    await acceptOrgInvite(db.sql, trader.userId, org.id);
     return { admin, trader, org };
   }
 
@@ -121,6 +122,7 @@ if (!available) {
       const { admin, trader, org } = await orgWithTrader();
       const other = await register();
       await addOrgMember(db.sql, admin.userId, org.id, other.userId, 'auditor');
+      await acceptOrgInvite(db.sql, other.userId, org.id);
       await expect(removeOrgMember(db.sql, trader.userId, org.id, other.userId)).rejects.toMatchObject({ code: 'org.not_admin' });
       const outsider = await register();
       await expect(removeOrgMember(db.sql, outsider.userId, org.id, trader.userId)).rejects.toMatchObject({

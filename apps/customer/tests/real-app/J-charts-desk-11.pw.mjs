@@ -1,8 +1,8 @@
-// World: book
+// World: book, market
 // Market: live
 import { readFileSync } from 'node:fs';
 import { test, expect } from './journey.mjs';
-import { EDGE, fund, journeyState, signOutBrowser } from './stack.mjs';
+import { EDGE, fund, journeyState, ORIGIN, signOutBrowser, tool } from './stack.mjs';
 import { fundedTrader, signIn, signUp } from './desk.mjs';
 import { takeBest } from './copy.mjs';
 
@@ -32,7 +32,7 @@ async function openWorkbench(page) {
   await page.goto(CHART);
   await expect(panel(page)).toBeVisible();
   await expect(panel(page)).toHaveAttribute('data-status', /^(ready|error)$/);
-  expect(await panel(page).getAttribute('data-status'), "the person's saved lists were read").toBe('ready');
+  await expect.poll(async () => await panel(page).getAttribute('data-status'), "the person's saved lists were read").toBe('ready');
 }
 
 /** The public ticker Edge serves for a symbol: the value the page must agree with. */
@@ -104,7 +104,7 @@ test(`${J} #1 adds BTC-USDT by search to a list; it appears at the end and survi
   await page.reload();
   await expect(row(page, 'BTC/USDT')).toBeVisible();
   // And on another device: a second browser context signs in and sees the same list from the account.
-  const other = await browser.newContext({ baseURL: 'http://127.0.0.1:3210' });
+  const other = await browser.newContext({ baseURL: ORIGIN });
   try {
     const second = await other.newPage();
     await signIn(second, who);
@@ -224,7 +224,7 @@ test(`${J} #3 shows the last price and change of each row live, from the stack's
   // Other files' trades on the same book move the price too: every move seen, theirs included, is held to the same mark
   // and colour below. Each trade waits for the page's next ticker read (every 5 s) to show it before the next is sent, so
   // the two moves are not folded into one read; a trade another file's trade overtook is not waited for again.
-  const traderContext = await browser.newContext({ baseURL: 'http://127.0.0.1:3210' });
+  const traderContext = await browser.newContext({ baseURL: ORIGIN });
   try {
     const trader = await fundedTrader(await traderContext.newPage(), 'wlq', '500');
     expect(fund(trader.email, 'BTC', '0.01').tx).toBeTruthy();
@@ -290,27 +290,81 @@ test(`${J} #4 a row click shows that market on the chart at the interval the wor
 
 test(`${J} #5 opens a symbol's details: statistics and market rules, with a stat the service does not serve shown as not served`, async ({
   page,
+  stepPicture,
 }) => {
-  await signIn(page, account());
-  await openWorkbench(page);
-  await row(page, 'BTC/USDT').getByRole('button', { name: 'Details for BTC/USDT' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('heading', { name: 'BTC/USDT details' })).toBeVisible();
-  const ticker = await publicTicker('BTC/USDT');
-  await expect(dialog.getByRole('definition').first()).toHaveText(ticker.last ? ticker.last : 'not served');
-  await expect(dialog.locator('dl[aria-label="Statistics"]')).toContainText('not served (spot market)');
-  // The market rules are the service's own: the price step, amount step and minimum amount Edge publishes for BTC/USDT,
-  // and trading open while the market is active.
-  const market = await publicMarket('BTC/USDT');
-  // Orderable when the service's market row says so and the lifecycle it carries is open, as the desk reads it.
-  const orderable = market.orderable === true && (market.lifecycle ? market.lifecycle.state === 'OPEN' : true);
-  expect(await definitions(dialog.locator('dl[aria-label="Market rules"]'))).toEqual({
-    'Price step': market.precision.price ?? 'not served',
-    'Amount step': market.precision.amount ?? 'not served',
-    'Minimum amount': market.limits?.amount?.min ?? 'not served',
-    Trading: orderable ? 'Orderable' : 'Not orderable',
-  });
-  await page.keyboard.press('Escape');
+  // Every statistic the dialog shows is compared with Edge's, so the TEST maker holds BTC/USDT's quotes as they rest, with no
+  // crossing, for this step: its walk moves the bid and ask every 8 s cycle and its crossings move the last price and the
+  // volumes, and the page reads its tickers only every 10 s.
+  tool('local-test-market.mjs', 'hold', 'BTC/USDT');
+  try {
+    await signIn(page, account());
+    await openWorkbench(page);
+    await row(page, 'BTC/USDT').getByRole('button', { name: 'Details for BTC/USDT' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: 'BTC/USDT details' })).toBeVisible();
+    // The statistics and the market rules are the service's own: each statistic Edge serves for BTC/USDT (one it serves
+    // none of reads "not served", and open interest, which a spot market has none of, "not served (spot market)"), and the
+    // price step, amount step and minimum amount Edge publishes, with trading open while the market is active. Both are
+    // live, so each round reads Edge and the dialog afresh and the two must agree: Edge's lifecycle is worked out on every
+    // read, and main's run 45698039471 read it as not orderable once, seconds after the page's own read said orderable.
+    const shown = async () => {
+      const stats = await definitions(dialog.locator('dl[aria-label="Statistics"]'));
+      const change = stats['Change 24h'];
+      return {
+        stats: { ...stats, 'Change 24h': change === 'not served' ? change : number(change) },
+        rules: await definitions(dialog.locator('dl[aria-label="Market rules"]')),
+      };
+    };
+    const served = async () => {
+      const [ticker, market] = await Promise.all([publicTicker('BTC/USDT'), publicMarket('BTC/USDT')]);
+      const or = (value) => value ?? 'not served';
+      // Orderable when the service's market row says so and the lifecycle it carries is open, as the desk reads it.
+      const orderable = market.orderable === true && (market.lifecycle ? market.lifecycle.state === 'OPEN' : true);
+      return {
+        stats: {
+          Last: or(ticker.last),
+          'Best bid': or(ticker.bid),
+          'Best ask': or(ticker.ask),
+          'Open 24h': or(ticker.open),
+          'High 24h': or(ticker.high),
+          'Low 24h': or(ticker.low),
+          'Change 24h': ticker.percentage == null ? 'not served' : Number(ticker.percentage),
+          'Base volume 24h': or(ticker.baseVolume),
+          'Quote volume 24h': or(ticker.quoteVolume),
+          'Open interest': 'not served (spot market)',
+        },
+        rules: {
+          'Price step': market.precision.price ?? 'not served',
+          'Amount step': market.precision.amount ?? 'not served',
+          'Minimum amount': market.limits?.amount?.min ?? 'not served',
+          Trading: orderable ? 'Orderable' : 'Not orderable',
+        },
+      };
+    };
+    // Every value is the same text, but the 24 h change, which the dialog shows as a percent to two places: it agrees
+    // within a hundredth of a point of the percentage Edge serves.
+    const agree = ({ shown: a, served: b }) => {
+      const [x, y] = [a.stats['Change 24h'], b.stats['Change 24h']];
+      const changeAgrees = typeof x === 'number' && typeof y === 'number' ? Math.abs(x - y) <= 0.01 : x === y;
+      const rest = (side) => JSON.stringify({ ...side, stats: { ...side.stats, 'Change 24h': null } });
+      return changeAgrees && rest(a) === rest(b);
+    };
+    // A read that fails (Edge answers non-200, BTC/USDT is unlisted, the dialog has no value) fails the step at once. A
+    // round that reads both answers the two side by side, so a timeout shows the dialog against what Edge served.
+    await expect
+      .poll(
+        async () => {
+          const pair = { shown: await shown(), served: await served() };
+          return agree(pair) ? 'agree' : JSON.stringify(pair);
+        },
+        { message: 'the dialog shows the statistics and market rules Edge serves', timeout: 30_000, intervals: [1_000] },
+      )
+      .toBe('agree');
+    // The step ends on the open details dialog, the screen its words name, and its picture is taken there.
+    await stepPicture();
+  } finally {
+    tool('local-test-market.mjs', 'release', 'BTC/USDT');
+  }
 });
 
 test(`${J} #6 exports the list as a CSV file, and an import adds only the listed markets and reports the rest`, async ({ page }) => {

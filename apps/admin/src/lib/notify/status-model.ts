@@ -11,13 +11,12 @@ import {
   STATUS_PAGE_REASON_MAX,
   STATUS_STALENESS_SECONDS_MAX,
   STATUS_UPTIME_DAYS_MAX,
-  statusPageSchema,
   type StatusComponentBasis,
   type StatusComponentDefinition,
   type StatusPage,
   type StatusPageState,
 } from '@intafaced/contracts/status-page';
-import type { Part } from '@/lib/desk/part';
+import type { Part } from '@/lib/part';
 import { isRecord } from '@intafaced/contracts/guards';
 
 export interface StatusDefinition {
@@ -71,7 +70,6 @@ export function readDefinition(raw: unknown): StatusDefinition | null {
   };
 }
 
-export { statusPageSchema };
 export type { StatusPage };
 
 export interface StatusDeskView {

@@ -1,5 +1,6 @@
 // World: restart
 import { test, expect } from './journey.mjs';
+import { academyStaff } from './academy-staff.mjs';
 import { ORIGIN, api, restartWith } from './stack.mjs';
 import { signIn, signUp } from './desk.mjs';
 
@@ -50,20 +51,8 @@ async function write(who, procedure, input) {
   return res.body.result.data;
 }
 
-/** Staff act through Academy's admin door with the stack's TEST founder A, the same door the ops desk uses. */
-let staffDoor;
-async function staff(kind, procedure, input) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, token: await sessions.a.tradeOpsToken() };
-  })();
-  const { ctx, token } = await staffDoor;
-  const res = await ctx.edge[kind]('academy', procedure, input, token);
-  expect(res.status, res.text.slice(0, 300)).toBe(200);
-  return JSON.parse(res.text).result.data;
-}
+/** Staff act through Academy's admin door as the stack's TEST founder A (academy-staff.mjs). */
+const staff = academyStaff();
 
 /** Academy restarted with the stack's TEST post and message limits blank (`off`), or back on them. */
 const academyPostLimits = (on) => restartWith('academy', 'LOCAL_STACK_ACADEMY_POST_LIMITS', on);
@@ -332,6 +321,7 @@ test(`${J} #5 a message to the course team is in my inbox; with no mail provider
 
 test(`${J} #6 staff reply: I see it and the unread marker clears on read; a learner who is not enrolled is refused`, async ({
   browser,
+  stepPicture,
 }) => {
   needs('me', 'conversation');
   await staff('mutate', 'admin.replyCourseMessage', {
@@ -360,5 +350,7 @@ test(`${J} #6 staff reply: I see it and the unread marker clears on read; a lear
   await form.getByRole('button', { name: 'Send to the course team', exact: true }).click();
   await expect(form.getByTestId('course-team-outcome')).toHaveAttribute('data-code', 'academy.enrolment_required');
   await expect(form.getByTestId('course-team-outcome')).toContainText('Enrol in this course to message its course team.');
+  // The step ends on the stranger's refused form: the whole page, from the top, so the outcome under the send button is in it.
+  await stepPicture(stranger);
   await stranger.context().close();
 });

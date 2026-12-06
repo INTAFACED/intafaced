@@ -1,33 +1,26 @@
 import { useMemo, useState } from 'react';
-import {
-  Badge,
-  EmptyState,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  SegmentedControl,
-  Table,
-  fmtAmount,
-  formatAsOf,
-  sortRows,
-  type Loadable,
-  type SortState,
-  type TableColumn,
-} from '../rooms/ui';
+import { EmptyState, Segmented, StateBlock, Tag, formatAsOf } from '@intafaced/ui/lit';
+import { ListSelect, Table, sortRows, type Column, type SortState, type SortType } from '@intafaced/ui/lit/templates';
+import { UNKNOWN, fmtAmount, type Loadable } from '../rooms/ui';
 import type { ListedMarket, OptionsPolicy } from '../rooms/api';
-import { Freshness } from '../rooms/RoomNotices';
+import { Freshness, Refusal } from '../rooms/RoomNotices';
 import { asOfOf, useNow } from '../rooms/read';
 import { optionsCopy } from './copy';
 import { policyGaps, timeLeft } from './model';
-import { RefusedRegion } from './shared';
+import { RefusedRegion, useFigure } from './shared';
 
 const ALL = 'all';
 
 export const isComplete = (m: ListedMarket): boolean => Boolean(m.optionType && m.strike && m.expiryDatetime && m.contractSize);
 export const isOpen = (m: ListedMarket): boolean => m.orderable && m.active && m.sessionOpen;
 const expiryDay = (m: ListedMarket) => (m.expiryDatetime ? m.expiryDatetime.slice(0, 10) : null);
+
+const CHAIN_SORTING: readonly { id: string; value: (m: ListedMarket) => string | null; sortType: SortType }[] = [
+  { id: 'symbol', value: (m) => m.symbol, sortType: 'text' },
+  { id: 'right', value: (m) => m.optionType ?? null, sortType: 'text' },
+  { id: 'strike', value: (m) => m.strike ?? null, sortType: 'decimal' },
+  { id: 'expiry', value: (m) => m.expiryDatetime ?? null, sortType: 'text' },
+];
 
 function Filter({
   label,
@@ -41,23 +34,15 @@ function Filter({
   onChange: (v: string) => void;
 }) {
   return (
-    <Select items={Object.fromEntries(options)} value={value} onValueChange={(v) => onChange(v ?? ALL)}>
-      <SelectTrigger size={32} aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map(([v, text]) => (
-          <SelectItem key={v} value={v}>
-            {text}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <ListSelect
+      label={label}
+      size="sm"
+      value={value}
+      options={options.map(([v, text]) => ({ value: v, label: text }))}
+      onChange={onChange}
+    />
   );
 }
-
-/** Sum of the column widths: a narrow screen scrolls the table sideways (Contract stays in view) instead of squeezing every column to nothing. */
-const CHAIN_MIN_WIDTH = 1370;
 
 export function ChainTab({
   markets,
@@ -71,6 +56,7 @@ export function ChainTab({
   onSelect: (symbol: string) => void;
 }) {
   const { t } = optionsCopy.useCopy();
+  const figure = useFigure();
   const now = useNow(30_000);
   const [underlying, setUnderlying] = useState(ALL);
   const [expiry, setExpiry] = useState(ALL);
@@ -81,81 +67,68 @@ export function ChainTab({
   const underlyings = useMemo(() => [...new Set(all.map((m) => m.base))].sort(), [all]);
   const expiries = useMemo(() => [...new Set(all.map(expiryDay).filter((d): d is string => d !== null))].sort(), [all]);
 
-  const columns: TableColumn<ListedMarket>[] = [
+  const columns: Column<ListedMarket>[] = [
     {
-      id: 'symbol',
-      header: t('Contract'),
-      width: 220,
-      value: (m) => m.symbol,
-      sortable: true,
-      pin: 'start',
-      cell: (m) => <span className="font-mono">{m.symbol}</span>,
+      key: 'symbol',
+      label: t('Contract'),
+      ltr: true,
+      sortType: 'text',
+      cell: (m) => <span className="lt-mono">{m.symbol}</span>,
     },
     {
-      id: 'right',
-      header: t('Call or put'),
-      width: 110,
-      value: (m) => m.optionType ?? null,
-      sortable: true,
-      cell: (m) => (m.optionType ? <Badge>{m.optionType === 'call' ? t('Call') : t('Put')}</Badge> : null),
+      key: 'right',
+      label: t('Call or put'),
+      sortType: 'text',
+      cell: (m) => (m.optionType ? <Tag tone="neutral">{m.optionType === 'call' ? t('Call') : t('Put')}</Tag> : UNKNOWN),
     },
     {
-      id: 'strike',
-      header: t('Strike'),
-      width: 100,
-      numeric: true,
-      sortable: true,
-      value: (m) => m.strike ?? null,
-      cell: (m) => (m.strike ? fmtAmount(m.strike, { places: 8 }) : null),
+      key: 'strike',
+      label: t('Strike'),
+      align: 'end',
+      sortType: 'decimal',
+      cell: (m) => (m.strike ? figure(fmtAmount(m.strike, { places: 8 }), m.paper) : UNKNOWN),
     },
     {
-      id: 'expiry',
-      header: t('Expires'),
-      width: 210,
-      sortable: true,
-      value: (m) => m.expiryDatetime ?? null,
+      key: 'expiry',
+      label: t('Expires'),
+      sortType: 'text',
       cell: (m) => {
-        if (!m.expiryDatetime) return null;
+        if (!m.expiryDatetime) return UNKNOWN;
         const left = timeLeft(m.expiryDatetime, now);
         return (
           <span>
             {formatAsOf(Date.parse(m.expiryDatetime), { now })}{' '}
-            <span className="text-fg-2">{left ? t('in {time}', { time: left }) : t('Expired')}</span>
+            <span className="lt-muted">{left ? t('in {time}', { time: left }) : t('Expired')}</span>
           </span>
         );
       },
     },
     {
-      id: 'size',
-      header: t('Contract size'),
-      width: 120,
-      numeric: true,
-      value: (m) => m.contractSize ?? null,
-      cell: (m) => (m.contractSize ? fmtAmount(m.contractSize, { places: 8 }) : null),
+      key: 'size',
+      label: t('Contract size'),
+      align: 'end',
+      cell: (m) => (m.contractSize ? figure(fmtAmount(m.contractSize, { places: 8 }), m.paper) : UNKNOWN),
     },
-    { id: 'settle', header: t('Settles in'), width: 100, value: (m) => m.settle ?? null },
+    { key: 'settle', label: t('Settles in'), cell: (m) => m.settle ?? UNKNOWN },
     {
-      id: 'status',
-      header: t('Status'),
-      width: 190,
+      key: 'status',
+      label: t('Status'),
       cell: (m) => (
         <span className="inline-flex flex-wrap gap-1 whitespace-nowrap">
-          <Badge variant="outline">{m.paper ? t('Paper') : t('Live')}</Badge>
+          <Tag tone="neutral">{m.paper ? t('Paper') : t('Live')}</Tag>
           {!isComplete(m) ? (
-            <Badge tone="warn">{t('Terms incomplete')}</Badge>
+            <Tag tone="warn">{t('Terms incomplete')}</Tag>
           ) : (
-            <Badge tone={isOpen(m) ? 'lime' : 'neutral'}>{isOpen(m) ? t('Open') : t('Closed')}</Badge>
+            <Tag tone={isOpen(m) ? 'accent' : 'neutral'}>{isOpen(m) ? t('Open') : t('Closed')}</Tag>
           )}
         </span>
       ),
     },
-    ...(['Bid', 'Ask', 'IV', 'Delta'] as const).map((name): TableColumn<ListedMarket> => ({
-      id: name.toLowerCase(),
-      header: <span title={t('No quote feed hint')}>{t(name)}</span>,
-      headerLabel: t(name),
-      width: 80,
-      numeric: true,
-      value: () => null,
+    ...(['Bid', 'Ask', 'IV', 'Delta'] as const).map((name): Column<ListedMarket> => ({
+      key: name.toLowerCase(),
+      label: t(name),
+      align: 'end',
+      cell: () => UNKNOWN,
     })),
   ];
 
@@ -165,29 +138,25 @@ export function ChainTab({
       (expiry === ALL || expiryDay(m) === expiry) &&
       (right === ALL || m.optionType === right),
   );
-  const sorted = sortRows(rows, columns, sort);
+  const sorted = sortRows(rows, CHAIN_SORTING, sort);
 
   const gaps = policy.status === 'ready' ? policyGaps(policy.data) : [];
+  const gapWords = gaps.map((g) => (g === 'settlement' ? t('Blocker settlement') : t('Blocker fixing')));
   const none =
     markets.status === 'ready' && all.length === 0 ? (
       <EmptyState
-        variant="unavailable"
         title={t('No option contract is listed')}
-        reason={
-          policy.status === 'ready'
-            ? [...gaps.map((g) => (g === 'settlement' ? t('Blocker settlement') : t('Blocker fixing'))), t('Blocker terms')].join(' ')
-            : t('Blocker generic')
-        }
+        body={policy.status === 'ready' ? [...gapWords, t('Blocker terms')].join(' ') : t('Blocker generic')}
       />
     ) : (
-      <EmptyState title={t('No contract matches')} reason={t('Clear a filter')} />
+      <EmptyState title={t('No contract matches')} body={t('Clear a filter')} />
     );
 
   if (markets.status === 'refused') return <RefusedRegion code={markets.code} />;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="lt-stack">
+      <div className="lt-toolbar">
         <Filter
           label={t('Underlying')}
           value={underlying}
@@ -200,12 +169,11 @@ export function ChainTab({
           options={[[ALL, t('All expiries')], ...expiries.map((d): [string, string] => [d, d])]}
           onChange={setExpiry}
         />
-        <SegmentedControl
-          aria-label={t('Call or put')}
-          size={32}
+        <Segmented
+          label={t('Call or put')}
           value={right}
-          onValueChange={setRight}
-          items={[
+          onChange={setRight}
+          options={[
             { value: ALL, label: t('Both') },
             { value: 'call', label: t('Calls') },
             { value: 'put', label: t('Puts') },
@@ -215,27 +183,26 @@ export function ChainTab({
           <Freshness asOf={asOfOf(markets)} now={now} />
         </span>
       </div>
-      <p className="m-0 text-xs text-fg-2">{t('No quote feed hint')}</p>
-      {markets.status === 'ready' && sorted.length === 0 ? (
+      <p className="lt-hint">{t('No quote feed hint')}</p>
+      {all.length > 0 && gapWords.length > 0 ? <p className="lt-hint">{[t('Live options closed'), ...gapWords].join(' ')}</p> : null}
+      {markets.status === 'loading' || markets.status === 'empty' ? (
+        <StateBlock kind="loading" rows={3} />
+      ) : markets.status === 'error' ? (
+        <Refusal words={{ title: t('Could not load contracts'), body: t('Try again reason') }} onRetry={markets.retry} size="inline" />
+      ) : sorted.length === 0 ? (
         none
       ) : (
         <Table
-          label={t('Option contracts')}
-          density="dense"
+          caption={t('Option contracts')}
+          dense
+          scroll
           columns={columns}
           rows={sorted}
-          getRowId={(m) => m.symbol}
-          status={markets.status === 'loading' || markets.status === 'empty' ? 'loading' : markets.status === 'error' ? 'error' : 'ready'}
-          onRetry={markets.status === 'error' ? markets.retry : undefined}
-          errorState={<EmptyState variant="refused" title={t('Could not load contracts')} reason={t('Try again reason')} />}
-          emptyState={none}
+          rowKey={(m) => m.symbol}
           sort={sort}
-          onSortChange={(next) => setSort(next)}
-          selection="single"
-          selectedIds={new Set(selected ? [selected] : [])}
-          onRowActivate={(m) => onSelect(m.symbol)}
-          minWidth={CHAIN_MIN_WIDTH}
-          maxHeight={480}
+          onSort={setSort}
+          selected={selected ?? undefined}
+          onSelect={onSelect}
         />
       )}
     </div>

@@ -1,10 +1,5 @@
 import 'server-only';
-import type { DeskRequest } from '@/lib/desk/approval-packet';
-import type { ExecuteFn } from '@/lib/desk/approval-steps';
-import type { ExecuteReply } from '@/lib/desk/approval-types';
-import type { FounderCallContext } from '@/lib/desk/founder-call';
-import { explainRefusal } from '@/lib/desk/refusal-copy';
-import { failureRefusal } from '@/lib/ops-desk/execute';
+import { type DeskRequest, type ExecuteFn, type ExecuteReply, explainRefusal, failureRefusal, type FounderCallContext } from '@/lib/desk';
 import { finalizeKey, refusalWords } from './model';
 import { restoreTreasuryCall, restoreWritesParked } from './treasury';
 
@@ -15,7 +10,7 @@ import { restoreTreasuryCall, restoreWritesParked } from './treasury';
  */
 
 /** One approval is one stamp: running the same approved request again returns the first row (svc-ops' key and fingerprint). */
-export const stampKey = (approvalId: string) => `restore:stamp:${approvalId}`;
+const stampKey = (approvalId: string) => `restore:stamp:${approvalId}`;
 
 export interface StampAnswer {
   readonly service: string;
@@ -37,7 +32,7 @@ export interface FinalizeAnswer {
   readonly restored: boolean;
 }
 
-export function readFinalizeAnswer(raw: unknown): FinalizeAnswer | null {
+function readFinalizeAnswer(raw: unknown): FinalizeAnswer | null {
   if (!raw || typeof raw !== 'object') return null;
   const { run, restored } = raw as Record<string, unknown>;
   if (!run || typeof run !== 'object' || typeof restored !== 'boolean') return null;
@@ -62,6 +57,7 @@ export function restoreExecute(ctx: FounderCallContext): ExecuteFn {
     if (parked) return { ok: false, refusal: parked };
     if (request.kind === 'ops.restore.record') {
       const result = await restoreTreasuryCall(
+        ctx.session.userId,
         'restore.record',
         {
           service: request.service,
@@ -78,6 +74,7 @@ export function restoreExecute(ctx: FounderCallContext): ExecuteFn {
       return { ok: true, detail: `svc-ops answered and holds the svc-${a.service} stamp ${a.watermark}, recorded ${a.recordedAt}.` };
     }
     const result = await restoreTreasuryCall(
+      ctx.session.userId,
       'restore.finalize',
       { restoreNo: request.restoreNo, idempotencyKey: finalizeKey(request.restoreNo), ...ids },
       readFinalizeAnswer,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { assertEligible, SignUpError, subdivisionCode, type SignUpStart } from './sign-up.js';
+import { assertEligible, countryListUnset, SignUpError, subdivisionCode, type SignUpDetails } from './sign-up.js';
 
 // This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
 // the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
@@ -20,7 +20,7 @@ const saved: Record<string, string | undefined> = {};
 const NOW = new Date('2026-11-09T00:00:00Z');
 const DEPS = { minAgeYears: 18 };
 
-function input(over: Partial<SignUpStart> = {}): SignUpStart {
+function input(over: Partial<SignUpDetails> = {}): SignUpDetails {
   return {
     handle: 'eligible',
     email: 'eligible@example.test',
@@ -30,10 +30,10 @@ function input(over: Partial<SignUpStart> = {}): SignUpStart {
     dateOfBirth: '1990-01-01',
     accountType: 'individual',
     ...over,
-  } as SignUpStart;
+  } as SignUpDetails;
 }
 
-function codeOf(over: Partial<SignUpStart>): string {
+function codeOf(over: Partial<SignUpDetails>): string {
   try {
     assertEligible(DEPS, input(over), NOW);
     return 'allowed';
@@ -104,10 +104,18 @@ describe('sign-up residence and citizenship (Hyperliquid terms 1.6, OWNER 258)',
     expect(codeOf({ country: 'CA' })).toBe('identity.screening_unset');
     expect(codeOf({ country: 'DE', nationality: 'US' })).toBe('identity.screening_unset');
   });
+
+  it('sign-in reads the list as unset exactly when sign-up refuses identity.screening_unset (J-identity-22 #1)', () => {
+    expect(countryListUnset()).toBe(false);
+    expect(codeOf({ country: 'DE' })).toBe('allowed');
+    delete process.env.INTAFACED_SANCTIONS_REGIONS;
+    expect(countryListUnset()).toBe(true);
+    expect(codeOf({ country: 'DE' })).toBe('identity.screening_unset');
+  });
 });
 
 describe('J-identity-01 #9: the blocked region says why, and the US-person question is answered by the person', () => {
-  const refusal = (over: Partial<SignUpStart>): SignUpError => {
+  const refusal = (over: Partial<SignUpDetails>): SignUpError => {
     try {
       assertEligible(DEPS, input(over), NOW);
     } catch (e) {
@@ -153,7 +161,7 @@ describe('J-identity-01 #9: the blocked region says why, and the US-person quest
 describe("the owner's sign-up off switch covers a country's subdivisions", () => {
   it('refuses a residence or nationality given as a subdivision of a closed country', () => {
     const deps = { minAgeYears: 18, closedCountries: ['CA', 'DE'] };
-    const code = (over: Partial<SignUpStart>): string => {
+    const code = (over: Partial<SignUpDetails>): string => {
       try {
         assertEligible(deps, input(over), NOW);
         return 'allowed';

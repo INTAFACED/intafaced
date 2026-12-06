@@ -1,5 +1,5 @@
 /*
- * Copy and Bots rooms. Only --if-* tokens; layout only (every control, table and chip comes from @intafaced/ui).
+ * Copy and Bots rooms. Colour, type and radius from the kit's --lit-* roles, spacing from --if-space-*; layout only (every control, table and chip comes from @intafaced/ui).
  * The whole file is in `@layer components`.
  */
 @layer theme, base, components, utilities;
@@ -9,8 +9,8 @@
     flex-direction: column;
     gap: var(--if-space-4);
     padding-bottom: var(--if-space-24);
-    color: var(--if-fg);
-    font-family: var(--if-font-ui);
+    color: var(--lit-text-1);
+    font-family: var(--lit-font-ui);
   }
   .cb-meta {
     display: inline-flex;
@@ -24,20 +24,20 @@
     gap: var(--if-space-3);
     margin: 0;
     padding: var(--if-space-3) var(--if-space-4);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-sm);
-    background: var(--if-panel);
-    color: var(--if-fg-2);
-    font-size: var(--if-text-base);
-    line-height: var(--if-leading-base);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-tile);
+    background: var(--lit-solid-bg);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-body-size);
+    line-height: var(--lit-type-body-line);
   }
   .cb-note[data-tone='warn'] {
-    border-color: var(--if-warn);
+    border-color: var(--lit-warn-text);
   }
   .cb-note > svg {
     flex: none;
     margin-top: var(--if-space-0-5);
-    color: var(--if-warn-text);
+    color: var(--lit-warn-text);
   }
   .cb-note > div {
     flex: 1;
@@ -45,7 +45,7 @@
   }
   .cb-note-title {
     margin: 0;
-    color: var(--if-fg);
+    color: var(--lit-text-1);
     font-weight: 600;
   }
   .cb-note-body,
@@ -53,8 +53,8 @@
     margin: var(--if-space-1) 0 0;
   }
   .cb-note-ref {
-    font-size: var(--if-text-xs);
-    color: var(--if-fg-3);
+    font-size: var(--lit-type-micro-size);
+    color: var(--lit-text-3);
   }
   .cb-reasons {
     margin: var(--if-space-1) 0 0;
@@ -65,7 +65,7 @@
     display: block;
     padding: var(--if-space-2) 0;
     white-space: normal;
-    line-height: var(--if-leading-base);
+    line-height: var(--lit-type-body-line);
   }
   .cb-toolbar > :first-child {
     width: min(360px, 100%);
@@ -94,32 +94,48 @@
     flex-direction: column;
     gap: var(--if-space-1);
     padding: var(--if-space-3);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-sm);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-tile);
   }
   .cb-metric dt {
-    color: var(--if-fg-muted);
-    font-size: var(--if-text-sm);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-label-size);
   }
   .cb-metric dd {
     display: flex;
     flex-direction: column;
     gap: var(--if-space-1);
     margin: 0;
-    color: var(--if-fg);
-    font-size: var(--if-text-base);
+    color: var(--lit-text-1);
+    font-size: var(--lit-type-body-size);
+  }
+  /* The share words keep their lines and wrap inside the sheet, never past its edge. */
+  .cb-share-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 0;
   }
   .cb-metric-def {
-    color: var(--if-fg-muted);
-    font-size: var(--if-text-xs);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
   }
   .cb-switch,
   .cb-check {
     display: inline-flex;
     align-items: center;
     gap: var(--if-space-2-5);
-    color: var(--if-fg);
-    font-size: var(--if-text-base);
+    color: var(--lit-text-1);
+    font-size: var(--lit-type-body-size);
+  }
+  /* The app resets native inputs to appearance: none, which leaves a radio with no size: keep the browser's own (as
+     pay's stranger rule does). Without it the sizing choice in the wizard and on Edit limits can't be seen or pressed. */
+  .cb-check input[type='radio'] {
+    appearance: auto;
+    flex: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: 0;
+    accent-color: var(--lit-text-1);
   }
   .cb-dialog {
     max-width: 560px;
@@ -143,7 +159,7 @@
     gap: 0 var(--if-space-2-5);
     align-items: center;
     margin-block-end: var(--if-space-2);
-    font-size: var(--if-text-base);
+    font-size: var(--lit-type-body-size);
   }
   /* The kit's base reset strips native controls (appearance: none), which leaves a radio with no size; the fee choices keep the browser's own. */
   .cb-choice input[type='radio'] {
@@ -154,8 +170,8 @@
   }
   .cb-choice .cb-hint {
     grid-column: 2;
-    color: var(--if-fg-2);
-    font-size: var(--if-text-xs);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
   }
   .cb-checklist {
     display: grid;
@@ -171,14 +187,14 @@
     display: inline-flex;
     align-items: center;
     gap: var(--if-space-2-5);
-    font-size: var(--if-text-base);
+    font-size: var(--lit-type-body-size);
   }
   .cb-label {
     display: block;
     margin-bottom: var(--if-space-1-5);
-    color: var(--if-fg-2);
-    font-size: var(--if-text-xs);
-    line-height: var(--if-leading-xs);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
     font-weight: 500;
   }
   .cb-selectfield {
@@ -187,20 +203,20 @@
   }
   .cb-error {
     margin: 0;
-    color: var(--if-error-text);
-    font-size: var(--if-text-xs);
+    color: var(--lit-error-text);
+    font-size: var(--lit-type-micro-size);
   }
   .cb-h3 {
     margin: var(--if-space-4) 0 var(--if-space-1);
-    color: var(--if-fg);
-    font-size: var(--if-text-base);
-    line-height: var(--if-leading-base);
+    color: var(--lit-text-1);
+    font-size: var(--lit-type-body-size);
+    line-height: var(--lit-type-body-line);
     font-weight: 600;
   }
   .cb-cost {
     padding: var(--if-space-2) var(--if-space-3) var(--if-space-3);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-sm);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-tile);
   }
   .cb-action-row {
     display: flex;
@@ -211,9 +227,9 @@
   .cb-why {
     margin: var(--if-space-2) 0 0;
     padding-left: 18px;
-    color: var(--if-fg-2);
-    font-size: var(--if-text-xs);
-    line-height: var(--if-leading-xs);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
   }
   .cb-progress {
     display: flex;
@@ -224,11 +240,11 @@
   .cb-progress progress {
     flex: 1;
     height: 8px;
-    accent-color: var(--if-lime);
+    accent-color: var(--lit-text-1);
   }
   .cb-mono {
-    font-family: var(--if-font-mono);
-    font-size: var(--if-text-xs);
+    font-family: var(--lit-font-figure);
+    font-size: var(--lit-type-micro-size);
   }
   .cb-statuscell {
     display: flex;
@@ -237,9 +253,9 @@
     gap: var(--if-space-0-5);
   }
   .cb-statuscell small {
-    color: var(--if-fg-2);
-    font-size: var(--if-text-xs);
-    line-height: var(--if-leading-xs);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
     white-space: normal;
   }
   .cb-levels {
@@ -248,13 +264,14 @@
     gap: var(--if-space-1) var(--if-space-3);
     margin: 0;
     padding-inline-start: var(--if-space-5);
-    color: var(--if-fg);
-    font-size: var(--if-text-sm);
+    color: var(--lit-text-1);
+    font-size: var(--lit-type-label-size);
     font-variant-numeric: tabular-nums;
   }
   .cb-types {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    /* Never wider than the screen, at 200% text too. */
+    grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
     gap: var(--if-space-3);
     margin: 0;
     padding: 0;
@@ -265,12 +282,12 @@
     flex-direction: column;
     gap: var(--if-space-1);
     padding: var(--if-space-3);
-    border: 0.0625rem solid var(--if-line);
-    border-radius: var(--if-r-sm);
+    border: 0.0625rem solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-tile);
   }
   .cb-types span {
-    color: var(--if-fg-2);
-    font-size: var(--if-text-xs);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
   }
   .cb-byid {
     display: flex;
@@ -316,8 +333,10 @@
    * See strategies) sat outside the scroll area where nobody could reach them. Keep 140 px for that column so the table scrolls
    * sideways with the button inside it. minWidth is an inline style, so this needs !important.
    */
-  .cb-page [data-slot='table-scroll'] > table:has(> colgroup > col:nth-child(5):last-child:not([style])) {
-    min-width: 1220px !important;
+  @media (min-width: 600px) {
+    .cb-page [data-slot='table-scroll'] > table:has(> colgroup > col:nth-child(5):last-child:not([style])) {
+      min-width: 1220px !important;
+    }
   }
 
   /*
@@ -331,4 +350,10 @@
     left: 0;
     width: min(100%, calc(100vw - 2 * var(--if-gutter)));
   }
+}
+
+/* A follow's dialog holds its copied orders, positions and skips: wide tables, so it takes the wide dialog. Unlayered, so it
+   wins over the kit's dialog width. */
+.lt-dialog:has(> .lt-sheet-body > .cb-follow) {
+  inline-size: min(100vw - 1rem, 80rem);
 }

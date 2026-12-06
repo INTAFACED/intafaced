@@ -124,8 +124,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       return { intent, result: capture };
     }
 
-    // ── Identity ──────────────────────────────────────────────────────────────
-    //
     // The `id` is written into `payments.rail_adapter` on every row. It is a
     // permanent key in the database, not a display name.
 
@@ -182,8 +180,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       });
     });
 
-    // ── Health ────────────────────────────────────────────────────────────────
-
     describe('health', () => {
       it('answers with a well-formed health record', () => {
         const health = adapter.health();
@@ -208,8 +204,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       });
     });
 
-    // ── The result contract ───────────────────────────────────────────────────
-    //
     // Every branch of the core reads these fields. An adapter that shapes them
     // differently does not fail loudly; it books the wrong number.
 
@@ -250,8 +244,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         expect(result.assetId).toBe(intent.assetId);
       });
     });
-
-    // ── Authorize ─────────────────────────────────────────────────────────────
 
     describe('authorize', () => {
       it('authorizes a primed intent for the amount asked', async () => {
@@ -298,8 +290,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       });
     });
 
-    // ── Capture ───────────────────────────────────────────────────────────────
-
     describe('capture', () => {
       it('captures an authorization', async () => {
         const { result } = await captured();
@@ -337,8 +327,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         }
       });
     });
-
-    // ── Refund ────────────────────────────────────────────────────────────────
 
     describe('refund', () => {
       it('refunds the full captured amount', async () => {
@@ -401,9 +389,86 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         const result = await adapter.refund('no-such-reference-at-all', amt('1'));
         expect(result.ok).toBe(false);
       });
-    });
 
-    // ── Payout ────────────────────────────────────────────────────────────────
+      it('replays a partial refund under the same refundId without a second effect', async () => {
+        if (!supports(adapter, 'refund')) return;
+
+        const { result } = await captured();
+        const first = await adapter.refund(result.railRef, amt('30'), { refundId: 'conf-part-1', assetId: result.assetId });
+        const replay = await adapter.refund(result.railRef, amt('30'), { refundId: 'conf-part-1', assetId: result.assetId });
+
+        expect(first.ok).toBe(true);
+        expect(replay.ok).toBe(true);
+        expect(replay.status).toBe('refunded');
+        expect(formatAmount(replay.amount)).toBe('30');
+
+        const rest = await adapter.refund(result.railRef, amt('70'), { refundId: 'conf-part-2', assetId: result.assetId });
+        expect(rest.ok).toBe(true);
+        expect((await adapter.refund(result.railRef, amt('0.01'), { refundId: 'conf-part-3', assetId: result.assetId })).ok).toBe(false);
+      });
+
+      it('recovers a full-refund replay under the same refundId instead of reporting exceeds_captured', async () => {
+        if (!supports(adapter, 'refund')) return;
+
+        const { result } = await captured();
+        const first = await adapter.refund(result.railRef, result.amount, { refundId: 'conf-full-1', assetId: result.assetId });
+        const replay = await adapter.refund(result.railRef, result.amount, { refundId: 'conf-full-1', assetId: result.assetId });
+
+        expect(first.ok).toBe(true);
+        expect(replay.ok).toBe(true);
+        expect(replay.status).toBe('refunded');
+        expect(formatAmount(replay.amount)).toBe(formatAmount(result.amount));
+      });
+
+      it('rejects a changed same-key refund payload (amount or asset) without a second effect', async () => {
+        if (!supports(adapter, 'refund')) return;
+
+        const { result } = await captured();
+        const first = await adapter.refund(result.railRef, amt('30'), { refundId: 'conf-bind-1', assetId: result.assetId });
+        expect(first.ok).toBe(true);
+
+        const changedAmount = await adapter.refund(result.railRef, amt('40'), { refundId: 'conf-bind-1', assetId: result.assetId });
+        expect(changedAmount.ok).toBe(false);
+        expect(changedAmount.failureCode).toBe('refund.idempotency_conflict');
+
+        const changedAsset = await adapter.refund(result.railRef, amt('30'), { refundId: 'conf-bind-1', assetId: 'USDC' });
+        expect(changedAsset.ok).toBe(false);
+        expect(changedAsset.failureCode).toBe('refund.idempotency_conflict');
+
+        const rest = await adapter.refund(result.railRef, amt('70'), { refundId: 'conf-bind-2', assetId: result.assetId });
+        expect(rest.ok).toBe(true);
+      });
+
+      it('rejects a blank refundId when supplied', async () => {
+        if (!supports(adapter, 'refund')) return;
+
+        const { result } = await captured();
+        const blank = await adapter.refund(result.railRef, amt('10'), { refundId: '   ', assetId: result.assetId });
+        expect(blank.ok).toBe(false);
+      });
+
+      it('reports original refund key status via queryRefund when idempotent by refundId', async () => {
+        if (!supports(adapter, 'refund') || adapter.refundIsIdempotentByRefundId !== true) return;
+        const refundKeyOf = adapter.refundIdempotencyKey?.bind(adapter);
+        const queryRefund = adapter.queryRefund?.bind(adapter);
+        expect(typeof refundKeyOf).toBe('function');
+        expect(typeof queryRefund).toBe('function');
+        if (!refundKeyOf || !queryRefund) return;
+
+        const { result } = await captured();
+        const unusedKey = refundKeyOf(result.railRef, 'conf-unused');
+        expect((await queryRefund(unusedKey)).status).toBe('not_sent');
+
+        const done = await adapter.refund(result.railRef, amt('25'), { refundId: 'conf-queried', assetId: result.assetId });
+        expect(done.ok).toBe(true);
+        const sentKey = refundKeyOf(result.railRef, 'conf-queried');
+        expect(await queryRefund(sentKey)).toMatchObject({
+          status: 'sent',
+          amount: amt('25'),
+          assetId: result.assetId,
+        });
+      });
+    });
 
     describe('payout', () => {
       const instruction = (overrides: Partial<SettlementInstruction> = {}): SettlementInstruction => ({
@@ -445,8 +510,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       });
     });
 
-    // ── Webhooks ──────────────────────────────────────────────────────────────
-    //
     // A webhook endpoint is reachable by anyone on the internet, and what it
     // says is "money moved". Both halves of that matter.
 
@@ -593,8 +656,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       });
     });
 
-    // ── Failure injection ─────────────────────────────────────────────────────
-    //
     // Rails fail. The question is only whether they fail in a shape the core
     // can act on.
 
@@ -642,8 +703,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         expect(retry.status).toBe('captured');
       });
     });
-
-    // ── The whole lifecycle ───────────────────────────────────────────────────
 
     describe('lifecycle', () => {
       it('runs authorize → capture → partial refund → refund the rest', async () => {

@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  formatAmount,
   InsufficientFundsError,
   LedgerError,
   MemoryLedger,
+  formatAmount,
   mintBoundary,
   parseAmount as amt,
-  recipes,
   rewardsEngine,
   type PostRequest,
 } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { serviceAuthHeaders, verifyServiceHeaders } from '@intafaced/contracts';
 import { createLedgerClient } from './ledger-client.js';
 import { fakeLedgerDoor, type DoorCall } from './ledger-door-fake.js';
@@ -21,8 +21,8 @@ function retained(body: string) {
 /**
  * THE WIRE SHAPE.
  *
- * `createLedgerClient` is a thin wrapper over the shared `createHttpLedgerClient` (signed as `svc-identity`, bounded
- * timeouts and retries). This client is the only way svc-identity touches a balance (§2, Doctrine §0.6), and the whole of
+ * `createLedgerClient` is a thin wrapper over the shared `createHttpRecipePoster` (signed as `svc-identity`, bounded
+ * timeouts and retries): it names a recipe and its inputs on svc-ledger's `postRecipe` door, and the ledger builds the post. This client is the only way svc-identity touches a balance (§2, Doctrine §0.6), and the whole of
  * its job is a translation: scaled bigint in memory, decimal string on the wire.
  *
  * The failure mode is loud today — `JSON.stringify` throws on a bigint, so a missed conversion crashes rather than
@@ -37,12 +37,18 @@ const SERVICE = 'svc-identity';
 const ASSET = 'USDT';
 const USER = '11111111-1111-4111-8111-111111111111';
 
-/** One payout leg, as the affiliate engine builds it (`planAffiliatePayout`): the beneficiary payout. */
-const movement = (id = 'p-1', amount = '1'): PostRequest =>
-  recipes.rewardPay({ rewardId: id, userId: USER, assetId: ASSET, amount: amt(amount), reason: 'affiliate.commission.paid' });
+/** One payout leg, as the affiliate engine names it (`planAffiliatePayout`): the beneficiary payout. */
+const movement = (id = 'p-1', amount = '1'): PostRecipeCall => ({
+  recipe: 'rewardPay',
+  input: { rewardId: id, userId: USER, assetId: ASSET, amount, reason: 'affiliate.commission.paid' },
+});
 /** The leg's other half: the pot sweep, which is a different recipe with its own module/reason/key. */
-const secondMovement = (amount = '100'): PostRequest =>
-  recipes.sweepFeesToRewards({ windowId: 'fee-event-1:b-1:0', sourceModule: 'pay', assetId: ASSET, amount: amt(amount) });
+const secondMovement = (amount = '100'): PostRecipeCall => ({
+  recipe: 'sweepFeesToRewards',
+  input: { windowId: 'fee-event-1:b-1:0', sourceModule: 'pay', assetId: ASSET, amount },
+});
+/** The post the ledger builds for a call: what a receipt must name. */
+const built = (call: PostRecipeCall): PostRequest => postRecipeRequest(call).request;
 const MOVEMENT_KEY = (id: string) => `reward:${id}`;
 const SECOND_KEY = 'token.fee.sweep:fee-event-1:b-1:0:pay:USDT';
 const SECOND_MODULE = 'token';
@@ -74,11 +80,34 @@ interface Captured {
 
 const realFetch = globalThis.fetch;
 let sent: Captured[];
-let respond: (path: string) => { status: number; body: unknown };
+let respond: (path: string, body: unknown) => { status: number; body: unknown };
+
+/** svc-ledger's receipt for a call: it names the key, module, reason and real booked entries as the record requires. */
+function receipt(body: unknown, txId = 'tx-1', hash = 'h1') {
+  const req = built(body as PostRecipeCall);
+  const entries = req.entries.map((e, i) => ({
+    id: `entry-${i + 1}`,
+    txId,
+    accountId: `acc-${e.direction}-${i + 1}`,
+    assetId: e.account.assetId,
+    direction: e.direction,
+    amount: formatAmount(e.amount),
+    balanceAfter: formatAmount(e.amount),
+  }));
+  return {
+    txId,
+    idempotencyKey: req.idempotencyKey,
+    module: req.module,
+    reason: req.reason,
+    hash,
+    postedAt: '2026-07-27T12:00:00.000Z',
+    entries,
+  };
+}
 
 beforeEach(() => {
   sent = [];
-  respond = () => ({ status: 200, body: { txId: 'tx-1', hash: 'h1', postedAt: '2026-07-27T12:00:00.000Z' } });
+  respond = (_path, body) => ({ status: 200, body: receipt(body) });
 
   globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = String(input);
@@ -91,7 +120,7 @@ beforeEach(() => {
       body: raw ? JSON.parse(raw) : undefined,
     });
 
-    const { status, body } = respond(new URL(url).pathname);
+    const { status, body } = respond(new URL(url).pathname, raw ? JSON.parse(raw) : undefined);
     return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
 });
@@ -113,20 +142,19 @@ function numbersIn(value: unknown, path = '$'): string[] {
   return [];
 }
 
-describe('post — amounts leave as decimal strings', () => {
-  it('serialises every entry amount as a decimal string', async () => {
-    await client().post(movement('p-amt', '100.5'));
+describe('postRecipe — amounts leave as decimal strings', () => {
+  it('sends the amount as a decimal string, and no entries: the ledger builds them', async () => {
+    await client().postRecipe(movement('p-amt', '100.5'));
 
-    const body = sent[0]!.body as { entries: Array<{ amount: unknown; account: unknown; direction: string }> };
-    expect(body.entries).toHaveLength(2);
-    for (const entry of body.entries) {
-      expect(typeof entry.amount).toBe('string');
-      expect(entry.amount).toBe('100.5');
-    }
+    const body = sent[0]!.body as { recipe: string; input: { amount: unknown }; entries?: unknown };
+    expect(body.recipe).toBe('rewardPay');
+    expect(typeof body.input.amount).toBe('string');
+    expect(body.input.amount).toBe('100.5');
+    expect(body.entries).toBeUndefined();
   });
 
   it('puts NO number anywhere in the payload — not one', async () => {
-    await client().post(secondMovement('1000'));
+    await client().postRecipe(secondMovement('1000'));
 
     // A blanket check rather than a per-field one: a future field carrying a number would otherwise slip in unnoticed
     // beside the ones asserted above.
@@ -136,46 +164,53 @@ describe('post — amounts leave as decimal strings', () => {
   it('survives JSON at all — a leaked bigint would throw before the request went out', async () => {
     // The regression this guards: dropping `formatAmount` and passing the bigint straight through. `JSON.stringify`
     // throws on bigint, so the failure is loud — but only if something exercises the path.
-    await expect(client().post(movement('p-json', '40'))).resolves.toBeDefined();
+    await expect(client().postRecipe(movement('p-json', '40'))).resolves.toBeDefined();
 
     expect(sent[0]!.raw).toContain('"amount":"40"');
   });
 
   it('preserves 18 decimal places exactly, where a float would not', async () => {
     const dust = '0.000000000000000001';
-    await client().post(movement('p-dust', dust));
+    await client().postRecipe(movement('p-dust', dust));
 
-    const body = sent[0]!.body as { entries: Array<{ amount: string }> };
-    expect(body.entries[0]!.amount).toBe(dust);
+    const body = sent[0]!.body as { input: { amount: string } };
+    expect(body.input.amount).toBe(dust);
     // Round-trips back to the same scaled bigint — the property a float breaks.
-    expect(amt(body.entries[0]!.amount)).toBe(amt(dust));
+    expect(amt(body.input.amount)).toBe(amt(dust));
   });
 
   it('preserves a value far beyond what a double can represent', async () => {
     // 2^53 is where Number stops being able to count. The ledger carries 38 digits, so this is an ordinary amount to it
     // and an impossible one to a float.
     const huge = '9007199254740993.000000000000000001';
-    await client().post(unfundedMovement('huge-amount-test', huge));
+    await client().postRecipe(movement('huge-amount-test', huge));
 
-    const body = sent[0]!.body as { entries: Array<{ amount: string }> };
-    expect(body.entries[0]!.amount).toBe(huge);
-    expect(Number(body.entries[0]!.amount).toString()).not.toBe(huge); // the float would have lost it
+    const body = sent[0]!.body as { input: { amount: string } };
+    expect(body.input.amount).toBe(huge);
+    expect(Number(body.input.amount).toString()).not.toBe(huge); // the float would have lost it
   });
 
-  it('sends the business key, module and reason the recipe decided', async () => {
-    await client().post(secondMovement('100'));
+  it('names the recipe and its inputs, never a key of its own: the ledger keys it, and the receipt must name that key', async () => {
+    const tx = await client().postRecipe(secondMovement('100'));
 
-    const body = sent[0]!.body as PostRequest;
-    expect(body.idempotencyKey).toBe(SECOND_KEY);
-    expect(body.module).toBe(SECOND_MODULE);
-    expect(body.reason).toBe(SECOND_REASON);
+    const body = sent[0]!.body as { recipe: string; idempotencyKey?: unknown };
+    expect(body.recipe).toBe('sweepFeesToRewards');
+    expect(body.idempotencyKey).toBeUndefined();
+    expect(tx.idempotencyKey).toBe(SECOND_KEY);
+    expect(tx.module).toBe(SECOND_MODULE);
+    expect(tx.reason).toBe(SECOND_REASON);
+  });
+
+  it('refuses a receipt for another key as an unknown outcome, never a success', async () => {
+    respond = () => ({ status: 200, body: receipt(movement('someone-else')) });
+    await expect(client().postRecipe(movement('p-mine'))).rejects.toThrow('svc-ledger invalid post acknowledgement; outcome unknown');
   });
 
   it('posts to the ledger, as JSON, and nowhere else', async () => {
-    await client().post(movement('p-2'));
+    await client().postRecipe(movement('p-2'));
 
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.url).toBe('http://ledger.test/trpc/post');
+    expect(sent[0]!.url).toBe('http://ledger.test/trpc/postRecipe');
     expect(sent[0]!.method).toBe('POST');
     expect(sent[0]!.headers['content-type']).toBe('application/json');
   });
@@ -184,11 +219,11 @@ describe('post — amounts leave as decimal strings', () => {
    * The credential actually leaves the process (§2).
    *
    * Worth its own assertion because the failure mode is silent in the wrong direction: a client that quietly omits
-   * these still works against a ledger that is not yet enforcing, and breaks only where it matters. `post` is a
-   * `serviceProcedure` now — an unsigned call is refused.
+   * these still works against a ledger that is not yet enforcing, and breaks only where it matters. `postRecipe` is a
+   * service door — an unsigned call is refused.
    */
   it('presents service credentials on every call', async () => {
-    await client().post(movement('p-auth'));
+    await client().postRecipe(movement('p-auth'));
 
     const headers = sent[0]!.headers;
     expect(headers['x-intafaced-service']).toBe(SERVICE);
@@ -208,14 +243,14 @@ describe('post — amounts leave as decimal strings', () => {
 
   /**
    * v1 signed identity and a timestamp only. A captured header plus a mutated amount still authenticated for 300
-   * seconds, and ledger accept-both still admits that. svc-identity must not send that shape: /trpc/post carries a body
+   * seconds, and ledger accept-both still admits that. svc-identity must not send that shape: /trpc/postRecipe carries a body
    * digest, so a v1 replay of a different amount is not what left this client.
    */
-  it('binds /trpc/post to the body so a captured v1 header with a mutated amount is not what svc-identity sends', async () => {
-    await client().post(movement('p-bind', '1'));
+  it('binds /trpc/postRecipe to the body so a captured v1 header with a mutated amount is not what svc-identity sends', async () => {
+    await client().postRecipe(movement('p-bind', '1'));
 
     const captured = sent[0]!;
-    expect(captured.url).toBe('http://ledger.test/trpc/post');
+    expect(captured.url).toBe('http://ledger.test/trpc/postRecipe');
     expect(captured.headers['x-intafaced-service-body']).toMatch(/^[0-9a-f]{64}$/);
 
     const honest = captured.raw;
@@ -252,12 +287,12 @@ describe('post — amounts leave as decimal strings', () => {
   });
 
   it('normalises a trailing slash on the base URL rather than doubling it', async () => {
-    await createLedgerClient('http://ledger.test/', SECRET).post(movement('p-3'));
-    expect(sent[0]!.url).toBe('http://ledger.test/trpc/post');
+    await createLedgerClient('http://ledger.test/', SECRET).postRecipe(movement('p-3'));
+    expect(sent[0]!.url).toBe('http://ledger.test/trpc/postRecipe');
   });
 
   it('returns the ledger transaction with its own id and hash', async () => {
-    const tx = await client().post(movement('p-4'));
+    const tx = await client().postRecipe(movement('p-4'));
 
     expect(tx.id).toBe('tx-1');
     expect(tx.hash).toBe('h1');
@@ -266,7 +301,7 @@ describe('post — amounts leave as decimal strings', () => {
   });
 
   it('resolves fetch per call, so a fetch installed after the client was built still sees the call', async () => {
-    const built = client();
+    const poster = client();
     const seen: string[] = [];
     const inner = globalThis.fetch;
     globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -274,8 +309,8 @@ describe('post — amounts leave as decimal strings', () => {
       return inner(input, init);
     }) as typeof fetch;
 
-    await built.post(movement('p-late'));
-    expect(seen).toEqual(['/trpc/post']);
+    await poster.postRecipe(movement('p-late'));
+    expect(seen).toEqual(['/trpc/postRecipe']);
   });
 });
 
@@ -285,7 +320,7 @@ describe('errors', () => {
 
     // 'insufficient funds' is a user who cannot cover it, 'frozen' is an operator having stopped the module. A caller
     // that cannot tell them apart cannot act on either.
-    await expect(client().post(movement('p-5'))).rejects.toThrow(/ledger\.insufficient_funds/);
+    await expect(client().postRecipe(movement('p-5'))).rejects.toThrow(/ledger\.insufficient_funds/);
   });
 
   it('rebuilds InsufficientFundsError from a 400 with its amounts: a payout from an empty pot is a typed refusal', async () => {
@@ -301,7 +336,7 @@ describe('errors', () => {
       },
     });
     const err = await client()
-      .post(movement('p-funds'))
+      .postRecipe(movement('p-funds'))
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(InsufficientFundsError);
     expect(sent).toHaveLength(1);
@@ -310,7 +345,7 @@ describe('errors', () => {
   it('keeps a frozen ledger a LedgerError with its code, and does not retry it', async () => {
     respond = () => ({ status: 412, body: { message: 'frozen', code: 'ledger.frozen' } });
     const err = await client()
-      .post(movement('p-frozen'))
+      .postRecipe(movement('p-frozen'))
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(LedgerError);
     expect((err as LedgerError).code).toBe('ledger.frozen');
@@ -319,12 +354,12 @@ describe('errors', () => {
 
   it('names the path and the status when the ledger refuses', async () => {
     respond = () => ({ status: 503, body: 'ledger.frozen' });
-    await expect(client().post(movement('p-503'))).rejects.toThrow(/\/trpc\/post failed \(503\)/);
+    await expect(client().postRecipe(movement('p-503'))).rejects.toThrow(/\/trpc\/postRecipe failed \(503\)/);
   });
 
   it('never retries a refusal: a 4xx is the ledger’s answer, sent once', async () => {
     respond = () => ({ status: 422, body: 'ledger.insufficient_funds' });
-    await expect(client().post(movement('p-422'))).rejects.toThrow(/insufficient_funds/);
+    await expect(client().postRecipe(movement('p-422'))).rejects.toThrow(/insufficient_funds/);
     expect(sent).toHaveLength(1);
   });
 });
@@ -338,12 +373,10 @@ describe('retries — bounded, same body, re-signed', () => {
     let attempts = 0;
     respond = () => {
       attempts += 1;
-      return attempts === 1
-        ? { status: 503, body: 'busy' }
-        : { status: 200, body: { txId: 'tx-r', hash: 'hr', postedAt: '2026-07-27T12:00:00.000Z' } };
+      return attempts === 1 ? { status: 503, body: 'busy' } : { status: 200, body: receipt(movement('p-retry'), 'tx-r', 'hr') };
     };
 
-    const tx = await client().post(movement('p-retry'));
+    const tx = await client().postRecipe(movement('p-retry'));
 
     expect(tx.id).toBe('tx-r');
     expect(sent).toHaveLength(2);
@@ -359,13 +392,26 @@ describe('retries — bounded, same body, re-signed', () => {
 
   it('gives up after two retries (three attempts) and throws the ledger’s refusal', async () => {
     respond = () => ({ status: 502, body: 'bad gateway' });
-    await expect(client().post(movement('p-502'))).rejects.toThrow(/\/trpc\/post failed \(502\)/);
+    await expect(client().postRecipe(movement('p-502'))).rejects.toThrow(/\/trpc\/postRecipe failed \(502\)/);
     expect(sent).toHaveLength(3);
   });
 
   it('refuses a malformed acknowledgement as an unknown outcome, never a success', async () => {
-    respond = () => ({ status: 200, body: { txId: '', hash: 'h', postedAt: 'invalid' } });
-    await expect(client().post(movement('p-bad-ack'))).rejects.toThrow('svc-ledger invalid post acknowledgement; outcome unknown');
+    respond = (_path, body) => ({ status: 200, body: { ...receipt(body), txId: '', postedAt: 'invalid' } });
+    await expect(client().postRecipe(movement('p-bad-ack'))).rejects.toThrow('svc-ledger invalid post acknowledgement; outcome unknown');
+  });
+
+  it('refuses a post acknowledgement with omitted/empty entries or blank account/asset as an unknown outcome', async () => {
+    respond = (_path, body) => ({ status: 200, body: { ...receipt(body), entries: [] } });
+    await expect(client().postRecipe(movement('p-empty-entries'))).rejects.toThrow(
+      'svc-ledger invalid post acknowledgement; outcome unknown',
+    );
+
+    respond = (_path, body) => {
+      const r = receipt(body);
+      return { status: 200, body: { ...r, entries: [{ ...r.entries[0]!, accountId: ' ' }, r.entries[1]!] } };
+    };
+    await expect(client().postRecipe(movement('p-blank-acct'))).rejects.toThrow('svc-ledger invalid post acknowledgement; outcome unknown');
   });
 });
 
@@ -389,20 +435,21 @@ describe('against a fake ledger door', () => {
   const request = (id = 'p-door') => movement(id, '12.5');
 
   it(`authenticates as exactly ${SERVICE} on every call (a wrong secret would be a 401)`, async () => {
-    await door().post(request('p-auth-1'));
-    await door().post(request('p-auth-1b'));
+    await door().postRecipe(request('p-auth-1'));
+    await door().postRecipe(request('p-auth-1b'));
     expect(calls.map((c) => [c.path, c.service])).toEqual([
-      ['/trpc/post', SERVICE],
-      ['/trpc/post', SERVICE],
+      ['/trpc/postRecipe', SERVICE],
+      ['/trpc/postRecipe', SERVICE],
     ]);
     await expect(
-      createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!').post(request('p-auth-2')),
+      createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!').postRecipe(request('p-auth-2')),
     ).rejects.toThrow(/401|unauthenticated/);
   });
 
   it('returns the entries the ledger booked on the post receipt, as scaled bigints', async () => {
-    const req = request();
-    const tx = await door().post(req);
+    const call = request();
+    const req = built(call);
+    const tx = await door().postRecipe(call);
 
     expect(tx.entries).toHaveLength(req.entries.length);
     expect(tx.entries.every((e) => e.txId === tx.id)).toBe(true);
@@ -413,18 +460,18 @@ describe('against a fake ledger door', () => {
   });
 
   it('a retry of the same key returns the original booking, not a second one', async () => {
-    const req = request();
-    const first = await door().post(req);
-    const again = await door().post(req);
+    const call = request();
+    const first = await door().postRecipe(call);
+    const again = await door().postRecipe(call);
     expect(again.id).toBe(first.id);
     expect((await book.balance(rewardsEngine(ASSET))).amount).toBe(amt('1000') - amt('12.5'));
   });
 
   it('rehydrates a ledger refusal with its own error text, and keeps it a LedgerError with its code', async () => {
     // The same key with a different body is the ledger refusing, not an outage.
-    await door().post(request());
+    await door().postRecipe(request());
     const err = await door()
-      .post(movement('p-door', '99'))
+      .postRecipe(movement('p-door', '99'))
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(LedgerError);
     expect((err as LedgerError).code).toBe('ledger.idempotency_conflict');
@@ -433,7 +480,7 @@ describe('against a fake ledger door', () => {
 
   it('a refused payout over the wire is an InsufficientFundsError, as the service branches on it', async () => {
     const err = await door()
-      .post(movement('p-broke', '5000'))
+      .postRecipe(movement('p-broke', '5000'))
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(InsufficientFundsError);
   });
@@ -446,10 +493,10 @@ describe('against a fake ledger door', () => {
       return spy(input, init);
     }) as typeof fetch;
 
-    await door().post(request());
-    await expect(createLedgerClient('http://ledger.test', DOOR_SECRET + 'x').post(request('p-leak-1'))).rejects.toThrow();
+    await door().postRecipe(request());
+    await expect(createLedgerClient('http://ledger.test', DOOR_SECRET + 'x').postRecipe(request('p-leak-1'))).rejects.toThrow();
     const failure = await createLedgerClient('http://ledger.test', DOOR_SECRET + 'x')
-      .post(request('p-leak-2'))
+      .postRecipe(request('p-leak-2'))
       .catch((e: Error) => e);
 
     expect(seen.length).toBeGreaterThan(0);
@@ -461,9 +508,12 @@ describe('against a fake ledger door', () => {
   });
 });
 
-/** The affiliate payout needs `post` and nothing else: the narrow type is the enforcement, this pins the runtime shape. */
-describe('capability — post only', () => {
-  it('hands identity nothing but post: no balance, no balances, no lookups', () => {
-    expect(Object.keys(client())).toEqual(['post']);
+/**
+ * The affiliate payout needs `postRecipe`, read-only original-key receipt lookup (`getTxReceiptByKey`), and account-id
+ * resolution (`resolveAccountId`) — and nothing else: no raw post, no balance amounts, no balances list, no arbitrary getTx.
+ */
+describe('capability — narrow affiliate payout surface only', () => {
+  it('hands identity only postRecipe, getTxReceiptByKey, and resolveAccountId: no raw post, no balance, no balances, no getTx', () => {
+    expect(Object.keys(client())).toEqual(['postRecipe', 'getTxReceiptByKey', 'resolveAccountId']);
   });
 });

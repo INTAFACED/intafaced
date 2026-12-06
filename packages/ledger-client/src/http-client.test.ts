@@ -1,14 +1,31 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LEDGER_ACK_INVALID_MESSAGE, createHttpLedgerClient, createLedgerTransport } from './http-client.js';
 import { parseAmount as amt } from './money.js';
-import { recipes } from './recipes/index.js';
+import { postRecipeRequest, type PostRecipeCall } from './post-recipe-record.js';
 import { InsufficientFundsError, LedgerError } from './types.js';
 import { classifyPostOutcome, provesPostNotCommitted } from './post-outcome.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
-const request = recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('50'), rail: 'test', railRef: 'http-client-1' });
+const recipeCall: PostRecipeCall = {
+  recipe: 'deposit',
+  input: { userId: USER, assetId: 'USDT', amount: '50', rail: 'test', railRef: 'http-client-1' },
+};
+const request = postRecipeRequest(recipeCall).request;
 const AT = '2026-10-13T12:00:00.000Z';
-const ack = (extra: Record<string, unknown> = {}) => ({ txId: 'tx-1', hash: 'h-1', postedAt: AT, ...extra });
+const DEFAULT_ENTRIES = [
+  { id: '7', txId: 'tx-1', accountId: 'a-1', assetId: 'USDT', direction: 'debit', amount: '50', balanceAfter: '50' },
+  { id: '8', txId: 'tx-1', accountId: 'a-2', assetId: 'USDT', direction: 'credit', amount: '50', balanceAfter: '-50' },
+];
+const ack = (extra: Record<string, unknown> = {}) => ({
+  txId: 'tx-1',
+  hash: 'h-1',
+  postedAt: AT,
+  idempotencyKey: request.idempotencyKey,
+  module: request.module,
+  reason: request.reason,
+  entries: DEFAULT_ENTRIES,
+  ...extra,
+});
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -23,7 +40,7 @@ function harness(responses: Array<Response | Error>, over: Partial<Parameters<ty
     if (!next) throw new Error('no more responses queued');
     if (next instanceof Error) throw next;
     return next;
-  }) as unknown as typeof globalThis.fetch;
+  }) as typeof globalThis.fetch;
   const options = {
     baseUrl: 'http://ledger.internal:4001/',
     sign: (payload: string) => ({ 'x-sig': `sig-${(signed += 1)}:${payload.length}` }),
@@ -43,9 +60,9 @@ describe('the signer is told what is being sent', () => {
         return { 'x-sig': 'k' };
       },
     });
-    await h.client.post(request);
+    await h.client.postRecipe(recipeCall);
     expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatchObject({ method: 'POST', url: 'http://ledger.internal:4001/trpc/post', contentType: 'application/json' });
+    expect(seen[0]).toMatchObject({ method: 'POST', url: 'http://ledger.internal:4001/trpc/postRecipe', contentType: 'application/json' });
     expect(seen[0]!.url).toBe(h.calls[0]!.url);
     expect(seen[0]!.payload).toBe(h.calls[0]!.body);
   });
@@ -58,20 +75,27 @@ describe('the signer is told what is being sent', () => {
         return { 'x-sig': 'k' };
       },
     });
-    await h.client.post(request);
-    expect(urls).toEqual(['/trpc/post', '/trpc/post']);
+    await h.client.postRecipe(recipeCall);
+    expect(urls).toEqual(['/trpc/postRecipe', '/trpc/postRecipe']);
   });
 });
 
-describe('createHttpLedgerClient.post', () => {
+describe('createHttpLedgerClient.postRecipe', () => {
+  it('exposes no raw post method — callers post only by named recipe', () => {
+    const h = harness([]);
+    expect('post' in h.client).toBe(false);
+    // @ts-expect-error LedgerClient has no raw post; callers name a recipe through postRecipe
+    void h.client.post;
+  });
+
   it('signs the exact bytes it sends, with a timeout armed', async () => {
     const h = harness([json(ack())]);
-    await h.client.post(request);
+    await h.client.postRecipe(recipeCall);
     const call = h.calls[0]!;
-    expect(call.url).toBe('http://ledger.internal:4001/trpc/post');
+    expect(call.url).toBe('http://ledger.internal:4001/trpc/postRecipe');
     expect(call.headers['x-sig']).toBe(`sig-1:${call.body.length}`);
     expect(call.signal).toBeInstanceOf(AbortSignal);
-    expect(JSON.parse(call.body)).toMatchObject({ idempotencyKey: request.idempotencyKey, entries: [{ amount: '50' }, { amount: '50' }] });
+    expect(JSON.parse(call.body)).toEqual(recipeCall);
   });
 
   it('returns the booked entries on the receipt so receipt checks compare real accounts and amounts', async () => {
@@ -79,7 +103,7 @@ describe('createHttpLedgerClient.post', () => {
       { id: '7', txId: 'tx-1', accountId: 'a-1', assetId: 'USDT', direction: 'debit', amount: '50', balanceAfter: '50' },
       { id: '8', txId: 'tx-1', accountId: 'a-2', assetId: 'USDT', direction: 'credit', amount: '50', balanceAfter: '-50' },
     ];
-    const tx = await harness([json(ack({ entries }))]).client.post(request);
+    const tx = await harness([json(ack({ entries }))]).client.postRecipe(recipeCall);
     expect(tx.entries).toEqual([
       { id: '7', txId: 'tx-1', accountId: 'a-1', assetId: 'USDT', direction: 'debit', amount: amt('50'), balanceAfter: amt('50') },
       { id: '8', txId: 'tx-1', accountId: 'a-2', assetId: 'USDT', direction: 'credit', amount: amt('50'), balanceAfter: -amt('50') },
@@ -87,8 +111,11 @@ describe('createHttpLedgerClient.post', () => {
     expect(tx.postedAt.toISOString()).toBe(AT);
   });
 
-  it('keeps working against an older ledger that returns no entries', async () => {
-    expect((await harness([json(ack())]).client.post(request)).entries).toEqual([]);
+  it('rejects a receipt missing entries or with a mismatched key/module/reason', async () => {
+    await expect(harness([json(ack({ entries: undefined }))]).client.postRecipe(recipeCall)).rejects.toThrow(LEDGER_ACK_INVALID_MESSAGE);
+    await expect(harness([json(ack({ idempotencyKey: 'wrong-key' }))]).client.postRecipe(recipeCall)).rejects.toThrow(
+      LEDGER_ACK_INVALID_MESSAGE,
+    );
   });
 
   it.each([
@@ -102,15 +129,21 @@ describe('createHttpLedgerClient.post', () => {
       'bad entry amount',
       ack({ entries: [{ id: '1', txId: 'tx-1', accountId: 'a', assetId: 'USDT', direction: 'debit', amount: 'abc', balanceAfter: '1' }] }),
     ],
+    [
+      'entry naming a foreign txId',
+      ack({
+        entries: [{ id: '1', txId: 'tx-other', accountId: 'a', assetId: 'USDT', direction: 'debit', amount: '50', balanceAfter: '50' }],
+      }),
+    ],
   ])('treats a malformed acknowledgement (%s) as an unknown outcome, never a success', async (_label, body) => {
-    await expect(harness([json(body)]).client.post(request)).rejects.toThrow(LEDGER_ACK_INVALID_MESSAGE);
+    await expect(harness([json(body)]).client.postRecipe(recipeCall)).rejects.toThrow(LEDGER_ACK_INVALID_MESSAGE);
   });
 });
 
 describe('retries', () => {
   it('retries a network error and a 503, re-signing each attempt, then succeeds', async () => {
     const h = harness([new TypeError('fetch failed'), json({ error: 'busy' }, 503), json(ack())]);
-    const tx = await h.client.post(request);
+    const tx = await h.client.postRecipe(recipeCall);
     expect(tx.id).toBe('tx-1');
     expect(h.calls).toHaveLength(3);
     expect(new Set(h.calls.map((c) => c.headers['x-sig'])).size).toBe(3);
@@ -120,10 +153,10 @@ describe('retries', () => {
 
   it('gives up after the budget and surfaces the last error', async () => {
     const h = harness([new TypeError('a'), new TypeError('b'), new TypeError('c')]);
-    await expect(h.client.post(request)).rejects.toThrow('c');
+    await expect(h.client.postRecipe(recipeCall)).rejects.toThrow('c');
     expect(h.calls).toHaveLength(3);
     const none = harness([new TypeError('x')], { retries: 0 });
-    await expect(none.client.post(request)).rejects.toThrow('x');
+    await expect(none.client.postRecipe(recipeCall)).rejects.toThrow('x');
     expect(none.calls).toHaveLength(1);
   });
 
@@ -131,22 +164,22 @@ describe('retries', () => {
     // One attempt, refused: proof nothing committed.
     const refusal = { code: 'ledger.frozen', message: 'frozen' };
     const first = harness([json(refusal, 412)]);
-    const once = await first.client.post(request).catch((e: unknown) => e);
+    const once = await first.client.postRecipe(recipeCall).catch((e: unknown) => e);
     expect(classifyPostOutcome(once)).toBe('refused');
     expect(provesPostNotCommitted(once)).toBe(true);
     // The first attempt was lost, the second was refused: the first may still land.
     const retried = harness([new TypeError('fetch failed'), json(refusal, 412)]);
-    const second = await retried.client.post(request).catch((e: unknown) => e);
+    const second = await retried.client.postRecipe(recipeCall).catch((e: unknown) => e);
     expect(classifyPostOutcome(second)).toBe('refused');
     expect(provesPostNotCommitted(second)).toBe(false);
     // Connect failures on every attempt: nothing is proven, because the first may have connected before a restart.
     const refused = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
     const none = harness([refused, refused, refused]);
-    const gaveUp = await none.client.post(request).catch((e: unknown) => e);
+    const gaveUp = await none.client.postRecipe(recipeCall).catch((e: unknown) => e);
     expect(classifyPostOutcome(gaveUp)).toBe('unknown');
     // With a single attempt and a connect failure, nothing was sent.
     const single = harness([refused], { retries: 0 });
-    const unsent = await single.client.post(request).catch((e: unknown) => e);
+    const unsent = await single.client.postRecipe(recipeCall).catch((e: unknown) => e);
     expect(classifyPostOutcome(unsent)).toBe('unsent');
     expect(provesPostNotCommitted(unsent)).toBe(true);
   });
@@ -170,7 +203,7 @@ describe('retries', () => {
       [500, { code: 'ledger.something', message: 'bug' }],
     ] as const) {
       const h = harness([json(body, status), json(ack())]);
-      await expect(h.client.post(request)).rejects.toBeInstanceOf(LedgerError);
+      await expect(h.client.postRecipe(recipeCall)).rejects.toBeInstanceOf(LedgerError);
       expect(h.calls).toHaveLength(1);
     }
   });
@@ -189,9 +222,9 @@ describe('retries', () => {
         400,
       ),
     ]);
-    await expect(funds.client.post(request)).rejects.toBeInstanceOf(InsufficientFundsError);
+    await expect(funds.client.postRecipe(recipeCall)).rejects.toBeInstanceOf(InsufficientFundsError);
     const conflict = harness([json({ code: 'ledger.idempotency_conflict', message: 'taken' }, 409)]);
-    await expect(conflict.client.post(request)).rejects.toMatchObject({ code: 'ledger.idempotency_conflict' });
+    await expect(conflict.client.postRecipe(recipeCall)).rejects.toMatchObject({ code: 'ledger.idempotency_conflict' });
   });
 
   it('lets the caller map a refusal (typed funds failure) without a second copy of the client', async () => {
@@ -199,7 +232,7 @@ describe('retries', () => {
       async (error: Error, f: { status: number; path: string }) => new Error(`mapped ${f.status} ${f.path} ${error.message}`),
     );
     const h = harness([json({ code: 'ledger.frozen', message: 'frozen' }, 412)], { mapError });
-    await expect(h.client.post(request)).rejects.toThrow('mapped 412 /trpc/post frozen');
+    await expect(h.client.postRecipe(recipeCall)).rejects.toThrow('mapped 412 /trpc/postRecipe frozen');
   });
 });
 
@@ -324,8 +357,17 @@ describe('getTx', () => {
     ['blank hash', foundById({ hash: '' })],
     ['no entries (a booked tx always has at least two legs)', foundById({ entries: [] })],
     ['a single leg', foundById({ entries: [{ accountId: 'a', assetId: 'USDT', direction: 'debit', amount: '1' }] })],
+    ['meta is an array', foundById({ meta: ['not', 'an', 'object'] })],
+    ['meta is null', foundById({ meta: null })],
+    ['meta is a string', foundById({ meta: 'bad' })],
   ])('throws, never null or a success, on a malformed answer (%s)', async (_label, body) => {
     await expect(harness([json(body)]).client.getTx(TX_ID)).rejects.toThrow();
+  });
+
+  it('preserves booked metadata returned by txById instead of dropping it to empty object', async () => {
+    const meta = { rail: 'test', railRef: 'r-4533', nested: { fee: '0.25' } };
+    const tx = await harness([json(foundById({ meta }))]).client.getTx(TX_ID);
+    expect(tx?.meta).toEqual(meta);
   });
 
   it('refuses an answer for a different transaction than the one asked for', async () => {
@@ -335,13 +377,14 @@ describe('getTx', () => {
 });
 
 describe('getTxByKey', () => {
-  it('chains txByKey to txById so the result carries the real entries', async () => {
-    const h = harness([json(foundByKey()), json(foundById())]);
+  it('chains txByKey to txById so the result carries the real entries and metadata', async () => {
+    const meta = { rail: 'test', railRef: 'dep-9' };
+    const h = harness([json(foundByKey()), json(foundById({ meta }))]);
     const tx = await h.client.getTxByKey(KEY);
     expect(h.calls.map((c) => c.url)).toEqual(['http://ledger.internal:4001/trpc/txByKey', 'http://ledger.internal:4001/trpc/txById']);
     expect(JSON.parse(h.calls[0]!.body)).toEqual({ idempotencyKey: KEY });
     expect(JSON.parse(h.calls[1]!.body)).toEqual({ txId: TX_ID });
-    expect(tx).toMatchObject({ id: TX_ID, idempotencyKey: KEY, hash: 'h-9', module: 'deposit', postedAt: new Date(AT) });
+    expect(tx).toMatchObject({ id: TX_ID, idempotencyKey: KEY, hash: 'h-9', module: 'deposit', meta, postedAt: new Date(AT) });
     expect(tx!.entries).toEqual([
       { id: '', txId: TX_ID, accountId: 'a-1', assetId: 'USDT', direction: 'debit', amount: amt('50'), balanceAfter: 0n },
       { id: '', txId: TX_ID, accountId: 'a-2', assetId: 'USDT', direction: 'credit', amount: amt('50.25'), balanceAfter: 0n },
@@ -363,6 +406,16 @@ describe('getTxByKey', () => {
   it('throws when txById says the transaction was booked under another key', async () => {
     const h = harness([json(foundByKey()), json(foundById({ idempotencyKey: 'someone-else' }))]);
     await expect(h.client.getTxByKey(KEY)).rejects.toThrow(/another key/);
+  });
+
+  it.each([
+    ['hash', { hash: 'v2:different' }],
+    ['module', { module: 'other' }],
+    ['reason', { reason: 'other.reason' }],
+    ['postedAt', { postedAt: '2026-10-14T00:00:00.000Z' }],
+  ])('throws when txByKey and txById disagree on %s', async (field, override) => {
+    const h = harness([json(foundByKey()), json(foundById(override))]);
+    await expect(h.client.getTxByKey(KEY)).rejects.toThrow(new RegExp(`inconsistent.*${field}`));
   });
 
   it.each([
@@ -392,7 +445,7 @@ describe('deadlineMs', () => {
           vi.setSystemTime(Date.now() + ms);
         },
       });
-      await expect(h.client.post(request)).rejects.toThrow(/503/);
+      await expect(h.client.postRecipe(recipeCall)).rejects.toThrow(/503/);
       // attempt 1 at t=0, back off 100, attempt 2 at t=100, the 200ms backoff no longer fits in the 150ms left.
       expect(h.calls).toHaveLength(2);
       expect(sleeps).toEqual([100]);
@@ -411,7 +464,7 @@ describe('deadlineMs', () => {
         deadlineMs: 500,
         timeoutMs: 15_000,
       });
-      await h.client.post(request);
+      await h.client.postRecipe(recipeCall);
       expect(timeoutSpy).toHaveBeenCalledTimes(2);
       expect(timeoutSpy.mock.calls[0]![0]).toBe(500);
     } finally {
@@ -435,9 +488,9 @@ describe('deadlineMs', () => {
           n += 1;
           vi.setSystemTime(Date.now() + 1_000);
           throw new TypeError(`slow failure ${n}`);
-        }) as unknown as typeof globalThis.fetch,
+        }) as typeof globalThis.fetch,
       };
-      await expect(createLedgerTransport(options)('/trpc/post', {})).rejects.toThrow('slow failure 1');
+      await expect(createLedgerTransport(options)('/trpc/postRecipe', {})).rejects.toThrow('slow failure 1');
       expect(n).toBe(1);
     } finally {
       vi.useRealTimers();
@@ -447,7 +500,7 @@ describe('deadlineMs', () => {
   it('bounds real elapsed time with a tiny deadline against an always-503 ledger', async () => {
     const h = harness(unavailable(), { retries: 5, retryBaseDelayMs: 20, deadlineMs: 50, sleep: undefined });
     const started = Date.now();
-    await expect(h.client.post(request)).rejects.toThrow();
+    await expect(h.client.postRecipe(recipeCall)).rejects.toThrow();
     expect(Date.now() - started).toBeLessThan(500);
     expect(h.calls.length).toBeGreaterThanOrEqual(1);
     expect(h.calls.length).toBeLessThan(6);
@@ -455,7 +508,7 @@ describe('deadlineMs', () => {
 
   it('changes nothing when unset: the full retry budget still runs', async () => {
     const h = harness(unavailable(), { retries: 3 });
-    await expect(h.client.post(request)).rejects.toThrow();
+    await expect(h.client.postRecipe(recipeCall)).rejects.toThrow();
     expect(h.calls).toHaveLength(4);
   });
 });
@@ -463,7 +516,7 @@ describe('deadlineMs', () => {
 describe('statuses that are still not retried', () => {
   it.each([429, 500, 401, 409])('does not retry a %i', async (status) => {
     const h = harness([json({ code: 'ledger.something', message: 'no' }, status), json(ack())], { deadlineMs: 10_000 });
-    await expect(h.client.post(request)).rejects.toBeInstanceOf(LedgerError);
+    await expect(h.client.postRecipe(recipeCall)).rejects.toBeInstanceOf(LedgerError);
     expect(h.calls).toHaveLength(1);
     expect(h.sleeps).toEqual([]);
   });

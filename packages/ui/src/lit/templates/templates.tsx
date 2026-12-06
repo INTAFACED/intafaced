@@ -11,11 +11,11 @@ import type { RoomProps } from './types.js';
 type Slot = React.ReactNode;
 const isPro = (p: RoomProps) => p.mode === 'pro';
 
-// ---- Overview: balance or business home ---------------------------------------------------------------------
-
 export interface OverviewProps extends RoomProps {
   /** The balance on a money surface, with its breakdown grouped by protection. */
   hero: Slot;
+  /** The hint lines under the hero's figure it keeps room for while loading and once loaded (Region's `reserve`). */
+  heroReserve?: number;
   /** At most four action keys, on one line. */
   actions?: Slot;
   /** Tasks the person must act on. */
@@ -38,7 +38,7 @@ export function OverviewTemplate(p: OverviewProps) {
       </Region>
       <div className="lt-grid lt-grid-main-side">
         <div className="lt-col-main">
-          <Region name="hero" data primary ghost="figure" label="Balance">
+          <Region name="hero" data primary ghost="figure" label="Balance" reserve={p.heroReserve}>
             {p.hero}
           </Region>
           <Region name="actions" data label="Actions" ghost="keys">
@@ -65,8 +65,6 @@ export function OverviewTemplate(p: OverviewProps) {
     </RoomFrame>
   );
 }
-
-// ---- Record list: filters, table, export; and each record's own page ---------------------------------------
 
 export interface RecordListProps extends RoomProps {
   filters?: Slot;
@@ -122,8 +120,6 @@ export function RecordListTemplate(p: RecordListProps) {
     </RoomFrame>
   );
 }
-
-// ---- Monitor: key figures, status panels, charts over time --------------------------------------------------
 
 export interface MonitorProps extends RoomProps {
   /** Two to four key figures with their period. Simple shows the first only. */
@@ -185,8 +181,6 @@ export function MonitorTemplate(p: MonitorProps) {
     </RoomFrame>
   );
 }
-
-// ---- Flow: one task, review, receipt ------------------------------------------------------------------------
 
 export interface FlowProps extends RoomProps {
   /** Step names and where the person is. Simple asks one question per screen on a phone. */
@@ -254,8 +248,6 @@ export function FlowTemplate(p: FlowProps) {
   );
 }
 
-// ---- Settings: sections of switches, limits, keys -----------------------------------------------------------
-
 export interface SettingsProps extends RoomProps {
   /** Section index: a list on a phone (then each section is its own page), a column on a computer. */
   index?: Slot;
@@ -284,8 +276,6 @@ export function SettingsTemplate(p: SettingsProps) {
     </RoomFrame>
   );
 }
-
-// ---- Catalogue: browse products, pick one -------------------------------------------------------------------
 
 export interface CatalogueProps extends RoomProps {
   filters?: Slot;
@@ -326,8 +316,6 @@ export function CatalogueTemplate(p: CatalogueProps) {
   );
 }
 
-// ---- Desk: chart, book, ticket ------------------------------------------------------------------------------
-
 export interface DeskProps extends RoomProps {
   /** Pair, last price with its time, 24 h figures. */
   instrument: Slot;
@@ -338,6 +326,24 @@ export interface DeskProps extends RoomProps {
   ticket: Slot;
   orders?: Slot;
   pairs?: Slot;
+  /**
+   * Pro, on a computer: the person's own arrangement of the side-by-side panels, left to right, each with its width
+   * (a CSS track: "13.5rem", "minmax(0, 1fr)"). The instrument runs across the top, the ticket takes the last column,
+   * the orders run across the bottom. Absent, the desk's own arrangement.
+   */
+  arrangement?: { columns: readonly { region: 'pairs' | 'chart' | 'book' | 'tape'; width: string }[] };
+}
+
+const TICKET_TRACK = '18.75rem';
+
+function arrangedStyle(arrangement: NonNullable<DeskProps['arrangement']>): React.CSSProperties {
+  const names = [...arrangement.columns.map((c) => c.region), 'ticket'];
+  const row = (fill: (name: string) => string) => `'${names.map(fill).join(' ')}'`;
+  const style: React.CSSProperties & Record<`--${string}`, string> = {
+    '--lt-desk-columns': [...arrangement.columns.map((c) => c.width), TICKET_TRACK].join(' '),
+    '--lt-desk-areas': [row(() => 'instrument'), row((n) => n), row(() => 'orders')].join(' '),
+  };
+  return style;
 }
 
 /**
@@ -358,7 +364,12 @@ export function DeskTemplate(p: DeskProps) {
   }
   return (
     <RoomFrame {...p} template="desk">
-      <div className="lt-desk" data-desk={pro ? 'pro' : 'simple'}>
+      <div
+        className="lt-desk"
+        data-desk={pro ? 'pro' : 'simple'}
+        data-arranged={pro && p.arrangement ? '' : undefined}
+        style={pro && p.arrangement ? arrangedStyle(p.arrangement) : undefined}
+      >
         <Region name="instrument" data ghost="figure" label="Price">
           {p.instrument}
         </Region>
@@ -392,8 +403,6 @@ export function DeskTemplate(p: DeskProps) {
     </RoomFrame>
   );
 }
-
-// ---- Reading: help, status, docs, fees ----------------------------------------------------------------------
 
 export interface ReadingProps extends RoomProps {
   /** Date and reading time. */

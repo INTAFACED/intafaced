@@ -11,6 +11,13 @@ export const deskListingSchema = listingSchema.extend({
   lifecycle: z.object({ state: z.string() }).passthrough().nullish(),
   /** The nearest maintenance window svc-notify publishes for this market (J-cex-spot-14 #5). */
   upcomingMaintenance: upcomingMaintenanceSchema,
+  /** When the session next opens or closes; read to say when a shut market opens (J-cex-spot-14 #6). */
+  nextSessionChange: z.object({ open: z.boolean(), timestamp: z.number() }).passthrough().nullish(),
+  /** A new listing's opening window end, while it is ahead (J-cex-spot-14 #7); null or absent when there is none. */
+  openingWindowEndsAt: z.string().datetime({ offset: true }).nullish(),
+  /** The higher-risk zone (J-cex-spot-14 #7) and its owner cap on one order's value; null outside the zone or unset. */
+  zone: z.enum(['higher_risk']).nullish(),
+  zoneOrderCap: z.string().nullish(),
   // The operator limits as published for the pair; "not set" where the owner published none.
   pairRules: z
     .object({ protection: z.object({ collar: z.string(), openOrdersPerMarket: z.string() }).passthrough() })
@@ -43,6 +50,16 @@ export interface DeskMarket {
   band?: string | null;
   /** How many orders one account may have open here; null when none is published. */
   openOrderCap?: string | null;
+  /** The market's session is shut now (J-cex-spot-14 #6): an order is refused and is not queued. */
+  sessionShut?: boolean;
+  /** Epoch ms the shut session next opens, or null when not known. */
+  opensAt?: number | null;
+  /** Epoch ms a new listing's opening window ends (J-cex-spot-14 #7): limit orders only until then; null when none. */
+  openingWindowEndsAt?: number | null;
+  /** In the higher-risk zone (J-cex-spot-14 #7): limit orders only, each worth at most `zoneOrderCap`. */
+  zone?: 'higher_risk' | null;
+  /** The zone's cap on one order's value in the quote asset, as a decimal string; null: unset, no order is taken. */
+  zoneOrderCap?: string | null;
 }
 
 /** A published operator value, or null for "not set" (or no rules read at all): never a default. */
@@ -63,6 +80,11 @@ export function toDeskMarket(listing: DeskListing): DeskMarket {
     maintenance: maintenanceOf(listing.upcomingMaintenance),
     band: published(listing.pairRules?.protection.collar),
     openOrderCap: published(listing.pairRules?.protection.openOrdersPerMarket),
+    sessionShut: listing.sessionOpen === false,
+    opensAt: listing.sessionOpen === false && listing.nextSessionChange?.open ? listing.nextSessionChange.timestamp : null,
+    openingWindowEndsAt: listing.openingWindowEndsAt ? Date.parse(listing.openingWindowEndsAt) : null,
+    zone: listing.zone ?? null,
+    zoneOrderCap: listing.zone ? (listing.zoneOrderCap ?? null) : null,
   };
 }
 
@@ -73,7 +95,7 @@ export type NamedMode = (typeof NAMED_MODES)[number];
  * The modes the desk keeps its form on in. Limit-only and post-only take some orders; cancel-only takes none, and the
  * form stays so the person is told why in words before Confirm (`trade.mode_cancel_only`), and open orders still cancel.
  */
-export const DESK_MODES = ['OPEN', 'POST_ONLY', 'LIMIT_ONLY', 'CANCEL_ONLY'] as const;
+const DESK_MODES = ['OPEN', 'POST_ONLY', 'LIMIT_ONLY', 'CANCEL_ONLY'] as const;
 /**
  * Whether the desk offers Flatten (a market close): OPEN, or limit-only, whose allowed actions keep CLOSE. Post-only and
  * cancel-only refuse it at the service, so the button is not offered there.
@@ -111,6 +133,21 @@ export function toDeskMarkets(listings: readonly DeskListing[]): DeskMarket[] {
 
 /** "BTC/USDT" -> "BTC-USDT": the shape the desk route uses. */
 export const pairOf = (symbol: string): string => symbol.replace('/', '-');
+
+/**
+ * The venue market `symbol` names: the one listed exactly so, else the only one that reads the same in any case; none when
+ * nothing does, or when two do and the case can't tell them apart. An address writes a market in capitals (`/trade/futures/`
+ * and `/trade/spot/` route through `normalizePair`), while the venue keeps its own case (`xyz:TSLA-PERP`, `kPEPE-PERP`), so
+ * an exact match alone sends those markets' desks to another one.
+ */
+export function venueMarketNamed<M extends { symbol: string }>(markets: readonly M[], symbol: string | null): M | undefined {
+  if (symbol === null) return undefined;
+  const exact = markets.find((m) => m.symbol === symbol);
+  if (exact) return exact;
+  const wanted = symbol.toUpperCase();
+  const alike = markets.filter((m) => m.symbol.toUpperCase() === wanted);
+  return alike.length === 1 ? alike[0] : undefined;
+}
 
 /** The market a route pair names (`BTC-USDT`, any case or separator the router already normalised). */
 export function findMarket(markets: readonly DeskMarket[], pair: string): DeskMarket | undefined {

@@ -1,5 +1,6 @@
 import { roomWords } from '../rooms/refusals';
-import { Button, KeyValue } from '../rooms/ui';
+import { Button } from '@intafaced/ui/lit';
+import { KeyValue } from '@intafaced/ui/lit/templates';
 import { buildCsv, CSV_COLUMNS, csvFileName, type ReadQuote } from './model';
 import { otcCopy } from './copy';
 
@@ -17,13 +18,13 @@ export function ExportTab({ read, now }: { read: readonly ReadQuote[]; now: numb
   const { t } = otcCopy.useCopy();
   return (
     <div className="flex max-w-2xl flex-col gap-3">
-      <p className="m-0 text-sm text-fg">{t('Export label')}</p>
-      <p className="m-0 text-xs text-fg-2">{t('Export columns', { columns: CSV_COLUMNS.join(', ') })}</p>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="secondary" size={32} disabled={read.length === 0} onClick={() => download(csvFileName(now), buildCsv(read))}>
+      <p className="lt-text lt-small">{t('Export label')}</p>
+      <p className="lt-hint">{t('Export columns', { columns: CSV_COLUMNS.join(', ') })}</p>
+      <div className="lt-toolbar">
+        <Button size="sm" disabled={read.length === 0} onClick={() => download(csvFileName(now), buildCsv(read))}>
           {t('Download CSV')}
         </Button>
-        <span className="text-sm text-fg-2">{read.length === 0 ? t('Export none') : t('Export count', { count: read.length })}</span>
+        <span className="lt-hint">{read.length === 0 ? t('Export none') : t('Export count', { count: read.length })}</span>
       </div>
     </div>
   );
@@ -39,17 +40,17 @@ export function AllocationTab() {
   const { t } = otcCopy.useCopy();
   return (
     <div className="flex max-w-2xl flex-col gap-4">
-      <p className="m-0 text-sm text-fg-2">{t('Allocation intro')}</p>
+      <p className="lt-hint">{t('Allocation intro')}</p>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {REFUSALS.map(({ title, code }) => {
           const words = roomWords({ code });
           return (
-            <li key={code} className="rounded-md border border-line bg-panel p-3">
-              <h3 className="m-0 text-sm font-medium text-fg">{t(title)}</h3>
-              <p className="m-0 mt-1 text-sm text-fg">{words.title}</p>
-              <p className="m-0 text-sm text-fg-2">{words.body}</p>
-              <p className="m-0 mt-1 text-xs text-fg-2">
-                {t('Allocation code')} <span className="font-mono">{words.code}</span>
+            <li key={code} className="lt-panel">
+              <h3 className="lt-text lt-small lt-strong">{t(title)}</h3>
+              <p className="lt-text lt-small">{words.title}</p>
+              <p className="lt-hint">{words.body}</p>
+              <p className="lt-label">
+                {t('Allocation code')} <span className="lt-mono">{words.code}</span>
               </p>
             </li>
           );
@@ -70,5 +71,9 @@ export function RulesTab({ routed }: { routed: boolean }) {
     { label: t('Rule whole'), value: t('Rule whole body') },
     { label: t('Rule expire'), value: t('Rule expire body') },
   ];
-  return <KeyValue layout="stacked" density="dense" items={items} className="max-w-2xl" />;
+  return (
+    <div className="max-w-2xl">
+      <KeyValue rows={items} />
+    </div>
+  );
 }

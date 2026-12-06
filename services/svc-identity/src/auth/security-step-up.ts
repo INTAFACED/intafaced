@@ -11,7 +11,8 @@
  * second table. The approval is gone once spent, so the guarded call must be idempotent on its own
  * business key; a retry then needs a new approval and returns the stored result.
  */
-import { bindCustomerStepUp, doorForScope, type ActionApprovalConsumeInput, type SamePersonActionType } from '@intafaced/contracts';
+import type { ActionApprovalConsumeInput, SamePersonActionType } from '@intafaced/contracts';
+import { bindCustomerStepUp, doorForScope } from '@intafaced/contracts/customer-step-up';
 import { TRPCError } from '@trpc/server';
 import type { Sql } from 'postgres';
 import { userCopy } from '../user-copy.js';
@@ -19,7 +20,7 @@ import { ActionApprovalError } from './action-approval-service.js';
 import { AuthError } from './auth-service.js';
 
 /**
- * The 13 security scopes of ENGINE STP-3, binding passkeys to purposes and the passkey second step (I-signin-sessions-10), the security lock's unlock request (W-withdraw-09), recovery keys (RC-identity-07) and approving a new device
+ * The 13 security scopes of ENGINE STP-3, binding passkeys to purposes and the passkey second step (I-signin-sessions-10), the security lock's unlock request (W-withdraw-09), recovery keys (RC-identity-07), a device's hybrid signing key and approving a new device
  * from a trusted session (I-signin-sessions-07). Close account, contact
  * changes and payments have their own guards.
  */
@@ -29,6 +30,7 @@ export const SECURITY_STEP_UP_SCOPES = [
   'identity.step_up.passkey_rename',
   'identity.step_up.passkey_purposes',
   'identity.step_up.passkey_second_step',
+  'identity.step_up.totp_add',
   'identity.step_up.totp_replace',
   'identity.step_up.totp_disable',
   'identity.step_up.recovery_codes_regenerate',
@@ -42,6 +44,7 @@ export const SECURITY_STEP_UP_SCOPES = [
   'identity.step_up.unlink_method',
   'identity.step_up.security_lock_unlock',
   'identity.step_up.recovery_key_change',
+  'identity.step_up.device_key_add',
 ] as const satisfies readonly SamePersonActionType[];
 
 export type SecurityStepUpScope = (typeof SECURITY_STEP_UP_SCOPES)[number];

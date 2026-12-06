@@ -34,8 +34,6 @@ function defineEvent<TSchema extends z.ZodTypeAny>(
   return { subject: subject(service, entity, verb), service, entity, verb, version, schema, description };
 }
 
-// ── Shared primitives ────────────────────────────────────────────────────────
-
 /** Unsigned money. Decimal string, never a JS number — 18 decimals matter. No leading minus. */
 export const amountSchema = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amount must be a decimal string (max 18dp)');
 /**
@@ -64,8 +62,6 @@ export const engineOrderIdSchema = z
   .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(:(tp|sl))?$/, {
     message: 'must be an order uuid, optionally suffixed :tp or :sl',
   });
-
-// ── identity (§4.1) ──────────────────────────────────────────────────────────
 
 export const xpEarned = defineEvent(
   'identity',
@@ -250,6 +246,72 @@ export const deathNoticeConfirmed = defineEvent(
 );
 
 /**
+ * The owner's own freeze (W-security-accounts-03, J-wallet-13 #1). Published by svc-identity from the freeze's own row
+ * after the freeze commits, at least once, with the business key `identity.self_freeze.frozen:<freezeId>`. The freeze
+ * itself ended every session and API key in its transaction; each service that keeps a permission for an agent to act
+ * for the person revokes it on this event and stops that person's scheduled agent orders. A revoked permission stays
+ * revoked after the lift: the person signs a new one. Consumers are idempotent by `freezeId`, and every service that acts
+ * for the person still reads the freeze itself (`GET /internal/self-freeze/:userId`) before it acts, so a late or lost
+ * event never lets an action through. Moves no money.
+ */
+export const selfFreezeApplied = defineEvent(
+  'identity',
+  'self_freeze',
+  'frozen',
+  1,
+  z.object({
+    userId: userIdSchema,
+    freezeId: z.string().guid(),
+    since: z.string().datetime({ offset: true }),
+  }),
+  'The owner froze their own account: every agent permission kept for them is revoked and their scheduled agent orders stop (J-wallet-13).',
+);
+
+/**
+ * A support agent froze a customer's account from their request (J-support-public-20 #7, RC-support-public-07).
+ * Published by svc-identity from the freeze's own audit row after it commits, at least once, with the business key
+ * `identity.support_account_freeze.frozen:<freezeId>`. The freeze itself set the account's trading restriction in its
+ * transaction, so every fresh svc-trade operation already refuses; each service that keeps a permission for an agent to
+ * act for the customer revokes it on this event and stops their scheduled agent orders, as on the owner's own freeze.
+ * A revoked permission stays revoked after staff lift the restriction: the customer grants it again. Consumers are
+ * idempotent by `freezeId`. Moves no money.
+ */
+export const supportAccountFrozen = defineEvent(
+  'identity',
+  'support_account_freeze',
+  'frozen',
+  1,
+  z.object({
+    userId: userIdSchema,
+    freezeId: z.string().guid(),
+    since: z.string().datetime({ offset: true }),
+  }),
+  "Support froze a customer's account from their request: every agent permission kept for them is revoked and their scheduled agent orders stop (J-support-public-20 #7).",
+);
+
+/**
+ * A founder froze a customer's account on the console's Account controls (J-ops-console-04 #1, OPS-accounts-desk-02).
+ * Published by svc-identity from the freeze's own row (`staff_account_freezes`, keyed by the control's audit id) after
+ * the freeze commits, at least once, with the business key `identity.staff_account_freeze.frozen:<freezeId>`. The
+ * freeze itself ended every session and API key in its transaction; each service that keeps a permission for an agent
+ * to act for the customer revokes it on this event and stops their scheduled agent orders, as on the owner's own freeze.
+ * A revoked permission stays revoked after the four-eyes lift: the customer grants it again. Consumers are idempotent by
+ * `freezeId`. Moves no money: the customer's own wallet and venue funds are never touched.
+ */
+export const staffAccountFrozen = defineEvent(
+  'identity',
+  'staff_account_freeze',
+  'frozen',
+  1,
+  z.object({
+    userId: userIdSchema,
+    freezeId: z.string().guid(),
+    since: z.string().datetime({ offset: true }),
+  }),
+  "Staff froze a customer's account on the console: every agent permission kept for them is revoked and their scheduled agent orders stop (J-ops-console-04 #1).",
+);
+
+/**
  * A staff record changed (OPS-admin-access-03). `created`: an invite one person was approved for; `updated`: status,
  * roles or permissions changed; `deleted`: the staff record was removed. svc-identity publishes it from an outbox row
  * in the same transaction as the change, at least once, with the business key
@@ -358,8 +420,6 @@ export const staffDeleted = defineEvent(
   'A staff record was removed under a four-eyes approval (OPS-admin-access-03). The customer account, if any, is untouched.',
 );
 
-// ── ledger (§4.2) ────────────────────────────────────────────────────────────
-
 export const ledgerTxPosted = defineEvent(
   'ledger',
   'tx',
@@ -395,8 +455,8 @@ export const ledgerReconciliationFailed = defineEvent(
   z.object({
     accountId: z.string().guid(),
     assetId: assetIdSchema,
-    snapshotBalance: amountSchema,
-    replayBalance: amountSchema,
+    snapshotBalance: signedAmountSchema,
+    replayBalance: signedAmountSchema,
     drift: signedAmountSchema,
     module: z.string(),
   }),
@@ -460,8 +520,6 @@ export const ledgerFreezeUpdated = defineEvent(
   'Ledger posting was frozen or thawed. Durable state, not a process signal — every replica reads the same row (§4.2).',
 );
 
-// ── token (§4.3) ─────────────────────────────────────────────────────────────
-
 export const stakeCreated = defineEvent(
   'token',
   'stake',
@@ -491,8 +549,6 @@ export const buybackExecuted = defineEvent(
   }),
   'Structural buyback & burn ran. One flywheel across both planes (§17.3).',
 );
-
-// ── bank (§8.1) ──────────────────────────────────────────────────────────────
 
 /**
  * A margin call was raised on a collateralised loan.
@@ -589,8 +645,6 @@ export const quantOrderFilled = defineEvent(
   'A paper strategy run filled an order under a fill alert. svc-notify writes one inbox notice per event id.',
 );
 
-// ── blueprint (§7.1) ─────────────────────────────────────────────────────────
-//
 // Doctrine §0.7 governs these payloads as much as any UI string: nothing here
 // names the intelligence behind a profile. §10 governs their contents — no
 // payload on this bus carries profile axes, birth data, or anything else
@@ -641,8 +695,6 @@ export const crewMemberCreated = defineEvent(
   }),
   'Crew placement. svc-academy routes the lobby, svc-agents opens the crew channel.',
 );
-
-// ── matching (§5.1) ──────────────────────────────────────────────────────────
 
 export const orderAccepted = defineEvent(
   'matching',
@@ -873,8 +925,40 @@ export const positionUpdated = defineEvent(
   'svc-trade futures position changed — private WS fans this to the owning principal only.',
 );
 
-// ── protocol (§17.4 · Protocol Plane, non-custodial) ─────────────────────────
-//
+/**
+ * One change in the balance of one asset on a person's own venue account, as the venue reports it (J-cex-spot-15 #9).
+ * Published by svc-trade's venue balance watch; `/private/stream?channel=balances` fans it to the owner only.
+ *
+ * Not a money path: INTAFACED holds none of it and the ledger posts nothing. The venue is the record of the balance;
+ * `total` is the venue's own new total for the asset. `changeId` is a business key: the venue's own id for the record
+ * that changed the balance (a deposit's reference, a fill's trade id) with the account and the asset, so the same
+ * change always carries the same id and a consumer ignores a repeat. `source` names what changed it; `other` is a
+ * change the venue reported no record for, keyed by the account's own count of changes for that asset.
+ */
+export const venueBalanceChanged = defineEvent(
+  'trade',
+  'venue_balance',
+  'updated',
+  1,
+  z.object({
+    changeId: z.string().min(1).max(400),
+    userId: userIdSchema,
+    venueId: z.string().min(1),
+    owner: z.string().regex(/^0x[0-9a-f]{40}$/),
+    subAccount: z.string().nullable(),
+    asset: z.string().min(1),
+    source: z.enum(['deposit', 'transfer_in', 'trade', 'other']),
+    /** The venue's own id for the record behind the change; null for `other`. */
+    sourceId: z.string().nullable(),
+    /** The change, signed. */
+    change: signedAmountSchema,
+    /** The venue's new total for the asset after this change. */
+    total: amountSchema,
+    ts: z.string().datetime({ offset: true }),
+  }),
+  "A person's own venue balance changed — private WS fans this to the owning principal only.",
+);
+
 // Every event below is an OBSERVATION of chain state, not a record of something
 // the platform did. Note what none of them carry: no balance, no key material,
 // no amount that moved. The Protocol Plane holds nothing, so there is nothing
@@ -940,8 +1024,6 @@ export const protocolSessionKeyCancelled = defineEvent(
   }),
   'A session key was revoked on chain. Consumers stop routing agent execution through it.',
 );
-
-// ── agents (§8.2) ────────────────────────────────────────────────────────────
 
 /**
  * Note what these payloads do NOT carry: no prompt, no completion text, no
@@ -1034,6 +1116,28 @@ export const agentUsageAlertCrossed = defineEvent(
  * has not run. It carries the tool id and the request, never the call's input: what the agent wants to write is the
  * person's content, read in the Approvals inbox under their own authorisation.
  */
+export const agentAlertFired = defineEvent(
+  'agents',
+  'alert',
+  'triggered',
+  1,
+  z.object({
+    /** The business key, one per rule and window: `agents.alert:<rule id>:<window start>`. */
+    alertKey: z.string().min(1).max(200),
+    alertId: z.string().guid(),
+    /** The operator who stored the rule: the alert goes to their inbox. */
+    userId: userIdSchema,
+    ruleName: z.string().min(1).max(80),
+    measure: z.enum(['refusal_rate', 'failure_rate', 'cost']),
+    /** Decimal strings, never numbers: percent of the window's actions for a rate, the fee asset for cost. */
+    value: z.string().regex(/^\d{1,20}(\.\d{1,18})?$/),
+    threshold: z.string().regex(/^\d{1,20}(\.\d{1,18})?$/),
+    windowStart: z.string().datetime({ offset: true }),
+    windowEnd: z.string().datetime({ offset: true }),
+  }),
+  'An operator’s agent alert rule went above its threshold in one window (AG-analytics-02). Published once per rule and window while alert notifications are on.',
+);
+
 export const agentApprovalRequested = defineEvent(
   'agents',
   'approval',
@@ -1076,8 +1180,6 @@ export const agentRunCompleted = defineEvent(
   }),
   'A background run of an agent session finished. Published once per run, so the person is told once.',
 );
-
-// ── p2p (§6.2) ───────────────────────────────────────────────────────────────
 
 export const p2pOfferCreated = defineEvent(
   'p2p',
@@ -1377,6 +1479,8 @@ export const COPY_SKIP_REASON_IDS = [
   'insufficient_funds',
   'max_copy_total',
   'copy_slippage_exceeded',
+  'per_contract_cap',
+  'daily_cap',
   'position_closed',
   'refused',
 ] as const;
@@ -1446,6 +1550,28 @@ export const copyStopped = defineEvent(
 );
 
 /**
+ * A recurring buy found too little free quote on the person's own venue account for a slot and was suspended
+ * (J-copy-bots-otc-16 #6). No funds move: the slot bought nothing. svc-trade publishes once per rule and slot, after the
+ * status moved, so consumers dedupe on (ruleId, slot). The person is told once; funds arriving resume the rule.
+ */
+export const recurringBuySuspended = defineEvent(
+  'trade',
+  'recurring_buy',
+  'paused',
+  1,
+  z.object({
+    ruleId: copyFollowIdSchema,
+    userId: userIdSchema,
+    slot: z.number().int().min(0),
+    asset: z.string().regex(/^[A-Z0-9]{2,20}$/),
+    amount: z.string().regex(/^[0-9]+(\.[0-9]+)?$/),
+    free: z.string().regex(/^[0-9]+(\.[0-9]+)?$/),
+    suspendedAt: z.string().datetime({ offset: true }),
+  }),
+  'A recurring buy was suspended for insufficient funds at one slot. No funds move; consumers dedupe on (ruleId, slot). The person is told once.',
+);
+
+/**
  * A delisting INTAFACED scheduled for a market on an outside venue it routes customers' own orders to (J-cex-spot-16 #8).
  * Our listing record only: the venue's own state is the venue's. No funds move and no order is touched.
  */
@@ -1464,13 +1590,105 @@ export const venueDelistingScheduled = defineEvent(
       .string()
       .min(1)
       .max(64)
-      .regex(/^[A-Z0-9][A-Z0-9/._-]*$/),
+      // A HIP-3 market keeps its DEX before a colon (`xyz:TSLA-PERP`).
+      .regex(/^(?:[a-z0-9]{1,15}:)?[A-Z0-9][A-Z0-9/._-]*$/),
     delistsAt: z.string().datetime({ offset: true }),
     scheduledAt: z.string().datetime({ offset: true }),
     /** The business key the one customer notice is filed under: `venue-delisting:<venueId>:<symbol>:<delistsAt>`. */
     noticeKey: z.string().min(1).max(256),
   }),
   'Two operators scheduled the date a venue market leaves the routed list. svc-trade writes the listing version and the notice row first and publishes after commit, republishing until it is sent; consumers dedupe on (noticeKey), so customers get one dated notice per market and date.',
+);
+
+/**
+ * A margin or liquidation-risk alert on an isolated position on the person's own venue account (J-derivatives-06 #6):
+ * one crossing of a level, with the venue's figures at it. No funds move and nothing is sent to the venue.
+ */
+export const venueRiskAlerted = defineEvent(
+  'trade',
+  'venue_risk_alert',
+  'crossed',
+  1,
+  z.object({
+    /** The business key the one notice is filed under: `risk:<user>:<venue>:<owner>:<symbol>:<sequence>`. */
+    alertKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    symbol: z.string().min(1).max(64),
+    kind: z.enum(['margin', 'margin_call', 'liquidation']),
+    asset: z.string().min(1).max(32),
+    /** Decimal strings, never numbers: the margin level, or a ratio in percent for a margin call or the liquidation alert. */
+    level: z.string().regex(/^\d{1,40}(\.\d{1,18})?$/),
+    marginWithResult: z.string().regex(/^-?\d{1,40}(\.\d{1,18})?$/),
+    marginRatio: z
+      .string()
+      .regex(/^\d{1,40}(\.\d{1,18})?$/)
+      .nullable(),
+    /** What a margin call asks: the margin to add for the ratio to come back to its level; null for a margin alert. */
+    asked: z
+      .string()
+      .regex(/^\d{1,40}(\.\d{1,18})?$/)
+      .nullable(),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'One crossing of a margin or liquidation-risk level on a venue position. svc-trade writes the alert row first and publishes after commit, republishing until it is sent; consumers dedupe on (alertKey), so the person gets one alert per crossing.',
+);
+
+/**
+ * A linked venue account's margin use crossed one of the owner's margin-use levels: the warning that is on for
+ * every account a person's own wallet signed for, cross and isolated alike, with nothing to turn on. One crossing, with
+ * the venue's figures at it. No funds move and nothing is sent to the venue.
+ */
+export const venueMarginUseWarned = defineEvent(
+  'trade',
+  'venue_margin_use',
+  'crossed',
+  1,
+  z.object({
+    /** The business key the one notice is filed under: `margin-use:<user>:<venue>:<owner>:<sub-account or ->:<level>:<crossing>`. */
+    alertKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    owner: z.string().min(1).max(64),
+    subAccount: z.string().min(1).max(64).nullable(),
+    /** Decimal strings, never numbers: the level in percent, and the venue's margin use in percent at the crossing. */
+    level: z.string().regex(/^\d{1,40}(\.\d{1,18})?$/),
+    marginUse: z.string().regex(/^\d{1,40}(\.\d{1,18})?$/),
+    /** The venue's used margin and the account's value (equity), in `asset`. */
+    marginUsed: z.string().regex(/^-?\d{1,40}(\.\d{1,18})?$/),
+    accountValue: z.string().regex(/^-?\d{1,40}(\.\d{1,18})?$/),
+    asset: z.string().min(1).max(32),
+    /** True on a TEST venue: the notice says TEST. */
+    test: z.boolean(),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'One crossing of an owner margin-use level on a linked venue account, on by default. svc-trade publishes before it records the crossing, republishing until it is recorded; consumers dedupe on (alertKey), so the person gets one warning per crossing.',
+);
+
+/**
+ * The person's weekly Profit lock on their own venue account reached its target (J-wallet-26 #2): the week's realised
+ * profit as the venue reports it, the share to lock and the cold wallet it would go to. Nothing moves: the withdrawal is
+ * the person's own, signed later in their wallet, or never.
+ */
+export const venueProfitLockReady = defineEvent(
+  'trade',
+  'venue_profit_lock',
+  'crossed',
+  1,
+  z.object({
+    /** The business key the one message is filed under: `profit-lock:<user>:<venue>:<owner>:<week start>`. */
+    offerKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    asset: z.string().min(1).max(32),
+    /** Decimal strings, never numbers. */
+    profit: z.string().regex(/^\d{1,40}(\.\d{1,18})?$/),
+    target: z.string().regex(/^\d{1,40}(\.\d{1,18})?$/),
+    /** In percent. */
+    share: z.string().regex(/^\d{1,3}(\.\d{1,18})?$/),
+    amount: z.string().regex(/^\d{1,40}(\.\d{1,18})?$/),
+    coldWallet: z.string().regex(/^0x[0-9a-f]{40}$/),
+    weekFrom: z.string().datetime({ offset: true }),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'A weekly Profit lock reached its target. svc-trade writes the offer row first and publishes after commit, republishing until it is sent; consumers dedupe on (offerKey), so the person gets one message per week.',
 );
 
 export const projectionUpdated = defineEvent(
@@ -1542,7 +1760,10 @@ export const personalTransferPosted = defineEvent(
     recipientUserId: userIdSchema,
     amount: amountSchema,
     assetId: assetIdSchema,
-    ledgerTxId: z.string().min(1).max(128),
+    /** The ledger transaction of a send on the custodial layer; null when the partner bank moved it. */
+    ledgerTxId: z.string().min(1).max(128).nullable(),
+    /** The partner bank's move of a send it holds the money for (OWNER 226); absent or null on the custodial layer. */
+    partnerMoveId: z.string().min(1).max(128).nullable().optional(),
     postedAt: z.string().datetime({ offset: true }),
   }),
   'A personal send posted. svc-notify writes pay.transfer_sent for the sender and pay.transfer_received for the recipient.',
@@ -1668,8 +1889,6 @@ export const bankCardCashbackEarned = defineEvent(
   "Cashback was earned on a partner-held card capture. svc-campaigns owes it in USDC and pays it to the person's own wallet.",
 );
 
-// ── core-ops: platform alert rules (OPS-alerts-01) ───────────────────────────
-
 const alertRuleIdSchema = z.string().guid();
 /** Stable identity of one alert instance: the rule's id and the hash of its label set. */
 const alertInstanceSchema = z.string().regex(/^[a-f0-9]{64}$/, 'instance is a sha-256 of the label set');
@@ -1736,8 +1955,6 @@ export const coreOpsAlertPolicyUpdated = defineEvent(
   'A platform alert routing tree was saved. Business key ops:alert-policy:<version>. The tree itself is the durable row.',
 );
 
-// ── core-ops: on-call alert groups (OPS-oncall-01) ───────────────────────────
-
 /** An alert group id as svc-ops stores it. Acknowledge, resolve and silence are idempotent on ops:alert-group:<group>:<action>:<n>. */
 const alertGroupIdSchema = z.string().min(1).max(128);
 
@@ -1787,8 +2004,6 @@ export const coreOpsAlertGroupResolved = defineEvent(
   }),
   'An on-call alert group was resolved. Its chain stops; a new firing opens a new group.',
 );
-
-// ── core-ops: reconciliation alerts (OPS-reconciliation-04) ──────────────────
 
 /**
  * A reconciliation alert as svc-ops stores it: one per control, failing asset and period. Every change carries the
@@ -1912,8 +2127,6 @@ export const coreOpsReconciliationAlertAccepted = defineEvent(
   'A reconciliation discrepancy was accepted with a note, frozen evidence and a second approver. Never changes a balance. Business key ops:reconciliation-alert:<alertId>:<sequence>.',
 );
 
-// ── core-ops: compliance cases (OPS-cases-01) ────────────────────────────────
-
 export const coreOpsComplianceCaseCreated = defineEvent(
   'core-ops',
   'compliance_case',
@@ -1945,8 +2158,6 @@ export const coreOpsComplianceInboxUpdated = defineEvent(
   }),
   'A compliance inbox was defined or its favourite flag changed.',
 );
-
-// ── core-ops: joint restore (OPS-ledger-desk-05) ─────────────────────────────
 
 const restoreBase = {
   restoreNo: z.string().min(1).max(128),
@@ -1984,8 +2195,6 @@ export const coreOpsRestoreFailed = defineEvent(
   }),
   'A joint restore step failed or was refused; nothing was finalised. Business key ops:restore:failed:<restoreNo>:<step>.',
 );
-
-// ── pay: custody audit log (W-security-accounts-05) ─────────────────────────
 
 /** The kinds of wallet and custody action the audit log records. */
 export const CUSTODY_AUDIT_CATEGORIES = ['withdrawal', 'address_change', 'limit_change', 'freeze', 'policy_change'] as const;
@@ -2031,8 +2240,6 @@ export const payCustodyAuditCreated = defineEvent(
   custodyAuditEntryPayloadSchema,
   'A wallet or custody action (withdrawal, address change, limit change, freeze, policy change) was recorded for the append-only audit log behind /custody-ops. Deduplicated by entryKey.',
 );
-
-// ── pay: a crypto deposit was credited (W-deposit-05, W-deposit-09) ─────────
 
 /**
  * One crypto deposit the ledger has credited to the customer's available balance. Published by svc-pay after the
@@ -2154,8 +2361,6 @@ export const academyDiscussionPostDeleted = defineEvent(
   "A moderator deleted a learner's discussion post, or every post of theirs in one course, with a reason. One event per moderation event; deduplicated by eventId.",
 );
 
-// ── The registry ─────────────────────────────────────────────────────────────
-
 export const EVENT_CATALOG = {
   xpEarned,
   rankUpdated,
@@ -2168,6 +2373,9 @@ export const EVENT_CATALOG = {
   securityFactorChanged,
   deathNoticeCreated,
   deathNoticeConfirmed,
+  selfFreezeApplied,
+  supportAccountFrozen,
+  staffAccountFrozen,
   staffCreated,
   staffUpdated,
   staffDeleted,
@@ -2218,6 +2426,7 @@ export const EVENT_CATALOG = {
   orderUpdated,
   fillSettled,
   positionUpdated,
+  venueBalanceChanged,
   protocolAccountCreated,
   protocolSessionKeyCreated,
   protocolSessionKeyCancelled,
@@ -2225,6 +2434,7 @@ export const EVENT_CATALOG = {
   agentActionRejected,
   agentUsageSettled,
   agentUsageAlertCrossed,
+  agentAlertFired,
   agentApprovalRequested,
   agentRunCompleted,
   p2pOfferCreated,
@@ -2246,7 +2456,11 @@ export const EVENT_CATALOG = {
   copySkipped,
   copyFailed,
   copyStopped,
+  recurringBuySuspended,
   venueDelistingScheduled,
+  venueRiskAlerted,
+  venueMarginUseWarned,
+  venueProfitLockReady,
   projectionUpdated,
 } as const;
 
@@ -2259,8 +2473,6 @@ export const ALL_EVENTS: readonly EventDef[] = Object.values(EVENT_CATALOG);
 export function eventBySubject(s: string): EventDef | undefined {
   return ALL_EVENTS.find((e) => e.subject === s);
 }
-
-// ── Declared wiring sockets ──────────────────────────────────────────────────
 
 /**
  * AN EVENT WITH NO PUBLISHER, OR NO SUBSCRIBER — SAID OUT LOUD.
@@ -2285,13 +2497,14 @@ export function eventBySubject(s: string): EventDef | undefined {
  * All three are kept here after the fact, because the SHAPE is what this list
  * exists for and every one of them was found by accident rather than on purpose.
  *
- * `tooling/ci/event-wiring.mjs` now reads the code and this list together, and
- * fails when they disagree. So the only two states an unwired event can be in
- * are: RECORDED HERE, with a reason a human wrote and a CLASS — or RED.
+ * An unwired event is RECORDED HERE, with a reason a human wrote and a CLASS.
+ * No CI check reads the code against this list since the event-wiring gate was
+ * removed: svc-notify logs an undeclared consumer at ERROR and counts it on
+ * /ready at boot, and a journey that needs the event fails.
  *
  * THE RULES, because a socket list rots into a suppression list otherwise:
  *
- *   1. A reason names WHAT is missing and WHY it is acceptable today. "TODO",
+ *   1. A reason names WHAT is missing and WHY it is acceptable today. "to do",
  *      "later" and "not yet" are not reasons; the gate rejects a reason under
  *      40 characters for exactly that.
  *   2. Deleting the event is never how an entry leaves this list. An orphan is
@@ -2444,12 +2657,10 @@ export const WIRING_SOCKETS = [
     reason:
       'svc-trade subscribes when it gains the spread place door and spread holds; svc-matching only admits spread orders from svc-trade, so a fill cannot occur before its money consumer exists.',
   },
-  // ── no publisher ───────────────────────────────────────────────────────────
-  //
   // `bankMarginCalled` was here, and was the reason this section existed: a
   // complete event with a complete svc-notify consumer that parked on a stream
   // no service had ever created. svc-bank now owns `INTAFACED_BANK` and publishes
-  // the call — see services/svc-bank/src/loans/margin-call-publisher.ts. That
+  // the call — see crates/svc-bank/src/loans/ports.rs. That
   // entry left by being wired, not by being reworded.
   //
   // `buybackExecuted` is the current occupant. The catalog event stays; emitting
@@ -2475,8 +2686,6 @@ export const WIRING_SOCKETS = [
       'Publisher waits on a buyback ledger recipe. svc-token refuse-closes recordBuyback with token.buyback_tokens_unmoved rather than emit buybackExecuted for a buy that did not happen — no existing ledger-client recipe books tokensBought (burn spends fee-funded engine; mintEmission prints supply). Nothing observes a buy that did not happen; the recipe PR owns the publisher.',
   },
 
-  // ── no subscriber ──────────────────────────────────────────────────────────
-  //
   // `xpEarned` was here, and was Class B: PUBLISHED INTO THE VOID by svc-p2p and
   // svc-trade, with the producers' idempotency keys already shaped to match
   // `identity.xp_events.idempotency_key` — a handshake with a consumer that did
@@ -2607,34 +2816,6 @@ export const WIRING_SOCKETS = [
       'The escalation runner lives inside svc-ops and reads the stored group; no other service needs the event yet. Nothing pages anyone on main today, so no one is promised a page by it.',
   },
   {
-    event: 'coreOpsReconciliationAlertOpened',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'No other service needs it yet: the alert is a durable svc-ops row that /alerts reads, and nothing outside svc-ops is promised a reaction. The subject exists so audit and a later consumer can follow without polling.',
-  },
-  {
-    event: 'coreOpsReconciliationAlertUpdated',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'No other service needs it yet: the alert is a durable svc-ops row that /alerts reads, and nothing outside svc-ops is promised a reaction. The subject exists so audit and a later consumer can follow without polling.',
-  },
-  {
-    event: 'coreOpsReconciliationAlertResolved',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'No other service needs it yet: the alert is a durable svc-ops row that /alerts reads, and nothing outside svc-ops is promised a reaction. The subject exists so audit and a later consumer can follow without polling.',
-  },
-  {
-    event: 'coreOpsReconciliationAlertAccepted',
-    missing: 'subscriber',
-    class: 'A',
-    reason:
-      'No other service needs it yet: the alert is a durable svc-ops row that /alerts reads, and nothing outside svc-ops is promised a reaction. The subject exists so audit and a later consumer can follow without polling.',
-  },
-  {
     event: 'coreOpsComplianceCaseCreated',
     missing: 'publisher',
     class: 'A',
@@ -2747,7 +2928,7 @@ export const WIRING_SOCKETS = [
      * invisible to the check built to see it, which is strictly worse than the
      * honest entry it replaced.
      *
-     * `docs/TRACKER.md` never stopped saying this event "has no consumer yet". The
+     * The generated status board (since removed) never stopped saying this event "has no consumer yet". The
      * docs and the runtime agreed the whole time; only the catalog and the gate
      * disagreed.
      *

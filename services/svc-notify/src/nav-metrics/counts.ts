@@ -6,11 +6,8 @@
  */
 import type { Sql } from 'postgres';
 
-export const NAV_METRIC_KINDS = ['search_miss'] as const;
+const NAV_METRIC_KINDS = ['search_miss'] as const;
 export type NavMetricKind = (typeof NAV_METRIC_KINDS)[number];
-
-/** The longest window a founder may read at once, in days. */
-export const NAV_METRIC_DAYS_MAX = 90;
 
 export interface NavMetricDay {
   /** UTC day, `YYYY-MM-DD`. */
@@ -25,7 +22,7 @@ export interface NavMetricStore {
   read(kind: NavMetricKind, from: string, to: string): Promise<NavMetricDay[]>;
 }
 
-export const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
+const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
 
 /** The UTC days of a window that ends today and is `days` long: `[from, to]`. */
 export function windowDays(now: Date, days: number): { from: string; to: string } {

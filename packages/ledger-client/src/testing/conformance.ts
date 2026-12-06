@@ -26,7 +26,7 @@ import {
   recipes,
   rewardOwedAccount,
 } from '../recipes/index.js';
-import type { LedgerClient } from '../client.js';
+import type { MemoryLedgerBook } from '../memory-ledger.js';
 
 /**
  * THE LEDGER CONFORMANCE SUITE.
@@ -42,7 +42,7 @@ import type { LedgerClient } from '../client.js';
  */
 
 export interface LedgerHarness {
-  readonly ledger: LedgerClient;
+  readonly ledger: MemoryLedgerBook;
   /** Return the book to empty between tests. */
   reset(): Promise<void>;
   /** Commit order. Enables the hash-chain and reconciliation sections. */
@@ -60,7 +60,7 @@ const USER_B = '22222222-2222-4222-8222-222222222222';
 export function runLedgerConformance(name: string, createHarness: () => Promise<LedgerHarness>): void {
   describe(`ledger conformance — ${name}`, () => {
     let harness: LedgerHarness | undefined;
-    let ledger: LedgerClient;
+    let ledger: MemoryLedgerBook;
 
     beforeEach(async () => {
       harness ??= await createHarness();
@@ -732,7 +732,7 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         const retry = await ledger.post({
           ...request,
           entries: [...request.entries].reverse(),
-          meta: { ...(request.meta ?? {}), retriedAt: 'later' },
+          meta: { ...request.meta, retriedAt: 'later' },
           correlationId: 'a-fresh-trace-id',
         });
         expect(retry.id).toBe(first.id);

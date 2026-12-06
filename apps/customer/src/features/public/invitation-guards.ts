@@ -1,29 +1,14 @@
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
+import { attachWindowSchema, currentReferrerSchema } from '@intafaced/contracts/customer-public-invitation-guards';
+import { recordSchema } from './invitation-guards-stored';
+export { invitationReply } from '@intafaced/contracts/customer-public-invitation-guards';
 
-const uuid = z.string().guid();
-export const invitationInstant = z
-  .string()
-  .datetime({ offset: true })
-  .refine((value) => {
-    const parts = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(value);
-    if (!parts || !Number.isFinite(Date.parse(value))) return false;
-    const date = new Date(0);
-    date.setUTCFullYear(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
-    return (
-      date.getUTCFullYear() === Number(parts[1]) && date.getUTCMonth() === Number(parts[2]) - 1 && date.getUTCDate() === Number(parts[3])
-    );
-  });
-
-export const invitationReply = z.object({ hits: z.number().int().nonnegative().safe(), attributed: z.boolean() });
 export function currentReferrerFor(owner: string) {
-  return z
-    .object({ userId: uuid, referrerId: uuid, attributedAt: invitationInstant })
-    .refine((row) => row.userId === owner && row.referrerId !== owner)
-    .nullable();
+  return currentReferrerSchema.refine((row) => row.userId === owner && row.referrerId !== owner).nullable();
 }
 /** Referral refusals that come after the visit counted: the visit is recorded, no relationship is attached. */
-export const REFERRAL_REFUSALS = [
+const REFERRAL_REFUSALS = [
   'referral.self',
   'referral.already_set',
   'referral.cycle',
@@ -35,19 +20,10 @@ export type ReferralRefusal = (typeof REFERRAL_REFUSALS)[number];
 export const referralRefusal = (code: string | undefined): ReferralRefusal | null =>
   (REFERRAL_REFUSALS as readonly string[]).includes(code ?? '') ? (code as ReferralRefusal) : null;
 
-export const attachWindowSchema = z.object({
-  state: z.enum(['unset', 'open', 'closed']),
-  accountCreatedAt: invitationInstant,
-  windowSeconds: z.number().int().positive().nullable(),
-  closesAt: invitationInstant.nullable(),
-  /** Set when an earlier relationship lapsed: the window runs from then, not from sign-up. */
-  reopenedAt: invitationInstant.nullable().optional(),
-});
 export type AttachWindow = z.infer<typeof attachWindowSchema>;
 
 export type CurrentReferrer = z.infer<ReturnType<typeof currentReferrerFor>>;
 
-const recordSchema = z.object({ owner: uuid, kind: z.literal('invitation-accept'), localRef: uuid, createdAt: invitationInstant }).strict();
 export type InvitationRecord = z.infer<typeof recordSchema>;
 export type InvitationJournal = { records: InvitationRecord[]; failed: boolean };
 const journalSchema = z.array(recordSchema).refine((rows) => new Set(rows.map((row) => row.localRef)).size === rows.length);

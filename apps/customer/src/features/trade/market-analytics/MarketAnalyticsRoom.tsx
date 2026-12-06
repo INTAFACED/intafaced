@@ -1,62 +1,52 @@
+// volt-room: /trade/analytics/:pair
 import { useMemo, useState } from 'react';
-import { z } from 'zod';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
-import { useResource } from '../../../shared/resource';
-import { useSession } from '../../session/session';
+import { navigate } from '../../../app/location';
+import { useWhenSet } from '../../../shared/outside';
+import { whosTradingHref } from '../../../screens/trade/perps/places';
+import { useMarketAnalytics, ANALYTICS_WINDOWS, type AnalyticsWindow } from './market-analytics-read';
 import { marketAnalyticsCopy } from './market-analytics-copy';
 
 /**
- * Market analytics, /trade/analytics/:pair (SP-markets-data-03 b; J-cex-spot-14 #9), on the monitor template. The
- * figures are svc-trade's `GET /api/v1/analytics/:symbol?window=`, computed on each read from the public trade tape:
- * the aggressor differential (taker buys minus taker sells) and the window's trades and range, with the window named.
- * A blank window is refused by the service; the room always names one, and a person picks another.
+ * Market analytics, /trade/analytics/:pair (SP-markets-data-03 b; J-cex-spot-14 #9), on the monitor template. A perpetual's
+ * address opens the desk on that market with its market details panel on Who's trading, which shows the same figures; a
+ * spot pair keeps this room until the spot desk takes spot markets. Figures as
+ * `useMarketAnalytics` reads them: the venue's public trade tape when the user-venue door is on, else our own engine's.
  */
 
-// hand-declared-ok: the analytics read is svc-trade REST with no shared schema yet (services/svc-trade/src/spot/market-analytics.ts)
-const analyticsSchema = z.object({
-  symbol: z.string(),
-  window: z.enum(['5m', '1h', '24h']),
-  from: z.string(),
-  to: z.string(),
-  trades: z.number(),
-  buyTrades: z.number(),
-  sellTrades: z.number(),
-  buyVolume: z.string(),
-  sellVolume: z.string(),
-  aggressorDifferential: z.string(),
-  high: z.string().nullable(),
-  low: z.string().nullable(),
-  complete: z.boolean(),
-  coveredFrom: z.string().nullable(),
-});
-
-const WINDOWS = ['5m', '1h', '24h'] as const;
-type Window = (typeof WINDOWS)[number];
 const utc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
 /** "BTC-USDT" from the address, as "BTC/USDT". */
-export function symbolOf(pair: string): string {
+function symbolOf(pair: string): string {
   return pair.toUpperCase().replace(/[-_]/, '/');
 }
 
+/** "BTC/USDC" or "BTC-USDC" as the venue symbol "BTC-USDC". */
+const venueSymbolOf = (pair: string): string => pair.toUpperCase().replace(/[/_]/g, '-');
+
+/** A perpetual's address (`BTC-PERP`): the venue names every perpetual so. */
+const isPerpetual = (pair: string) => venueSymbolOf(pair).endsWith('-PERP');
+
 export function MarketAnalyticsRoom({ pair }: { pair: string }) {
+  const perpetual = isPerpetual(pair);
+  useWhenSet(perpetual ? venueSymbolOf(pair) : null, (symbol) => navigate(whosTradingHref(symbol), true));
+  return perpetual ? null : <SpotAnalytics pair={pair} />;
+}
+
+function SpotAnalytics({ pair }: { pair: string }) {
   const { t } = marketAnalyticsCopy.useCopy();
-  const { api } = useSession();
   const symbol = symbolOf(pair);
   const base = symbol.split('/')[0] ?? symbol;
-  const [window, setWindow] = useState<Window>('1h');
-  const read = useResource(
-    (signal) => api.rest(`/analytics/${encodeURIComponent(symbol)}`, analyticsSchema, { query: { window }, signal }),
-    `market-analytics:${symbol}:${window}`,
-  );
+  const [window, setWindow] = useState<AnalyticsWindow>('1h');
+  const read = useMarketAnalytics(pair, window);
 
   const state: RoomState = useMemo(() => {
     const r = read.resource;
     if (r.status === 'loading') return { kind: 'loading' };
     if (r.status === 'failed') {
       const code = r.failure.code ?? '';
-      if (code === 'trade.market_not_found' || code === 'BadSymbol')
+      if (code === 'trade.market_not_found' || code === 'BadSymbol' || code === 'trade.venue.not_offered')
         return {
           kind: 'refused',
           refusal: { variant: 'refused', title: t('pairUnknownTitle'), body: t('pairUnknownBody'), reference: code },
@@ -104,7 +94,7 @@ export function MarketAnalyticsRoom({ pair }: { pair: string }) {
       figures={figures}
       actions={
         <div role="group" aria-label={t('window')} data-testid="analytics-windows">
-          {WINDOWS.map((w) => (
+          {ANALYTICS_WINDOWS.map((w) => (
             <button key={w} type="button" aria-pressed={w === window} onClick={() => setWindow(w)}>
               {t(`window_${w}`)}
             </button>

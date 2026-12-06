@@ -8,9 +8,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import type { LedgerClient } from '@intafaced/ledger-client';
 import { PayService } from './payment-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
@@ -20,6 +19,7 @@ import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { BankPayoutAbsentAdapter } from './rails/bank-payout.js';
 import { MemoryChain } from './rails/chain-port.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
+import type { PayLedger } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
@@ -33,7 +33,7 @@ export const SAGA_SECRET = 'svc-pay-test-secret-saga-at-least-32';
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_saga_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -98,7 +98,7 @@ export function sagaRails() {
   return { chain, crypto, card, registry: new RailRegistry([card, crypto, new BankPayoutAbsentAdapter()]) };
 }
 
-export function payServiceOver(db: TestDatabase, ledger: LedgerClient, rails: RailRegistry): PayService {
+export function payServiceOver(db: TestDatabase, ledger: PayLedger, rails: RailRegistry): PayService {
   return new PayService(db.sql, ledger, rails, {
     payoutDestinations: memoryPayoutDestinations(),
     checkoutRiskBand: 'low',
