@@ -81,6 +81,7 @@ import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
 import { useDeskView, type DeskEvents } from './desk-view';
 import { Blotter, RecentOrders } from './VenueBlotter';
 import { DeskEmpty } from '../perps/desk-empty';
+import { VenueDeadMan } from '../desk/VenueDeadMan';
 import { VenueRiskRow, type VenueRiskRowProps } from './VenueRiskRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
 
@@ -773,6 +774,9 @@ function Contracts({
         <section className="lt-panel pd-blotter" aria-label={t('Positions')}>
           <h2 className="lt-panel-title">{t('Positions')}</h2>
           <DeskEmpty kind="positions" text={t('Positions show here')} asset={market.baseAsset} onTrade={toTicketField} />
+          {/* J-derivatives-04 #5: cancel-on-disconnect is on the desk before a wallet is connected too, saying what it needs
+              or that this venue doesn't offer it. */}
+          <VenueDeadMan status={status} owner={null} run={run} />
         </section>
       )}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
