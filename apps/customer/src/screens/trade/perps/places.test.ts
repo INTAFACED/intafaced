@@ -35,6 +35,12 @@ describe('the places the desk opens from an address', () => {
     expect(PLACE_PANEL['whos-trading']).toBe('asset');
   });
 
+  it('the layout holding the Scanner, where /trade/screener forwards (issue 13043)', () => {
+    expect(placeOf('/trade/futures?open=scanner')).toBe('scanner');
+    expect(placeOf('/trade/futures?open=scanner&layout=trade-1')).toBe('scanner');
+    expect(PLACE_PANEL.scanner).toBe('scanner');
+  });
+
   it('nothing for the desk on its own, or a part opened another way', () => {
     for (const path of ['/trade/futures', '/trade/futures?symbol=ETH-PERP', '/trade/futures?open=settings', '/trade/futures?open=alerts'])
       expect(placeOf(path), path).toBeNull();

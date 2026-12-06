@@ -137,6 +137,8 @@ interface Universe {
   /** The markets' own read: a spot scan reads the market catalogue; the perpetuals are the desk's listing. */
   marketsRead: 'loading' | 'ready' | 'empty' | 'failed';
   pricesRead: 'loading' | 'ready' | 'failed';
+  /** Whose book the markets are on, which names whose candles a 1 h, 4 h or 1 d change reads. */
+  source: 'own' | 'venue';
 }
 
 /** The venue's perpetuals as the desk lists them, priced from the venue's one read of every market. */
@@ -150,23 +152,25 @@ function usePerpUniverse(perps: readonly VenueMarket[]): Universe {
       funding: Object.fromEntries(perps.map((m) => [m.symbol, hourlyFunding(m)])),
       marketsRead: perps.length === 0 ? 'empty' : 'ready',
       pricesRead: tickers.status === 'loading' ? 'loading' : tickers.status === 'ready' ? 'ready' : 'failed',
+      source: 'venue',
     };
   }, [read, perps]);
 }
 
 /** The spot markets that take an order now, from the one market catalogue the screener reads (intafaced issue 13383). */
 function useSpotUniverse(): Universe {
-  const { markets, tickers } = useScreenMarkets('spot');
+  const { markets, tickers, source } = useScreenMarkets('spot');
   return useMemo(
-    () => ({
+    (): Universe => ({
       markets: markets.status === 'ready' ? markets.data : [],
       tickers: tickers.status === 'ready' ? tickers.data : undefined,
       funding: undefined,
       marketsRead:
         markets.status === 'ready' ? 'ready' : markets.status === 'empty' ? 'empty' : markets.status === 'loading' ? 'loading' : 'failed',
       pricesRead: tickers.status === 'loading' ? 'loading' : tickers.status === 'ready' || tickers.status === 'empty' ? 'ready' : 'failed',
+      source,
     }),
-    [markets, tickers],
+    [markets, tickers, source],
   );
 }
 
@@ -233,7 +237,7 @@ function ScanResults({
     return { rows: orderRows(rows, sort, kind), removedBy };
   }, [universe, filters, listGone, universeList, sort, kind]);
   const symbols = screened.rows.map((row) => row.market.symbol);
-  const changeOf = useTimeframeChanges(symbols, tf, universe.tickers);
+  const changeOf = useTimeframeChanges(symbols, tf, universe.tickers, universe.source);
   const sparks = useSparklines(view === 'chart' && kind === 'spot' ? symbols : []);
   const days = useVenueDays(view === 'chart' && kind === 'perpetual' ? symbols : []);
   const shown = columnsFor(kind).filter((column) => columns.includes(column));

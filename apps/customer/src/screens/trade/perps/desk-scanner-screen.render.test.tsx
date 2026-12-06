@@ -13,7 +13,14 @@ import { DeskScanner, type ScanKept } from './DeskScanner';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const state = vi.hoisted(() => ({ screens: [] as unknown[], went: [] as string[], reads: [] as string[], spotReads: 0 }));
+const state = vi.hoisted(() => ({
+  screens: [] as unknown[],
+  went: [] as string[],
+  reads: [] as string[],
+  spotReads: 0,
+  // Whose book the spot markets are on: our own (the venue door off) or the venue's.
+  source: 'own' as 'own' | 'venue',
+}));
 vi.mock('../../../app/location', async (original) => ({
   ...(await original<typeof import('../../../app/location')>()),
   navigate: (to: string) => state.went.push(to),
@@ -22,10 +29,27 @@ vi.mock('../../../app/location', async (original) => ({
 const session = vi.hoisted(() => ({
   userId: 'user-1',
   api: {
-    // TEST candles: an hour bar two hours back closing at 100 for BTC/USDT, none for ETH/USDT.
-    rest: async (path: string) => {
-      state.reads.push(path);
+    // TEST candles: an hour bar two hours back closing at 100 for BTC/USDT, none for ETH/USDT; on our own book's candle
+    // route, and as the venue's chart candles (`interval`, `symbol` in the query) when the markets are the venue's.
+    rest: async (path: string, _schema: unknown, options?: { query?: Record<string, unknown> }) => {
+      const symbol = String(options?.query?.symbol ?? '');
+      state.reads.push(path === '/venue/chart-candles' ? `${path}?symbol=${symbol}&interval=${String(options?.query?.interval)}` : path);
       const bar = Math.floor(Date.now() / 3_600_000) * 3_600_000 - 2 * 3_600_000;
+      if (path === '/venue/chart-candles') {
+        const value = symbol.includes('BTC')
+          ? [
+              {
+                openAt: new Date(bar).toISOString(),
+                openPrice: '100',
+                highPrice: '100',
+                lowPrice: '100',
+                closePrice: '100',
+                baseVolume: '1',
+              },
+            ]
+          : [];
+        return { ok: true, data: { venueId: 'v', asOf: new Date(0).toISOString(), value, test: true, depth: 2 } };
+      }
       return { ok: true, data: path.includes('BTC') ? [[bar, '100', '100', '100', '100', '1']] : [] };
     },
   },
@@ -104,7 +128,7 @@ vi.mock('../../../data', async (original) => ({
       markets: { status: 'ready', data: SPOT, asOf: 0 },
       tickers: { status: 'ready', data: SPOT_TICKERS, asOf: 0 },
       perpetuals: { status: 'empty' },
-      source: 'own',
+      source: state.source,
     };
   },
   useVenueMarketStates: () => ({ status: 'refused', code: 'trade.user_venue_off' }),
@@ -151,6 +175,7 @@ beforeEach(() => {
   state.went = [];
   state.reads = [];
   state.spotReads = 0;
+  state.source = 'own';
   chosen = [];
   settings = {};
   mount();
@@ -262,6 +287,19 @@ it('picks the columns and the change column’s timeframe; the 1 hour change is 
   expect(state.reads.some((path) => path.startsWith('/ohlcv/BTC%2FUSDT'))).toBe(true);
   expect(cell('BTC/USDT', 'change')?.textContent).toBe('+10.00%');
   expect(cell('ETH/USDT', 'change')?.textContent).toBe('no history');
+  expect(cell('ETH/USDT', 'change')?.getAttribute('data-state')).toBe('no-history');
+});
+
+it('on the venue’s spot markets the 1 hour change reads the venue’s own hour candles, never our own book’s candle route', async () => {
+  state.source = 'venue';
+  await screenSpot({ Quote: 'USDT' });
+  await press('Columns');
+  pickOption('Change timeframe', '1h');
+  await settle();
+  expect(headers()).toEqual(['Market', 'Last', 'Change 1h', 'Volume 24h']);
+  expect(state.reads).toContain('/venue/chart-candles?symbol=BTC/USDT&interval=1h');
+  expect(state.reads.some((path) => path.startsWith('/ohlcv/'))).toBe(false);
+  expect(cell('BTC/USDT', 'change')?.textContent).toBe('+10.00%');
   expect(cell('ETH/USDT', 'change')?.getAttribute('data-state')).toBe('no-history');
 });
 
