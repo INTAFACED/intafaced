@@ -686,7 +686,7 @@ describe('committed post-quantum account artefacts match the Solidity in this tr
   });
 });
 
-describe('the committed post-quantum account can approve a trading key, and only that (J-wallet-27 #4)', () => {
+describe('the committed post-quantum account can approve a trading key and keep waited withdrawal addresses, and only that (J-wallet-27 #4, #5)', () => {
   // Read from the committed file itself, so the check holds whatever names the artefact list carries.
   const committed = (name: string) =>
     JSON.parse(readFileSync(new URL(`../../contracts/out/${name}.json`, import.meta.url), 'utf8')) as {
@@ -699,14 +699,26 @@ describe('the committed post-quantum account can approve a trading key, and only
     expect(approve?.inputs?.map((i) => i.type)).toEqual(['address', 'string', 'uint256', 'bool', 'bytes']);
     expect(approve?.stateMutability).toBe('nonpayable');
     const writes = abi.filter((e) => e.type === 'function' && !['view', 'pure'].includes(e.stateMutability ?? ''));
-    expect(writes.map((e) => e.name)).toEqual(['approveTradingKey']);
+    expect(writes.map((e) => e.name).sort()).toEqual(['addWithdrawalAddress', 'approveTradingKey', 'cancelWithdrawalAddress']);
   });
 
-  it('is made with the factory’s one signature checker, which nobody can swap afterwards', () => {
+  it('adds or cancels a withdrawal address only with the address, a deadline, which passkey signed and the signature; it pays nothing out', () => {
+    const abi = committed('PqAccount').abi;
+    for (const name of ['addWithdrawalAddress', 'cancelWithdrawalAddress']) {
+      const fn = abi.find((e) => e.type === 'function' && e.name === name);
+      expect(fn?.inputs?.map((i) => i.type)).toEqual(['address', 'uint256', 'bool', 'bytes']);
+      expect(fn?.stateMutability).toBe('nonpayable');
+    }
+    for (const name of ['addressDelay', 'usableAt', 'withdrawalAddresses', 'withdrawalAddressDigest'])
+      expect(abi.find((e) => e.type === 'function' && e.name === name)?.stateMutability).toBe('view');
+  });
+
+  it('is made with the factory’s one signature checker and its one address wait, which nobody can change afterwards', () => {
     const ctor = committed('PqAccount').abi.find((e) => e.type === 'constructor');
-    expect(ctor?.inputs?.map((i) => i.type)).toEqual(['address', 'bytes32', 'bytes32', 'address']);
+    expect(ctor?.inputs?.map((i) => i.type)).toEqual(['address', 'bytes32', 'bytes32', 'address', 'uint256']);
     const factory = committed('PqAccountFactory').abi;
-    expect(factory.find((e) => e.type === 'constructor')?.inputs?.map((i) => i.type)).toEqual(['address']);
+    expect(factory.find((e) => e.type === 'constructor')?.inputs?.map((i) => i.type)).toEqual(['address', 'uint256']);
+    expect(factory.some((e) => e.type === 'error' && e.name === 'DelayTooShort')).toBe(true);
     expect(factory.some((e) => e.type === 'function' && e.name === 'made')).toBe(true);
   });
 });

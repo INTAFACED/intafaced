@@ -44,9 +44,14 @@
 .pdo-ask .chain-ask {
   block-size: auto;
   min-block-size: 2.2857rem;
-  padding-inline: 0.4286rem;
+  padding-inline: 0.5714rem; /* 8 at each side, as the reference's ask keys (issue 13829) */
   line-height: 1.1;
   text-align: center;
+}
+.pdo-asof {
+  display: block;
+  color: var(--muted);
+  font-size: 0.7143rem;
 }
 .pdo-ask {
   display: flex;
@@ -106,6 +111,12 @@
 }
 .pdo .lo-chain-controls .lo-select-wrap {
   inline-size: 9rem;
+}
+/* The chain's expiry list as the reference draws it: 8 at each side, corners 4, no motion (issue 13829). */
+.pdo .lo-chain-controls .lo-select-wrap select {
+  padding-inline: 0.5714rem;
+  border-radius: 0.2857rem;
+  transition: none;
 }
 
 /* The ticket floats over the desk, where the redesign opens it. */

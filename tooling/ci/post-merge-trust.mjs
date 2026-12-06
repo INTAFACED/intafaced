@@ -42,6 +42,11 @@
  *   money step or not, by the lead's decision of 12 Nov 2026 under OWNER 296 and 297): open one "Flaky step on main:
  *   <step>" issue, labelled `flaky`, naming its area, unless one is open already (or the older "Flaky money step on
  *   main" one): then comment once per run on that one, naming the run and its attempt (#8838). Its owner closes it with the fix; the step never counts as proven from that run meanwhile.
+ *   A run file with no journey steps (a look sweep, a `*.pw.mjs` beside the journeys) whose test fails on every try:
+ *   open one "Run file red on main: <file>" issue, labelled `regression`, naming the run and its failing tests, unless
+ *   one is open already; it closes on the first run where that file ran and every test in it passed. The run's verdict
+ *   counts only journey steps, so without this such a file stayed red on main unseen until the seal held a PR that
+ *   edited it (#14166, #13712).
  *   An open `flaky` issue one of whose steps fails outright in this run and in the run before it, both on commits newer
  *   than the one it was filed on, also gets `regression`, so it goes out first (#11160; flakyPromotions).
  *
@@ -119,6 +124,55 @@ export function stepChanges(before, now) {
     if (state === 'failed' && before.get(key) === 'passed') newlyFailing.push(key);
   }
   return { newlyPassing: sortKeys(newlyPassing), newlyFailing: sortKeys(newlyFailing) };
+}
+
+/** The issue for a run file with no journey steps that is red on main (#14166). */
+export const RUN_FILE_ISSUE_PREFIX = 'Run file red on main: ';
+export const runFileIssueTitle = (file) => `${RUN_FILE_ISSUE_PREFIX}${file}`;
+
+/**
+ * Each run file with no journey steps in a report, by the verdict's reading (journey-verdict.mjs readReport `runTests`):
+ * { red: [{ file, failing: [{ title, status, first }] }], green: [file] }. A file is green only when every test in it
+ * passed (a pass on the retry counts, as it does for the seal); a file the run did not hold is neither. Pure, sorted.
+ */
+export function runFileStates(report) {
+  const red = [];
+  const green = [];
+  for (const [file, byTitle] of Object.entries(readReport(report).runTests ?? {})) {
+    const failing = Object.entries(byTitle)
+      .filter(([, x]) => x !== 'passed')
+      .map(([title, x]) => ({ title, status: x.status, first: x.first }));
+    if (failing.length) red.push({ file, failing: failing.sort((a, b) => a.title.localeCompare(b.title, 'en')) });
+    else green.push(file);
+  }
+  const byName = (a, b) => a.localeCompare(b, 'en');
+  return { red: red.sort((a, b) => byName(a.file, b.file)), green: green.sort(byName) };
+}
+
+/** Which "Run file red on main" issues to open and which to close, against the open ones. Pure. */
+export function runFileIssueActions({ red, green }, issues) {
+  const openBy = new Map(
+    issues.filter((i) => i.title.startsWith(RUN_FILE_ISSUE_PREFIX)).map((i) => [i.title.slice(RUN_FILE_ISSUE_PREFIX.length), i]),
+  );
+  return {
+    open: red.filter((r) => !openBy.has(r.file)),
+    close: green.filter((f) => openBy.has(f)).map((file) => ({ file, issue: openBy.get(file) })),
+  };
+}
+
+/** The body of a "Run file red on main" issue. Pure. */
+export function runFileIssueBody({ file, failing }, { sha, runId, runUrl }, max = 20) {
+  const line = (t) => `- \`${t.title}\` (${t.status})${t.first ? `: ${t.first.slice(0, 200)}` : ''}`;
+  return [
+    `\`${file}\` has ${failing.length} failing test${failing.length === 1 ? '' : 's'} on \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})), each on every try. It holds no journey step, so the run's verdict does not count it and the run can read green.`,
+    '',
+    ...failing.slice(0, max).map(line),
+    ...(failing.length > max ? [`- and ${failing.length - max} more (the run's report has them all)`] : []),
+    '',
+    'Until it is green, the seal holds every pull request that edits this file. Fix the file or the code it reads; never skip a test to get past it.',
+    '',
+    '_Opened by tooling/ci/post-merge-trust.mjs. It closes itself on the first run on main where every test in this file passes._',
+  ].join('\n');
 }
 
 /** What to do with a finished whole-run check. `previous` is the conclusion of the finished run before it. */
@@ -868,6 +922,39 @@ async function promoteFlaky({ repo, runId, sha, createdAt }, now, prev, prevRun)
   return lines;
 }
 
+/** Opens a "Run file red on main" issue for each red run file with no journey steps; closes one whose file is green. */
+async function runFileCheck({ repo, runId, sha, runUrl }, report) {
+  const states = runFileStates(report);
+  if (!states.red.length && !states.green.length) return null;
+  const { json: issues } = await gh(
+    'GET',
+    `/search/issues?q=${encodeURIComponent(`repo:${repo} is:issue is:open in:title "${RUN_FILE_ISSUE_PREFIX.trim()}"`)}&per_page=100`,
+  );
+  if (!Array.isArray(issues?.items)) return ['- Open run-file issues not read, so none was opened or closed.'];
+  const { open, close } = runFileIssueActions(states, issues.items);
+  const lines = [];
+  for (const row of open) {
+    const { json } = await gh(
+      'POST',
+      `/repos/${repo}/issues`,
+      newIssuePayload(runFileIssueTitle(row.file), runFileIssueBody(row, { sha, runId, runUrl }), ISSUE_LABELS.break),
+    );
+    lines.push(`- ${row.file}: ${row.failing.length} failing, opened #${json?.number}`);
+  }
+  const tracked = new Set(issues.items.map((i) => i.title));
+  for (const row of states.red)
+    if (tracked.has(runFileIssueTitle(row.file))) lines.push(`- ${row.file}: ${row.failing.length} failing, its issue is open`);
+  for (const { file, issue } of close) {
+    await closeIssue(
+      repo,
+      issue,
+      `Every test in \`${file}\` passes on \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})). Closing.\n\n_Closed by tooling/ci/post-merge-trust.mjs._`,
+    );
+    lines.push(`- ${file}: green again, closed #${issue.number}`);
+  }
+  return lines;
+}
+
 async function journeysCheck(ctx) {
   const timeLine = await timeLimitCheck(ctx);
   if (timeLine) summary(['### Journeys time limit', '', timeLine]);
@@ -920,6 +1007,9 @@ async function journeysCheck(ctx) {
   if (!now)
     return summary([`### Journeys against earlier runs`, '', `Run ${runId} kept no journey report, so there is nothing to compare.`]);
   const nowStates = stepStates(now);
+  // Run files with no journey steps: the verdict leaves them out, so their red is told here (#14166).
+  const fileLines = await runFileCheck(ctx, now);
+  if (fileLines?.length) summary(['### Run files with no journey steps', '', ...fileLines]);
   const [prevRun] = earlier;
   const prev = prevRun ? await journeyReport(repo, prevRun.id) : null;
   const lines = ['### Journeys against earlier runs', ''];

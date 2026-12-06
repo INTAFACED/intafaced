@@ -21595,9 +21595,12 @@
                         },
                         "at": {
                           "type": "string"
+                        },
+                        "stale": {
+                          "type": "boolean"
                         }
                       },
-                      "required": ["name", "instrument", "url", "at"],
+                      "required": ["name", "instrument", "url", "at", "stale"],
                       "additionalProperties": false
                     },
                     {

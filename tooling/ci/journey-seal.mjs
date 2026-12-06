@@ -110,7 +110,7 @@ import {
 } from './journey-touch.mjs';
 import { carriedHeads } from './journey-carry.mjs';
 import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind } from './journey-reach-map.mjs';
-import { groupPulls, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
+import { REVIEW_JOB, VERDICT_STEPS, groupPulls, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
 import { DEFER_MARK, TOUCH_JOB } from './main-first.mjs';
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { redRunOf, spentWhy } from './journeys-revert.mjs';
@@ -3057,11 +3057,12 @@ const LOOK_JOBS = /^Look( \/ .+)?$/;
  *   the seal jobs, START_JOB, and the Look gate on a beta pull request; staleRulesRerun re-runs nothing while CI is red);
  * - the money browser checks' job red (moneyVerdict: any conclusion but success);
  * - the Model check's job red with a verdict (modelVerdict; a down one counts as going, inputsGoing);
+ * - the CI review's FAIL, in its Verdict or Test verdict step (review-marker.mjs failOnly: a FAIL holds every change);
  * - a step the title names, not on a Left-or-replaced line, reported `failed` by a journeys run on the head that ended
  *   red (judgeSteps: a failure in any finished run stands).
- * `ci`, `money`, `model`: { run, jobs } (latest-attempt jobs) or null; `failedSteps`: [{ step, run }]. Pure.
+ * `ci`, `money`, `model`, `review`: { run, jobs } (latest-attempt jobs) or null; `failedSteps`: [{ step, run }]. Pure.
  */
-export function inputsRed({ ci = null, money = null, model = null, failedSteps = [], beta = false }) {
+export function inputsRed({ ci = null, money = null, model = null, review = null, failedSteps = [], beta = false }) {
   const red = (j) => j?.status === 'completed' && RED_JOB.includes(j?.conclusion);
   const newest = (jobs) => {
     const by = new Map();
@@ -3080,6 +3081,10 @@ export function inputsRed({ ci = null, money = null, model = null, failedSteps =
   if (model?.run)
     for (const j of newest(model.jobs))
       if (j.name === MODEL_JOB && red(j) && !isModelDown(j)) out.push(`${at('the Model check,', model.run)}: ${j.conclusion}`);
+  if (review?.run)
+    for (const j of newest(review.jobs))
+      if (j.name === REVIEW_JOB && (j.steps ?? []).some((st) => VERDICT_STEPS.includes(st?.name) && st?.conclusion === 'failure'))
+        out.push(`${at('the CI review,', review.run)}: FAIL`);
   for (const { step, run } of failedSteps) out.push(`${step}: failed in ${at('Real-app journeys', run)}`);
   return out;
 }
@@ -3106,13 +3111,14 @@ export async function readRed({ get, repo, sha, pulls, reportOf, files = null, l
       if (!Array.isArray(jobs)) throw new Error(`run ${run.id}'s jobs: not a list`);
       return jobs;
     };
-    const read = async (workflow) => {
-      const run = await newest(workflow, 'pull_request');
+    const read = async (workflow, event = 'pull_request') => {
+      const run = await newest(workflow, event);
       return run ? { run, jobs: await jobsOf(run) } : null;
     };
     const ci = await read(CI_WORKFLOW);
     const money = files === null || touchesMoney(files) ? await read('customer-money-browser.yml') : null;
     const model = await read('model-check.yml');
+    const review = await read('ci-review.yml', 'pull_request_target');
     const pull = pulls?.length === 1 ? pulls[0] : null;
     const beta = Boolean(pull && isBetaPull({ headRef: pull?.head?.ref, headRepo: pull?.head?.repo?.full_name, repo }));
     const failedSteps = [];
@@ -3131,7 +3137,7 @@ export async function readRed({ get, repo, sha, pulls, reportOf, files = null, l
         for (const k of needed) if (rep.states?.[k] === 'failed') failedSteps.push({ step: k, run: settled });
       }
     }
-    return inputsRed({ ci, money, model, failedSteps, beta });
+    return inputsRed({ ci, money, model, review, failedSteps, beta });
   } catch (e) {
     log(`::warning title=Red inputs not read::${e.message}; the seal judges them itself`);
     return [];
