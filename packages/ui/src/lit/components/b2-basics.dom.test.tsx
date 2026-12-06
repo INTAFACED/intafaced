@@ -271,6 +271,66 @@ describe('an order ticket field typed key by key is never a different number', (
   });
 });
 
+// A box can already show more decimals than its precision takes, once a market's tick or lot changes under it.
+// An edit that leaves it no finer than it was is kept and refused in words, never ignored without a word.
+describe('a box finer than a new, smaller precision', () => {
+  function Ticket({ initial, from, to }: { initial: string; from: number; to: number }) {
+    const [value, setValue] = React.useState(initial);
+    const [precision, setPrecision] = React.useState(from);
+    return (
+      <>
+        <DecimalInput label="Price" value={value} onValueChange={setValue} precision={precision} />
+        <button type="button" id="tick" onClick={() => setPrecision(to)} />
+        <output>{value}</output>
+      </>
+    );
+  }
+  async function moveTick(page: HTMLElement) {
+    await act(async () => page.querySelector<HTMLButtonElement>('#tick')!.click());
+  }
+
+  it('a tick moving from 0.01 to 0.1 with "20.15" in the box: a digit typed before the point is kept and says why', async () => {
+    const page = draw(<Ticket initial="20.15" from={2} to={1} />);
+    const box = page.querySelector('input')!;
+    await moveTick(page);
+    expect(box.value).toBe('20.15');
+    await typeAt(box, 0, '1');
+    expect(box.value).toBe('120.15');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    const alert = page.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toBe('Up to 1 decimal place');
+    expect(box.getAttribute('aria-describedby')).toContain(alert.id);
+    expect(page.querySelector('output')!.textContent).toBe('');
+  });
+
+  it('a tick moving from 0.01 to 0.1 with "20.15" in the box: a digit finer still is refused, and trimming to the tick takes it', async () => {
+    const page = draw(<Ticket initial="20.15" from={2} to={1} />);
+    const box = page.querySelector('input')!;
+    await moveTick(page);
+    await typeAt(box, 5, '7');
+    expect(box.value).toBe('20.15');
+    expect(page.querySelector('output')!.textContent).toBe('20.15');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '20.1');
+      box.setSelectionRange(4, 4);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(box.value).toBe('20.1');
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    expect(page.querySelector('output')!.textContent).toBe('20.1');
+  });
+
+  it('a lot moving from 0.1 to 1 with "2.5" in the box: a digit typed before the point is kept and says why', async () => {
+    const page = draw(<Ticket initial="2.5" from={1} to={0} />);
+    const box = page.querySelector('input')!;
+    await moveTick(page);
+    await typeAt(box, 0, '1');
+    expect(box.value).toBe('12.5');
+    expect(page.querySelector('[role="alert"]')!.textContent).toBe('Whole numbers only');
+    expect(page.querySelector('output')!.textContent).toBe('');
+  });
+});
+
 describe('Sheet', () => {
   // Escape asks the caller; a caller that declines (a request in flight) keeps the sheet open, so the retry
   // the room shows after a lost reply stays on screen (J-developer-07: "After a lost reply the dialog stays open").
