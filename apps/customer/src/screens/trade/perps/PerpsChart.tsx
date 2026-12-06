@@ -66,6 +66,8 @@ import type { ChartOwn } from './desk-chart-record';
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { OLDER_PAGE, useOlderCandles } from './older-candles';
 import { DeskChartAlerts } from './DeskChartAlerts';
+import { DeskGoToDate } from './DeskGoToDate';
+import { BASIS_UNPUBLISHED, PRICE_BASES, useDeskPriceSource } from './desk-price-source';
 import { ChartSession } from './ChartSession';
 import { useOptionOrderLines } from './option-lines';
 import './redesign/shell.css';
@@ -233,6 +235,7 @@ export function PerpsChart({
   const menus = useRef<HTMLDivElement>(null);
   const { switches, favourites, setFavourite } = useDeskChartSwitches();
   const [favouriteRefused, setFavouriteRefused] = useState<string | null>(null);
+  const [dateOpen, setDateOpen] = useState(false);
   const menuKeys = useRef<Partial<Record<DeskChartMenu, HTMLButtonElement | null>>>({});
   const closeMenu = (refocus = true) => {
     const key = menu ? menuKeys.current[menu.id] : null;
@@ -287,7 +290,11 @@ export function PerpsChart({
     interval: chartInterval,
     read: (before) => venue.candles(symbol, chartInterval, OLDER_PAGE, undefined, before),
   });
-  const chart = older.bars;
+  const priceSource = useDeskPriceSource(symbol, chartInterval, limit);
+  const onMark = priceSource.basis === 'mark';
+  // The bars drawn: the venue's candles (last trade), or its mark history while Mark is the source.
+  const chart = onMark ? priceSource.bars : older.bars;
+  const behind = onMark ? false : older.behind;
   const labels = useMemo(
     () => ({
       buy: t('Side buy'),
@@ -339,7 +346,7 @@ export function PerpsChart({
     price: latest?.c,
     text: look.mainName ? `${symbol} ${latestText}` : latestText,
     shown: look.mainMarkers && look.mainPriceLabel,
-    behind: older.behind,
+    behind,
   });
   const lastPrice = last?.price ?? (unverified ? latest?.c : undefined);
   const ticker = tickers.status === 'ready' ? tickers.data[symbol] : undefined;
@@ -435,7 +442,24 @@ export function PerpsChart({
             tone="bare"
             className="icon-btn chart-tool"
             container={menus}
-            items={[...alertItems, ...panelItems]}
+            items={[
+              {
+                key: 'go-to-date',
+                label: onMark ? t('Go to date on last') : t('Go to date'),
+                disabled: onMark,
+                testId: 'perps-chart-go-to-date',
+                onSelect: () => setDateOpen(true),
+              },
+              ...PRICE_BASES.map((basis) => ({
+                key: `source-${basis}`,
+                label: t(`Source ${basis}`),
+                chosen: priceSource.basis === basis,
+                testId: `perps-chart-source-${basis}`,
+                onSelect: () => priceSource.pick(basis),
+              })),
+              ...alertItems,
+              ...panelItems,
+            ]}
           />
         </div>
       </header>
@@ -494,7 +518,12 @@ export function PerpsChart({
               </div>
             ) : null}
             <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
-            <div className="chart-body" aria-busy={reading || undefined}>
+            {priceSource.refusal ? (
+              <p className="lt-note" role="status" data-testid="perps-chart-source-note" data-code={BASIS_UNPUBLISHED}>
+                {t(`Source refused ${priceSource.refusal.why}`, { source: t(`Source name ${priceSource.refusal.basis}`) })}
+              </p>
+            ) : null}
+            <div className="chart-body" aria-busy={reading || priceSource.reading || undefined} data-source={priceSource.basis}>
               {chart === null && candles.failure ? (
                 <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
               ) : chart === null ? (
@@ -509,7 +538,7 @@ export function PerpsChart({
                   mode={look.mode}
                   colourToken={chartColourToken(look)}
                   interval={chartInterval}
-                  resetKey={chartKey}
+                  resetKey={`${chartKey}:${priceSource.basis}`}
                   tickSize={market.tickSize}
                   orderLines={chartLines}
                   fills={[]}
@@ -519,14 +548,14 @@ export function PerpsChart({
                   symbol={symbol}
                   view={switches}
                   legendAt={readout}
-                  showVolume={volume}
+                  showVolume={volume && !onMark}
                   bare
                   opensOn={range ? undefined : OPENS_ON}
-                  behind={older.behind}
-                  stopsAtFirst={older.state === 'ended'}
+                  behind={behind}
+                  stopsAtFirst={!onMark && older.state === 'ended'}
                 />
               )}
-              {chart !== null && chart.length > 0 ? (
+              {chart !== null && chart.length > 0 && !onMark ? (
                 <div className="volume-line" data-testid="perps-chart-volume">
                   <span>{t('Volume')}</span>
                   <Button
@@ -546,14 +575,12 @@ export function PerpsChart({
                 <p className="lt-note chart-reading" role="status">
                   {t('Reading the venue')}
                 </p>
-              ) : older.atStart && older.state !== 'idle' ? (
+              ) : !onMark && older.atStart && older.state !== 'idle' ? (
                 <p className="older-note" role="status" data-testid="perps-chart-older" data-state={older.state}>
                   {t(`Older ${older.state}`)}
                 </p>
               ) : null}
-              {older.behind ? null : (
-                <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
-              )}
+              {behind ? null : <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />}
               {ownLines.length === 0 ? null : (
                 <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">
                   {ownLines.map((line, n) => (
@@ -574,6 +601,15 @@ export function PerpsChart({
               )}
               {onAlertAt ? <PriceBell host={host} bars={chart ?? NO_BARS} onAlert={onAlertAt} /> : null}
             </div>
+            {dateOpen && !onMark ? (
+              <DeskGoToDate
+                key={chartKey}
+                host={chart !== null && chart.length > 0 ? host : null}
+                venueName={venueName}
+                reach={older.reach}
+                onClose={() => setDateOpen(false)}
+              />
+            ) : null}
             <DeskChartTools
               idPrefix={menuId}
               root={menus}

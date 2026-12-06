@@ -110,7 +110,7 @@ import {
 } from './journey-touch.mjs';
 import { carriedHeads } from './journey-carry.mjs';
 import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind } from './journey-reach-map.mjs';
-import { groupPulls, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
+import { REVIEW_JOB, VERDICT_STEPS, groupPulls, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
 import { DEFER_MARK, TOUCH_JOB } from './main-first.mjs';
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { redRunOf, spentWhy } from './journeys-revert.mjs';
@@ -3057,11 +3057,12 @@ const LOOK_JOBS = /^Look( \/ .+)?$/;
  *   the seal jobs, START_JOB, and the Look gate on a beta pull request; staleRulesRerun re-runs nothing while CI is red);
  * - the money browser checks' job red (moneyVerdict: any conclusion but success);
  * - the Model check's job red with a verdict (modelVerdict; a down one counts as going, inputsGoing);
+ * - the CI review's FAIL, in its Verdict or Test verdict step (review-marker.mjs failOnly: a FAIL holds every change);
  * - a step the title names, not on a Left-or-replaced line, reported `failed` by a journeys run on the head that ended
  *   red (judgeSteps: a failure in any finished run stands).
- * `ci`, `money`, `model`: { run, jobs } (latest-attempt jobs) or null; `failedSteps`: [{ step, run }]. Pure.
+ * `ci`, `money`, `model`, `review`: { run, jobs } (latest-attempt jobs) or null; `failedSteps`: [{ step, run }]. Pure.
  */
-export function inputsRed({ ci = null, money = null, model = null, failedSteps = [], beta = false }) {
+export function inputsRed({ ci = null, money = null, model = null, review = null, failedSteps = [], beta = false }) {
   const red = (j) => j?.status === 'completed' && RED_JOB.includes(j?.conclusion);
   const newest = (jobs) => {
     const by = new Map();
@@ -3080,6 +3081,10 @@ export function inputsRed({ ci = null, money = null, model = null, failedSteps =
   if (model?.run)
     for (const j of newest(model.jobs))
       if (j.name === MODEL_JOB && red(j) && !isModelDown(j)) out.push(`${at('the Model check,', model.run)}: ${j.conclusion}`);
+  if (review?.run)
+    for (const j of newest(review.jobs))
+      if (j.name === REVIEW_JOB && (j.steps ?? []).some((st) => VERDICT_STEPS.includes(st?.name) && st?.conclusion === 'failure'))
+        out.push(`${at('the CI review,', review.run)}: FAIL`);
   for (const { step, run } of failedSteps) out.push(`${step}: failed in ${at('Real-app journeys', run)}`);
   return out;
 }
@@ -3106,13 +3111,14 @@ export async function readRed({ get, repo, sha, pulls, reportOf, files = null, l
       if (!Array.isArray(jobs)) throw new Error(`run ${run.id}'s jobs: not a list`);
       return jobs;
     };
-    const read = async (workflow) => {
-      const run = await newest(workflow, 'pull_request');
+    const read = async (workflow, event = 'pull_request') => {
+      const run = await newest(workflow, event);
       return run ? { run, jobs: await jobsOf(run) } : null;
     };
     const ci = await read(CI_WORKFLOW);
     const money = files === null || touchesMoney(files) ? await read('customer-money-browser.yml') : null;
     const model = await read('model-check.yml');
+    const review = await read('ci-review.yml', 'pull_request_target');
     const pull = pulls?.length === 1 ? pulls[0] : null;
     const beta = Boolean(pull && isBetaPull({ headRef: pull?.head?.ref, headRepo: pull?.head?.repo?.full_name, repo }));
     const failedSteps = [];
@@ -3131,7 +3137,7 @@ export async function readRed({ get, repo, sha, pulls, reportOf, files = null, l
         for (const k of needed) if (rep.states?.[k] === 'failed') failedSteps.push({ step: k, run: settled });
       }
     }
-    return inputsRed({ ci, money, model, failedSteps, beta });
+    return inputsRed({ ci, money, model, review, failedSteps, beta });
   } catch (e) {
     log(`::warning title=Red inputs not read::${e.message}; the seal judges them itself`);
     return [];
@@ -3250,9 +3256,25 @@ async function waitInputsStep({ repo, token }) {
  * and the log says so; if the last poll still can't be read, the seal fails closed with GitHub's error. Any other error
  * stops at once. Before this, one such read ended the wait red: GitHub's Actions incident of 4 Dec 2026 (01:00 UTC) turned
  * four seals red on `…/jobs: HTTP 502` within minutes, with most of the hour left to wait (intafaced#12878).
+ * The bound is the clock's too: once WAIT_POLLS x WAIT_POLL_MS has passed since the first poll, the poll that finds an input
+ * still going is the last. A read that waits for a spent budget's reset (API_BUDGET_WAIT_MIN) takes up to an hour inside one
+ * poll, so counting polls alone let seal run 47390867755 (#13095, 4 Dec 2026) wait 180 minutes, to its job's timeout,
+ * cancelled rather than failed closed (intafaced#13585).
  */
-export async function waitInputs({ get, repo, sha, number, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log }) {
+export async function waitInputs({
+  get,
+  repo,
+  sha,
+  number,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  log = console.log,
+  now = Date.now,
+}) {
   let said = '';
+  const start = now();
+  const bound = WAIT_POLLS * WAIT_POLL_MS;
+  const last = (poll) => poll >= WAIT_POLLS || now() - start >= bound;
+  const waited = () => `${Math.round(Math.max(now() - start, bound) / 60_000)} min`;
   for (let poll = 1; ; poll++) {
     let step;
     try {
@@ -3260,8 +3282,8 @@ export async function waitInputs({ get, repo, sha, number, sleep = (ms) => new P
       step = waitStep({ pull, sha, going: await readGoing({ get, repo, sha, pulls: [pull], settle: false }) });
     } catch (e) {
       if (!unanswered(e)) throw e;
-      if (poll >= WAIT_POLLS)
-        throw new Error(`${e.message} on the last of ${WAIT_POLLS} polls; the seal fails closed (re-run it once GitHub answers)`, {
+      if (last(poll))
+        throw new Error(`${e.message} on the last poll, after ${waited()}; the seal fails closed (re-run it once GitHub answers)`, {
           cause: e,
         });
       log(
@@ -3272,8 +3294,7 @@ export async function waitInputs({ get, repo, sha, number, sleep = (ms) => new P
       continue;
     }
     if (step.act === 'judge') return log(`judging now: ${step.msg}`);
-    if (poll >= WAIT_POLLS)
-      throw new Error(`${step.msg} after ${(WAIT_POLLS * WAIT_POLL_MS) / 60_000} min; the seal fails closed (re-run it once they finish)`);
+    if (last(poll)) throw new Error(`${step.msg} after ${waited()}; the seal fails closed (re-run it once they finish)`);
     if (step.msg !== said) log(`${(said = step.msg)}; checking every ${WAIT_POLL_MS / 1000}s`);
     await sleep(WAIT_POLL_MS);
   }
