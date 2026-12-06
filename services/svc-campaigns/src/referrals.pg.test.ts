@@ -96,6 +96,7 @@ if (db)
   describe('referral programmes and invitee progress (CM-referral-02)', () => {
     beforeEach(async () => {
       await db!.sql`TRUNCATE campaigns.referral_events, campaigns.referral_invitees, campaigns.audit_log`;
+      await db!.sql`TRUNCATE campaigns.reward_intents CASCADE`;
       await db!.sql`DELETE FROM campaigns.campaign_revisions`;
       await db!.sql`DELETE FROM campaigns.campaigns`;
       referrals = new ReferralService({ sql: db!.sql, markets: { symbolOf: async () => 'BTC/USDT' } });
@@ -149,7 +150,7 @@ if (db)
       const text = JSON.stringify(list);
       for (const id of [FRIEND, EARLY]) expect(text.includes(id)).toBe(false);
       expect(Object.keys(list.invitees[1]!).sort()).toEqual(
-        ['attachedAt', 'place', 'programme', 'qualifiedAt', 'state', 'steps', 'windowClosesAt'].sort(),
+        ['attachedAt', 'place', 'programme', 'qualifiedAt', 'rewards', 'state', 'steps', 'windowClosesAt'].sort(),
       );
       // Another referrer sees none of them.
       expect((await referrals.myInvitees({ referrerId: OTHER })).invitees).toEqual([]);

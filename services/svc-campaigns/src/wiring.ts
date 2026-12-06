@@ -115,8 +115,12 @@ export function wireCampaigns(deps: {
   const payTo = (accountId: string, forwarded: Parameters<TaskService['recordPayTo']>[1]) => tasks.recordPayTo(accountId, forwarded);
   // Limited drops (J-campaigns-20 #5): a drop with value is owed through the saga and paid to the claimer's wallet.
   const drops = new DropService({ sql, tgeSchedule: () => tgeSchedule, saga, payTo, campaigns, log: warn });
-  /** Referral programmes (CM-referral-02): each invitee once, and their own events that count towards qualifying. */
-  const referrals = new ReferralService({ sql, markets });
+  /**
+   * Referral programmes (CM-referral-02): each invitee once, and their own events that count towards qualifying. Each
+   * side's reward is owed through the saga when the invitee qualifies, and paid to that side's wallet by the payer
+   * (CM-referral-03).
+   */
+  const referrals = new ReferralService({ sql, markets, saga, payTo });
 
   const attemptLimits =
     env.CAMPAIGNS_VOUCHER_ATTEMPTS_PER_ACCOUNT && env.CAMPAIGNS_VOUCHER_ATTEMPTS_PER_ADDRESS && env.CAMPAIGNS_VOUCHER_ATTEMPT_WINDOW_SECONDS
@@ -220,6 +224,8 @@ export function wireCampaigns(deps: {
           ),
           wallet: { walletId: payWallet[1]!, address: payWallet[2]!, tokenDecimals: env.CAMPAIGNS_TEST_CHAIN_TOKEN_DECIMALS },
           postingEnabled: ledgerPostingEnabled(env.LEDGER_URL),
+          // The payee's standing at pay time (J-campaigns-06 #3): a frozen account keeps its reward owed. Unwired, none is read.
+          ...(participantsWired ? { standing: async (accountId: string) => (await participants.read(accountId))?.status ?? null } : {}),
         })
       : null;
 

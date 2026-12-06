@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { type MyInvitee } from '@intafaced/contracts/campaigns-catalogue';
+import { type InviteeReward, type MyInvitee } from '@intafaced/contracts/campaigns-catalogue';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import { Empty, Failure, Loading } from './kit-parts';
@@ -14,7 +14,9 @@ import { dateTimeFormatter } from '@intafaced/i18n/display';
  * The referrer's invitees on /uc/promotion/mypromotion (CM-referral-02, J-campaigns-06 #1 #2): each one's place in the
  * order they joined, when, each step (verified, deposited, traded) done or not, and their state. svc-campaigns ticks the
  * steps from the invitee's own events and returns only this bounded summary: no name, handle, id, amount or event of the
- * invitee reaches this page.
+ * invitee reaches this page. Once an invitee qualifies, each side's reward shows (CM-referral-03, J-campaigns-06 #3): the
+ * referrer's own with why it waits and the chain transaction that paid it to their connected wallet, and the invitee's
+ * state only, never where it was paid.
  */
 
 const STEPS = ['verified', 'deposited', 'traded'] as const;
@@ -78,7 +80,7 @@ export function ReferralInvitees({ first = false }: { first?: boolean } = {}) {
           <>
             <RecordTable
               label={t('listLabel')}
-              headers={[t('colInvitee'), t('colJoined'), ...STEPS.map((s) => t(COLUMN[s])), t('colState')]}
+              headers={[t('colInvitee'), t('colJoined'), ...STEPS.map((s) => t(COLUMN[s])), t('colState'), t('colRewards')]}
             >
               {r.data.invitees.map((row) => (
                 <Row key={row.place} row={row} />
@@ -133,6 +135,51 @@ function Row({ row }: { row: MyInvitee }) {
           </span>
         ) : null}
       </td>
+      <td data-testid="invitee-rewards">
+        {row.rewards.mine || row.rewards.theirs ? (
+          <>
+            <Reward side="mine" reward={row.rewards.mine} />
+            <Reward side="theirs" reward={row.rewards.theirs} />
+          </>
+        ) : (
+          <span className="lt-hint">{t('rewardsNone')}</span>
+        )}
+      </td>
     </tr>
+  );
+}
+
+/** Where a reward stands, in plain words; a state with none of its own reads as being recorded. */
+const STATE_WORD: Partial<
+  Record<InviteeReward['state'], 'rewardOwed' | 'rewardPaid' | 'rewardPendingFunding' | 'rewardWithheld' | 'rewardNotPaid'>
+> = {
+  owed: 'rewardOwed',
+  paid: 'rewardPaid',
+  pending_funding: 'rewardPendingFunding',
+  withheld: 'rewardWithheld',
+  failed: 'rewardNotPaid',
+  forfeited: 'rewardNotPaid',
+  cancelled: 'rewardNotPaid',
+};
+
+/** One side's reward: `mine` is the referrer's own, `theirs` the invitee's (its state only). */
+function Reward({ side, reward }: { side: 'mine' | 'theirs'; reward: InviteeReward | null }) {
+  const { t } = referralInviteesCopy.useCopy();
+  if (!reward) return null;
+  const what = t(side === 'mine' ? 'rewardMine' : 'rewardTheirs', { amount: reward.amount, asset: reward.asset });
+  const where = t(STATE_WORD[reward.state] ?? 'rewardRecording');
+  return (
+    <p data-testid={`invitee-reward-${side}`} data-state={reward.state} data-reason={reward.reason ?? undefined}>
+      <span lang="und">{what}</span> <strong>{where}</strong>
+      {reward.reason && reward.state !== 'paid' && reward.reason !== 'campaigns.reward_payout_unavailable' ? (
+        <span className="lt-hint"> {t('rewardWhy', { reason: reward.reason })}</span>
+      ) : null}
+      {reward.chainTx ? (
+        <span className="lt-hint">
+          {' '}
+          {t('rewardChainTx')} <code data-testid="invitee-reward-chain-tx">{reward.chainTx}</code>
+        </span>
+      ) : null}
+    </p>
   );
 }

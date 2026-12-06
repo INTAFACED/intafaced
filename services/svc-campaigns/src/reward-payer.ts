@@ -96,10 +96,23 @@ export interface RewardPayerOptions {
   wallet: RewardWallet;
   /** True while the ledger takes posts, false while the platform posting freeze is on, null when it could not be read. */
   postingEnabled: () => Promise<boolean | null>;
+  /**
+   * The payee's account status as svc-identity reads it now (`active`, `frozen`, ...), null when unread. Given, it is read
+   * before every send: an account that is not active is not paid, and the reward stays owed with reason
+   * `account.<status>` until it is active again (J-campaigns-06 #3: a frozen invitee at pay time keeps it owed).
+   */
+  standing?: (accountId: string) => Promise<string | null>;
   now?: () => Date;
 }
 
-type DueRow = { reward_key: string; campaign_id: string; amount: string; pay_to_wallet: string | null; reason: string | null };
+type DueRow = {
+  reward_key: string;
+  campaign_id: string;
+  account_id: string;
+  amount: string;
+  pay_to_wallet: string | null;
+  reason: string | null;
+};
 type PaymentRow = {
   reward_key: string;
   campaign_id: string;
@@ -140,6 +153,7 @@ export class RewardPayer {
   private readonly chain: RewardChain;
   private readonly wallet: RewardWallet;
   private readonly postingEnabled: () => Promise<boolean | null>;
+  private readonly standing: ((accountId: string) => Promise<string | null>) | null;
   private readonly now: () => Date;
 
   constructor(options: RewardPayerOptions) {
@@ -148,6 +162,7 @@ export class RewardPayer {
     this.chain = options.chain;
     this.wallet = { ...options.wallet, address: options.wallet.address.toLowerCase() };
     this.postingEnabled = options.postingEnabled;
+    this.standing = options.standing ?? null;
     this.now = options.now ?? (() => new Date());
   }
 
@@ -167,10 +182,10 @@ export class RewardPayer {
    */
   private due(limit: number) {
     return this.sql<DueRow[]>`
-      SELECT i.reward_key, i.campaign_id, i.amount::text AS amount, i.pay_to_wallet, i.reason
+      SELECT i.reward_key, i.campaign_id, i.account_id, i.amount::text AS amount, i.pay_to_wallet, i.reason
       FROM campaigns.reward_intents i
       WHERE i.state = 'owed' AND i.form = 'paid' AND i.asset = ${REWARD_ASSET}
-        AND (i.reason IS NULL OR i.reason NOT LIKE 'account.%')
+        AND (i.reason IS NULL OR i.reason NOT LIKE 'account.%' OR ${this.standing !== null})
         AND (i.hold_until IS NULL
           OR EXISTS (SELECT 1 FROM campaigns.redemption_attempts a WHERE a.reward_key = i.reward_key AND a.outcome = 'released'))
         AND NOT EXISTS (SELECT 1 FROM campaigns.reward_payments p WHERE p.reward_key = i.reward_key)
@@ -190,6 +205,16 @@ export class RewardPayer {
     }
     let sent = 0;
     for (const r of due) {
+      if (this.standing) {
+        // Read at pay time: an account frozen (or closed) since the reward was owed is not paid while it is so. Unread:
+        // nothing is sent and nothing is said; the next pass reads again.
+        const status = await this.standing(r.account_id).catch(() => null);
+        if (status === null) continue;
+        if (status !== 'active') {
+          await this.waitWith(r, `account.${status}`, 'withheld');
+          continue;
+        }
+      }
       if (!r.pay_to_wallet) {
         await this.waitWith(r, NO_WALLET, null);
         continue;
@@ -257,7 +282,7 @@ export class RewardPayer {
    * Keeps a due reward owed with the reason it waits; a log line only when the reason changes and `outcome` is given. Its
    * `updated_at` is moved on every look, so it goes to the back of the due list (`due`).
    */
-  private async waitWith(r: DueRow, reason: string, outcome: 'refused' | null): Promise<void> {
+  private async waitWith(r: DueRow, reason: string, outcome: 'refused' | 'withheld' | null): Promise<void> {
     if (r.reason === reason) {
       await this.sql`
         UPDATE campaigns.reward_intents SET updated_at = now()

@@ -26031,9 +26031,140 @@
                       "type": "null"
                     }
                   ]
+                },
+                "rewards": {
+                  "type": "object",
+                  "properties": {
+                    "mine": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "held",
+                                "review",
+                                "reclaiming",
+                                "cancelled",
+                                "qualified",
+                                "posting",
+                                "owed",
+                                "paid",
+                                "locked",
+                                "settling",
+                                "posted",
+                                "pending_funding",
+                                "pending_retry",
+                                "unknown",
+                                "withheld",
+                                "failed",
+                                "forfeited"
+                              ]
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": ["on_hold", "still_open", "owed", "paid", "locked", "posted", "closed"]
+                            },
+                            "asset": {
+                              "type": "string",
+                              "pattern": "^[A-Z0-9]{2,12}$"
+                            },
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                            },
+                            "reason": {
+                              "type": ["string", "null"]
+                            },
+                            "chainTx": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^0x[0-9a-f]{64}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": ["state", "status", "asset", "amount", "reason", "chainTx"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "theirs": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "held",
+                                "review",
+                                "reclaiming",
+                                "cancelled",
+                                "qualified",
+                                "posting",
+                                "owed",
+                                "paid",
+                                "locked",
+                                "settling",
+                                "posted",
+                                "pending_funding",
+                                "pending_retry",
+                                "unknown",
+                                "withheld",
+                                "failed",
+                                "forfeited"
+                              ]
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": ["on_hold", "still_open", "owed", "paid", "locked", "posted", "closed"]
+                            },
+                            "asset": {
+                              "type": "string",
+                              "pattern": "^[A-Z0-9]{2,12}$"
+                            },
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,18})?$"
+                            },
+                            "reason": {
+                              "type": ["string", "null"]
+                            },
+                            "chainTx": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^0x[0-9a-f]{64}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": ["state", "status", "asset", "amount", "reason", "chainTx"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["mine", "theirs"],
+                  "additionalProperties": false
                 }
               },
-              "required": ["place", "attachedAt", "state", "steps", "qualifiedAt", "windowClosesAt", "programme"],
+              "required": ["place", "attachedAt", "state", "steps", "qualifiedAt", "windowClosesAt", "programme", "rewards"],
               "additionalProperties": false
             }
           },
