@@ -622,6 +622,25 @@ describe('the settings dialog’s Chart pages', () => {
     expect(held.chart).toEqual({ gridLines: false });
   });
 
+  it('J-12921 Trading: "Include option positions on underlying" stands under Show open positions, off and disabled with its reason (S07d)', () => {
+    held = { chart: { gridLines: false } };
+    draw();
+    openChart('trading');
+    const row = sw('optionPositions');
+    expect(row, 'the redesign carries the row on the Trading page (S07d, C96)').not.toBeNull();
+    expect(row.getAttribute('aria-label')).toBe('Include option positions on underlying');
+    expect(row.getAttribute('aria-checked'), 'no option position can be read, so it is never shown on').toBe('false');
+    expect((row as HTMLButtonElement).disabled).toBe(true);
+    const why = document.getElementById(row.getAttribute('aria-describedby')!);
+    expect(why!.textContent).toBe('There is no way to read your open option positions, so none can be drawn on their underlying’s chart.');
+    const order = [...document.querySelectorAll('[data-testid^="perps-settings-chart-"][role="switch"]')].map((n) =>
+      n.getAttribute('data-testid'),
+    );
+    expect(order.indexOf('perps-settings-chart-optionPositions')).toBe(order.indexOf('perps-settings-chart-openPositions') + 1);
+    act(() => row.click());
+    expect(held.chart, 'pressing it writes nothing').toEqual({ gridLines: false });
+  });
+
   it('Trading: option orders on the underlying are on by default; off is written to the account, Reset turns them back on', () => {
     held = { chart: { gridLines: false } };
     draw();

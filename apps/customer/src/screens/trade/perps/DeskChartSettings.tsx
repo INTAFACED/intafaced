@@ -596,6 +596,14 @@ function TradingPage(parts: Parts) {
       </div>
       <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="openPositions" label="Show open positions" note="Show open positions note" />
+        <Row
+          label={t('Option positions')}
+          why={t('Option positions note')}
+          checked={false}
+          disabled
+          onChange={() => undefined}
+          testId="perps-settings-chart-optionPositions"
+        />
         <Choice
           t={t}
           name="pnlUnit"
