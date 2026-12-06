@@ -602,6 +602,9 @@ test(`${J} #7 switches the chart to the short and drags a new stop out from its 
   await expect(strip().getByTestId('venue-risk-stops')).toHaveAttribute('data-value', fromUnits(total), { timeout: 15_000 });
   await expect(strip().getByTestId('venue-risk-no-stop')).toHaveCount(0);
   expect(await ledgerView(s.account)).toEqual(s.ledger);
+  // The chart fits its scale to the bars again once the drag ends; the picture shows the new stop on the scale.
+  await bringOnScale(at);
+  await scaleHolds([at]);
   await stepPicture(page);
 });
 
