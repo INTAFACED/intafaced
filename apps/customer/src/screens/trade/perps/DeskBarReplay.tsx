@@ -19,7 +19,7 @@ type Words = ReturnType<typeof perpsChartCopy.useCopy>['t'];
 const FIRST_BACK = 100;
 
 /** The words for a replay that cannot start: each reason says its own fact, so a count is never read as a bar back. */
-export function replayRefusalText(reason: ReplayRefusal, most: number, bars: number, t: Words): string {
+function replayRefusalText(reason: ReplayRefusal, most: number, bars: number, t: Words): string {
   if (reason === 'whole') return t('Replay whole');
   if (reason === 'least') return t('Replay least');
   if (reason === 'few') return t('Replay few', { bars: String(bars) });
