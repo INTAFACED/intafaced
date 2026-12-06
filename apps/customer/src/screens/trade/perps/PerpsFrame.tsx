@@ -90,7 +90,7 @@ export function PerpsFrame(parts: DeskParts) {
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
-  const oneChart = parts.chartPanel !== undefined;
+  const oneChart = parts.kind === 'spot';
   const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
   const [first] = useState(() => book.firstOf(firstLayouts(names, markets, presets)));
   const state: PerpLayouts = held ?? first;
@@ -204,7 +204,7 @@ export function PerpsFrame(parts: DeskParts) {
     if (!wide && order) return void setPicked('order');
     ticket.show();
   });
-  const chartPair = parts.chartPanel === undefined && !(options.contract !== null && holdsOptions(desk));
+  const chartPair = !(options.contract !== null && holdsOptions(desk));
   const ownPair =
     tab === 'order' || (tab === 'chart' && chartPair) || (tab === 'book' && desk.panels.some((panel) => panel.type === 'depth'));
   const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open;
