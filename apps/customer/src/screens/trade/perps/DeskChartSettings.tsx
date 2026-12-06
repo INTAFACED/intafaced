@@ -505,7 +505,7 @@ function PricePage(parts: Parts) {
             { id: 'mainName', label: 'Name on label' },
           ]}
         />
-        {/* The redesign's fourth tick under the main market; its own setting, so the main market's switch never locks it (#13058). */}
+        {/* The redesign's fourth tick under the main market; its own setting, so the main market's switch never locks it. */}
         <Checks {...parts} off={false} ids={[{ id: 'countdown', label: 'Countdown' }]} />
         <LookSwitchRow {...parts} id="compareMarkers" label="Compared markets" plain />
         <Checks
