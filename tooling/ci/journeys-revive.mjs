@@ -53,9 +53,10 @@
  */
 import { readFileSync } from 'node:fs';
 import { runJobs } from './run-jobs.mjs';
-import { downloadReport, isMainRun, JOURNEYS_FILE } from './journey-verdict.mjs';
+import { downloadReport, isMainRun, JOURNEYS_FILE, RED_SUMMARY } from './journey-verdict.mjs';
 import { AUTO_REVERT_BRANCH, JOURNEY_TEST, journeyOf } from './journey-seal.mjs';
 import { REBASE_QUERY } from './journeys-revert.mjs';
+import { carriedHeads } from './journey-carry.mjs';
 import { budgetSpentUntil, refusalDetail } from './refusal.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 
@@ -163,17 +164,17 @@ export const MAIN_INPUTS = [
 export const REFUSED_TITLE = 'Journeys re-runs stopped: GitHub refused a request';
 
 /**
- * The verdict's red rows from its job log: the `- ` lines after "outside the list or against its rules: **N**.", N of
- * them. null when the summary isn't there or the count doesn't match (the verdict threw, or its wording changed): never
+ * The verdict's red rows from its job log: the `- ` lines after its summary line (journey-verdict.mjs RED_SUMMARY, main's
+ * wording or a pull request's), N of them. null when the summary isn't there or the count doesn't match (the verdict threw, or its wording changed): never
  * read as input-only.
  */
 export function verdictReds(log) {
   const lines = String(log)
     .split('\n')
     .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, '').replace(/\r$/, ''));
-  const at = lines.findIndex((l) => /outside the list or against its rules: \*\*\d+\*\*\./.test(l));
+  const at = lines.findIndex((l) => RED_SUMMARY.test(l));
   if (at < 0) return null;
-  const n = Number(lines[at].match(/\*\*(\d+)\*\*/)[1]);
+  const n = Number(lines[at].match(RED_SUMMARY)[1]);
   const rows = [];
   for (const l of lines.slice(at + 1)) {
     if (l.startsWith('- ')) rows.push(l.slice(2));
@@ -344,12 +345,13 @@ export async function mainSteps({ repo, now, io }) {
  * mainSteps(). Held: armed (auto-merge on), not a draft, a branch of this repository; its run finished red only on the
  * verdict step (ownRed) and before main's newest run started; every red row a step main was red on and is not red on
  * any more. Anything else (an `(input)` row, a step main never had red, a step still red on main) is its own and
- * stays red.
+ * stays red. `carried`: the earlier commits whose journeys runs count for the head (carriedRed), whose run may be `run`.
  */
-export function heldOnly({ repo, pr, run, jobs, rows, main, changed = null }) {
+export function heldOnly({ repo, pr, run, jobs, rows, main, changed = null, carried = [] }) {
   if (pr.state !== 'open' || pr.draft || !pr.auto_merge || pr.head?.repo?.full_name !== repo)
     return { why: 'not an open armed pull request of this repository' };
-  if (!run || run.head_sha !== pr.head?.sha || run.status !== 'completed' || run.conclusion !== 'failure')
+  const onHead = run?.head_sha === pr.head?.sha || carried.includes(run?.head_sha);
+  if (!run || !onHead || run.status !== 'completed' || run.conclusion !== 'failure')
     return { why: 'its head has no finished red journeys run' };
   const own = ownRed(jobs);
   if (own) return { why: `its own red (${own})` };
@@ -404,14 +406,18 @@ export async function heldTick({ repo, now, io }) {
       continue;
     }
     const runs = [...(listed.get(pr.head.sha) ?? (await io.headRuns(pr.head.sha)))].sort((a, b) => b.run_number - a.run_number);
-    const run = runs[0];
+    let run = runs[0];
+    let carried = [];
+    // A green head whose run waited for the runs it carries is sealed on those runs too (carriedRed).
+    if (run?.status === 'completed' && GREEN.includes(run.conclusion) && (await io.jobs(run)).some(waitedForCarried))
+      ({ run, carried } = await carriedRed(pr, io));
     if (!run || run.status !== 'completed' || run.conclusion !== 'failure') continue;
     const jobs = await io.jobs(run);
     if (ownRed(jobs)) continue;
     const rows = verdictReds(await io.jobLog(jobs.find((j) => j.name === JUDGE_JOB)));
     if (main === undefined) main = await mainSteps({ repo, now, io });
     if (main === null) return [...out, "main's newest journeys run has no readable verdict: nothing moved"];
-    let verdict = heldOnly({ repo, pr, run, jobs, rows, main });
+    let verdict = heldOnly({ repo, pr, run, jobs, rows, main, carried });
     if (verdict.needs?.length) {
       // A step main never had red: main's, when main changed its journey test file since this head left main. A read
       // that fails leaves it the pull request's own.
@@ -421,7 +427,7 @@ export async function heldTick({ repo, now, io }) {
       } catch (e) {
         if (isRefusal(e)) throw e;
       }
-      verdict = heldOnly({ repo, pr, run, jobs, rows, main, changed });
+      verdict = heldOnly({ repo, pr, run, jobs, rows, main, changed, carried });
     }
     const { held, why } = verdict;
     if (!held) {
@@ -431,6 +437,56 @@ export async function heldTick({ repo, now, io }) {
     out.push(await freshHead(pr, `#${pr.number}: run ${run.run_number} ${why}`, io));
   }
   return out;
+}
+
+/** The journeys run's job that runs only when the head left out journeys an earlier commit's run it carries runs
+ *  (real-app-journeys.yml `carry-wait`): the one sign, from the run alone, that the seal reads another run for the head. */
+export const CARRY_WAIT_JOB = 'Wait for the runs this head carries';
+const waitedForCarried = (j) => j.name === CARRY_WAIT_JOB && j.conclusion === 'success';
+
+/**
+ * A head whose own journeys run is green may still be sealed red by an earlier commit's run it carries (journey-carry.mjs
+ * carriedHeads, read as the seal reads it: journey-seal.mjs sealPull): its own run then only waits for that one. Returns
+ * the newest red finished run on the carried commits, newest commit first, with the carried shas ({ run: null } when
+ * none, or when the carry can't be read: the pull request is left as it is, as before). Planted: #14018 on 6 Dec 2026,
+ * head 67fd4fc270 green in 42 s, sealed red by run 47627958229 on c7faa70af2, red only on J-agents-08#7, which main had
+ * red from #14069 until its revert #14109 at 09:04 UTC; the held pass read only the head's run and skipped it
+ * (project-state#2548).
+ */
+export async function carriedRed(pr, io) {
+  // carriedHeads ends its walk on a failed read; a refusal (403, 429) among them still stops the pass.
+  let refused = null;
+  const noting =
+    (read) =>
+    async (...args) => {
+      try {
+        return await read(...args);
+      } catch (e) {
+        if (isRefusal(e)) refused ??= e;
+        throw e;
+      }
+    };
+  let heads;
+  try {
+    ({ heads } = await carriedHeads({
+      head: pr.head.sha,
+      commits: await io.prCommits(pr.number),
+      compare: noting(io.compare),
+      text: noting(io.blobText),
+    }));
+  } catch (e) {
+    if (isRefusal(e)) throw e;
+    return { run: null, carried: [] };
+  }
+  if (refused) throw refused;
+  for (const sha of heads) {
+    const runs = [...((await io.headRuns(sha)) ?? [])]
+      .filter((r) => r.event === 'pull_request')
+      .sort((a, b) => b.run_number - a.run_number);
+    const run = runs.find((r) => r.status === 'completed' && !['cancelled', 'skipped'].includes(r.conclusion));
+    if (run) return { run: run.conclusion === 'failure' ? run : null, carried: heads };
+  }
+  return { run: null, carried: heads };
 }
 
 /** A held pull request onto a fresh head from main; `said` starts the line it returns. */
@@ -776,7 +832,8 @@ export const HELD_TOKEN = {
 
 // ── GitHub ─────────────────────────────────────────────────────────────────
 async function gh(method, path, body, raw = false, token = githubToken()) {
-  if (process.env.DRY_RUN === '1' && method !== 'GET') {
+  const read = method === 'GET' || (path === '/graphql' && /^\s*query\b/.test(String(body?.query ?? '')));
+  if (process.env.DRY_RUN === '1' && !read) {
     console.log(`DRY_RUN ${method} ${path}`);
     return { status: 0, json: null };
   }
@@ -798,7 +855,7 @@ async function gh(method, path, body, raw = false, token = githubToken()) {
     e.budgetSpentUntil = budgetSpentUntil(res.status, res.headers);
     throw e;
   }
-  if (method === 'GET' && !res.ok) throw new Error(`GitHub ${res.status} on GET ${path}`);
+  if (read && !res.ok) throw new Error(`GitHub ${res.status} on ${method} ${path}`);
   if (raw) return { status: res.status, text };
   return { status: res.status, json: text ? JSON.parse(text) : null };
 }
@@ -882,6 +939,28 @@ export function githubIo(repo, { writeToken } = {}) {
       const r = await gh('POST', '/graphql', { query: REBASE_QUERY, variables }, false, token);
       const ok = r.status === 0 || Boolean(r.json?.data?.updatePullRequestBranch?.pullRequest?.headRefOid);
       return { ok, status: ok || r.status !== 200 ? r.status : 422, message: r.json?.errors?.[0]?.message ?? r.json?.message };
+    },
+    // The carry's reads, as the seal makes them (journey-seal.mjs makeIo; journey-carry.mjs carriedHeads): a pull request's
+    // commit shas, oldest first; GitHub's compare; a file's blob text at a commit, never what a symlink points to, or null.
+    prCommits: async (n) => {
+      const out = [];
+      for (let page = 1; page <= 3; page++) {
+        const got = (await gh('GET', `/repos/${repo}/pulls/${n}/commits?per_page=100&page=${page}`)).json;
+        if (!Array.isArray(got)) throw new Error(`#${n}'s commits: not a list`);
+        out.push(...got.map((c) => c?.sha));
+        if (got.length < 100) break;
+      }
+      return out;
+    },
+    compare: async (base, head) => (await gh('GET', `/repos/${repo}/compare/${base}...${head}?per_page=250`)).json,
+    blobText: async (path, ref) => {
+      const [owner, name] = repo.split('/');
+      const query =
+        'query($o: String!, $n: String!, $e: String!) { repository(owner: $o, name: $n) { object(expression: $e) { ... on Blob { text isTruncated isBinary } } } }';
+      const got = (await gh('POST', '/graphql', { query, variables: { o: owner, n: name, e: `${ref}:${path}` } })).json;
+      if (got?.errors?.length) throw new Error('GraphQL: the file could not be read');
+      const b = got?.data?.repository?.object;
+      return typeof b?.text === 'string' && !b.isTruncated && !b.isBinary ? b.text : null;
     },
     // The journeys (of `ids`) whose test files on main at `mainSha` were changed by a commit `head` doesn't hold.
     testsChangedSince: async (head, mainSha, ids) => {

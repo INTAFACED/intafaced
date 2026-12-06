@@ -31,6 +31,7 @@ import {
 } from './journeys-revive.mjs';
 // #13393's helpers, read off the module so this file still loads on the code before them and its tests fail by assert.
 import * as revive from './journeys-revive.mjs';
+import { redSummary } from './journey-verdict.mjs';
 
 const REPO = 'INTAFACED/intafaced';
 const NOW = Date.parse('2026-11-11T16:30:00Z');
@@ -575,6 +576,103 @@ test("main-bisect's revert held only by main's lost reds is rebased onto main, n
   assert.deepEqual(calls.updated, [], 'no merge commit');
   assert.deepEqual(calls.rebased, [11548]);
   assert.match(lines[0], /#11548: .*; rebased onto main, still its one revert commit, a fresh head/);
+});
+
+// A pull request's run is judged alone since #13711 (5 Dec 2026) and says "red: **N**.": the held pass read every pull
+// request as "no verdict summary" until it read that wording too (#13417, #14063 on 6 Dec; project-state#2548).
+const ownVerdictLog = (rows) =>
+  [
+    "2026-12-06T08:43:46.0000000Z ### Verdict on this run's own report, against the proven list",
+    `2026-12-06T08:43:46.0000000Z ${redSummary({ failing: 317, red: rows }, { own: true })}`,
+    '2026-12-06T08:43:46.0000000Z ',
+    ...rows.map((r) => `2026-12-06T08:43:46.0000000Z - ${r}`),
+    '2026-12-06T08:43:46.0000000Z ',
+    '2026-12-06T08:43:46.0000000Z ### Retired: proven, no longer on the journey list, missing now: 0',
+  ].join('\n');
+
+test("verdictReds reads the verdict's red rows in either wording it writes, a pull request's and main's", () => {
+  const rows = ['J-agents-08#7 (money): proven on main, failing in this run'];
+  assert.deepEqual(verdictReds(ownVerdictLog(rows)), rows);
+  const mainLog = [`x ${redSummary({ failing: 54, testsFailing: 0, red: rows }, { own: false })}`, 'x ', ...rows.map((r) => `x - ${r}`)]
+    .join('\n')
+    .replaceAll('x ', '2026-12-06T08:43:46.0000000Z ');
+  assert.deepEqual(verdictReds(mainLog), rows);
+  assert.equal(verdictReds(ownVerdictLog([]).replace('red: **0**', 'red: **1**')), null, 'a count the rows do not match is no summary');
+});
+
+test("a pull request's own red run, held only by a step main has lost, gets a fresh head", async () => {
+  const { io, calls } = heldIo({
+    main: [RED_MAIN, GREEN_MAIN],
+    prs: [{ pr: heldPull(), run: heldPrRun(), rows: CAMPAIGN_ROWS, log: ownVerdictLog(CAMPAIGN_ROWS) }],
+  });
+  const lines = await heldTick({ repo: REPO, now: H_NOW, io });
+  assert.deepEqual(calls.updated, [8165]);
+  assert.match(lines[0], /#8165: run 4494 red only on J-campaigns-01#2, .*; branch updated from main/);
+});
+
+// #14018 on 6 Dec 2026 (project-state#2548): its head 67fd4fc270 only changed a unit test, so its own journeys run waited
+// for the run on c7faa70af2 it carries and went green in 42 s; the seal read that carried run, red only on J-agents-08#7,
+// a step main had red until its revert. The held pass read the head's green run alone and skipped it.
+const CARRIED_SHA = 'c7faa70af2'.padEnd(40, 'a');
+const carryWaitJobs = [
+  { id: 1, name: 'Journeys (shard 1 of 32)', conclusion: 'skipped', steps: [] },
+  { id: 3, name: 'Wait for the runs this head carries', conclusion: 'success', steps: [] },
+  { id: 2, name: 'Real-app journeys', conclusion: 'success', steps: [] },
+];
+function carriedCase({ compare, wait = 'success' } = {}) {
+  const headRun = heldPrRun({ id: 43400000200, run_number: 4612, conclusion: 'success', created_at: '2026-11-13T00:40:00Z' });
+  const carriedRun = heldPrRun({ id: 43332027271, run_number: 4495, head_sha: CARRIED_SHA });
+  const jobs = carryWaitJobs.map((j) => (j.id === 3 ? { ...j, conclusion: wait } : j));
+  const { io, calls } = heldIo({
+    main: [RED_MAIN, GREEN_MAIN],
+    prs: [
+      { pr: heldPull({ number: 14018 }), run: headRun, rows: [], jobs },
+      { pr: heldPull({ number: 14018 }), run: carriedRun, rows: CAMPAIGN_ROWS, log: ownVerdictLog(CAMPAIGN_ROWS) },
+    ],
+  });
+  // The one pull request, listed once.
+  io.openPulls = async () => [heldPull({ number: 14018 })];
+  io.prCommits = async () => [CARRIED_SHA, PR_SHA];
+  io.compare =
+    compare ??
+    (async (base, head) => {
+      assert.deepEqual([base, head], [CARRIED_SHA, PR_SHA]);
+      return { status: 'ahead', files: [{ filename: 'apps/customer/src/app/kit-rooms.test.ts', status: 'modified' }] };
+    });
+  io.blobText = async () => null;
+  return { io, calls };
+}
+
+test("a green head that carries an earlier commit's run red only on main's lost reds gets a fresh head", async () => {
+  const { io, calls } = carriedCase();
+  const lines = await heldTick({ repo: REPO, now: H_NOW, io });
+  assert.deepEqual(calls.updated, [14018]);
+  assert.match(lines[0], /#14018: run 4495 red only on J-campaigns-01#2, .* 4600 is no longer red on; branch updated from main/);
+});
+
+test("a carried run is read only when the head's run waited for it, and a carry that can't be read leaves it as it is", async () => {
+  const notWaited = carriedCase({ wait: 'skipped' });
+  assert.deepEqual(await heldTick({ repo: REPO, now: H_NOW, io: notWaited.io }), []);
+  assert.deepEqual(notWaited.calls.updated, []);
+  const unread = carriedCase({
+    compare: async () => {
+      throw new Error('GitHub 502 on GET /compare');
+    },
+  });
+  assert.deepEqual(await heldTick({ repo: REPO, now: H_NOW, io: unread.io }), []);
+  assert.deepEqual(unread.calls.updated, []);
+  // A code change since the earlier commit carries nothing: the head's own green run is all the seal reads.
+  const code = carriedCase({
+    compare: async () => ({ status: 'ahead', files: [{ filename: 'apps/customer/src/app/LegacyRoom.tsx', status: 'modified' }] }),
+  });
+  assert.deepEqual(await heldTick({ repo: REPO, now: H_NOW, io: code.io }), []);
+  // A refusal still stops the pass.
+  const refused = carriedCase({
+    compare: async () => {
+      throw new Error('GitHub 403 on GET /compare: stopping, not retrying');
+    },
+  });
+  await assert.rejects(heldTick({ repo: REPO, now: H_NOW, io: refused.io }), /GitHub 403/);
 });
 
 test('main still red on the steps: nothing moves', async () => {
