@@ -296,6 +296,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Limit price': 'Limit price',
   'Review exit': '{price} {quote}, attached to this order once you confirm it',
   'Review exit reduce-only': '{price} {quote}: not sent, a reduce-only order carries no stop loss or take profit',
+  'Review exit other venue': '{price} {quote}: not sent, a stop loss or take profit is not set on {venue} from this ticket',
   'Open long': 'Open long',
   'Open short': 'Open short',
   'Initial margin': 'Initial margin',

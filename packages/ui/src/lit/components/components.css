@@ -166,7 +166,7 @@
   display: flex;
   gap: 2px;
   padding: 2px;
-  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
+  border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
 }
 .lit-segmented button {
@@ -305,7 +305,7 @@
   min-height: var(--lit-control-h);
   padding: 0 10px;
   border: 0;
-  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
+  border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   box-shadow: inset 0 0 0 1px transparent;
   color: var(--lit-text-1);
@@ -1518,7 +1518,7 @@ button.lt-menu-item:focus-visible {
   gap: 0.5rem;
   min-block-size: var(--lit-control-h);
   padding-inline: 0.875rem;
-  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
+  border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   box-shadow: inset 0 0 0 1px transparent;
   transition:
@@ -1909,7 +1909,7 @@ button.lt-menu-item:focus-visible {
   gap: 0.5rem;
   min-block-size: var(--lit-control-h);
   padding-inline: 0.875rem 0.375rem;
-  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
+  border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   box-shadow: inset 0 0 0 1px transparent;
   transition:
@@ -3725,15 +3725,16 @@ a.lit-button {
   color: var(--lit-text-2);
   background: color-mix(in srgb, var(--lit-text-1) 14%, var(--lit-solid-bg-raised));
 }
-/* Fields with their words beside the control: the words in a 5rem column (or --fields-words), the control filling the rest, the hint under
-   the words, an error across both. In a narrow room each field stacks, its words above its control. */
+/* Fields with their words beside the control: the words in a 5rem column (or --fields-words), the control filling the rest
+   (--fields-gap after the words, --fields-size for the type), the hint under the words, an error across both. In a narrow
+   room each field stacks, its words above its control. */
 [data-lit-fields='beside'] .lit-field-control {
   display: grid;
   grid-template-columns: var(--fields-words, 5rem) minmax(0, 1fr);
   align-items: center;
-  column-gap: 0.75rem;
+  column-gap: var(--fields-gap, 0.75rem);
   row-gap: 0.125rem;
-  font-size: 0.875rem;
+  font-size: var(--fields-size, 0.875rem);
 }
 [data-lit-fields='beside'] .lit-field-control > label {
   grid-column: 1;
