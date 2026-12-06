@@ -208,7 +208,8 @@ export function PerpsFrame(parts: DeskParts) {
   const chartPair = !(options.contract !== null && holdsOptions(desk));
   const ownPair =
     tab === 'order' || (tab === 'chart' && chartPair) || (tab === 'book' && desk.panels.some((panel) => panel.type === 'depth'));
-  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open;
+  // An open ticket (the perp ticket or the option ticket) takes the foot: the bar would cover its keys.
+  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open && !options.ticket;
   const ticketBox = boxOf('order-entry');
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Order } from '../../../features/trade/trade-api';
 import { testChain } from '../options/fixtures';
-import type { ListedMarket } from '../rooms/api';
-import { optionOrderLines } from './option-lines';
+import type { ListedMarket, PaperOptionPosition } from '../rooms/api';
+import { optionOrderLines, optionPositionLines } from './option-lines';
 
 /** A resting paper option order as the house desk lists it: a limit buy, nothing filled. */
 const order = (overrides: Partial<Order> = {}): Order =>
@@ -66,5 +66,51 @@ describe('option orders on the underlying’s chart', () => {
 
   it('a live contract’s name carries no TEST', () => {
     expect(optionOrderLines('BTC', [order({ symbol: 'TEST-BTC-LIVE-65000-C' })], testChain, name)[0]?.title).toBe('TEST-BTC-LIVE-65000-C');
+  });
+});
+
+/** A paper position as svc-trade's `options.paperPositions` answers it: two long BTC calls, still held. */
+const position = (overrides: Partial<PaperOptionPosition> = {}): PaperOptionPosition => ({
+  marketId: 'm-1',
+  symbol: 'TEST-BTC-25DEC26-60000-C',
+  underlying: 'BTC',
+  type: 'call',
+  strike: '60000',
+  expiry: '2026-12-25T08:00:00.000Z',
+  side: 'long',
+  qty: '2',
+  contractSize: '0.1',
+  avgPrice: '1890',
+  cost: '378',
+  realized: '0',
+  mark: '1830',
+  unrealized: '-12',
+  settledAt: null,
+  settleMark: null,
+  paper: true,
+  ...overrides,
+});
+
+describe('paper option positions on the underlying’s chart (C96, #13806)', () => {
+  const named = (p: PaperOptionPosition) => `${p.symbol} ×${p.qty}`;
+
+  it('a held BTC call draws one solid line at its strike, named by its contract and size', () => {
+    expect(optionPositionLines('BTC', [position()], named)).toEqual([
+      { price: '60000', side: 'buy', tone: 'up', title: 'TEST-BTC-25DEC26-60000-C ×2' },
+    ]);
+  });
+
+  it('another asset’s, a settled one and one sold to nothing draw no line', () => {
+    expect(
+      optionPositionLines(
+        'BTC',
+        [
+          position({ underlying: 'ETH', symbol: 'TEST-ETH-C' }),
+          position({ settledAt: '2026-12-25T08:01:00.000Z', settleMark: '61000' }),
+          position({ qty: '0' }),
+        ],
+        named,
+      ),
+    ).toEqual([]);
   });
 });
