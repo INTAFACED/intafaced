@@ -48,6 +48,12 @@ export const TEST_OPTION_LISTINGS = Object.freeze([
 /** svc-trade's `TRADE_OPTIONS_TEST_QUOTES`: each contract's TEST figures by symbol. */
 export const testOptionQuotes = () => JSON.stringify(Object.fromEntries(TEST_OPTION_LISTINGS.map((l) => [l.symbol, l.quote])));
 
+/**
+ * svc-trade's `TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS`: the TEST underlying marks a paper position settles against at
+ * expiry, the same numbers the figures above were worked out from.
+ */
+export const testUnderlyingMarks = () => JSON.stringify({ BTC: '60000', ETH: '2000' });
+
 /** 08:00 UTC, the hour option venues expire at, `days` after `now`. */
 function testOptionExpiry(days, now = new Date()) {
   const at = new Date(now.getTime() + days * DAY_MS);

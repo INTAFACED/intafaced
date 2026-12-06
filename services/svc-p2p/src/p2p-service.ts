@@ -11,7 +11,6 @@ import type { MerchantStatus } from './merchant-programme.js';
 import { isSupportedFiat } from '@intafaced/config';
 import type { EventBus } from '@intafaced/events';
 import {
-  InsufficientFundsError,
   POST_IN_FLIGHT_BOUND_SECONDS,
   compare,
   formatAmount,
@@ -23,6 +22,7 @@ import {
   tradeEscrowAccount,
   userAvailable,
   type Amount,
+  refusedWith,
 } from '@intafaced/ledger-client';
 import type { P2pLedger } from './ledger-client.js';
 import {
@@ -460,9 +460,13 @@ export const NATURAL_PERSON_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export const isNaturalPersonId = (id: string | null | undefined): boolean => typeof id === 'string' && NATURAL_PERSON_ID.test(id);
 
+/** The figures a ledger funds refusal carries (`InsufficientFundsError`), parsed off the error rather than assumed. */
+const FundsRefusalFigures = z.object({ availableBalance: z.string(), requested: z.string() });
+
 /** The seller's own figures on a refused lock: what is free now and how much more the order needs. */
-function shortBalance(err: InsufficientFundsError, asset: string): P2pError {
-  return shortOf(parseAmount(err.availableBalance), parseAmount(err.requested), asset, 'this order; nothing was held');
+function shortBalance(err: unknown, asset: string): P2pError {
+  const figures = FundsRefusalFigures.parse(err);
+  return shortOf(parseAmount(figures.availableBalance), parseAmount(figures.requested), asset, 'this order; nothing was held');
 }
 
 /** `p2p.insufficient_balance` with the free amount and the shortfall, the figures the room shows. */
@@ -3666,9 +3670,10 @@ export class P2pService {
         try {
           return await this.ensureEscrowed(reserved.id);
         } catch (err) {
-          // ensureEscrowed throws a funds refusal only after the lock's first and only attempt was refused and the order
-          // voided, so both codes below mean nothing is held (the customer app counts them as definite).
-          if (err instanceof InsufficientFundsError) {
+          // ensureEscrowed throws a funds refusal that `refusedWith` reads as proof only after it voided the order on it,
+          // so both codes below mean nothing is held (the customer app counts them as definite). Anything else, a
+          // retried call's refusal included, is an unknown outcome and goes up as it is.
+          if (refusedWith(err, ['ledger.insufficient_funds'])) {
             // P-trade-orders-06: the taker sells into a buy ad from a balance that falls short; they hear by how much.
             if (reserved.sellerId === input.takerId) throw shortBalance(err, reserved.asset);
             // The maker of a sell ad holds less than it offers: the buyer is told the ad cannot fill, never its figures.
@@ -3982,7 +3987,7 @@ export class P2pService {
     let outcome:
       | { kind: 'already_moved'; trade: TradeRecord }
       | { kind: 'locked'; trade: TradeRecord }
-      | { kind: 'voided_funds'; trade: TradeRecord; failure: InsufficientFundsError }
+      | { kind: 'voided_funds'; trade: TradeRecord; failure: unknown }
       | { kind: 'uncertain'; trade: TradeRecord; failure: P2pError }
       | { kind: 'refresh_needed' } = { kind: 'refresh_needed' };
 
@@ -4031,9 +4036,11 @@ export class P2pService {
               },
             });
           } catch (err) {
-            if (!(err instanceof InsufficientFundsError)) {
+            if (!refusedWith(err, ['ledger.insufficient_funds'])) {
               // An ambiguous outcome rolls back the status write. The original
               // immutable claim remains, so a sweep can replay the same recipe.
+              // A funds refusal from a retried call is ambiguous too: an earlier
+              // attempt of it may still book the lock.
               throw err;
             }
             const [history] = z
@@ -5171,7 +5178,7 @@ export class P2pService {
       try {
         trade = await this.ensureEscrowed(tradeId, voidReason);
       } catch (err) {
-        if (err instanceof InsufficientFundsError) {
+        if (refusedWith(err, ['ledger.insufficient_funds'])) {
           // ensureEscrowed already voided it — nothing was ever locked.
           return this.getTrade(tradeId);
         }

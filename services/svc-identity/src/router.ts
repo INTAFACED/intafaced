@@ -663,6 +663,8 @@ export function toTrpcError(err: unknown): TRPCError {
       return new TRPCError({ code: 'FORBIDDEN', message, cause: err });
     case 'auth.mfa_not_enrolled':
     case 'auth.webauthn_not_enrolled':
+    case 'auth.device_signature_required':
+    case 'auth.device_signature_invalid':
       // FORBIDDEN, not UNAUTHORIZED: retrying with a code cannot help. The
       // client has to send the user through enrolment first, and the two
       // need different UI.
@@ -2237,6 +2239,7 @@ export function createIdentityRouter(
               sessionId: ctx.principal.sid,
               totpCode: input.totpCode,
               webauthn: input.webauthn,
+              ...(input.deviceApproval ? { deviceApproval: input.deviceApproval } : {}),
             });
             return { ...elevated, expiresAt: elevated.expiresAt.toISOString() };
           } catch (err) {

@@ -150,6 +150,8 @@ import { relayStaffAccountFreezeEvents } from './controls/staff-account-freeze.j
 import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.js';
 import { RecoveryKeys } from './auth/recovery-keys.js';
 import { createTrustedDevicesRouter } from './trusted-devices-router.js';
+import { createDeviceKeyRouter } from './device-key-router.js';
+import { DeviceKeys } from './auth/device-keys.js';
 import { SecurityLock } from './auth/security-lock.js';
 import {
   freezeWithdrawalsForSupport,
@@ -1015,6 +1017,7 @@ export const appRouter = mergeRouters(
   createFreezeLinkRouter(auth),
   createAppealsRouter(appeals, auth),
   createTrustedDevicesRouter(auth, securityStepUp),
+  createDeviceKeyRouter(new DeviceKeys(sql, securityStepUp)),
   createRecoveryKeysRouter(new RecoveryKeys(sql, securityStepUp, founderPair ?? [])),
   createDeathNoticesRouter(() => ({ sql, now: () => new Date() })),
   createActionApprovalRouter(actionApprovals, {

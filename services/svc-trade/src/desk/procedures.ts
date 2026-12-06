@@ -9,7 +9,11 @@ import type { TradeService } from '../spot/trade-service.js';
 import { TradeError } from '../spot/types.js';
 import { deskTrpcError } from './errors.js';
 import { TRADE_ALGO_LIST } from '@intafaced/contracts/trade-algo-procedures';
-import { TRADE_OPTIONS_CATALOGUE } from '@intafaced/contracts/trade-options-procedures';
+import {
+  TRADE_OPTIONS_CATALOGUE,
+  TRADE_OPTIONS_PAPER_ACCOUNT,
+  TRADE_OPTIONS_PAPER_POSITIONS,
+} from '@intafaced/contracts/trade-options-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { tradeRefusal } from '../record-refusal.js';
 import { TRADE_RFQ_BOARD } from '@intafaced/contracts/trade-rfq-procedures';
@@ -28,6 +32,10 @@ async function asTrpc<T>(fn: () => Promise<T>): Promise<T> {
       (err.code === 'trade.market_not_found' || err.code === 'trade.order_not_found' || err.code === 'trade.algo_not_found')
     ) {
       throw new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
+    }
+    // A blank owner value is a precondition, as the paper reads' records declare it.
+    if (err instanceof TradeError && err.code === 'trade.paper_options_balance_unset') {
+      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
     }
     if (err instanceof TradeError || (err instanceof LedgerError && LEDGER_BAD_REQUEST[err.code])) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
@@ -57,6 +65,18 @@ export function optionsDeskProcedures(trade: TradeService) {
     catalogue: mountRecord(
       TRADE_OPTIONS_CATALOGUE,
       ({ ctx, input }) => asTrpc(() => trade.optionsCatalogue(ctx.principal, input)),
+      tradeRefusal,
+    ),
+
+    // The paper options book: paper figures only, read through the desk's own options door.
+    paperAccount: mountRecord(
+      TRADE_OPTIONS_PAPER_ACCOUNT,
+      ({ ctx }) => asTrpc(() => trade.paperOptionsAccount(ctx.principal)),
+      tradeRefusal,
+    ),
+    paperPositions: mountRecord(
+      TRADE_OPTIONS_PAPER_POSITIONS,
+      ({ ctx }) => asTrpc(() => trade.paperOptionsPositions(ctx.principal)),
       tradeRefusal,
     ),
 

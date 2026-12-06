@@ -14,6 +14,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  InsufficientFundsError,
   MemoryLedger,
   formatAmount,
   futuresLossSink,
@@ -23,6 +24,7 @@ import {
   parseAmount,
   positionCollateralAccount,
   recipes,
+  stampPostAttempts,
   userAvailable,
   type AccountRef,
   type MemoryLedgerBook,
@@ -1424,6 +1426,40 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       expect(await bal(userAvailable(BOB, USDT))).toBe(A('1000') - A('20') + A('10.5'));
       await assertBooksAgree();
       await assertPotIdentity(mark);
+    });
+
+    it('a retried release refused while its earlier attempt may still book is never amended: the rung waits for the key', async () => {
+      const { alice, bob } = await aliceLongBobShort();
+      await carolBids(A('1'), A('91'));
+      mark = A('89');
+      const savedRelease = async () =>
+        (await sql<{ release: string | null }[]>`SELECT plan->'bookSettlement'->>'release' AS release FROM trade.liquidation_rungs`)[0]
+          ?.release;
+      let saved: string | null | undefined;
+      let lostReply = true;
+      // Funding takes most of the pot while the release's first attempt is in flight; the client's retry is refused.
+      const retrying = {
+        ...ledger,
+        balance: (ref: AccountRef) => ledger.balance(ref),
+        getTxByKey: (k: string) => ledger.getTxByKey(k),
+        post: async (r: PostRequest) => {
+          if (lostReply && r.idempotencyKey.includes(':settle:release')) {
+            lostReply = false;
+            saved = await savedRelease();
+            await chargeFunding(alice.id, ALICE, bob.id, BOB, A('10.5'), `${MARKET}:p-retried-release`);
+            const err = new InsufficientFundsError('position', USDT, '1', '0.5');
+            stampPostAttempts(err, 2);
+            throw err;
+          }
+          return ledger.post(r);
+        },
+      } as MemoryLedgerBook;
+
+      await tick({ svc: build({}, retrying) }).catch(() => undefined);
+      expect(lostReply).toBe(false);
+      expect(saved).toBeTruthy();
+      expect(await savedRelease()).toBe(saved);
+      expect(ledger.journal().filter((tx) => tx.idempotencyKey.includes(':settle:release'))).toHaveLength(0);
     });
 
     it('an upgrade replay of a rung whose release booked before bookSettlement existed recovers the booked release (#12407)', async () => {
