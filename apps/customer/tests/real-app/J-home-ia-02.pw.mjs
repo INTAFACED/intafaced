@@ -630,6 +630,9 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   const target = '/money?asset=BTC';
   await page.goto(target);
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toBeVisible();
+  // Signed out, the private room draws nothing of its own: no Assets heading, no wallet region.
+  await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toHaveCount(0);
+  await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toHaveCount(0);
   await page.locator('main').getByRole('link', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(/\/login\?redirect=/);
   await page.fill('input[name=identifier]', who.email);
