@@ -14,6 +14,7 @@ import { liveCandles, useVenueBook, useVenueTape } from '../../../features/trade
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { useEventListener } from '../../../shared/outside';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { SymbolNews } from '../../../features/trade/news/SymbolNews';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { ChartHost } from '../../charts/chart-host';
 import { chartsHref } from '../../charts/workbench';
@@ -245,6 +246,7 @@ export function PerpsChart({
   const [favouriteRefused, setFavouriteRefused] = useState<string | null>(null);
   const [dateOpen, setDateOpen] = useState(false);
   const [replayOpen, setReplayOpen] = useState(false);
+  const [newsOpen, setNewsOpen] = useState(false);
   const menuKeys = useRef<Partial<Record<DeskChartMenu, HTMLButtonElement | null>>>({});
   const closeMenu = (refocus = true) => {
     const key = menu ? menuKeys.current[menu.id] : null;
@@ -497,6 +499,12 @@ export function PerpsChart({
                 testId: 'perps-chart-bar-replay',
                 onSelect: () => setReplayOpen(true),
               },
+              {
+                key: 'news',
+                label: newsOpen ? t('Hide news') : t('News'),
+                testId: 'perps-chart-news',
+                onSelect: () => setNewsOpen(!newsOpen),
+              },
               ...PRICE_BASES.map((basis) => ({
                 key: `source-${basis}`,
                 label: t(`Source ${basis}`),
@@ -668,6 +676,7 @@ export function PerpsChart({
                 onClose={() => setDateOpen(false)}
               />
             ) : null}
+            {newsOpen ? <SymbolNews key={symbol} id={`${menuId}-news`} symbol={symbol} onClose={() => setNewsOpen(false)} /> : null}
             {replayOpen && loaded !== null && loaded.length > 0 ? (
               <DeskBarReplay bars={loaded} replay={replay} onClose={() => setReplayOpen(false)} />
             ) : null}
