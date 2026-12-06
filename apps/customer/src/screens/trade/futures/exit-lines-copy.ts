@@ -16,7 +16,6 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Entry handle': 'Entry line for {symbol} at {price}',
   'Entry handle drag': 'Entry line for {symbol} at {price}: drag out a stop',
   Breakeven: 'Breakeven',
-  'Lines fixed': 'This venue doesn’t move a resting stop or target in place: change them from the position’s Exit orders.',
   'Breakeven on chart': 'Move the stop on {symbol} to breakeven',
   'Breakeven on row': 'Breakeven {symbol}',
   'Stop moved': 'The venue holds your stop at {price}.',
