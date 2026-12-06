@@ -1,7 +1,8 @@
 /**
  * Compare, snapshot and export for one chart. Compared markets are lines read at the chart's own interval, on a scale
  * of their own (left) or, in percent mode, rebased with the chart to the same start. On the perp desk, which draws
- * prices only, they share the candles' scale, read as percent change since the first bar in view. How many may be added is the
+ * prices only, they share the candles' scale, read as percent change since the first bar in view, as the desk's percent
+ * switch reads it with nothing compared. How many may be added is the
  * owner's compare cap: a blank cap refuses every add. Snapshot is a PNG of the chart at its size; the link names the
  * market, interval and style only; a public page is refused because no publishing store exists.
  */
@@ -23,6 +24,7 @@ import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts, useChartOwnerValues
 import { useChartSource } from '../trade/chart/chart-source';
 import { boxColours } from '../../shared/box-colours';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { Button, Checkbox, Select } from './deps';
 
 const COMPARE_TOKENS = ['--if-ma-1', '--if-ma-2', '--if-ma-3'] as const;
 const PUBLISH_UNAVAILABLE = 'trade.chart.publish_unavailable' as const;
@@ -47,12 +49,13 @@ const firstInView = <T,>(items: readonly T[], time: (item: T) => number, from: n
   items.find((item) => time(item) >= from) ?? items[items.length - 1];
 
 /**
- * The scale the perp desk's compared lines share with its candles, null while nothing is compared. The candles keep
- * their prices, so the indicators, drawings and orders on them stay in place; only what the scale says is percent.
+ * The scale the perp desk's compared lines share with its candles, null while nothing is compared and percent mode is
+ * off. The candles keep their prices, so the indicators, drawings and orders on them stay in place; only what the scale
+ * says is percent.
  */
-function useSharedScale(host: ChartHost | null, bars: readonly Candle[], desk: boolean, compares: boolean): SharedScale | null {
+function useSharedScale(host: ChartHost | null, bars: readonly Candle[], desk: boolean, percent: boolean): SharedScale | null {
   const { language } = usePreferences();
-  const on = desk && compares;
+  const on = desk && percent;
   const scrolled = useCallback(
     (changed: () => void) => {
       if (!host || !on) return () => undefined;
@@ -191,8 +194,12 @@ export function CompareTools({
   style: ChartStyle;
   /** The bars the chart draws now, in the order its visible range counts them. */
   bars: readonly Candle[];
+  /**
+   * Percent mode. On the perp desk (no `onPercent`) it reads the candles' scale as percent change since the first bar in
+   * view with nothing compared too; while markets are compared that scale reads percent whatever it says.
+   */
   percent: boolean;
-  /** Absent on the perp desk: no percent switch is offered, and compared lines share the candles' scale, read as percent. */
+  /** Absent on the perp desk: the desk keeps its own percent switch, and compared lines share the candles' scale, read as percent. */
   onPercent?: (percent: boolean) => void;
   /** The compared markets, when the caller keeps them (the perp desk keeps them with the account); else kept here. */
   compared?: readonly string[];
@@ -233,7 +240,7 @@ export function CompareTools({
   );
 
   const shares = !onPercent;
-  const shared = useSharedScale(host, bars, shares, added.length > 0);
+  const shared = useSharedScale(host, bars, shares, added.length > 0 || percent);
 
   // Percent mode is drawn by the series themselves (rebased to their own first bar), so the library's own percent mode
   // stays off. Lines keep their own scale only while prices are shown.
@@ -301,7 +308,7 @@ export function CompareTools({
           symbol={symbol}
           interval={interval}
           token={COMPARE_TOKENS[i % COMPARE_TOKENS.length]!}
-          percent={percent}
+          percent={percent && !shares}
           shared={shared}
           onReport={onReport}
         />
@@ -309,16 +316,17 @@ export function CompareTools({
     : null;
   const share = (
     <span className="cw-compare-actions">
-      <button type="button" className="cw-option" onClick={snapshot} disabled={!host}>
+      <Button tone="bare" type="button" className="cw-option" onClick={snapshot} disabled={!host}>
         {t('Snapshot')}
-      </button>
-      <button type="button" className="cw-option" onClick={() => void copyLink()}>
+      </Button>
+      <Button tone="bare" type="button" className="cw-option" onClick={() => void copyLink()}>
         {t('Copy link')}
-      </button>
-      <button type="button" className="cw-option" onClick={() => window.print()}>
+      </Button>
+      <Button tone="bare" type="button" className="cw-option" onClick={() => window.print()}>
         {t('Print')}
-      </button>
-      <button
+      </Button>
+      <Button
+        tone="bare"
         type="button"
         className="cw-option"
         onClick={exportBars}
@@ -326,10 +334,15 @@ export function CompareTools({
         title={bars.length === 0 ? t('Export no bars') : undefined}
       >
         {t('Export bars')}
-      </button>
-      <button type="button" className="cw-option" onClick={() => setNote({ code: PUBLISH_UNAVAILABLE, text: t('Publish refused') })}>
+      </Button>
+      <Button
+        tone="bare"
+        type="button"
+        className="cw-option"
+        onClick={() => setNote({ code: PUBLISH_UNAVAILABLE, text: t('Publish refused') })}
+      >
         {t('Public page')}
-      </button>
+      </Button>
     </span>
   );
   const refusal = note && (
@@ -361,24 +374,20 @@ export function CompareTools({
 
   return (
     <div className="cw-bar cw-bar--options cw-compare" role="group" aria-label={t('Compare and share')}>
-      <label className="cw-select cw-select--inline">
-        <span>{t('Compare with')}</span>
-        <select value={pick || others[0]?.symbol || ''} onChange={(event) => setPick(event.target.value)}>
-          {others.map((m) => (
-            <option key={m.symbol} value={m.symbol}>
-              {m.symbol}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="button" className="cw-option" onClick={() => add(pick || others[0]?.symbol)} disabled={others.length === 0}>
+      <Select
+        className="cw-select cw-select--inline"
+        label={t('Compare with')}
+        value={pick || others[0]?.symbol || ''}
+        onChange={setPick}
+        options={others.map((m) => m.symbol)}
+      />
+      <Button tone="bare" type="button" className="cw-option" onClick={() => add(pick || others[0]?.symbol)} disabled={others.length === 0}>
         {t('Add to chart')}
-      </button>
+      </Button>
       {onPercent && (
-        <label className="cw-check">
-          <input type="checkbox" checked={percent} onChange={(event) => onPercent(event.target.checked)} />
-          <span>{t('Percent')}</span>
-        </label>
+        <Checkbox className="cw-check" checked={percent} onCheckedChange={onPercent}>
+          {t('Percent')}
+        </Checkbox>
       )}
       {added.length > 0 && (
         <ul className="cw-compare-list" aria-label={t('Compared markets')}>
@@ -392,9 +401,9 @@ export function CompareTools({
               <span>{symbol}</span>
               {states[symbol]?.state === 'empty' && <span>{t('Compare no candles')}</span>}
               {states[symbol]?.state === 'error' && <span>{t('Compare error')}</span>}
-              <button type="button" onClick={() => remove(symbol)} aria-label={t('Remove {symbol}', { symbol })}>
+              <Button tone="bare" type="button" onClick={() => remove(symbol)} aria-label={t('Remove {symbol}', { symbol })}>
                 {t('Remove')}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

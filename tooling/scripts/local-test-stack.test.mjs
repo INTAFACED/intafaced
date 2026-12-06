@@ -68,7 +68,7 @@ const script = resolve(here, 'local-test-stack.mjs');
   assert.ok(waitsOf('matching').includes('ledger'), 'matching waits for the ledger');
   assert.ok(waitsOf('identity').includes('ledger'), 'identity waits for the ledger');
   // Every service. svc-ws is not behind the edge (the Customer server proxies /ws to it directly): the edge names its
-  // port only for the founder console's signed SBE consumer read (J-cex-spot-20 #3), never as a proxy upstream.
+  // port only for the founder console's signed SBE consumer read, never as a proxy upstream.
   assert.deepEqual(
     waitsOf('edge').sort(),
     defs
@@ -84,20 +84,13 @@ const script = resolve(here, 'local-test-stack.mjs');
     ['WS_STATUS_URL'],
     'the edge names the svc-ws port only for the signed SBE consumer read',
   );
-  // svc-fix (Java) runs LOCAL TEST sessions; the edge and svc-fix share its status read key, and svc-ws and the edge
-  // theirs, each different from the fleet secret.
-  const fixEnv = defs.find((d) => d.name === 'fix').env;
+  // svc-ws and the edge share its status read key, different from the fleet secret.
   const edgeEnv = defs.find((d) => d.name === 'edge').env;
-  assert.equal(fixEnv.FIX_STATUS_READ_SECRET, edgeEnv.FIX_STATUS_READ_SECRET);
   assert.equal(defs.find((d) => d.name === 'ws').env.WS_STATUS_READ_SECRET, edgeEnv.WS_STATUS_READ_SECRET);
-  assert.equal(fixEnv.FIX_DROPCOPY_INGEST_PORT, fixEnv.HTTP_PORT, 'the stack health-checks svc-fix on its HTTP listener');
-  assert.notEqual(fixEnv.FIX_SENDER_COMP_ID, fixEnv.FIX_DROPCOPY_SENDER_COMP_ID);
-  // svc-fix's FIX sockets are its own ports, never another service's (J-home-ia-11 #1 reads each port key as a service).
-  const servicePorts = defs.map((d) => d.env.HTTP_PORT);
-  for (const k of ['FIX_SOCKET_ACCEPT_PORT', 'FIX_DROPCOPY_SOCKET_ACCEPT_PORT']) assert.ok(!servicePorts.includes(fixEnv[k]), k);
-  assert.ok(/TEST/.test(fixEnv.FIX_COMPID_ACCOUNT_JSON), 'the CompID map is labelled TEST');
-  // svc-fix binds its FIX sockets and ingest listener to HTTP_HOST: loopback, never the home network (#10244).
-  assert.equal(fixEnv.HTTP_HOST, '127.0.0.1', 'svc-fix listens on loopback only');
+  assert.ok(
+    !defs.some((d) => d.name === 'fix'),
+    'svc-fix left the plan: the owner swapped it out (project-state decision PR #4409; its step words in #4387)',
+  );
   // Only services listed earlier are waited for, so the order can never deadlock.
   for (const def of defs) {
     for (const dep of startDependencies(defs, def, envOf)) assert.ok(defs.indexOf(dep) < defs.indexOf(def));
@@ -706,6 +699,43 @@ const script = resolve(here, 'local-test-stack.mjs');
   console.log('local-test-stack: the copy country list blank switch blanks only TRADE_COPY_JURISDICTION_LAW');
 }
 
+// The desk's outside sources (coin facts, headlines, option quotes) are read on the beta's stack alone: a journeys' or
+// builder's stack, and a CI run on the live test network (hl-venue-daily.yml), leave each blank, so its read refuses by
+// name and reaches no outside site.
+{
+  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
+  const { betaPaths, stackEnv } = await import('../beta/beta-host.mjs');
+  const keys = ['LOCAL_STACK_LIVE_TEST_NETWORK', 'LOCAL_STACK_DESK_OUTSIDE_SOURCES'];
+  const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  const outside = (env) =>
+    Object.fromEntries(
+      ['TRADE_COIN_FACTS_SOURCE', 'TRADE_HEADLINES_SOURCE', 'TRADE_OPTIONS_QUOTE_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]),
+    );
+  const tradeEnvWith = (switches) => {
+    for (const k of keys) delete process.env[k];
+    Object.assign(process.env, switches);
+    return localTestServiceEnvs().find((service) => service.name === 'trade').env;
+  };
+  try {
+    const journeys = tradeEnvWith({});
+    assert.ok(Object.keys(outside(journeys)).length > 0, 'the stack names the outside sources');
+    for (const [key, value] of Object.entries(outside(journeys))) assert.equal(value, '', `${key} must be blank on a journeys' stack`);
+    // The daily venue run sets the live test network switch alone (hl-venue-daily.yml).
+    for (const [key, value] of Object.entries(outside(tradeEnvWith({ LOCAL_STACK_LIVE_TEST_NETWORK: 'on' })))) {
+      assert.equal(value, '', `${key} must be blank on the daily live test network run`);
+    }
+    const betaSwitches = Object.fromEntries(keys.map((k) => [k, stackEnv(betaPaths('/home/x'), {})[k]]));
+    for (const [key, value] of Object.entries(outside(tradeEnvWith(betaSwitches))))
+      assert.notEqual(value, '', `${key} must be set on the beta`);
+  } finally {
+    for (const k of keys) {
+      if (before[k] === undefined) delete process.env[k];
+      else process.env[k] = before[k];
+    }
+  }
+  console.log('local-test-stack: the desk reads its outside sources on the beta stack alone');
+}
+
 // LOCAL_STACK_TEST_MARKETS=off (the beta's stack) keeps the journeys' TEST listings off svc-trade's board (#10599):
 // only TRADE_FUTURES_TEST_SEED turns false; unset, the journeys' stack lists them as before.
 {
@@ -975,11 +1005,6 @@ try {
   assert.equal(new Set(plan.services.map((x) => x.port)).size, names.length, 'two services share a port');
   for (const sv of plan.services) {
     assert.equal(sv.url, `http://127.0.0.1:${sv.port}`, `${sv.name} must bind loopback`);
-    if (sv.java) {
-      // svc-fix runs its shaded jar, which the stack builds from its Maven project (ensureFixJar).
-      assert.equal(existsSync(join(repo, 'services', `svc-${sv.name}`, 'pom.xml')), true, `no services/svc-${sv.name}/pom.xml`);
-      continue;
-    }
     if (sv.rust) {
       // A Rust service (svc-tax, svc-academy) runs its binary, which the stack builds from its crate (ensureRustBinaries).
       assert.equal(existsSync(join(repo, 'crates', `svc-${sv.name}`, 'Cargo.toml')), true, `no crates/svc-${sv.name}/Cargo.toml`);
@@ -2418,9 +2443,9 @@ console.log('local-test-stack: customer folder override checks passed');
 {
   const { slotPorts } = await import('./local-test-facts.mjs');
   const held = [0, 1, 2, 3].flatMap((slot) => {
-    const { stack, fixSockets, hooks, chain } = slotPorts(slot);
+    const { stack, hooks, chain } = slotPorts(slot);
     const workers = Array.from({ length: 20 }, (_, i) => stack.edge + 400 + i);
-    return [...Object.values(stack), ...Object.values(fixSockets), ...Object.values(hooks), ...Object.values(chain), ...workers];
+    return [...Object.values(stack), ...Object.values(hooks), ...Object.values(chain), ...workers];
   });
   assert.ok(held.length > 4 * 40, 'the port tables were read');
   const clash = held.filter((port, i) => held.indexOf(port) !== i);
@@ -2821,8 +2846,8 @@ console.log('local-test-stack: customer folder override checks passed');
       return [entry];
     }
     const at = (...rels) => rels.map((rel) => join(custSrc, rel));
-    if (routePath === '/') return at('features/public/HomePage.tsx');
-    if (routePath === '/register') return at('features/public/SignUp.tsx');
+    if (routePath === '/') return at('screens/trade/futures/index.tsx');
+    if (routePath === '/register') return at('features/public/way-in/WayInSheet.tsx');
     if (routePath === '/confirm-email') return at('features/public/ConfirmEmail.tsx');
     if (routePath === '/login') return at('features/public/AuthForm.tsx');
     if (routePath === '/findPwd' || routePath === '/completePasswordReset') return at('features/public/PasswordRecovery.tsx');
@@ -2875,7 +2900,7 @@ console.log('local-test-stack: customer folder override checks passed');
         'screens/trade/futures/VenueBlotter.tsx',
         'screens/trade/perps/PerpsFrame.tsx',
       );
-    if (routePath === '/trade/screener') return at('features/trade/screener/ScreenerRoom.tsx');
+    if (routePath === '/trade/screener') return at('screens/trade/perps/DeskScanner.tsx', 'screens/trade/perps/PerpsFrame.tsx');
     if (routePath === '/p2p' || routePath === '/uc/order') return at('features/pay/P2P.tsx');
     if (routePath === '/pay/developer') return at('features/pay/portal/MerchantPortal.tsx');
     if (routePath === '/agents') return at('features/more/agents-room/AgentsRoom.tsx');

@@ -1,11 +1,12 @@
 export { accountStatusCopy } from './account-status-copy';
 export { endOfDayUtc, readDeveloperKeys } from './developer-keys-api';
-export { makeRecoveryKey, readRecoveryKey, signWithRecoveryKey } from './recovery-keys';
+export { makeRecoveryKey, readRecoveryKey, recoveryKeyPoint, signWithRecoveryKey } from './recovery-keys';
 export { IdentitySessions } from './IdentitySessions';
 export { confirmWithStepUp, type StepUpBegin, type StepUpMethod } from './security-step-up';
 export { selfFreezeCopy } from './self-freeze-copy';
 export { OwnFreezeNotice } from './OwnFreezeNotice';
 export { useAccountViewStatus } from './ViewSync';
+export { VerificationTradingChecks } from './VerificationTradingChecks';
 export { EmailProofNotice } from './EmailProofNotice';
 export { CopyButton } from './screen/CopyButton';
 export { accountScreenCopy } from './screen/copy';

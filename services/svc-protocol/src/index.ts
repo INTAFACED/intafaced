@@ -35,6 +35,8 @@ import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
 import { PostgresEmbeddedWalletStore } from './embedded-wallet/embedded.pg.js';
 import { PostgresPaidSignatureStore } from './embedded-wallet/paid-signatures.pg.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
+import { relayCapFromSetting } from './pq-account/relay-cap.js';
+import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
 import { challengeTtlFromSetting } from './listing/ownership.js';
 import { PostgresListingStore } from './listing/ownership.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
@@ -169,6 +171,8 @@ const embeddedWalletSetting = embeddedWalletFromSetting(
 );
 const paidSignatureCeiling = paidSignatureCeilingFromSetting(env.PROTOCOL_PAID_SIGNATURES_PER_MONTH);
 const paidSignatureStore = new PostgresPaidSignatureStore(db.sql);
+// The day's cap on the post-quantum account's relayer sends: blank leaves the account not set up.
+const pqRelaySendsPerDay = relayCapFromSetting(env.PROTOCOL_PQ_RELAY_SENDS_PER_DAY);
 const writeLine = (line: object) => process.stdout.write(`${JSON.stringify(line)}\n`);
 if (paidSignatureCeiling !== null) {
   const month = monthOf(new Date());
@@ -210,9 +214,13 @@ export const appRouter = createProtocolRouter({
         }
       : null,
   pqAccount: () =>
-    !isZeroAddress(env.PROTOCOL_PQ_FACTORY_ADDRESS) && env.PROTOCOL_PQ_RELAY_URL && !chainIsMainnet(env.PROTOCOL_CHAIN_ID, loadNetworks())
-      ? { factory: getAddress(env.PROTOCOL_PQ_FACTORY_ADDRESS), relayUrl: env.PROTOCOL_PQ_RELAY_URL }
+    !isZeroAddress(env.PROTOCOL_PQ_FACTORY_ADDRESS) &&
+    env.PROTOCOL_PQ_RELAY_URL &&
+    pqRelaySendsPerDay !== null &&
+    !chainIsMainnet(env.PROTOCOL_CHAIN_ID, loadNetworks())
+      ? { factory: getAddress(env.PROTOCOL_PQ_FACTORY_ADDRESS), relayUrl: env.PROTOCOL_PQ_RELAY_URL, relaySendsPerDay: pqRelaySendsPerDay }
       : null,
+  pqRelaySends: new PostgresRelaySendStore(db.sql),
   claimEscrow: () => env.PROTOCOL_CLAIM_ESCROW_ADDRESS as `0x${string}`,
   p2pEscrow: () => ({
     escrow: env.PROTOCOL_P2P_ESCROW_ADDRESS as `0x${string}`,

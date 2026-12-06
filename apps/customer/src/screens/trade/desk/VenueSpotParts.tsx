@@ -15,8 +15,9 @@ import {
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { venueOrdersCopy } from '../../../features/trade/orders/venue-orders-copy';
 import { navigate } from '../../../app/location';
-import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts } from '../futures/VenueFuturesDesk';
+import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts, type SpotChart } from '../futures/VenueFuturesDesk';
 import { RecentOrders } from '../futures/VenueBlotter';
+import { limitTimeInForce, useDeskView } from '../futures/desk-view';
 import type { CancelOutcome } from './OneClick';
 import { VenueCancelMany, VenueEditOrder } from './VenueOrderChanges';
 import { VenueDeadMan } from './VenueDeadMan';
@@ -25,6 +26,8 @@ import { VenueStatement } from './VenueStatement';
 import { spotVenueCopy } from './venue-copy';
 import type { VenueOrderType, VenueSide } from './venue-desk';
 import type { TicketHandle } from './VenueSideForm';
+import type { ChartOrderHost } from '../../charts/chart-host';
+import type { TicketFill } from '../futures/VenueTicket';
 
 type SpotTab = 'open' | 'history' | 'positions';
 
@@ -38,18 +41,21 @@ interface SpotOrders {
   account: VenueAccount;
   run: RunAction;
   cancel: (order: VenueOrder) => Promise<CancelOutcome>;
-  /** Orders this page cancelled and the filled orders behind the account's fills, listed as the venue reads them. */
-  cancelled: VenueOrder[];
-  filled: VenueOrder[];
+  /** The spot orders that filled or that this page cancelled, as the venue reads them: Trade history lists them. */
+  finished: VenueOrder[];
   tagOf: (clientOrderId: string) => string | undefined;
 }
+
+/** Whether an order's market is a perpetual: the account's open orders are one list, and the spot desk names those. */
+const perpetualIn = (markets: readonly VenueMarket[]) => (symbol: string) =>
+  markets.some((m) => m.symbol === symbol && m.kind === 'perpetual');
 
 /**
  * The spot desk's tables: Open orders (with the dead man's switch, Cancel many and Edit), Trade history and Positions,
  * the last action's outcome, the order history link and the statement.
  */
 export function SpotTables({
-  orders: { status, market, markets, owner, account, run, cancel, cancelled, filled, tagOf },
+  orders: { status, market, markets, owner, account, run, cancel, finished, tagOf },
   tab,
   setTab,
   lastResult,
@@ -93,8 +99,7 @@ export function SpotTables({
           orders={account.openOrders.data}
           test={status.test}
           onCancel={(o) => void cancel(o)}
-          cancelled={cancelled}
-          filled={filled}
+          isPerpetual={perpetualIn(markets)}
           tagOf={tagOf}
           onEdit={owner ? setEditing : undefined}
           select={{
@@ -139,6 +144,7 @@ export function SpotTables({
       </TabPanel>
       <TabPanel id="venue-bottom" value="history" current={tab}>
         <FillsTable fills={account.fills.data} test={status.test} symbol={market.symbol} tagOf={tagOf} />
+        <OrdersTable orders={null} test={status.test} onCancel={(o) => void cancel(o)} finished={finished} tagOf={tagOf} />
       </TabPanel>
       <TabPanel id="venue-bottom" value="positions" current={tab}>
         <p data-testid="venue-positions-na">{t('Positions not applicable')}</p>
@@ -160,6 +166,8 @@ interface SpotTicketKeys {
   /** A market order's worst price on this side under the owner's protection, or null when it is blank. */
   worstOf: (side: VenueSide) => string | null;
   handles: Record<VenueSide, RefObject<TicketHandle | null>>;
+  /** A chart's or book's fill on one side's ticket: with a price, a limit there in review; without, its size alone. Never sent. */
+  fill: (side: VenueSide, fill: TicketFill) => void;
 }
 
 /**
@@ -168,14 +176,26 @@ interface SpotTicketKeys {
  * nothing while an order has no answer yet. Shift+Q puts focus on the shown ticket's size. A spot desk holds no position:
  * the flatten hold does nothing.
  */
-function spotKeys({ openTicket, side: shown, setSide, setType, offeredTypes, bestBid, bestAsk, worstOf, handles }: SpotTicketKeys): {
+function spotKeys({
+  openTicket,
+  side: shown,
+  setSide,
+  setType,
+  offeredTypes,
+  bestBid,
+  bestAsk,
+  worstOf,
+  handles,
+  fill: fillTicket,
+}: SpotTicketKeys): {
   keys: DeskKeys;
-  toTicket: (side: VenueSide) => void;
+  toTicket: ChartLayers['toTicket'];
 } {
   const needTicket = () => flushSync(() => openTicket.current?.());
-  const toTicket = (side: VenueSide) => {
+  const toTicket = (side: VenueSide, fill?: TicketFill) => {
     needTicket();
     setSide(side);
+    if (fill) fillTicket(side, fill);
   };
   const keys: DeskKeys = {
     trade: (side, kind) => {
@@ -206,6 +226,7 @@ export function SpotDeskFrame({
   pending,
   account,
   chart,
+  chartOrders,
   ticket,
   tables,
   rules,
@@ -219,7 +240,10 @@ export function SpotDeskFrame({
   /** The orders with no answer yet, which hold every new order, or what their look-up found: shown on every layout. */
   pending: ReactNode;
   account: ReactNode;
-  chart: ReactNode;
+  /** The chart's market, the DOM and "Trade from the chart", which the desk's chart draws on the desk's own market. */
+  chart: SpotChart;
+  /** Placing and moving orders on the chart itself (J-charts-desk-15), drawn over the chart on the desk's own market. */
+  chartOrders: (host: ChartOrderHost | null) => ReactNode;
   ticket: ReactNode;
   tables: ReactNode;
   rules: ReactNode;
@@ -228,8 +252,9 @@ export function SpotDeskFrame({
   const { t } = spotVenueCopy.useCopy();
   const { status, market, markets, owner } = orders;
   const { keys, toTicket } = spotKeys(ticketKeys);
+  const goTo = (shown: VenueMarket) => navigate(`/trade/spot/${shown.symbol}`);
   const layers: ChartLayers = {
-    orders: undefined,
+    orders: chartOrders,
     lines: [],
     orderLines: [],
     owner,
@@ -237,6 +262,7 @@ export function SpotDeskFrame({
     positionUnread: false,
     openOrders: orders.account.openOrders.data?.value.length ?? 0,
     toTicket,
+    limitTif: limitTimeInForce(useDeskView().orders, market.timeInForce),
   };
   const parts: DeskParts = {
     kind: 'spot',
@@ -261,9 +287,9 @@ export function SpotDeskFrame({
         {figures}
       </div>
     ),
-    chartPanel: chart,
-    layersFor: () => layers,
-    toTicketOn: () => toTicket,
+    spotChart: chart,
+    layersFor: (shown) => (shown.symbol === market.symbol ? layers : { ...layers, orders: undefined, toTicket: () => goTo(shown) }),
+    toTicketOn: (shown) => (shown.symbol === market.symbol ? toTicket : () => goTo(shown)),
     ticket,
     nextStep: null,
     openTicket: ticketKeys.openTicket,
@@ -274,8 +300,7 @@ export function SpotDeskFrame({
         orders={orders.account.openOrders.data}
         test={status.test}
         onCancel={(o) => void orders.cancel(o)}
-        cancelled={orders.cancelled}
-        filled={orders.filled}
+        isPerpetual={perpetualIn(markets)}
         tagOf={orders.tagOf}
       />
     ) : null,

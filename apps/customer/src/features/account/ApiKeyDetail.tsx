@@ -191,16 +191,18 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
               ]}
             />
           </section>
-          <KeyUsage keyId={detail.key.id} />
+          {/* The key's own actions come straight after its detail, above every part that loads on its own (the rotation
+              request, usage and call log), so nothing arriving later moves them while a person reaches for them. */}
           {stateOf(detail.key, now) === 'stateActive' ? (
             <>
-              <RotationRequest keyId={detail.key.id} />
               <RotateKey keyId={detail.key.id} onRotated={() => undefined} />
               <ExpiryForm detail={detail} onSaved={setUpdated} />
+              <RotationRequest keyId={detail.key.id} />
             </>
           ) : (
             <p className="lt-hint">{t('notLive')}</p>
           )}
+          <KeyUsage keyId={detail.key.id} />
           <KeyCallLog keyId={detail.key.id} />
         </>
       )}

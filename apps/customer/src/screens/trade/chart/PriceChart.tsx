@@ -11,12 +11,13 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
-import { useChartOptionsInPlace } from '../../../shared/chart-stage';
+import { removeAfterItsPartsLetGo, useChartOptionsInPlace } from '../../../shared/chart-stage';
+import { clearingTop } from '../../../shared/chart-overlay';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
 import { ChartLookContext, candleColoursIn, chartLookOptions, mainSeriesLook, type DeskChartMode } from '../../charts/chart-look';
-import { SERIES_KIND, seriesOptions } from '../../charts/chart-style';
+import { SERIES_KIND, mainPoints, seriesOptions } from '../../charts/chart-style';
 import {
   fillMarkers,
   legendValues,
@@ -24,8 +25,6 @@ import {
   planUpdate,
   priceFormat,
   stepOf,
-  toBar,
-  toLinePoint,
   toVolumeBar,
   type FillMark,
   type Marker,
@@ -87,6 +86,8 @@ function readColors(box: Element | null): Colors {
 
 /** A chart type drawn from each bar's close alone. */
 const closesOnly = (mode: DeskChartMode) => mode === 'line' || mode === 'area';
+/** A chart type drawn as candles, so the person's candle look (body, border, wick and their colours) applies to it. */
+const candleShaped = (mode: DeskChartMode) => mode === 'candles' || mode === 'heikin-ashi';
 
 /** The same colour, mostly see-through: an area's fill under its line. */
 const faded = (colour: string) =>
@@ -184,7 +185,16 @@ const RIGHT_OFFSET = 6;
 /** The axes' type size, as the redesign draws them; the price scale's tick labels keep clear of its tags at it. */
 const AXIS_TYPE = 13;
 
-const removeAfterItsPartsLetGo = (api: ChartApiLike) => queueMicrotask(() => api.remove());
+/**
+ * The band at the plot's top the room lays a strip over, in pixels: `--pc-clear-top` on the chart's element, in rem (the
+ * perp desk's order strip in a wide room). Unset, or in any other unit, there is none.
+ */
+function clearTopOf(el: HTMLElement | null): number {
+  if (!el) return 0;
+  const value = getComputedStyle(el).getPropertyValue('--pc-clear-top').trim();
+  if (!value.endsWith('rem')) return 0;
+  return parseFloat(value) * parseFloat(getComputedStyle(el.ownerDocument.documentElement).getPropertyValue('font-size'));
+}
 
 interface Zone {
   language: string;
@@ -370,6 +380,7 @@ export function PriceChart({
     own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {
       ...seriesColours(mode, c, ownColour()),
       priceFormat: clearOfTags,
+      autoscaleInfoProvider: clearingTop(() => clearTopOf(host.current)),
     });
     own.attachPrimitive(clearance.primitive);
     // The axis follows the first series on it (the averages were added first), so they carry the price format too.
@@ -386,10 +397,9 @@ export function PriceChart({
     if (!series || !vol || candles.length === 0) return;
     const c = readColors(host.current);
     const plan = planUpdate(shown.current, candles);
-    const point = (closesOnly(mode) ? toLinePoint : toBar) as (c: Candle) => unknown;
     const volColors = { up: c.volUp, down: c.volDown };
     if (plan.kind === 'reset') {
-      series.setData(candles.map(point));
+      series.setData(mainPoints(mode, candles, 0, c));
       vol.setData(candles.map((x) => toVolumeBar(x, volColors)));
       averages.current.forEach((s, i) => s.setData(movingAverage(candles, MA_PERIODS[i]!)));
       if (fittedFor.current !== resetKey) {
@@ -402,10 +412,8 @@ export function PriceChart({
       }
     } else {
       const tail = candles.slice(plan.from);
-      for (const x of tail) {
-        series.update(point(x));
-        vol.update(toVolumeBar(x, volColors));
-      }
+      for (const point of mainPoints(mode, candles, plan.from, c)) series.update(point);
+      for (const x of tail) vol.update(toVolumeBar(x, volColors));
       const since = Math.floor(tail[0]!.t / 1000);
       averages.current.forEach((s, i) => {
         for (const p of movingAverage(candles, MA_PERIODS[i]!)) if (p.time >= since) s.update(p);
@@ -472,8 +480,8 @@ export function PriceChart({
       const parts = candleColoursIn(look, boxColours(host.current), accessibleColours);
       const own = ownColour();
       return {
-        ...(mode === 'candles' ? {} : seriesColours(mode, mode === 'bars' && !own ? { ...c, ...parts.other } : c, own)),
-        ...mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down, parts } : null),
+        ...(candleShaped(mode) ? {} : seriesColours(mode, mode === 'bars' && !own ? { ...c, ...parts.other } : c, own)),
+        ...mainSeriesLook(look, symbol, candleShaped(mode) ? { up: c.up, down: c.down, parts } : null),
         ...(behind ? { lastValueVisible: false, title: '' } : {}),
       };
     },
@@ -541,7 +549,12 @@ export function PriceChart({
       {/* The plot's own positioned box: the order marks drawn over it (VenueChartOrders, portalled into the host's parent)
           take their coordinates from the plot's top, not from above the legend strip. */}
       <div className="lt-canvas">
-        <div ref={host} data-testid="pc-host" className="lt-chart-host" />
+        <div
+          ref={host}
+          data-testid="pc-host"
+          className="lt-chart-host"
+          data-price-lines={orderLines.length ? orderLines.map((line) => line.title ?? line.side).join(' | ') : undefined}
+        />
       </div>
     </div>
   );

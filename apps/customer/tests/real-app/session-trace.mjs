@@ -48,6 +48,15 @@ export function traceLine({ at, page, path, status, authorization, text, request
   return `+${at}ms ${page} ${path} ${status} ${status === 200 ? '-' : refusalCode(body)} sent:${sent}${got} id:${requestId ?? '-'}`;
 }
 
+/**
+ * One line when the page's requests start carrying another session's token than the one before, or null. The app changes
+ * its token without a refresh answer of its own only when another tab shares one (`ifc-session`) or a 401 heals: this
+ * names that change and the request that first carried it.
+ */
+export function tokenChangeLine({ at, page, path, before, now }) {
+  return before === now ? null : `+${at}ms ${page} ${path} token ${before}->${now}`;
+}
+
 /** Starts recording on `page`; `read()` gives the lines so far, `stop()` stops listening. */
 export function traceSession(page) {
   const started = Date.now();
@@ -90,14 +99,27 @@ export function traceSession(page) {
     if (path.endsWith('/auth.refresh'))
       lines.push(`+${Date.now() - started}ms ${on()} ${path} failed (${request.failure()?.errorText ?? 'no answer'})`);
   };
+  // The session each API request carried, so a token the page took up without a refresh answer here is named.
+  let carried = 'none';
+  const sent = (request) => {
+    const path = new URL(request.url()).pathname;
+    // A refresh carries the cookie, never a bearer token: it is not the page's token.
+    if (!path.startsWith('/api/') || path.endsWith('/auth.refresh')) return;
+    const now = tokenSession(request.headers().authorization?.replace(/^Bearer\s+/i, ''));
+    const line = tokenChangeLine({ at: Date.now() - started, page: on(), path, before: carried, now });
+    carried = now;
+    if (line) lines.push(line);
+  };
+  page.on('request', sent);
   page.on('response', answered);
   page.on('requestfailed', failed);
   return {
     async read() {
       await Promise.allSettled(pending);
-      return lines.length ? lines.join('\n') : 'no refresh answer and no 401';
+      return lines.length ? lines.join('\n') : 'no refresh answer, no 401 and no token change';
     },
     stop() {
+      page.off('request', sent);
       page.off('response', answered);
       page.off('requestfailed', failed);
     },

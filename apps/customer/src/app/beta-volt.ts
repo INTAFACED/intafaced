@@ -48,27 +48,42 @@ export function betaRooms(): BetaRooms | undefined {
   return typeof __BETA_VOLT_ROOMS__ === 'undefined' ? undefined : __BETA_VOLT_ROOMS__;
 }
 
-/** Whether this build hides `path`: it opens a room the beta's list holds as not shown (looked up as `findRoom` does). */
+/** The beta's row for `path`, looked up as `findRoom` does: undefined for a room the beta never hides, and in every other build. */
+export function betaRow(path: string, list: BetaRooms | undefined = betaRooms()): BetaRooms[number] | undefined {
+  return list?.find(([route]) => route === path) ?? list?.find(([route]) => hasPattern(route) && matchPath(route, path) !== undefined);
+}
+
+/** Whether this build hides `path`: it opens a room the beta's list holds as not shown. */
 export function betaHides(path: string, list: BetaRooms | undefined = betaRooms()): boolean {
-  if (!list) return false;
-  const row = list.find(([route]) => route === path) ?? list.find(([route]) => hasPattern(route) && matchPath(route, path) !== undefined);
+  const row = betaRow(path, list);
   return row !== undefined && !row[1];
 }
 
 /**
  * Where a press that navigates in code lands in this build: `href` itself, unless it opens a room the beta hides; then the
  * nearest parent room the beta shows (`/dex/pools` to `/dex`, if `/dex` is shown), else Home. So a Back button never ends
- * on "Not in this beta". With the switch off it is always `href`. location.ts's navigate() and leaveTo() call it with
- * feature-registry's betaHidden, so a switched-off room is passed over like one the beta leaves out.
+ * on a room the beta hides. With the switch off it is always `href`. location.ts's navigate() and leaveTo() call it with
+ * feature-registry's betaHidden, so a switched-off room is passed over like one the beta leaves out; App.tsx sends an
+ * address the beta keeps off the same way (feature-registry's betaAddressRedirect).
  */
 export function betaShownHref(
   href: string,
   list: BetaRooms | undefined = betaRooms(),
-  hides: (path: string) => boolean = (path) => betaHides(path, list),
+  hides: (href: string) => boolean = (path) => betaHides(path.split(/[?#]/)[0] || '/', list),
 ): string {
   if (!list || !href.startsWith('/') || href.startsWith('//')) return href;
   const path = href.split(/[?#]/)[0] || '/';
-  if (!hides(path)) return href;
+  if (!hides(href.split('#')[0]!)) return href;
+  if (!hides(path)) {
+    // Only a part the query asks for is gated: drop each pair that alone is hidden and the hash (it points into that
+    // part), keep the other pairs (`/trade/futures?symbol=ETH-PERP&open=account` lands on `/trade/futures?symbol=ETH-PERP`).
+    const search = href.split('#')[0]!.split('?')[1] ?? '';
+    const kept = new URLSearchParams(search);
+    for (const [name, value] of new URLSearchParams(search))
+      if (hides(`${path}?${new URLSearchParams([[name, value]])}`)) kept.delete(name, value);
+    const rest = `${path}${kept.size ? `?${kept}` : ''}`;
+    return hides(rest) ? path : rest;
+  }
   const shown = new Set(list.filter(([route, on]) => on && !hasPattern(route)).map(([route]) => route));
   for (let parent = path.slice(0, path.lastIndexOf('/')); parent; parent = parent.slice(0, parent.lastIndexOf('/')))
     if (shown.has(parent) && !hides(parent)) return parent;

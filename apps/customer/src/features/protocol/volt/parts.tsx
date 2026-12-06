@@ -95,8 +95,25 @@ export function Tabs({
   );
 }
 
-/** A modal dialog on the native element: focus stays inside, Escape and the backdrop close it, focus returns after. */
-export function Dialog({ title, children, onClose }: { title: ReactNode; children: ReactNode; onClose: () => void }) {
+/**
+ * A modal dialog on the native element: focus stays inside, Escape and the backdrop close it, focus returns after.
+ * A `footer` holds its buttons below the body: only the body scrolls, so they stay on screen however long it is.
+ * `sheet` names its body and footer together, as `data-sheet` on the frame that holds both, so what it asks is found
+ * with its buttons.
+ */
+export function Dialog({
+  title,
+  children,
+  onClose,
+  footer,
+  sheet,
+}: {
+  title: ReactNode;
+  children: ReactNode;
+  onClose: () => void;
+  footer?: ReactNode;
+  sheet?: string;
+}) {
   const { t, languageFor } = uiCopy.useCopy();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -122,7 +139,16 @@ export function Dialog({ title, children, onClose }: { title: ReactNode; childre
           ×
         </Button>
       </header>
-      <div className="lt-sheet-body">{children}</div>
+      {footer ? (
+        <div className="lt-sheet-frame" data-sheet={sheet}>
+          <div className="lt-sheet-body">{children}</div>
+          <footer className="lt-sheet-foot">{footer}</footer>
+        </div>
+      ) : (
+        <div className="lt-sheet-body" data-sheet={sheet}>
+          {children}
+        </div>
+      )}
     </dialog>
   );
 }

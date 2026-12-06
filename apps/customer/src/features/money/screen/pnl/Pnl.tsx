@@ -1025,7 +1025,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
       <EmptyNote
         title={t('No trades to measure yet')}
         body={t('No trades to measure body')}
-        action={{ label: t('Go to Money'), href: '/money' }}
+        action={{ label: t('Place a trade'), href: '/trade' }}
       />
     );
   } else {

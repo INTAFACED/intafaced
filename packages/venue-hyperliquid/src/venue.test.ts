@@ -4,9 +4,10 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { OrderRequest } from '@nktkas/hyperliquid/api/exchange';
 import { createL1ActionHash } from '@nktkas/hyperliquid/signing';
-import { abs, mul, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
+import { abs, formatAmount, mul, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
+  encodeVenueWire,
   venueClientOrderId,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
@@ -44,6 +45,7 @@ import {
   type HyperliquidNonceSource,
 } from './venue.js';
 import type { MsgpackValue } from './msgpack.js';
+import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import type { VenueWeightMinute } from './core.js';
 
 const a = parseAmount;
@@ -236,6 +238,8 @@ describe('prepare builds exactly what the wallet signs', () => {
     const cloid = venueClientOrderId(HL_TESTNET_VENUE_ID, 'order:test-user:desk:1');
     expect(prepared.venueClientOrderId).toBe(cloid);
     expect(prepared.nonce).toBe(String(NOW));
+    // The venue takes a nonce at most two days old: these bytes are never applied from then.
+    expect(prepared.expiresAtMs).toBe(NOW + 2 * 24 * 60 * 60 * 1000);
     const action = {
       type: 'order',
       orders: [{ a: 1, b: true, p: '2000', s: '0.5', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid }],
@@ -1160,6 +1164,27 @@ describe('preview reads the venue and sends nothing', () => {
     expect(known.venueFee).toEqual({ known: true, value: { asset: 'PURR', amount: a('0.04') } });
   });
 
+  it('a post-only (ALO) order priced through the book names the refusal submit gets and charges no fee (#13298)', async () => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => FEES;
+    fake.info.l2Book = book([['1999', '5']], [['2000', '5']]);
+    const v = venueWith(fake);
+    const p = (await v.preview(account, order({ timeInForce: 'ALO', price: a('2001') }))).value;
+    expect(p.refusal).toEqual({ venueId: v.venue.id, code: 'venue_rejected', detail: 'post-only order would take liquidity' });
+    expect(p.role).toBe('maker');
+    expect(p.venueFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0') } });
+    expect(p.builderFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0') } });
+    // A sell at 1999 meets the bid the same way; one priced away from the book rests as maker with no refusal.
+    const sell = (await v.preview(account, order({ timeInForce: 'ALO', side: 'sell', price: a('1999') }))).value;
+    expect(sell.refusal?.code).toBe('venue_rejected');
+    const resting = (await v.preview(account, order({ timeInForce: 'ALO', price: a('1999.5') }))).value;
+    expect(resting.refusal ?? null).toBeNull();
+    expect(resting.role).toBe('maker');
+    // 0.5 × 1999.5 = 999.75 at the 1.5 bps maker rate.
+    expect(resting.venueFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0.1499625') } });
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
   it('refuses on its face what prepare refuses, before any book is read', async () => {
     const fake = fakeVenue();
     fake.info.userFees = () => FEES;
@@ -1169,6 +1194,23 @@ describe('preview reads the venue and sends nothing', () => {
     await refusedWith(v.preview(account, order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), reduceOnly: true })), 'not_offered');
     await refusedWith(v.preview(account, order({ symbol: 'NOPE-PERP' })), 'unknown_market');
     expect(fake.infoTypes).not.toContain('l2Book');
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  it('a reduce-only spot order is refused by prepare as by preview: nothing is signed (#13301)', async () => {
+    const fake = fakeVenue();
+    fake.info.l2Book = book([], []);
+    const v = venueWith(fake);
+    const spot = order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), reduceOnly: true });
+    const other = order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), clientOrderKey: 'spot:b' });
+    const codeOf = (p: Promise<unknown>) =>
+      p.then(
+        () => 'signed',
+        (e: unknown) => (e instanceof VenueRefusalError ? e.refusal.code : String(e)),
+      );
+    expect(await codeOf(v.prepare(account, ownerSigner, spot))).toBe('not_offered');
+    const together: VenueIntent = { kind: 'place_orders', actionKey: 'split:test-user:PURR-USDC:1', orders: [other, spot] };
+    expect(await codeOf(v.prepare(account, ownerSigner, together))).toBe('not_offered');
     expect(fake.exchangeBodies).toHaveLength(0);
   });
 });
@@ -1512,6 +1554,14 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     }
   });
 
+  it("balances: an empty perp account is listed at zero, the venue's answer, so its margin never reads as unread (#13861)", async () => {
+    const fake = fakeVenue();
+    fake.info.clearinghouseState = () => ({ marginSummary: { accountValue: '0.0' }, withdrawable: '0.0', assetPositions: [], time: NOW });
+    fake.info.spotClearinghouseState = () => ({ balances: [] });
+    const b = await venueWith(fake).balances(account);
+    expect(b.value).toEqual([{ asset: PERP_COLLATERAL_ASSET, free: a('0'), locked: a('0'), total: a('0') }]);
+  });
+
   it('accountSummary: the perp account value, the margin its positions hold and the cross maintenance, as the venue reports them', async () => {
     const fake = fakeVenue();
     fake.info.clearinghouseState = () => ({
@@ -1735,6 +1785,40 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     ];
     const oldestFirst = (await venueWith(fake).orderHistory(account)).value;
     expect(oldestFirst[0]!.placedAt).toEqual(new Date(NOW - 5000));
+  });
+
+  it('#13299: a stop the venue reports "triggered" reads back as triggered, not waiting, by its id and in its history', async () => {
+    const fake = fakeVenue();
+    const cloid = `0x${'c'.repeat(32)}`;
+    const resting = {
+      coin: 'ETH',
+      side: 'A',
+      limitPx: '1620',
+      sz: '0.5',
+      origSz: '0.5',
+      oid: 21,
+      cloid,
+      tif: null,
+      orderType: 'Stop Market',
+      reduceOnly: true,
+      isTrigger: true,
+      triggerPx: '1800',
+      triggerCondition: 'Price below 1800',
+      timestamp: NOW - 1000,
+    };
+    fake.info.orderStatus = () => ({ status: 'order', order: { status: 'triggered', statusTimestamp: NOW, order: resting } });
+    const o = (await venueWith(fake).orderByClientId(account, cloid)).value!;
+    expect(o.status).toBe('open');
+    expect(o.trigger?.state).toBe('triggered');
+    fake.info.historicalOrders = () => [
+      { order: resting, status: 'triggered', statusTimestamp: NOW },
+      { order: resting, status: 'open', statusTimestamp: NOW - 1000 },
+    ];
+    const history = (await venueWith(fake).orderHistory(account)).value;
+    expect(history[0]!.order.trigger?.state).toBe('triggered');
+    // The same order the venue still reports open waits.
+    fake.info.orderStatus = () => ({ status: 'order', order: { status: 'open', statusTimestamp: NOW, order: resting } });
+    expect((await venueWith(fake).orderByClientId(account, cloid)).value!.trigger?.state).toBe('waiting');
   });
 
   it("#11070: a resting stop reads back with its trigger, as the venue's own open-order record states it", async () => {
@@ -2089,6 +2173,75 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       });
     },
   );
+
+  // J-charts-desk-01 #6: the full chart's Mark price source on BTC-PERP draws the venue's mark, the one the desk shows.
+  // the venue's mark. The venue publishes its mark and oracle only as they are now; the adapter keeps what it read.
+  describe("priceHistory: a perpetual's mark and index as the venue published them while this adapter read them", () => {
+    function moving(fake: Fake) {
+      const clock = { now: NOW };
+      const prices = { mark: '62620', oracle: '62600' as string | undefined };
+      fake.info.metaAndAssetCtxs = () => [
+        META,
+        [{ markPx: prices.mark, ...(prices.oracle === undefined ? {} : { oraclePx: prices.oracle }) }, { markPx: '2010' }, { markPx: '1' }],
+      ];
+      const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(clock.now), timeoutMs: 50 });
+      return { venue, clock, prices };
+    }
+    const series = (read: Awaited<ReturnType<HyperliquidTestnetUserVenue['priceHistory']>>) =>
+      read.value.known ? read.value.value.map((x) => [x.sampledAt.getTime() - NOW, formatAmount(x.price)]) : read.value.reason;
+
+    it('the mark BTC-PERP shows now is served, and each minute after keeps the newest mark read in it, oldest first', async () => {
+      const { venue, clock, prices } = moving(fakeVenue());
+      expect(series(await venue.priceHistory('BTC-PERP', 'mark', new Date(0)))).toEqual([[0, '62620']]);
+      clock.now = NOW + 20_000;
+      prices.mark = '62650';
+      await venue.markets(null);
+      clock.now = NOW + 70_000;
+      prices.mark = '62700';
+      await venue.perpetualPrices();
+      clock.now = NOW + 130_000;
+      prices.mark = '62710';
+      expect(series(await venue.priceHistory('BTC-PERP', 'mark', new Date(0)))).toEqual([
+        [20_000, '62650'],
+        [70_000, '62700'],
+        [130_000, '62710'],
+      ]);
+      expect(series(await venue.priceHistory('BTC-PERP', 'mark', new Date(NOW + 60_000)))).toEqual([
+        [70_000, '62700'],
+        [130_000, '62710'],
+      ]);
+      expect(series(await venue.priceHistory('BTC-PERP', 'index', new Date(0)))).toEqual([
+        [20_000, '62600'],
+        [70_000, '62600'],
+        [130_000, '62600'],
+      ]);
+    });
+
+    it('an index the venue does not publish is not known, with its reason; spot is not offered; an unlisted symbol is unknown', async () => {
+      const { venue, prices } = moving(fakeVenue());
+      prices.oracle = undefined;
+      expect(series(await venue.priceHistory('BTC-PERP', 'index', new Date(0)))).toBe(
+        `${venue.venue.displayName} publishes no index for BTC-PERP`,
+      );
+      await expect(venue.priceHistory('PURR-USDC', 'mark', new Date(0))).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
+      await expect(venue.priceHistory('NOPE-PERP', 'mark', new Date(0))).rejects.toMatchObject({ refusal: { code: 'unknown_market' } });
+    });
+
+    it('served over the venue protocol, /price-history answers 200 with the mark, not 422 not_offered', async () => {
+      const { venue } = moving(fakeVenue());
+      const [status, body] = await answerUserVenue(
+        venue,
+        { chainId: HL_TESTNET_WALLET_CHAIN_ID, deposit: null },
+        {
+          method: 'POST',
+          path: '/price-history',
+          rawBody: JSON.stringify(encodeVenueWire({ symbol: 'BTC-PERP', kind: 'mark', since: new Date(0) })),
+        },
+      );
+      expect(status).toBe(200);
+      expect(body).toMatchObject({ value: { known: true, value: [{ price: '62620' }] } });
+    });
+  });
 
   // The desk's watchlist and asset panel show open interest: the venue publishes it with the mark, in
   // base units, on `metaAndAssetCtxs`. The main DEX publishes no cap, so none is named; spot has none.

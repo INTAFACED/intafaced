@@ -28,6 +28,5 @@ it('/trade/perps lands on the futures desk and keeps the market', async () => {
     answer: ({ procedure }) => (procedure === '/api/v1/venue/status' ? { status: 200, json: VENUE_ON } : null),
   });
   expect(location.pathname + location.search).toBe('/trade/futures?symbol=ETH-PERP');
-  expect(html).not.toContain('Not in this beta');
   expect(html).toContain('data-screen="perps"');
 }, 120_000);

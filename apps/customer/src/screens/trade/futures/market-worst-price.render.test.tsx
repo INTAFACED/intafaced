@@ -15,11 +15,13 @@ import { flatFrame } from './flat-frame.test-util';
 
 const { ASOF, mockState, preview, bestPrices } = vi.hoisted(() => ({
   ASOF: '2026-11-25T00:00:00Z',
-  mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
+  mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [], feeTier: null } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
     /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
+    /** The account's own fee rates (`acct-tier:<venue>:<owner>`): the read as it stands; null reads as not answered yet. */
+    feeTier: { data: unknown; failure: unknown } | null;
   },
   preview: vi.fn(),
   bestPrices: vi.fn(),
@@ -53,6 +55,7 @@ vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
         failure: null,
         reload: vi.fn(),
       };
+    if (key.startsWith('acct-tier:') && mockState.feeTier) return { ...mockState.feeTier, reload: vi.fn() };
     return { data: null, failure: null, reload: vi.fn() };
   },
 }));
@@ -121,6 +124,7 @@ beforeEach(() => {
   mockState.markets = [BTC];
   mockState.best = { bid: '89990', ask: '90000' };
   mockState.unpolled = [];
+  mockState.feeTier = null;
   preview.mockReset();
   // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
@@ -202,6 +206,24 @@ describe('the futures ticket never sends a worst price left over from a limit or
     expect(refusal?.textContent).toBe(
       'A market buy’s worst price, 20,000 USDC, is below the best ask of 90,000 USDC, so it cannot fill. Raise it, or use a limit order. Nothing was sent.',
     );
+    expect(preview).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="venue-review"]')).toBeNull();
+  });
+
+  it('refuses a market buy worth just under the venue’s smallest order at the best ask, though it is worth it at its worst price, and sends nothing (#13002)', async () => {
+    mockState.markets = [{ ...BTC, lotSize: '0.000001', minOrderNotional: '10' }];
+    render();
+    await chooseType('Market');
+    // 0.000111 BTC is 9.99 USDC at the 90,000 ask; at the 90,450 worst price it would be 10.03995. The value named is at the
+    // worst price, the one a typed value is sized at, so typing it buys the 0.000112 BTC named.
+    type(ticketField('Size (BTC)'), '0.000111');
+    expect(ticketField('Worst price (slippage limit)').value).toBe('90450');
+    expect(ticket().querySelector('[data-testid="venue-ticket-below-minimum"]')?.textContent).toBe(
+      'Under the venue’s smallest order: 0.000112 BTC, which is 10.1304 USDC at this price.',
+    );
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.below_min_notional"]');
+    expect(refusal?.textContent).toContain('Under the venue’s smallest order: 0.000112 BTC, which is 10.1304 USDC at this price.');
     expect(preview).not.toHaveBeenCalled();
     expect(host.querySelector('[data-testid="venue-review"]')).toBeNull();
   });
@@ -331,6 +353,39 @@ describe('a corrected stop clears the refusal for the old one', () => {
     expect(note?.textContent).toContain('Size 0.007 BTC, worked out from a loss of 12 USDC at a stop of 89,000 USDC');
     expect(note?.textContent).toContain('At the stop it loses 10.59 USDC, after the venue’s fee');
     expect(preview).not.toHaveBeenCalled();
+  });
+});
+
+// A fee the venue has not answered with yet is a wait in the venue's own words, never "not published".
+describe('size from risk while the venue holds the fee read', () => {
+  const HELD = "info userFees not sent: the venue's rate limit holds reads for 5 s more";
+  const BUILT: VenueUp = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } };
+  const note = () => ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]');
+  const alert = () => ticket().querySelector<HTMLElement>('[role="alert"]');
+
+  it('says the venue is holding the read, then fills the size in once the fee comes, with nothing pressed again', async () => {
+    mockState.markets = [{ ...BTC, makerFeeBps: { known: false }, takerFeeBps: { known: false } }];
+    mockState.feeTier = { data: null, failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: HELD } };
+    render(BUILT);
+    await chooseType('Market');
+    await press(button(ticket(), 'More order options'));
+    await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
+    const label = [...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!;
+    type(host.querySelector<HTMLInputElement>(`#${label.htmlFor}`)!, '12');
+    type(ticketField('Stop loss (optional)'), '89000');
+    expect(note()?.dataset.reason).toBe('fee_unread');
+    expect(note()?.textContent).toContain(HELD);
+    expect(note()?.textContent).not.toContain('not published');
+
+    await press(button(ticket(), 'Review long'));
+    expect(alert()?.textContent).toContain(HELD);
+    expect(preview).not.toHaveBeenCalled();
+
+    const rates = { makerFeeBps: { known: true, value: '1' }, takerFeeBps: { known: true, value: '3' } };
+    mockState.feeTier = { data: { asOf: ASOF, value: { account: { perpetual: rates } } }, failure: null };
+    act(() => root!.render(<VenueFuturesDesk mode={{ mode: 'on', status: BUILT, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />));
+    expect(alert()).toBeNull();
+    expect(note()?.dataset.size).toBe('0.007');
   });
 });
 

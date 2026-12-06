@@ -441,7 +441,7 @@ test(`${J} #2 places and fills an order with the coupon and a rank discount: the
   // The coupon (half off) beats the rank (25 bps of the fee off): the sheet names it, and our builder fee is the venue's own
   // preview of this order at the coupon's rate, not at the rate in force.
   const { sheet, price: worst } = await reviewSell(page, { type: 'market', amount: SELL.amount });
-  const clientId = (await line(sheet, 'client-id').innerText()).trim();
+  const clientId = await line(sheet, 'client-id').getAttribute('data-order-key');
   await expect(line(sheet, 'builder-fee-discount')).toHaveText(`Coupon ${code}: 50% off our builder fee, never the venue’s`);
   await expect(line(sheet, 'builder-fee-discount')).toHaveAttribute('data-source', 'coupon');
   const at = (p) => `${p.builderFee.value.amount} ${p.builderFee.value.asset}`;
@@ -480,7 +480,7 @@ test(`${J} #2 places and fills an order with the coupon and a rank discount: the
     tool('local-test-stack.mjs', 'stop', 'campaigns');
     await desk(page);
     const { sheet: down, price: downWorst } = await reviewSell(page, { type: 'market', amount: SELL.amount });
-    downClientId = (await line(down, 'client-id').innerText()).trim();
+    downClientId = await line(down, 'client-id').getAttribute('data-order-key');
     await expect(line(down, 'builder-fee-discount')).toHaveCount(0);
     const normal = await venuePreviewAt(owner, { type: 'market', price: downWorst, amount: SELL.amount }, downClientId, RATE.full);
     await expect(line(down, 'builder-fee')).toHaveText(at(normal));
@@ -503,7 +503,7 @@ test(`${J} #3 the coupon runs out during an order: that order keeps the builder 
 
   // A TEST limit sell resting above the book takes the coupon's last order.
   const { sheet } = await reviewSell(page, { type: 'limit', price: REST.price, amount: REST.amount });
-  const restingId = (await line(sheet, 'client-id').innerText()).trim();
+  const restingId = await line(sheet, 'client-id').getAttribute('data-order-key');
   await expect(line(sheet, 'builder-fee-discount')).toHaveAttribute('data-source', 'coupon');
   await expect(await confirmAndSign(page, sheet)).toContainText('Open on the venue.');
   const spent = await couponOf(account, code);
@@ -512,7 +512,7 @@ test(`${J} #3 the coupon runs out during an order: that order keeps the builder 
 
   // The next order: no coupon left, so it carries the rank's rate.
   const { sheet: next, price: nextWorst } = await reviewSell(page, { type: 'market', amount: SELL.amount });
-  const nextId = (await line(next, 'client-id').innerText()).trim();
+  const nextId = await line(next, 'client-id').getAttribute('data-order-key');
   await expect(line(next, 'builder-fee-discount')).toHaveText('Your rank: 0.25% off our builder fee, never the venue’s');
   const rank = await venuePreviewAt(owner, { type: 'market', price: nextWorst, amount: SELL.amount }, nextId, RATE.rank);
   await expect(line(next, 'builder-fee')).toHaveText(`${rank.builderFee.value.amount} ${rank.builderFee.value.asset}`);
@@ -593,7 +593,7 @@ async function connectToAccount(browser, account, walletKey) {
 async function filledMarket(page, owner, side) {
   await desk(page);
   const { sheet } = await reviewOrder(page, side, { type: 'market', amount: SELL.amount });
-  const clientId = (await line(sheet, 'client-id').innerText()).trim();
+  const clientId = await line(sheet, 'client-id').getAttribute('data-order-key');
   await expect(await confirmAndSign(page, sheet, side)).toContainText('Filled on the venue.');
   let fills = [];
   await expect

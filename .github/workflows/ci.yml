@@ -33,12 +33,6 @@ on:
       - '.agents/**'
       - '.cursor/rules/**'
   workflow_dispatch:
-  # The merge queue (owner request 2026-11-01, OWNER 154 point 8): a required check must report on the queue's own commit,
-  # or the queue waits for it until its timeout. A queue commit is the next main holding one or more pull requests, so it
-  # runs everything (tooling/ci/ci-affected.mjs runsEverything), and the seal re-checks each queued pull request's review
-  # on its own head (tooling/ci/review-marker.mjs sealMergeGroup). Its ref (gh-readonly-queue/main/pr-<n>-<sha>) is new
-  # each time, so the concurrency group below never cancels one queue run for another.
-  merge_group:
 
 # CONCURRENCY — main vs PR (law 2026-08-09, Denon+Nitro greenlit)
 #
@@ -87,17 +81,14 @@ jobs:
   gates:
     name: Doctrine gates
     runs-on: ubuntu-24.04
-    # healthy run: about 4 min, the tooling tests (four files at once) about 3 of it (22 Nov); up to 61 more when the
-    # Test-diff guard waits for a spent API budget's reset (tooling/ci/api-budget.mjs)
-    timeout-minutes: 75
+    # healthy run: about 4 min, the tooling tests (four files at once) about 3 of it (22 Nov). The guards that judge by
+    # main's rules run in the Rules from main job below, never beside this job's run of the pull request's code.
+    timeout-minutes: 20
     permissions:
       contents: read
-      actions: read # the journey baseline guard downloads the journeys runs' reports on main
-      pull-requests: read # the journey list guard reads the pull request's current body
     # What tells main-bisect's automatic revert (exact-revert.mjs autoRevertOf): its branch, author, commit count, head and
-    # head repository (the test judge runs only for this repository's own). Read by the test-diff guard, lint-ratchet and
-    # the kit-ceilings test (in `pnpm gates`) and look drift, which judge a proven revert of X against X^
-    # (project-state#3635, #3697). Empty on a push.
+    # head repository (the test judge runs only for this repository's own). Read by lint-ratchet and the kit-ceilings
+    # test (in `pnpm gates`), which judge a proven revert of X against X^ (project-state#3635, #3697). Empty on a push.
     env:
       PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
@@ -174,157 +165,184 @@ jobs:
       # does not stop at the first failure, so every broken gate shows up in one
       # run rather than one per push.
       - name: Doctrine gates (the same list `pnpm verify` runs)
-        timeout-minutes: 10 # the job's own limit holds the Test-diff guard's wait, so a hung gate stops here
+        timeout-minutes: 10 # a hung gate stops here
         run: pnpm gates
 
-      # Runs main's copy of the guard, never the PR's, so a PR cannot loosen
-      # the rules it is judged by. Falls back to the PR copy only while main
-      # has none (the PR that introduces it).
+  # The guards that judge a pull request by main's rules, in a job of their own that never runs the pull request's code
+  # (project-state#4413, ask #1704). They ran in the Doctrine gates job, after `pnpm install` and `pnpm gates` had run the
+  # pull request's code on the same runner (#7442's review): that code could put its own `node`, `git` or `gh` first on
+  # the PATH ($GITHUB_PATH), set the guards' environment ($GITHUB_ENV), or rewrite main's worktree or origin/main before a
+  # guard read them, and the guard passed whatever it was shown. Here main is the checkout, main's own dependencies are
+  # the only install (lifecycle scripts off), and the pull request is git objects only: merged onto main in a worktree
+  # the guards read as data (rules-from-main.test.mjs holds this job to that). Every guard runs from main's checkout, with
+  # the pull request's merge as its working folder. The seal requires this job on every pull request (ci-affected.mjs
+  # sealNeeded `rules`), and re-runs it when main changes a guard after it ran (ci-jobs-seal.mjs watchedRules readBy).
+  rules:
+    name: Rules from main
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    # healthy run: about 2 min (the install, then the guards); up to 61 more when the Test-diff guard waits for a spent
+    # API budget's reset (tooling/ci/api-budget.mjs)
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read # the Test-diff guard reads earlier heads' Tests jobs; the journey baseline guard and the map rebuild read main's journeys runs
+      pull-requests: read # the guards read the pull request's current body
+    # What tells main-bisect's automatic revert (exact-revert.mjs autoRevertOf), as the Doctrine gates job sets it: read
+    # by the Test-diff guard and Look drift, which judge a proven revert of X against X^ (project-state#3635, #3697).
+    env:
+      PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+      PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+      PR_COMMITS: ${{ github.event.pull_request.commits }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # Main as it is now: the rules, and the only code this job runs. No token stays in its git config.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      # Main's dependencies (prettier, for the journey list), with no package's install script run.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # The pull request as data: its head merged onto main as it is now, in the shape of GitHub's merge commit (main the
+      # first parent, the head the second, so a guard reading HEAD^1 as the base sees only the pull request's change), in
+      # a worktree the guards read. A manual run on a branch reads the branch's head as it is. A conflict stops it here.
+      - name: The pull request merged onto main, as data
+        id: pr
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          git fetch --no-tags --quiet origin "$GITHUB_SHA"
+          if [ "$EVENT" = pull_request ]; then
+            head=$(git rev-parse --verify "$GITHUB_SHA^2")
+            git worktree add --quiet --detach "$RUNNER_TEMP/pr" refs/remotes/origin/main
+            if ! git -C "$RUNNER_TEMP/pr" -c user.name=ci -c user.email=ci@invalid merge --quiet --no-ff --no-edit "$head"; then
+              echo "::error title=Rules from main::$head no longer merges with main: merge origin/main and push"
+              exit 1
+            fi
+            echo "judging $head merged onto main $(git rev-parse refs/remotes/origin/main)"
+          else
+            git worktree add --quiet --detach "$RUNNER_TEMP/pr" "$GITHUB_SHA"
+            echo "judging $GITHUB_SHA"
+          fi
+
+      # The test-diff guard: no pull request weakens or deletes a test without saying why. The event holds the description
+      # as it was at the push, so a re-run reads today's: a Test-change line added after a red counts on a re-run, with no
+      # empty commit (the event's copy stays if the read fails).
       - name: Test-diff guard (rules from main)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.pr.outcome == 'success'
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR: ${{ github.event.pull_request.number }}
           # Check 7 reads this pull request's earlier heads' failed Tests jobs (actions: read above).
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
-        # Main's copy runs in a worktree of main, so every import it has is main's too (rules-from-main.test.mjs).
-        # The event holds the description as it was at the push, so a re-run reads today's: a Test-change line added after
-        # a red counts on a re-run, with no empty commit (the event's copy stays if the read fails).
         run: |
+          cd "$RUNNER_TEMP/pr"
           live=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""') && PR_BODY=$live && export PR_BODY
           echo "description: ${#PR_BODY} characters, read at $(date -u +%H:%M:%S)"
           guard=tooling/ci/test-diff-guard.mjs
-          if git cat-file -e "origin/main:$guard" 2>/dev/null; then
-            git worktree add --detach "$RUNNER_TEMP/diff-rules" origin/main
-            guard="$RUNNER_TEMP/diff-rules/$guard"
-          fi
-          node "$guard"
+          node "$GITHUB_WORKSPACE/$guard"
 
-      # The journeys baseline's rules (docs/runbooks/regression-issue-state.md), from main like the guard above: a step
-      # that passed on main is never added as unbuilt, only a pass on main takes a step off, and the file is rewritten
-      # only from a finished run on main it names (tooling/ci/journey-baseline-guard.mjs). It does nothing when the PR
-      # leaves the baseline alone; otherwise it reads the reports of the runs on main from the base's named run (to the
-      # newest when a step is added as unbuilt), a minute or two. Main's copy runs in a worktree of main, so its imports are main's too. Falls back to the PR copy
-      # only while main has none (the PR that introduces it). It runs when the guards above fail too.
+      # The journeys baseline's rules (docs/runbooks/regression-issue-state.md): a step that passed on main is never added
+      # as unbuilt, only a pass on main takes a step off, and the file is rewritten only from a finished run on main it
+      # names (tooling/ci/journey-baseline-guard.mjs). It does nothing when the PR leaves the baseline alone; otherwise it
+      # reads the reports of the runs on main from the base's named run (to the newest when a step is added as unbuilt), a
+      # minute or two. It runs when the guards above fail too.
       - name: Journey baseline guard (rules from main)
-        if: github.event_name == 'pull_request' && !cancelled()
+        if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
+          cd "$RUNNER_TEMP/pr"
           guard=tooling/ci/journey-baseline-guard.mjs
-          if git cat-file -e "origin/main:$guard" 2>/dev/null; then
-            git worktree add --detach "$RUNNER_TEMP/main" origin/main
-            guard="$RUNNER_TEMP/main/$guard"
-          fi
-          node "$guard" --repo "$REPO" --base-ref origin/main
+          node "$GITHUB_WORKSPACE/$guard" --repo "$REPO" --base-ref origin/main
 
       # The touched-journeys map is only what main's builder builds (review 7561-R1 #2): a pull request that changes
       # tooling/ci/journey-reach-map.json has it rebuilt from main's Real-app journeys runs up to the newest run it names,
-      # by main's copy of the builder in a worktree of main, and compared byte for byte, so a hand-edited map, or one built
+      # by the builder of the pull request's base commit, and compared byte for byte, so a hand-edited map, or one built
       # from hand-picked runs, fails (`verify`, tooling/ci/journey-reach-map.mjs; the Touched-journeys map workflow builds
-      # one). A manual CI run on a branch checks its committed map the same way (never on main, where a map built before
-      # main last moved would turn a manual run red). It does nothing when the pull request, or the branch since it left main, leaves the map alone. Main's
-      # copy is fetched fresh from the repository's URL into a ref of its own (the pull request's base commit, or main for
-      # a manual run), never read from origin/main, which code the pull request ran earlier in this job could move
-      # (review 7578-R1 #4); and it is always main's builder (the fallback to the PR copy is gone, review 7578-R1 #2).
-      # Never shallow (--depth): this checkout holds main's whole history, and a shallow fetch marks the commit a history
-      # boundary, so every later step lost the merge-base with main and the culprit of main-bisect's revert (look drift
-      # judged every automatic revert as an ordinary change, project-state#3697).
+      # one). A manual CI run on a branch checks its committed map the same way against main's builder (never on main,
+      # where a map built before main last moved would turn a manual run red). It does nothing when the pull request, or
+      # the branch since it left main, leaves the map alone.
       - name: Touched-journeys map rebuild (builder from main)
-        if: (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')) && !cancelled()
+        if: ${{ !cancelled() && steps.pr.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          REPO_URL: https://github.com/${{ github.repository }}
         run: |
+          cd "$RUNNER_TEMP/pr"
           map=tooling/ci/journey-reach-map.json
           # A manual run on a branch judges the branch's own change, as its pull request will: a branch that leaves the map
-          # as it was where it left main is not judged on main's map (every branch run went red on it, 14 Nov). Read before
-          # the fetch below. The pull request's run still judges the map from its base commit, whatever this advisory run reads.
+          # as it was where it left main is not judged on main's map (every branch run went red on it, 14 Nov). The pull
+          # request's run still judges the map from its base commit, whatever this advisory run reads.
           if [ "$EVENT" = workflow_dispatch ] && mb=$(git merge-base origin/main HEAD) && git diff --quiet "$mb" HEAD -- "$map"; then
             echo "the branch leaves $map as it was on main"
             exit 0
           fi
+          base=origin/main
           if [ "$EVENT" = pull_request ]; then
-            git fetch --no-tags "$REPO_URL" "$BASE_SHA"
+            git fetch --no-tags --quiet origin "$BASE_SHA"
             base="$BASE_SHA"
-          else
-            git fetch --no-tags "$REPO_URL" +refs/heads/main:refs/reach-map/main
-            base=refs/reach-map/main
           fi
           if [ "$EVENT" = pull_request ] && git diff --quiet "$base" HEAD -- "$map"; then
             echo "the pull request leaves $map alone"
             exit 0
           fi
-          git worktree add --detach "$RUNNER_TEMP/reach-base" "$base"
+          git worktree add --quiet --detach "$RUNNER_TEMP/reach-base" "$base"
           # The runs and the builder are main's; the workspace inputs (packages, consumers, money) are the pull request's own,
-          # so a pull request that adds a package holds the map its own build writes (B1, #7724).
-          node "$RUNNER_TEMP/reach-base/tooling/ci/journey-reach-map.mjs" verify --map "$GITHUB_WORKSPACE/$map" --workspace "$GITHUB_WORKSPACE"
+          # read as files, so a pull request that adds a package holds the map its own build writes (B1, #7724).
+          node "$RUNNER_TEMP/reach-base/tooling/ci/journey-reach-map.mjs" verify --map "$RUNNER_TEMP/pr/$map" --workspace "$RUNNER_TEMP/pr"
 
-      # The journey list is the finish line (OWNER 1), from main like the guard above (tooling/ci/journey-list-guard.mjs):
-      # a journey or step on main may leave docs/roadmap/journeys.json, or its live count, only on a body line
-      # `Journey-retired: J-bank-13 #2 (OWNER <n>)`; and every step's slice ids are slices in docs/roadmap/slices.json
-      # (intafaced #7438's read: a drop and a made-up slice id passed every check). Main's copy runs in a worktree of main, so its import of roadmap.mjs is
-      # main's too; the worktree borrows this checkout's node_modules for prettier. It reads the body from the API, so
-      # re-running this job after a body edit reads the new body. Falls back to the PR copy only while main has none.
+      # The journey list is the finish line (OWNER 1; tooling/ci/journey-list-guard.mjs): a journey or step on main may
+      # leave docs/roadmap/journeys.json, or its live count, only on a body line `Journey-retired: J-bank-13 #2 (OWNER <n>)`;
+      # and every step's slice ids are slices in docs/roadmap/slices.json (intafaced #7438's read: a drop and a made-up
+      # slice id passed every check). It reads the body from the API, so re-running this job after a body edit reads the
+      # new body. The list is judged against the base of the merge above (its first parent), the main this job fetched.
       - name: Journey list guard (rules from main)
-        if: github.event_name == 'pull_request' && !cancelled()
+        if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          cd "$RUNNER_TEMP/pr"
           guard=tooling/ci/journey-list-guard.mjs
-          if git cat-file -e "origin/main:$guard" 2>/dev/null; then
-            git worktree add --detach "$RUNNER_TEMP/list-base" origin/main
-            ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/list-base/node_modules"
-            guard="$RUNNER_TEMP/list-base/$guard"
-          fi
-          # The list is judged against the base this checkout's merge commit was built on (its first parent), not a newer
-          # origin/main: a job that waits for a runner while main adds journeys would otherwise read them as removed by
-          # this pull request (#7680 and #7613 on 9 Nov 2026, 7 journeys main added after their merge refs were built). The
-          # rules still come from origin/main, above. A checkout that is not a merge keeps origin/main.
-          base=origin/main
-          if git rev-parse --verify -q 'HEAD^2' >/dev/null; then base='HEAD^1'; fi
-          node "$guard" --base-ref "$base"
+          node "$GITHUB_WORKSPACE/$guard" --base-ref 'HEAD^1'
 
       # A change to a judge's brief (REVIEW.md, READ.md) shows its score before and after (tooling/ci/brief-score-guard.mjs,
-      # project-state#2972): the body holds brief-cases.mjs's old and new Brief-score lines. From main like the guards
-      # above; it reads the body from the API, so re-running this job after a body edit reads the new body. Falls back
-      # to the PR copy only while main has none.
+      # project-state#2972): the body holds brief-cases.mjs's old and new Brief-score lines. It reads the body from the
+      # API, so re-running this job after a body edit reads the new body.
       - name: Brief score guard (rules from main)
-        if: github.event_name == 'pull_request' && !cancelled()
+        if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          cd "$RUNNER_TEMP/pr"
           guard=tooling/ci/brief-score-guard.mjs
-          if git cat-file -e "origin/main:$guard" 2>/dev/null; then
-            git worktree add --detach "$RUNNER_TEMP/brief-base" origin/main
-            ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/brief-base/node_modules"
-            guard="$RUNNER_TEMP/brief-base/$guard"
-          fi
-          base=origin/main
-          if git rev-parse --verify -q 'HEAD^2' >/dev/null; then base='HEAD^1'; fi
-          node "$guard" --base-ref "$base"
+          node "$GITHUB_WORKSPACE/$guard" --base-ref 'HEAD^1'
 
-      # The redesign's drift lint, from main like the guard above: changed lines in apps/customer and packages/ui/src/lit take
-      # their look from role tokens (no raw colours, pixel sizes or left/right sides). It ratchets: lines already on
-      # main are not judged. Owner decision 2026-10-26 (redesign plan v2, lane B0). It runs when the guard above fails
-      # too, so one run names both kinds of finding.
+      # The redesign's drift lint: changed lines in apps/customer and packages/ui/src/lit take their look from role tokens
+      # (no raw colours, pixel sizes or left/right sides). It ratchets: lines already on main are not judged. Owner
+      # decision 2026-10-26 (redesign plan v2, lane B0). It runs when the guards above fail too, so one run names every
+      # kind of finding.
       - name: Look drift (rules from main)
-        if: github.event_name == 'pull_request' && !cancelled()
+        if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
         run: |
+          cd "$RUNNER_TEMP/pr"
           lint=tooling/ci/look-drift.mjs
-          if git cat-file -e "origin/main:$lint" 2>/dev/null; then
-            git worktree add --detach "$RUNNER_TEMP/drift-rules" origin/main
-            lint="$RUNNER_TEMP/drift-rules/$lint"
-          fi
-          node "$lint"
+          node "$GITHUB_WORKSPACE/$lint"
 
   changes:
     name: Affected tests
@@ -399,10 +417,12 @@ jobs:
         with:
           fetch-depth: 2 # the merge commit and main, its first parent: the base
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # Node with no pnpm cache: a run that finds no bug installs nothing, and setup-node's post step fails a run whose
+      # pnpm store was never made (#13603). The cache comes with the install, in the setup-node below.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: pnpm
+          package-manager-cache: false
       # The `bug` issue it fixes: `Fixes #N` in its body, its claim branch fix/<n> or fix/<n>-<words>, an issue GitHub
       # links to it as closing, or one a pull request it names closes (bug-test-base.mjs --which).
       - name: Which bug this fixes (rules from main)
@@ -421,6 +441,11 @@ jobs:
           fi
           echo "script=$script" >> "$GITHUB_OUTPUT"
           node "$script" --which
+      - if: steps.bug.outputs.issue != ''
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
       - if: steps.bug.outputs.issue != ''
         run: pnpm install --frozen-lockfile
       - if: steps.bug.outputs.issue != ''
@@ -1013,15 +1038,6 @@ jobs:
             !packages/sbe-codec/.tools/m2/**/*.lastUpdated
             !packages/sbe-codec/.tools/m2/**/resolver-status.properties
           key: maven-repo-sbe-codec-${{ runner.os }}-${{ hashFiles('packages/sbe-codec/pom.xml') }}
-      - name: Save svc-fix's Maven repository
-        if: success() && steps.test.outcome == 'success' && hashFiles('services/svc-fix/target/surefire-reports/TEST-*.xml') != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            services/svc-fix/.tools/m2
-            !services/svc-fix/.tools/m2/**/*.lastUpdated
-            !services/svc-fix/.tools/m2/**/resolver-status.properties
-          key: maven-repo-svc-fix-${{ runner.os }}-${{ hashFiles('services/svc-fix/pom.xml') }}
 
   # The look gate on the rooms a pull request changes (#9325; look-pr.yml): before and after pictures for the CI review,
   # and red when the head adds a finding on a new-look page. Only when the change draws a Customer room or the kit
@@ -1171,13 +1187,12 @@ jobs:
         run: node tooling/ci/infra-verdict.mjs
 
   merge-seal:
-    # `CI jobs` on a pull request: there the seal is merge-seal.yml's alone, which waits for its inputs with no check on
-    # the head, so a job of this name here would pass the required check in its place (journey-seal.mjs CI_JOBS_NAME,
-    # sealNow). `CI merge seal` on a merge queue's commit, which merge-seal.yml never reaches.
-    name: ${{ github.event_name == 'merge_group' && 'CI merge seal' || 'CI jobs' }}
+    # `CI jobs`, never `CI merge seal`: the seal is merge-seal.yml's alone, which waits for its inputs with no check on
+    # the head, so a job of that name here would pass the required check in its place (journey-seal.mjs CI_JOBS_NAME,
+    # sealNow).
+    name: CI jobs
     runs-on: ubuntu-24.04
-    # healthy run: seconds; up to 20 minutes when it waits for the CI review (tooling/ci/review-marker.mjs), and up to 61
-    # for a spent API budget's reset (tooling/ci/api-budget.mjs)
+    # healthy run: seconds; up to 61 minutes for a spent API budget's reset (tooling/ci/api-budget.mjs)
     timeout-minutes: 85
     env:
       API_BUDGET_WAIT_MIN: 61
@@ -1187,11 +1202,14 @@ jobs:
       actions: read # the CI review's runs and their jobs on the head (ci-review.yml); no comment or status is read
       pull-requests: read # the changed files, to tell whether this change needs the independent review or a full journeys run
       issues: read # the journeys verdict a shared-setup change needs reads the regression issues the baseline names
-    needs: [changes, gates, build, test-full, rust, look]
+    needs: [changes, gates, rules, build, test-full, rust, look]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Require needed jobs
         id: needed
+        # On a pull request this only repeats a red job of this run, which is the builder's wake already, and merge-seal.yml
+        # judges the same jobs (ci-jobs-seal.mjs), so it never turns `CI jobs` red (project-state#4480).
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         env:
           FULL: ${{ needs.changes.outputs.full }}
           AFFECTED: ${{ needs.changes.outputs.affected }}
@@ -1199,6 +1217,8 @@ jobs:
           LOOK: ${{ needs.changes.outputs.look }}
           CHANGES: ${{ needs.changes.result }}
           GATES: ${{ needs.gates.result }}
+          RULES: ${{ github.event_name == 'pull_request' }}
+          RULES_RESULT: ${{ needs.rules.result }}
           BUILD: ${{ needs.build.result }}
           T_FULL: ${{ needs.test-full.result }}
           RUST_RESULT: ${{ needs.rust.result }}
@@ -1207,71 +1227,25 @@ jobs:
       # The default branch's copy of the seal's scripts, which decide the two steps below whatever the pull request changes.
       - name: The default branch's seal scripts
         id: base
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.repository.default_branch }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE"
           git worktree add --detach "$RUNNER_TEMP/base" FETCH_HEAD
-      # A pull request whose title names journey steps (`J-bank-13 #1 #2`): each one passing in a finished Real-app
-      # journeys run on its exact head, or exempted on a body line `Left-or-replaced: J-bank-13 #1` (owner decision
-      # 2026-11-06; #7202 merged with its named steps red in its own run). On a merge queue's commit, every queued pull
-      # request on its own head. The default branch's copy decides, as for the review below.
-      # A pull request whose diff touches the journey stack's shared setup (SHARED_SETUP in journey-seal.mjs), whatever its
-      # title, also needs the newest finished full journeys run on its exact head clean by the journeys verdict, judged with
-      # the default branch's baseline (the pilot lead's rule of 7 Nov 2026, moved from a message into CI).
-      # A pull request that changes a journey test (apps/customer/tests/real-app/J-*.pw.mjs) is judged, for each changed
-      # file none of whose steps the title names or a Left-or-replaced line leaves, on every step it holds (#1249 seal gap;
-      # owner decision 2026-11-21: derived, not a body line).
-      # On a pull request this step and the CI review below are merge-seal.yml's alone (the default branch's copy, on
-      # every pull request into main), so this job's verdict there is CI's own jobs and the switch, which change only when
-      # CI runs again: a finished journeys run, an edit or a review never re-runs this job, and so never starts a new CI
-      # attempt that starts another re-check (INTAFACED/project-state#1574, 9 Nov 2026). A pull request's own copy of
-      # these steps could be edited out by that pull request anyway; merge-seal.yml's can't.
-      - name: Require the named journey steps on this exact head
-        if: github.event_name == 'merge_group' && steps.base.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-          MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}
-          REPO: ${{ github.repository }}
-        # The pull request's own copy only while the default branch has none (the pull request that adds it); with
-        # neither, the step fails rather than read nothing.
-        run: |
-          seal="$RUNNER_TEMP/base/tooling/ci/journey-seal.mjs"
-          if [ ! -f "$seal" ]; then
-            seal=tooling/ci/journey-seal.mjs
-            echo "::notice::the default branch has no tooling/ci/journey-seal.mjs yet; this pull request's copy reads the steps"
-          fi
-          node "$seal"
-      # Only on a merge queue's commit (merge_group): every pull request in the group, each on its own head, without
-      # waiting, since the queue only took pull requests whose seal had passed. A pull request's is merge-seal.yml's.
-      # It runs when the journey steps above are red too, so both verdicts show on one seal run.
-      - name: Require the CI review on this exact head
-        if: ${{ !cancelled() && github.event_name == 'merge_group' && steps.needed.outcome == 'success' && steps.base.outcome == 'success' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-          MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}
-          REPO: ${{ github.repository }}
-        # The default branch's copy decides which changes need the review. Editing this step is a .github/ change, which needs it.
-        run: node "$RUNNER_TEMP/base/tooling/ci/review-marker.mjs"
+      # The named journey steps and the CI review on a pull request are merge-seal.yml's alone (the default branch's copy,
+      # on every pull request into main), so this job's verdict is CI's own jobs and the switch, which change only when CI
+      # runs again: a finished journeys run, an edit or a review never re-runs this job, and so never starts a new CI
+      # attempt that starts another re-check (INTAFACED/project-state#1574, 9 Nov 2026).
       # The factory switch (owner decision 2026-11-07): the one-line file FACTORY on the unprotected branch factory-switch.
-      # Only `run` lets a pull request or a merge queue's commit through; anything else fails the seal, whoever opened the
+      # Only `run` lets a pull request through; anything else fails the seal, whoever opened the
       # pull request. Flipping it is a push to that branch, never a pull request, so a pause can't block the change that
       # lifts it. A push to main is never stopped, so main is still verified while paused. It runs after the other verdicts
       # so they still show. A flip re-runs the open pull requests' seals (factory-sweep.yml on that branch, the sweep in
       # tooling/ci/factory-switch.mjs), so a green seal turns red on `pause` and back on `run`. The default branch's copy
       # decides, as for the steps above; the pull request's own copy only while main has none (the pull request that adds it).
       - name: The factory switch says run
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -1283,7 +1257,7 @@ jobs:
           fi
           node "$switch"
 
-  # CI on a pull request in this repository ends here (a fork's token can't re-run a run; a merge queue's commit needs no seal start).
+  # CI on a pull request in this repository ends here (a fork's token can't re-run a run).
   # It starts merge-seal.yml's seal, or re-runs its verdict, once every input on the head has finished: CI, the CI
   # review, and the journeys run the change needs (journey-seal.mjs --recheck, START_JOB). It needs every other job
   # here, so the seal reads this run as finished while only this job is going (settledRun). It checks out and runs the
@@ -1294,7 +1268,7 @@ jobs:
   seal-start:
     name: Start the seal
     # prettier-ignore
-    needs: [changes, gates, build, test-full, ahead, rust-parts, rust, rust-ahead, look, bug-test, merge-seal]
+    needs: [changes, gates, rules, build, test-full, ahead, rust-parts, rust, rust-ahead, look, bug-test, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset

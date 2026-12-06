@@ -224,8 +224,6 @@ export class CryptoNativeAdapter implements RailAdapter {
     return railRefusalIfBlocking(this, { amount, assetId, railRef, at: this.now() });
   }
 
-  // ── The interface ──────────────────────────────────────────────────────
-
   async authorize(p: PaymentIntent): Promise<RailResult> {
     const blocked = this.blockMoney(p.amount, p.assetId);
     if (blocked) return blocked;
@@ -723,6 +721,9 @@ export class CryptoNativeAdapter implements RailAdapter {
       if (typeof depth === 'object') {
         return { status: 'reverted', railRef: found.txHash, depth: depth.depth, final: depth.depth >= this.minConfirmations };
       }
+      // A success below the rail's depth can still be reorged out and revert, so it is `unknown` and the hold stays,
+      // as the payer itself waits for that depth before it settles.
+      if (depth < this.minConfirmations) return { status: 'unknown' };
       return { status: 'sent', railRef: found.txHash, amount: found.amount, assetId: found.assetId };
     } catch (err) {
       if (err instanceof ChainNotConfiguredError) return { status: 'unknown' };
@@ -898,8 +899,6 @@ export class CryptoNativeAdapter implements RailAdapter {
       body,
     };
   }
-
-  // ── internals ──────────────────────────────────────────────────────────
 
   /**
    * WHICH KIND OF "the chain did not answer" THIS WAS.
