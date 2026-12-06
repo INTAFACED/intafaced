@@ -364,7 +364,7 @@ fn writes_accept_signed_submits_and_cancels_from_svc_execution_and_svc_trade() {
     }
 }
 
-/// #13804: svc-fix is deleted (#13694), so its name signs no book write and the engine is never called.
+/// svc-fix is not a service, so its name signs no book write and the engine is never called.
 #[test]
 fn writes_refuse_a_signed_svc_fix_submit_and_cancel_now_svc_fix_is_gone() {
     let door = mount(BodyBind::Require);

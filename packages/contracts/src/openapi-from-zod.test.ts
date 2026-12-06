@@ -38,6 +38,9 @@ describe('CARD G-developer OpenAPI from Zod 4', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('svc_fix_not_this_pr');
+    // The refusal names the adapter that reaches FIX, never a service name.
+    expect(result.detail).toMatch(/adapter/);
+    expect(result.detail).not.toMatch(/svc-fix/);
   });
 
   it('generates OpenAPI from existing Zod 4 schemas made before the adapter loads', () => {
