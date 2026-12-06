@@ -164,6 +164,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   Flatten: 'Flatten',
   'Flatten market': 'Hold to close and cancel open on {symbol}',
   'Nothing to flatten': 'No position or open order on {symbol} to flatten',
+  'Nothing held': "You don't have a position in {symbol} or any open orders.",
   'Flatten unread': 'The position on {symbol} is not read from the venue, so Flatten sends nothing',
   'Zoom in': 'Fewer price levels',
   'Zoom out': 'More price levels',
