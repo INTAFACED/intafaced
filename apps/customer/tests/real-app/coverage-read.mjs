@@ -92,8 +92,12 @@ const TICKS_PER_SECOND = 100;
 const kept = (list) => list.filter((p) => p.type === 'renderer' || p.type === 'GPU' || /NetworkService/.test(p.type));
 
 /** The browser's renderers, GPU process and network service, with their threads, as `processesWhileStuck` compares them. */
-export async function processSample(browserCdp, { proc = '/proc' } = {}) {
-  const list = kept((await browserCdp.send('SystemInfo.getProcessInfo')).processInfo);
+export async function processSample(browserCdp, { proc = '/proc', within = 5_000 } = {}) {
+  const signal = AbortSignal.timeout(within);
+  const late = new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(new Error(`no process list in ${within} ms`)), { once: true });
+  });
+  const list = kept((await Promise.race([browserCdp.send('SystemInfo.getProcessInfo'), late])).processInfo);
   return { at: Date.now(), list, threads: new Map(list.map((p) => [p.id, threadsOf(p.id, proc)])) };
 }
 
@@ -102,10 +106,10 @@ export async function processSample(browserCdp, { proc = '/proc' } = {}) {
  * (ranWhileStuck could not stop it), in words for the run's log. A renderer whose main thread runs (`R`) and spends about
  * a second of CPU a second is stuck in the browser's own work (layout, style, paint); one whose main thread sleeps (`S`)
  * on a wait (`futex_do_wait`) is blocked waiting for another process or a lock. Read from the browser's CDP session
- * (SystemInfo.getProcessInfo) and, on Linux, each process's threads in `proc`.
+ * (SystemInfo.getProcessInfo, given up after `within` ms so a frozen page's close stays bounded) and, on Linux, each process's threads in `proc`.
  */
-export async function processesWhileStuck(browserCdp, before, { proc = '/proc' } = {}) {
-  const now = await processSample(browserCdp, { proc });
+export async function processesWhileStuck(browserCdp, before, { proc = '/proc', within = 5_000 } = {}) {
+  const now = await processSample(browserCdp, { proc, within });
   const seconds = Math.max((now.at - before.at) / 1_000, 0.001);
   const words = now.list.map((p) => {
     const was = before.list.find((q) => q.id === p.id);

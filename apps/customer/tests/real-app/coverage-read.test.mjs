@@ -141,4 +141,11 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     expect(words).toMatch(/renderer \d+, cpu (0\.[5-9]|1\.)\d+ s\/s, main R, busiest main (0\.[5-9]|1\.)\d+/);
     await close();
   });
+
+  it('a process list that never answers: the read gives up within its bound', async () => {
+    const silent = { send: () => new Promise(() => {}) };
+    const started = Date.now();
+    await expect(processSample(silent, { within: 500 })).rejects.toThrow('no process list in 500 ms');
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
 });
