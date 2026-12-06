@@ -144,7 +144,13 @@ test(`${J} #3 pauses a running run: no further step starts and a new request get
   expect(later.steps.map(({ n }) => n)).toEqual(paused.steps.map(({ n }) => n));
   await expect(tableIn(runPage(page), 'Steps').getByRole('row')).toHaveCount(steps);
   await runPage(page).getByRole('textbox', { name: 'Ask the run more' }).fill('TEST: and the next market');
+  const answered = page.waitForResponse((res) => res.url().endsWith('/api/agents/trpc/run.background.askMore'));
   await runPage(page).getByRole('button', { name: 'Ask more' }).click();
+  // svc-agents itself refuses the request with the paused code, and stores no further step for it.
+  const response = await answered;
+  expect(response.status()).toBe(409);
+  expect((await response.json()).error.message).toBe('agents.run.paused');
+  expect((await ownRun('longRun')).steps.map(({ n }) => n)).toEqual(paused.steps.map(({ n }) => n));
   await expect(runPage(page).getByRole('alert')).toContainText('The run is paused; resume it first');
   await expect(runPage(page).getByRole('alert').getByTestId('refusal-reference')).toHaveText('Reference · agents.run.paused');
 });
