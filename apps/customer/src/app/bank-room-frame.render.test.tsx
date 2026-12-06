@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The personal banking rooms render in `.bank-room`, on the kit's roles, never in the old wrapper (`.legacy-room`), which
-// the look gate lists as off the kit. Business banking and ramps keep the old wrapper until they move.
+// the look gate lists as off the kit. Business banking is a kit room of its own (`.desk-room`), never a bank room.
 vi.mock('../features/session/session', async (original) => {
   const real = await original<typeof import('../features/session/session')>();
   const api = {
@@ -72,8 +72,8 @@ describe('the personal banking rooms render outside the old wrapper (#13985)', (
     }, 90_000);
   }
 
-  it('business banking keeps the old wrapper until its own issue lands', async () => {
-    const main = await open('/bank/business', '.legacy-room');
+  it('business banking draws in its own .desk-room, not in .bank-room', async () => {
+    const main = await open('/bank/business', '.desk-room');
     expect(main.querySelector('.bank-room')).toBeNull();
   }, 90_000);
 

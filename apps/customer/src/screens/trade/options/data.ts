@@ -4,10 +4,10 @@
  */
 import { useMemo } from 'react';
 import type { Order } from '../../../features/trade/trade-api';
-import type { OptionQuote, OptionsPolicy, ListedMarket } from '../rooms/api';
+import type { OptionQuote, OptionsPolicy, ListedMarket, PaperOptionPosition, PaperOptionsAccount } from '../rooms/api';
 import { ROOM_INTERVALS, usePrivateRead, usePublicRead, useRoomApi } from '../rooms/read';
 import type { Loadable } from '../rooms/ui';
-import { useClosedOrders, useOpenOrders } from '../desk/data';
+import { PAPER_ACCOUNT_KEY, PAPER_POSITIONS_KEY, useClosedOrders, useOpenOrders } from '../desk/data';
 
 export function useOptionsPolicy(): Loadable<OptionsPolicy> {
   const api = useRoomApi();
@@ -51,4 +51,16 @@ export function useOptionOrders(
   const open = useOpenOrders();
   const closed = useClosedOrders(historyShown);
   return useMemo(() => ({ open: onlyOptions(open, symbols), closed: onlyOptions(closed, symbols) }), [open, closed, symbols]);
+}
+
+/** The paper options balance: buying power is its cash less what open paper orders hold. `enabled` false reads nothing. */
+export function usePaperOptionsAccount(enabled = true): Loadable<PaperOptionsAccount> {
+  const api = useRoomApi();
+  return usePrivateRead(PAPER_ACCOUNT_KEY, (signal) => api.paperOptionsAccount(signal), ROOM_INTERVALS.deskStatus, enabled);
+}
+
+/** The paper option positions, open and settled, each marked at its contract's bid. `enabled` false reads nothing. */
+export function usePaperOptionPositions(enabled = true): Loadable<PaperOptionPosition[]> {
+  const api = useRoomApi();
+  return usePrivateRead(PAPER_POSITIONS_KEY, (signal) => api.paperOptionsPositions(signal), ROOM_INTERVALS.deskStatus, enabled);
 }
