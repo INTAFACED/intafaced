@@ -9,9 +9,9 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
  * States: a bracket or a linked close waits on its `entry`; once the entry is final with something received, its exits
  * are `placing` and then `open`. An OCO is `open` (its take profit rests on the venue, its stop loss on our engine); a
  * lone stop is `armed`. A crossed stop is claimed `firing` by one worker; a cancel is claimed `cancelling` until the
- * venue has cancelled what rests there. It ends `fired`, `filled`, `failed` or `cancelled`, once; the one way back is a
- * `cancelled` linked close or OCO whose exit another engine pass was still placing, moved back to `cancelling` until the
- * venue has cancelled that exit too. A good-till-date order
+ * venue has cancelled what rests there. A cancel asked while the exits are `placing` is only recorded (`cancelReason`):
+ * the row stays `placing` until the pass placing them hears the venue's answer, so it never ends while an exit may
+ * still land. It ends `fired`, `filled`, `failed` or `cancelled`, once. A good-till-date order
  * (J-cex-spot-03 #7; drizzle/20261120120000_spot_conditional_gtd.sql) waits on its `entry` too, the person's own limit on
  * the venue, and ends `expired` once our engine has cancelled it there at its `expireAt`.
  */
@@ -60,6 +60,8 @@ export interface MoveExtra {
    * (`reprice`) does not win, so a stop is never fired on a trigger or limit it no longer has.
    */
   readonly whilePriced?: { readonly trigger: Amount | null; readonly limit: Amount | null };
+  /** Moves only while no cancel has been recorded on it: an exit placed after a cancel was asked is never left resting. */
+  readonly unlessCancelAsked?: boolean;
 }
 
 export interface SpotConditionalStore {
@@ -104,6 +106,7 @@ export class InMemorySpotConditionalStore implements SpotConditionalStore {
     if (!r || r.status !== from) return false;
     const priced = extra.whilePriced;
     if (priced && (r.triggerPrice !== priced.trigger || r.limitPrice !== priced.limit)) return false;
+    if (extra.unlessCancelAsked && r.cancelReason !== null) return false;
     this.rows.set(id, {
       ...r,
       status: to,
@@ -239,6 +242,7 @@ export class SqlSpotConditionalStore implements SpotConditionalStore {
         AND (${extra.whilePriced === undefined}::boolean
           OR (trigger_price IS NOT DISTINCT FROM ${fmt(extra.whilePriced?.trigger ?? null)}::numeric
             AND limit_price IS NOT DISTINCT FROM ${fmt(extra.whilePriced?.limit ?? null)}::numeric))
+        AND (${extra.unlessCancelAsked !== true}::boolean OR cancel_reason IS NULL)
       RETURNING id`;
     return rows.length === 1;
   }

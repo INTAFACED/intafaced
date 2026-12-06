@@ -875,39 +875,46 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       if (made.restsOn !== 'engine' || !made.entry) throw new Error('expected an entry to sign');
       await signAndSend(made.entry);
       const rowId = made.conditional.id;
+      // The close's status on the venue, or null while the venue holds nothing under its key.
+      const closeOf = async () => (await order(spotKeys.leg(store.rows.get(rowId)!, 'close')).catch(() => null))?.status ?? null;
+      // Whenever the row reads `cancelled`, no pass reads it again, so its close must not rest on the venue then.
+      const neverCancelledWhileResting = async () => {
+        if (store.rows.get(rowId)!.status === 'cancelled') expect(await closeOf()).not.toBe('open');
+      };
       // Worker A's pass moves the row to `placing` and starts sending the close. Before the venue has it, the person
-      // cancels and worker B's pass finishes that cancel (nothing rests yet, so the row reads `cancelled`).
+      // cancels and worker B runs a whole pass. Then the venue's answer to one close action, whichever worker sent it, is
+      // lost: the action reaches the venue (a lost cancel never does: the close stays), but no worker hears its answer.
       const other = engine();
-      const realSend = s.sendAsAgent.bind(s);
       let interleaved = false;
       let lostAnswers = 0;
-      s.sendAsAgent = (async (row: never, intent: never) => {
-        const i = intent as { kind: string; clientOrderKey?: string };
-        if (!interleaved && i.kind === 'place_order' && i.clientOrderKey?.endsWith(':close')) {
-          interleaved = true;
-          await s.cancel(person, rowId);
-          await other.tick();
-          expect(store.rows.get(rowId)!.status).toBe('cancelled');
-        }
-        if (i.kind === lost && i.clientOrderKey?.endsWith(':close')) {
-          // The action reaches the venue (a lost cancel never does: the close stays), but A never hears its answer.
-          if (lost === 'place_order') await realSend(row, intent);
-          lostAnswers += 1;
-          return { kind: 'pending' };
-        }
-        return realSend(row, intent);
-      }) as typeof s.sendAsAgent;
+      for (const worker of [s, other]) {
+        const realSend = worker.sendAsAgent.bind(worker);
+        worker.sendAsAgent = (async (row: never, intent: never) => {
+          const i = intent as { kind: string; clientOrderKey?: string };
+          const close = i.clientOrderKey?.endsWith(':close') === true;
+          if (worker === s && !interleaved && i.kind === 'place_order' && close) {
+            interleaved = true;
+            await s.cancel(person, rowId);
+            await other.tick();
+            await neverCancelledWhileResting();
+          }
+          if (i.kind === lost && close && lostAnswers === 0 && (lost === 'cancel_order' || worker === s)) {
+            if (lost === 'place_order') await realSend(row, intent);
+            lostAnswers += 1;
+            return { kind: 'pending' };
+          }
+          return realSend(row, intent);
+        }) as typeof s.sendAsAgent;
+      }
       await s.tick();
       expect(lostAnswers).toBe(1);
-      s.sendAsAgent = realSend;
+      await neverCancelledWhileResting();
       // Later passes, by either worker, finish the cancel on the venue.
       await other.tick();
       await s.tick();
-      const row = store.rows.get(rowId)!;
-      const close = await order(spotKeys.leg(row, 'close'));
-      expect(close).not.toBeNull();
-      expect(close?.status).not.toBe('open');
-      expect(row.status).toBe('cancelled');
+      expect(await closeOf()).not.toBeNull();
+      expect(await closeOf()).not.toBe('open');
+      expect(store.rows.get(rowId)!.status).toBe('cancelled');
     },
   );
 });
