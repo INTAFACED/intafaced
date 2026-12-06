@@ -22,8 +22,9 @@ import { publishedNotices } from './notices.mjs';
 const SWEEP = {
   deposit: { at: '/uc/recharge', shows: 'Needs a payment partner, which is not connected.' },
   withdraw: { at: '/uc/withdraw', shows: 'no custody signer is set up' },
-  'supported-assets': { proof: 'its reason is that the asset registry is unproven on main' },
-  'repeat-buy': { silent: 'the room does not say that scheduled transfers are switched off' },
+  // The room names scheduling off ("Automated investing is disabled", "Conversion is not connected") only while the bank's
+  // auto-invest policy reports it; this TEST stack switches it on, so the room opens its form.
+  'repeat-buy': { proof: 'the room names scheduling off only while the bank policy reports it off, and the TEST stack turns it on' },
   'bank-recovery-claim': { proof: 'its reason is that its journey does not yet prove the claim' },
   'bank-direct-debits': { at: '/bank/direct-debits', shows: 'not a scheme, not a creditor anyone knows' },
   'bank-rules': { at: '/bank/rules', shows: 'Not connected in this build, so nothing is sent here.' },
@@ -31,13 +32,22 @@ const SWEEP = {
   'bank-loan-detail': {
     proof: 'a loan detail names its unset payoff fee only for an open loan, and none can be opened (bank-loan-apply, bank-loans)',
   },
-  'bank-statements': { silent: 'the past-balance refusal shows only after Download is pressed' },
+  'bank-statements': { at: '/bank/statements', shows: 'Unavailable: this build cannot read a balance as it stood on a past day.' },
+  // The TEST payroll stand-in and the TEST currency list are on this stack; J-bank-30 #1 restarts bank with the list blank
+  // and sees Salary refuse bank.account_details_currencies_unset.
+  'bank-salary': {
+    proof: 'its blockers are the payroll network and owner values, which the TEST stack stands in for; J-bank-30 #1 sees the blank refusal',
+  },
+  // The TEST partner and the TEST owner values (tooling/profiles/test-owner-values/bank.json) stand in for both.
+  'bank-account': { proof: 'its blockers are the partner bank and owner values, which the TEST stack stands in for' },
+  'bank-limits': { at: '/bank/limits', shows: 'Account fees: not set. The bank has published no account fee table' },
   'bank-calendar': { at: '/bank/calendar', shows: 'no bill payment partner is connected' },
   'bank-loans': { at: '/bank/loans', shows: 'The bank has published no rate tiers and no fixed terms' },
   'bank-cards': { at: '/bank/cards', shows: 'no live card issuer is connected' },
+  'bank-card-order': { at: '/bank/cards/new', shows: 'Simulation record: no card issuer is connected' },
   'bank-ramps': { at: '/bank/ramps', shows: 'No payment provider is connected.' },
   'bank-analytics': { proof: 'its reason is that no journey proves the room' },
-  'bank-business': { at: '/bank/business', shows: 'Registered company accounts need business verification' },
+  'bank-business': { at: '/bank/business', shows: 'Accounts for a registered company need business verification' },
   'bank-credit-previews': { at: '/bank/loans/overdraft', shows: 'needs a licence we do not hold' },
   'margin-futures-options': { at: '/trade/options', shows: 'The rule for which asset settles an option is not published.' },
   copy: {
@@ -46,7 +56,8 @@ const SWEEP = {
   },
   'execution-quote': { proof: 'its reason is that it is not a first-release customer path' },
   'simulated-markets': { noRoute: true },
-  'request-bills-global': { at: '/pay/bills', shows: 'No biller network or bill-payment service is connected' },
+  // Bill pay and Send globally run on the stack's TEST partner rails; Request has no service on any stack.
+  'request-bills-global': { at: '/pay/request', shows: 'This screen keeps your requests in this browser only' },
   'pay-request-detail': { at: '/pay/request/TEST-not-a-record', shows: 'The request service is not connected' },
   'pay-scheduled-preferences': { at: '/pay/scheduled', shows: 'No service stores a payment for a later date' },
   'pay-contacts': { at: '/pay/contacts', shows: 'Saved contacts, groups and pools are not stored by any service.' },
@@ -61,7 +72,7 @@ const SWEEP = {
       'a bare /oauth/authorize names the missing request fields; a well-formed request is refused with oauth.lifetime_unset while the lifetimes are blank (svc-identity oauth.pg.test.ts), and the page shows that refusal in words',
   },
   'trade-news-calendar': { at: '/trade/news', shows: 'News needs a news data feed.' },
-  p2p: { silent: 'the room does not name the missing instrument encryption provider' },
+  p2p: { at: '/p2p/methods', shows: 'No instrument encryption provider protects saved payment details in this build.' },
   // Status components and support hours are set by other journeys on the shared stack; no journey publishes a rulebook.
   'owner-blank-pages': { at: '/rulebook', shows: 'The venue has not published its rules, so none are shown here.' },
   'more-rooms': { proof: 'its reason is that it is not a first-release customer path' },
@@ -71,6 +82,7 @@ const SWEEP = {
   'promotions-dividends': { proof: 'its reason is that the room is not redesigned' },
   'strategy-subaccounts': { noRoute: true },
   'public-extras': { at: '/lab', shows: 'No Lab entry is published' },
+  'chain-protocol': { at: '/chain', shows: 'INTACHAIN: not launched. Blocked: no INTACHAIN chain service or validator set is running.' },
 };
 
 const run = journeyState(`registry-blockers-${process.env.JOURNEY_RUN_ID ?? 'local'}`);

@@ -39,7 +39,14 @@ export function MethodsRoom({ pay, userId }: { pay: PersonalPayApi; userId: stri
         </>
       }
       sections={<PaymentMethods pay={pay} userId={userId} />}
-      explain={<p>{t('explain')}</p>}
+      explain={
+        <>
+          <p>{t('explain')}</p>
+          {/* svc-p2p's health reports instrumentKmsConfigured as false and nothing else (its contract's literal): no owner
+              encryption provider protects saved details yet, so the room says so where they are saved. */}
+          <p data-testid="methods-protection-unset">{t('protectionUnset')}</p>
+        </>
+      }
     />
   );
 }

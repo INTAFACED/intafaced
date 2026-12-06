@@ -692,7 +692,7 @@ const bankFeatureRows = {
     label: 'Statements and exports',
     status: 'blocked',
     reason:
-      'Statements, ledgers and trades are signed by svc-bank; a balance snapshot at a past date refuses bank.statement_balances_unavailable until the ledger offers a past-balance read, and background export jobs are not built',
+      'Statements, ledgers and trades are signed by svc-bank; a balance snapshot at a past date refuses bank.statement_balances_unavailable until the ledger offers a past-balance read, and the room says so on the Balances choice',
     unlock: 'J-portfolio-11 passing on main',
   },
   'bank-calendar': {

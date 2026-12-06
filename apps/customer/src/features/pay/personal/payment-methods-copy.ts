@@ -3,6 +3,8 @@ import { defineCopy } from '../../../shared/i18n';
 // P-ads-merchant-18 and -19: the payment methods a person gets paid with in P2P, and the catalogue they come from.
 const en = {
   sectionsLabel: 'Payment methods sections',
+  protectionUnset:
+    'Payment details protection: not connected. No instrument encryption provider protects saved payment details in this build.',
   explain:
     'Each method you add or remove is confirmed with a passkey or an authenticator code. Saved details never come back whole: the list shows your own labels, Show details reads them masked, and a buyer sees them only on an order placed with you.',
   stepUpWhy: 'Buyers pay to the methods you save, so each one you add or remove needs a fresh check that it’s you.',
@@ -91,6 +93,8 @@ const en = {
 
 const es: Record<keyof typeof en, string> = {
   sectionsLabel: 'Secciones de métodos de pago',
+  protectionUnset:
+    'Protección de los datos de pago: no conectada. Ningún proveedor de cifrado protege los datos de pago guardados en esta versión.',
   explain:
     'Cada método que añades o quitas se confirma con una llave de acceso o un código del autenticador. Los datos guardados nunca vuelven completos: la lista muestra tus propias etiquetas, Ver datos los lee enmascarados y un comprador los ve solo en un pedido hecho contigo.',
   stepUpWhy: 'Los compradores pagan a los métodos que guardas, así que añadir o quitar uno pide comprobar de nuevo que eres tú.',
@@ -182,6 +186,8 @@ const es: Record<keyof typeof en, string> = {
 
 const fr: Record<keyof typeof en, string> = {
   sectionsLabel: 'Sections des moyens de paiement',
+  protectionUnset:
+    'Protection des coordonnées de paiement : non connectée. Aucun fournisseur de chiffrement ne protège les coordonnées enregistrées dans cette version.',
   explain:
     'Chaque moyen que vous ajoutez ou retirez est confirmé par une clé d’accès ou un code d’authentification. Les coordonnées enregistrées ne reviennent jamais en entier : la liste affiche vos propres libellés, Voir les coordonnées les lit masquées, et un acheteur ne les voit que sur une commande passée avec vous.',
   stepUpWhy:
