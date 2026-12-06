@@ -56,7 +56,7 @@ import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
 import { spotVenueCopy } from '../desk/venue-copy';
 import { dayPnl, perpUnit, useAccountHistory } from './DeskAccount';
-import { LinkKey, usePanelItems, type PanelHead } from './Panel';
+import { LinkKey, PanelGrip, usePanelItems, type PanelHead } from './Panel';
 import { DeskIcon } from './desk-icons';
 import { ChartSearch } from './ChartSearch';
 import { RdIcon, RdTriangle } from './redesign/icons';
@@ -404,6 +404,7 @@ export function PerpsChart({
   return (
     <section className="rd chart-panel pd-panel" aria-label={name ?? p('Chart')} data-testid={testId} data-type="chart">
       <header className="chart-header pd-panel-head">
+        <PanelGrip head={head} name={name ?? p('Chart')} />
         <LinkKey head={head} className="pd-link color-chip" />
         <span className="pd-head-cell pd-head-search">
           <ChartSearch head={head} />
