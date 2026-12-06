@@ -57,7 +57,9 @@ jobs:
   # One verdict once the seal's inputs have finished (journey-seal.mjs sealNow; INTAFACED/project-state#1574). A first
   # attempt asks whether to seal now; when it waits, the seal job below is skipped and the `Start the seal` job of the
   # last input to finish (CI, the CI review, the journeys the change needs) re-runs this run. It seals now when something
-  # could pass a seal of its own while this one waits (sealNow). Any error here fails this job, and the seal then runs at once.
+  # could pass a seal of its own while this one waits (sealNow). An error here runs the seal at once; this job stays green,
+  # since a red one only repeated the seal's own read (a spent API budget, 40 red jobs on 6 Dec 2026; project-state#4480).
+  # When every input has finished and one is red (journey-seal.mjs readRed), it waits too: that red is the builder's wake.
   now:
     name: Does the seal wait for its inputs
     if: github.run_attempt == '1'
@@ -77,7 +79,8 @@ jobs:
     # The App's key (seal-app-check.mjs): a secret of this environment, whose deployment branch rule allows main alone.
     environment: merge-seal
     outputs:
-      now: ${{ steps.now.outputs.now }}
+      # A failed decision seals at once, as a failed job did before.
+      now: ${{ steps.now.outcome != 'success' && 'true' || steps.now.outputs.now }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,6 +111,7 @@ jobs:
         run: node tooling/ci/seal-app-check.mjs --prior
       - name: Seal now, or wait for the inputs
         id: now
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -116,7 +120,7 @@ jobs:
           API_BUDGET_WAIT_MIN: ${{ steps.prior.outputs.prior == 'false' && '61' || '' }}
         run: node tooling/ci/journey-seal.mjs --seal-now
       # The App's `CI merge seal` is in progress once this run seals now (seal-app-check.mjs --open), or when the step above
-      # failed, since the seal then runs at once: an earlier App verdict on the head (an edit, a reopen) never stands as the
+      # failed (its outcome; the job stays green), since the seal then runs at once: an earlier App verdict on the head (an edit, a reopen) never stands as the
       # newest while it judges again. A run that waits opens nothing, so a draft waiting for the CI review shows no check
       # in progress for hours, and the builder's pull request watch still sees CI finish (16 drafts stuck, 2 Dec 2026).
       # A waiting run never has a verdict on its head (journey-seal.mjs sealNow). Neither step changes this job's result.
