@@ -13,6 +13,12 @@ const MoreRoutes = lazyRoom(() => import('../features/more/MoreRoutes').then((mo
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
 
 /**
+ * Rooms in the other areas that draw only with the desk's kit parts (a kit template, kit tables and controls), so they
+ * sit outside the old element sheet too. Every `person` room does (the account and rewards rooms).
+ */
+const DESK_PATHS: ReadonlySet<string> = new Set(['/uc/assets', '/uc/innovation/myorders']);
+
+/**
  * Money in and out (ramps, deposit and withdraw): rooms that draw with the desk's kit parts, outside the old
  * element sheet. `.money-room` (features/money/money.css) gives their plain headings, words and tables the kit's roles.
  */
@@ -47,9 +53,11 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
     ) : (
       <AccountRoutes path={path} />
     );
-  const moneyDesk = MONEY_DESK_PATHS.has((path.split('?')[0] ?? path).replace(/(.)\/$/, '$1'));
+  const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');
+  const moneyDesk = MONEY_DESK_PATHS.has(route);
+  const desk = area === 'person' || DESK_PATHS.has(route);
   return (
-    <div className={moneyDesk ? 'money-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
+    <div className={moneyDesk ? 'money-room' : desk ? 'desk-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
       <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
     </div>
   );

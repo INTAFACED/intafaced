@@ -372,8 +372,9 @@
     color: var(--lit-text-2);
   }
 
-  /* Old screens inside the new shell, and money in and out, which left the old element sheet */
+  /* Old screens inside the new shell, and rooms that left the old element sheet */
   .legacy-room,
+  .desk-room,
   .money-room {
     min-inline-size: 0;
   }

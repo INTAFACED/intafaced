@@ -235,14 +235,14 @@ function PositionCells({ row, market }: { row: Row; market: Listed }) {
   const p = row.position;
   return (
     <>
+      <td className="lt-nowrap" data-cell="market">
+        {p.symbol}
+      </td>
       <td className="lt-nowrap" data-cell="venue">
         {row.venue.name}
       </td>
       <td className="lt-nowrap" data-cell="product">
         {t(`product_${market === null ? 'reading' : market === 'unread' ? 'unread' : productOf(market)}`)}
-      </td>
-      <td className="lt-nowrap" data-cell="market">
-        {p.symbol}
       </td>
       <td className="lt-nowrap" data-cell="side">
         {t(`side_${p.side}`)}
@@ -274,10 +274,12 @@ function PositionCells({ row, market }: { row: Row; market: Listed }) {
 
 function useHeaders(): string[] {
   const { t } = positionsCopy.useCopy();
+  // The market first: a row's name stays in view when the table scrolls sideways in a narrow panel (Trade's last column,
+  // the redesign's S01; issue 13830).
   return [
+    t('hMarket'),
     t('hVenue'),
     t('hProduct'),
-    t('hMarket'),
     t('hSide'),
     t('hSize'),
     t('hEntry'),
