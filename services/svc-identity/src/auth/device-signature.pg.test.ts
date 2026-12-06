@@ -456,12 +456,13 @@ if (!(await postgresAvailable(URL))) {
     const challenge = await deviceKeys.challenge(user.principal);
     if (!challenge.required) throw new Error('a device with a key is asked to sign');
     const signature = key.sign(deviceApprovalMessage({ keyId: key.keyId, challengeId: challenge.challengeId, ...WITHDRAW_TOKEN_APPROVAL }));
-    const token = await auth.stepUp({
-      ...user.who,
-      totpCode: code(user.secret),
-      deviceApproval: { keyId: key.keyId.toUpperCase(), challengeId: challenge.challengeId, signature } as never,
-    });
-    expect(token.scopes).toContain('trade:withdraw');
+    await expect(
+      auth.stepUp({
+        ...user.who,
+        totpCode: code(user.secret),
+        deviceApproval: { keyId: key.keyId.toUpperCase(), challengeId: challenge.challengeId, signature } as never,
+      }),
+    ).resolves.toMatchObject({ scopes: expect.arrayContaining(['trade:withdraw']) });
   });
 
   it('a device-signed step-up takes an upper-case spelling of the key id', async () => {
@@ -475,12 +476,13 @@ if (!(await postgresAvailable(URL))) {
       scope: scope!,
       payloadHash: begun.payloadHash,
     });
-    const done = await stepUps.complete(user.who, {
-      challengeId: begun.challengeId,
-      totpCode: code(user.secret),
-      deviceApproval: { keyId: key.keyId.toUpperCase(), signature: key.sign(message) } as never,
-    });
-    expect(done.scope).toBe(scope);
+    await expect(
+      stepUps.complete(user.who, {
+        challengeId: begun.challengeId,
+        totpCode: code(user.secret),
+        deviceApproval: { keyId: key.keyId.toUpperCase(), signature: key.sign(message) } as never,
+      }),
+    ).resolves.toMatchObject({ scope });
   });
 
   it('actionApproval.createSamePerson, which proves its factor through auth.stepUp, approves nothing unsigned on a keyed device', async () => {
