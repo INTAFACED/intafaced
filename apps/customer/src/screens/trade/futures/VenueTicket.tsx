@@ -141,7 +141,12 @@ export function Ticket({
   const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
   const limitTif =
     chosenTif !== null && market.timeInForce.includes(chosenTif) ? chosenTif : limitTimeInForce(view.orders, market.timeInForce);
-  const [routed, setRouted] = useState<{ intent: OrderIntent; route: RoutePreview; worth: string | null } | null>(null);
+  const [routed, setRouted] = useState<{
+    intent: OrderIntent;
+    route: RoutePreview;
+    worth: string | null;
+    exits: ExitLeg[];
+  } | null>(null);
   const [type, setType] = useState<'limit' | 'market'>(
     market.orderTypes.includes('limit') || !market.orderTypes.includes('market') ? 'limit' : 'market',
   );
@@ -667,7 +672,8 @@ export function Ticket({
         setProblemCode(route.code ?? null);
         return setProblem(v('Outcome refused', { detail: route.message }));
       }
-      setRouted({ intent, route: route.data, worth });
+      setAttached(null);
+      setRouted({ intent, route: route.data, worth, exits: exits.map(([leg, at]): ExitLeg => [leg, at.trim()]) });
       return;
     }
     const preview = await venue.preview(owner, intent);
@@ -879,6 +885,23 @@ export function Ticket({
         )
       : null);
   const needsTierConfirm = reviewTier?.confirmRequired === true;
+  // The tier the chosen venue's preview names; only on the primary venue is it estimated from the desk's own market and
+  // positions, which are the primary venue's and say nothing of another venue's tiers.
+  const routedTier = routed
+    ? (routed.route.chosen?.preview.value.perpetual?.riskTier ??
+      (routed.route.chosen && routed.route.chosen.venueId !== status.venue.id
+        ? null
+        : projectedVenueTier(
+            market,
+            account.positions.data?.value ?? [],
+            routed.intent.side,
+            routed.intent.amount,
+            routed.intent.price,
+            routed.intent.reduceOnly,
+          )))
+    : null;
+  const routedExitsElsewhere =
+    routed?.route.chosen && routed.route.chosen.venueId !== status.venue.id ? routed.route.chosen.displayName : null;
   const needsLossConfirm = review !== null && !review.intent.reduceOnly && advisoryReached(dailyLoss) !== null;
   const showsChecklist = review !== null && holdsOrder(checklist, review.intent);
   const feeCame = problemCode === 'trade.risk_size.fee_unread' && feeWait === null;
@@ -1315,18 +1338,30 @@ export function Ticket({
           route={routed.route}
           intent={routed.intent}
           size={<SizeRows size={routed.intent.amount} worth={routed.worth} market={market} />}
+          rows={<OrderRows intent={routed.intent} exits={routed.exits} market={market} notSentOn={routedExitsElsewhere} />}
           status={status}
           owner={owner}
           run={run}
           resend={resend}
           confirmLabel={routed.intent.side === 'buy' ? t('Open long') : t('Open short')}
           checklist={checklist}
+          dailyLoss={dailyLoss}
+          tier={routedTier}
           onSent={(answer) => {
             hold(answer, routed.intent);
             answered(answer);
             account.reload();
+            if (answer.kind === 'outcome' && answer.outcome.accepted && routedExitsElsewhere === null) {
+              const order = answer.outcome.order;
+              const rests = order?.status === 'open' || order?.status === 'partially_filled';
+              void attach(routed.intent, routed.exits, order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId, rests);
+            }
           }}
-          onClose={() => setRouted(null)}
+          onClose={() => {
+            setRouted(null);
+            setAttached(null);
+          }}
+          after={attached ? <AttachedLine attached={attached} /> : null}
         />
       ) : null}
       {review ? (
@@ -1532,7 +1567,18 @@ function riskFees(market: VenueMarket, builderBps: string | null): RiskFees {
  * What the order is, in the review's own rows: its side, a limit's price, and the stop loss and take profit that go with
  * it, every one read from the order the review sends and the exits Confirm attaches, never from the ticket as it is now.
  */
-function OrderRows({ intent, exits, market }: { intent: OrderIntent; exits: ExitLeg[]; market: VenueMarket }) {
+function OrderRows({
+  intent,
+  exits,
+  market,
+  notSentOn = null,
+}: {
+  intent: OrderIntent;
+  exits: ExitLeg[];
+  market: VenueMarket;
+  /** The venue an order is routed to, when its exits cannot be set there: each exit row says it is not sent. */
+  notSentOn?: string | null;
+}) {
   const { t } = futuresVenueCopy.useCopy();
   const p = venueProtectCopy.useCopy().t;
   return (
@@ -1560,8 +1606,12 @@ function OrderRows({ intent, exits, market }: { intent: OrderIntent; exits: Exit
       {exits.map(([kind, at]) => (
         <div key={kind}>
           <dt>{p(`kind_${kind}`)}</dt>
-          <dd className="lt-num" data-line={kind} data-price={at} data-sent={intent.reduceOnly ? 'no' : 'yes'}>
-            {t(intent.reduceOnly ? 'Review exit reduce-only' : 'Review exit', { price: at, quote: market.quoteAsset })}
+          <dd className="lt-num" data-line={kind} data-price={at} data-sent={intent.reduceOnly || notSentOn !== null ? 'no' : 'yes'}>
+            {intent.reduceOnly
+              ? t('Review exit reduce-only', { price: at, quote: market.quoteAsset })
+              : notSentOn !== null
+                ? t('Review exit other venue', { price: at, quote: market.quoteAsset, venue: notSentOn })
+                : t('Review exit', { price: at, quote: market.quoteAsset })}
           </dd>
         </div>
       ))}
