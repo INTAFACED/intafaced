@@ -35,6 +35,7 @@
  */
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { runJobs } from './run-jobs.mjs';
 
 export const SEAL = 'CI merge seal';
 export const APP_ID = 6023382;
@@ -145,8 +146,7 @@ async function superseded({ read, repo, sha, runId }) {
     if (!newer || newer.status !== 'completed' || newer.conclusion !== 'success') return newer;
     // The attempt the run list names, so a re-run started since can't lend its jobs; an unread list decides as before.
     const attempt = Number(newer.run_attempt) || 1;
-    const jobs = await read('GET', `/repos/${repo}/actions/runs/${newer.id}/attempts/${attempt}/jobs?per_page=100`).then(
-      (r) => r?.jobs,
+    const jobs = await runJobs(`/repos/${repo}/actions/runs/${newer.id}/attempts/${attempt}/jobs`, (page) => read('GET', page)).catch(
       () => null,
     );
     if (!onlyWaited(newer, jobs)) return newer;
