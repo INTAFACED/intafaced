@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { PUBLIC_ORIGIN, VIEWER_HEADER, appRequestHeaders, publicLocation, viewerFromAccess, viewerToken } from './beta-front.mjs';
 import { viewerRows } from './beta-host.mjs';
 import { TOKEN_RE, agentsInvite } from './beta-invited.mjs';
+
+/** Each front a test starts keeps its files here, never in the live beta's ~/.intafaced/beta (#13727). */
+const ownBetaDir = () => mkdtempSync(join(tmpdir(), 'beta-front-own-'));
 
 test('the public origin becomes the stack loopback origin; any other origin passes unchanged, so Edge still refuses it', () => {
   assert.equal(appRequestHeaders({ origin: PUBLIC_ORIGIN, host: 'beta.intafaced.com' }).origin, 'http://localhost:6210');
@@ -152,14 +158,17 @@ test("through the front, a service token's mailbox holds only the walk's mail, a
     res.end('{"result":{"data":{"accepted":true}}}');
   });
   stack.listen(0, '127.0.0.1');
-  const app = frontApp({ upstream: await listening(stack), statusFile: '/nonexistent/status.json' }).listen(0, '127.0.0.1');
+  const app = frontApp({ upstream: await listening(stack), dir: ownBetaDir(), statusFile: '/nonexistent/status.json' }).listen(
+    0,
+    '127.0.0.1',
+  );
   const appPort = await listening(app);
   const signUp = (email) => {
     const body = JSON.stringify({ channel: 'email', handle: 'pubx', email, password: 'x', country: 'DE', dateOfBirth: '1990-01-01' });
     return ask(appPort, {
       method: 'POST',
       body,
-      path: '/api/identity/trpc/auth.signUpStart',
+      path: '/api/identity/trpc/auth.signUpFinish',
       headers: {
         host: 'beta.intafaced.com',
         'content-type': 'application/json',
@@ -256,7 +265,7 @@ test("two callers through the front get two of Edge's rate-limit buckets; a spoo
     req.pipe(up);
   });
   const customerPort = await listen(customer);
-  const front = frontApp({ upstream: customerPort, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: customerPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const frontPort = await listen(front);
 
   const call = (headers) =>
@@ -312,7 +321,7 @@ test("a sign-up with any address but the viewer's TEST address is refused at the
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: upPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const frontPort = await listen(front);
   const token = viewerToken('alice@gmail.com');
   const signUp = (input, headers = {}) =>
@@ -323,7 +332,7 @@ test("a sign-up with any address but the viewer's TEST address is refused at the
           host: '127.0.0.1',
           port: frontPort,
           method: 'POST',
-          path: '/api/identity/trpc/auth.signUpStart',
+          path: '/api/identity/trpc/auth.signUpFinish',
           headers: {
             host: 'beta.intafaced.com',
             'content-type': 'application/json',
@@ -384,7 +393,7 @@ test("the front names when the viewer's account changed, and an open tab reloads
   const changedFile = path.join(dir, 'changed.json');
   const alice = viewerToken('alice@gmail.com');
   fs.writeFileSync(changedFile, JSON.stringify({ tokens: { [alice]: '2026-11-28T01:00:00.000Z' } }));
-  const front = frontApp({ upstream: 1, statusFile: path.join(dir, 'status.json'), changedFile, cacheMs: 0 });
+  const front = frontApp({ upstream: 1, dir, statusFile: path.join(dir, 'status.json'), changedFile, cacheMs: 0 });
   const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port)));
   const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const state = (headers = {}) =>
@@ -512,7 +521,7 @@ async function routerAddressCalls() {
 test("the front checks every address-taking identity call svc-identity's router has, and every field it names", async () => {
   const { ADDRESS_CALLS, ADDRESS_FIELDS } = await import('./beta-front.mjs');
   const calls = await routerAddressCalls();
-  for (const must of ['auth.signUpStart', 'auth.loginCodeRequest', 'auth.login', 'auth.requestPasswordReset', 'account.email.begin'])
+  for (const must of ['auth.signUpFinish', 'auth.loginCodeRequest', 'auth.login', 'auth.requestPasswordReset', 'account.email.begin'])
     assert.ok(calls.has(must), `the router list reads ${must}`);
   const missing = [...calls.keys()].filter((p) => !Object.hasOwn(ADDRESS_CALLS, p));
   assert.deepEqual(missing, [], 'beta-front.mjs ADDRESS_CALLS is missing these address-taking calls');
@@ -537,7 +546,7 @@ test("every address-taking identity call is refused at the front for any address
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: upPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const frontPort = await listen(front);
   const token = viewerToken('alice@gmail.com');
   const alice = { cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` };
@@ -598,16 +607,16 @@ test("every address-taking identity call is refused at the front for any address
     // Code sign-in says where its code goes; the sign-up refusal is the one #11217 shipped.
     const code = refused(await post('auth.loginCodeRequest', { identifier: 'alice@gmail.com' }), 'code sign-in');
     assert.ok(code.message.includes('its code arrives only in your TEST mailbox'), code.message);
-    const signUp = refused(await post('auth.signUpStart', { channel: 'email', email: 'alice@gmail.com' }), 'sign-up');
+    const signUp = refused(await post('auth.signUpFinish', { channel: 'email', email: 'alice@gmail.com' }), 'sign-up');
     assert.equal(signUp.data.code, 'beta.signup_address_not_yours');
     assert.ok(signUp.message.startsWith(`On the beta, sign up with ${token}.1@local-test.invalid`), signUp.message);
-    refused(await post('auth.signUpStart', { channel: 'email' }), 'a sign-up by email with no address');
+    refused(await post('auth.signUpFinish', { channel: 'email' }), 'a sign-up by email with no address');
 
     // The same call by another route: a batch, an escaped name, a nested field, a body the front cannot read.
-    refused(await post('auth.signUpStart,auth.loginCodeRequest?batch=1', { 1: { identifier: 'alice@gmail.com' } }), 'a batch');
+    refused(await post('auth.signUpFinish,auth.loginCodeRequest?batch=1', { 1: { identifier: 'alice@gmail.com' } }), 'a batch');
     refused(await post('auth.loginCode%52equest', { identifier: 'alice@gmail.com' }), 'an escaped name');
     refused(
-      await post('auth.signUpStart%2Cauth.login?batch=1', {
+      await post('auth.signUpFinish%2Cauth.login?batch=1', {
         0: { email: `${token}.1@local-test.invalid` },
         1: { identifier: 'alice@gmail.com' },
       }),
@@ -646,7 +655,7 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
   const upstream = http.createServer((req, res) => {
     req.resume();
     req.on('end', () => {
-      if (req.url.startsWith('/api/identity/trpc/auth.signUpStart')) {
+      if (req.url.startsWith('/api/identity/trpc/auth.signUpFinish')) {
         res.writeHead(500, { 'content-type': 'application/json' });
         return void res.end(
           '{"error":{"message":"boom","code":-32603,"data":{"code":"INTERNAL_SERVER_ERROR","appCode":"identity.signup_failed"}}}',
@@ -657,7 +666,7 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json', eventsFile, seenFile });
+  const front = frontApp({ upstream: upPort, dir, statusFile: '/nonexistent/status.json', eventsFile, seenFile });
   const port = await listen(front);
   const send = (method, p, body, cookie = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`) =>
     new Promise((resolve, reject) => {
@@ -686,10 +695,10 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
   try {
     // A sign-up the stack fails (signed out: no session), one the front refuses, and one that passes.
     assert.equal(
-      await send('POST', '/api/identity/trpc/auth.signUpStart?x=alice%40gmail.com', { email: `${token}.1@local-test.invalid` }),
+      await send('POST', '/api/identity/trpc/auth.signUpFinish?x=alice%40gmail.com', { email: `${token}.1@local-test.invalid` }),
       500,
     );
-    assert.equal(await send('POST', '/api/identity/trpc/auth.signUpStart', { email: 'alice@gmail.com' }), 400);
+    assert.equal(await send('POST', '/api/identity/trpc/auth.signUpFinish', { email: 'alice@gmail.com' }), 400);
     assert.equal(await send('POST', '/api/identity/trpc/auth.me', {}), 200);
     // The app's crash beacon.
     assert.equal(
@@ -715,8 +724,8 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
     assert.deepEqual(
       events.map(({ time: _t, ...e }) => e),
       [
-        { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpStart', status: 500, code: 'identity.signup_failed' },
-        { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpStart', status: 400, code: 'beta.signup_address_not_yours' },
+        { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpFinish', status: 500, code: 'identity.signup_failed' },
+        { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpFinish', status: 400, code: 'beta.signup_address_not_yours' },
         { msg: FRONT_EVENT.client, viewer: token, kind: 'error', message: 'TypeError: x is undefined at <address>', where: '/signup' },
         {
           msg: FRONT_EVENT.client,
@@ -780,7 +789,7 @@ async function frontHarness(options = {}) {
       res.end('{"result":{"data":{"accepted":true}}}');
     });
   });
-  const front = frontApp({ upstream: await listen(upstream), statusFile: '/nonexistent/status.json', ...options });
+  const front = frontApp({ upstream: await listen(upstream), dir: ownBetaDir(), statusFile: '/nonexistent/status.json', ...options });
   const port = await listen(front);
   const ask = (at, { method = 'POST', body, headers = {} } = {}) =>
     new Promise((resolve, reject) => {
@@ -818,8 +827,8 @@ test('the code-less auth.register door is refused at the front, by every route, 
     for (const at of [
       '/api/identity/trpc/auth.register',
       '/api/identity/trpc/auth.regist%65r',
-      '/api/identity/trpc/auth.signUpStart,auth.register?batch=1',
-      '/api/identity/trpc/auth.signUpStart%2Cauth.register?batch=1',
+      '/api/identity/trpc/auth.signUpFinish,auth.register?batch=1',
+      '/api/identity/trpc/auth.signUpFinish%2Cauth.register?batch=1',
       '/api/identity%2Ftrpc/auth.register',
       '/api/identity/trpc%2Fauth.register',
       '/api%2Fidentity%2Ftrpc%2Fauth.register',
@@ -833,7 +842,7 @@ test('the code-less auth.register door is refused at the front, by every route, 
     // The mailed-code sign-up still passes.
     assert.equal(
       (
-        await h.ask('/api/identity/trpc/auth.signUpStart', {
+        await h.ask('/api/identity/trpc/auth.signUpFinish', {
           body: { channel: 'email', ...body },
           headers: accessCookie('alice@gmail.com'),
         })
@@ -851,15 +860,15 @@ test('the front refuses a request whose raw path is not its normal form, so a do
   const body = { channel: 'email', email: 'alice@gmail.com' };
   try {
     for (const at of [
-      '/api/trade/../identity/trpc/auth.signUpStart',
-      '/api/trade/%2e%2e/identity/trpc/auth.signUpStart',
-      '/api/trade/%2E%2E/identity/trpc/auth.signUpStart',
-      '/api/trade/.%2e/identity/trpc/auth.signUpStart',
-      '/api/identity/./trpc/auth.signUpStart',
-      '/api/identity/%2e/trpc/auth.signUpStart',
+      '/api/trade/../identity/trpc/auth.signUpFinish',
+      '/api/trade/%2e%2e/identity/trpc/auth.signUpFinish',
+      '/api/trade/%2E%2E/identity/trpc/auth.signUpFinish',
+      '/api/trade/.%2e/identity/trpc/auth.signUpFinish',
+      '/api/identity/./trpc/auth.signUpFinish',
+      '/api/identity/%2e/trpc/auth.signUpFinish',
       '/api/x/../identity/trpc/auth.register',
-      '/api\\identity/trpc/auth.signUpStart',
-      '/api/trade/..\\identity/trpc/auth.signUpStart',
+      '/api\\identity/trpc/auth.signUpFinish',
+      '/api/trade/..\\identity/trpc/auth.signUpFinish',
     ]) {
       const answer = await h.ask(at, { body, headers: alice });
       assert.equal(answer.status, 400, at);
@@ -867,7 +876,7 @@ test('the front refuses a request whose raw path is not its normal form, so a do
     }
     assert.equal((await h.ask('/a/../index.html', { method: 'GET', headers: { accept: 'text/html' } })).status, 400, 'a page too');
     // An escaped separator keeps the path normal, so the address check reads the call through it.
-    for (const at of ['/api/identity%2Ftrpc/auth.signUpStart', '/api/identity/trpc%2Fauth.signUpStart']) {
+    for (const at of ['/api/identity%2Ftrpc/auth.signUpFinish', '/api/identity/trpc%2Fauth.signUpFinish']) {
       const answer = await h.ask(at, { body, headers: alice });
       assert.equal(answer.status, 400, at);
       assert.equal(JSON.parse(answer.text).error.data.code, 'beta.signup_address_not_yours', at);
@@ -923,6 +932,7 @@ test("the closing question: a tester's answer is kept by the front, read back, r
   });
   const front = frontApp({
     upstream: await listen(upstream),
+    dir,
     statusFile: '/nonexistent/status.json',
     eventsFile: path.join(dir, 'front-events.log'),
     seenFile: path.join(dir, 'seen.json'),
@@ -1004,4 +1014,17 @@ test("the closing question: a tester's answer is kept by the front, read back, r
     upstream.close();
     fs.rmSync(dir, { recursive: true });
   }
+});
+
+// #13727: a front a test started with the default files wrote its planted viewers into the live beta's seen.json, and the
+// round then counted them as testers and held main off the beta for up to a day.
+test('under the test runner a front refuses the live beta folder and names the fix; its own folder is served (#13727)', async () => {
+  const { frontApp } = await import('./beta-front.mjs');
+  assert.throws(() => frontApp(), /live beta's statusFile, changedFile, invitedFile, eventsFile, seenFile, answersFile .*pass dir: /);
+  assert.throws(
+    () => frontApp({ dir: ownBetaDir(), seenFile: join(homedir(), '.intafaced', 'beta', 'seen.json') }),
+    /live beta's seenFile /,
+  );
+  const front = frontApp({ dir: ownBetaDir() });
+  assert.equal(typeof front.listen, 'function');
 });

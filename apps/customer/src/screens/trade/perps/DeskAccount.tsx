@@ -1,5 +1,5 @@
 import { Suspense, lazy, useState } from 'react';
-import { ButtonLink, Menu, Segmented } from '@intafaced/ui/lit';
+import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { loadTradingAccountSheet } from '../../../features/trade';
@@ -9,6 +9,8 @@ import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { displayAmount } from '../../../shared/money';
+import { fmtPct } from '../../../data';
+import { dec, decOrNull, ratio } from '../../../data/decimal';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { useBalance } from '../futures/desk-view';
 import { DeskDailyLoss } from '../../../features/trade/risk/DailyLossParts';
@@ -31,27 +33,27 @@ export const RANGES: readonly Range[] = ['day', 'week', 'month', 'all'];
 export const RANGE_WORD = { day: '1D', week: '1W', month: '1M', all: 'ALL' } as const;
 export const RANGE_NAME = { day: 'Range 1D name', week: 'Range 1W name', month: 'Range 1M name', all: 'Range ALL name' } as const;
 
-/** The account panel's pencil: a small menu that hides its figures, the desk's privacy mode. */
-export function AccountEdit({ container }: { container: React.RefObject<HTMLElement | null> }) {
+/**
+ * The account panel's eye key: one press flips the desk's privacy mode, the one `hideBalances` setting the top bar's
+ * Settings menu and the settings page show too. An open eye while the figures show, a crossed eye while they are hidden;
+ * its name says what a press does.
+ */
+export function AccountPrivacy() {
   const { t } = deskMarketsCopy.useCopy();
   const { hideBalances } = usePreferences();
+  const name = hideBalances ? t('Show figures') : t('Hide figures');
   return (
-    <Menu
+    <Button
       tone="bare"
       className="chrome-btn"
-      align="end"
-      triggerLabel={t('Edit account panel')}
-      label={<DeskIcon name="pencil" />}
-      container={container}
-      items={[
-        {
-          key: 'hide',
-          label: t('Hide balances'),
-          checked: hideBalances,
-          onSelect: (next) => savePreferences({ hideBalances: next ?? !hideBalances }),
-        },
-      ]}
-    />
+      data-testid="account-privacy"
+      aria-pressed={hideBalances}
+      aria-label={name}
+      title={name}
+      onClick={() => savePreferences({ hideBalances: !hideBalances })}
+    >
+      <DeskIcon name={hideBalances ? 'eye-off' : 'eye'} />
+    </Button>
   );
 }
 
@@ -159,6 +161,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
   const all = useAccountHistory(owner, 'all');
   const ranged = useAccountHistory(owner, READ_OF[range]);
   const today = todayChange(day.data?.value.pnl ?? null);
+  const todayRatio = dayChangeRatio(day.data?.value ?? null);
   const history = ranged.data?.value ?? null;
   const now = new Date();
   const whole = all.data?.value.accountValue;
@@ -197,7 +200,15 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
           <DeskIcon name="triangle" />
           <span className="pos lt-num">
             {shown(today.startsWith('-') ? today : `+${today}`)} {asset}
-          </span>{' '}
+          </span>
+          {todayRatio === null ? null : (
+            <>
+              {' '}
+              <span className="pos lt-num" data-testid="perps-account-today-pct">
+                ({shown(fmtPct(todayRatio))})
+              </span>
+            </>
+          )}{' '}
           <span className="muted">{t('Today')}</span>
         </p>
       )}
@@ -255,6 +266,12 @@ const DAY_START_NEAR_MS = 90 * 60_000;
  * `DAY_START_NEAR_MS`, else the first after it within that; with neither, or none published, null: never the window's change.
  */
 export function dayPnl(pnl: PnlSeries | null): string | null {
+  const span = daySpan(pnl);
+  return span ? subtractDecimals(span.last.value, span.from.value) : null;
+}
+
+/** The two points of the P&L series today's change is taken between (dayPnl), or null. */
+function daySpan(pnl: PnlSeries | null): { from: { at: string; value: string }; last: { at: string; value: string } } | null {
   if (!pnl?.known || pnl.value.length === 0) return null;
   const last = pnl.value[pnl.value.length - 1]!;
   const lastAt = Date.parse(last.at);
@@ -263,7 +280,22 @@ export function dayPnl(pnl: PnlSeries | null): string | null {
   const near = (p: { at: string }) => Math.abs(Date.parse(p.at) - start) <= DAY_START_NEAR_MS;
   const before = pnl.value.filter((p) => Date.parse(p.at) <= start && near(p)).at(-1);
   const from = before ?? pnl.value.find((p) => Date.parse(p.at) > start && near(p));
-  return from ? subtractDecimals(last.value, from.value) : null;
+  return from ? { from, last } : null;
+}
+
+/**
+ * Today's change as a ratio of the account's value where the day began: dayPnl over the venue's own account value at the
+ * very point the change is taken from. Null when the venue publishes no value at that point, or it is zero: never a
+ * value from another time.
+ */
+function dayChangeRatio(history: { pnl: PnlSeries; accountValue: PnlSeries } | null): string | null {
+  const span = daySpan(history?.pnl ?? null);
+  const values = history?.accountValue;
+  if (!span || !values?.known) return null;
+  const at = Date.parse(span.from.at);
+  const start = dec(values.value.find((p) => Date.parse(p.at) === at)?.value);
+  const change = dec(subtractDecimals(span.last.value, span.from.value));
+  return start === null || change === null ? null : decOrNull(ratio(change, start));
 }
 
 /** Today's change as the account panels show it. */

@@ -11,7 +11,6 @@ const en = {
   sort: 'Sort these records',
   newest: 'Newest first',
   oldest: 'Oldest first',
-  nameSort: 'Name / reference',
   active: 'Active',
   revoked: 'Revoked',
   disabled: 'Disabled',

@@ -59,15 +59,20 @@ test('why-red reads a spent-budget annotation as JUDGE DOWN, replayed on the wor
 });
 
 // The wait (22 Nov 2026): run 44981346475's third attempt (#9601) read FACTORY at 04:15 UTC, the budget spent until 04:22.
-// A merge seal's job (API_BUDGET_WAIT_MIN 15) waits for that reset and asks once more; past 15 minutes, or still spent
-// after the wait, it fails closed with the same words.
+// A merge seal's job (API_BUDGET_WAIT_MIN 15) waits for that reset and asks once more; more than an hour off (never GitHub's
+// hourly reset), or still spent after the wait, it fails closed with the same words.
 const RESET_0422 = Date.parse('2026-11-22T04:22:00Z') / 1000;
 const AT_0415 = Date.parse('2026-11-22T04:15:15Z');
 
 test('a reset at most API_BUDGET_WAIT_MIN away is waited for; a further one, or none allowed, is not', async () => {
   const { resetWait, RESET_SLACK_MS } = await import('./api-budget.mjs');
   assert.equal(resetWait(RESET_0422, { now: AT_0415, maxMin: 15 }), Date.parse('2026-11-22T04:22:00Z') - AT_0415 + RESET_SLACK_MS);
-  assert.equal(resetWait(RESET_0422, { now: Date.parse('2026-11-22T04:06:59Z'), maxMin: 15 }), null, '15 min 1 s away: no wait');
+  assert.equal(resetWait(RESET_0422, { now: Date.parse('2026-11-22T03:20:59Z'), maxMin: 15 }), null, '61 min 1 s away: no wait');
+  assert.equal(
+    resetWait(RESET_0422, { now: Date.parse('2026-11-22T03:21:00Z'), maxMin: 15 }),
+    61 * 60_000 + RESET_SLACK_MS,
+    'any hourly reset, whatever an old file set',
+  );
   assert.equal(resetWait(RESET_0422, { now: AT_0415, maxMin: NaN }), null, 'a step that sets no wait never waits');
   assert.equal(resetWait(undefined, { now: AT_0415, maxMin: 15 }), null, 'no reset named, no wait');
   assert.equal(
@@ -112,14 +117,14 @@ test('githubFetch waits for a reset 7 minutes away and asks once more, replayed 
     assert.equal(still.status, 403);
     assert.match(httpMessage('/repos/o/r/pulls/9601', still), /judge down: GitHub's hourly API budget is spent until 04:22 UTC/);
     assert.equal(asked.length, 4, 'once more, never a loop');
-    // A reset 20 minutes away: no wait, the 403 at once (a planted fault for the 15-minute bound).
+    // A reset 62 minutes away, never GitHub's hourly one: no wait, the 403 at once (a planted fault for the bound).
     answers.push(spent(RESET_0422));
     const far = await githubFetch(
       'https://api.github.com/repos/o/r/pulls/9601',
       {},
       {
-        sleep: async () => assert.fail('no wait past 15 minutes'),
-        now: () => Date.parse('2026-11-22T04:02:00Z'),
+        sleep: async () => assert.fail('no wait past an hour'),
+        now: () => Date.parse('2026-11-22T03:20:00Z'),
       },
     );
     assert.equal(far.status, 403);
@@ -183,8 +188,55 @@ test('the merge seal job allows the wait, and its time limit holds it', () => {
   const seal = yml.slice(yml.indexOf('\n  seal:'));
   assert.ok(waitOf(seal) >= 60, 'any reset is at most an hour away');
   assert.ok(limitOf(seal) >= 60 + 20 + waitOf(seal), 'the inputs, the review and one wait');
-  // The job before it never waits: an edit's earlier green App check would stand meanwhile. It fails, and the seal opens a new one.
+  // The job before it waits only on a push or an open of a head never sealed (below); an edit's never.
   assert.ok(Number.isNaN(waitOf(yml.slice(yml.indexOf('\n  now:'), yml.indexOf('\n  seal:')))));
+});
+
+// project-state#4332: at 00:28 UTC on 5 Dec 42 of the 45 seals waiting got there because this job failed on a spent budget,
+// which runs the seal at once; each then polled its inputs for up to an hour and spent the next hour's budget. On a push or
+// an open of a head the App's seal never stood on (seal-app-check.mjs --prior) it waits for the reset and decides then. An
+// edit, a reopen or an arming still fails at once: an earlier App verdict on the head would stand while it waited.
+test('#4332: the seal-now step waits for a reset on a push or an open alone, inside its time limit', async () => {
+  const yml = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  const now = yml.slice(yml.indexOf('\n  now:'), yml.indexOf('\n  seal:'));
+  const env = /\n {10}API_BUDGET_WAIT_MIN: \$\{\{ (.+) \}\}\n {8}run: node tooling\/ci\/journey-seal\.mjs --seal-now\n/.exec(now)?.[1];
+  assert.equal(env, "steps.prior.outputs.prior == 'false' && '61' || ''");
+  // `prior` is read on a push or an open alone (seal-app-check.test.mjs), and every action the workflow runs on is one of
+  // those or one that never waits.
+  assert.match(now, /\n {8}if: github\.event\.action == 'opened' \|\| github\.event\.action == 'synchronize'\n/);
+  assert.deepEqual(
+    /types: \[([^\]]+)\]/
+      .exec(yml)[1]
+      .split(',')
+      .map((t) => t.trim()),
+    ['opened', 'synchronize', 'reopened', 'edited', 'auto_merge_enabled'],
+  );
+  assert.ok(limitOf(now) >= 61 + 5, 'one wait and the decision');
+  // What each value does in the step's reads: empty (an edit) never waits; 61 waits for a reset 57 minutes away.
+  const { resetWait } = await import('./api-budget.mjs');
+  const env0 = process.env.API_BUDGET_WAIT_MIN;
+  try {
+    const reset = Date.parse('2026-12-05T00:42:00Z') / 1000;
+    const at = Date.parse('2026-12-04T23:45:00Z');
+    process.env.API_BUDGET_WAIT_MIN = '';
+    assert.equal(resetWait(reset, { now: at }), null);
+    process.env.API_BUDGET_WAIT_MIN = '61';
+    assert.equal(resetWait(reset, { now: at }), 57 * 60_000 + 5_000);
+  } finally {
+    if (env0 === undefined) delete process.env.API_BUDGET_WAIT_MIN;
+    else process.env.API_BUDGET_WAIT_MIN = env0;
+  }
+});
+
+// Main runs 18408 and 18441 (4 and 5 Dec 2026): the verdict met a spent budget, failed at once, and wrote an incomplete
+// set-aside list, so project-state's count read no step proven. Its step waits for the reset, inside the job's limit.
+test("the journeys verdict's step waits for any reset, inside its job's time limit", () => {
+  const yml = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  const job = yml.slice(yml.indexOf('\n  scoreboard:'));
+  const start = job.indexOf('- name: Verdict against the list of steps not built yet');
+  const step = job.slice(start, job.indexOf('- name:', start + 1));
+  assert.ok(waitOf(step) >= 60, 'any reset is at most an hour away');
+  assert.ok(limitOf(job) >= waitOf(step) + 20 + 10, "the shard download's 20 minutes, the other steps and one wait");
 });
 
 test('every Start the seal, and CI jobs, waits for any reset, inside its time limit', () => {
@@ -221,10 +273,17 @@ test('#13213: a seal that meets a budget spent for 40 more minutes is judged aft
     answers.push(new Response('{}', { status: 403 }));
     await assert.rejects(read(), /HTTP 403$/);
     assert.deepEqual([asked, slept.length], [3, 1]);
-    // Planted fault: the old 15 minutes fails on the same reset.
+    // project-state #2548: a re-run of a seal run made before this file said 61 keeps its old 15 (run 47357735758, attempt 4,
+    // 20:52 UTC, a reset at 21:42). It waits for the reset too, and asks once more.
     process.env.API_BUDGET_WAIT_MIN = '15';
+    answers.push(spent(Date.parse('2026-12-04T10:42:00Z') / 1000), new Response('run\n'));
+    assert.equal(await read(), 'run\n');
+    assert.deepEqual([asked, slept], [5, [40 * 60_000 + 5_000, 40 * 60_000 + 5_000]]);
+    // A step that sets no wait still never waits: its spent budget fails closed at once.
+    process.env.API_BUDGET_WAIT_MIN = '';
     answers.push(spent(Date.parse('2026-12-04T10:42:00Z') / 1000));
     await assert.rejects(read(), /judge down/);
+    assert.equal(slept.length, 2);
   } finally {
     globalThis.fetch = real;
     process.env = env;

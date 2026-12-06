@@ -6,7 +6,6 @@ import { uiCopy } from '../../../shared/ui-copy';
 import {
   draftId,
   keys,
-  leverageTimes,
   sumDecimals,
   sumKnown,
   type AsOf,
@@ -29,11 +28,11 @@ import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, percentOf, type ProjectedVenueTier } from './venue-risk-logic';
-import { VenueTierConfirm } from './VenueTierConfirm';
 import { useChecklistHold } from './PreTradeChecklist';
 import type { Checklist } from './pre-trade-checklist';
-import { DailyLossConfirm, DailyLossRefused } from '../../../features/trade/risk/DailyLossParts';
-import { advisoryReached, type CountedDailyLoss } from '../../../features/trade/risk/daily-loss-source';
+import { DailyLossRefused, dailyLossRefusal } from '../../../features/trade/risk/DailyLossParts';
+import type { CountedDailyLoss } from '../../../features/trade/risk/daily-loss-source';
+import { useOpeningHolds } from './OpeningHolds';
 
 export interface SplitReviewData {
   actionKey: string;
@@ -84,11 +83,9 @@ export function VenueSplitReview({
   const f = futuresVenueCopy.useCopy().t;
   const v = venueCopy.useCopy().t;
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
-  const [tierAccepted, setTierAccepted] = useState(false);
   const [approving, setApproving] = useState<ActionResult | null>(null);
   const [approvalDraft] = useState(() => draftId());
   const [busy, setBusy] = useState(false);
-  const [lossAccepted, setLossAccepted] = useState(false);
   // Every part of a split shares the ticket's reduce-only choice: the checklist holds all of them or none.
   const hold = useChecklistHold(checklist, data.orders[0]!);
 
@@ -108,7 +105,13 @@ export function VenueSplitReview({
   );
   const marginTotal = sumKnown(data.previews.map((p) => p.value.perpetual?.initialMargin ?? { known: false as const }));
   const perp = first.value.perpetual;
-  const needsTier = data.tier?.confirmRequired === true;
+  const holds = useOpeningHolds({
+    symbol: market.symbol,
+    reduceOnly: data.orders[0]!.reduceOnly,
+    tier: data.tier,
+    leverageBps: perp?.leverageBps ?? null,
+    dailyLoss,
+  });
   const band = market.priceBand?.known ? market.priceBand.value : null;
 
   async function approve() {
@@ -116,7 +119,10 @@ export function VenueSplitReview({
     setBusy(true);
     const answer = await run(
       { kind: 'approve_builder_fee', builder: status.builder.address, maxFeeBps: status.builder.feeBps },
-      { actionKey: keys.builderApproval(owner, status.builder.address, status.builder.feeBps, undefined, approvalDraft) },
+      {
+        actionKey: keys.builderApproval(owner, status.builder.address, status.builder.feeBps, undefined, approvalDraft),
+        resendLostWithSameSignature: true,
+      },
     );
     setBusy(false);
     setApproving(answer);
@@ -125,8 +131,7 @@ export function VenueSplitReview({
 
   const side = data.orders[0]!.side;
   const type = data.orders[0]!.type;
-  const needsLossConfirm = !data.orders[0]!.reduceOnly && advisoryReached(dailyLoss) !== null;
-  const lossRefused = result?.kind === 'refused' && result.code === 'trade.daily_loss_limit_reached';
+  const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
   const sideWord = side === 'buy' ? f('Long').toLowerCase() : f('Short').toLowerCase();
   const confirmLabel = side === 'buy' ? f('Open long') : f('Open short');
 
@@ -240,25 +245,11 @@ export function VenueSplitReview({
           </Button>
         ) : null}
         <OutcomeLine result={approving} owner={owner} approval={{ confirm: confirmLabel }} />
-        {needsTier && data.tier && perp ? (
-          <VenueTierConfirm
-            symbol={market.symbol}
-            tier={data.tier}
-            leverageTimes={leverageTimes(perp.leverageBps)}
-            accepted={tierAccepted}
-            onAccept={setTierAccepted}
-          />
-        ) : null}
-        {needsLossConfirm && dailyLoss ? <DailyLossConfirm view={dailyLoss} accepted={lossAccepted} onAccept={setLossAccepted} /> : null}
+        {holds.ticks}
         {hold.ticks}
         <Button
           tone="primary"
-          disabled={
-            approved !== true ||
-            (needsTier && !tierAccepted) ||
-            (needsLossConfirm && !lossAccepted) ||
-            (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
-          }
+          disabled={approved !== true || holds.waits || (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')}
           onClick={() => {
             if (!hold.held()) onConfirm();
           }}
@@ -269,7 +260,7 @@ export function VenueSplitReview({
           {v('Close review')}
         </Button>
         <OutcomeLine result={result} owner={owner} />
-        {lossRefused ? <DailyLossRefused view={dailyLoss} /> : null}
+        {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
       </div>
     </Sheet>
   );

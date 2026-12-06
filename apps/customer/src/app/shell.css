@@ -372,9 +372,20 @@
     color: var(--lit-text-2);
   }
 
-  /* Old screens inside the new shell */
-  .legacy-room {
+  /* Old screens inside the new shell, rooms that left the old element sheet, and the public frame */
+  .legacy-room,
+  .desk-room,
+  .public-shell {
     min-inline-size: 0;
+  }
+  /* A room on the desk's kit (LegacyRoom): the kit's parts space its words by their gaps, so a bare heading or paragraph
+     takes no browser margin. Nothing else: its colour, type and controls come from the kit. */
+  :where(.desk-room),
+  :where(.desk-room) * {
+    box-sizing: border-box;
+  }
+  :where(.desk-room) :where(h1, h2, h3, h4, p) {
+    margin: 0;
   }
 
   /* Dev builds: why a hidden screen is open */
@@ -392,6 +403,31 @@
     color: var(--lit-text-1);
     font-size: var(--lit-type-micro-size);
     line-height: var(--lit-type-micro-line);
+  }
+  /* A blocked room: what it waits for, above the room (its feature row's reason). It lines up with the room under it
+     (issue 13728): its inline margins put its edges on the room's content edges, from the same width and gutter as the
+     room's frame: the kit's page frame (volt.css) by default, the kit's PageGrid or a reading or form template, or the
+     older Page (shared/styles.css). */
+  .room-blocker {
+    --room-blocker-max: var(--if-container-max);
+    --room-blocker-gutter: var(--if-gutter);
+    box-sizing: border-box;
+    margin-block: var(--if-space-2) 0;
+    margin-inline: max(var(--room-blocker-gutter), calc((100% - var(--room-blocker-max)) / 2 + var(--room-blocker-gutter)));
+    padding: var(--if-space-1-5) var(--if-space-3);
+    overflow-wrap: anywhere;
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-control);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-label-size);
+  }
+  .room-blocker:has(+ * :is(.lt-page, .lt-room:is([data-template='reading'], [data-template='flow']))) {
+    --room-blocker-max: var(--lt-page-max);
+    --room-blocker-gutter: var(--lt-page-gutter);
+  }
+  .room-blocker:has(+ * .page) {
+    --room-blocker-max: var(--page-max);
+    --room-blocker-gutter: var(--page-gutter);
   }
   .tb-dev {
     max-inline-size: calc(var(--if-space-1) * 306);
@@ -635,6 +671,8 @@
 }
 :root .tb-right {
   gap: 1.7143rem;
+  /* In a narrow window the search field gives up its width, so the bell and the account menu stay in view. */
+  min-inline-size: 0;
 }
 :root .tb-search {
   block-size: 2.2857rem;
@@ -646,8 +684,16 @@
 @media (min-width: 62.5rem) {
   :root .tb-search {
     inline-size: 18.2143rem;
+    /* Its words would hold it wide: it may close up to its glass. */
+    min-inline-size: 2.2857rem;
     padding-inline: 0.8571rem;
     font-size: 0.9286rem;
+  }
+}
+/* Under 1200px the field has no room for its shortcut beside its words. */
+@media (max-width: 74.9375rem) {
+  :root .tb-search kbd {
+    display: none;
   }
 }
 @media (max-width: 62.4375rem) {
@@ -658,7 +704,7 @@
 @media (max-width: 47.9375rem) {
   /* Phone: the brand keeps its name, the controls close up, and signed out the search waits in the page. */
   :root .tb-right {
-    gap: 0.7143rem;
+    gap: min(0.7143rem, 2.6vw);
   }
   :root .tb-search {
     display: none;
@@ -669,7 +715,7 @@
   display: inline-flex;
   align-items: center;
   block-size: 2.2857rem;
-  padding-inline: 0.8571rem;
+  padding-inline: min(0.8571rem, 3.1vw);
   border: 0;
   border-radius: var(--if-space-2);
   font-size: var(--lit-type-label-size);

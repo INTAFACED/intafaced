@@ -115,7 +115,7 @@ afterEach(() => {
 });
 
 async function ticket(
-  over: { side?: 'buy' | 'sell'; type?: 'limit' | 'market'; worst?: string; bid?: string; sizeUnit?: 'base' | 'quote' } = {},
+  over: { side?: 'buy' | 'sell'; type?: 'limit' | 'market'; worst?: string; bid?: string; ask?: string; sizeUnit?: 'base' | 'quote' } = {},
 ) {
   await act(async () =>
     root.render(
@@ -131,6 +131,7 @@ async function ticket(
         account={ACCOUNT}
         worst={over.worst ?? null}
         bid={over.bid ?? null}
+        ask={over.ask ?? null}
         sizeUnit={over.sizeUnit ?? 'quote'}
         capSet
         run={() => Promise.reject(new Error('TEST: nothing is sent'))}
@@ -163,6 +164,33 @@ describe('the spot ticket sized in dollars', () => {
     await act(async () => go().click());
     expect(preview.mock.calls.at(-1)![1]).toMatchObject({ amount: '0.00033', price: '60000' });
     await vi.waitFor(() => expect(document.querySelector('[data-line="amount"]')?.textContent).toBe('0.00033 PURR'));
+  });
+
+  it('choosing USDC puts the cursor in Total, and the field that follows is a figure with no tab stop', async () => {
+    await ticket({ sizeUnit: 'base' });
+    const figure = (name: string) => field(name).closest('[data-figure]') !== null;
+    expect([figure('Amount'), figure('Total')]).toEqual([false, true]);
+    const usdc = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-unit"] button')].find((b) => b.textContent === 'USDC')!;
+    await act(async () => usdc.click());
+    expect(document.activeElement).toBe(field('Total'));
+    expect(field('Total').readOnly).toBe(false);
+    expect([figure('Amount'), figure('Total')]).toEqual([true, false]);
+    expect(field('Amount').tabIndex).toBe(-1);
+  });
+
+  it('says what the order comes to after rounding: 15 at 4.6 in whole coins is 3, which is 13.8', async () => {
+    const fine = market;
+    market = { ...market, lotSize: '1' };
+    try {
+      await ticket();
+      await type('Price', '4.6');
+      await type('Total', '15');
+      expect(field('Amount').value).toBe('3');
+      const line = document.getElementById(field('Total').getAttribute('aria-describedby')!);
+      expect(line?.textContent).toBe('3 PURR comes to 13.8 USDC, rounded down to the market’s step.');
+    } finally {
+      market = fine;
+    }
   });
 
   it('0.5 is under the venue’s smallest order: the ticket names it and opens no review', async () => {
@@ -207,5 +235,58 @@ describe('the spot ticket sized in dollars', () => {
     await ticket({ sizeUnit: 'quote' });
     expect(field('Amount').value).toBe('3');
     expect(field('Amount').readOnly).toBe(false);
+  });
+});
+
+describe('a preview the venue was too busy to answer (#13525)', () => {
+  it('fails the first preview, answers the second by itself, and the Buy key comes on with nothing edited', async () => {
+    // TEST: the door's answer while the venue's rate limit holds reads (503 trade.venue.venue_down), once.
+    preview.mockImplementationOnce(
+      async () =>
+        ({
+          ok: false,
+          reason: 'error',
+          status: 503,
+          code: 'trade.venue.venue_down',
+          message: "info userFees not sent: the venue's rate limit holds reads for 8 s more",
+        }) as never,
+    );
+    await ticket({ sizeUnit: 'base' });
+    await type('Price', '4.7');
+    await type('Amount', '3');
+    await vi.waitFor(() => expect(host.textContent).toContain('8 s more'));
+    expect(go().disabled).toBe(true);
+    expect(preview).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(go().disabled).toBe(false), { timeout: 3_000 });
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(preview.mock.calls[1]![1]).toEqual(preview.mock.calls[0]![1]);
+    expect(host.textContent).not.toContain('8 s more');
+    expect(field('Amount').value).toBe('3');
+    expect(field('Price').value).toBe('4.7');
+  });
+
+  it('a refusal of the order itself is not asked again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      preview.mockImplementationOnce(
+        async () =>
+          ({
+            ok: false,
+            reason: 'error',
+            status: 422,
+            code: 'trade.venue.insufficient',
+            message: 'TEST not enough free',
+          }) as never,
+      );
+      await ticket({ sizeUnit: 'base' });
+      await type('Price', '4.7');
+      await type('Amount', '3');
+      await act(async () => vi.advanceTimersByTimeAsync(60_000));
+      expect(host.textContent).toContain('TEST not enough free');
+      expect(preview).toHaveBeenCalledTimes(1);
+      expect(go().disabled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

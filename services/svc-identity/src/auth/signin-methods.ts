@@ -283,8 +283,6 @@ export async function linkEmailCode(sql: Sql, userId: string): Promise<SigninMet
   });
 }
 
-// ── Phone ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /**
  * Engineering bounds of a texted link code, like a wallet challenge's: it lives ten minutes, five wrong codes spend it
  * (the brief's ceiling), a new one waits 30 seconds, and an account is texted at most five link codes an hour.
@@ -402,8 +400,6 @@ export async function linkPhone(sql: Sql, config: PhoneConfig, userId: string, p
   if (outcome instanceof SigninMethodError) throw outcome;
   return outcome;
 }
-
-// ── Wallets ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type WalletPurpose = 'link' | 'signin';
 export type WalletConfig = {

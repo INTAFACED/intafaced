@@ -116,6 +116,26 @@ describe('DecimalInput when it does not take what is typed', () => {
     expect(page.querySelector('output')!.textContent).toBe('');
   });
 
+  it("a bare box announces why it refused the text, in the labelled box's words, linked from the box (#13473)", async () => {
+    const labelled = draw(<Amount initial="12.5" label="Amount" />);
+    await typeAt(labelled.querySelector('input')!, 1, 'a');
+    const words = labelled.querySelector('[role="alert"]')!.textContent;
+    expect(words).toBeTruthy();
+    act(() => root?.unmount());
+    host?.remove();
+
+    const page = draw(<Amount initial="12.5" />);
+    const box = page.querySelector('input')!;
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    await typeAt(box, 1, 'a');
+    expect(box.value).toBe('1a2.5');
+    const alert = page.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe(words);
+    expect(alert?.id).toBeTruthy();
+    expect(box.getAttribute('aria-describedby')?.split(' ')).toContain(alert!.id);
+    expect(alert?.className).toBe('lt-sr');
+  });
+
   it('a second point is kept as typed too, and taking it out gives the amount back', async () => {
     const page = draw(<Amount initial="1.25" />);
     const box = page.querySelector('input')!;
@@ -129,6 +149,31 @@ describe('DecimalInput when it does not take what is typed', () => {
     expect(box.value).toBe('1.25');
     expect(box.hasAttribute('aria-invalid')).toBe(false);
     expect(page.querySelector('output')!.textContent).toBe('1.25');
+  });
+
+  it('a key that adds a decimal past its precision is refused where it was typed: the box and caret stay', async () => {
+    const page = draw(<Amount initial="12.55" />);
+    const box = page.querySelector('input')!;
+    await typeAt(box, 3, '7');
+    expect(box.value).toBe('12.55');
+    expect(box.selectionStart).toBe(3);
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    expect(page.querySelector('output')!.textContent).toBe('12.55');
+  });
+
+  it('a deletion is never refused, even when what is left has more decimals than it takes', async () => {
+    const page = draw(<Amount initial="" precision={2} />);
+    const box = page.querySelector('input')!;
+    await typeKeys(box, '1,000');
+    expect(box.value).toBe('1,000');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, ',000');
+      box.setSelectionRange(0, 0);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(box.value).toBe(',000');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(page.querySelector('output')!.textContent).toBe('');
   });
 
   it('a keystroke it takes moves the caret on by one, where it was typed', async () => {
@@ -146,20 +191,27 @@ async function typeKeys(box: HTMLInputElement, text: string) {
 }
 
 // Each row is typed key by key into an empty field: a comma is the decimal point and stays as typed, a comma that could
-// group thousands is refused, and text a field can't take stays as typed, refused in words, so the digits after a
-// refused key never join on into a larger order.
+// group thousands is refused, a key that adds digits finer than the field's precision is refused, and other text a
+// field can't take stays as typed, refused in words, so the digits after a refused key never join on into a larger order.
 describe('an order ticket field typed key by key is never a different number', () => {
   const rows: { field: string; precision: number; typed: string; box: string; value: string; says?: string }[] = [
     { field: 'ETH-PERP size', precision: 4, typed: '0,02', box: '0,02', value: '0.02' },
     { field: 'ETH-PERP size', precision: 4, typed: '1,5', box: '1,5', value: '1.5' },
     { field: 'ETH-PERP price', precision: 1, typed: '1500,5', box: '1500,5', value: '1500.5' },
-    { field: 'PURR-USDC amount', precision: 0, typed: '2.5', box: '2.5', value: '', says: 'Whole numbers only' },
-    { field: 'PURR-USDC amount', precision: 0, typed: '10.75', box: '10.75', value: '', says: 'Whole numbers only' },
+    { field: 'PURR-USDC amount', precision: 0, typed: '2.5', box: '2', value: '2' },
+    { field: 'PURR-USDC amount', precision: 0, typed: '10.75', box: '10', value: '10' },
     { field: 'PURR-USDC price', precision: 4, typed: '4,5', box: '4,5', value: '4.5' },
-    { field: 'PURR-USDC sell amount', precision: 0, typed: '2.9979', box: '2.9979', value: '', says: 'Whole numbers only' },
+    { field: 'PURR-USDC sell amount', precision: 0, typed: '2.9979', box: '2', value: '2' },
     { field: 'a size', precision: 4, typed: '-3', box: '-3', value: '', says: 'Numbers only' },
     { field: 'a size', precision: 4, typed: '1e2', box: '1e2', value: '', says: 'Numbers only' },
-    { field: 'a size', precision: 2, typed: '1.234', box: '1.234', value: '', says: 'Up to 2 decimal places' },
+    // J-cex-spot-04 #3: finer digits than the tick or lot cannot be typed; the box keeps the figure on the step.
+    { field: 'a size', precision: 2, typed: '1.234', box: '1.23', value: '1.23' },
+    { field: 'a spot price on a 0.1 tick', precision: 1, typed: '20.15', box: '20.1', value: '20.1' },
+    { field: 'a spot price on a 1e-8 tick', precision: 8, typed: '1.111111115', box: '1.11111111', value: '1.11111111' },
+    { field: 'a spot price on a 0.1 tick', precision: 1, typed: '20.157', box: '20.1', value: '20.1' },
+    // J-cex-spot-04 #3 on a whole-number lot: a decimal mark is the keystroke finer than the lot, and the digits after it finer still.
+    { field: 'a whole-number lot', precision: 0, typed: '1.', box: '1', value: '1' },
+    { field: 'a whole-number lot', precision: 0, typed: '1,', box: '1', value: '1' },
     { field: 'a venue size', precision: 18, typed: '1,000', box: '1,000', value: '', says: 'No thousands separators' },
     { field: 'a venue price', precision: 18, typed: '2,500', box: '2,500', value: '', says: 'No thousands separators' },
     { field: 'a venue size', precision: 18, typed: '1,0005', box: '1,0005', value: '1.0005' },
@@ -195,13 +247,107 @@ describe('an order ticket field typed key by key is never a different number', (
     }
     const page = draw(<WithMax />);
     const box = page.querySelector('input')!;
-    await typeKeys(box, '2.5');
-    expect(box.value).toBe('2.5');
+    await typeKeys(box, '2a');
+    expect(box.value).toBe('2a');
     await act(async () => page.querySelector<HTMLButtonElement>('.lt-field-key')!.click());
     expect(box.value).toBe('3');
     expect(box.hasAttribute('aria-invalid')).toBe(false);
     await act(async () => page.querySelector<HTMLButtonElement>('#clear')!.click());
     expect(box.value).toBe('');
+  });
+
+  it('a whole-number field refuses a decimal mark and its fraction, until a value set from outside or a deletion ends it', async () => {
+    function WithMax() {
+      const [value, setValue] = React.useState('');
+      return (
+        <>
+          <DecimalInput label="Size" value={value} onValueChange={setValue} precision={0} onMax={() => setValue('3')} />
+          <output>{value}</output>
+        </>
+      );
+    }
+    const page = draw(<WithMax />);
+    const box = page.querySelector('input')!;
+    await typeKeys(box, '2.5');
+    expect(box.value).toBe('2');
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    await act(async () => page.querySelector<HTMLButtonElement>('.lt-field-key')!.click());
+    expect(box.value).toBe('3');
+    await typeKeys(box, '5');
+    expect(box.value).toBe('35');
+    expect(page.querySelector('output')!.textContent).toBe('35');
+    await typeKeys(box, '.');
+    expect(box.value).toBe('35');
+    await typeKeys(box, '9');
+    expect(box.value).toBe('35');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '3');
+      box.setSelectionRange(1, 1);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await typeKeys(box, '7');
+    expect(box.value).toBe('37');
+    expect(page.querySelector('output')!.textContent).toBe('37');
+  });
+});
+
+// A box can already show more decimals than its precision takes, once a market's tick or lot changes under it.
+// An edit that leaves it no finer than it was is kept and refused in words, never ignored without a word.
+describe('a box finer than a new, smaller precision', () => {
+  function Ticket({ initial, from, to }: { initial: string; from: number; to: number }) {
+    const [value, setValue] = React.useState(initial);
+    const [precision, setPrecision] = React.useState(from);
+    return (
+      <>
+        <DecimalInput label="Price" value={value} onValueChange={setValue} precision={precision} />
+        <button type="button" id="tick" onClick={() => setPrecision(to)} />
+        <output>{value}</output>
+      </>
+    );
+  }
+  async function moveTick(page: HTMLElement) {
+    await act(async () => page.querySelector<HTMLButtonElement>('#tick')!.click());
+  }
+
+  it('a tick moving from 0.01 to 0.1 with "20.15" in the box: a digit typed before the point is kept and says why', async () => {
+    const page = draw(<Ticket initial="20.15" from={2} to={1} />);
+    const box = page.querySelector('input')!;
+    await moveTick(page);
+    expect(box.value).toBe('20.15');
+    await typeAt(box, 0, '1');
+    expect(box.value).toBe('120.15');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    const alert = page.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toBe('Up to 1 decimal place');
+    expect(box.getAttribute('aria-describedby')).toContain(alert.id);
+    expect(page.querySelector('output')!.textContent).toBe('');
+  });
+
+  it('a tick moving from 0.01 to 0.1 with "20.15" in the box: a digit finer still is refused, and trimming to the tick takes it', async () => {
+    const page = draw(<Ticket initial="20.15" from={2} to={1} />);
+    const box = page.querySelector('input')!;
+    await moveTick(page);
+    await typeAt(box, 5, '7');
+    expect(box.value).toBe('20.15');
+    expect(page.querySelector('output')!.textContent).toBe('20.15');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '20.1');
+      box.setSelectionRange(4, 4);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(box.value).toBe('20.1');
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    expect(page.querySelector('output')!.textContent).toBe('20.1');
+  });
+
+  it('a lot moving from 0.1 to 1 with "2.5" in the box: a digit typed before the point is kept and says why', async () => {
+    const page = draw(<Ticket initial="2.5" from={1} to={0} />);
+    const box = page.querySelector('input')!;
+    await moveTick(page);
+    await typeAt(box, 0, '1');
+    expect(box.value).toBe('12.5');
+    expect(page.querySelector('[role="alert"]')!.textContent).toBe('Whole numbers only');
+    expect(page.querySelector('output')!.textContent).toBe('');
   });
 });
 
@@ -303,5 +449,71 @@ describe('Dialog', () => {
     press(item);
     press(closeKey(box));
     expect(document.activeElement).toBe(box.querySelector('[data-testid="key"]'));
+  });
+});
+
+describe('Dialog that moves (moveHint)', () => {
+  // Spread, so this file loads on a kit whose Dialog has no moveHint yet and fails there by its own expects.
+  const moving = { moveHint: 'Drag the title to move Settings' };
+  const drawMoving = () =>
+    draw(
+      <Dialog title="Settings" closeLabel="Close" onClose={() => undefined} {...moving}>
+        <p>Body</p>
+      </Dialog>,
+    );
+  const press = (el: HTMLElement, ...keys: string[]) =>
+    act(() => {
+      for (const key of keys) el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    });
+  /** The dialog drawn at `box` in a window `width` by `height`, wherever it has been moved to. */
+  const placed = (dialog: HTMLElement, box: { left: number; top: number; right: number; bottom: number }) => {
+    const shift = () => {
+      const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(dialog.style.transform);
+      return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: 0, y: 0 };
+    };
+    dialog.getBoundingClientRect = () => {
+      const { x, y } = shift();
+      return { left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y } as DOMRect;
+    };
+  };
+
+  it('heads with a draggable handle named by its title, described by the hint, that the arrow keys move a step', () => {
+    const box = drawMoving();
+    const dialog = box.querySelector('dialog')!;
+    const handle = dialog.querySelector<HTMLElement>('header.lt-sheet-head > [role="button"]');
+    expect(handle?.getAttribute('aria-roledescription')).toBe('draggable');
+    expect(handle!.textContent).toContain('Settings');
+    expect(document.getElementById(handle!.getAttribute('aria-describedby')!)?.textContent).toBe('Drag the title to move Settings');
+    expect(dialog.getAttribute('aria-labelledby')).toBe(handle!.querySelector('h2')!.id);
+    placed(dialog, { left: 100, top: 150, right: 600, bottom: 500 });
+    press(handle!, 'ArrowRight', 'ArrowDown');
+    expect(dialog.style.transform).toBe('translate(16px, 16px)');
+    press(handle!, 'ArrowLeft', 'ArrowLeft', 'ArrowUp');
+    expect(dialog.style.transform).toBe('translate(-16px, 0px)');
+  });
+
+  it('stays whole in the window however far it is moved, and one larger than the window keeps its start edge in it', () => {
+    Object.assign(window, { innerWidth: 1024, innerHeight: 768 });
+    const box = drawMoving();
+    const dialog = box.querySelector('dialog')!;
+    const handle = dialog.querySelector<HTMLElement>('[aria-roledescription="draggable"]');
+    expect(handle).not.toBeNull();
+    placed(dialog, { left: 10, top: 20, right: 510, bottom: 750 });
+    press(handle!, ...Array<string>(5).fill('ArrowDown'), ...Array<string>(5).fill('ArrowLeft'));
+    expect(dialog.style.transform).toBe('translate(-10px, 18px)');
+    placed(dialog, { left: 5, top: 5, right: 1500, bottom: 300 });
+    // Wider than the window, its start edge 5 past the window's: a step toward the end brings that edge back in, no further.
+    press(handle!, 'ArrowRight');
+    expect(dialog.style.transform).toBe('translate(-5px, 18px)');
+  });
+
+  it('without a hint keeps its plain head', () => {
+    const box = draw(
+      <Dialog title="Settings" closeLabel="Close" onClose={() => undefined}>
+        <p>Body</p>
+      </Dialog>,
+    );
+    expect(box.querySelector('header.lt-sheet-head > h2.lt-sheet-title')).not.toBeNull();
+    expect(box.querySelector('[aria-roledescription]')).toBeNull();
   });
 });

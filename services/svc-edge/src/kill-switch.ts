@@ -7,7 +7,7 @@ import { UPSTREAMS } from './routes.js';
 /**
  * THE OPERATOR KILL-SWITCH, AT THE FRONT DOOR (§14.6).
  *
- * ── What was actually there before this file ────────────────────────────────
+ * ── What was actually there before this file
  *
  * `packages/config/src/flags.ts` has held a complete kill-switch model since
  * the beginning: `FlagContext.disabledModules`, and `isEnabled()` giving it
@@ -29,7 +29,7 @@ import { UPSTREAMS } from './routes.js';
  * an operator can reach, and this is the first thing in the platform that is
  * reachable.
  *
- * ── Why the edge, and not each service ──────────────────────────────────────
+ * ── Why the edge, and not each service
  *
  * Because the edge is the one component every request already passes through,
  * and because a switch that lives in fifteen processes has to be flipped
@@ -42,7 +42,7 @@ import { UPSTREAMS } from './routes.js';
  * Defence in depth means both, and the one that can be flipped without a deploy
  * is the one an operator can actually use.
  *
- * ── The rule that makes it a safety control rather than a trap ──────────────
+ * ── The rule that makes it a safety control rather than a trap
  *
  * A killed module refuses NEW COMMITMENTS and keeps LETTING PEOPLE OUT. That is
  * §14's own example — "`trade.spot` disabled refuses new orders while still

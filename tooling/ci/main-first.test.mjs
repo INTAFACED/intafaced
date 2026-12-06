@@ -15,6 +15,10 @@ import {
   dispatchBusy,
   mainWaiting,
   toRelease,
+  windowRuns,
+  RELEASE_PAGE,
+  RELEASE_WINDOW_MS,
+  strandedWhy,
 } from './main-first.mjs';
 
 const touch = (status, marked, deferred = false) => [
@@ -203,6 +207,45 @@ test('the release: the newest deferred run per branch and event, completed, rece
   assert.equal(refused, 'stopped', 'a 429 did not stop the release');
 });
 
+test('the release reads every run in its window, page by page, not the newest 100 alone (project-state#2548, 5 Dec 2026)', async () => {
+  // 5 Dec 2026: #13496's run 47492541252 was deferred at 07:14 UTC and 119 runs were created after it before main's
+  // release at 08:55; that release read one page of 100, never saw it, and the pull request's seal failed closed.
+  const now = Date.parse('2026-12-05T08:55:28Z');
+  const at = (m) => new Date(now - m * 60_000).toISOString();
+  const old = { id: 1, head_branch: 'fix/13339', event: 'pull_request', status: 'completed', created_at: at(107) };
+  const newer = Array.from({ length: 119 }, (_, i) => ({
+    id: 1000 - i,
+    head_branch: `j/${i}`,
+    event: 'pull_request',
+    status: 'completed',
+    created_at: at(i * 0.5),
+  }));
+  const all = [...newer, old]; // newest first, as GitHub lists them
+  const asked = [];
+  const page = async (n) => {
+    asked.push(n);
+    return { workflow_runs: all.slice((n - 1) * RELEASE_PAGE, n * RELEASE_PAGE) };
+  };
+  const jobsOf = async (id) => touch('completed', false, id === 1);
+  // Planted: the one page the release read before misses the deferred run.
+  assert.deepEqual(await toRelease((await page(1)).workflow_runs, jobsOf, now), [], 'one page saw the old run');
+  asked.length = 0;
+  const runs = await windowRuns(page, now);
+  assert.equal(runs.length, 120, 'every run in the window');
+  assert.deepEqual(asked, [1, 2], 'it reads until a short page');
+  assert.deepEqual(await toRelease(runs, jobsOf, now), [1], 'the deferred run is released');
+  // A full page reaching past the window stops the read: nothing older could be released.
+  const past = Array.from({ length: RELEASE_PAGE }, (_, i) => ({ id: i, created_at: at(i * 5) }));
+  asked.length = 0;
+  await windowRuns(async (n) => (asked.push(n), { workflow_runs: past }), now);
+  assert.deepEqual(asked, [1], 'it read past the window');
+  // GitHub ends a filtered list at 1000 runs: at most 10 pages.
+  asked.length = 0;
+  const fresh = Array.from({ length: RELEASE_PAGE }, (_, i) => ({ id: i, created_at: at(0) }));
+  await windowRuns(async (n) => (asked.push(n), { workflow_runs: fresh }), now);
+  assert.equal(asked.length, 10, 'it read past 1000 runs');
+});
+
 test("a pull request's run whose pick met a spent API budget is deferred, targeted and re-run alike (#13110, run 47314023784)", async () => {
   const answer = (status, remaining) => async () => new Response('{}', { status, headers: { 'x-ratelimit-remaining': remaining } });
   const spent = () => budgetSpent(answer(403, '0'));
@@ -213,4 +256,26 @@ test("a pull request's run whose pick met a spent API budget is deferred, target
   // Any other answer is not the budget: the run goes on as before.
   for (const ok of [answer(200, '900'), answer(403, '900'), answer(502, '')])
     assert.equal(await deferWhy({ targeted: true, main: async () => null, budget: () => budgetSpent(ok) }), null);
+});
+
+test('strandedWhy: a deferred run past the release window is let go when main is not waiting (#13221)', async () => {
+  const now = Date.parse('2026-12-06T16:09:00Z');
+  const run = { id: 47382776475, created_at: '2026-12-04T17:03:16Z' };
+  // The fault: toRelease, main's release, never lets it go (created 47 h before the release).
+  assert.deepEqual(
+    await toRelease(
+      [{ ...run, head_branch: 'fix/13181', event: 'pull_request', status: 'completed' }],
+      async () => assert.fail('not read'),
+      now,
+    ),
+    [],
+  );
+  assert.match(await strandedWhy(run, async () => null, now), /deferred run 47382776475 was created 47 h ago/);
+  // Planted: main waiting, or a run main's release still reads, or an unreadable date: left alone.
+  assert.equal(await strandedWhy(run, async () => "main's run 9 is queued for a runner", now), null);
+  let asked = false;
+  const young = { id: 1, created_at: new Date(now - RELEASE_WINDOW_MS + 60_000).toISOString() };
+  assert.equal(await strandedWhy(young, async () => ((asked = true), null), now), null);
+  assert.equal(asked, false, 'a run in the window costs no read of main');
+  assert.equal(await strandedWhy({ id: 2 }, async () => null, now), null);
 });

@@ -30,8 +30,8 @@ const a = parseAmount;
 const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: `0x${'1'.repeat(40)}`, subAccount: null };
 const EMPTY = { marginSummary: { accountValue: '0' }, withdrawable: '0', assetPositions: [] };
 
-/** The preview's liquidation price of one order, on a venue that answers `info`. */
-async function liquidation(info: Record<string, unknown>, intent: Partial<PlaceUserOrderIntent>) {
+/** A venue that answers `info` from the recorded answers. */
+function venueOn(info: Record<string, unknown>) {
   const answers: Record<string, unknown> = {
     meta: recorded.meta,
     spotMeta: { tokens: [], universe: [] },
@@ -40,7 +40,7 @@ async function liquidation(info: Record<string, unknown>, intent: Partial<PlaceU
     frontendOpenOrders: [],
     ...info,
   };
-  const venue = new HyperliquidTestnetUserVenue({
+  return new HyperliquidTestnetUserVenue({
     appEnv: 'test',
     fetch: async (_url, init) => {
       const { type } = JSON.parse(init.body);
@@ -48,6 +48,11 @@ async function liquidation(info: Record<string, unknown>, intent: Partial<PlaceU
       return { ok: answer !== undefined, status: answer === undefined ? 400 : 200, text: async () => JSON.stringify(answer ?? null) };
     },
   });
+}
+
+/** The preview's liquidation price of one order, on a venue that answers `info`. */
+async function liquidation(info: Record<string, unknown>, intent: Partial<PlaceUserOrderIntent>) {
+  const venue = venueOn(info);
   const order: PlaceUserOrderIntent = {
     kind: 'place_order',
     symbol: 'BTC-PERP',
@@ -65,6 +70,9 @@ async function liquidation(info: Record<string, unknown>, intent: Partial<PlaceU
 }
 
 const known = (value: Amount) => ({ known: true, value });
+const NONE = { known: false, none: true };
+/** The account's own answers, for a positions read. */
+const answersOf = (held: Recorded['accounts'][number]) => ({ clearinghouseState: held.clearinghouseState });
 
 describe('the preview’s liquidation price is the venue’s own', () => {
   for (const { fill, userFees, position } of recorded.opened) {
@@ -101,8 +109,13 @@ describe('the preview’s liquidation price is the venue’s own', () => {
           reduceOnly: true,
         };
         const price = await liquidation({ ...held, activeAssetData: { leverage: p.leverage } }, order);
-        // The venue reports none for a long no fall can liquidate.
-        if (p.liquidationPx === null) return expect(price).toEqual(known(0n));
+        // The venue reports none for a long no fall can liquidate: the review and the position both say none, never 0 or
+        // "not known" (account 4's cross long of 0.32 ETH at 20x on about 25 USDC of margin is the small one).
+        if (p.liquidationPx === null) {
+          const position = (await venueOn(answersOf(held)).positions(account)).value.find((x) => x.symbol === order.symbol);
+          expect(position?.liquidationPrice).toEqual(NONE);
+          return expect(price).toEqual(NONE);
+        }
         if (!price?.known) throw new Error('not known');
         expect(abs(sub(price.value, a(p.liquidationPx))) * 10_000n).toBeLessThan(a(p.liquidationPx));
       });

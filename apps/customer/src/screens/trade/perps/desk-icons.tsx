@@ -141,6 +141,64 @@ const SHAPES = {
       </>
     ),
   },
+  eye: {
+    box: '0 0 16 16',
+    shape: (
+      <>
+        <path
+          d="M1.4 8s2.4-4.6 6.6-4.6S14.6 8 14.6 8s-2.4 4.6-6.6 4.6S1.4 8 1.4 8Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+        />
+        <circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.25" />
+      </>
+    ),
+  },
+  'eye-off': {
+    box: '0 0 16 16',
+    shape: (
+      <>
+        <path
+          d="M1.4 8s2.4-4.6 6.6-4.6S14.6 8 14.6 8s-2.4 4.6-6.6 4.6S1.4 8 1.4 8Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+        />
+        <circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.25" />
+        <path d="m2.4 13.6 11.2-11.2" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+      </>
+    ),
+  },
+  /** Nothing to act on (the ladder head's Flatten with no position and no order): a circle struck through. */
+  'no-value': {
+    box: '0 0 16 16',
+    shape: (
+      <>
+        <circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+        <path d="m2.2 13.8 11.6-11.6" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      </>
+    ),
+  },
+  /** Flatten: two arrows closing on a level line. */
+  flatten: {
+    box: '0 0 16 16',
+    shape: (
+      <>
+        <path d="M2 8h12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+        <path
+          d="M8 1.6v3.8M5.9 3.4 8 5.4l2.1-2M8 14.4v-3.8M5.9 12.6 8 10.6l2.1 2"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </>
+    ),
+  },
   kebab: {
     box: '0 0 16 16',
     shape: (
@@ -181,6 +239,12 @@ const SHAPES = {
       <>
         <path d="M5 .8 9.4 6.4H.6L5 .8Z" />
       </>
+    ),
+  },
+  external: {
+    box: '0 0 16 16',
+    shape: (
+      <path d="M5 11 11 5M6.2 5H11v4.8" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
     ),
   },
   filter: {

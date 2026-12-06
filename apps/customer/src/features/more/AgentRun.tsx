@@ -1,4 +1,5 @@
 // volt-room: /agents/runs/:runId
+import { betaDropsLink } from '../../app/beta-links';
 import { useRef, useState } from 'react';
 import { type SessionRun } from '@intafaced/contracts/agents-runs';
 import { Button } from '@intafaced/ui/lit';
@@ -19,6 +20,8 @@ import { serviceOffCopy } from '../../shared/service-off';
 import { displayAmount } from '../../shared/money';
 import { channelStatus } from '../../screens/notifications/notify-api';
 import { agentRunCopy } from './agent-run-copy';
+import { agentRefusal } from './AgentsCatalogue';
+import { RefusalReference } from '../../shared/refusal-reference';
 import {
   AGENTS_RUN_BACKGROUND_GET,
   AGENTS_RUN_BACKGROUND_STOP,
@@ -44,7 +47,7 @@ export function agentRunId(path: string): string | null {
 /**
  * One background run (/agents/runs/:runId, J-agents-06): its status, every step it took with its reply and cost, and
  * its result. While it is still going the page reads it again every second; it can be paused, resumed, asked more and
- * stopped. Every answer is svc-agents': a refusal shows its code, and someone else's run id reads as not found. On the
+ * stopped. Every answer is svc-agents': a refusal shows its words with its code as the reference, and someone else's run id reads as not found. On the
  * reading template: the run's status and steps are its body.
  */
 export function AgentRunPage({ runId }: { runId: string }) {
@@ -149,7 +152,7 @@ export function AgentRunPage({ runId }: { runId: string }) {
           />
           {run.failureCode ? (
             <p role="alert">
-              {t('failed')} <code>{run.failureCode}</code>
+              <AgentRefusal message={run.failureCode} lead={t('failed')} />
             </p>
           ) : null}
           {run.resumedAt ? <p>{t('resumedFrom')}</p> : null}
@@ -199,7 +202,7 @@ export function AgentRunPage({ runId }: { runId: string }) {
           {repeated ? <p role="status">{t('alreadyStopped')}</p> : null}
           {refusal ? (
             <p role="alert">
-              {t('refused')} <code>{refusal}</code>
+              <AgentRefusal message={refusal} lead={t('refused')} />
             </p>
           ) : null}
           <div className="lt-actions">
@@ -285,7 +288,7 @@ export function BackgroundRunStart({
           </Button>
           {refusal ? (
             <p role="alert">
-              {t('refused')} <code>{refusal}</code>
+              <AgentRefusal message={refusal} lead={t('refused')} />
             </p>
           ) : null}
           {started ? (
@@ -294,12 +297,28 @@ export function BackgroundRunStart({
               <code data-testid="run-id" lang="zxx">
                 {started.runId}
               </code>{' '}
-              · <span data-testid="run-status">{t(`state_${started.state}`)}</span> ·{' '}
-              <a href={`/agents/runs/${started.runId}`}>{t('open')}</a>
+              · <span data-testid="run-status">{t(`state_${started.state}`)}</span>
+              {/* The beta leaves the run's page out (app/beta-links.ts): the line then ends at the status, with no "·" before nothing. */}
+              {betaDropsLink(`/agents/runs/${started.runId}`) ? null : (
+                <>
+                  {' · '}
+                  <a href={`/agents/runs/${started.runId}`}>{t('open')}</a>
+                </>
+              )}
             </p>
           ) : null}
         </>
       ) : null}
     </div>
+  );
+}
+
+/** A refusal or failure of a background run in words, after its lead ("Refused:"), its code kept only as the labelled support reference */
+function AgentRefusal({ message, lead }: { message: string; lead: string }) {
+  const refusal = agentRefusal(message);
+  return (
+    <>
+      {lead} {refusal.words} {refusal.code ? <RefusalReference code={refusal.code} /> : null}
+    </>
   );
 }

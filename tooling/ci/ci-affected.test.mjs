@@ -188,10 +188,6 @@ test('base and trigger: merge-base, run-everything events, edges', () => {
   assert(diffBase(() => `${sha}\n`, 'origin/main') === sha, 'turbo compares against the merge-base, not the moving branch tip');
   assert(diffBase(() => 'not a sha', 'origin/main') === 'origin/main', 'an odd answer falls back to the branch tip');
   assert(runsEverything({ GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'push' }), 'a push to main runs everything');
-  assert(
-    runsEverything({ GITHUB_REF: 'refs/heads/gh-readonly-queue/main/pr-1-' + 'a'.repeat(40), GITHUB_EVENT_NAME: 'merge_group' }),
-    'a merge queue commit runs everything',
-  );
   assert(!runsEverything({ GITHUB_REF: 'refs/pull/1/merge', GITHUB_EVENT_NAME: 'pull_request' }), 'a pull request runs what it changed');
   assert(!runsEverything({ GITHUB_REF: 'refs/heads/x', GITHUB_EVENT_NAME: 'push' }), 'a push elsewhere is not main');
   assert(
@@ -225,6 +221,18 @@ test('seal: the required jobs a classification needs', () => {
   );
   assert(sealNeeded({ full: true, affected: false }, { ...ok, 'tests-full': 'failure' }).length === 1, 'full run red');
   assert(sealNeeded({ full: true, affected: false }, { ...ok, build: 'failure', 'tests-full': 'success' }).length === 1, 'build red');
+  const rules = { full: false, affected: false, rules: true };
+  assert(sealNeeded(rules, { ...ok, rules: 'success' }).length === 0, 'Rules from main green');
+  for (const r of ['failure', 'skipped', undefined])
+    assert(
+      sealNeeded(rules, { ...ok, rules: r }).length === 1,
+      `Rules from main ${r ?? 'missing'} fails a pull request (project-state#4413)`,
+    );
+  assert(
+    sealNeeded(none, { ...ok, rules: 'skipped' }).length === 0,
+    'a run that is no pull request (a push to main) runs none of the guards',
+  );
+  assert(sealNeeded(none, { ...ok, rules: 'failure' }).length === 1, 'a Rules from main job that ran red stays red');
   const rust = { full: false, affected: false, rust: true };
   assert(sealNeeded(rust, { ...ok, rust: 'success' }).length === 0, 'Rust job green');
   assert(sealNeeded(rust, { ...ok, rust: 'failure' }).length === 1, 'Rust job red');

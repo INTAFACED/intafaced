@@ -49,7 +49,6 @@ export const accountApi = ({ mutateRecord, queryRecord, listRecord }: PortalTool
     return area.success ? mutateRecord(record, { ...input, area: area.data }) : portalRefusal('rGeneric');
   };
   return {
-    // ---- business profile (merchant.businessProfile.*) ----
     profileGet: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_BUSINESS_PROFILE_GET, { merchantId }, signal),
     profileHistory: (merchantId: string, cursor: string | undefined, signal?: AbortSignal) =>
       queryRecord(PAY_MERCHANT_BUSINESS_PROFILE_HISTORY, { merchantId, limit: 25, ...cursorPart(cursor) }, signal),
@@ -67,7 +66,6 @@ export const accountApi = ({ mutateRecord, queryRecord, listRecord }: PortalTool
       mutateRecord(PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL, { merchantId, enabled }),
     onboardingProgress: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_ONBOARDING_PROGRESS, { merchantId }, signal),
 
-    // ---- team, with the filters the service now applies ----
     teamPage: (cursor: string | undefined, filters: { status?: string; role?: string; search?: string }, signal?: AbortSignal) =>
       listRecord(
         PAY_MERCHANT_OPS_TEAM_LIST,
@@ -81,7 +79,6 @@ export const accountApi = ({ mutateRecord, queryRecord, listRecord }: PortalTool
         signal,
       ),
 
-    // ---- activity ----
     activityList: (
       cursor: string | undefined,
       filters: { objectType?: string; action?: string; actorId?: string; from?: string; to?: string; search?: string },
@@ -96,7 +93,6 @@ export const accountApi = ({ mutateRecord, queryRecord, listRecord }: PortalTool
         signal,
       ),
 
-    // ---- network ----
     subList: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_SUBMERCHANT_LIST, { merchantId, limit: 100 }, signal),
     subGet: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_SUBMERCHANT_GET, { merchantId }, signal),
     subSummary: (merchantId: string, signal?: AbortSignal) =>

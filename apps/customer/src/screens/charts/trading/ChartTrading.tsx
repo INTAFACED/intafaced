@@ -35,6 +35,7 @@ import { onTick, protectionCheck, samePrice, snapToTick } from './chart-orders';
 import './chart-trading.css';
 import { boxColours } from '../../../shared/box-colours';
 import { pricePane, useChartOverlay, type PricePaneHost } from '../../../shared/chart-overlay';
+import { Button, Field, Select } from '../deps';
 
 type Side = 'buy' | 'sell';
 type Note = { tone: 'good' | 'bad'; text: string; code?: string };
@@ -42,7 +43,7 @@ type Move =
   | { stage: 'protect'; order: Order; price: string; distance: string; limit: string }
   | { stage: 'review'; order: Order; price: string; draft: Draft; preview: Preview };
 
-export const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
+const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
 
 export interface ChartTradingProps {
   host: ChartHost | null;
@@ -405,7 +406,8 @@ export function ChartTrading({
               const y = drag?.id === order.id ? drag.y : yOf(order.price);
               if (y === null) return null;
               return (
-                <button
+                <Button
+                  tone="bare"
                   key={order.id}
                   type="button"
                   className="ct-line ct-line--order"
@@ -429,11 +431,12 @@ export function ChartTrading({
                   onLostPointerCapture={onHandleCancel}
                 >
                   {t(order.side === 'buy' ? 'Buy' : 'Sell')} {order.remaining} {market.base}
-                </button>
+                </Button>
               );
             })}
             {cursor && !locked && orderButton && (
-              <button
+              <Button
+                tone="bare"
                 type="button"
                 className="ct-plus"
                 data-testid="chart-axis-plus"
@@ -443,7 +446,7 @@ export function ChartTrading({
                 onClick={() => openTicketAt(cursor.price)}
               >
                 +
-              </button>
+              </Button>
             )}
             {menu && !locked && (
               <div
@@ -452,15 +455,15 @@ export function ChartTrading({
                 aria-label={t('Chart order menu')}
                 style={{ insetBlockStart: `${menu.y}px`, insetInlineStart: `${menu.x}px` }}
               >
-                <button type="button" role="menuitem" onClick={() => openTicketAt(menu.price, 'buy')}>
+                <Button tone="bare" type="button" role="menuitem" onClick={() => openTicketAt(menu.price, 'buy')}>
                   {t('Chart menu buy', { price: fmtPrice(menu.price, market.tickSize) })}
-                </button>
-                <button type="button" role="menuitem" onClick={() => openTicketAt(menu.price, 'sell')}>
+                </Button>
+                <Button tone="bare" type="button" role="menuitem" onClick={() => openTicketAt(menu.price, 'sell')}>
                   {t('Chart menu sell', { price: fmtPrice(menu.price, market.tickSize) })}
-                </button>
-                <button type="button" role="menuitem" onClick={() => setMenu(null)}>
+                </Button>
+                <Button tone="bare" type="button" role="menuitem" onClick={() => setMenu(null)}>
                   {t('Chart menu close')}
-                </button>
+                </Button>
               </div>
             )}
           </div>,
@@ -488,53 +491,53 @@ export function ChartTrading({
           {refusal}
         </p>
       )}
-      <button type="button" aria-expanded={open} disabled={locked} onClick={() => setOpen((v) => !v)}>
+      <Button tone="bare" type="button" aria-expanded={open} disabled={locked} onClick={() => setOpen((v) => !v)}>
         {t('Order on chart')}
-      </button>
+      </Button>
       {open && (
         <form className="ct-ticket" aria-label={t('Chart order ticket')} onSubmit={place}>
           <fieldset disabled={locked || busy}>
-            <label className="cw-select cw-select--inline">
-              <span>{t('Chart side')}</span>
-              <select
-                value={side}
-                onChange={(event) => {
-                  setSide(event.target.value as Side);
-                  setReview(null);
-                }}
-              >
-                <option value="buy">{t('Buy')}</option>
-                <option value="sell">{t('Sell')}</option>
-              </select>
-            </label>
-            <label className="cw-select cw-select--inline">
-              <span>{t('Chart limit price', { quote: market.quote })}</span>
-              <input
-                ref={priceField}
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                value={price}
-                onChange={(event) => {
-                  setPrice(event.target.value);
-                  setReview(null);
-                }}
-              />
-            </label>
-            <label className="cw-select cw-select--inline">
-              <span>{t('Chart amount', { base: market.base })}</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                value={amount}
-                onChange={(event) => {
-                  setAmount(event.target.value);
-                  setReview(null);
-                }}
-              />
-            </label>
-            <button type="submit">{t('Place')}</button>
+            <Select
+              className="cw-select cw-select--inline"
+              label={t('Chart side')}
+              value={side}
+              onChange={(value) => {
+                setSide(value as Side);
+                setReview(null);
+              }}
+              options={[
+                { value: 'buy', label: t('Buy') },
+                { value: 'sell', label: t('Sell') },
+              ]}
+            />
+            <Field
+              ref={priceField}
+              className="cw-select cw-select--inline"
+              label={t('Chart limit price', { quote: market.quote })}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={price}
+              onChange={(event) => {
+                setPrice(event.target.value);
+                setReview(null);
+              }}
+            />
+            <Field
+              className="cw-select cw-select--inline"
+              label={t('Chart amount', { base: market.base })}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={amount}
+              onChange={(event) => {
+                setAmount(event.target.value);
+                setReview(null);
+              }}
+            />
+            <Button tone="bare" type="submit">
+              {t('Place')}
+            </Button>
           </fieldset>
         </form>
       )}
@@ -556,28 +559,28 @@ export function ChartTrading({
               feeAsset: review.preview.feeAsset ?? '',
             })}
           </p>
-          <button type="button" onClick={confirm} disabled={busy || locked}>
+          <Button tone="bare" type="button" onClick={confirm} disabled={busy || locked}>
             {t('Confirm')}
-          </button>
-          <button type="button" onClick={() => setReview(null)} disabled={busy}>
+          </Button>
+          <Button tone="bare" type="button" onClick={() => setReview(null)} disabled={busy}>
             {t('Cancel')}
-          </button>
+          </Button>
         </div>
       )}
       {lost && (
-        <button type="button" onClick={sendAgain} disabled={busy || locked} data-testid="chart-send-again">
+        <Button tone="bare" type="button" onClick={sendAgain} disabled={busy || locked} data-testid="chart-send-again">
           {t('Chart send again')}
-        </button>
+        </Button>
       )}
       {move?.stage === 'protect' && (
         <div className="lt-toolbar" role="alertdialog" aria-label={t('Chart protection title')} data-testid="chart-protection">
           <p>{t('Chart protection ask', { price: fmtPrice(move.price, market.tickSize), distance: move.distance, limit: move.limit })}</p>
-          <button type="button" disabled={busy || locked} onClick={() => void run(() => reviewMove(move.order, move.price))}>
+          <Button tone="bare" type="button" disabled={busy || locked} onClick={() => void run(() => reviewMove(move.order, move.price))}>
             {t('Chart protection continue')}
-          </button>
-          <button type="button" onClick={() => setMove(null)} disabled={busy}>
+          </Button>
+          <Button tone="bare" type="button" onClick={() => setMove(null)} disabled={busy}>
             {t('Cancel')}
-          </button>
+          </Button>
         </div>
       )}
       {move?.stage === 'review' && (
@@ -592,12 +595,12 @@ export function ChartTrading({
             })}
           </p>
           <p>{t('Chart move note')}</p>
-          <button type="button" onClick={confirmMove} disabled={busy || locked}>
+          <Button tone="bare" type="button" onClick={confirmMove} disabled={busy || locked}>
             {t('Confirm')}
-          </button>
-          <button type="button" onClick={() => setMove(null)} disabled={busy}>
+          </Button>
+          <Button tone="bare" type="button" onClick={() => setMove(null)} disabled={busy}>
             {t('Cancel')}
-          </button>
+          </Button>
         </div>
       )}
       {note && (

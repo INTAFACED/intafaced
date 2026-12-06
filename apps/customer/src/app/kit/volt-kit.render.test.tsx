@@ -187,6 +187,10 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
       'body',
       'label',
       'micro',
+      'pane',
+      'caption',
+      'readout',
+      'notice',
     ]);
     const controls = block('controls');
     expect(controls.querySelector('.lit-field-control input[aria-invalid="true"]'), 'a text field with its error').not.toBeNull();
@@ -351,10 +355,10 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
     await type('1,000');
     expect(input.value, 'a comma that could group thousands stays as typed').toBe('1,000');
     expect(box.querySelector('[role="alert"]')?.textContent, 'and is refused, never read as 1').toBe('No thousands separators');
+    await type('12.34');
     await type('12.345');
-    expect(input.value, 'a decimal past the asset’s stays as typed, never cut to another number').toBe('12.345');
-    expect(input.getAttribute('aria-invalid'), 'and marks the box invalid').toBe('true');
-    expect(box.querySelector('[role="alert"]')?.textContent, 'and says why').toBe('Up to 2 decimal places');
+    expect(input.value, 'a decimal past the asset’s cannot be typed: the box keeps what it showed').toBe('12.34');
+    expect(input.getAttribute('aria-invalid'), 'and is still that amount').toBeNull();
     await type('12.3.');
     expect(input.value, 'a second mark stays as typed too').toBe('12.3.');
     expect(box.querySelector('[role="alert"]')?.textContent).toBe('One decimal point only');

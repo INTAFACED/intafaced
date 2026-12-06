@@ -34,7 +34,7 @@ export type SavedLayouts = AccountRecord<DeskLayoutsValue>;
 export type LayoutWrite = RecordWrite;
 
 /** An id from the name and the time: lower-case letters, digits and dashes, unique enough for one person's list. */
-export function layoutId(name: string, now: Date): string {
+function layoutId(name: string, now: Date): string {
   const slug = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
