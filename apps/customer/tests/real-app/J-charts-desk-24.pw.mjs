@@ -4,6 +4,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, api, journeyState } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
+import { MINUTE, minuteStart } from './clock.mjs';
 import { connectWhenAsked } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { doorOk, testDeposit, testVenue, venueForThisFile, venueInfo, venueRecord, venueRunState, walletDoorAct } from './venue.mjs';
@@ -462,6 +463,20 @@ test(`${J} #5 picks the Scanner layout, presses Biggest gainers and chooses a ro
 
   // A row chosen: the biggest riser. The chart and the order panel move to it.
   const chosen = withFigure[0];
+  // TEST: the chosen market's trades on the venue, so its chart draws candles once it moves there (the simulator keeps
+  // prints only from trades, and nobody trades this market on it): a print a minute for five hours, climbing from its
+  // price 24 hours ago towards its mark. The 24 h figures read above are mark against that price, so these change none.
+  const mark = markOf(chosen);
+  const open = Number(read[chosen].changePct) > -1 ? mark / (1 + Number(read[chosen].changePct)) : mark;
+  const nowMin = minuteStart(Date.now());
+  const entries = Array.from({ length: 300 }, (_, i) => ({
+    tradedAt: new Date(nowMin - (305 - i) * MINUTE).toISOString(),
+    price: (open + ((mark - open) * i) / 299 + mark * 0.004 * Math.sin(i / 9)).toFixed(1),
+    amount: '0.1',
+    takerSide: i % 2 ? 'buy' : 'sell',
+  }));
+  const seeded = await testVenue('/test/seed-prints', { symbol: chosen, entries });
+  expect(seeded.status, JSON.stringify(seeded.body)).toBe(200);
   await rows
     .and(page.locator(`[data-symbol="${chosen}"]`))
     .getByRole('button', { name: /: show it on this desk$/ })
@@ -469,6 +484,9 @@ test(`${J} #5 picks the Scanner layout, presses Biggest gainers and chooses a ro
   await expect(marketOf('perps-chart')).toHaveValue(chosen);
   await expect(marketOf('perps-ticket')).toHaveValue(chosen);
   await expect(page).toHaveURL(new RegExp(`symbol=${chosen}`));
+  // The chart draws the chosen market's candles, not an empty plot.
+  await expect(page.getByTestId('perps-chart').getByTestId('pc-host')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('perps-chart').getByText('No trades in this period', { exact: true })).toHaveCount(0);
   run.write({ scannerMarket: chosen });
   await stepPicture(page);
 });
