@@ -67,6 +67,7 @@ import { useDeskChartSwitches } from './desk-chart-switches';
 import { OLDER_PAGE, useOlderCandles } from './older-candles';
 import { DeskChartAlerts } from './DeskChartAlerts';
 import { DeskGoToDate } from './DeskGoToDate';
+import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, PRICE_BASES, useDeskPriceSource } from './desk-price-source';
 import { ChartSession } from './ChartSession';
 import { useOptionOrderLines } from './option-lines';
@@ -236,6 +237,7 @@ export function PerpsChart({
   const { switches, favourites, setFavourite } = useDeskChartSwitches();
   const [favouriteRefused, setFavouriteRefused] = useState<string | null>(null);
   const [dateOpen, setDateOpen] = useState(false);
+  const [replayOpen, setReplayOpen] = useState(false);
   const menuKeys = useRef<Partial<Record<DeskChartMenu, HTMLButtonElement | null>>>({});
   const closeMenu = (refocus = true) => {
     const key = menu ? menuKeys.current[menu.id] : null;
@@ -292,9 +294,14 @@ export function PerpsChart({
   });
   const priceSource = useDeskPriceSource(symbol, chartInterval, limit);
   const onMark = priceSource.basis === 'mark';
-  // The bars drawn: the venue's candles (last trade), or its mark history while Mark is the source.
-  const chart = onMark ? priceSource.bars : older.bars;
-  const behind = onMark ? false : older.behind;
+  // The bars held: the venue's candles (last trade), or its mark history while Mark is the source.
+  const loaded = onMark ? priceSource.bars : older.bars;
+  // The bars drawn: those held, or a bar replay's frozen copy of them up to its cut (J-charts-desk-08 #5).
+  const replay = useDeskReplay(`${chartKey}:${priceSource.basis}`);
+  const replaying = replay.active !== null;
+  const chart = replay.drawn(loaded);
+  // A replay's newest bar is the one it has reached: its price is labelled, not the venue's newest.
+  const behind = onMark || replaying ? false : older.behind;
   const labels = useMemo(
     () => ({
       buy: t('Side buy'),
@@ -445,10 +452,16 @@ export function PerpsChart({
             items={[
               {
                 key: 'go-to-date',
-                label: onMark ? t('Go to date on last') : t('Go to date'),
-                disabled: onMark,
+                label: onMark ? t('Go to date on last') : replaying ? t('Go to date in replay') : t('Go to date'),
+                disabled: onMark || replaying,
                 testId: 'perps-chart-go-to-date',
                 onSelect: () => setDateOpen(true),
+              },
+              {
+                key: 'bar-replay',
+                label: t('Bar replay'),
+                testId: 'perps-chart-bar-replay',
+                onSelect: () => setReplayOpen(true),
               },
               ...PRICE_BASES.map((basis) => ({
                 key: `source-${basis}`,
@@ -538,7 +551,7 @@ export function PerpsChart({
                   mode={look.mode}
                   colourToken={chartColourToken(look)}
                   interval={chartInterval}
-                  resetKey={`${chartKey}:${priceSource.basis}`}
+                  resetKey={`${chartKey}:${priceSource.basis}${replaying ? `:replay:${replay.run}` : ''}`}
                   tickSize={market.tickSize}
                   orderLines={chartLines}
                   fills={[]}
@@ -552,7 +565,7 @@ export function PerpsChart({
                   bare
                   opensOn={range ? undefined : OPENS_ON}
                   behind={behind}
-                  stopsAtFirst={!onMark && older.state === 'ended'}
+                  stopsAtFirst={!onMark && !replaying && older.state === 'ended'}
                 />
               )}
               {chart !== null && chart.length > 0 && !onMark ? (
@@ -575,12 +588,14 @@ export function PerpsChart({
                 <p className="lt-note chart-reading" role="status">
                   {t('Reading the venue')}
                 </p>
-              ) : !onMark && older.atStart && older.state !== 'idle' ? (
+              ) : !onMark && !replaying && older.atStart && older.state !== 'idle' ? (
                 <p className="older-note" role="status" data-testid="perps-chart-older" data-state={older.state}>
                   {t(`Older ${older.state}`)}
                 </p>
               ) : null}
-              {behind ? null : <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />}
+              {behind || replaying ? null : (
+                <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
+              )}
               {ownLines.length === 0 ? null : (
                 <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">
                   {ownLines.map((line, n) => (
@@ -599,9 +614,9 @@ export function PerpsChart({
                   ))}
                 </ul>
               )}
-              {onAlertAt ? <PriceBell host={host} bars={chart ?? NO_BARS} onAlert={onAlertAt} /> : null}
+              {onAlertAt && !replaying ? <PriceBell host={host} bars={chart ?? NO_BARS} onAlert={onAlertAt} /> : null}
             </div>
-            {dateOpen && !onMark ? (
+            {dateOpen && !onMark && !replaying ? (
               <DeskGoToDate
                 key={chartKey}
                 host={chart !== null && chart.length > 0 ? host : null}
@@ -609,6 +624,9 @@ export function PerpsChart({
                 reach={older.reach}
                 onClose={() => setDateOpen(false)}
               />
+            ) : null}
+            {replayOpen && loaded !== null && loaded.length > 0 ? (
+              <DeskBarReplay bars={loaded} replay={replay} onClose={() => setReplayOpen(false)} />
             ) : null}
             <DeskChartTools
               idPrefix={menuId}
@@ -622,8 +640,13 @@ export function PerpsChart({
               onClose={closeMenu}
               own={own}
             />
-            {layers.orders?.(chart !== null && chart.length > 0 ? host : null)}
-            <DeskChartAlerts host={chart !== null && chart.length > 0 ? host : null} market={market} levels={switches.alertLevels} />
+            {/* A replay shows past bars, not the market now: the chart's order entry and alerts are off while it runs. */}
+            {layers.orders?.(chart !== null && chart.length > 0 && !replaying ? host : null)}
+            <DeskChartAlerts
+              host={chart !== null && chart.length > 0 && !replaying ? host : null}
+              market={market}
+              levels={switches.alertLevels}
+            />
             <div className="chart-footer" data-testid="perps-chart-foot">
               <div
                 className="timeframe-row chart-timeframes"
