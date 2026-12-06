@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { compare, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
-import { type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
+import { partial } from '@intafaced/service-kit/testing';
+import {
+  VenueRefusalError,
+  type UserVenue,
+  type UserVenueAccount,
+  type UserVenueAccountSummary,
+  type VenueIntent,
+} from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { marginUseOf } from './desk-snapshot.js';
 import { InMemoryMarginUseStore } from './margin-use-store.js';
@@ -208,5 +215,75 @@ describe('the margin-use warning, on by default', () => {
     expect(await w.watch.tick()).toMatchObject({ read: 0 });
     expect(w.warnings).toEqual([]);
     await expect(w.watch.workItems(PERSON)).rejects.toMatchObject({ code: MARGIN_USE_LEVELS_UNSET });
+  });
+  it('a read the venue budget refused is no reading: no warning, no mark set or re-armed, nothing kept (#13672)', async () => {
+    const VENUE_ID = 'hyperliquid-testnet';
+    const owner = '0x00000000000000000000000000000000000000d3';
+    const at = new Date(Date.UTC(2026, 11, 5, 8, 0, 0));
+    let used: string | 'refused' = '85';
+    const summary = (usedMargin: string): UserVenueAccountSummary => ({
+      asset: 'USDC',
+      equity: a('100'),
+      free: a('0'),
+      usedMargin: a(usedMargin),
+      maintenanceMargin: a('0'),
+      marginRatio: { known: false },
+    });
+    const venue = partial<UserVenue>({
+      venue: partial<UserVenue['venue']>({ id: VENUE_ID, proofLevel: 'partner-sandbox' }),
+      accountSummary: async () => {
+        // The refusal `readOnce` (packages/venue-hyperliquid/src/core.ts) gives a read it held back without sending it.
+        if (used === 'refused')
+          throw new VenueRefusalError({
+            venueId: VENUE_ID,
+            code: 'venue_down',
+            detail: "info clearinghouseState not sent: the venue's rate limit holds reads for 8 s more",
+          });
+        return { venueId: VENUE_ID, value: summary(used), asOf: at };
+      },
+    });
+    const store = new InMemoryMarginUseStore();
+    const warnings: MarginUseWarning[] = [];
+    const kept: string[] = [];
+    const watch = new MarginUseWatch({
+      venue: async () => venue,
+      accounts: async () => [{ userId: PERSON, owner, subAccount: null }],
+      store,
+      keepForMarginHistory: async (account) => {
+        kept.push(account.owner);
+      },
+      publish: async (w) => {
+        warnings.push(w);
+      },
+      levels: LEVELS,
+      now: () => at,
+    });
+    const who = { userId: PERSON, venueId: VENUE_ID, owner, subAccount: null };
+    const marks = async () => Promise.all(LEVELS.map((l) => store.mark(who, l)));
+
+    // Refused before any reading: no warning and no mark, as if the round never happened.
+    used = 'refused';
+    expect(await watch.tick()).toMatchObject({ read: 1, failed: 1, published: 0 });
+    expect(warnings).toEqual([]);
+    expect(kept).toEqual([]);
+    expect(await marks()).toEqual([null, null]);
+
+    // Past 80: one warning, the 80 level disarmed.
+    used = '85';
+    expect(await watch.tick()).toMatchObject({ failed: 0, published: 1 });
+    const disarmed = await marks();
+    expect(disarmed[0]).toMatchObject({ armed: false, crossing: 0 });
+
+    // Refused while past it: the level is not re-armed (it would warn again) and Home keeps the item.
+    used = 'refused';
+    expect(await watch.tick()).toMatchObject({ failed: 1, published: 0 });
+    expect(await marks()).toEqual(disarmed);
+    expect(await watch.workItems(PERSON)).toHaveLength(1);
+    expect(kept).toHaveLength(1);
+
+    // Still past it once read again: still one warning.
+    used = '85';
+    await watch.tick();
+    expect(warnings).toHaveLength(1);
   });
 });

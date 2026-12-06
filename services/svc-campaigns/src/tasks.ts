@@ -386,8 +386,6 @@ export class TaskService {
     this.now = options.now ?? (() => new Date());
   }
 
-  // ── Events ────────────────────────────────────────────────────────────────
-
   /**
    * One settled fill. Idempotent: progress rows are keyed by the fill id, and a completion is written once. Returns how
    * many campaigns it moved, for the logs.
@@ -621,8 +619,6 @@ export class TaskService {
     }
     return decided;
   }
-
-  // ── Customer (own account only) ───────────────────────────────────────────
 
   async progress(input: { campaignId: string; accountId: string; forwarded?: Record<string, string> }): Promise<TaskProgress> {
     const row = await this.taskCampaign(input.campaignId);
@@ -1028,8 +1024,6 @@ export class TaskService {
     });
   }
 
-  // ── Welcome checklist (CM-rewards-hub-03) ─────────────────────────────────
-
   /**
    * An account signed up (`identity.user.created`): its welcome window opens then, under the welcome campaign that was
    * live at that moment (the one started last), or none. Written once; a redelivered sign-up changes nothing.
@@ -1256,8 +1250,6 @@ export class TaskService {
     return { account, campaign, events: new Map(rows.map((r) => [r.event, r.occurred_at])) };
   }
 
-  // ── Operators (campaigns:ops) ─────────────────────────────────────────────
-
   /** The payout board (J-campaigns-19 #1 #2): every intent by where it stands, with its keys and its payment. Read only. */
   payoutBoard(input: { campaignId?: string }): Promise<PayoutBoard> {
     return payoutBoard(this.sql, input);
@@ -1361,8 +1353,6 @@ export class TaskService {
     >`SELECT *, amount::text AS amount FROM campaigns.pot_fundings ORDER BY created_at DESC LIMIT 200`;
     return rows.map(toFunding);
   }
-
-  // ── Reads ─────────────────────────────────────────────────────────────────
 
   /** A task campaign a customer may see, with steps. Anything else reads `campaign.unknown`, or `campaigns.no_tasks`. */
   private async taskCampaign(id: string): Promise<TaskCampaignRow> {

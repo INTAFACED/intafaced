@@ -18,6 +18,7 @@ import {
   SECURITY_LOCK_UNLOCK_STEP_UP_SCOPE,
 } from './identity.js';
 import { RECOVERY_KEY_STEP_UP_PURPOSE, RECOVERY_KEY_STEP_UP_SCOPE } from './identity-recovery.js';
+import { DEVICE_KEY_STEP_UP_PURPOSE, DEVICE_KEY_STEP_UP_SCOPE } from './device-signature.js';
 
 /** How long the user has to answer the passkey or authenticator after begin. */
 export const CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS = 120;
@@ -841,6 +842,17 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     emptyOk: [],
     decimalFields: [],
     fixed: {},
+  },
+  {
+    scope: DEVICE_KEY_STEP_UP_SCOPE,
+    purpose: DEVICE_KEY_STEP_UP_PURPOSE,
+    clientFields: ['fingerprint', 'clientRequestId'],
+    targetField: 'fingerprint',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+    shapes: { fingerprint: (value) => /^[0-9a-f]{64}$/.test(value) },
   },
   {
     scope: 'identity.step_up.sub_account_delete',

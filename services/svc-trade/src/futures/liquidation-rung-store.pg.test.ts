@@ -15,7 +15,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { formatAmount, InsufficientFundsError, parseAmount as amt, type AccountRef, type PostRequest } from '@intafaced/ledger-client';
+import {
+  formatAmount,
+  InsufficientFundsError,
+  stampPostAttempts,
+  parseAmount as amt,
+  type AccountRef,
+  type PostRequest,
+} from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import { ABANDONED_PARKED, runLiquidationTick, type LiquidationTickDeps } from './liquidation-tick.js';
@@ -29,6 +36,12 @@ import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 
 /** The tick's ledger, as this test drives it: its door posts through this `post`. */
 type LedgerWithPost = LiquidationTickDeps['ledger'] & Pick<MemoryLedgerBook, 'post' | 'getTxByKey'>;
+
+/** The ledger's refusal of one first attempt, as the HTTP client stamps it: it proves nothing booked. */
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -176,7 +189,7 @@ describe('liquidation rungs (Postgres)', () => {
             .reduce((sum, e) => sum + e.amount, 0n);
           const firstTime = !booked.has(req.idempotencyKey);
           if (potTake > 0n && firstTime && potTake > pot.amount) {
-            throw new InsufficientFundsError('user:position-pot', 'USDT', formatAmount(potTake), formatAmount(pot.amount));
+            throw firstAttempt(new InsufficientFundsError('user:position-pot', 'USDT', formatAmount(potTake), formatAmount(pot.amount)));
           }
           if (firstTime) pot.amount -= potTake;
           posts.push(req);

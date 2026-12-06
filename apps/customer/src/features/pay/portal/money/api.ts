@@ -49,7 +49,6 @@ export type ListQuery = { status?: string; assetId?: string; from?: string; to?:
 const only = (q: ListQuery) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== ''));
 
 export const moneyApi = ({ queryRecord, mutateRecord }: PortalTools) => ({
-  // ---- reads that were here first ------------------------------------------------------------------
   settlement: (settlementId: string, signal?: AbortSignal) => queryRecord(PAY_SETTLEMENT_GET, { settlementId }, signal),
   control: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_GET, { merchantId }, signal),
   reserve: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_RESERVE, { merchantId }, signal),
@@ -75,7 +74,6 @@ export const moneyApi = ({ queryRecord, mutateRecord }: PortalTools) => ({
     mutateRecord(PAY_MERCHANT_CONTROL_APPROVALS_DECIDE, input),
   cancelApproval: (input: { approvalId: string; reason: string }) => mutateRecord(PAY_MERCHANT_CONTROL_APPROVALS_CANCEL, input),
 
-  // ---- pages (a server cursor each) ----------------------------------------------------------------
   settlementPage: (merchantId: string, q: ListQuery, cursor: string | undefined, signal?: AbortSignal) =>
     queryRecord(PAY_SETTLEMENT_LIST, { merchantId, limit: 25, ...only(q), ...(cursor ? { cursor } : {}) }, signal),
   settlementLines: (settlementId: string, cursor: string | undefined, signal?: AbortSignal) =>
@@ -113,14 +111,12 @@ export const moneyApi = ({ queryRecord, mutateRecord }: PortalTools) => ({
   refundablePayments: (merchantId: string, search: string, signal?: AbortSignal) =>
     queryRecord(PAY_PAYMENT_LIST, { merchantId, limit: 10, ...(search ? { search } : {}) }, signal),
 
-  // ---- payout: ask, or send ------------------------------------------------------------------------
   /** Asks for a second person's approval. The service answers `approval_not_required` below the approval limit. */
   requestPayoutApproval: (input: { merchantId: string; settlementId: string; railId: string }) =>
     mutateRecord(PAY_MERCHANT_CONTROL_APPROVALS_REQUEST, input),
   /** Sends the payout straight away to the saved destination, when no approval is needed. */
   sendPayout: (input: { settlementId: string; railId: string }) => mutateRecord(PAY_SETTLEMENT_PAYOUT, input),
 
-  // ---- limits, tiers, pricing history --------------------------------------------------------------
   limitOpen: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_LIMITS_OPEN, { merchantId }, signal),
   limitRequestIncrease: (input: { merchantId: string; requestId: string; caps: PayCap[]; reason: string }) =>
     mutateRecord(PAY_MERCHANT_CONTROL_LIMITS_REQUEST_INCREASE, input),
@@ -134,14 +130,12 @@ export const moneyApi = ({ queryRecord, mutateRecord }: PortalTools) => ({
   feeRates: (input: { merchantId: string; from: string; to: string; assetId?: string }, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_ANALYTICS_FEES, { ...input, bucket: 'day', limit: 1 }, signal),
 
-  // ---- conversion (sandbox) ------------------------------------------------------------------------
   conversionList: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_CONVERSION_LIST, { merchantId, limit: 50 }, signal),
   conversionGet: (conversionId: string, signal?: AbortSignal) => queryRecord(PAY_CONVERSION_GET, { conversionId }, signal),
   conversionQuote: (input: { merchantId: string; settlementId: string; fromAsset: string; toAsset: string; fromAmount: string }) =>
     mutateRecord(PAY_CONVERSION_QUOTE, input),
   conversionExecute: (input: { requestId: string; quoteId: string }) => mutateRecord(PAY_CONVERSION_EXECUTE, input),
 
-  // ---- exports -------------------------------------------------------------------------------------
   moneyExportCreate: (input: {
     requestId: string;
     kind: PayExportKind;

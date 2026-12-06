@@ -34,8 +34,8 @@
  *   - main is back (mainBack): no main run's re-run attempt is still going, the baseline's named run has its report, every
  *     other main run a row names has finished (with no report it is skipped by the verdict since 12 Nov, run 4084), and,
  *     when a row says the API rate limit was hit, the budget has VERDICT_CALLS left.
- * It runs after each Real-app journeys run on main ends (main-trust.yml post-merge, `prs`), so it follows main's
- * report coming back within minutes, and on the hourly `revive` tick after the main pass, for any other input outage.
+ * It runs on the hourly `revive` tick after the main pass (main-trust.yml); until 5 Dec 2026 it also ran after each
+ * journeys run on main, about 240 calls an hour of the workflow token's budget (intafaced#13595).
  *
  * A refused request (403, 429) stops the tick, never retried, and opens one issue (REFUSED_TITLE) when GitHub still takes it;
  * a spent hourly budget (remaining 0, with its reset: refusal.mjs budgetSpentUntil) stops it too, with no issue, since the
@@ -43,14 +43,15 @@
  *
  *   node tooling/ci/journeys-revive.mjs        main runs, then pull requests (GITHUB_REPOSITORY; DRY_RUN=1 writes nothing;
  *                                              CI sets GH_TOKEN, by hand it reads through gh: github-fetch.mjs)
- *   node tooling/ci/journeys-revive.mjs prs    pull requests only
  *   node tooling/ci/journeys-revive.mjs main   main runs only (after each CI run on main: GitHub's cron here runs late or never)
  *   node tooling/ci/journeys-revive.mjs held   open armed pull requests held only by main's reds that main has since lost
  *                                              get a fresh head (heldTick; FACTORY_APP_KEY, after each journeys run on main)
- *   node tooling/ci/journeys-revive.mjs held-checks   the same for a Customer Money browser checks red main has since lost
- *                                              (heldChecksTick; after each run of that check on main)
+ *   node tooling/ci/journeys-revive.mjs held-checks <workflow>   the same for a red of a HELD_CHECKS workflow main has since
+ *                                              lost (heldChecksTick; after each run of Customer Money browser checks, the
+ *                                              default, or each green CI run, on main)
  * Its tests: tooling/ci/journeys-revive.test.mjs.
  */
+import { readFileSync } from 'node:fs';
 import { runJobs } from './run-jobs.mjs';
 import { downloadReport, isMainRun, JOURNEYS_FILE } from './journey-verdict.mjs';
 import { AUTO_REVERT_BRANCH, JOURNEY_TEST, journeyOf } from './journey-seal.mjs';
@@ -248,12 +249,17 @@ export function ownRed(jobs) {
 export async function prTick({ repo, now, io }) {
   const out = [];
   let back = null;
+  // The open pull requests, read once (one page per 100), not one read per red run: a day's red runs name the same few
+  // dozen pull requests again and again, and the read per run was most of this pass's calls (#13393). One not in the
+  // list is closed or merged, as a read of it would have said.
+  let open = null;
   for (const run of prCandidates(await io.listPrRuns(), { repo, now })) {
     const name = `pull request run ${run.run_number} (${run.id}) attempt ${run.run_attempt}`;
     const n = run.pull_requests?.[0]?.number;
     if (!n) continue;
-    const pr = await io.pull(n);
-    if (pr.state !== 'open' || pr.draft || pr.head?.sha !== run.head_sha) continue;
+    open ??= new Map((await io.openPulls()).map((p) => [p.number, p]));
+    const pr = open.get(n);
+    if (!pr || pr.state !== 'open' || pr.draft || pr.head?.sha !== run.head_sha) continue;
     const newer = (await io.headRuns(run.head_sha)).some((r) => r.run_number > run.run_number);
     if (newer) continue;
     const jobs = await io.jobs(run);
@@ -380,15 +386,24 @@ export function heldOnly({ repo, pr, run, jobs, rows, main, changed = null }) {
 export async function heldTick({ repo, now, io }) {
   const out = [];
   let main;
-  for (const pr of await io.openPulls()) {
+  const pulls = await io.openPulls();
+  const armed = (pr) => !pr.draft && pr.auto_merge && pr.head?.repo?.full_name === repo && !heldLabel(pr);
+  // Each armed head's journeys runs from a few pages of the workflow's newest runs, shared by every pull request; a head
+  // not in them is read alone, as before (#13393).
+  const listed = await runsOnHeads(
+    io,
+    JOURNEYS_FILE,
+    pulls.filter(armed).map((pr) => pr.head.sha),
+  );
+  for (const pr of pulls) {
     if (pr.draft || !pr.auto_merge || pr.head?.repo?.full_name !== repo) continue;
     // Held by the factory, as the pull holds it (project-state tooling/pull/next.mjs): a fresh head would only spend runs.
-    const label = (pr.labels ?? []).map((l) => l?.name ?? l).find((l) => HELD_LABELS.includes(l));
+    const label = heldLabel(pr);
     if (label) {
       out.push(`#${pr.number}: labelled ${label}, left as it is`);
       continue;
     }
-    const runs = (await io.headRuns(pr.head.sha)).sort((a, b) => b.run_number - a.run_number);
+    const runs = [...(listed.get(pr.head.sha) ?? (await io.headRuns(pr.head.sha)))].sort((a, b) => b.run_number - a.run_number);
     const run = runs[0];
     if (!run || run.status !== 'completed' || run.conclusion !== 'failure') continue;
     const jobs = await io.jobs(run);
@@ -441,7 +456,13 @@ async function freshHead(pr, said, io) {
  * 08:07 to 08:53 UTC on 4 Dec 2026 (#12870 with #12877, fixed by #13111); #12989 and #13070, red on that step alone since
  * 07:44, stayed held an hour after main recovered, until a person updated them (project-state#2548).
  */
-export const HELD_CHECKS = [{ workflow: 'Customer Money browser checks', file: 'customer-money-browser.yml', job: 'Money browser checks' }];
+export const HELD_CHECKS = [
+  { workflow: 'Customer Money browser checks', file: 'customer-money-browser.yml', job: 'Money browser checks', timeouts: true },
+  // CI's tests, read by test file (failedTestFiles). Planted: main red on the perp desk's live book test from #12953 (14:56
+  // UTC on 5 Dec) until #13823; 11 armed pull requests whose Tests and Tests a year ahead failed on that file alone stayed
+  // red after main had it fixed, each waiting for its builder to merge main (project-state#2548, 19:00 UTC).
+  { workflow: 'CI', file: 'ci.yml', reds: (jobs) => failedTestFiles(jobs) },
+];
 /** Pull requests are read for RECOVERY_HOURS after main recovers (on 4 Dec two were still held an hour after); later, an
  *  owner merges main by hand (AGENTS.md, How work flows 4), and the pass spends no reads on old recoveries. */
 export const RECOVERY_HOURS = 6;
@@ -449,32 +470,132 @@ export const RECOVERY_HOURS = 6;
 export const SEAL_WORKFLOW = 'CI merge seal';
 const GREEN = ['success', 'skipped', 'neutral'];
 
-/** The failed steps of a check's run, or null when a job other than `job` is red (a red of the pull request's own). */
-export function failedStepsOf(jobs, job) {
-  const red = jobs.filter((j) => !GREEN.includes(j.conclusion));
-  if (red.some((j) => j.name !== job)) return null;
-  return red.flatMap((j) => (j.steps ?? []).filter((s) => s.conclusion === 'failure').map((s) => s.name));
+/**
+ * A check's job stopped by its own `timeout-minutes` (`minutes`), not by a newer run or a person: GitHub calls both
+ * `cancelled`, and only a job stopped by its limit has run that long. Planted: from 23:52 UTC on 5 Dec to 01:42 UTC on 6
+ * Dec every Money browser checks run on main, and those of #13816, #13883 and #13888, stopped at 20 min 12-17 s with every
+ * test so far green, on "Perp desk frame on the demo world" or the step after it; their seals failed "cancelled" and the
+ * held pass, reading only `failure`, never brought them onto main once main ran inside its limit (project-state#2548).
+ */
+export function timedOut(job, minutes) {
+  if (!minutes || job?.conclusion !== 'cancelled' || !job.started_at || !job.completed_at) return false;
+  return Date.parse(job.completed_at) - Date.parse(job.started_at) >= minutes * 60_000;
+}
+
+/** A finished run that may hold a job stopped by `minutes` (it lasted that long), so its jobs are worth reading. */
+const mayHaveTimedOut = (run, minutes) =>
+  Boolean(minutes) &&
+  run.conclusion === 'cancelled' &&
+  Date.parse(run.updated_at) - Date.parse(run.run_started_at ?? run.created_at) >= minutes * 60_000;
+
+/** The `timeout-minutes` of the job named `job` in a workflow's text, or null when it sets none. */
+export function jobLimitMinutes(yaml, job) {
+  const at = yaml.search(new RegExp(`^( +)name: ${job.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
+  if (at < 0) return null;
+  const indent = /^( +)/.exec(yaml.slice(at))[1];
+  const rest = yaml.slice(at).split('\n').slice(1);
+  for (const line of rest) {
+    if (line.trim() && !line.startsWith(indent)) break;
+    const m = new RegExp(`^${indent}timeout-minutes: (\\d+)`).exec(line);
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
+/** The time limit a held check's job is stopped at, read from its workflow on this checkout (main's), or null. */
+export function checkLimitMinutes(check) {
+  if (!check.timeouts) return null;
+  return jobLimitMinutes(readFileSync(new URL(`../../.github/workflows/${check.file}`, import.meta.url), 'utf8'), check.job);
 }
 
 /**
- * Main's last recovery of a check, from its runs on main (finished, not cancelled or skipped, in the window): `recovered`,
- * its oldest green run after its newest red one, and `steps`, the steps its red runs since the green run before them
- * failed. null when main's newest such run is not green, or no red one is in the window.
+ * The failed steps of a check's run, or null when a job other than `job` is red (a red of the pull request's own). A job
+ * stopped by its time limit (`minutes`, timedOut) is red on the step it was stopped in.
  */
-export async function mainRecovery({ repo, now, runs, io, job }) {
+export function failedStepsOf(jobs, job, minutes = null) {
+  const red = jobs.filter((j) => !GREEN.includes(j.conclusion));
+  if (red.some((j) => j.name !== job)) return null;
+  return red.flatMap((j) =>
+    (j.steps ?? []).filter((s) => s.conclusion === 'failure' || (s.conclusion === 'cancelled' && timedOut(j, minutes))).map((s) => s.name),
+  );
+}
+
+/** CI's test shards (ci.yml `test-full`, `ahead`): today's names its failing files in a `Failing: …` step, a year
+ *  ahead's names none. */
+const CI_TESTS = /^Tests(?: a year ahead)? \((.+)\)$/;
+/** CI's roll-up of its jobs (ci.yml `CI jobs`): red whenever one of them is, never a red of its own. */
+const CI_ROLLUP = 'CI jobs';
+const FAIL_FILE = /\bFAIL\s+(\S+\.[cm]?[jt]sx?)(?=\s|$)/g;
+
+/**
+ * The test files a CI run's red names (package-relative, as vitest prints them), or null when a red there is one no file
+ * explains: a job other than the test shards and their roll-up, a shard naming no failing file, or a shard red a year
+ * ahead whose same shard passed today (a date's red, the run's own).
+ */
+export function failedTestFiles(jobs) {
+  const red = jobs.filter((j) => !GREEN.includes(j.conclusion) && j.name !== CI_ROLLUP);
+  if (red.some((j) => !CI_TESTS.test(j.name))) return null;
+  const files = new Set();
+  for (const j of red) {
+    const shard = CI_TESTS.exec(j.name)[1];
+    if (j.name.startsWith('Tests a year ahead ')) {
+      if (!red.some((t) => t.name === `Tests (${shard})`)) return null;
+      continue;
+    }
+    const named = (j.steps ?? [])
+      .filter((s) => s.name.startsWith('Failing: '))
+      .flatMap((s) => [...s.name.matchAll(FAIL_FILE)].map((m) => m[1].replace(/^\.\//, '')));
+    if (!named.length) return null;
+    for (const f of named) files.add(f);
+  }
+  return [...files].sort();
+}
+
+/** What a check's run is red on (its failed steps, or for CI its failing test files), or null for a red of its own. */
+const redsOf = (check, jobs, minutes) => (check.reds ? check.reds(jobs) : failedStepsOf(jobs, check.job, minutes));
+
+/**
+ * Main's last recovery of a check, from its runs on main (finished, not skipped, in the window; cancelled only when its job
+ * was stopped by its time limit `minutes`, a red): `recovered`, its oldest green run after its newest red one, and
+ * `steps`, what its red runs since the green run before them failed on (redsOf). null when main's newest such run is not
+ * green, or no red one is in the window. A recovery over RECOVERY_HOURS old reads no more run's jobs: no pull request is
+ * read for it. A cancelled run is read only when it lasted `minutes`, and only until the green run before the reds.
+ */
+export async function mainRecovery({ repo, now, runs, io, check, minutes = null }) {
   const since = now - WINDOW_HOURS * 3600_000;
   const done = runs
-    .filter((r) => isMainRun(r, repo) && r.status === 'completed' && !['cancelled', 'skipped'].includes(r.conclusion))
+    .filter((r) => isMainRun(r, repo) && r.status === 'completed' && r.conclusion !== 'skipped')
+    .filter((r) => r.conclusion !== 'cancelled' || mayHaveTimedOut(r, minutes))
     .filter((r) => Date.parse(r.created_at) >= since)
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.run_number - a.run_number);
-  const lastRed = done.findIndex((r) => r.conclusion !== 'success');
-  if (lastRed < 1) return null;
-  const steps = new Set();
-  for (const r of done.slice(lastRed)) {
-    if (r.conclusion === 'success') break;
-    for (const s of failedStepsOf(await io.jobs(r), job) ?? []) steps.add(s);
+  const read = new Map();
+  const jobsOf = async (r) => (read.has(r.id) ? read.get(r.id) : (read.set(r.id, await io.jobs(r)), read.get(r.id)));
+  // A cancelled run counts as red when its job was stopped by its limit, else it is no verdict and is passed over.
+  const verdict = async (r) =>
+    r.conclusion !== 'cancelled'
+      ? r.conclusion
+      : (await jobsOf(r)).some((j) => j.name === check.job && timedOut(j, minutes))
+        ? 'failure'
+        : null;
+  const seen = [];
+  let at = 0;
+  for (; at < done.length; at++) {
+    const v = await verdict(done[at]);
+    if (v === null) continue;
+    seen.push(done[at]);
+    if (v !== 'success') break;
   }
-  return { recovered: done[lastRed - 1], steps };
+  if (at >= done.length || seen.length < 2) return null;
+  const recovered = seen[seen.length - 2];
+  const steps = new Set();
+  if (now - Date.parse(recovered.created_at) > RECOVERY_HOURS * 3600_000) return { recovered, steps };
+  for (const r of done.slice(at)) {
+    const v = await verdict(r);
+    if (v === null) continue;
+    if (v === 'success') break;
+    for (const s of redsOf(check, await jobsOf(r), minutes) ?? []) steps.add(s);
+  }
+  return { recovered, steps };
 }
 
 /**
@@ -489,28 +610,41 @@ export async function heldChecksTick({ repo, now, io, check = HELD_CHECKS[0] }) 
   const out = [];
   // Main first: with no recovery in the window (most passes), one read and no pull request is read. The workflow token's
   // hourly budget is shared with the seal, and was spent twice on 4 Dec (#13213).
-  const main = await mainRecovery({ repo, now, runs: await io.checkRuns(check.file), io, job: check.job });
+  // A check whose job a time limit can stop reads that limit from its workflow on main (checkLimitMinutes).
+  const minutes = checkLimitMinutes(check);
+  const main = await mainRecovery({ repo, now, runs: await io.checkRuns(check.file), io, check, minutes });
   if (!main) return [`main's newest ${check.workflow} run is not green, or none was red in the window: nothing read`];
   if (now - Date.parse(main.recovered.created_at) > RECOVERY_HOURS * 3600_000)
     return [`main recovered in run ${main.recovered.run_number}, over ${RECOVERY_HOURS} h ago: nothing read`];
-  for (const pr of await io.openPulls()) {
+  const pulls = await io.openPulls();
+  const armed = (pr) => !pr.draft && pr.auto_merge && pr.head?.repo?.full_name === repo && pr.base?.ref === 'main' && !heldLabel(pr);
+  // The check's own pull request runs on each armed head, from a few pages of its newest runs shared by every pull
+  // request: a head whose newest run of the check is not red is passed over with no read of its own. Every other head
+  // reads all its runs, as before (#13393: this read per armed pull request was most of the pass's calls).
+  const checkKey = `.github/workflows/${check.file} pull_request`;
+  const listed = await runsOnHeads(
+    io,
+    check.file,
+    pulls.filter(armed).map((pr) => pr.head.sha),
+    'pull_request',
+  );
+  for (const pr of pulls) {
     // GitHub's update merges the pull request's own base: only one into main is brought onto main.
     if (pr.draft || !pr.auto_merge || pr.head?.repo?.full_name !== repo || pr.base?.ref !== 'main') continue;
-    const label = (pr.labels ?? []).map((l) => l?.name ?? l).find((l) => HELD_LABELS.includes(l));
+    const label = heldLabel(pr);
     if (label) {
       out.push(`#${pr.number}: labelled ${label}, left as it is`);
       continue;
     }
-    // The newest run of each workflow file and trigger on its head, so a dispatch never stands in for the pull request's run.
-    const key = (r) => `${r.path ?? r.name} ${r.event}`;
-    const newest = new Map();
-    for (const r of await io.allHeadRuns(pr.head.sha)) {
-      const o = newest.get(key(r));
-      if (!o || Date.parse(r.created_at) > Date.parse(o.created_at) || (r.created_at === o.created_at && r.id > o.id))
-        newest.set(key(r), r);
+    const seen = listed.get(pr.head.sha);
+    if (seen) {
+      const own = newestByKey(seen).get(checkKey);
+      if (!own || own.status !== 'completed' || !(own.conclusion === 'failure' || mayHaveTimedOut(own, minutes))) continue;
     }
-    const run = newest.get(`.github/workflows/${check.file} pull_request`);
-    if (!run || run.status !== 'completed' || run.conclusion !== 'failure') continue;
+    // The newest run of each workflow file and trigger on its head, so a dispatch never stands in for the pull request's run.
+    const newest = newestByKey(await io.allHeadRuns(pr.head.sha));
+    const run = newest.get(checkKey);
+    if (!run || run.status !== 'completed' || !(run.conclusion === 'failure' || mayHaveTimedOut(run, minutes))) continue;
     const said = `#${pr.number}: ${check.workflow} run ${run.run_number}`;
     // The seal's finished red only follows the others'; a seal still running is waited for.
     const others = [...newest.values()].filter(
@@ -523,9 +657,13 @@ export async function heldChecksTick({ repo, now, io, check = HELD_CHECKS[0] }) 
       );
       continue;
     }
-    const steps = failedStepsOf(await io.jobs(run), check.job);
+    const steps = redsOf(check, await io.jobs(run), minutes);
+    // Cancelled, but not by its time limit (a newer run or a person stopped it): no verdict to act on.
+    if (run.conclusion === 'cancelled' && !steps?.length) continue;
     if (!steps?.length) {
-      out.push(`${said}: its own red (${steps ? 'no failed step' : 'another job'}), left as it is`);
+      out.push(
+        `${said}: its own red (${steps ? 'no failed step' : check.reds ? 'another job, or a red no failing test file explains' : 'another job'}), left as it is`,
+      );
       continue;
     }
     if (Date.parse(run.created_at) >= Date.parse(main.recovered.created_at)) {
@@ -555,6 +693,44 @@ export async function heldChecksTick({ repo, now, io, check = HELD_CHECKS[0] }) 
  * PR #3428; the pull's hold on it went in project-state #3444).
  */
 export const HELD_LABELS = ['blocked', 'parked', 'factory-fix'];
+const heldLabel = (pr) => (pr.labels ?? []).map((l) => l?.name ?? l).find((l) => HELD_LABELS.includes(l));
+
+/** The newest run of each workflow file and trigger among `runs` (newest by created_at, then id). */
+export function newestByKey(runs) {
+  const key = (r) => `${r.path ?? r.name} ${r.event}`;
+  const newest = new Map();
+  for (const r of runs) {
+    const o = newest.get(key(r));
+    if (!o || Date.parse(r.created_at) > Date.parse(o.created_at) || (r.created_at === o.created_at && r.id > o.id)) newest.set(key(r), r);
+  }
+  return newest;
+}
+
+/** Pages of a workflow's newest runs the held passes read before reading a head alone (#13393). */
+export const HEAD_PAGES = 4;
+const RUNS_PAGE = 100;
+
+/**
+ * A workflow's runs on each of `heads`, from at most HEAD_PAGES pages of its newest runs (of `event`, or every event),
+ * stopping once every head is found: Map head -> its runs. A head missing from the map was not in those pages, and its
+ * caller reads it alone, as it did before. A head in the map has every run of its newer than the oldest one listed: a
+ * newer run was created later, so it is listed nearer the top. Measured on 4 Dec 2026 at 18:20 UTC: of 64 armed heads,
+ * three pages of the journeys runs held 59, and four of the Money browser checks' pull request runs held 55.
+ */
+export async function runsOnHeads(io, file, heads, event) {
+  const want = new Set(heads);
+  const found = new Map();
+  for (let page = 1; page <= HEAD_PAGES && found.size < want.size; page++) {
+    const runs = (await io.workflowRuns(file, page, event)) ?? [];
+    for (const r of runs) {
+      if (!want.has(r.head_sha)) continue;
+      if (!found.has(r.head_sha)) found.set(r.head_sha, []);
+      if (!found.get(r.head_sha).some((x) => x.id === r.id)) found.get(r.head_sha).push(r);
+    }
+    if (runs.length < RUNS_PAGE) break;
+  }
+  return found;
+}
 
 /** Why GitHub did not update a branch, from its answer: a 422 says a conflict or a head that moved. */
 export function notUpdated(r) {
@@ -647,7 +823,19 @@ export function githubIo(repo, { writeToken } = {}) {
     // GET /rate_limit spends no budget.
     budget: async () => (await gh('GET', '/rate_limit')).json.resources.core,
     jobLog: async (job) => (await gh('GET', `/repos/${repo}/actions/jobs/${job.id}/logs`, undefined, true)).text,
-    openPulls: async () => (await gh('GET', `/repos/${repo}/pulls?state=open&per_page=100`)).json,
+    // Every open pull request, every page.
+    openPulls: async () => {
+      const out = [];
+      for (let page = 1; ; page++) {
+        const list = (await gh('GET', `/repos/${repo}/pulls?state=open&per_page=100&page=${page}`)).json ?? [];
+        out.push(...list);
+        if (list.length < 100) return out;
+      }
+    },
+    // One page of a workflow's newest runs, of one event or of every event (runsOnHeads).
+    workflowRuns: async (file, page, event) =>
+      (await gh('GET', `/repos/${repo}/actions/workflows/${file}/runs?${event ? `event=${event}&` : ''}per_page=${RUNS_PAGE}&page=${page}`))
+        .json.workflow_runs,
     allHeadRuns: async (sha) => (await gh('GET', `/repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`)).json.workflow_runs,
     // Whether `head` holds commit `base` (the compare from base to head is ahead or identical).
     contains: async (base, head) =>
@@ -710,8 +898,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(1);
   }
   const mode = process.argv[2] ?? 'all';
-  if (!['all', 'main', 'prs', 'held', 'held-checks'].includes(mode)) {
-    console.error(`✖ journeys-revive: unknown mode ${mode} (all, main, prs, held or held-checks)`);
+  if (!['all', 'main', 'held', 'held-checks'].includes(mode)) {
+    console.error(`✖ journeys-revive: unknown mode ${mode} (all, main, held or held-checks)`);
+    process.exit(1);
+  }
+  // held-checks reads the check named after it (main-trust.yml passes the workflow that finished on main).
+  const check = HELD_CHECKS.find((c) => c.workflow === (process.argv[3] || HELD_CHECKS[0].workflow));
+  if (mode === 'held-checks' && !check) {
+    console.error(`✖ journeys-revive: no held check is named ${process.argv[3]} (${HELD_CHECKS.map((c) => c.workflow).join(', ')})`);
     process.exit(1);
   }
   // The held pass updates branches with an App token (a branch updated with GITHUB_TOKEN starts no workflow, so its
@@ -736,16 +930,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       return;
     }
     if (mode === 'held-checks') {
-      const lines = await heldChecksTick({ repo, now: Date.now(), io });
-      console.log(
-        lines.length ? lines.join('\n') : `no open armed pull request is held by a ${HELD_CHECKS[0].workflow} red main has since lost`,
-      );
+      const lines = await heldChecksTick({ repo, now: Date.now(), io, check });
+      console.log(lines.length ? lines.join('\n') : `no open armed pull request is held by a ${check.workflow} red main has since lost`);
       return;
     }
-    if (mode !== 'prs') {
-      const lines = await tick({ repo, now: Date.now(), io, lazy: mode === 'main' });
-      console.log(lines.length ? lines.join('\n') : 'every finished journeys run on main in the window has a report');
-    }
+    const main = await tick({ repo, now: Date.now(), io, lazy: mode === 'main' });
+    console.log(main.length ? main.join('\n') : 'every finished journeys run on main in the window has a report');
     if (mode === 'main') return;
     const lines = await prTick({ repo, now: Date.now(), io });
     console.log(lines.length ? lines.join('\n') : 'no pull request journeys run in the window is red only on the verdict');

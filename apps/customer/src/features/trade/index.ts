@@ -1,4 +1,5 @@
 export { useVenueMode, type VenueMode } from './use-venue-mode';
+export { VenueReconnecting } from './venue-loading';
 export {
   venueApi,
   walletTypedData,
@@ -19,6 +20,7 @@ export {
 export { bpsToPercent, rateShown } from './venue/fee-rates';
 export {
   useAsOfText,
+  useEventTime,
   useOwner,
   useTradingAddress,
   useTradingWallet,
@@ -41,6 +43,8 @@ export { VenueFrame as VoltVenueFrame } from './venue/volt/VoltVenue';
 export { venueCopy } from './venue/venue-copy';
 export { TradingPermissions } from './permissions/TradingPermissions';
 export { ActionLimitWarning, SpotShortOffer, useAccountMode } from './account/AccountMode';
+/** The trading account's move-money sheet, which the desk's Account panel opens; loaded when it first opens. */
+export const loadTradingAccountSheet = () => import('./account/TradingAccountSheet');
 export type { Order } from './trade-api';
 export { DeskSessionLine, DeskSessionProvider } from './venue/VenueSession';
 export { venueConvertApi } from './venue-convert-api';

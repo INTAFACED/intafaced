@@ -7,7 +7,7 @@
 :where(.rd) .lo-flyover {
   width: 25.142857143rem;
   height: 28.928571429rem;
-  max-height: calc(100vh - 9.285714286rem);
+  max-height: min(calc(100vh - 9.285714286rem), var(--lo-room, 100vh));
   display: flex;
   flex-direction: column;
   background: color-mix(in srgb, color-mix(in srgb, var(--lit-solid-bg-raised) 9%, var(--lit-solid-bg)) 90%, transparent);
@@ -66,9 +66,6 @@
   text-align: start;
   cursor: pointer;
 }
-:where(.rd) .lo-fly-row:hover {
-  background: color-mix(in srgb, var(--lit-text-1) 4%, transparent);
-}
 :where(.rd) .lo-fly-label {
   flex: 1;
   min-width: 0;
@@ -97,9 +94,6 @@
   text-align: start;
   cursor: pointer;
 }
-:where(.rd) .lo-draw-row:hover {
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
-}
 :where(.rd) .lo-draw-row .lo-ico {
   color: color-mix(in srgb, var(--lit-text-1) 84%, var(--lit-text-2));
 }
@@ -117,17 +111,19 @@
 :where(.rd) .cc-interval-menu {
   position: fixed;
   z-index: 2147483001;
-  min-width: 12.571428571rem;
+  width: 16.428571429rem;
   padding: 0.285714286rem;
-  border: 1px solid var(--border, var(--lit-line));
+  border: 1px solid transparent;
   border-radius: 0.571428571rem;
-  background: var(--panel, var(--lit-solid-bg));
+  background: var(--lit-glass-bg);
+  -webkit-backdrop-filter: var(--lit-glass-blur);
+  backdrop-filter: var(--lit-glass-blur);
   box-shadow:
     0 1.285714286rem 3.571428571rem color-mix(in srgb, var(--lit-page) 65%, transparent),
     0 0.142857143rem 0.571428571rem color-mix(in srgb, var(--lit-page) 40%, transparent);
   color: var(--text, var(--lit-text-1));
   font-family: var(--lit-font-ui);
-  font-size: 0.892857143rem;
+  font-size: 0.928571429rem;
   line-height: 1.35;
   /* The chart's menu moves as the kit's menu does: it fades in while it drops the enter distance into place and
      leaves the same way, over 200ms on the medium curve (0ms under reduced motion). */
@@ -144,7 +140,7 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  height: 2.142857143rem;
+  height: 2.285714286rem;
   padding: 0 0.642857143rem;
   border-radius: 0.357142857rem;
   color: var(--text, var(--lit-text-1));
@@ -152,11 +148,8 @@
   text-align: start;
   white-space: nowrap;
 }
-:where(.rd) .cc-interval-option:hover {
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 82%, var(--lit-solid-bg));
-}
 :where(.rd) .cc-interval-option[aria-checked='true'] {
-  color: var(--green, var(--lit-up-text));
+  color: var(--text, var(--lit-text-1));
 }
 :where(.rd) .cc-interval-option[aria-checked='true']::after {
   content: '✓';
@@ -191,11 +184,25 @@
   font: inherit;
   text-align: start;
 }
-:where(.rd) .cc-comp-result:hover {
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 82%, var(--lit-solid-bg));
-}
 @media (prefers-reduced-motion: reduce) {
   :where(.rd) .cc-interval-menu {
     transition: none;
   }
+}
+/* The indicators panel, the redesign's: 352 by 400, a 47 head with its title at 13/700, its rows 35 apart at 13/400. */
+:where(.rd) .lo-indicators {
+  height: 28.571428571rem;
+}
+:where(.rd) .lo-indicators .lo-fly-head {
+  flex-basis: 3.357142857rem;
+  height: 3.357142857rem;
+}
+:where(.rd) .lo-indicators .lo-fly-title {
+  font-size: 0.928571429rem;
+  font-weight: 700;
+}
+:where(.rd) .lo-indicators .lo-fly-row {
+  min-height: 2.5rem;
+  font-size: 0.928571429rem;
+  font-weight: 400;
 }

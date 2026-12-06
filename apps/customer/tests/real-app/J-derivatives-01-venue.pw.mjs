@@ -6,6 +6,8 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
+  expectVenuePrice,
+  marketTick,
   openVenueDesk,
   sameDecimal,
   shownBalance,
@@ -18,6 +20,7 @@ import {
 } from './venue.mjs';
 import { setVenueRouting } from './venue-routing.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
+import { ledgerRead } from './ledger-door.mjs';
 
 // J-derivatives-01's steps on the user's own venue account (B1, project-state #1789), in the running app against the
 // stack's TEST venue simulator (BTC-PERP, isolated margin only). One test per step, titled "J-derivatives-01 #<n>" as
@@ -31,6 +34,8 @@ const SYMBOL = 'BTC-PERP';
 const run = journeyState(`${J}-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 /** The TEST open of #6 and #8: a market long of TEST 0.1 BTC, at most TEST 60100 (the TEST ladder's asks start at 60010). */
 const OPEN = { size: '0.1', worst: '60100' };
+/** The TEST leverage #6 types and signs: 10x isolated, which #8 opens at and #9 reads back. */
+const LEVERAGE = '10';
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
@@ -348,6 +353,8 @@ test(`${J} #4 picks the contract and reads its strip: family, settle asset, cont
     expect(await strip.getByTestId('venue-funding-next').getAttribute('dateTime')).toBe(nextFundingAt);
     expect(new Date(nextFundingAt).getTime()).toBeGreaterThan(Date.now() - 60_000);
   }).toPass({ timeout: 20_000 });
+  // The step's picture is of the strip, which the desk draws below the positions.
+  await strip.scrollIntoViewIfNeeded();
 });
 
 test(`${J} #5 chooses the margin mode: the modes the venue offers for the contract, the others listed as not offered by this venue; nothing changes`, async ({
@@ -365,25 +372,37 @@ test(`${J} #5 chooses the margin mode: the modes the venue offers for the contra
   // Choosing changes nothing on the venue: no signature, and the balances are the same.
   expect(wallet.requests).toHaveLength(0);
   expect((await venueRecord(owner, '/balances')).value).toEqual(before.value);
-
-  // The leverage for the contract is a signed setting on the venue (an order uses it): 10x isolated, signed here.
+  // No leverage is set by choosing a mode: #6 types its own.
   await expect(margin.getByTestId('venue-leverage-current')).toHaveText('None set on the venue: sign a setting before your first order.');
-  await margin.getByRole('textbox', { name: 'Leverage (times)' }).fill('10');
-  await margin.getByRole('button', { name: 'Sign this leverage setting' }).click();
-  await continueInWallet(page);
-  await expect(margin.getByTestId('venue-outcome')).toContainText('The venue accepted it.');
-  await expect(margin.getByTestId('venue-leverage-current')).toHaveText('Set on the venue: 10x, Isolated', { timeout: 15_000 });
-  const lev = await venueRecord(owner, '/leverage', { symbol: SYMBOL });
-  expect(lev.value).toEqual({ symbol: SYMBOL, leverageBps: 100000, marginMode: 'isolated' });
-  expect((await venueRecord(owner, '/balances')).value).toEqual(before.value);
 });
 
 test(`${J} #6 types a TEST size and leverage and presses Review: initial margin, the venue's fee, our builder fee, liquidation price and the total to commit, from the venue's figures; a margin-currency mismatch is refused with both assets named`, async ({
   page,
+  stepPicture,
 }) => {
-  const { owner } = await desk(page);
-  // A margin asset that is not the contract's settle asset is refused, both assets named, before anything is sent.
+  const { owner, wallet } = await desk(page);
+  const before = await venueRecord(owner, '/balances');
+  // The person types the TEST leverage here: the contract's leverage is a signed setting on the venue (an order uses it),
+  // 10x isolated, and the review below is the venue's preview at that leverage.
+  const margin = page.getByTestId('venue-margin');
+  await margin.locator('[data-mode="isolated"] input').check();
+  await expect(margin.getByTestId('venue-leverage-current')).toHaveText('None set on the venue: sign a setting before your first order.');
+  await margin.getByRole('textbox', { name: 'Leverage (times)' }).fill(LEVERAGE);
+  await margin.getByRole('button', { name: 'Sign this leverage setting' }).click();
+  await continueInWallet(page);
+  await expect(margin.getByTestId('venue-outcome')).toContainText('The venue accepted it.');
+  await expect(margin.getByTestId('venue-leverage-current')).toHaveText(`Set on the venue: ${LEVERAGE}x, Isolated`, { timeout: 15_000 });
+  const lev = await venueRecord(owner, '/leverage', { symbol: SYMBOL });
+  expect(lev.value).toEqual({ symbol: SYMBOL, leverageBps: Number(LEVERAGE) * 10_000, marginMode: 'isolated' });
+  expect((await venueRecord(owner, '/balances')).value).toEqual(before.value);
+  const signedBefore = wallet.requests.length;
+
+  // A margin asset that is not the contract's settle asset is refused, both assets named, before anything is sent: no
+  // review opens, and nothing is prepared for or submitted to the venue.
   const ticket = page.getByTestId('venue-ticket');
+  const writes = [];
+  const onWrite = (r) => r.method() === 'POST' && /\/api\/v1\/venue\/(prepare|submit)$/.test(r.url()) && writes.push(r.url());
+  page.on('request', onWrite);
   await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
   await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill(OPEN.size);
@@ -394,6 +413,12 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   await expect(ticket.getByRole('alert')).toHaveText(
     'Margin on BTC-PERP is posted in USDC; BTC cannot be used as its margin. Nothing was sent.',
   );
+  await expect(page.getByTestId('venue-review')).toHaveCount(0);
+  expect(writes).toEqual([]);
+  expect(wallet.requests.length - signedBefore).toBe(0);
+  expect((await venueRecord(owner, '/open-orders')).value).toEqual([]);
+  expect((await venueRecord(owner, '/positions')).value).toEqual([]);
+  page.off('request', onWrite);
 
   const sheet = await reviewLong(page);
   const clientId = (await line(sheet, 'client-id').innerText()).trim();
@@ -424,8 +449,9 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   const total = lock > marginAndFees ? lock : marginAndFees;
   const [shownTotal, settle] = (await text('total')).split(' ');
   expect(sameDecimal(shownTotal, fromUnits(total)) && settle === 'USDC').toBe(true);
-  await expect(line(sheet, 'leverage')).toHaveText('10x, Isolated');
+  await expect(line(sheet, 'leverage')).toHaveText(`${LEVERAGE}x, Isolated`);
   await expect(sheet.getByTestId('venue-test').first()).toHaveText('TEST');
+  await stepPicture();
 
   // Our builder fee is approved here, once, so the open in #8 asks for one signature.
   await sheet.getByRole('button', { name: 'Approve our builder fee in your wallet' }).click();
@@ -483,7 +509,7 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   expect(sameDecimal(positions[0].size, OPEN.size)).toBe(true);
 });
 
-test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as exact decimals as the venue reports them, with an as-of time`, async ({
+test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as the venue reports them, each price at its market's own digits with the exact figure on hover, with an as-of time`, async ({
   page,
 }) => {
   const { owner } = await desk(page);
@@ -492,38 +518,26 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
   await expect(row).toBeVisible({ timeout: 15_000 });
   const [p] = (await venueRecord(owner, '/positions')).value;
   await expect(row.locator('[data-cell="size"]')).toHaveText(p.size);
-  await expect(row.locator('[data-cell="entry"]')).toHaveText(p.entryPrice);
-  await expect(row.locator('[data-cell="mark"]')).toHaveText(p.markPrice);
+  const tick = await marketTick(owner, SYMBOL);
+  await expectVenuePrice(row.locator('[data-cell="entry"]'), p.entryPrice, tick);
+  await expectVenuePrice(row.locator('[data-cell="mark"]'), p.markPrice, tick);
   await expect(row.locator('[data-cell="unrealised"]')).toHaveText(p.unrealisedPnl);
   await expect(row.locator('[data-cell="margin"]')).toHaveText(p.margin);
   // The leverage and margin mode as the venue reports them: 10x isolated, set in #5 and #6.
   expect(p.leverageBps).toBe(100_000);
   expect(p.marginMode).toBe('isolated');
   await expect(row.locator('[data-cell="leverage"]')).toHaveText(`${p.leverageBps / 10_000}x Isolated`);
-  await expect(row.locator('[data-cell="liquidation"]')).toHaveText(p.liquidationPrice.known ? p.liquidationPrice.value : 'not known');
+  if (p.liquidationPrice.known) await expectVenuePrice(row.locator('[data-cell="liquidation"]'), p.liquidationPrice.value, tick);
+  else await expect(row.locator('[data-cell="liquidation"]')).toHaveText('not known');
   // The as-of line names a time, not only the words: en-GB medium date and time ("As of 14 Nov 2026, 12:20:33"), or the
   // venue's own ISO time when the person's time zone can't format it (VenueKit useAsOfText; the TEST stack shows that).
   await expect(room.getByTestId('venue-as-of')).toHaveText(
     /^As of (\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)$/,
   );
   await expect(room.getByTestId('venue-test').first()).toHaveText('TEST');
+  // The step's picture is of the positions panel, not the ticket the desk's right column opens on.
+  await row.scrollIntoViewIfNeeded();
 });
-
-/** One read of svc-ledger's own operator door, as the stack's TEST founder a with admin:treasury reads it (as J-derivatives-17). */
-let staffDoor;
-async function ledgerRead(path) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, token: await sessions.a.treasuryToken() };
-  })();
-  const { ctx, token } = await staffDoor;
-  const res = await fetch(`${ctx.url('ledger')}${path}`, { headers: { authorization: `Bearer ${token}` } });
-  const text = await res.text();
-  expect(res.status, text.slice(0, 300)).toBe(200);
-  return JSON.parse(text);
-}
 
 /** The person's fills on SYMBOL, as the venue records them. */
 const symbolFills = async (owner) => (await venueRecord(owner, '/fills', { since: since() })).value.filter((f) => f.symbol === SYMBOL);

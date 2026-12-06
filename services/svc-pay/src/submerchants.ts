@@ -9,7 +9,7 @@ import { PERMISSION_AREAS } from '@intafaced/contracts/pay-call-schemas';
 /**
  * THE SUB-MERCHANT TREE, AND WHO MAY ACT INSIDE IT (§6.1 PayFac mode).
  *
- * ══ WHAT THIS FILE DOES NOT DECIDE ═══════════════════════════════════════════
+ * ══ WHAT THIS FILE DOES NOT DECIDE
  *
  * IT DOES NOT MOVE VALUE, AND IT NEVER WILL. There is no `ledger` import here,
  * no recipe, no balance, and no amount of any kind. A sub-merchant IS a
@@ -24,7 +24,7 @@ import { PERMISSION_AREAS } from '@intafaced/contracts/pay-call-schemas';
  * (`'self'`, which is what settlement already does) and refuses every other by
  * name. See `SETTLING_PARTY_SELF`.
  *
- * ══ THE "14 PERMISSION AREAS" — SAID OUT LOUD ════════════════════════════════
+ * ══ THE "14 PERMISSION AREAS" — SAID OUT LOUD
  *
  * The tracker row `pay.payfac` is titled "PayFac mode — sub-merchant trees, 14
  * permission areas". THAT LIST HAS NEVER EXISTED. The phrase appears in
@@ -44,7 +44,7 @@ import { PERMISSION_AREAS } from '@intafaced/contracts/pay-call-schemas';
  * because `area` is stored as text precisely so an unsettled list is not frozen
  * into a live table.
  *
- * ══ THE TWO CHECKS, WHICH ARE NOT THE SAME CHECK ═════════════════════════════
+ * ══ THE TWO CHECKS, WHICH ARE NOT THE SAME CHECK
  *
  * Every operation names a SUBJECT merchant and is judged twice:
  *
@@ -602,7 +602,7 @@ export class SubMerchantService {
   /**
    * ONBOARD A SUB-MERCHANT UNDER A NODE THE ACTOR CAN REACH.
    *
-   * ── WHAT IT REFUSES ────────────────────────────────────────────────────────
+   * ── WHAT IT REFUSES
    *
    * A PARENT OUTSIDE THE ACTOR'S SUBTREE, and a parent the actor may see but
    * holds no `submerchant` permission over. The two are different refusals on
@@ -619,7 +619,7 @@ export class SubMerchantService {
    * existing row into this tree — which would hand the actor authority over a
    * merchant that predates them.
    *
-   * ── WHY IT IS IDEMPOTENT ───────────────────────────────────────────────────
+   * ── WHY IT IS IDEMPOTENT
    *
    * Onboarding is retried more than almost anything else in a payments product.
    * Calling this twice for the same `(parent, userId)` returns the SAME node

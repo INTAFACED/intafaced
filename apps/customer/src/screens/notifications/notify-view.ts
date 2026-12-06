@@ -49,7 +49,19 @@ const TERMINAL_TITLE = {
   expired: 'Order expired',
 } as const;
 
-export function describe(item: Notification, markets: ReadonlyMap<string, NotifyMarket>, copy: Copy): Described {
+export function bodyInZone(item: Pick<Notification, 'body' | 'params'>, zone: Preferences['timeZone']): string {
+  const body = item.body.trim();
+  const fired = text(item.params.firedAt);
+  const utc = fired && /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) UTC$/.exec(fired);
+  return utc ? body.replace(utc[0], stamp(`${utc[1]}T${utc[2]}Z`, zone)) : body;
+}
+
+export function describe(
+  item: Notification,
+  markets: ReadonlyMap<string, NotifyMarket>,
+  copy: Copy,
+  zone: Preferences['timeZone'],
+): Described {
   const { t } = copy;
   const market = markets.get(text(item.params.marketId) ?? '');
   const side = item.params.side === 'sell' ? 'sell' : 'buy';
@@ -96,7 +108,7 @@ export function describe(item: Notification, markets: ReadonlyMap<string, Notify
 
   return {
     title: plain(item.title) ? item.title.trim() : t('Account update'),
-    body: plain(item.body) ? item.body.trim() : '',
+    body: plain(item.body) ? bodyInZone(item, zone) : '',
     icon: 'bell',
   };
 }

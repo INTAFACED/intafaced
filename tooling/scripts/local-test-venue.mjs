@@ -28,7 +28,7 @@ import { STACK_PORTS } from './local-test-facts.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** The built simulator. The stack builds it with svc-trade (a dev dependency there); a bare run says how to build it. */
-export const VENUE_SIM_DIST = path.join(REPO, 'packages', 'venue-sim', 'dist', 'index.js');
+const VENUE_SIM_DIST = path.join(REPO, 'packages', 'venue-sim', 'dist', 'index.js');
 /**
  * The TEST venue's perpetuals, in its own listing order: one file per instrument in packages/venue-sim/src/instruments/,
  * named `<order>-<symbol>.ts`. svc-trade's LOCAL TEST listing seed reads this, so adding an instrument adds only its file.
@@ -45,7 +45,7 @@ export function testVenuePerpetuals() {
 const VENUE_HL_DIST = path.join(REPO, 'packages', 'venue-hyperliquid', 'dist', 'index.js');
 
 /** The stack's TEST app chain (local-test-chain.mjs; the same id as eip1193.ts APP_CHAIN_ID). */
-export const TEST_APP_CHAIN_ID = TEST_CHAIN_ID;
+const TEST_APP_CHAIN_ID = TEST_CHAIN_ID;
 
 /** Parse the chain id the venue's domain names; blank is the stack's app chain. */
 export function testVenueChainId(raw) {
@@ -119,8 +119,8 @@ export function userVenueKind(raw) {
  * venue's 1), so one order the first venue's shown depth can't fill at its shown price has a venue that can.
  */
 /** TEST: the most orders the first TEST venue takes in one signed action. */
-export const FIRST_TEST_VENUE_ORDERS_PER_ACTION = 10;
-export const SECOND_TEST_VENUE = { id: 'test-venue-sim-b', displayName: 'TEST venue simulator B', levelSize: '5' };
+const FIRST_TEST_VENUE_ORDERS_PER_ACTION = 10;
+const SECOND_TEST_VENUE = { id: 'test-venue-sim-b', displayName: 'TEST venue simulator B', levelSize: '5' };
 
 /**
  * The TEST venue's deposit address on the stack's TEST chain. It has no key: the venue pays withdrawals from it by
@@ -128,14 +128,14 @@ export const SECOND_TEST_VENUE = { id: 'test-venue-sim-b', displayName: 'TEST ve
  */
 export const TEST_VENUE_DEPOSIT_ADDRESS = '0x00000000000000000000000000000000de905170';
 /** The venue asset a deposit of the TEST chain's TEST USD (6 decimals) is credited as. TEST. */
-export const TEST_VENUE_DEPOSIT_ASSET = 'USDC';
+const TEST_VENUE_DEPOSIT_ASSET = 'USDC';
 const TEST_USD_DECIMALS = 6;
 /**
  * The TEST venue's published deposit terms (J-dex-protocol-05 #1 and #2), all TEST: a transfer under 5 TEST USDC is never
  * credited, one is credited after 3 confirmations on the TEST chain, and its warning names the one chain and token. The stack's anvil mines a block per transaction
  * only, so a journey that waits for confirmations mines the blocks itself (`evm_mine`, the TEST chain's own control).
  */
-export const TEST_VENUE_DEPOSIT_TERMS = {
+const TEST_VENUE_DEPOSIT_TERMS = {
   minimum: '5',
   confirmations: 3,
   network: 'TEST chain',
@@ -147,16 +147,16 @@ export const TEST_VENUE_DEPOSIT_TERMS = {
  * The TEST chain's explorer is the app's own (/chain/tx/<hash>, which reads the stack's TEST chain), so the TEST venue links
  * each deposit there. A journey switches it off (`/test/switches {depositExplorerTxUrl: null}`) for a network with none.
  */
-export const TEST_VENUE_DEPOSIT_EXPLORER = '/chain/tx/';
+const TEST_VENUE_DEPOSIT_EXPLORER = '/chain/tx/';
 
 /** The least time ahead the first TEST venue takes a scheduled cancel (J-cex-spot-07): 5 s, as Hyperliquid's own rule. TEST. */
-export const FIRST_TEST_VENUE_SCHEDULED_CANCEL_MIN_LEAD_MS = 5_000;
+const FIRST_TEST_VENUE_SCHEDULED_CANCEL_MIN_LEAD_MS = 5_000;
 
 /**
  * The deposit route for this venue, or null when the TEST chain or its token is not given. Its chain is the stack's TEST
  * chain (anvil, TEST_APP_CHAIN_ID), whatever chain the venue's signing domain names (TEST_VENUE_CHAIN_ID).
  */
-export function testVenueDepositRoute({ rpcUrl, token }) {
+function testVenueDepositRoute({ rpcUrl, token }) {
   const r = (rpcUrl ?? '').trim();
   const t = (token ?? '').trim().toLowerCase();
   if (r === '' || t === '') return null;

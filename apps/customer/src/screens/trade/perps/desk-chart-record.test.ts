@@ -8,6 +8,7 @@ import { EMPTY_DOC, type DrawingDoc } from '../../charts/drawings/model';
 import {
   chartSwitchesOf,
   comparisonsOf,
+  deskStudies,
   drawingsOf,
   studiesOf,
   withChartSwitches,
@@ -15,8 +16,9 @@ import {
   withDrawings,
   withStudies,
 } from './desk-chart-record';
+import { DESK_CHART_PANELS_MAX } from '@intafaced/contracts/desk-settings-preferences';
 import { STUDIES } from '../../charts/studies/catalogue';
-import { FRESH_STORE, addStudy, type StudyStore } from '../../charts/studies/model';
+import { EMPTY_STORE, FRESH_STORE, addStudy, type StudyStore } from '../../charts/studies/model';
 import { readStudies } from '../../charts/templates';
 import { CHART_SETTING_KEYS, DEFAULT_CHART_SETTINGS, chartSettingsKey, readDeviceChartSettings } from '../../charts/chart-settings';
 
@@ -148,7 +150,7 @@ describe("the perp desk chart's settings, moved from the device to the account",
 describe('the desk’s indicators in the account record (#12906)', () => {
   it('the account accepts every indicator the desk lists, as added with its defaults and as removed and remembered', () => {
     for (const { kind } of STUDIES) {
-      const added = addStudy(FRESH_STORE, kind);
+      const added = addStudy(deskStudies(EMPTY_STORE), kind);
       expect(deskSettingsValueSchema.safeParse(withStudies({}, added)).success, kind).toBe(true);
       const kept = stored(withStudies({}, added));
       expect(studiesOf(kept, FRESH_STORE), kind).toEqual(added);
@@ -169,5 +171,75 @@ describe('the desk’s indicators in the account record (#12906)', () => {
     expect(device.remembered.rating?.inputs).toEqual({ wSma20: '2', wMacd: '0.5' });
     expect(deskSettingsValueSchema.safeParse(withStudies({}, device)).success).toBe(true);
     localStorage.removeItem(key);
+  });
+});
+
+describe('each chart keeps its own indicators, comparisons and drawings (#12941)', () => {
+  // Chart ids as the desk makes them (newChartId): the panel's id and the moment, in base 36.
+  const A = 'chart-mipsxa00';
+  const B = 'chart-2-mipt9s00';
+  const sma = addStudy(deskStudies(EMPTY_STORE), 'sma');
+  const rsi = addStudy(deskStudies(EMPTY_STORE), 'rsi');
+
+  it('two charts of one market differ, through the account and back', () => {
+    let value = stored(withStudies({}, sma, { id: A }));
+    value = stored(withStudies(value, rsi, { id: B }));
+    value = stored(withComparisons(value, 'BTC-PERP', ['ETH-PERP'], { id: A }));
+    value = stored(withComparisons(value, 'BTC-PERP', ['SOL-PERP'], { id: B }));
+    value = stored(withDrawings(value, 'BTC-PERP', DOC, { id: A }));
+    expect(studiesOf(value, FRESH_STORE, A)).toEqual(sma);
+    expect(studiesOf(value, FRESH_STORE, B)).toEqual(rsi);
+    expect(comparisonsOf(value, 'BTC-PERP', A)).toEqual(['ETH-PERP']);
+    expect(comparisonsOf(value, 'BTC-PERP', B)).toEqual(['SOL-PERP']);
+    expect(drawingsOf(value, 'BTC-PERP', A)).toEqual(DOC);
+    expect(drawingsOf(value, 'BTC-PERP', B)).toEqual(EMPTY_DOC);
+    // The shared settings are untouched.
+    expect(value.chart?.studies).toBeUndefined();
+    expect(value.chart?.compare).toBeUndefined();
+    expect(value.chart?.drawings).toBeUndefined();
+  });
+
+  it('a chart nobody changed shows what the desk shows today: the shared settings', () => {
+    const today = stored(withDrawings(withComparisons(withStudies({}, sma), 'BTC-PERP', ['ETH-PERP']), 'BTC-PERP', DOC));
+    for (const id of [null, A]) {
+      expect(studiesOf(today, FRESH_STORE, id)).toEqual(studiesOf(today, FRESH_STORE));
+      expect(comparisonsOf(today, 'BTC-PERP', id)).toEqual(['ETH-PERP']);
+      expect(drawingsOf(today, 'BTC-PERP', id)).toEqual(DOC);
+    }
+    // And with nothing kept at all, this device's indicators, as before.
+    expect(studiesOf({}, rsi, A)).toEqual(studiesOf({}, rsi));
+  });
+
+  it('keeps an emptied chart empty instead of falling back to the shared settings', () => {
+    const today = stored(withDrawings(withComparisons({}, 'BTC-PERP', ['ETH-PERP']), 'BTC-PERP', DOC));
+    const cleared = stored(withComparisons(withDrawings(today, 'BTC-PERP', EMPTY_DOC, { id: A }), 'BTC-PERP', [], { id: A }));
+    expect(drawingsOf(cleared, 'BTC-PERP', A)).toEqual(EMPTY_DOC);
+    expect(comparisonsOf(cleared, 'BTC-PERP', A)).toEqual([]);
+    // The shared ones, and so every other chart, keep theirs.
+    expect(drawingsOf(cleared, 'BTC-PERP')).toEqual(DOC);
+    expect(comparisonsOf(cleared, 'BTC-PERP', B)).toEqual(['ETH-PERP']);
+  });
+
+  it('a write starts from the record as it is now, so another chart’s change made meanwhile stays', () => {
+    const before = stored(withStudies({}, sma, { id: A }));
+    const meanwhile = stored(withStudies(before, rsi, { id: B }));
+    const after = stored(withComparisons(meanwhile, 'BTC-PERP', ['ETH-PERP'], { id: A }));
+    expect(studiesOf(after, FRESH_STORE, B)).toEqual(rsi);
+    expect(studiesOf(after, FRESH_STORE, A)).toEqual(sma);
+  });
+
+  it('over the cap, drops the charts no layout uses first, then the oldest, never the one written', () => {
+    let value = {};
+    const ids = Array.from({ length: DESK_CHART_PANELS_MAX }, (_, n) => `chart-${n}-${(1_000 + n).toString(36)}`);
+    for (const id of ids) value = withComparisons(value, 'BTC-PERP', [], { id });
+    const live = new Set(ids.slice(0, 10));
+    const fresh = `chart-new-${(5_000).toString(36)}`;
+    const full = stored(withComparisons(value, 'BTC-PERP', ['ETH-PERP'], { id: fresh, live }));
+    const kept = Object.keys(full.chart?.panels ?? {});
+    expect(kept).toHaveLength(DESK_CHART_PANELS_MAX);
+    expect(kept).toContain(fresh);
+    for (const id of live) expect(kept).toContain(id);
+    // The oldest one no layout uses went.
+    expect(kept).not.toContain(ids[10]);
   });
 });

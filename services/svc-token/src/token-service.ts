@@ -9,9 +9,9 @@ import {
   burnAccount,
   houseFees,
   tokenStakeAccount,
-  InsufficientFundsError,
   MoneyError,
   type Amount,
+  refusedWith,
 } from '@intafaced/ledger-client';
 import {
   STAKE_TIERS,
@@ -774,8 +774,6 @@ export class TokenService {
     }
   }
 
-  // ── Staking (§4.3) ─────────────────────────────────────────────────────────
-
   /**
    * Open a stake.
    *
@@ -814,7 +812,7 @@ export class TokenService {
         // Claim-before-post: insert pending, or on conflict re-load and refuse
         // amount/user/tier mismatches (same class as pay.deposit_conflict).
         // Never post the caller's amount against another row's identity.
-        const claimed = await this.claimStakePending({
+        const { fresh, ...claimed } = await this.claimStakePending({
           stakeId,
           userId: input.userId,
           amount: input.amount,
@@ -840,10 +838,11 @@ export class TokenService {
             },
           });
         } catch (err) {
-          // Delete only on confirmed insufficient funds. Any other error may
-          // have applied under `token.stake:${id}` — keep the pending row so
-          // retry activates (M-02) instead of orphaning principal.
-          if (err instanceof InsufficientFundsError) {
+          // Delete only when the refusal proves nothing booked under `token.stake:${id}`: a single attempt refused for
+          // funds (`refusedWith`), on the first post ever made under the key (this call inserted the claim). A retried
+          // call, or a re-post of a claim an earlier call left pending, may still land, so it keeps the pending row and
+          // a retry activates it (M-02) instead of orphaning principal.
+          if (fresh && refusedWith(err, ['ledger.insufficient_funds'])) {
             await this.sql`
               DELETE FROM token.stakes WHERE id = ${claimed.id} AND status = 'pending'
             `;
@@ -917,7 +916,7 @@ export class TokenService {
     tier: StakeTier;
     startedAt: Date;
     unlocksAt: Date | null;
-  }): Promise<StakeRecord> {
+  }): Promise<StakeRecord & { fresh: boolean }> {
     const inserted = await this.sql<
       Array<{ id: string; user_id: string; amount: string; tier: StakeTier; started_at: Date; unlocks_at: Date | null; status: string }>
     >`
@@ -939,6 +938,7 @@ export class TokenService {
         startedAt: row.started_at,
         unlocksAt: row.unlocks_at,
         status: row.status as StakeRecord['status'],
+        fresh: true,
       };
     }
 
@@ -970,6 +970,7 @@ export class TokenService {
       startedAt: existing.started_at,
       unlocksAt: existing.unlocks_at,
       status: existing.status as StakeRecord['status'],
+      fresh: false,
     };
   }
 
@@ -1625,8 +1626,6 @@ export class TokenService {
     };
   }
 
-  // ── Real yield (§4.3) ──────────────────────────────────────────────────────
-
   /**
    * Distribute a window's platform revenue to stakers, pro-rata by stake ×
    * multiplier.
@@ -1634,7 +1633,7 @@ export class TokenService {
    * "Real revenue, not emissions" — the value comes from `houseFees`, swept
    * into the rewards engine and paid out. Nothing is minted here.
    *
-   * ── WEEKLY JOB IS `runYieldWindow` IN `yield-job.ts` ──────────────────────
+   * ── WEEKLY JOB IS `runYieldWindow` IN `yield-job.ts`
    *
    * §4.3's aggregation job reads houseFees via ledger-client and calls this
    * method. Keep `sources` here as the recipe input; the job is the only
@@ -1992,8 +1991,6 @@ export class TokenService {
     }
   }
 
-  // ── Operator burn record (§4.3 calls this buyback & burn) ──────────────────
-
   /**
    * Record an operator-asserted buyback — or refuse when the book cannot.
    *
@@ -2085,7 +2082,6 @@ export class TokenService {
     // placeholder that has to be corrected later.
     const { toBurn, toRewards } = splitBuyback(input.tokensBought, buyback);
 
-    // ── CLAIM ────────────────────────────────────────────────────────────────
     const claimed = await this.claimBuybackWindow({
       runId: input.runId,
       window: input.revenueWindow,
@@ -2102,7 +2098,6 @@ export class TokenService {
       return { runId: claimed.id, burned: claimed.burned, toRewards: claimed.toRewards };
     }
 
-    // ── REFUSE ───────────────────────────────────────────────────────────────
     // No existing recipe books tokensBought onto the ledger. Do not post
     // `burn(toBurn)` from the fee-funded engine (that is not a buy). Do not
     // settle because two consecutive `balance` reads happened to sum to the
@@ -2206,7 +2201,7 @@ export class TokenService {
         });
       }
     } catch (err) {
-      if (err instanceof InsufficientFundsError && claimed.fresh) {
+      if (claimed.fresh && refusedWith(err, ['ledger.insufficient_funds'])) {
         const buybackStampRow = z.object({
           status: z.enum(['pending', 'settled']),
           last_post_at: z.string().nullable(),
@@ -2653,8 +2648,6 @@ export class TokenService {
     };
   }
 
-  // ── Emissions (§4.3) ───────────────────────────────────────────────────────
-
   /**
    * Next sequential epoch that has not been closed yet — what the auto-tick
    * and an operator "mint due" both want. Gaps are not filled: if someone
@@ -2888,8 +2881,6 @@ export class TokenService {
     );
   }
 
-  // ── Governance — ballots + close tally (§4.3) ──────────────────────────────
-  //
   // `closeProposal` writes `passed` | `rejected` from the snapshotted tally
   // against owner env bps. It does not execute: grant/listing return
   // `token.governance_execute_unwired` and never post. `executed` / `cancelled`

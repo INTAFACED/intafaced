@@ -2,17 +2,23 @@
  * Pure logic for the decimal kind of Input: what a keystroke, a paste, a blur
  * or an arrow key does to the value. The value is ALWAYS a canonical decimal
  * string ("1234.5"); there is no float anywhere. This is a thin layer over
- * amount-input-logic.ts so Input and AmountInput agree on every rule.
+ * amount-input-logic.ts so Input, DecimalInput and AmountField agree on every rule.
  *
- * Rules (the same as AmountInput): a second decimal mark or more decimals than
- * `precision` is refused (value unchanged); letters are dropped; a minus sign is
- * dropped, because parseTyped has no negative amounts; paste is cleaned by
+ * Typing (readTypedDecimal): a "," and a "." are the same decimal mark, so "0,02"
+ * is 0.02, except where the other mark could be a thousands separator ("1,000" or
+ * "12,345" on a "." keyboard): that is refused, never read as 1 or 12.345. A key
+ * that adds a decimal past `precision`, or a decimal mark where only whole numbers
+ * go, cannot be typed: the box keeps what it showed (finerThanPrecision in
+ * decimal-draft.ts). Other text that is not an amount the field takes (a second
+ * mark, a letter or a minus sign) is never turned into a different number: the box keeps
+ * it as typed, says why, and holds no value until it is fixed, so the digits after
+ * a refused key never join on ("0,02" is never 2). Paste is cleaned by
  * parsePasted and cut DOWN to `precision`.
  */
 import { parsePasted, parseTyped, stepDecimal, toDisplay, type DecimalSeparator } from './amount-input-logic.js';
 
 export interface DecimalOptions {
-  /** Max decimals. Typing more is refused; pasting more is cut off (down). */
+  /** Max decimals. A key that types more is refused; pasting more is cut off (down). */
   precision: number;
   /** The person's decimal mark while typing. Default ".". The value stays canonical. */
   decimalSeparator?: DecimalSeparator;
@@ -23,17 +29,41 @@ export function displayDecimal(value: string, decimalSeparator: DecimalSeparator
   return toDisplay(value, decimalSeparator);
 }
 
+/** Why typed text is not an amount the field takes. */
+export type DecimalRefusal = 'decimals' | 'whole' | 'marks' | 'characters' | 'grouping';
+
+/** The canonical value typed text stands for, or why the field does not take it. */
+export type TypedDecimal = { value: string } | { refused: DecimalRefusal };
+
 /**
- * Called with the text in the box after a keystroke. Returns the new canonical
- * value, or `prevValue` when the keystroke is refused.
+ * Reads the text in the box after a keystroke. Either mark is the decimal point;
+ * anything else that is not a digit refuses the whole text, never one key of it.
  */
-export function nextDecimalValue(prevValue: string, raw: string, opts: DecimalOptions): string {
-  // The other mark is refused, not read as a decimal point: on a "." keyboard "1,000" must never become 1.000.
-  // Paste still accepts group separators (pastedDecimalValue cleans them).
+export function readTypedDecimal(raw: string, opts: DecimalOptions): TypedDecimal {
+  if (/[^0-9.,]/.test(raw)) return { refused: 'characters' };
+  const marks = raw.length - raw.replace(/[.,]/g, '').length;
+  if (marks > 1) return { refused: 'marks' };
+  if (marks === 1 && opts.precision === 0) return { refused: 'whole' };
   const otherMark = (opts.decimalSeparator ?? '.') === '.' ? ',' : '.';
-  if (raw.includes(otherMark)) return prevValue;
-  const next = parseTyped(raw, opts);
-  return next === null ? prevValue : next;
+  if (new RegExp(`^[1-9][0-9]{0,2}\\${otherMark}[0-9]{3}$`).test(raw)) return { refused: 'grouping' };
+  const value = parseTyped(raw, opts);
+  return value === null ? { refused: 'decimals' } : { value };
+}
+
+/** The words a field shows for a refusal when its caller gives none. */
+export function decimalRefusalWords(refused: DecimalRefusal, precision: number): string {
+  switch (refused) {
+    case 'decimals':
+      return precision === 1 ? 'Up to 1 decimal place' : `Up to ${precision} decimal places`;
+    case 'whole':
+      return 'Whole numbers only';
+    case 'marks':
+      return 'One decimal point only';
+    case 'characters':
+      return 'Numbers only';
+    case 'grouping':
+      return 'No thousands separators';
+  }
 }
 
 /** Called with pasted text. Returns the cleaned value, or `prevValue` when it cannot be read as an amount. */

@@ -2,14 +2,17 @@ import { checkPayLedgerReceipt, depositWire, postPayRecipe, withdrawWire } from 
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import type { RampLedger } from './ledger-client.js';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { withPayoutLock, payoutTransaction } from './payout-admission.js';
 import { transaction } from '@intafaced/db';
 import {
+  classifyPostOutcome,
   formatAmount,
-  LedgerError,
   parseAmount,
+  POST_IN_FLIGHT_BOUND_SECONDS,
   provesPostNotCommitted,
   recipes,
+  refusedWith,
   userAvailable,
   withdrawalHoldAccount,
   type Amount,
@@ -329,8 +332,6 @@ export class UserMoneyService {
     this.confirmLater = options.confirmLater === true;
   }
 
-  // ── Deposit ────────────────────────────────────────────────────────────────
-
   /**
    * Credit a user's `available` balance from a rail. THE INBOUND MONEY PATH.
    *
@@ -501,12 +502,12 @@ export class UserMoneyService {
           const tx = await postPayRecipe(this.ledger, call);
           return { state: 'reversed' as const, id: tx.id };
         } catch (err) {
-          if (err instanceof LedgerError && err.code === 'ledger.insufficient_funds') {
-            // A first post: proof that nothing committed. `again`: the key read back absent after the in-flight bound, which
-            // is how the post-outcome contract decides that earlier attempts are dead, so this single-attempt refusal is the
-            // only post that could still land, and it did not.
-            return provesPostNotCommitted(err) ? { state: 'unfunded' as const } : { state: 'unsure' as const };
-          }
+          // A first post: proof that nothing committed. `again`: the key read back absent after the in-flight bound, which
+          // is how the post-outcome contract decides that earlier attempts are dead, so this single-attempt refusal is the
+          // only post that could still land, and it did not.
+          if (refusedWith(err, ['ledger.insufficient_funds'])) return { state: 'unfunded' as const };
+          // A refusal of a retried post: an earlier attempt may still commit, so the reversal stays started.
+          if (classifyPostOutcome(err) === 'refused') return { state: 'unsure' as const };
           throw err;
         }
       },
@@ -570,8 +571,6 @@ export class UserMoneyService {
       { isolation: 'read committed', maxAttempts: 5 },
     );
   }
-
-  // ── Withdrawal ─────────────────────────────────────────────────────────────
 
   /**
    * Refuse a fresh rail ask. This service has no injected clock, so the age is
@@ -652,7 +651,7 @@ export class UserMoneyService {
     // (and bank/sandbox must not accept a chain address). BEFORE claim/hold so
     // a mismatch never leaves a withdrawal row or stranded funds.
     try {
-      assertPayoutDestinationKind(adapter.id, input.destination);
+      assertPayoutDestinationKind(adapter.id, freshAsk ? input.destination : recoveredDestination(input.destination));
     } catch (err) {
       if (err instanceof DestinationKindError) {
         throw new PayError(err.message, err.code);
@@ -804,9 +803,11 @@ export class UserMoneyService {
             assertStoredTransition(claimed.status, 'held');
             // A missing ACK never proves that a remote post did not commit. Keep
             // the original pending claim and business key on every ledger throw.
+            const firstAsk = await stampHoldAsk(connection, claimed.id);
             try {
               await postPayRecipe(this.ledger, { recipe: 'withdrawHold', input: withdrawWire(ledgerInput) });
             } catch (error) {
+              if (firstAsk && provesPostNotCommitted(error)) await clearHoldAsk(connection, claimed.id);
               refuseIfFeeUnbound(error, claimed.id, 'hold');
               throw new PayError(
                 `Withdrawal ledger outcome is unknown; original claim remains pending: ${error instanceof Error ? error.message : 'ledger error'}`,
@@ -1410,7 +1411,7 @@ export class UserMoneyService {
         assertStoredTransition('failed', 'pending');
         await tx`
           UPDATE pay.withdrawals
-             SET status = 'pending', failure_code = NULL, updated_at = now()
+             SET status = 'pending', failure_code = NULL, hold_attempted_at = NULL, updated_at = now()
            WHERE id = ${existing.id} AND status = 'failed'
         `;
         return { ...existing, status: 'pending', failureCode: null };
@@ -1643,6 +1644,7 @@ export class UserMoneyService {
       }
       // Checked before anything is posted: an illegal move throws and posts nothing.
       assertTransition(current.status === 'held' ? 'held' : 'requested', 'canceled');
+      const mayStillLand = current.status === 'pending' && (await holdMayStillLand(connection, current.id));
       let holdBooked: boolean;
       try {
         holdBooked = (await this.ledger.getTxByKey(`withdraw.hold:${holdKey}`)) !== null;
@@ -1656,6 +1658,13 @@ export class UserMoneyService {
       // A held row's hold was acknowledged before the row turned held. None on the ledger is a broken record: refuse rather
       // than credit funds that were never held.
       if (current.status === 'held' && !holdBooked) return refuse('The withdrawal has no hold on the ledger to give back');
+      if (mayStillLand && !holdBooked) {
+        throw new PayError(
+          'The withdrawal hold was just asked for and may still land; try the cancel again in a few minutes',
+          'pay.ledger_outcome_unknown',
+          { withdrawalId: current.id },
+        );
+      }
       // The intent goes down BEFORE the reverse, while the row is still `pending` or `held`: from here `withdraw` refuses
       // this client reference, so a crash after the reverse can never let a retry send funds the reverse already returned.
       if (!resuming) {
@@ -1777,8 +1786,6 @@ export class UserMoneyService {
     });
   }
 
-  // ── Wallet slice (S38) ─────────────────────────────────────────────────────
-
   private requireWallet(): WalletPay {
     if (!this.wallet) throw new PayError('Wallet rules are not configured', 'pay.wallet_unconfigured');
     return this.wallet;
@@ -1822,8 +1829,6 @@ export class UserMoneyService {
       status: row.status,
     };
   }
-
-  // ── Reads ──────────────────────────────────────────────────────────────────
 
   /** One row with its current attempt's journal outcome, so the customer sees `held`, `dispatching` or `broadcast` (W-withdraw-07). */
   async getWithdrawal(withdrawalId: string): Promise<WithdrawalRecord> {
@@ -1937,8 +1942,6 @@ export class UserMoneyService {
   }
 }
 
-// ── helpers ──────────────────────────────────────────────────────────────────
-
 function toDeposit(row: DepositRow): DepositRecord {
   return {
     id: row.id,
@@ -1990,4 +1993,49 @@ function refuseSandboxLive(request: PostRequest): void {
   throw new PayError('A sandbox payment cannot post to a live ledger account. NOTHING WAS POSTED.', 'pay.sandbox_live_account_refused', {
     accounts: live.map((account) => `${account.ownerType}:${account.ownerId}:${account.kind}`),
   });
+}
+
+const HoldAsk = z.object({ flag: z.boolean() });
+
+/**
+ * Stamps, committed before the post (the payout lock's connection is outside a transaction there), that this row's hold
+ * is being asked for, so `cancelWithdrawal` can tell a hold that may still land from one that never will. Answers
+ * whether this is the first ask under the row's current attempt.
+ */
+async function stampHoldAsk(connection: Sql, withdrawalId: string): Promise<boolean> {
+  const [first] = HoldAsk.array().parse(
+    await connection`SELECT hold_attempted_at IS NULL AS flag FROM pay.withdrawals WHERE id = ${withdrawalId}`,
+  );
+  await connection`UPDATE pay.withdrawals SET hold_attempted_at = now() WHERE id = ${withdrawalId} AND status = 'pending'`;
+  return first?.flag === true;
+}
+
+/** The first ask's refusal proved nothing committed: no hold can land later, so a cancel need not wait for one. */
+async function clearHoldAsk(connection: Sql, withdrawalId: string): Promise<void> {
+  await connection`UPDATE pay.withdrawals SET hold_attempted_at = NULL WHERE id = ${withdrawalId} AND status = 'pending'`;
+}
+
+/**
+ * A hold asked for less than `POST_IN_FLIGHT_BOUND_SECONDS` ago may still commit (shape.md rule 3). A cancel of a
+ * `pending` row whose hold is not on the ledger waits until then: cancelling sooner would mark the row cancelled while a
+ * late hold lands under it with nothing left to give it back. Read BEFORE the hold's key, so a bound that had passed at
+ * this read had passed before the key was read, and any hold that committed is in that read.
+ */
+async function holdMayStillLand(connection: Sql, withdrawalId: string): Promise<boolean> {
+  const [ask] = HoldAsk.array().parse(
+    await connection`
+      SELECT hold_attempted_at IS NOT NULL
+             AND hold_attempted_at > now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS}) AS flag
+        FROM pay.withdrawals WHERE id = ${withdrawalId}
+    `,
+  );
+  return ask?.flag === true;
+}
+
+/**
+ * A held or sent withdrawal finishing on its stored destination: a row stored before kinds had to be exact keeps its
+ * recovery path (its journalled send settles or is proven reversed), while every fresh ask is held to the exact kind.
+ */
+function recoveredDestination(destination: { kind: string; ref: string }): { kind: string; ref: string } {
+  return { ...destination, kind: destination.kind.trim() };
 }

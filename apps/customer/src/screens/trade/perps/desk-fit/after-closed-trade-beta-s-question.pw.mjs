@@ -1,6 +1,6 @@
-import { LEAST_PLOT, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { LEAST_PLOT, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
@@ -45,8 +45,8 @@ for (const [width, height] of [
       }
       return route.fulfill({ json: kept });
     });
-    await page.goto('/trade/perps');
-    await connectDemoWallet(page, { signedIn: true });
+    await page.goto('/trade/futures');
+    await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
     await expect(page.getByTestId('perps-chart').getByTestId('pc-host').locator('canvas').first()).toBeAttached();
     const card = page.getByTestId('beta-move-question');

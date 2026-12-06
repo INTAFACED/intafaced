@@ -2,7 +2,7 @@ import { startCustodyLayer } from '../local-test-state.mjs';
 import path from 'node:path';
 import { testVenuePerpetuals, userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
-import { testOptionQuotes } from '../seed-options-test-listing.mjs';
+import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
 
 /** One labelled TEST value from this service's profile file; a missing one names the file instead of a bare TypeError. */
 function testValue(name) {
@@ -62,12 +62,16 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     DATABASE_URL: dbUrl('svc_trade', secrets),
     LEDGER_URL: urlOf('ledger'),
     TRADE_OPTIONS_TEST_QUOTES: testOptionQuotes(), // the paper option contracts' TEST figures
+    // The paper options book: a TEST starting amount and the TEST underlying marks expiry settles against.
+    TRADE_PAPER_OPTIONS_START_BALANCE: testValue('TRADE_PAPER_OPTIONS_START_BALANCE'),
+    TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: testUnderlyingMarks(),
     IDENTITY_URL: urlOf('identity'),
     // With the owner's paid wallet provider or Hyperliquid testnet on (the beta stack), point svc-trade at
     // svc-protocol for the venue-wallet connection + sanctions gate and monthly paid-signature cap.
     ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' || userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet'
       ? { PROTOCOL_URL: urlOf('protocol') }
       : {}),
+    PROTOCOL_PQ_ACCOUNT_URL: urlOf('protocol'), // which post-quantum account a wallet owns, the one place a send goes (J-wallet-27 #3)
     BANK_URL: urlOf('bank'), // the partner's cash leg of a cash convert, asked as the person (J-cex-spot-11 #11)
     AGENTS_URL: urlOf('agents'), // the own agent's gate before its allowance or order (J-agents-08 #4 #6)
     CAMPAIGNS_URL: urlOf('campaigns'), // a person's fee-saver coupon on our builder fee (J-campaigns-09 #2 #3)
