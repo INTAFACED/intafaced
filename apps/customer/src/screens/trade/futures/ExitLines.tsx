@@ -6,8 +6,9 @@
  *   whole position there nets after the venue's fee and ours in and out, and the R it makes against the stop the position
  *   opened with. Nothing is sent while dragging.
  * - Letting go asks our door for the one action that moves that venue order in place (`/protections/move`); the person
- *   signs it and it is sent under `trigger-move:<owner>:<client id>:<price>`, the same on every retry. The line moves
- *   only once the venue's open orders hold it there; a refusal is shown in the venue's words and the line stays put.
+ *   signs it and it is sent under `trigger-move:<owner>:<client id>:<price>`, the same on every retry until the venue
+ *   answers it (a later move to that price is a new try). The line moves only once the venue's open orders hold it there;
+ *   a refusal is shown in the venue's words and the line stays put.
  * - With no stop resting, the entry line drags out a new reduce-only stop for the whole position, on the venue's mark.
  * - Breakeven on the entry line moves the stop to the fee-adjusted breakeven (`useBreakeven`).
  *
