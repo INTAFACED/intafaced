@@ -199,6 +199,35 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
     ).rejects.toBeInstanceOf(NotRecordedError);
   });
 
+  it('an order asked after just before its submit arrives is unknown, as the venue says; one the run never sends stays a miss', async () => {
+    const { recording } = await record();
+    const fetch = replayRecording(recording, { trader: replayKey.address });
+    const status = async (oid: string) => {
+      const body = JSON.stringify({ type: 'orderStatus', user: replayKey.address.toLowerCase(), oid });
+      const res = await fetch('https://api.hyperliquid-testnet.xyz/info', {
+        method: 'POST',
+        headers: {},
+        body,
+        signal: AbortSignal.timeout(1_000),
+      });
+      return JSON.parse(await res.text()) as unknown;
+    };
+    const cloid = venueClientOrderId(HL_TESTNET_VENUE_ID, 'order:replay-run:desk:10');
+    expect(await status(cloid)).toEqual({ status: 'unknownOid' });
+    expect(fetch.misses).toHaveLength(1);
+    const again = await steps(venueWith(fetch), replayKey, 'order:replay-run:desk:10');
+    expect(again.outcome.definite && again.outcome.accepted).toBe(true);
+    expect(fetch.misses).toEqual([]);
+    expect(await status(`0x${'d4'.repeat(16)}`)).toEqual({ status: 'unknownOid' });
+    expect(fetch.misses).toHaveLength(1);
+    // Once a write the recording lacks has carried an id, its status is refused, never "unknown".
+    const venue = venueWith(fetch);
+    const account = accountOf(replayKey);
+    const prepared = await venue.prepare(account, { role: 'owner', address: account.owner }, order('order:replay-run:desk:11', '1999'));
+    expect((await venue.submit(prepared, await sign(replayKey, prepared))).definite).toBe(false);
+    await expect(status(prepared.venueClientOrderId!)).rejects.toBeInstanceOf(NotRecordedError);
+  });
+
   it("only an account the replay was asked about before the run began is another account's; one first asked after is the run's", async () => {
     const { recording } = await record();
     const fetch = replayRecording(recording, { trader: replayKey.address });
@@ -496,5 +525,68 @@ describe('replaying a write priced from a book that moved between two polls', ()
     const open = JSON.parse(await (await replay(INFO, sent(OPEN))).text()) as ReturnType<typeof listed>;
     expect(open[0]!.limitPx).toBe('1464.8');
     expect(open[0]!.triggerPx).toBe('0.0');
+  });
+});
+
+describe("naming a repriced order's new price in later answers", () => {
+  // Once a repriced write is answered, only that order's prices read as sent. Another order the recording holds
+  // at the same price is a different order, and keeps its own.
+  const INFO = 'https://api.hyperliquid-testnet.xyz/info';
+  const EXCHANGE = 'https://api.hyperliquid-testnet.xyz/exchange';
+  const sent = (body: unknown) => ({ method: 'POST', headers: {}, body: JSON.stringify(body), signal: new AbortController().signal });
+  const BOOK = { type: 'l2Book', coin: 'ETH' };
+  const book = (bid: string, ask: string) => ({
+    coin: 'ETH',
+    time: 1,
+    levels: [[{ px: bid, sz: '1', n: 1 }], [{ px: ask, sz: '1', n: 1 }]],
+  });
+  const call = (path: '/info' | '/exchange', request: unknown, answer: unknown): HlRecordedCall => ({
+    path,
+    request,
+    status: 200,
+    answer,
+    source: 'testnet',
+  });
+  const MOVED = `0x${'e7'.repeat(16)}`;
+  const OTHER = `0x${'f0'.repeat(16)}`;
+  const close = (p: string) => ({
+    action: {
+      type: 'order',
+      orders: [{ a: 4, b: false, p, s: '0.0074', r: true, t: { limit: { tif: 'Gtc' } }, c: MOVED }],
+      grouping: 'na',
+    },
+    nonce: 2,
+  });
+  const RESTING = { status: 'ok', response: { type: 'order', data: { statuses: [{ resting: { oid: 7, cloid: MOVED } }] } } };
+  const OPEN = { type: 'frontendOpenOrders', user: `0x${'ab'.repeat(20)}` };
+  const HISTORY = { type: 'historicalOrders', user: `0x${'ab'.repeat(20)}` };
+
+  it('swaps the price only on the order the replay sent repriced, found by its client id or its order id', async () => {
+    const replay = replayRecording({
+      label: 'TEST',
+      note: 'TEST',
+      calls: [
+        call('/info', BOOK, book('1627.9', '1628.8')),
+        call('/info', BOOK, book('1627.5', '1628.8')),
+        call('/exchange', close('1465.2'), RESTING),
+        call('/info', OPEN, [
+          { coin: 'ETH', limitPx: '1465.2', triggerPx: '0.0', oid: 7, cloid: MOVED },
+          { coin: 'ETH', limitPx: '1465.2', triggerPx: '1465.2', oid: 8, cloid: OTHER },
+          { coin: 'ETH', limitPx: '1465.2', triggerPx: '0.0', oid: 9, cloid: null },
+        ]),
+        call('/info', HISTORY, [{ order: { coin: 'ETH', limitPx: '1465.2', oid: 7, cloid: null }, status: 'canceled' }]),
+      ],
+    });
+    await replay(INFO, sent(BOOK));
+    await replay(EXCHANGE, sent(close('1464.8')));
+    const open = JSON.parse(await (await replay(INFO, sent(OPEN))).text()) as { limitPx: string; triggerPx: string; oid: number }[];
+    expect(open.map((o) => [o.oid, o.limitPx, o.triggerPx])).toEqual([
+      [7, '1464.8', '0.0'],
+      [8, '1465.2', '1465.2'],
+      [9, '1465.2', '0.0'],
+    ]);
+    const history = JSON.parse(await (await replay(INFO, sent(HISTORY))).text()) as { order: { limitPx: string } }[];
+    expect(history[0]!.order.limitPx).toBe('1464.8');
+    expect(replay.misses).toEqual([]);
   });
 });

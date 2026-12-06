@@ -5,6 +5,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import {
   InsufficientFundsError,
   MemoryLedger,
+  stampPostAttempts,
   parseAmount,
   formatAmount,
   recipes,
@@ -929,6 +930,39 @@ describe('native P2P original terms and decisions', () => {
       });
     }
   }, 60_000);
+
+  it('never voids a trade on a retried lock refused for funds after an earlier attempt locked the escrow', async () => {
+    // A funds refusal from attempt 2 proves nothing about attempt 1, which here booked the lock.
+    await db.sql`TRUNCATE p2p.payment_instruments, p2p.p2p_trades, p2p.offers CASCADE`;
+    await seed(db.sql, 'created');
+    const ledger = new MemoryLedger();
+    await ledger.post(
+      recipes.deposit({ userId: SELLER, assetId: 'USDT', amount: parseAmount('100'), rail: 'test-fixture', railRef: 'retried-lock' }),
+    );
+    const door = p2pLedgerOver(ledger);
+    const retriedRefusal: typeof door = {
+      ...door,
+      postRecipe: async (call) => {
+        if (call.recipe !== 'escrowLock') return door.postRecipe(call);
+        await door.postRecipe(call);
+        const refused = new InsufficientFundsError('synthetic-account', 'USDT', '100', '0');
+        stampPostAttempts(refused, 2);
+        throw refused;
+      },
+    };
+    const service = new P2pService(db.sql, retriedRefusal, new MemoryEventBus('svc-p2p'), {
+      instruments: new InstrumentService(db.sql),
+      feeBps: 100,
+    });
+
+    await expect(service.cancelTrade(TRADE, SELLER)).rejects.toBeInstanceOf(InsufficientFundsError);
+
+    const trade = await service.getTrade(TRADE);
+    expect(trade.status).toBe('created');
+    expect(trade.resolution).toBeNull();
+    expect(formatAmount((await ledger.balance(tradeEscrowAccount(SELLER, 'USDT', TRADE))).amount)).toBe('100');
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
 
   it('persists a committed claim even when its SQL acknowledgement is lost, before any remote effect', async () => {
     await db.sql`TRUNCATE p2p.payment_instruments, p2p.p2p_trades, p2p.offers CASCADE`;

@@ -236,10 +236,11 @@ export const RECURRING_GET = defineProcedure({
   path: 'bots.recurring.get',
   access: READ,
   refusals: refuse({ 'trade.recurring_unavailable': 'SERVICE_UNAVAILABLE', 'trade.recurring_not_found': 'NOT_FOUND' }),
-  input: z.object({ ruleId: z.string().min(1).max(64) }),
+  input: z.object({ ruleId: z.string().min(1).max(64), prepare: z.boolean().optional() }),
   output: recurringRuleSchema,
   samples: [
     { verdict: 'accept', input: { ruleId: RULE } },
+    { verdict: 'accept', input: { ruleId: RULE, prepare: true } },
     { verdict: 'refuse', input: { ruleId: '' } },
     { verdict: 'refuse', input: {} },
   ],

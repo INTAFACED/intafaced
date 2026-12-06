@@ -4,8 +4,9 @@
  * installation", carried on with 0 of 32 shard reports, and saved no report.json. Run by tooling/scripts/tooling-tests.mjs.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { MAX_WAITS, downloadShards, primaryLimit, refused, shardArtifacts, waitFor } from './shard-download.mjs';
+import { MAX_WAITS, downloadShards, primaryLimit, refused, waitFor } from './shard-download.mjs';
 
 // Run 4084's own line, shortened (scoreboard job 130899706856, 01:09:40 UTC).
 const LIMIT =
@@ -96,22 +97,20 @@ test('which answers are which', () => {
   assert.equal(waitFor(10_000, 0), null, 'a reset past the cap is not waited for');
 });
 
-// The downloads go out at once (INTAFACED/project-state#3240: one after another, 64 shard artifacts took 103 s of main's
-// run 44464621638), from one list of the run's artifacts: only shard reports, each once, the newest of a re-run's two.
-test('the shard artifacts of a run are every shard report once, the newest of two, and nothing else', () => {
-  const list = [
-    '901 real-app-journeys-build',
-    '910 real-app-journeys-shard-10',
-    '902 real-app-journeys-shard-2',
-    '903 real-app-journeys-shard-1',
-    '950 real-app-journeys-shard-2',
-    '904 real-app-journeys',
-    '905 real-app-journeys-shard-3-extra',
-    '',
-  ].join('\n');
-  assert.deepEqual(
-    shardArtifacts(list).map((a) => `${a.id} ${a.name}`),
-    ['903 real-app-journeys-shard-1', '950 real-app-journeys-shard-2', '910 real-app-journeys-shard-10'],
-  );
-  assert.deepEqual(shardArtifacts(''), []);
+// #13396: the scoreboard's own shard download spent one REST call per shard (62 on run 47402270690's 60 shards) from the
+// hourly budget every merge seal needs. It now goes through the runner's artifact service, which spends none; this keeps it
+// there and keeps the layout the merge reads (one folder per shard artifact, a re-run's newest copy of each).
+test('the scoreboard downloads its shards through the artifact service, never the API budget', () => {
+  const yml = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  const at = yml.indexOf('- name: Download the shards');
+  assert.ok(at > 0, 'real-app-journeys.yml has a "Download the shards" step');
+  const step = yml.slice(at, yml.indexOf('\n      - ', at + 1));
+  assert.match(step, /uses: actions\/download-artifact@[0-9a-f]{40} /);
+  assert.match(step, /^ +pattern: real-app-journeys-shard-\*$/m);
+  assert.match(step, /^ +path: \$\{\{ runner\.temp \}\}\/shards$/m);
+  // A token or another run's id sends the download through the REST API (one call per artifact); merging folds the shards
+  // into one folder, which the merge's per-shard loop can't read.
+  assert.doesNotMatch(step, /github-token|run-id|merge-multiple|continue-on-error/);
+  const merge = yml.slice(yml.indexOf('- name: Merge the shards'), yml.indexOf('- name: Scoreboard'));
+  assert.doesNotMatch(merge, /shard-download\.mjs|GH_TOKEN/, 'the merge itself calls no GitHub API');
 });

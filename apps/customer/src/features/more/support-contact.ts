@@ -8,7 +8,7 @@ import { supportEmail } from './support-desk';
  * The address owned by the build, or `null` while none is published. `VITE_SUPPORT_EMAIL` is read at call time so a screen
  * never holds a stale answer. There is no fallback address: every reader says "not set".
  */
-export function supportContactEmail(): string | null {
+function supportContactEmail(): string | null {
   return supportEmail(import.meta.env.VITE_SUPPORT_EMAIL as string | undefined);
 }
 

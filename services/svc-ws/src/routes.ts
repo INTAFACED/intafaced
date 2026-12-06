@@ -39,7 +39,7 @@ import { isPublishedTradeRecentLimit, WS_TRADE_RECENT_LIMIT_UNSET } from './trad
 /**
  * The HTTP half of the gateway.
  *
- * ── Why there is an HTTP snapshot at all ────────────────────────────────────
+ * ── Why there is an HTTP snapshot at all
  *
  * `DepthController` (apps/web) resnapshots on a gap, and it must be able to do
  * that WITHOUT tearing down the socket — a reconnect would lose the deltas that
@@ -51,7 +51,7 @@ import { isPublishedTradeRecentLimit, WS_TRADE_RECENT_LIMIT_UNSET } from './trad
  * parsing inbound frames on an unauthenticated public port. That is a bigger
  * surface than one GET.
  *
- * ── CORS ────────────────────────────────────────────────────────────────────
+ * ── CORS
  *
  * `Access-Control-Allow-Origin: *` on this route, with no
  * `Allow-Credentials`. The browser reaches this service directly (svc-edge
@@ -62,7 +62,7 @@ import { isPublishedTradeRecentLimit, WS_TRADE_RECENT_LIMIT_UNSET } from './trad
  * read this" is a true statement rather than a relaxation. `*` also makes the
  * browser refuse to send credentials, which is the behaviour we want.
  *
- * ── Bus truth on /ready and /health ─────────────────────────────────────────
+ * ── Bus truth on /ready and /health
  *
  * Depth polls matching and does not need NATS. Trade tape and private streams
  * do. A failed bus subscribe leaves /ready green with `tradesBus` /

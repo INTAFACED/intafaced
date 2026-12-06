@@ -3215,6 +3215,8 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
     return {
       api: createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, share, referral }),
       store,
+      share,
+      referral,
       attributeCalls,
     };
   }
@@ -3442,36 +3444,31 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
     expect(decided).toEqual([[OPERATOR, mine.requestId, 'approve']]);
   });
 
-  it('signUpStart from an invitation link names its referrer for the account; a revoked link names no one', async () => {
-    const { store } = shareRouter();
+  it('signing up from an invitation link attributes the new account to its referrer; a revoked link attributes it to no one', async () => {
+    const { store, share, referral, attributeCalls } = shareRouter();
     const live = store.createShare(USER);
-    const seen: Array<{ referrerId?: string }> = [];
     const auth = partial<typeof stub.auth>({
       ...stub.auth,
-      signUpStart: async (input: { referrerId?: string }) => {
-        seen.push(input);
-        return { accepted: true, next: 'confirm_email', flowId: '77777777-7777-4777-8777-777777777777', resendAfterSeconds: 60 };
-      },
+      signUpFinish: (async () => ({
+        session: { userId: VISITOR, sessionId: VISITOR, accessToken: 'a', refreshToken: 'r', expiresAt: new Date() },
+        checked: { state: 'cleared' },
+      })) as never,
     });
-    const share = {
-      referrerOf: async (token: string) => store.referrerOf(token),
-    } as import('./affiliates/share-service.js').ShareService;
-    const api = createIdentityRouter(auth, stub.rank, { registrationOpen: true, share });
-    const anon = api.createCaller(await ctx([]));
+    const anon = createIdentityRouter(auth, stub.rank, { registrationOpen: true, share, referral }).createCaller(await ctx([]));
     const form = {
-      channel: 'email' as const,
-      handle: 'friend_one',
+      flowId: '77777777-7777-4777-8777-777777777777',
+      ticket: 'a-test-ticket-0123456789',
+      legalName: 'TEST Friend',
       email: 'friend@example.com',
       password: 'a-long-test-password',
       country: 'DE',
       dateOfBirth: '1990-05-01',
       accountType: 'individual' as const,
     };
-    await anon.auth.signUpStart({ ...form, inviteToken: live.token });
+    await anon.auth.signUpFinish({ ...form, inviteToken: live.token });
     store.revokeShare(USER);
-    await anon.auth.signUpStart({ ...form, inviteToken: live.token });
-    expect(seen.map((input) => input.referrerId)).toEqual([USER, undefined]);
-    expect(seen.every((input) => !('inviteToken' in input))).toBe(true);
+    await anon.auth.signUpFinish({ ...form, inviteToken: live.token });
+    expect(attributeCalls).toEqual([{ userId: VISITOR, referrerId: USER }]);
   });
 
   it('deleted profile refuses shareHits (share.profile_gone)', async () => {

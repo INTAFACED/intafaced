@@ -20,6 +20,7 @@ export {
 export { bpsToPercent, rateShown } from './venue/fee-rates';
 export {
   useAsOfText,
+  useEventTime,
   useOwner,
   useTradingAddress,
   useTradingWallet,

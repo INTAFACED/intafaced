@@ -288,8 +288,6 @@ export class Indexer {
         continue;
       }
 
-      // ── (1) Is the branch we projected still the chain? ───────────────────
-      //
       // Asked every pass, before anything else. A reorg that replaces the tip
       // without extending it — the common shape — is invisible to any check
       // that only looks forward.
@@ -392,8 +390,6 @@ export class Indexer {
     this.#halted = { reason: err.message, at: new Date() };
     throw err;
   }
-
-  // ── Loop ──────────────────────────────────────────────────────────────────
 
   start(intervalMs: number): void {
     if (this.#timer) return;

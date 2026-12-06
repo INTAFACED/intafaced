@@ -160,7 +160,7 @@ export function parseWholeNumberText(text: string): WholeNumberText {
 }
 
 /** A reason is the audit's sentence. The page asks for this many characters before it enables a write. */
-export const CHART_REASON_MIN = 12;
+const CHART_REASON_MIN = 12;
 
 export function reasonReady(reason: string): boolean {
   return reason.trim().length >= CHART_REASON_MIN;

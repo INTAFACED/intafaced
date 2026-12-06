@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Field, Select } from '@intafaced/ui/lit';
 import { Button, Loading } from '../../shared/ui';
 import { isVerifyFirst, type ApiResult } from '../../shared/api';
 import { VerifyFirstNote } from '../../shared/verify-first';
@@ -24,7 +25,7 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const DECIMAL = /^\d+(\.\d{1,18})?$/;
 
 /** What a refused application read says, by the bank's code, with the code as a reference. */
-export function applyRefusal(t: Copy, failure: Pick<Failed, 'code' | 'message'>): string {
+function applyRefusal(t: Copy, failure: Pick<Failed, 'code' | 'message'>): string {
   const words: Record<string, string> = {
     'bank.loans_disabled': t('disabled'),
     'bank.mark_missing': t('markMissing'),
@@ -226,10 +227,13 @@ function ProductApplication({ productId, open }: { productId: string; open: (spe
       </DepthPanel>
       <DepthPanel title={t('calcTitle')} lead={t('calcLead')}>
         <form className="lt-stack" onSubmit={show} noValidate>
-          <label className="lt-field">
-            <span>{t('calcAmount', { asset: product.debtAssetId })}</span>
-            <input name="principal" value={typed} inputMode="decimal" onChange={(event) => setTyped(event.target.value)} />
-          </label>
+          <Field
+            label={t('calcAmount', { asset: product.debtAssetId })}
+            name="principal"
+            value={typed}
+            inputMode="decimal"
+            onChange={(event) => setTyped(event.target.value)}
+          />
           <div className="lt-actions">
             <Button type="submit" variant="secondary">
               {t('calcShow')}
@@ -312,17 +316,15 @@ export function LoanApply({ productId, open }: { productId: string | null; open:
           (products.resource.data.length === 0 ? (
             <p>{t('chooseNone')}</p>
           ) : (
-            <label className="lt-field">
-              <span>{t('chooseLabel')}</span>
-              <select value={chosen ?? ''} onChange={(event) => setChosen(event.target.value === '' ? null : event.target.value)}>
-                <option value="">{t('choosePlaceholder')}</option>
-                {products.resource.data.map((one) => (
-                  <option key={one.id} value={one.id}>
-                    {one.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label={t('chooseLabel')}
+              value={chosen ?? ''}
+              onChange={(value) => setChosen(value === '' ? null : value)}
+              options={[
+                { value: '', label: t('choosePlaceholder') },
+                ...products.resource.data.map((one) => ({ value: one.id, label: one.name })),
+              ]}
+            />
           ))}
         {products.resource.status === 'ready' && products.resource.data.length > 0 && !chosen && (
           <>

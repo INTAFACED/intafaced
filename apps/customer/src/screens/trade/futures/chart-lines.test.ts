@@ -114,7 +114,7 @@ describe('a held position’s protections', () => {
     const dragged = [exitOf(position(), ORDERS, 'stop_loss'), exitOf(position(), ORDERS, 'take_profit')].map((o) => o!.trigger!.price);
     const lines = [
       ...openOrderLines('BTC-PERP', position(), ORDERS, DEFAULT_CHART_LOOK, t),
-      ...engineProtectionLines('BTC-PERP', [trailing], DEFAULT_CHART_LOOK, t),
+      ...engineProtectionLines('BTC-PERP', [trailing], position(), DEFAULT_CHART_LOOK, t),
     ].map((line) => line.price);
     expect([...dragged, ...lines].sort()).toEqual(['101000', '93000', '94000', '95500', '99000']);
     const further = openOrderLines('BTC-PERP', position(), ORDERS, DEFAULT_CHART_LOOK, t);
@@ -126,13 +126,24 @@ describe('a held position’s protections', () => {
 
   it('a protection that rests on the venue, has ended, is on another market or is a kind turned off draws no second line', () => {
     const draws = (over: Partial<ProtectionView>, chart = DEFAULT_CHART_LOOK) =>
-      engineProtectionLines('BTC-PERP', [{ ...trailing, ...over }], chart, t).length;
+      engineProtectionLines('BTC-PERP', [{ ...trailing, ...over }], position(), chart, t).length;
     expect(draws({})).toBe(1);
     expect(draws({ restsOn: 'venue' })).toBe(0);
     expect(draws({ status: 'cancelled' })).toBe(0);
     expect(draws({ symbol: 'ETH-PERP' })).toBe(0);
     expect(draws({ currentTrigger: null })).toBe(0);
     expect(draws({}, look({ orderKinds: { ...DEFAULT_CHART_LOOK.orderKinds, trailingStop: false } }))).toBe(0);
+  });
+
+  it('#13399: an engine exit is drawn only beside the position it closes: none with no position, none beside a reversed one', () => {
+    const draws = (held: VenuePosition | null) => engineProtectionLines('BTC-PERP', [trailing], held, DEFAULT_CHART_LOOK, t).length;
+    expect(draws(position())).toBe(1);
+    expect(draws(null)).toBe(0);
+    expect(draws(position({ side: 'short' }))).toBe(0);
+    expect(draws(position({ symbol: 'ETH-PERP' }))).toBe(0);
+    expect(
+      engineProtectionLines('BTC-PERP', [{ ...trailing, side: 'buy' }], position({ side: 'short' }), DEFAULT_CHART_LOOK, t),
+    ).toHaveLength(1);
   });
 });
 

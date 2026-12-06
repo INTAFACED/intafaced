@@ -6,9 +6,9 @@ import { isRecord } from '@intafaced/contracts/guards';
  * `admin:read`). A row that does not match is a failed read, never a shorter list.
  */
 
-export const OUT_OF_APP = ['email', 'push', 'sms'] as const;
+const OUT_OF_APP = ['email', 'push', 'sms'] as const;
 export type OutOfAppChannel = (typeof OUT_OF_APP)[number];
-export const EFFECTIVE = ['sending', 'disabled', 'unconfigured'] as const;
+const EFFECTIVE = ['sending', 'disabled', 'unconfigured'] as const;
 export type Effective = (typeof EFFECTIVE)[number];
 
 export interface ChannelSetting {

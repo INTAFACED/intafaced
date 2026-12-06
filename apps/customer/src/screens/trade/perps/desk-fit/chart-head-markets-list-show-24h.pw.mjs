@@ -20,7 +20,7 @@ async function prepareDesk(page, width, height) {
 }
 
 async function deskReady(page) {
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
@@ -83,21 +83,27 @@ for (const [width, height] of DESK_SIZES) {
     for (const part of parts) expect(part.top, JSON.stringify({ title, part })).toBeGreaterThanOrEqual(title.bottom - 0.5);
   });
 
-  test(`desk at ${width}x${height}: a book price too small for the venue's minimum says so on the ticket, before any review`, async ({
+  test(`desk at ${width}x${height}: a book size lowered under the venue's minimum, or a size typed under it, says so on the ticket, before any review`, async ({
     page,
   }) => {
     await prepareDesk(page, width, height);
     await deskReady(page);
     if (width === 1440) await page.getByTestId('venue-book-tape-toggle').click();
     const ask = page.getByTestId('perps-book-row').filter({ hasText: '58,878' }).first();
+    const size = page.getByTestId('perps-book-size');
+    await expect(size.locator('input')).toHaveValue('0.00018');
+    await size.getByRole('button', { name: 'Less BTC' }).click({ clickCount: 2 });
+    await expect(size.locator('input')).toHaveValue('0.00016');
     await ask.getByRole('button').first().click();
     const ticket = page
       .getByRole('dialog', { name: /Order ticket/ })
       .or(page.getByTestId('perps-ticket'))
       .first();
-    // 0.00001 BTC at 58,878 is 0.58878 USDC; the venue's smallest order is 10 USDC, 17 lots here.
-    await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(
-      'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.',
-    );
+    // 0.00016 BTC at 58,878 is 9.42048 USDC; the venue's smallest order is 10 USDC, 17 lots here.
+    const under = 'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.';
+    await expect(ticket.getByRole('alert').filter({ hasText: under })).toHaveText(`${under} Nothing was sent.`);
+    await expect(page.getByRole('dialog', { name: /Review/ })).toHaveCount(0);
+    await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.00002');
+    await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(under);
   });
 }

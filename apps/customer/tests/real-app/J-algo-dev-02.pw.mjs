@@ -69,6 +69,7 @@ const WINDOW_MINUTES = 60;
 
 test(`${J} #1 sets the one-third preset: the out-of-sample part is the latest third, in UTC with no overlap; a window touching the owner holdout is refused`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(15 * 60_000);
   // The start: a verified developer with a saved strategy and one completed backtest on the TEST tape.
@@ -123,11 +124,13 @@ test(`${J} #1 sets the one-third preset: the out-of-sample part is the latest th
   await expect(inSample).toHaveAttribute('data-to', cut.toISOString());
   await expect(outOfSample).toHaveAttribute('data-from', cut.toISOString());
   await expect(outOfSample).toHaveAttribute('data-to', `${window.to}:00.000Z`);
+  await stepPicture();
   run.write({ window });
 });
 
 test(`${J} #2 runs with a typed verdict of "passed" in the request: the verdict shown is the computed one, the typed field is listed as ignored, and a blank criterion reads inconclusive with its name`, async ({
   page,
+  stepPicture,
 }) => {
   const { window } = run.read();
   if (!window) throw new Error(`${J} #1 fixed no window, so this step has nothing to run on`);
@@ -162,9 +165,13 @@ test(`${J} #2 runs with a typed verdict of "passed" in the request: the verdict 
   // The typed fields changed nothing and are named as ignored.
   await expect(room.getByTestId('quant-ignored-inputs')).toHaveAttribute('data-fields', 'outOfSampleStatus,strategyVariantCount');
   await expect(room.getByTestId('quant-variant-count')).not.toHaveAttribute('data-count', '1');
+  await stepPicture();
 });
 
-test(`${J} #3 runs one strategy five times with different inputs: the variant count reads five on the result`, async ({ page }) => {
+test(`${J} #3 runs one strategy five times with different inputs: the variant count reads five on the result`, async ({
+  page,
+  stepPicture,
+}) => {
   const { window } = run.read();
   if (!window) throw new Error(`${J} #1 fixed no window, so this step has nothing to run on`);
   await signIn(page, developer());
@@ -186,6 +193,7 @@ test(`${J} #3 runs one strategy five times with different inputs: the variant co
   await room.getByTestId('quant-backtest-run').click();
   await expect(room.getByTestId('quant-bar-result')).toHaveAttribute('data-run-id', runId ?? '');
   await expect(room.getByTestId('quant-variant-count')).toHaveText('Variants tried: 5');
+  await stepPicture();
   run.write({ variants: { strategy, runId } });
 });
 
@@ -193,6 +201,7 @@ const CHECK_NAMES = ['sample_gap', 'variant_count', 'bar_offset', 'bar_type', 'l
 
 test(`${J} #4 opens the checks panel: overfitting, look-ahead and repainting findings, each with its evidence; none is hidden`, async ({
   page,
+  stepPicture,
 }) => {
   const { window, variants } = run.read();
   if (!window || !variants) throw new Error(`${J} #3 stored no fifth variant, so this step has no checks to read`);
@@ -271,6 +280,8 @@ test(`${J} #4 opens the checks panel: overfitting, look-ahead and repainting fin
   await expect(check('repainting')).toContainText(
     'A stored run is never recomputed or rewritten: reading it again shows the same trades and equity.',
   );
+  // The step's screen: the checks panel with every finding and its evidence, before the run is read again on other tabs.
+  await stepPicture();
   const figures = async (r) => {
     await r.getByRole('button', { name: 'Orders and trades' }).click();
     const trades = await r
@@ -299,6 +310,7 @@ const MARGIN_SLIPPAGE = '500';
 
 test(`${J} #5 opens the simulated account and turns on margin: the venue's maximum leverage and maintenance level and our labelled margin-call warning, read only; a blank leverage refuses by name and nothing runs; at the venue's leverage our warnings, then the venue's close at its maintenance level, in that order`, async ({
   page,
+  stepPicture,
 }) => {
   const { window } = run.read();
   if (!window) throw new Error(`${J} #1 fixed no window, so this step has nothing to run on`);
@@ -401,6 +413,8 @@ test(`${J} #5 opens the simulated account and turns on margin: the venue's maxim
     expect(sell, `no venue-close sell at ${close.ts}`).toBeTruthy();
     expect(sell.text).toContain(close.price);
   }
+  // The step's screen: our margin calls, then the venue's closes, on the result, before the series and assumptions tabs.
+  await stepPicture();
 
   // The margin level is a column of the series, and the run lists how it was checked.
   await result.getByRole('button', { name: 'Charts' }).click();
@@ -428,6 +442,7 @@ async function storedVariant(page) {
 
 test(`${J} #6 presses Print: parameters, statistics, charts and labels on paper with no empty section, under the historical-simulation label`, async ({
   page,
+  stepPicture,
 }) => {
   const { result, runId } = await storedVariant(page);
   await result.getByRole('button', { name: 'Report' }).click();
@@ -452,6 +467,8 @@ test(`${J} #6 presses Print: parameters, statistics, charts and labels on paper 
   for (const id of REPORT_SECTIONS) await expect(report.getByTestId(`quant-report-section-${id}`)).toBeVisible();
   await expect(result.getByTestId('quant-report-print')).toBeHidden();
   await expect(page.getByTestId('quant-backtest-run')).toBeHidden();
+  // The step's screen: the report as it prints, alone, every section filled.
+  await stepPicture();
   // Nothing else on the page takes room on paper, so no blank page prints before or after the report, and no section
   // is split across two pages.
   const layout = await page.evaluate(() => {
@@ -496,6 +513,7 @@ test(`${J} #6 presses Print: parameters, statistics, charts and labels on paper 
 test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: one active link; the result under its label with no source; revoked, not found; a blank embed list refuses the snippet only`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const { result, strategy } = await storedVariant(page);
@@ -537,6 +555,8 @@ test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: 
     expect(text).not.toContain(developer().email);
     expect(text).not.toContain(strategy);
     expect(text).not.toContain('Fast average');
+    // The step's screen: the public page under its label, as the signed-out reader sees it, before the link is revoked.
+    await stepPicture(reader);
 
     // Revoked, the same link reads not found, and the owner's room says so.
     await share.getByTestId('quant-share-revoke').click();

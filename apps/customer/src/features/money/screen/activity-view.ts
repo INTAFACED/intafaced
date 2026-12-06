@@ -20,7 +20,7 @@ const KINDS: Readonly<Record<Exclude<LedgerTab, 'all' | 'ledger'>, ReadonlySet<A
 };
 
 /** The tab Activity opens on when the address names none, or names one that does not exist. */
-export const DEFAULT_TAB: Tab = 'all';
+const DEFAULT_TAB: Tab = 'all';
 
 /** `?tab=orders`. Nothing, or anything unknown, reads as All (the first tab). */
 export function tabFromSearch(search: string): Tab {
@@ -86,8 +86,6 @@ export const isLineTab = (tab: LedgerTab): tab is 'fees' | 'ledger' => tab === '
 export function lineGroups(items: ActivityItem[], tab: 'fees' | 'ledger'): ActivityGroup[] {
   return items.filter((item) => inTab(item, tab)).map(single);
 }
-
-// ── grouping ─────────────────────────────────────────────────────────────────
 
 /** A sum of money in one asset. `in` adds to what you hold, `out` takes away. The amount is unsigned. */
 export interface Money {
@@ -274,8 +272,6 @@ export function groupActivityPages(
 export function groupInAsset(group: ActivityGroup, asset: string): boolean {
   return group.lines.some((line) => line.asset === asset);
 }
-
-// ── words ────────────────────────────────────────────────────────────────────
 
 /** The sentence-case title of a row, in plain money words. `t` is the screen's copy function. */
 export function titleOf(

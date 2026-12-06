@@ -1,7 +1,7 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
+const ready = <T,>(data: T) => ({ status: 'ready' as const, data, asOf: 0 });
 // The venue's reads: off by default (our own book's markets stand), or its markets and prices (intafaced issue 13383).
 const venue = vi.hoisted(() => ({
   states: { status: 'refused', code: 'trade.user_venue_off' } as unknown,
@@ -11,20 +11,25 @@ vi.mock('../../../data', async (original) => {
   const real = await original<typeof import('../../../data')>();
   return {
     ...real,
-    useMarkets: () =>
-      ready([
-        {
-          symbol: 'BTC-USDT',
-          base: 'BTC',
-          quote: 'USDT',
-          orderable: true,
-          tickSize: '0.01',
-          lotSize: '0.0001',
-          minAmount: null,
-          listedAt: null,
-        },
-      ]),
-    useTickers: () => ready({}),
+    // The one market catalogue, made by its own rule from these reads: our own book's markets while the venue is off.
+    useMarketCatalogue: () =>
+      real.pickSource(
+        venue.states as Parameters<typeof real.pickSource>[0],
+        ready([
+          {
+            symbol: 'BTC-USDT',
+            base: 'BTC',
+            quote: 'USDT',
+            orderable: true,
+            tickSize: '0.01',
+            lotSize: '0.0001',
+            minAmount: null,
+            listedAt: null,
+          },
+        ]),
+        ready({}),
+        venue.prices as Parameters<typeof real.pickSource>[3],
+      ),
     useSparklines: () => ready({}),
     useVenueMarketStates: () => venue.states,
     useVenueTickers: () => venue.prices,

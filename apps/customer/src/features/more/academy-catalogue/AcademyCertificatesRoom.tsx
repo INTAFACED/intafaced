@@ -326,8 +326,6 @@ function Certificates({
                       {receipt.data.grant.grantedAt}
                     </time>,
                   ],
-                  [copyText('common.acting.as.account'), <code lang="zxx">{receipt.data.grant.userId}</code>],
-                  [academyLearningCopy.t('grantReference'), <code lang="zxx">{receipt.data.grant.idempotencyKey}</code>],
                   [copyText('academy.already.granted'), copyText(receipt.data.alreadyGranted ? 'common.yes' : 'common.no')],
                   [
                     copyText('academy.xp.delivery'),
