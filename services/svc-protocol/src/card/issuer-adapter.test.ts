@@ -50,11 +50,16 @@ describe('S-E3 CardIssuer on-chain adapter — no keys', () => {
     // Every read of process.env (a key, `in`, or a listing) while the module loads fresh and each export runs.
     const reads: string[] = [];
     const realEnv = process.env;
+    // Node's own module loader reads WATCH_REPORT_DEPENDENCIES on every import from Node 24: a read whose immediate
+    // caller is the loader is Node's, not the adapter's, and is not counted. Any other caller is.
+    const read = (what: string) => {
+      if (!/^\s*at .*\(?node:internal\/modules\//.test(new Error().stack?.split('\n')[3] ?? '')) reads.push(what);
+    };
     process.env = new Proxy(realEnv, {
-      get: (target, key, receiver) => (reads.push(`get ${String(key)}`), Reflect.get(target, key, receiver)),
-      has: (target, key) => (reads.push(`has ${String(key)}`), Reflect.has(target, key)),
-      ownKeys: (target) => (reads.push('ownKeys'), Reflect.ownKeys(target)),
-      getOwnPropertyDescriptor: (target, key) => (reads.push(`descriptor ${String(key)}`), Reflect.getOwnPropertyDescriptor(target, key)),
+      get: (target, key, receiver) => (read(`get ${String(key)}`), Reflect.get(target, key, receiver)),
+      has: (target, key) => (read(`has ${String(key)}`), Reflect.has(target, key)),
+      ownKeys: (target) => (read('ownKeys'), Reflect.ownKeys(target)),
+      getOwnPropertyDescriptor: (target, key) => (read(`descriptor ${String(key)}`), Reflect.getOwnPropertyDescriptor(target, key)),
     });
     for (const key of ISSUER_SECRET_ENV) realEnv[key] = '0x' + 'ab'.repeat(32);
     try {

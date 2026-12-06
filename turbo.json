@@ -753,11 +753,13 @@
     },
     "@intafaced/svc-trade#typecheck": {
       "outputs": [],
-      "dependsOn": ["^build", "@intafaced/i18n#build", "@intafaced/ui#build"],
+      "dependsOn": ["^build", "@intafaced/i18n#build", "@intafaced/money-math#build", "@intafaced/ui#build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/admin/**",
+        "$TURBO_ROOT$/apps/customer/**",
         "$TURBO_ROOT$/packages/i18n/**",
+        "$TURBO_ROOT$/packages/money-math/**",
         "$TURBO_ROOT$/packages/ui/**",
         "$TURBO_ROOT$/tooling/scripts/seed-futures-test-listing.*",
         "$TURBO_ROOT$/tooling/tracker/features.*",

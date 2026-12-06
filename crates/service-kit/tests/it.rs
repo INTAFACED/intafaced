@@ -28,6 +28,8 @@ mod one_outbox;
 mod outbox_db;
 #[path = "pool_idle.rs"]
 mod pool_idle;
+#[path = "pq_tls.rs"]
+mod pq_tls;
 #[path = "refuse_redirect.rs"]
 mod refuse_redirect;
 #[path = "server_connections.rs"]

@@ -1,6 +1,6 @@
 # Sole customer site; build from the repository root, independently of the
 # service/admin image. Only browser assets reach the Nginx runtime stage.
-FROM node:22-bookworm-slim AS build
+FROM node:24-bookworm-slim AS build
 ENV CI=true
 WORKDIR /app
 RUN corepack enable

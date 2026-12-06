@@ -82,6 +82,7 @@ impl ReadBack for HttpReadBack {
         let agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(Duration::from_millis(timeout)))
+            .tls_config(service_kit::http::tls_config())
             .build()
             .new_agent();
         let failed = |e: &dyn std::fmt::Display| Refusal::Internal {
