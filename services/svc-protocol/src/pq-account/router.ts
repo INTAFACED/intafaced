@@ -1,15 +1,28 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import {
+  PROTOCOL_PQ_ACCOUNT_OF,
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_STATUS,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
+  PROTOCOL_PQ_TRADING_KEY_APPROVE,
+  PROTOCOL_PQ_TRADING_KEY_PREPARE,
 } from '@intafaced/contracts/protocol-pq-account-procedures';
 import { getAddress, type Address } from 'viem';
 import { classifyChainError } from '../chain/availability.js';
 import type { EmbeddedWalletStore } from '../embedded-wallet/embedded.js';
 import { embeddedWalletTrpcError } from '../embedded-wallet/router.js';
 import { mountProtocolRecord } from '../record-mount.js';
-import { pqRefusal, readPqAccount, turnOnPqAccount, turnOnTypedData, type PqAccountChain, type PqAccountSetting } from './pq-account.js';
+import {
+  approvePqTradingKey,
+  ownPqAccount,
+  pqRefusal,
+  readPqAccount,
+  tradingKeyToSign,
+  turnOnPqAccount,
+  turnOnTypedData,
+  type PqAccountChain,
+  type PqAccountSetting,
+} from './pq-account.js';
 
 /** `pqAccount.*` (J-wallet-27). The person comes from the signed principal, and their wallet from svc-protocol's own record. */
 export interface PqAccountRouterDeps {
@@ -63,9 +76,39 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
       });
       return prepared;
     }),
+    of: mountProtocolRecord(PROTOCOL_PQ_ACCOUNT_OF, async ({ input }) => {
+      const owner = getAddress(input.owner);
+      const setting = deps.setting();
+      const account = setting ? await onChain('pqAccount.of', () => readPqAccount(deps.chain(), setting.factory, owner)) : null;
+      return { owner, account: account?.address ?? null };
+    }),
     turnOn: mountProtocolRecord(PROTOCOL_PQ_ACCOUNT_TURN_ON, async ({ ctx, input }) => {
       const { setting, owner } = await ready(ctx.principal.userId);
       return onChain('pqAccount.turnOn', () => turnOnPqAccount({ chain: deps.chain(), setting, post: deps.post }, owner, input));
+    }),
+    tradingKeyPrepare: mountProtocolRecord(PROTOCOL_PQ_TRADING_KEY_PREPARE, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.tradingKeyPrepare', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        const key = getAddress(input.key);
+        return tradingKeyToSign({
+          chain,
+          chainId: deps.chainId(),
+          account: getAddress(account.address),
+          key,
+          validUntil: input.validUntil,
+          now: new Date(),
+        });
+      });
+    }),
+    tradingKeyApprove: mountProtocolRecord(PROTOCOL_PQ_TRADING_KEY_APPROVE, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.tradingKeyApprove', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return approvePqTradingKey({ chain, setting, post: deps.post }, getAddress(account.address), input);
+      });
     }),
   });
 }

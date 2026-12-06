@@ -5,9 +5,7 @@
  * Publishes `positionUpdated` so svc-ws private positions channel is not silent
  * after real opens.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * NO PRICE IN THIS FILE COMES FROM THE CALLER
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `docs/adr/2026-08-05-futures-risk-and-mark-law.md`: **a price that moves money
  * is never supplied by the party it pays.**
@@ -48,6 +46,7 @@ import {
   userAvailable,
   type Amount,
   type LedgerTx,
+  add as addAmount,
 } from '@intafaced/ledger-client';
 import type { TradeLedger } from '../trade-ledger.js';
 import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
@@ -589,6 +588,32 @@ const OpenOutcomeRow = z.object({ outcome: storedJson<{ code?: string }>().nulla
 const ReduceOnlyRequestRow = z.object({ reduce_only: z.boolean(), outcome: storedJson<ReduceOnlyOutcome>().nullable() });
 const ReduceOnlyOutcomeRow = z.object({ outcome: storedJson<ReduceOnlyOutcome>().nullable() });
 const CloseIntentRow = z.object({ result: storedJson<Position>() });
+const PartialCloseRow = z.object({ position_id: z.string(), quantity: z.string(), realized: z.string().nullable() });
+interface PartialCloseAtMark {
+  readonly quantity: string;
+  readonly realized: string | null;
+}
+
+/**
+ * A closed position with no fill through the book that was partly closed at the mark first: what it closed in all is
+ * its last remainder (the row's size, closed at its accepted mark) plus each partial close, and its result the sum of
+ * theirs. One partial whose result was not recorded, or a remainder with no exit price, leaves the result unknown.
+ */
+function closedAtMarkFigures(
+  row: PositionRow,
+  partials: readonly PartialCloseAtMark[],
+): { realizedPnl: string | null; closedSize: string } {
+  let size = parseAmount(row.size);
+  let realized: Amount | null =
+    row.accepted_mark == null || row.accepted_mark.trim() === ''
+      ? null
+      : unrealizedPnl(row.side, size, parseAmount(row.entry_price), parseAmount(row.accepted_mark));
+  for (const p of partials) {
+    size = addAmount(size, parseAmount(p.quantity));
+    realized = realized === null || p.realized === null ? null : addAmount(realized, parseAmount(p.realized));
+  }
+  return { realizedPnl: realized === null ? null : formatAmount(realized), closedSize: formatAmount(size) };
+}
 const CloseBatchRow = z.object({ result: storedJson<CloseAllResult>() });
 const AccountModeRow = z.object({ mode: z.enum(['one_way', 'hedge']), client_mode_id: z.string() });
 
@@ -1569,7 +1594,7 @@ export class PositionService {
    * `docs/adr/2026-08-07-futures-exit-when-the-feed-is-dark.md`. A quote good
    * enough to value but not to PAY on is a later gate (`requirePayoutGrade`).
    *
-   * ── `authorisesSize` IS NOT A HINT, IT IS THE STAKE ─────────────────────────
+   * ── `authorisesSize` IS NOT A HINT, IT IS THE STAKE
    *
    * The size, in base units, of the position this mark is about to price. A
    * depth-backed source uses it to require that the book standing behind the
@@ -1663,7 +1688,7 @@ export class PositionService {
    * that was false while `markFor` threw before this gate — do not restore
    * that lie.
    *
-   * ── `previous` is the half of this that used to be missing ──────────────────
+   * ── `previous` is the half of this that used to be missing
    *
    * This method passed a literal `null` here, and `null` is the branch
    * `acceptableForLiquidation` uses to SKIP the deviation breaker. Every other
@@ -1869,7 +1894,8 @@ export class PositionService {
    * fills do not cover its whole history reports its result as unknown, since neither the sum nor the row's last figure
    * is the whole of it: one opened through the book but also shrunk some other way (auto-deleveraging, or an at-mark
    * close while the book was off), and one with reduce fills but no opening fill (opened at the mark before the book).
-   * A position with no fill through the book keeps the row's own figures. Liquidated rows keep theirs: a liquidation
+   * A position with no fill through the book keeps the row's own figures, plus those of each partial close at the mark it
+   * went through first (`closedAtMarkFigures`). Liquidated rows keep theirs: a liquidation
    * hands part to ADL.
    */
   private async matchedFigures(rows: readonly PositionRow[]): Promise<Map<string, PresentExtras>> {
@@ -1889,11 +1915,13 @@ export class PositionService {
     `,
     );
     const byId = new Map(sums.map((row) => [row.position_id, row]));
+    const atMark = await this.partialClosesAtMark(rows.filter((row) => row.status === 'closed' && !byId.has(row.id)));
     const out = new Map<string, PresentExtras>();
     for (const row of rows) {
       const sum = byId.get(row.id);
       if (!sum) {
-        out.set(row.id, { fees: null });
+        const partials = atMark.get(row.id);
+        out.set(row.id, partials ? { fees: null, ...closedAtMarkFigures(row, partials) } : { fees: null });
         continue;
       }
       const extras: { fees: string; realizedPnl?: string | null; closedSize?: string } = { fees: formatAmount(parseAmount(sum.fees)) };
@@ -1913,6 +1941,28 @@ export class PositionService {
         }
       }
       out.set(row.id, extras);
+    }
+    return out;
+  }
+
+  /**
+   * The partial closes at the mark (`closeQuantity`) each closed row went through before its last one: the quantity and
+   * the realised result each recorded on its close intent. The row itself keeps only its last remainder.
+   */
+  private async partialClosesAtMark(rows: readonly PositionRow[]): Promise<Map<string, PartialCloseAtMark[]>> {
+    const out = new Map<string, PartialCloseAtMark[]>();
+    if (rows.length === 0) return out;
+    const found = PartialCloseRow.array().parse(
+      await this.sql`
+      SELECT position_id::text AS position_id, quantity::text AS quantity, result->>'realizedPnl' AS realized
+      FROM trade.position_close_intents
+      WHERE position_id IN ${this.sql(rows.map((row) => row.id))} AND result->>'status' IS DISTINCT FROM 'closed'
+    `,
+    );
+    for (const row of found) {
+      const list = out.get(row.position_id) ?? [];
+      list.push({ quantity: row.quantity, realized: row.realized });
+      out.set(row.position_id, list);
     }
     return out;
   }
@@ -3111,9 +3161,7 @@ export class PositionService {
    * Close an open position at the CURRENT MARK — read from the mark port, never
    * supplied by the trader being paid.
    *
-   * ───────────────────────────────────────────────────────────────────────────
    * WHY THIS IS A TRANSACTION AND NOT A SEQUENCE OF STATEMENTS
-   * ───────────────────────────────────────────────────────────────────────────
    *
    * It used to be: `SELECT … status='open'` → read the mark → check the bound →
    * `ledger.post` × N → `UPDATE … status='closed'`. Every one of those steps was
@@ -3140,9 +3188,7 @@ export class PositionService {
    * The window needs a yield between reading the row and writing it, and
    * production always has one: `markFor()` is an HTTP round trip.
    *
-   * ───────────────────────────────────────────────────────────────────────────
    * TWO MECHANISMS, AND BOTH ARE LOAD-BEARING
-   * ───────────────────────────────────────────────────────────────────────────
    *
    * **`SELECT … FOR UPDATE` inside a transaction that spans the posts and the
    * status write.** Concurrent closes of one position serialise on the row: the
@@ -3927,6 +3973,11 @@ export class PositionService {
     if (assets.size === 1) marginAsset = [...assets][0]!;
     else if (assets.size === 0 && asset !== undefined && (await this.isFuturesMarginAsset(asset))) marginAsset = asset;
     const available = marginAsset === null ? null : formatAmount((await this.ledger.balance(userAvailable(userId, marginAsset))).amount);
+    // The free balance already leaves out the margin locked in each position, so buying power is the admission's own
+    // figure (free, pots and holds, less what they commit), never the free balance less the margin a second time.
+    const figures = marginAsset === null ? null : await this.collateralFigures(userId, marginAsset);
+    if (figures) haircutBps = figures.haircutBps;
+    const buyingPower = figures?.buyingPower == null ? null : formatAmount(figures.buyingPower);
     const listed = await Promise.all(rows.map((row) => this.presentListed(row)));
     return summarizeMargin({
       positions: listed.map((p) => ({
@@ -3937,6 +3988,7 @@ export class PositionService {
       })),
       available,
       haircutBps,
+      buyingPower,
       asset: marginAsset,
     });
   }

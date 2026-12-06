@@ -15,7 +15,11 @@ import { OptionChain, OptionPayoff, useDeskOptions, type ChainKept } from './Des
 const ready = vi.hoisted(() => <T,>(data: T) => ({ status: 'ready' as const, asOf: 1_797_000_000_000, data }));
 const quotes = vi.hoisted(() => new Map<string, unknown>());
 const api = vi.hoisted(() => ({ preview: vi.fn(), place: vi.fn(), cancel: vi.fn(), order: vi.fn(), reconcile: vi.fn() }));
+/** The paper options balance as svc-trade answers `options.paperAccount` (a TEST starting amount of 100,000 USDC). */
+const PAPER_ACCOUNT = { asset: 'USDC', startBalance: '100000', cash: '100000', held: '0', buyingPower: '100000', paper: true as const };
+const paperAccount = vi.hoisted(() => ({ read: null as unknown }));
 vi.mock('../options/data', () => ({
+  usePaperOptionsAccount: () => paperAccount.read,
   useOptionsPolicy: () => ready(testPolicyLive),
   useOptionMarkets: () => ready(testChain),
   useOptionQuotes: () => quotes,
@@ -80,6 +84,7 @@ beforeEach(() => {
     data: { orderable: true, refusals: [], estimatedFee: '0', feeAsset: 'USDT', holdAmount: '0', holdAsset: 'USDT' },
   });
   api.place.mockReset().mockResolvedValue({ ok: true, data: {} });
+  paperAccount.read = ready(PAPER_ACCOUNT);
   choose.mockReset();
   quotes.clear();
   host = document.createElement('div');
@@ -171,6 +176,59 @@ describe("the perp desk's Options layout", () => {
     expect(api.place.mock.calls[0]![0]).toMatchObject({ symbol: 'TEST-BTC-25DEC26-60000-C', side: 'buy', amount: '1', price: '500' });
   });
 
+  it('a paper ticket shows its buying power, what the order uses of it and the total, before and in its review (#13806)', async () => {
+    paperAccount.read = ready({ ...PAPER_ACCOUNT, cash: '1000', held: '200', buyingPower: '800' });
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '2');
+    await type('Limit price', '500');
+    // Two calls of 0.1 BTC at 500: a cost of 100, held from 800 of paper buying power.
+    const rows = () =>
+      Object.fromEntries(
+        [...part('perps-option-buying-power').querySelectorAll('dl > div')].map((r) => [
+          r.querySelector('dt')!.textContent,
+          r.querySelector('dd')!.textContent,
+        ]),
+      );
+    expect(rows()).toEqual({
+      'Paper buying power': '800 USDC TEST',
+      'This order uses': '100 USDC TEST',
+      'Buying power after': '700 USDC TEST',
+      'Total cost': '100 USDC TEST',
+    });
+    await click(button('Review order'));
+    expect(part(TICKET).textContent).toContain('This order uses100 USDC TEST');
+    expect(part(TICKET).textContent).not.toContain('nothing is held');
+    await click(button('Place order'));
+    const confirm = host.querySelector('[role="alertdialog"]')!;
+    expect(confirm.textContent).toContain('It uses 100 USDC TEST of your paper buying power.');
+    // The ticket's layer takes no pointer, and a dialog inside it would inherit that: its keys could never be pressed.
+    expect(confirm.closest('.pdo-layer'), 'the confirm dialog is outside the pointer-less ticket layer').toBeNull();
+  });
+
+  it('a paper buy above its buying power is refused by name, with nothing reviewed or sent (#13806)', async () => {
+    paperAccount.read = ready({ ...PAPER_ACCOUNT, cash: '100', held: '60', buyingPower: '40' });
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    expect(part(TICKET).textContent).toContain('You don’t have enough paper buying power to place this order.');
+    expect(button('Review order')!.disabled).toBe(true);
+    await click(button('Review order'));
+    expect(api.preview).not.toHaveBeenCalled();
+    // A sell uses none of it: it closes contracts held.
+    await click(button('Sell'));
+    expect(part(TICKET).textContent).not.toContain('enough paper buying power');
+  });
+
+  it('a blank paper starting amount refuses every paper order by name (#13806)', async () => {
+    paperAccount.read = { status: 'refused', code: 'trade.paper_options_balance_unset' };
+    await trade('TEST-BTC-25DEC26-60000-C');
+    await type('Size in contracts', '1');
+    await type('Limit price', '500');
+    expect(part(TICKET).textContent).toContain('the paper starting balance is not set');
+    expect(button('Review order')!.disabled).toBe(true);
+    expect(host.querySelector('[data-testid="perps-option-buying-power"]')).toBeNull();
+  });
+
   it("lists the market's contracts by strike around its price, for the type and expiry picked", async () => {
     expect(strikes()).toEqual(['80,000 TEST', '70,000 TEST', '65,000', '61,000', '60,000 TEST', 'TEST-BTC-NOTERMS-C']);
     await click(host.querySelector('[aria-label="Sort by strike"]'));
@@ -184,6 +242,16 @@ describe("the perp desk's Options layout", () => {
       expiry.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+  });
+
+  it('names each expiry by its date with its days left in brackets, and Today on the day itself', () => {
+    const labels = () => [...part('chain').querySelector('select')!.options].map((one) => one.textContent);
+    expect(labels()).toEqual(['Dec 25, 2026 (22d)', 'Mar 26, 2027 (113d)']);
+    vi.setSystemTime(new Date('2026-12-25T01:00:00Z'));
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => root.render(<Desk />));
+    expect(labels()).toEqual(['Dec 25, 2026 (Today)', 'Mar 26, 2027 (91d)']);
   });
 
   it('a contract with TEST figures shows each one labelled, for the side picked; without them it shows dashes', async () => {
@@ -208,6 +276,29 @@ describe("the perp desk's Options layout", () => {
     expect(cells()).toEqual(['312 TEST', '845 TEST', '78.1% TEST', '−0.4330 TEST', '1,830 TEST']);
     await click(row(contract)!.querySelector('button'));
     expect(part('chain').textContent).toContain('Implied volatility 54% TEST');
+  });
+
+  it("a contract an outside market quotes shows that market's figures unlabelled, and the chain names the market and the read (#13946)", () => {
+    const contract = 'TEST-BTC-25DEC26-60000-C';
+    const cells = () => [...row(contract)!.querySelectorAll('[role="cell"]')].slice(2).map((cell) => cell.textContent);
+    quotes.set(contract, {
+      bid: '1571.95',
+      ask: '1615.02',
+      iv: '0.7573',
+      openInterest: '1579.4',
+      volume: '1647.2',
+      chanceOfProfit: null,
+      delta: '0.24465',
+      test: false,
+      quoteSource: { name: 'Deribit', instrument: 'BTC-25DEC26-60000-C', url: 'https://www.deribit.com/', at: '2026-12-06T01:12:43.273Z' },
+      quoteReason: null,
+    });
+    act(() => root.render(<Desk />));
+    expect(cells()).toEqual(['1,647.2', '1,579.4', '—', '0.2447', '1,615.02']);
+    const note = part('chain').querySelector('[data-testid="perps-options-quote-source"]')?.textContent ?? '';
+    expect(note).toMatch(/^Bid, ask, volatility, open interest, volume and delta are Deribit’s own quotes for the same contracts, read /);
+    expect(note).toContain('Orders here are paper: they fill nothing on Deribit.');
+    expect(note).not.toContain('TEST');
   });
 
   it('shows Buy or Sell, Call or Put and the expiry above the chain, with no key to press first', () => {

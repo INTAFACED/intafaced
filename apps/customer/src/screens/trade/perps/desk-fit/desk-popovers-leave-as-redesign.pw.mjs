@@ -19,9 +19,14 @@ async function slowMotion(page) {
   await cdp.send('Animation.setPlaybackRate', { playbackRate: SLOW });
 }
 
-/** Closes `panel` with `close`; it must still be drawn, leaving on lo-leave's 100ms, and then gone (`gone`). */
+/**
+ * Closes `panel` with `close`; it must still be drawn, leaving on lo-leave's 100ms, and then gone (`gone`). It is closed
+ * once it has come in, as a person sees it: slowed 20 times, its entrance drops it from over its own key for 2s, so a
+ * press on that key at once lands on the panel instead (issue 13839).
+ */
 async function leaves(panel, close, gone) {
   await expect(panel).toBeVisible();
+  await panel.evaluate((el) => Promise.all(el.getAnimations().map((one) => one.finished)));
   await close();
   await expect(panel).toHaveAttribute('data-leaving', '');
   const now = await panel.evaluate((el) => ({
@@ -87,7 +92,7 @@ test('desk at 1440x900: the option ticket leaves, then goes', async ({ page }) =
   await page.route(/\/options\.policy(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_POLICY } } }));
   await page.route(/\/options\.catalogue(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_CATALOGUE } } }));
   await page.route(/\/api\/v1\/ohlcv\/TEST-BTC-/, (route) => route.fulfill({ json: [] }));
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();

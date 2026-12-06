@@ -65,6 +65,9 @@ const SWEEP = {
   // Status components and support hours are set by other journeys on the shared stack; no journey publishes a rulebook.
   'owner-blank-pages': { at: '/rulebook', shows: 'The venue has not published its rules, so none are shown here.' },
   'more-rooms': { proof: 'its reason is that it is not a first-release customer path' },
+  quant: { proof: 'its reason is that it is not a first-release customer path' },
+  // This TEST stack runs the pool; the beta's launch-desk profile does not (tooling/scripts/local-stack-profile.mjs).
+  mining: { proof: 'its reason is that the beta, where it is hidden, does not run the mining pool service' },
   'promotions-dividends': { proof: 'its reason is that the room is not redesigned' },
   'strategy-subaccounts': { noRoute: true },
   'public-extras': { at: '/lab', shows: 'No Lab entry is published' },
@@ -80,7 +83,7 @@ const routes = (feature) =>
       path
         .replace(/:asset\b/g, 'BTC')
         // A well-formed id that names no record: rooms that route only a uuid show their honest not-found state.
-        .replace(/:agentId\b/g, '00000000-0000-4000-8000-000000000000')
+        .replace(/:(agentId|runId)\b/g, '00000000-0000-4000-8000-000000000000')
         .replace(/:campaignId\b/g, 'cmp_TEST-not-a-record')
         .replace(/:[A-Za-z]+/g, 'TEST-not-a-record'),
     );

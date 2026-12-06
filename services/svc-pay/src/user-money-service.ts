@@ -6,12 +6,13 @@ import { z } from 'zod';
 import { withPayoutLock, payoutTransaction } from './payout-admission.js';
 import { transaction } from '@intafaced/db';
 import {
+  classifyPostOutcome,
   formatAmount,
-  LedgerError,
   parseAmount,
   POST_IN_FLIGHT_BOUND_SECONDS,
   provesPostNotCommitted,
   recipes,
+  refusedWith,
   userAvailable,
   withdrawalHoldAccount,
   type Amount,
@@ -331,8 +332,6 @@ export class UserMoneyService {
     this.confirmLater = options.confirmLater === true;
   }
 
-  // ── Deposit ────────────────────────────────────────────────────────────────
-
   /**
    * Credit a user's `available` balance from a rail. THE INBOUND MONEY PATH.
    *
@@ -503,12 +502,12 @@ export class UserMoneyService {
           const tx = await postPayRecipe(this.ledger, call);
           return { state: 'reversed' as const, id: tx.id };
         } catch (err) {
-          if (err instanceof LedgerError && err.code === 'ledger.insufficient_funds') {
-            // A first post: proof that nothing committed. `again`: the key read back absent after the in-flight bound, which
-            // is how the post-outcome contract decides that earlier attempts are dead, so this single-attempt refusal is the
-            // only post that could still land, and it did not.
-            return provesPostNotCommitted(err) ? { state: 'unfunded' as const } : { state: 'unsure' as const };
-          }
+          // A first post: proof that nothing committed. `again`: the key read back absent after the in-flight bound, which
+          // is how the post-outcome contract decides that earlier attempts are dead, so this single-attempt refusal is the
+          // only post that could still land, and it did not.
+          if (refusedWith(err, ['ledger.insufficient_funds'])) return { state: 'unfunded' as const };
+          // A refusal of a retried post: an earlier attempt may still commit, so the reversal stays started.
+          if (classifyPostOutcome(err) === 'refused') return { state: 'unsure' as const };
           throw err;
         }
       },
@@ -572,8 +571,6 @@ export class UserMoneyService {
       { isolation: 'read committed', maxAttempts: 5 },
     );
   }
-
-  // ── Withdrawal ─────────────────────────────────────────────────────────────
 
   /**
    * Refuse a fresh rail ask. This service has no injected clock, so the age is
@@ -1789,8 +1786,6 @@ export class UserMoneyService {
     });
   }
 
-  // ── Wallet slice (S38) ─────────────────────────────────────────────────────
-
   private requireWallet(): WalletPay {
     if (!this.wallet) throw new PayError('Wallet rules are not configured', 'pay.wallet_unconfigured');
     return this.wallet;
@@ -1834,8 +1829,6 @@ export class UserMoneyService {
       status: row.status,
     };
   }
-
-  // ── Reads ──────────────────────────────────────────────────────────────────
 
   /** One row with its current attempt's journal outcome, so the customer sees `held`, `dispatching` or `broadcast` (W-withdraw-07). */
   async getWithdrawal(withdrawalId: string): Promise<WithdrawalRecord> {
@@ -1948,8 +1941,6 @@ export class UserMoneyService {
     return (await this.ledger.balance(account)).amount;
   }
 }
-
-// ── helpers ──────────────────────────────────────────────────────────────────
 
 function toDeposit(row: DepositRow): DepositRecord {
   return {

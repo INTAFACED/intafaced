@@ -51,6 +51,7 @@ export const OPTIONS_CATALOGUE = {
       chanceOfProfit: { buy: '0.2178', sell: '0.7805' },
       delta: '0.3301',
       test: true,
+      quoteSource: null,
       quoteReason: 'no_quote_feed',
     })),
   nextCursor: null,

@@ -243,6 +243,10 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Cancel line refused': '{symbol} {id}: not cancelled: {detail}.',
   Flatten: 'Flatten {asset}',
   'Flatten note': 'Flatten sells all your free {asset} in one reviewed market sell.',
+  'Flatten note part':
+    'Flatten sells {sell} {asset} in one reviewed market sell. The venue sells {asset} only in steps of {lot}, so {left} {asset} stays unsold in your venue account.',
+  'Flatten unsold':
+    '{left} {asset} stays unsold: it is under the venue’s step of {lot} {asset}, so this sell can’t include it. It stays in your venue account; this order doesn’t sell or move it.',
 
   // Deposit
   'Deposit title': 'Deposit into your venue account',
@@ -286,11 +290,17 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Dead man checking': 'Auto-cancel: checking…',
   'Dead man unknown': 'Auto-cancel: couldn’t check',
   'Dead man not offered label': 'Auto-cancel: not offered by this venue',
+  'Dead man no wallet label': 'Auto-cancel: connect a wallet to turn it on',
+  'Dead man no wallet': 'Connect a wallet first: auto-cancel runs on your own {venue} account, on the venue’s own scheduled cancel.',
   'Dead man title': 'Auto-cancel if you go quiet',
   'Dead man intro':
     '{venue} itself cancels every open order on your venue account at the time shown, unless you refresh it in time. Each change is signed in your wallet. Other people’s orders are never touched.',
   'Dead man not offered': 'Not offered by this venue: {venue} has no scheduled cancel, so auto-cancel can’t be turned on here.',
   'Dead man not published': 'No auto-cancel times are published, so it can’t be turned on.',
+  'Dead man fires per day': {
+    one: '{venue} runs a scheduled cancel at most {count} time a day.',
+    other: '{venue} runs a scheduled cancel at most {count} times a day.',
+  },
   'Dead man after': 'Cancel after',
   'Dead man seconds': { one: '{count} second', other: '{count} seconds' },
   'Dead man other': 'Other',
@@ -326,6 +336,11 @@ export const spotVenueCopy = defineCopy('trade.desk.venue', {
   'Mode limit only reason': 'This market is taking limit orders only right now.',
   'Mode cancel only': 'Cancel only, no new orders on this desk',
   'Mode cancel only ticket': 'This market is cancel-only. New orders are refused, but you can still cancel them.',
+  'Stopped delisted here': '{symbol} is delisting on INTAFACED. New orders are refused; you can still cancel open ones.',
+  'Stopped routing stopped': 'INTAFACED stopped routing new orders to {symbol}. You can still cancel open ones.',
+  'Stopped close only': 'INTAFACED routes only closing orders to {symbol}, so a new spot order is refused. You can still cancel open ones.',
+  'Stopped delisted': '{symbol} is delisted on {venue}. New orders are refused; you can still cancel open ones.',
+  'Stopped halted': '{symbol} is halted on {venue}. New orders are refused; you can still cancel open ones.',
   'Session closed': 'Closed, opens {time}',
   'Session closed no time': 'Closed',
   'Session closed note': 'Orders are not queued while it is closed.',

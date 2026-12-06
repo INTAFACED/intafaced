@@ -46,7 +46,7 @@ for (const [width, height] of [
       const value = answer.json.value.map((m) => (m.symbol === 'BTC-PERP' ? { ...m, ...fees } : m));
       return route.fulfill({ status: answer.status, json: { ...answer.json, value } });
     });
-    await page.goto('/trade/perps');
+    await page.goto('/trade/futures');
     await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 

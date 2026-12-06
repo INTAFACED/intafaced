@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { classifyRefusal } from '../../../data/refusal-codes';
 import { held, useResource } from '../../../shared/resource';
 import { ChevronRight, Eye, EyeOff } from 'lucide-react';
 import { AssetIcon, Button } from '@intafaced/ui/lit';
@@ -44,7 +45,7 @@ import { HOME_LINKS } from './links';
 import { TotalFigure, TotalUnitNote } from './TotalFigure';
 import { RecentActivity } from './RecentActivity';
 import { useRecentActivityLimit } from './recent-activity-limit';
-import { HomeStanding, launchStanding, useLaunchVenue } from './HomeStanding';
+import { HomeStanding, useLaunchVenue } from './HomeStanding';
 import type { VenueUp } from '../../trade';
 import { useNeedsYou, WorkList } from './WorkList';
 import { GetStarted } from './GetStarted';
@@ -53,6 +54,7 @@ import { useStartedTile } from './started-data';
 import { CustomiseHome } from './CustomiseHome';
 import { HomeNotices } from './Notices';
 import { HomeInbox } from './HomeInbox';
+import { BackupReminder } from './BackupReminder';
 import { useHomeLayout } from './tiles-data';
 import { shownTiles } from './tiles';
 
@@ -570,7 +572,7 @@ export function HomePro() {
   const { markets } = useMarketCatalogue();
   const activity = useActivity();
   const activityLimit = useRecentActivityLimit();
-  const launch = launchStanding(useLaunchVenue(), portfolio);
+  const launch = useLaunchVenue();
   const home = useHomeLayout();
   const tiles = shownTiles(home.layout, 'pro');
   const started = useStartedTile(tiles.includes('started'));
@@ -578,9 +580,11 @@ export function HomePro() {
   const [needsYou, setNeedsYou] = useNeedsYou(tiles.includes('work'));
 
   const noMarkets = markets.status === 'empty' || (markets.status === 'ready' && !markets.data.some((market) => market.orderable));
-  const accountEmpty = portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0);
+  // On the launch model the bank refuses an account that has not asked for it yet: there is simply nothing in it.
+  const noBankYet = launch !== null && portfolio.status === 'refused' && classifyRefusal(portfolio.code) === 'verify';
+  const accountEmpty = noBankYet || portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0);
   const actionMode: ActionMode =
-    portfolio.status === 'refused'
+    portfolio.status === 'refused' && !noBankYet
       ? 'refused'
       : accountEmpty
         ? noMarkets
@@ -608,6 +612,7 @@ export function HomePro() {
         <>
           <HomeNotices />
           <HomeInbox needsYou={needsYou} />
+          <BackupReminder />
         </>
       }
       hero={<Summary portfolio={portfolio} hidden={hideBalances} launch={launch} />}

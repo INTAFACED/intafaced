@@ -7,7 +7,7 @@ import { SCORE_SCALE } from './crew-matching.js';
  * Pure, like crew matching, and for the same reason: a shortlist that changes
  * between two identical runs cannot be explained to the person reading it.
  *
- * ── Why this is NOT the crew heuristic ──────────────────────────────────────
+ * ── Why this is NOT the crew heuristic
  * Crew matching wants difference everywhere. A mentor relationship wants
  * something narrower and, put plainly:
  *

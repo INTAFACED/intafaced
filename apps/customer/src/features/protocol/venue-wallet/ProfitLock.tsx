@@ -193,6 +193,7 @@ export function ProfitLock({
             <div role="alert" data-testid="profit-lock-unread">
               <h4>{t('unreadTitle')}</h4>
               <p>{t('unreadBody')}</p>
+              {view.week.unread ? <p>{t(`unread_${view.week.unread}`)}</p> : null}
               <p>
                 {t('lastRead')}:{' '}
                 {view.week.lastReadAt ? (

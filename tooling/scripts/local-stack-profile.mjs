@@ -86,7 +86,6 @@ const PROFILED = new Set([
   'dex',
   'campaigns',
   'ws',
-  'fix',
   'edge',
   'video-store',
   'rail-statements',

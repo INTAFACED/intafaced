@@ -168,7 +168,6 @@ export async function installMock(page, { room, now, optionsPolicy = 'paper', sc
     return route.fulfill(result);
   };
 
-  // ---------- REST: /api/v1/** ----------
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const target = new URL(request.url());
@@ -213,13 +212,11 @@ export async function installMock(page, { room, now, optionsPolicy = 'paper', sc
     return send(route, result);
   });
 
-  // ---------- tRPC: /api/execution/trpc/execution.spine ----------
   await page.route('**/api/execution/trpc/execution.spine', async (route) => {
     calls.push({ kind: 'trpc', method: route.request().method(), name: 'execution.spine' });
     return send(route, trpcOk(TEST_SPINE));
   });
 
-  // ---------- tRPC: /api/trade/trpc/<proc> ----------
   const quoteWith = (id, over) => {
     const next = { ...state.quotes.get(id), ...over };
     state.quotes.set(id, next);
@@ -228,6 +225,10 @@ export async function installMock(page, { room, now, optionsPolicy = 'paper', sc
   const bound = TEST_QUOTES.bound;
   const handlers = {
     'options.policy': () => trpcOk(state.optionsPolicy === 'live' ? testPolicyLive : testPolicyPaper),
+    // The paper options balance (svc-trade options.paperAccount): a TEST starting amount, nothing held yet.
+    'options.paperAccount': () =>
+      trpcOk({ asset: 'USDC', startBalance: '100000', cash: '100000', held: '0', buyingPower: '100000', paper: true }),
+    'options.paperPositions': () => trpcOk([]),
     'algo.policy': () => trpcOk(state.schedulerOn ? TEST_POLICY_ON : TEST_POLICY_OFF),
     'algo.createTwap': () => trpcOk(state.algos.get('TEST-algo-running').parent),
     'algo.get': ({ algoId }) => (state.algos.has(algoId) ? trpcOk(state.algos.get(algoId).parent) : trpcRefusal('trade.algo_not_found')),

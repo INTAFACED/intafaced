@@ -205,7 +205,6 @@ export async function planRoute(
   const rejected: RejectedVenue[] = [];
   const candidates: Candidate[] = [];
 
-  // ── Gather ────────────────────────────────────────────────────────────────
   const settled = await Promise.allSettled(
     sources.map(async (source) => {
       if (!isRoutable(source, now, opts.maxStalenessMs)) {
@@ -306,7 +305,6 @@ export async function planRoute(
     return emptyPlan(request, rejected);
   }
 
-  // ── Rank ──────────────────────────────────────────────────────────────────
   candidates.sort((a, b) => {
     if (a.ranking !== b.ranking) return a.ranking < b.ranking ? -1 : 1;
     // Equal price: prefer the internal book, then the faster venue.
@@ -321,7 +319,6 @@ export async function planRoute(
   // same figure the ranker used, never the preference-adjusted one.
   const bestAllIn = best.allIn;
 
-  // ── Fill ──────────────────────────────────────────────────────────────────
   const legs: RouteLeg[] = [];
   let remaining = request.amount;
 

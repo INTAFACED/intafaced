@@ -8,7 +8,6 @@ export interface ChartSettings {
   /** Status line: the time and the change in the legend. */
   showTime: boolean;
   showChange: boolean;
-  /** Scales. */
   priceScale: boolean;
   timeScale: boolean;
   logScale: boolean;

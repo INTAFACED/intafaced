@@ -1,4 +1,4 @@
-import { betaAccess, betaHides, betaRooms, type BetaNeed } from './beta-volt';
+import { betaAccess, betaHides, betaRooms, betaRow, betaShownHref, type BetaAccess, type BetaNeed } from './beta-volt';
 import { hasPattern, matchPath } from './path-match';
 import { bankFeatures } from './rooms/money';
 
@@ -10,11 +10,13 @@ import { bankFeatures } from './rooms/money';
  * the local stack with no refusal; whoever flips it writes the evidence in the pull request.
  *
  * `hidden` stays as a mechanism (the lookups below, and every `isHiddenPath` consumer, still honour it) but no row uses
- * it, and no build redirects a hidden path any more: a Docker build behaves exactly like `vite dev`.
+ * it, and no build but the beta's redirects a hidden path: a Docker build behaves exactly like `vite dev`.
  *
  * The beta's build alone (owner decision, 23 Nov 2026: "Hide unfinished screens from the beta's menus") also drops from
  * its menus, lists and links each `blocked` row's rooms and each row whose `needs` the signed-in account lacks
- * (`betaOffFeatureFor`); the rooms keep their routes, and every other build shows them all.
+ * (`betaOffFeatureFor`), and sends the address of a `blocked` row's customer room to the nearest room it shows (a page
+ * that can't do anything yet is hidden until it works; `betaAddressRedirect`). A row's
+ * `status` is its switch. The rooms keep their routes, and every other build shows them all.
  */
 export type FeatureStatus = 'live' | 'blocked' | 'hidden';
 export type FeatureTab = 'home' | 'money' | 'trade' | 'pay' | 'more' | 'person' | 'public';
@@ -22,13 +24,19 @@ export type FeatureTab = 'home' | 'money' | 'trade' | 'pay' | 'more' | 'person' 
 export interface Feature {
   id: string;
   label: string;
-  /** Route patterns (`:param`, trailing `*`). Empty for a section or a switch with no route of its own. */
+  /**
+   * Route patterns (`:param`, trailing `*`). Empty for a section or a switch with no route of its own. A pattern may end
+   * in a query (`/trade/futures?open=account`): it then holds only a link or move that carries each of those pairs, so a
+   * part of a room opened by its address (the desk's account sheet) is gated with the row while the room itself is not.
+   */
   paths: readonly string[];
   /** Query strings that are also hidden, as `name=value`. */
   queries?: readonly string[];
   status: FeatureStatus;
   /** Shown in the dev ribbon, so it names the cause in plain words. */
   reason: string;
+  /** What a blocked room waits for, in a customer's words, shown above the room; a row without it shows nothing there. */
+  waitsFor?: string;
   unlock: string;
   /** The tab the feature belongs to (`tabHome` gives that tab's landing page). */
   tab: FeatureTab;
@@ -132,6 +140,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Custody withdrawal is not connected',
     unlock: 'custody contract',
+    waitsFor: 'custody withdrawals to be connected',
     tab: 'money',
   },
   {
@@ -162,6 +171,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Contracts or flags not live',
     unlock: 'per contract',
+    waitsFor: 'published settlement rules for live option orders',
     tab: 'trade',
   },
   {
@@ -172,6 +182,7 @@ export const features: readonly Feature[] = [
     reason:
       'The leader fee share and the list of countries where copy trading is allowed are not approved, so the service refuses every new follow',
     unlock: 'Approval of the leader fee share and of the country list',
+    waitsFor: 'approval of the leader fee share and of the countries where copy trading is allowed',
     tab: 'trade',
   },
   {
@@ -192,6 +203,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Not a first-release customer path',
     unlock: 'per contract',
+    waitsFor: 'a later release: scheduled execution and the quote desk are not part of the first one',
     tab: 'trade',
   },
   {
@@ -435,7 +447,7 @@ export const features: readonly Feature[] = [
   {
     id: 'user-venue',
     label: "Trading on the customer's own venue account",
-    paths: ['/trade/account', '/trade/positions', '/uc/trading-permissions', '/fees'],
+    paths: ['/trade/account', '/trade/futures?open=account', '/trade/positions', '/uc/trading-permissions', '/fees'],
     status: 'live',
     needs: 'venue',
     reason:
@@ -476,22 +488,9 @@ export const features: readonly Feature[] = [
       '2026-11-24, Real-app journeys run 11600 (J-agents-08 #1 to #7) and run 11739 (J-agents-21 #1 to #19 passed on the real stack with proof v2 FAITHFUL and SHOWN pictures).',
   },
   {
-    id: 'more-rooms',
-    label: 'Academy, Agents extras, Quant, Launch, Market, Prediction, Mining, Token, Blueprint, Campaigns',
+    id: 'quant',
+    label: 'Algo dev',
     paths: [
-      '/academy',
-      '/academy/learning',
-      '/academy/certificates',
-      '/academy/rooms',
-      '/academy/videos',
-      '/academy/programmes',
-      '/academy/progress',
-      '/academy/learning/course/:slug',
-      '/academy/learning/course/:slug/assignment/:itemId',
-      '/academy/:slug',
-      '/agents/team',
-      '/agents/approvals',
-      '/agents/runs/:runId',
       '/quant',
       '/quant/sandbox',
       '/quant/strategies',
@@ -509,6 +508,30 @@ export const features: readonly Feature[] = [
       '/quant/editor',
       '/quant/tester',
       '/quant/optimise',
+    ],
+    status: 'blocked',
+    reason: 'Not a first-release customer path, or service/data not ready',
+    unlock: 'per feature',
+    waitsFor: 'a later release: algo trading is not part of the first one',
+    tab: 'more',
+  },
+  {
+    id: 'more-rooms',
+    label: 'Academy, Agents extras, Launch, Market, Prediction, Token, Blueprint, Campaigns',
+    paths: [
+      '/academy',
+      '/academy/learning',
+      '/academy/certificates',
+      '/academy/rooms',
+      '/academy/videos',
+      '/academy/programmes',
+      '/academy/progress',
+      '/academy/learning/course/:slug',
+      '/academy/learning/course/:slug/assignment/:itemId',
+      '/academy/:slug',
+      '/agents/team',
+      '/agents/approvals',
+      '/agents/runs/:runId',
       '/launch',
       '/market',
       '/market/mine',
@@ -524,12 +547,6 @@ export const features: readonly Feature[] = [
       '/launch/requirements',
       '/launch/mine',
       '/launch/:projectId',
-      '/mining',
-      '/mining/workers',
-      '/mining/shares',
-      '/mining/rewards',
-      '/mining/status',
-      '/mining/workers/:workerId',
       '/token',
       '/token/governance',
       '/token/economy',
@@ -542,7 +559,6 @@ export const features: readonly Feature[] = [
       '/market/*',
       '/launch/*',
       '/token/*',
-      '/mining/*',
       '/blueprint/*',
       '/campaigns',
       '/campaigns/drops',
@@ -553,6 +569,15 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Not a first-release customer path, or service/data not ready',
     unlock: 'per feature',
+    tab: 'more',
+  },
+  {
+    id: 'mining',
+    label: 'Mining',
+    paths: ['/mining', '/mining/workers', '/mining/shares', '/mining/rewards', '/mining/status', '/mining/workers/:workerId', '/mining/*'],
+    status: 'blocked',
+    reason: "Its main action, connecting a rig to the pool, can't finish: the beta does not run the mining pool service",
+    unlock: 'the beta runs the mining pool service and a rig connects there',
     tab: 'more',
   },
   {
@@ -718,17 +743,31 @@ export function isFeatureLive(id: string): boolean {
   return featureById(id)?.status === 'live';
 }
 
-function patternMatches(pattern: string, path: string): boolean {
+/** An app href's path and its query, without its hash: `/trade/futures?open=account#x` to that path and `open=account`. */
+function splitHref(href: string): [path: string, search: string] {
+  const [path = '', search = ''] = href.split('#')[0]!.split('?');
+  return [path, search];
+}
+function pathMatches(pattern: string, path: string): boolean {
   return pattern === path || (hasPattern(pattern) && matchPath(pattern, path) !== undefined);
+}
+/** Whether `pattern` holds `href`: its path matches, and a pattern with a query also needs each of its pairs in `href`'s. */
+function patternMatches(pattern: string, href: string): boolean {
+  const [want, wantQuery] = splitHref(pattern);
+  const [path, search] = splitHref(href);
+  if (!pathMatches(want, path)) return false;
+  const query = new URLSearchParams(search);
+  return [...new URLSearchParams(wantQuery)].every(([name, value]) => query.getAll(name).includes(value));
 }
 
 /** The hidden feature that owns `path` (and `search`, for hidden query strings), if any. */
 export function hiddenFeatureFor(path: string, search = ''): Feature | undefined {
   const query = new URLSearchParams(search);
+  const href = search ? `${path}?${search.replace(/^\?/, '')}` : path;
   return features.find(
     (feature) =>
       feature.status === 'hidden' &&
-      (feature.paths.some((pattern) => patternMatches(pattern, path)) ||
+      (feature.paths.some((pattern) => patternMatches(pattern, href)) ||
         (feature.queries ?? []).some((pair) => {
           const [name = '', value = ''] = pair.split('=');
           return query.get(name) === value;
@@ -736,11 +775,18 @@ export function hiddenFeatureFor(path: string, search = ''): Feature | undefined
   );
 }
 /**
- * In the beta's build only, the row that keeps `path` out of the menus: one switched off (`blocked`), or one whose `needs`
- * the signed-in account lacks. A room comes back by itself when its row goes live or the account gains what it needs.
+ * In the beta's build only, the row that keeps `href` (a path, with or without its query) out of the menus: one switched
+ * off (`blocked`), or one whose `needs` the signed-in account lacks. A room comes back by itself when its row goes live or
+ * the account gains what it needs.
  */
-export function betaOffFeatureFor(path: string, access = betaAccess()): Feature | undefined {
+export function betaOffFeatureFor(href: string, access = betaAccess()): Feature | undefined {
   if (!betaRooms()) return undefined;
+  const off = (feature: Feature) => feature.status === 'blocked' || (feature.needs !== undefined && !access[feature.needs]);
+  const byQuery = features.find(
+    (feature) => off(feature) && feature.paths.some((pattern) => pattern.includes('?') && patternMatches(pattern, href)),
+  );
+  if (byQuery) return byQuery;
+  const [path] = splitHref(href);
   // An exact live row (such as /developers/permissions or /developers/idempotency inside /developers/*) takes precedence over a broader blocked wildcard.
   if (
     features.some(
@@ -752,21 +798,42 @@ export function betaOffFeatureFor(path: string, access = betaAccess()): Feature 
   )
     return undefined;
   return features.find(
-    (feature) =>
-      (feature.status === 'blocked' || (feature.needs !== undefined && !access[feature.needs])) &&
-      feature.paths.some((pattern) => patternMatches(pattern, path)),
+    (feature) => off(feature) && feature.paths.some((pattern) => !pattern.includes('?') && patternMatches(pattern, path)),
   );
 }
-/**
- * In the beta's build only, whether the beta leaves `path` out: a room not yet in Volt, switched off, or not the account's.
- * The one test for the menus (isHiddenPath), every drawn link (beta-links.ts) and every move in code (location.ts).
- */
-export function betaHidden(path: string): boolean {
-  return betaHides(path) || betaOffFeatureFor(path) !== undefined;
+export function blockedFeatureFor(path: string): Feature | undefined {
+  if (features.some((feature) => feature.status === 'live' && feature.paths.includes(path))) return undefined;
+  return features.find((feature) => feature.status === 'blocked' && feature.paths.some((pattern) => patternMatches(pattern, path)));
 }
-/** Hidden by a feature row, or, in the beta's build only, by betaHidden. */
-export function isHiddenPath(path: string): boolean {
-  return hiddenFeatureFor(path) !== undefined || betaHidden(path);
+/**
+ * In the beta's build only, whether the beta leaves `href` (a path, with or without its query) out: a room not yet in Volt,
+ * switched off, or not the account's, or a part of a room a row gates by its query. The one test for the menus
+ * (isHiddenPath), every drawn link (beta-links.ts) and every move in code (location.ts).
+ */
+export function betaHidden(href: string): boolean {
+  return betaHides(splitHref(href)[0]) || betaOffFeatureFor(href) !== undefined;
+}
+/** Every need met: what an address may open whatever the account turns out to hold (its answer can come after the first render). */
+const EVERY_NEED: BetaAccess = { business: true, venue: true, staking: true, vaults: true };
+/**
+ * In the beta's build only, whether the beta keeps `path` off for everyone: a customer room not yet in Volt, or one whose
+ * row is switched off (`blocked`). A row the account may lack (`needs`) is not counted, so a deep link never leaves before
+ * the account's answer comes; nor are the rooms the beta never hides (sign-in, the public pages, the team's).
+ */
+function betaSwitchedOff(path: string): boolean {
+  return betaRow(path) !== undefined && (betaHides(path) || betaOffFeatureFor(path, EVERY_NEED) !== undefined);
+}
+/**
+ * In the beta's build only, where the address of a room the beta keeps off sends the person (App.tsx): the nearest parent
+ * room it shows, else Home (betaShownHref), never a dead end. Undefined when the room opens, and in every other build.
+ */
+export function betaAddressRedirect(path: string): string | undefined {
+  return betaSwitchedOff(path) ? betaShownHref(path, undefined, betaSwitchedOff) : undefined;
+}
+/** Hidden by a feature row, or, in the beta's build only, by betaHidden. `href` is a path, with or without its query. */
+export function isHiddenPath(href: string): boolean {
+  const [path, search] = splitHref(href);
+  return hiddenFeatureFor(path, search) !== undefined || betaHidden(href);
 }
 
 const tabHomes: Record<FeatureTab, string> = {

@@ -10,8 +10,6 @@ import { unsignedAmountSchema } from './wire-amount.js';
 
 const decimal = unsignedAmountSchema;
 
-// ── Supported assets ────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /** Mirrors the registry's own enums (`ASSET_ACTIONS`, `ASSET_STATES`, `REGISTRY_ASSET_KINDS` in `asset-registry.ts`). */
 export const BANK_SUPPORTED_ASSET_ACTIONS = ['deposit', 'withdraw', 'trade', 'transfer'] as const;
 export const BANK_SUPPORTED_ASSET_STATES = ['active', 'halted', 'retired'] as const;
@@ -38,8 +36,6 @@ export const bankSupportedAssetSchema = z.object({
 /** `assets.list`. */
 export const bankSupportedAssetsSchema = z.object({ assets: z.array(bankSupportedAssetSchema) });
 
-// ── Spaces and transfers ────────────────────────────────────────────────────────────────────────────────────────────────
-
 /** `spaces.unnamed`: money of the person's held in no named space, per asset. */
 export const bankUnnamedBalancesSchema = z.array(z.object({ assetId: assetIdSchema, balance: decimal }));
 
@@ -58,8 +54,6 @@ export const bankTransferReplySchema = z.object({
   note: z.string().nullable().optional(),
   reference: z.string().nullable().optional(),
 });
-
-// ── The personal bank account (`bankAccount.*`) ────────────────────────────────────────────────────────────────────────
 
 const iso = z.string();
 

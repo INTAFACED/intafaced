@@ -21,11 +21,12 @@ import {
   type VenueSubmitOutcome,
   type VenueSigner,
   type VenueCandleInterval,
+  type VenuePrint,
   VENUE_CANDLE_INTERVALS,
 } from '@intafaced/venue-contracts';
 import type { TestVenueTypedData } from './signing.js';
 import { loadTestInstruments } from './instruments.js';
-import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketConfig } from './simulator.js';
+import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketConfig, type WeightCaller } from './simulator.js';
 
 /**
  * THE TEST VENUE SIMULATOR OVER LOOPBACK HTTP — one `TestVenueSimulator` as an outside process, so "venue down" is a
@@ -57,7 +58,7 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *   POST /test/deposit-route {asset, route: {network,how} | null}   the venue's route for an asset its bridge does not take
  *        /test/deficit {account,asset,amount,lossRef}     a loss past margin booked as a deficit: the balance may go below zero
  *        /test/stake {account,asset,amount,stakeRef}      a TEST stake: free into locked, reported in the balance's lockedBy.staked
- *        /test/switches {venueDown?,unlistPerpetuals?,declaredAgentPermissionReach?,amendsInPlace?,cancelsPerAction?,scheduledCancelMinLeadMs?,tradesSignedBy?,withdrawalFee?,networkFee?,withdrawalArrivalSeconds?,withdrawalsHeld?,depositExplorerTxUrl?,otherFeesUnpublished?,builderModeRequirementUnpublished?,crossTiersUnpublished?}   each fee a MaybeKnown<Amount>
+ *        /test/switches {venueDown?,unlistPerpetuals?,declaredAgentPermissionReach?,amendsInPlace?,movesTriggersInPlace?,cancelsPerAction?,scheduledCancelMinLeadMs?,tradesSignedBy?,withdrawalFee?,networkFee?,withdrawalArrivalSeconds?,withdrawalsHeld?,depositExplorerTxUrl?,otherFeesUnpublished?,builderModeRequirementUnpublished?,crossTiersUnpublished?}   each fee a MaybeKnown<Amount>
  *        /test/account-mode {account,mode?,actionsToday?,unreported?,refuseSwitch?}   the account's mode (J-derivatives-29),
  *                                                         the day's action count, the mode withheld from reads, a mode
  *                                                         switch the venue refuses with that reason (null: takes it)
@@ -84,7 +85,9 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         on release (and reports currently waiting counts in `heldReads`;
  *                                                         J-derivatives-33 #3);
  *                                                         `refuseTriggerMoves` (the venue's reason, or null) refuses each
- *                                                         move of a resting stop or take profit, nothing moved;
+ *                                                         move of a resting stop or take profit, nothing moved: in place,
+ *                                                         or the new order placed for one (its client order key
+ *                                                         `trigger-move:`) where the venue moves none in place;
  *                                                         `refuseClose` {symbol,reason} refuses every reduce-only order
  *                                                         on that market definitely, in the reason's words, applying
  *                                                         nothing (null: takes them again; J-derivatives-33 #4)
@@ -508,8 +511,9 @@ export interface AccountSwitches {
    */
   holdAccountReads: boolean;
   /**
-   * The venue's reason for refusing every move of a resting stop or take profit on this account (`move_trigger`,
-   * J-derivatives-32 #4), answered as its definite refusal with nothing moved; null (the default) takes each move.
+   * The venue's reason for refusing every move of a resting stop or take profit on this account (`move_trigger`, or the
+   * new order placed for a move under a `trigger-move:` key where none moves in place; J-derivatives-32 #4), answered as
+   * its definite refusal with nothing moved; null (the default) takes each move.
    */
   refuseTriggerMoves: string | null;
   /** Every reduce-only order on `symbol` is refused definitely with `reason`, applying nothing; null takes them. */
@@ -743,6 +747,17 @@ export function requestWeightOf(path: string): number {
   return LIGHT_WEIGHT_PATHS.has(path) ? 2 : 20;
 }
 
+/**
+ * The header a journey's own request carries (`journey`), so its weight is charged to the test runner's budget and
+ * never to the app's: on Hyperliquid the test runner is another caller with its own limit.
+ */
+export const WEIGHT_CALLER_HEADER = 'x-test-venue-caller';
+
+/** The weight caller a request's `WEIGHT_CALLER_HEADER` names: `journey`, or the app for anything else. */
+export function weightCallerOf(header: string | readonly string[] | undefined): WeightCaller {
+  return header === 'journey' ? 'journey' : 'app';
+}
+
 /** One request's answer. Exported so a test can drive it without a socket. */
 export async function answerTestVenue(
   sim: TestVenueSimulator,
@@ -750,6 +765,7 @@ export async function answerTestVenue(
   path: string,
   rawBody: string,
   deposit: UserVenueDepositRoute | null = null,
+  caller: WeightCaller = 'app',
 ): Promise<Answer> {
   if (!path.startsWith('/test/')) recordRequest(sim, path, null);
   if (method === 'GET' && path === '/health')
@@ -761,7 +777,7 @@ export async function answerTestVenue(
     ];
   if (method !== 'POST') return [405, { error: 'POST only' }];
   if (!path.startsWith('/test/')) {
-    const budget = sim.spendWeight(requestWeightOf(path));
+    const budget = sim.spendWeight(requestWeightOf(path), caller);
     if (!budget.allowed) {
       return [
         429,
@@ -822,7 +838,17 @@ export async function answerTestVenue(
     }
     const prepared = body.prepared;
     const intent = prepared && typeof prepared === 'object' && 'intent' in prepared ? prepared.intent : null;
-    const moving = !!intent && typeof intent === 'object' && 'kind' in intent && intent.kind === 'move_trigger';
+    // A move in place, or, where the venue moves none in place, the new stop or target placed for it (svc-trade's
+    // protections.ts `move` keys it `trigger-move:`).
+    const moving =
+      !!intent &&
+      typeof intent === 'object' &&
+      'kind' in intent &&
+      (intent.kind === 'move_trigger' ||
+        (intent.kind === 'place_order' &&
+          'clientOrderKey' in intent &&
+          typeof intent.clientOrderKey === 'string' &&
+          intent.clientOrderKey.startsWith('trigger-move:')));
     if (path === '/submit' && mine?.refuseTriggerMoves && moving) {
       // The venue's definite no to a move: nothing applied, the order resting as it was.
       const refusal = { venueId: sim.venue.id, code: 'venue_rejected', detail: mine.refuseTriggerMoves };
@@ -1028,6 +1054,10 @@ async function route(
         if (typeof body.amendsInPlace !== 'boolean') throw new VenueWireError('amendsInPlace must be true or false');
         sim.declareAmendsInPlace(body.amendsInPlace);
       }
+      if (body.movesTriggersInPlace !== undefined) {
+        if (typeof body.movesTriggersInPlace !== 'boolean') throw new VenueWireError('movesTriggersInPlace must be true or false');
+        sim.declareMovesTriggersInPlace(body.movesTriggersInPlace);
+      }
       if (body.cancelsPerAction !== undefined) {
         const n = body.cancelsPerAction;
         if (n !== null && !(typeof n === 'number' && Number.isInteger(n) && n > 1))
@@ -1100,6 +1130,7 @@ async function route(
         builderTotalsUnknown: sim.switches.builderTotalsUnknown,
         declaredAgentPermissionReach: sim.venue.agentPermissionReach,
         amendsInPlace: sim.venue.amendsInPlace === true,
+        movesTriggersInPlace: sim.venue.movesTriggersInPlace === true,
         cancelsPerAction: sim.venue.cancelsPerAction ?? null,
         scheduledCancelMinLeadMs: sim.venue.scheduledCancel?.minLeadMs ?? null,
         tradesSignedBy: sim.venue.tradesSignedBy ?? null,
@@ -1206,6 +1237,13 @@ async function route(
       const price = body.price;
       if (typeof price !== 'bigint') throw new VenueWireError('price is required (a decimal string)');
       sim.setMark(str(body, 'symbol'), price as Amount);
+      return { ok: true, label: 'TEST' };
+    }
+    case '/test/day-open': {
+      const price = body.price;
+      if (price !== undefined && typeof price !== 'bigint')
+        throw new VenueWireError('price is a decimal string, or absent to publish none');
+      sim.setDayOpen(str(body, 'symbol'), price ?? null);
       return { ok: true, label: 'TEST' };
     }
     case '/test/set-index': {
@@ -1533,6 +1571,18 @@ interface BookWatcher {
   last: string | null;
 }
 
+interface TradesWatcher {
+  readonly symbol: string;
+  readonly res: http.ServerResponse;
+  /** The newest trade id sent; undefined before the first event, null when the first event was empty. */
+  newest: string | null | undefined;
+  /** The refusal last sent, until prints come again. */
+  refused: string | null;
+}
+
+/** How many prints a trades stream sends first, and looks back through for new ones. */
+const TRADES_STREAM_HELD = 30;
+
 /** How often an open book stream sends a comment line when its book has not moved, so a dead link is noticed. */
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
@@ -1598,13 +1648,81 @@ export class TestVenueBookStreams {
   }
 }
 
+/**
+ * `GET /trades-stream?symbol=`: one market's public prints pushed as they happen, as server-sent events. The first
+ * event is the prints held now, oldest first (`[]` for none); each later one is the prints made since, oldest first,
+ * sent when the venue's book moves (a match moves it) and after each call. A market the venue refuses to read is one
+ * `event: refusal`, and the stream stays open.
+ */
+export class TestVenueTradeStreams {
+  readonly #watchers = new Set<TradesWatcher>();
+
+  constructor(private readonly sim: TestVenueSimulator) {
+    sim.onBookMove((symbol) => {
+      for (const w of this.#watchers) if (w.symbol === symbol) void this.#send(w);
+    });
+  }
+
+  get open(): number {
+    return this.#watchers.size;
+  }
+
+  attach(symbol: string, req: http.IncomingMessage, res: http.ServerResponse): void {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    res.flushHeaders();
+    const w: TradesWatcher = { symbol, res, newest: undefined, refused: null };
+    this.#watchers.add(w);
+    const keepalive = setInterval(() => res.write(': keepalive\n\n'), BOOK_STREAM_KEEPALIVE_MS);
+    keepalive.unref();
+    const done = () => {
+      clearInterval(keepalive);
+      this.#watchers.delete(w);
+    };
+    req.once('close', done);
+    res.once('close', done);
+    void this.#send(w);
+  }
+
+  /** Push every watched market's prints made since its last event. */
+  async check(): Promise<void> {
+    await Promise.all([...this.#watchers].map((w) => this.#send(w)));
+  }
+
+  async #send(w: TradesWatcher): Promise<void> {
+    let prints: readonly VenuePrint[];
+    try {
+      prints = (await this.sim.trades(w.symbol, TRADES_STREAM_HELD)).value;
+    } catch (err) {
+      const refusal =
+        err instanceof VenueRefusalError ? err.refusal : { venueId: this.sim.venue.id, code: 'venue_down', detail: String(err) };
+      const text = JSON.stringify(refusal);
+      if (text === w.refused || w.res.writableEnded) return;
+      w.refused = text;
+      w.res.write(`event: refusal\ndata: ${text}\n\n`);
+      return;
+    }
+    if (w.res.writableEnded) return;
+    const at = w.newest === undefined ? -1 : prints.findIndex((p) => p.tradeId === w.newest);
+    const fresh = w.newest === undefined ? prints : at === -1 ? prints : prints.slice(0, at);
+    if (w.newest !== undefined && fresh.length === 0 && w.refused === null) return;
+    w.refused = null;
+    w.newest = prints[0]?.tradeId ?? w.newest ?? null;
+    w.res.write(`data: ${JSON.stringify(encodeVenueWire([...fresh].reverse()))}\n\n`);
+  }
+}
+
 /** The HTTP handler for one simulator. Bodies are capped at 1 MiB. After each call, every open book stream sends the book if it moved. */
 export function testVenueHandler(
   sim: TestVenueSimulator,
-  opts: { readonly deposit?: UserVenueDepositRoute | null; readonly books?: TestVenueBookStreams } = {},
+  opts: {
+    readonly deposit?: UserVenueDepositRoute | null;
+    readonly books?: TestVenueBookStreams;
+    readonly trades?: TestVenueTradeStreams;
+  } = {},
 ): http.RequestListener {
   const deposit = opts.deposit ?? null;
   const books = opts.books ?? new TestVenueBookStreams(sim);
+  const trades = opts.trades ?? new TestVenueTradeStreams(sim);
   return (req, res) => {
     const url = new URL(req.url ?? '/', 'http://test-venue');
     if (req.method === 'GET' && url.pathname === '/book-stream') {
@@ -1616,6 +1734,16 @@ export function testVenueHandler(
         return;
       }
       books.attach({ symbol, depth }, req, res);
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/trades-stream') {
+      const symbol = url.searchParams.get('symbol') ?? '';
+      if (symbol === '') {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'symbol is required' }));
+        return;
+      }
+      trades.attach(symbol, req, res);
       return;
     }
     const chunks: Buffer[] = [];
@@ -1632,19 +1760,23 @@ export function testVenueHandler(
     });
     req.on('end', () => {
       const path = url.pathname;
-      void answerTestVenue(sim, req.method ?? 'GET', path, Buffer.concat(chunks).toString('utf8'), deposit).then(([status, body]) => {
-        const retryAfter =
-          status === 429 && body !== null && typeof body === 'object' && 'retryAfterSec' in body && typeof body.retryAfterSec === 'number'
-            ? String(body.retryAfterSec)
-            : null;
-        res.writeHead(status, {
-          'content-type': 'application/json',
-          'cache-control': 'no-store',
-          ...(retryAfter ? { 'retry-after': retryAfter } : {}),
-        });
-        res.end(JSON.stringify(body));
-        if (books.open > 0) void books.check();
-      });
+      const caller = weightCallerOf(req.headers[WEIGHT_CALLER_HEADER]);
+      void answerTestVenue(sim, req.method ?? 'GET', path, Buffer.concat(chunks).toString('utf8'), deposit, caller).then(
+        ([status, body]) => {
+          const retryAfter =
+            status === 429 && body !== null && typeof body === 'object' && 'retryAfterSec' in body && typeof body.retryAfterSec === 'number'
+              ? String(body.retryAfterSec)
+              : null;
+          res.writeHead(status, {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+            ...(retryAfter ? { 'retry-after': retryAfter } : {}),
+          });
+          res.end(JSON.stringify(body));
+          if (books.open > 0) void books.check();
+          if (trades.open > 0) void trades.check();
+        },
+      );
     });
   };
 }
@@ -1686,7 +1818,7 @@ const SCHEDULED_CANCEL_SWEEP_MS = 250;
 /** Start the TEST venue on loopback. Refuses outside APP_ENV dev/test and on a non-loopback host. */
 export async function startTestVenueServer(
   opts: StartTestVenueOptions,
-): Promise<{ server: http.Server; sim: TestVenueSimulator; url: string; books: TestVenueBookStreams }> {
+): Promise<{ server: http.Server; sim: TestVenueSimulator; url: string; books: TestVenueBookStreams; trades: TestVenueTradeStreams }> {
   if (opts.host !== '127.0.0.1' && opts.host !== '::1' && opts.host !== 'localhost') {
     throw new Error(`the TEST venue listens on loopback only, not ${opts.host}`);
   }
@@ -1710,7 +1842,8 @@ export async function startTestVenueServer(
   });
   refuseTestVenueOutsideTest(sim.venue, opts.appEnv, opts.betaPosture);
   const books = new TestVenueBookStreams(sim);
-  const server = http.createServer(testVenueHandler(sim, { deposit: opts.deposit ?? null, books }));
+  const trades = new TestVenueTradeStreams(sim);
+  const server = http.createServer(testVenueHandler(sim, { deposit: opts.deposit ?? null, books, trades }));
   // A scheduled cancel fires on the venue's own clock, when nobody is talking to it (J-cex-spot-07 #3).
   const sweep = setInterval(() => {
     try {
@@ -1719,6 +1852,7 @@ export async function startTestVenueServer(
       /* a TEST sweep that throws is tried again on the next tick */
     }
     if (books.open > 0) void books.check();
+    if (trades.open > 0) void trades.check();
   }, SCHEDULED_CANCEL_SWEEP_MS);
   sweep.unref();
   server.once('close', () => clearInterval(sweep));
@@ -1728,5 +1862,5 @@ export async function startTestVenueServer(
   });
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : opts.port;
-  return { server, sim, url: `http://${opts.host}:${port}`, books };
+  return { server, sim, url: `http://${opts.host}:${port}`, books, trades };
 }

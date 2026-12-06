@@ -1,8 +1,8 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
-import { useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
-import { Button, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
+import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation } from '../../../app/location';
 import { accountSheetHref } from '../perps/account-sheet-address';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
@@ -39,6 +39,8 @@ import { ReviewDialog } from '../../../features/trade/venue/VenueReview';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
+import { betaRooms } from '../../../app/beta-volt';
+import { useEmbeddedWalletAddress } from '../../../features/protocol';
 import { priceStepOf } from '../perps/price-step';
 import { useReveal } from '../../../shared/reveal';
 import { RoutedReview } from './VenueRoutes';
@@ -48,6 +50,7 @@ import { venueProtectCopy } from './venue-protect-copy';
 import { ticketSummary } from './ticket-summary';
 import { sizeBelowMinimum, sizeFromValue, sizingPrice, type ValueSize } from './value-size';
 import { centsUp, marginShortfall, openingShare, type OpeningOrder } from './margin-short';
+import type { FeeWait } from './own-rates';
 import { lossInCents, sizeFromRisk, type RiskFees, type RiskSize } from './risk-strip';
 import { ChecklistSettings, ChecklistTicks } from './PreTradeChecklist';
 import { deviceStore, firstUnticked, holdsOrder, readChecklist, type Checklist } from './pre-trade-checklist';
@@ -110,7 +113,8 @@ export function Ticket({
   resend,
   side,
   setSide,
-  disabled,
+  approval = null,
+  feeWait = null,
   handle,
 }: {
   status: VenueUp;
@@ -121,7 +125,9 @@ export function Ticket({
   resend: (intent: OrderIntent, opts: { venueId?: string }) => Promise<ActionResult>;
   side: 'buy' | 'sell';
   setSide: (s: 'buy' | 'sell') => void;
-  disabled: boolean;
+  /** What must be approved once before any order can be sent (the desk's trading session), asked only when an order is made. */
+  approval?: ((cancel: () => void) => ReactNode) | null;
+  feeWait?: FeeWait | null;
   handle?: Ref<TicketHandle>;
 }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -134,7 +140,12 @@ export function Ticket({
   const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
   const limitTif =
     chosenTif !== null && market.timeInForce.includes(chosenTif) ? chosenTif : limitTimeInForce(view.orders, market.timeInForce);
-  const [routed, setRouted] = useState<{ intent: OrderIntent; route: RoutePreview; worth: string | null } | null>(null);
+  const [routed, setRouted] = useState<{
+    intent: OrderIntent;
+    route: RoutePreview;
+    worth: string | null;
+    exits: ExitLeg[];
+  } | null>(null);
   const [type, setType] = useState<'limit' | 'market'>(
     market.orderTypes.includes('limit') || !market.orderTypes.includes('market') ? 'limit' : 'market',
   );
@@ -260,10 +271,16 @@ export function Ticket({
       mark: market.mark.known ? market.mark.value : null,
       lot: market.lotSize,
       side: on,
-      fees: riskFees(market, status.builder?.feeBps ?? null),
+      fees: { ...riskFees(market, status.builder?.feeBps ?? null), venueUnread: feeWait !== null },
       minNotional: market.minOrderNotional ?? null,
     });
   const sized = fromRisk ? riskSized(side, entry) : null;
+  const riskRefusal = (refused: Extract<RiskSize, { ok: false }>, on: 'buy' | 'sell') =>
+    refused.reason !== 'fee_unread'
+      ? riskSizeText(t, refused, market, on)
+      : feeWait?.detail
+        ? t('risk_size_fee_held', { venue: status.venue.displayName, detail: feeWait.detail })
+        : t('risk_size_fee_unread', { venue: status.venue.displayName });
   const lossShown = sized?.ok ? lossInCents(sized.lossAtStop, risk) : undefined;
   const sizeOf = (from: typeof sized) => (from ? (from.ok ? from.size : '') : typedSize);
   const value = unit === 'quote' && !fromRisk ? typedValue : null;
@@ -303,12 +320,16 @@ export function Ticket({
           minNotional: market.minOrderNotional ?? null,
         });
   const balance = useBalance();
+  const ownWallet = useEmbeddedWalletAddress();
   const marginPlusOpeningFee = summary?.margin != null && summary.fee !== null ? sumDecimals([summary.margin, summary.fee]) : null;
   const balances = account.balances.data?.value ?? null;
   const backing = marginAsset === market.quoteAsset ? (market.marginBalance ?? null) : marginAsset;
   const marginAssetTaken = (takenAssets(market) ?? [market.quoteAsset]).includes(marginAsset);
+  const emptyAccount = balances !== null && !balances.some((b) => /[1-9]/.test(b.total));
   const free =
-    !marginAssetTaken || balances === null || backing === null ? null : (balances.find((b) => b.asset === backing)?.free ?? null);
+    !marginAssetTaken || balances === null || backing === null
+      ? null
+      : (balances.find((b) => b.asset === backing)?.free ?? (emptyAccount ? '0' : null));
   const bestNow = best.data?.value ?? null;
   const short = marginShortfall({
     cost: marginPlusOpeningFee,
@@ -319,10 +340,10 @@ export function Ticket({
     position: heldPosition,
   });
 
-  /** A price typed for one order type is never carried into the other: a market order's worst price starts at the bound
-   * svc-trade puts on it (best price plus the slippage cap), a limit's at the best price it meets on the desk, else blank. */
+  /** A price typed for one order type is never carried into the other: a market order's worst price follows the bound
+   * svc-trade puts on it (best price plus the slippage cap), a limit's the best price it meets on the desk, else blank. */
   function chooseType(x: 'limit' | 'market') {
-    if (x !== type) resetPrice(x === 'market' ? (marketBound(side) ?? '') : '');
+    if (x !== type) resetPrice('');
     setType(x);
     clearChecks();
   }
@@ -331,7 +352,7 @@ export function Ticket({
     setSize('');
     setTypedValue('');
     setRisk('');
-    resetPrice(type === 'market' ? (marketBound(side) ?? '') : '');
+    resetPrice('');
     setTakeProfit('');
     setStopLoss('');
     setLabel('');
@@ -340,7 +361,7 @@ export function Ticket({
     clearChecks();
   }
 
-  const onTicket = { side, type, price, size, sized, value };
+  const onTicket = { side, type, price, size, sized, value, follows: type === 'market' && untouched };
 
   const ticketNow = JSON.stringify([
     side,
@@ -404,7 +425,7 @@ export function Ticket({
       if (at === undefined) {
         if (offered.includes('market')) {
           setType('market');
-          resetPrice(marketBound(on) ?? '');
+          resetPrice('');
         } else if (type === 'limit') resetPrice('');
         return;
       }
@@ -415,7 +436,7 @@ export function Ticket({
       setType('limit');
       setPrice(at);
       setPriceTyped(true);
-      if (!disabled) void openReview({ side: on, type: 'limit', price: at, size: given, sized: null, value: null });
+      void openReview({ side: on, type: 'limit', price: at, size: given, sized: null, value: null });
     },
     key(on, kind) {
       setSide(on);
@@ -427,9 +448,9 @@ export function Ticket({
       setType(kind);
       if (kind === 'market') {
         const bound = marketBound(on) ?? '';
-        resetPrice(bound);
+        resetPrice('');
         const from = fromRisk ? riskSized(on, bound || null) : null;
-        if (!disabled) void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from, value });
+        void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from, value, follows: true });
         return;
       }
       const at = bookPrice(on);
@@ -441,7 +462,7 @@ export function Ticket({
         return setProblem(t(missing));
       }
       const from = fromRisk ? riskSized(on, at) : null;
-      if (!disabled) void openReview({ side: on, type: 'limit', price: at, size: sizeOf(from), sized: from, value });
+      void openReview({ side: on, type: 'limit', price: at, size: sizeOf(from), sized: from, value });
     },
     focusSize() {
       document.getElementById(sizeId)?.focus();
@@ -456,9 +477,11 @@ export function Ticket({
       size: string;
       sized: typeof sized;
       value: string | null;
+      follows?: boolean;
     } = onTicket,
   ) {
-    const { side, type, price, size, sized, value } = asked;
+    const { side, type, price, value, follows = false } = asked;
+    let { size, sized } = asked;
     const id = ++request.current;
     writesOfThePress.current = true;
     const ticketChangedSincePress = () => id !== request.current;
@@ -468,10 +491,13 @@ export function Ticket({
     setAttached(null);
     setTicked(new Set());
     setChecklistWait(null);
-    // A size from risk that is refused names its rule, and nothing is asked of the venue (J-derivatives-34 #2).
-    if (sized && !sized.ok) {
+    // A size from risk that is refused names its rule, and nothing is asked of the venue (J-derivatives-34 #2). A Market
+    // worst price that follows the book is sized again at the fresh bound below, so a refusal that hangs on the entry
+    // price is judged only there, never on the last poll's bound.
+    const sizedAtSend = sized !== null && type === 'market' && follows;
+    if (sized && !sized.ok && !(sizedAtSend && hangsOnEntry(sized))) {
       setProblemCode(`trade.risk_size.${sized.reason}`);
-      return setProblem(riskSizeText(t, sized, market, side));
+      return setProblem(riskRefusal(sized, side));
     }
     // What the venue publishes it takes as margin decides, naming the venue (J-derivatives-02 #4); with no list published,
     // a perpetual's margin is its settle asset.
@@ -493,19 +519,27 @@ export function Ticket({
         ['take_profit', takeProfit],
       ] as const
     ).filter(([, value]) => value.trim() !== '');
-    if (!(value ?? size).trim()) return setProblem(v('Enter amount'));
+    if (!sizedAtSend && !(value ?? size).trim()) return setProblem(v('Enter amount'));
     // A blank worst price goes at the bound, from this fresh read when the poll has not answered; the review names it.
     // A market order's worst price on the wrong side of the best price it meets cannot fill: refused before it is sent.
     const now = type === 'market' ? await venue.bestPrices(market.symbol) : null;
     if (ticketChangedSincePress()) return;
     const freshBound =
       now?.ok && now.data.slippageCapBps.known ? slippageLimit(side, now.data.value, now.data.slippageCapBps.value, market.tickSize) : null;
-    const typed = type === 'market' && !price.trim() ? (marketBound(side) ?? freshBound ?? '') : price;
-    if (type === 'market' && typed !== typedPrice) {
+    const typed = type === 'market' && (follows || !price.trim()) ? (freshBound ?? marketBound(side) ?? '') : price;
+    if (type === 'market' && !follows && typed !== typedPrice) {
       writesOfThePress.current = true;
       setPrice(typed);
     }
     if (!typed.trim()) return setProblem(v('Enter price'));
+    if (sized && sizedAtSend) {
+      sized = riskSized(side, typed);
+      size = sizeOf(sized);
+      if (!sized.ok) {
+        setProblemCode(`trade.risk_size.${sized.reason}`);
+        return setProblem(riskRefusal(sized, side));
+      }
+    }
     if (value === null && !onStep(size, market.lotSize)) return setProblem(v('Not a step', { field: v('Amount'), step: market.lotSize }));
     if (!onStep(typed, priceStepOf(market, typed)))
       return setProblem(v('Not a step', { field: v('Price'), step: priceStepOf(market, typed) }));
@@ -641,7 +675,8 @@ export function Ticket({
         setProblemCode(route.code ?? null);
         return setProblem(v('Outcome refused', { detail: route.message }));
       }
-      setRouted({ intent, route: route.data, worth });
+      setAttached(null);
+      setRouted({ intent, route: route.data, worth, exits: exits.map(([leg, at]): ExitLeg => [leg, at.trim()]) });
       return;
     }
     const preview = await venue.preview(owner, intent);
@@ -833,6 +868,15 @@ export function Ticket({
     if (agent.ok && !agent.data.approved) await approveAgent();
   }
 
+  // "Let the desk place your orders": asked at the first order, never before it; the review follows once it is approved.
+  const asking =
+    approval && (review || routed || splitReview)
+      ? approval(() => {
+          setReview(null);
+          setRouted(null);
+          setSplitReview(null);
+        })
+      : null;
   const perp = review?.preview.value.perpetual ?? null;
   const reviewOpens: OpeningOrder | null = review
     ? { reduceOnly: review.intent.reduceOnly, side: review.intent.side, size: review.intent.amount, position: heldPosition }
@@ -853,9 +897,27 @@ export function Ticket({
         )
       : null);
   const needsTierConfirm = reviewTier?.confirmRequired === true;
+  // The tier the chosen venue's preview names; only on the primary venue is it estimated from the desk's own market and
+  // positions, which are the primary venue's and say nothing of another venue's tiers.
+  const routedTier = routed
+    ? (routed.route.chosen?.preview.value.perpetual?.riskTier ??
+      (routed.route.chosen && routed.route.chosen.venueId !== status.venue.id
+        ? null
+        : projectedVenueTier(
+            market,
+            account.positions.data?.value ?? [],
+            routed.intent.side,
+            routed.intent.amount,
+            routed.intent.price,
+            routed.intent.reduceOnly,
+          )))
+    : null;
+  const routedExitsElsewhere =
+    routed?.route.chosen && routed.route.chosen.venueId !== status.venue.id ? routed.route.chosen.displayName : null;
   const needsLossConfirm = review !== null && !review.intent.reduceOnly && advisoryReached(dailyLoss) !== null;
   const showsChecklist = review !== null && holdsOrder(checklist, review.intent);
-  const riskRefused = problemCode?.startsWith('trade.risk_size.') === true;
+  const feeCame = problemCode === 'trade.risk_size.fee_unread' && feeWait === null;
+  const riskRefused = problemCode?.startsWith('trade.risk_size.') === true && !feeCame;
   const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
   const riskFields = (
     <>
@@ -890,6 +952,22 @@ export function Ticket({
         {slippageCap.known ? r('Slippage cap bps', { bps: slippageCap.value }) : r('Slippage cap unset')}
       </p>
     ) : null;
+  // An empty ticket on an account with nothing in it leads to the first deposit; the beta sends its own test funds.
+  const addFunds =
+    !betaRooms() && emptyAccount && heldPosition === undefined && typedSize.trim() === '' && typedValue.trim() === '' && risk.trim() === '';
+  const reviewKey = addFunds ? (
+    <ButtonLink
+      tone="primary"
+      href={ownWallet?.toLowerCase() === owner.toLowerCase() ? '/wallet/embedded' : '/wallet/venue'}
+      data-testid="venue-ticket-add-funds"
+    >
+      {t('Add funds')}
+    </ButtonLink>
+  ) : (
+    <Button tone="primary" disabled={short !== null} onClick={() => void openReview()}>
+      {side === 'buy' ? t('Review long') : t('Review short')}
+    </Button>
+  );
   const orderExtras = (
     <>
       <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={setLabel} />
@@ -918,7 +996,7 @@ export function Ticket({
           value={side}
           onChange={(s) => {
             setSide(s as 'buy' | 'sell');
-            if (type === 'market') resetPrice(marketBound(s as 'buy' | 'sell') ?? '');
+            if (type === 'market') resetPrice('');
             clearChecks();
           }}
           label={t('Ticket')}
@@ -1035,7 +1113,7 @@ export function Ticket({
                   lot: market.lotSize,
                   loss: displayAmount(lossShown),
                 })
-              : riskSizeText(t, sized, market, side)}
+              : riskRefusal(sized, side)}
           </p>
         ) : null}
         <DecimalInput
@@ -1195,9 +1273,7 @@ export function Ticket({
           <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
             {t('Clear ticket')}
           </Button>
-          <Button tone="primary" disabled={disabled || short !== null} onClick={() => void openReview()}>
-            {side === 'buy' ? t('Review long') : t('Review short')}
-          </Button>
+          {reviewKey}
         </div>
       </div>
       {priceCorrected ? (
@@ -1211,7 +1287,7 @@ export function Ticket({
           {bandRefusal}
         </Refusal>
       ) : null}
-      {problem ? (
+      {problem && !feeCame ? (
         <Refusal code={problemCode} review={reviews}>
           {problem}
         </Refusal>
@@ -1253,7 +1329,8 @@ export function Ticket({
         </div>
       ) : null}
       <OutcomeLine result={review || routed || splitReview ? null : last} owner={owner} />
-      {splitReview ? (
+      {asking}
+      {splitReview && !asking ? (
         <VenueSplitReview
           data={splitReview}
           size={<SizeRows size={sumDecimals(splitReview.orders.map((o) => o.amount))} worth={splitOffer?.worth ?? null} market={market} />}
@@ -1272,27 +1349,39 @@ export function Ticket({
           }}
         />
       ) : null}
-      {routed ? (
+      {routed && !asking ? (
         <RoutedReview
           title={t('Review open', { side: routed.intent.side === 'buy' ? t('Long').toLowerCase() : t('Short').toLowerCase() })}
           route={routed.route}
           intent={routed.intent}
           size={<SizeRows size={routed.intent.amount} worth={routed.worth} market={market} />}
+          rows={<OrderRows intent={routed.intent} exits={routed.exits} market={market} notSentOn={routedExitsElsewhere} />}
           status={status}
           owner={owner}
           run={run}
           resend={resend}
           confirmLabel={routed.intent.side === 'buy' ? t('Open long') : t('Open short')}
           checklist={checklist}
+          dailyLoss={dailyLoss}
+          tier={routedTier}
           onSent={(answer) => {
             hold(answer, routed.intent);
             answered(answer);
             account.reload();
+            if (answer.kind === 'outcome' && answer.outcome.accepted && routedExitsElsewhere === null) {
+              const order = answer.outcome.order;
+              const rests = order?.status === 'open' || order?.status === 'partially_filled';
+              void attach(routed.intent, routed.exits, order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId, rests);
+            }
           }}
-          onClose={() => setRouted(null)}
+          onClose={() => {
+            setRouted(null);
+            setAttached(null);
+          }}
+          after={attached ? <AttachedLine attached={attached} /> : null}
         />
       ) : null}
-      {review ? (
+      {review && !asking ? (
         <ReviewDialog
           title={t('Review open', { side: review.intent.side === 'buy' ? t('Long').toLowerCase() : t('Short').toLowerCase() })}
           preview={review.preview}
@@ -1495,7 +1584,18 @@ function riskFees(market: VenueMarket, builderBps: string | null): RiskFees {
  * What the order is, in the review's own rows: its side, a limit's price, and the stop loss and take profit that go with
  * it, every one read from the order the review sends and the exits Confirm attaches, never from the ticket as it is now.
  */
-function OrderRows({ intent, exits, market }: { intent: OrderIntent; exits: ExitLeg[]; market: VenueMarket }) {
+function OrderRows({
+  intent,
+  exits,
+  market,
+  notSentOn = null,
+}: {
+  intent: OrderIntent;
+  exits: ExitLeg[];
+  market: VenueMarket;
+  /** The venue an order is routed to, when its exits cannot be set there: each exit row says it is not sent. */
+  notSentOn?: string | null;
+}) {
   const { t } = futuresVenueCopy.useCopy();
   const p = venueProtectCopy.useCopy().t;
   return (
@@ -1523,8 +1623,12 @@ function OrderRows({ intent, exits, market }: { intent: OrderIntent; exits: Exit
       {exits.map(([kind, at]) => (
         <div key={kind}>
           <dt>{p(`kind_${kind}`)}</dt>
-          <dd className="lt-num" data-line={kind} data-price={at} data-sent={intent.reduceOnly ? 'no' : 'yes'}>
-            {t(intent.reduceOnly ? 'Review exit reduce-only' : 'Review exit', { price: at, quote: market.quoteAsset })}
+          <dd className="lt-num" data-line={kind} data-price={at} data-sent={intent.reduceOnly || notSentOn !== null ? 'no' : 'yes'}>
+            {intent.reduceOnly
+              ? t('Review exit reduce-only', { price: at, quote: market.quoteAsset })
+              : notSentOn !== null
+                ? t('Review exit other venue', { price: at, quote: market.quoteAsset, venue: notSentOn })
+                : t('Review exit', { price: at, quote: market.quoteAsset })}
           </dd>
         </div>
       ))}
@@ -1566,10 +1670,19 @@ function belowMinimumText(
   });
 }
 
+/** A size-from-risk refusal that a different entry price could lift: the rest hang on the risk, the stop, the mark or the fees. */
+function hangsOnEntry(refused: Extract<RiskSize, { ok: false }>): boolean {
+  return (
+    refused.reason === 'below_minimum' ||
+    refused.reason === 'no_entry' ||
+    (refused.reason === 'stop_wrong_side' && refused.against === 'entry')
+  );
+}
+
 /** Why a size from risk was refused, naming its rule (J-derivatives-34 #2). */
 function riskSizeText(
   t: ReturnType<typeof futuresVenueCopy.useCopy>['t'],
-  sized: Extract<RiskSize, { ok: false }>,
+  sized: Exclude<Extract<RiskSize, { ok: false }>, { reason: 'fee_unread' }>,
   market: VenueMarket,
   side: 'buy' | 'sell',
 ): string {

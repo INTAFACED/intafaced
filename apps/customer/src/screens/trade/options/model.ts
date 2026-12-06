@@ -327,6 +327,12 @@ const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
+export function utcCalendarDaysUntil(day: string, nowMs: number): number | null {
+  const at = Date.parse(`${day.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(at) || Number.isNaN(nowMs)) return null;
+  return Math.round((at - Math.floor(nowMs / DAY) * DAY) / DAY);
+}
+
 /** Time left to an expiry as "3d 4h", "5h 10m", "12m", or null once it has passed or the date is unreadable. Not a money value. */
 export function timeLeft(expiryIso: string | null | undefined, nowMs: number): string | null {
   if (!expiryIso) return null;
@@ -339,4 +345,30 @@ export function timeLeft(expiryIso: string | null | undefined, nowMs: number): s
   if (days > 0) return `${days}d ${hours}h`;
   if (hours > 0) return `${hours}h ${minutes}m`;
   return `${Math.max(1, minutes)}m`;
+}
+
+/** What a paper order does to the paper options balance, as svc-trade holds it (`paper-options.ts`). */
+export interface PaperUse {
+  /** Paper buying power now: cash less what open paper orders hold. */
+  buyingPower: string;
+  /** What this order holds while it is open: its cost for a buy (price × size × contract size), nothing for a sell. */
+  use: string;
+  /** Buying power once it is placed. */
+  after: string;
+  /** What the order costs (a buy) or brings in (a sell). */
+  total: string;
+  /** A buy that costs more than the buying power: the service refuses it as `trade.paper_options_buying_power`. */
+  short: boolean;
+}
+
+/** A paper order against the paper balance; `null` until size, price and contract size are usable numbers. */
+export function paperUse(input: { buyingPower: string; side: Side; price: string; size: string; contractSize: string }): PaperUse | null {
+  const price = dec(input.price.trim());
+  const size = positive(input.size);
+  const contractSize = positive(input.contractSize);
+  const power = dec(input.buyingPower);
+  if (price === null || price < ZERO || size === null || contractSize === null || power === null) return null;
+  const total = times(price, times(size, contractSize));
+  const use = input.side === 'buy' ? total : ZERO;
+  return { buyingPower: str(power), use: str(use), after: str(sub(power, use)), total: str(total), short: use > power };
 }

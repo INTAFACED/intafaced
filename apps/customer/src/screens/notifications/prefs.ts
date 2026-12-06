@@ -63,8 +63,6 @@ export function addressAction(channel: OutOfApp, facts: ChannelFacts): 'add' | '
   return facts.target.verified ? 'none' : 'verify';
 }
 
-// Addresses -------------------------------------------------------------------------------------------------------------
-
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const E164 = /^\+[1-9]\d{6,14}$/;
 
@@ -78,8 +76,6 @@ export function addressProblem(channel: 'email' | 'sms', value: string): Address
 }
 
 export const isSixDigits = (value: string) => /^\d{6}$/.test(value.trim());
-
-// Refusals, in plain words ---------------------------------------------------------------------------------------------
 
 /** The refusal codes svc-notify can record (`channels/channel.ts`), each mapped to the copy key that explains it. */
 export const REFUSAL_COPY = {
@@ -103,8 +99,6 @@ export function refusalKey(code: string | null): RefusalCopyKey | 'refusalUnknow
   if (code === null) return 'refusalUnknown';
   return (REFUSAL_COPY as Record<string, RefusalCopyKey>)[code] ?? 'refusalUnknown';
 }
-
-// Deliveries ------------------------------------------------------------------------------------------------------------
 
 export interface DeliveryRow {
   channel: AnyChannel;
@@ -145,8 +139,6 @@ export function sortDeliveries<T extends Pick<DeliveryRow, 'channel'>>(rows: rea
     .sort((a, b) => CHANNEL_ORDER[a.row.channel] - CHANNEL_ORDER[b.row.channel] || a.index - b.index)
     .map(({ row }) => row);
 }
-
-// Registering and confirming ------------------------------------------------------------------------------------------
 
 export type RegisterNote = 'codeSent' | 'sendRefused' | 'sendFailed';
 export function registerNote(status: 'sent' | 'refused' | 'failed'): RegisterNote {
