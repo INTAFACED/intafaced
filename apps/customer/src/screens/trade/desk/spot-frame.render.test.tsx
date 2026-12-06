@@ -181,6 +181,11 @@ vi.mock('../../charts/owner-values', async (original) => ({
   useChartOwnerValues: () => ({ status: 'loading' }),
   useChartOwnerCounts: () => ({ status: 'loading' }),
 }));
+// The data status's server clock (`/time`), still being read in the same way.
+vi.mock('../../charts/market-state', async (original) => ({
+  ...(await original<typeof import('../../charts/market-state')>()),
+  useServerClock: () => ({ status: 'loading' }),
+}));
 // Our engine's option orders on the chart's base: none here, as with no option order.
 vi.mock('../perps/option-lines', () => ({ useOptionOrderLines: () => [], useOptionPositionLines: () => [] }));
 
