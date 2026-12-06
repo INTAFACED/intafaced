@@ -234,11 +234,12 @@ function Chain({
   const [day, setDay] = useState<string | null>(kept.day ?? null);
   const [falling, setFalling] = useState(kept.falling ?? true);
   const [shown, setShown] = useState<string | null>(null);
+  // As the redesign's options picture (S02) names it, "Exp Dec 4 (5D)": the year only when it isn't this one's.
   const expiryLabel = (one: string) => {
-    const date = formatDay(one);
+    const date = formatListDay(one, now);
     const left = utcCalendarDaysUntil(one, now);
-    if (left === null || left < 0) return date;
-    return left === 0 ? o('Expiry today', { date }) : o('Expiry days left', { date, days: String(left) });
+    if (left === null || left < 0) return t('Expiry list', { date });
+    return left === 0 ? t('Expiry list today', { date }) : t('Expiry list days left', { date, days: String(left) });
   };
   if (markets.status === 'refused') return <RefusedRegion code={markets.code} />;
   if (markets.status === 'loading' || markets.status === 'empty') return <StateBlock kind="loading" rows={3} />;
@@ -392,7 +393,14 @@ function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] })
   return <p className="pds-note pdo-note">{t(quoted.some((q) => q?.test) ? 'Test quotes' : 'No quotes')}</p>;
 }
 
-const formatDay = (day: string) => localeDate(new Date(day), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/** An expiry in the chain's list: month and day, with the year only when it isn't the year now (UTC). */
+const formatListDay = (day: string, now: number) =>
+  localeDate(new Date(day), {
+    day: 'numeric',
+    month: 'short',
+    ...(new Date(day).getUTCFullYear() === new Date(now).getUTCFullYear() ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  });
 
 function Pair<V extends string>({
   label,
