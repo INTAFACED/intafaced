@@ -26,7 +26,7 @@ import {
 } from './trade.fixtures.mjs';
 
 /** The user-venue door's answer while it is off, as svc-trade sends it. */
-export const VENUE_OFF = {
+const VENUE_OFF = {
   status: 404,
   json: { code: 'NotFound', message: 'the user-venue door is off', intafacedCode: 'trade.user_venue_off' },
 };
@@ -34,7 +34,7 @@ export const VENUE_OFF = {
 const HARNESS_USER = '00000000-0000-4000-8000-000000000001';
 /** A browser's console line for an answer the mock gave on purpose: the venue door's typed 404 while it is off. */
 export const doorOff = (message) =>
-  /^Failed to load resource: the server responded with a status of 404/.test(message.text()) &&
+  message.text().startsWith('Failed to load resource: the server responded with a status of 404') &&
   /\/api\/v1\/venue\/(market-states|tickers)$/.test(new URL(message.location().url).pathname);
 
 export async function mock(page, overrides = {}) {
