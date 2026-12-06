@@ -35,7 +35,7 @@ interface ICoreWriter {
  * It keeps the person's withdrawal addresses (J-wallet-27 #5): the only places money will ever leave to. An address is
  * added, or cancelled, only with a post-quantum signature over it, and becomes usable only once `addressDelay` has passed
  * after it was added, so an address slipped in by a compromised page can be seen and cancelled before it can receive
- * anything. The delay is the factory's, fixed when the factory is made: 48 hours on any network a person uses.
+ * anything. The delay is the factory's, fixed when the factory is made; the factory refuses less than 48 hours off a TEST chain.
  *
  * The relayer that pays the gas can submit only what the person signed: a changed field fails the signature, a used nonce
  * fails the count, a late one the deadline. Nothing here moves money yet.
@@ -170,9 +170,15 @@ contract PqAccountFactory {
     bytes32 private constant TURN_ON_TYPEHASH = keccak256("TurnOn(address owner,bytes32 mainKey,bytes32 backupKey,uint256 deadline)");
     uint256 private constant HALF_ORDER = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
 
-    /// The shortest wait a factory may give new withdrawal addresses. 48 hours on any network a person uses; less only on
-    /// a TEST chain, where a journey cannot wait two days.
-    uint256 public constant MIN_ADDRESS_DELAY = 1 minutes;
+    /// The shortest wait a factory may give new withdrawal addresses on any network a person uses (J-wallet-27): held
+    /// here, so no deploy can set less.
+    uint256 public constant MIN_ADDRESS_DELAY = 48 hours;
+    /// The shortest wait on a TEST chain alone, where a journey cannot wait two days.
+    uint256 public constant MIN_TEST_ADDRESS_DELAY = 1 minutes;
+    /// The TEST chains: CI's anvil (31337) and the local stack's anvil (84532, the app's network id; also Base Sepolia,
+    /// a test network with no real funds). Every other chain, HyperEVM's included, takes the 48 hours.
+    uint256 private constant CI_TEST_CHAIN = 31337;
+    uint256 private constant LOCAL_TEST_CHAIN = 84532;
 
     /// The signature checker every account made here uses, fixed when the factory is made.
     PqSignatureVerifier public immutable verifier;
@@ -191,9 +197,15 @@ contract PqAccountFactory {
     error DelayTooShort();
 
     constructor(PqSignatureVerifier verifier_, uint256 addressDelay_) {
-        if (addressDelay_ < MIN_ADDRESS_DELAY) revert DelayTooShort();
+        if (addressDelay_ < minAddressDelay()) revert DelayTooShort();
         verifier = verifier_;
         addressDelay = addressDelay_;
+    }
+
+    /// The shortest wait this chain allows: one minute on a TEST chain, 48 hours on every other.
+    function minAddressDelay() public view returns (uint256) {
+        bool test = block.chainid == CI_TEST_CHAIN || block.chainid == LOCAL_TEST_CHAIN;
+        return test ? MIN_TEST_ADDRESS_DELAY : MIN_ADDRESS_DELAY;
     }
 
     /// Read at every call, so a chain that forks never honours the other fork's signatures.
