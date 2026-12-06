@@ -372,8 +372,9 @@
     color: var(--lit-text-2);
   }
 
-  /* Old screens inside the new shell */
-  .legacy-room {
+  /* Old screens, and the public frame, inside the new shell */
+  .legacy-room,
+  .public-shell {
     min-inline-size: 0;
   }
 
