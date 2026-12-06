@@ -346,29 +346,3 @@ export function timeLeft(expiryIso: string | null | undefined, nowMs: number): s
   if (hours > 0) return `${hours}h ${minutes}m`;
   return `${Math.max(1, minutes)}m`;
 }
-
-/** What a paper order does to the paper options balance, as svc-trade holds it (`paper-options.ts`). */
-export interface PaperUse {
-  /** Paper buying power now: cash less what open paper orders hold. */
-  buyingPower: string;
-  /** What this order holds while it is open: its cost for a buy (price × size × contract size), nothing for a sell. */
-  use: string;
-  /** Buying power once it is placed. */
-  after: string;
-  /** What the order costs (a buy) or brings in (a sell). */
-  total: string;
-  /** A buy that costs more than the buying power: the service refuses it as `trade.paper_options_buying_power`. */
-  short: boolean;
-}
-
-/** A paper order against the paper balance; `null` until size, price and contract size are usable numbers. */
-export function paperUse(input: { buyingPower: string; side: Side; price: string; size: string; contractSize: string }): PaperUse | null {
-  const price = dec(input.price.trim());
-  const size = positive(input.size);
-  const contractSize = positive(input.contractSize);
-  const power = dec(input.buyingPower);
-  if (price === null || price < ZERO || size === null || contractSize === null || power === null) return null;
-  const total = times(price, times(size, contractSize));
-  const use = input.side === 'buy' ? total : ZERO;
-  return { buyingPower: str(power), use: str(use), after: str(sub(power, use)), total: str(total), short: use > power };
-}

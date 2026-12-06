@@ -12,7 +12,6 @@ import {
   holdings,
   hourlyCandles,
   kycAnswer,
-  kycPending,
   markets,
   passkeyList,
   tickers,
@@ -591,11 +590,10 @@ test('a brand-new account: Get started, honest empty panels, a filled Simple Hom
   await open(page);
   const started = page.getByTestId('home-started');
   await expect(started.getByRole('heading', { name: 'Get started' })).toBeVisible();
-  await expect(started.getByTestId('home-started__count')).toHaveText('1 of 6 done');
-  // Six steps; every one reads its real answer and leads to a live screen. Signed in, the account exists.
+  await expect(started.getByTestId('home-started__count')).toHaveText('1 of 5 done');
+  // Five steps, identity verification not among them; every one reads its real answer and leads to a live screen. Signed in, the account exists.
   expect(await texts(started.getByTestId('home-started__title'))).toEqual([
     'Create your account',
-    'Verify your identity',
     'Secure your account',
     'Add money',
     'Make your first trade',
@@ -603,7 +601,7 @@ test('a brand-new account: Get started, honest empty panels, a filled Simple Hom
   ]);
   expect(
     await started.locator('a[data-testid="home-started__row"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href'))),
-  ).toEqual(['/uc/account', '/verification', '/uc/safe', '/uc/recharge', '/trade/buy', '/notifications?view=alerts']);
+  ).toEqual(['/uc/account', '/uc/safe', '/uc/recharge', '/trade/buy', '/notifications?view=alerts']);
   expect(await started.locator('a[data-status="done"]').evaluateAll((nodes) => nodes.map((node) => node.dataset.step))).toEqual([
     'register',
   ]);
@@ -634,11 +632,10 @@ test('a brand-new account: Get started, honest empty panels, a filled Simple Hom
   expect(errors).toEqual([]);
 });
 
-test('Get started reads the real answers: done, in review, and "not done" until proven', async ({ page }) => {
-  // Verification submitted and waiting, a passkey added, money at the venue, no trade, no alert.
+test('Get started reads the real answers: done, and "not done" until proven', async ({ page }) => {
+  // A passkey added, money at the venue, no trade, no alert.
   await mock(page, {
     balance: emptyBalances,
-    kyc: kycPending,
     passkeys: () => passkeyList(1),
     alerts: () => alertList([]),
     activity: () => activityPage([]),
@@ -647,28 +644,25 @@ test('Get started reads the real answers: done, in review, and "not done" until 
   await open(page);
   const started = page.getByTestId('home-started');
   const state = (step) => started.locator(`[data-step="${step}"]`).getAttribute('data-status');
-  await expect.poll(() => state('verify')).toBe('review');
-  expect(await state('secure')).toBe('done');
+  await expect.poll(() => state('secure')).toBe('done');
   expect(await state('deposit')).toBe('done');
   expect(await state('trade')).toBe('todo');
-  await expect(started.locator('[data-step="verify"]')).toContainText('In review');
   await expect(started.locator('[data-step="secure"]')).toContainText('Done');
-  await expect(started.getByTestId('home-started__count')).toHaveText('3 of 6 done');
+  await expect(started.getByTestId('home-started__count')).toHaveText('3 of 5 done');
   expect(await started.getByTestId('home-started__bar').locator('[data-on="true"]').count()).toBe(3);
   await page.screenshot({ path: join(shots, 'home-started-partial.png') });
 });
 
 test('a step that cannot be read is never shown as done', async ({ page }) => {
-  await mock(page, { ...newAccount, kyc: 'error', passkeys: 'error' });
+  await mock(page, { ...newAccount, passkeys: 'error' });
   await open(page);
   const started = page.getByTestId('home-started');
-  await expect(started.locator('[data-step="verify"]')).toHaveAttribute('data-status', 'unknown');
-  await expect(started.locator('[data-step="verify"]')).toContainText('Couldn’t check');
+  await expect(started.locator('[data-step="secure"]')).toHaveAttribute('data-status', 'unknown');
   await expect(started.locator('[data-step="secure"]')).toContainText('Couldn’t check');
   // Only the session's own step is done; nothing that could not be read is.
   await expect(started.locator('a[data-status="done"]')).toHaveCount(1);
   await expect(started.locator('[data-step="register"]')).toHaveAttribute('data-status', 'done');
-  await expect(started.getByTestId('home-started__count')).toHaveText('1 of 6 done');
+  await expect(started.getByTestId('home-started__count')).toHaveText('1 of 5 done');
 });
 
 test("an old trade still counts: Get started follows the bank's cursor past a window with no match", async ({ page }) => {
@@ -764,7 +758,7 @@ test('holding money ticks Add money, and Get started stays until every step is d
   await expect(page.getByTestId('volt-stack')).toBeVisible();
   await expect(started.locator('[data-step="deposit"]')).toHaveAttribute('data-status', 'done');
   await expect(started.locator('[data-step="trade"]')).toHaveAttribute('data-status', 'todo');
-  await expect(started.getByTestId('home-started__count')).toHaveText('2 of 6 done');
+  await expect(started.getByTestId('home-started__count')).toHaveText('2 of 5 done');
 });
 
 test('an empty account that has already done every step is not asked again', async ({ page }) => {
@@ -805,7 +799,7 @@ test('Get started shows final-size placeholders while the answers are on their w
   const before = await started.boundingBox();
   await page.screenshot({ path: join(shots, 'home-new-account-loading.png') });
   await api.release(newAccount);
-  await expect(started.getByTestId('home-started__count')).toHaveText('1 of 6 done');
+  await expect(started.getByTestId('home-started__count')).toHaveText('1 of 5 done');
   const after = await started.boundingBox();
   expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(2); // nothing jumps when the answers arrive
 });
