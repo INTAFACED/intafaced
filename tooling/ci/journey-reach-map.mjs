@@ -25,8 +25,8 @@
  * copy, so `verify` on main rebuilds it from the same baseline. Open edge, not covered: a service that publishes an
  * event from background work without logging while a journey runs is not tied to the journey that sees the
  * subscriber's effect (review 7561-R1 #3;
- * subscribers are full). A pull request that changes the committed map is held to `verify` (the Doctrine gates job in
- * ci.yml, main's copy of this file in a worktree of main): it rebuilds the map from main's runs up to the newest run the
+ * subscribers are full). A pull request that changes the committed map is held to `verify` (the Rules from main job in
+ * ci.yml, the base commit's copy of this file in a worktree): it rebuilds the map from main's runs up to the newest run the
  * map names and compares it byte for byte, so a hand-edited map, or one built from hand-picked runs, fails (review
  * 7561-R1 #2). The Touched-journeys map workflow (journey-reach-map.yml, started by Main trust after each green journeys
  * run on main) builds it in CI with the workflow's own read-only token and keeps it as an artifact; nothing pushes it to
