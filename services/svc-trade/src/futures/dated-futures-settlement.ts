@@ -82,7 +82,7 @@ export const DATED_FUTURES_SETTLEMENT_FAILED = 'trade.dated_futures_settlement_f
  * Words only: which code an unsettled position is reported under. Both leave the position open for the next run, which
  * replays the same keys; neither says whether a post of this run booked.
  */
-const UNSETTLED_CODE_OF: Readonly<Record<string, string>> = {
+const UNSETTLED_CODE_OF: Readonly<Record<string, typeof DATED_FUTURES_SETTLEMENT_UNPAID>> = {
   'ledger.insufficient_funds': DATED_FUTURES_SETTLEMENT_UNPAID,
 };
 
