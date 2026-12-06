@@ -20,8 +20,8 @@ export interface ToastOptions {
 
 interface Shown extends ToastOptions {
   id: string;
-  /** Going out: still drawn while its way out plays (stack only). */
-  leaving?: boolean;
+  /** Going out: still drawn while its way out plays (stack only). The number names the close() that sent it out. */
+  leaving?: number;
 }
 
 interface ToastApi {
@@ -69,7 +69,7 @@ function ToastItem({
     <div
       className="lit-toast"
       data-slot="toast"
-      data-leaving={toast.leaving || undefined}
+      data-leaving={toast.leaving ? true : undefined}
       onAnimationEnd={(e) => {
         if (e.animationName === 'lit-toast-stack-out') onGone?.(id);
       }}
@@ -120,6 +120,7 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
   const [open, setOpen] = React.useState(false);
   const region = React.useRef<HTMLDivElement | null>(null);
   const next = React.useRef(0);
+  const closes = React.useRef(0);
   /** The way-out removals still to run, cleared when the provider leaves the page. */
   const wayOut = React.useRef(new Set<ReturnType<typeof setTimeout>>());
   React.useEffect(() => {
@@ -136,10 +137,13 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
       const out = region.current?.querySelector<HTMLElement>('[data-slot="toast"]');
       const way = out ? getComputedStyle(out).getPropertyValue('--toast-out').trim() : '';
       if (way === '' || /^0m?s$/.test(way)) return remove(id);
-      setToasts((now) => now.map((t) => (id === undefined || t.id === id ? { ...t, leaving: true } : t)));
+      // This close() removes only the toasts it sent out, so one raised during their way out stays.
+      closes.current += 1;
+      const mark = closes.current;
+      setToasts((now) => now.map((t) => (!t.leaving && (id === undefined || t.id === id) ? { ...t, leaving: mark } : t)));
       const timer = setTimeout(() => {
         wayOut.current.delete(timer);
-        remove(id);
+        setToasts((now) => now.filter((t) => t.leaving !== mark));
       }, WAY_OUT_BOUND_MS);
       wayOut.current.add(timer);
     },
