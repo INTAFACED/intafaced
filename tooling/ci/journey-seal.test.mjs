@@ -2869,6 +2869,199 @@ test('CI review on e1ba6699: a green verdict never stands while its inputs chang
   await assert.rejects(readVerdicts({ get: async () => ({}), repo: 'o/r', sha: HEAD }), /not a list/);
 });
 
+// ---- An input already red opens no seal (project-state#4480 fix 1, 6 Dec 2026) -----------------------------------------
+
+/** #13698's reds on 5-6 Dec 2026, as the API listed them: each turned a seal red that only repeated it. */
+const RED_13698 = {
+  ci: {
+    run: { id: 47615347884, run_attempt: 1, head_sha: HEAD, event: 'pull_request', status: 'completed', conclusion: 'failure' },
+    jobs: [
+      { id: 1, name: 'Doctrine gates', status: 'completed', conclusion: 'success' },
+      { id: 2, name: 'Tests (changed)', status: 'completed', conclusion: 'failure' },
+      { id: 3, name: 'Tests a year ahead (changed)', status: 'completed', conclusion: 'failure' },
+      { id: 4, name: 'CI jobs', status: 'completed', conclusion: 'failure' },
+      { id: 5, name: 'Start the seal', status: 'completed', conclusion: 'success' },
+    ],
+  },
+  money: {
+    run: { id: 47572114345, run_attempt: 1, head_sha: HEAD, event: 'pull_request', status: 'completed', conclusion: 'failure' },
+    jobs: [{ id: 6, name: 'Money browser checks', status: 'completed', conclusion: 'failure' }],
+  },
+  journeys: { id: 47568378883, run_attempt: 1, head_sha: HEAD, status: 'completed', conclusion: 'failure' },
+};
+
+test('project-state#4480: an input already red opens no seal, so no red seal and no merge; a finding of its own still fails it', async () => {
+  const { inputsRed, sealNow, whileGoing, CI_JOBS_NAME, judgeSteps } = await import('./journey-seal.mjs');
+  const newCi = `jobs:\n  merge-seal:\n    name: ${CI_JOBS_NAME}\n`;
+  const files = ['apps/customer/src/desk.tsx'];
+  // Each red the builder was already woken for is read, and only it: never `CI jobs` or Start the seal, which repeat it.
+  const red = inputsRed({
+    ci: RED_13698.ci,
+    money: RED_13698.money,
+    failedSteps: [{ step: 'J-charts-desk-24#7', run: RED_13698.journeys }],
+  });
+  assert.deepEqual(red, [
+    'CI run 47615347884 (attempt 1): Tests (changed) was failure',
+    'CI run 47615347884 (attempt 1): Tests a year ahead (changed) was failure',
+    'the money browser checks, run 47572114345 (attempt 1): failure',
+    'J-charts-desk-24#7: failed in Real-app journeys run 47568378883 (attempt 1)',
+  ]);
+  // Every input finished, one red, no verdict on the head: the first attempt waits, so its seal job is skipped and no
+  // `CI merge seal` is on the head; the ruleset requires it from the seal's App, so the merge stays blocked.
+  for (const one of red) {
+    const v = sealNow({ files, headCi: newCi, going: [], red: [one], appOnly: true });
+    assert.equal(v.now, false, one);
+    assert.match(v.why, /an input is red on this head .*the missing seal blocks the merge/);
+  }
+  // The re-check leaves it the same way: no seal started, nothing red added.
+  assert.equal(whileGoing({ going: [], red, green: false }), 'leave');
+  // Planted, the merge never opens: a green verdict already on the head is re-judged at once (an edit, a reopen, an
+  // arming) or re-run by the re-check, so it can't stand over the red; the seal then fails as before.
+  assert.equal(sealNow({ files, headCi: newCi, going: [], red, appOnly: true, verdict: true, green: true }).now, true);
+  // A red verdict already blocks: judging again would only repeat the input's red (#13698's run 47575518019, an edit).
+  assert.equal(sealNow({ files, headCi: newCi, going: [], red, appOnly: true, verdict: true, green: false }).now, false);
+  assert.equal(whileGoing({ going: [], red, green: true }), 'rerun-green');
+  // Planted, before this change (red ignored): the seal ran at once and went red on the input's red alone.
+  assert.equal(sealNow({ files, headCi: newCi, going: [], appOnly: true }).now, true);
+  // The input re-run green: nothing red, so the seal starts and judges.
+  assert.deepEqual(inputsRed({ ci: { ...RED_13698.ci, jobs: RED_13698.ci.jobs.map((j) => ({ ...j, conclusion: 'success' })) } }), []);
+  assert.equal(whileGoing({ going: [], red: [], green: false }), 'seal');
+  // Reds the seal could still pass are never read as red: the Look gate on a beta pull request (advisory), a Model check
+  // that could not check (judge down), a skipped job, a CI review (its FAIL is the seal's own read).
+  const look = {
+    run: RED_13698.ci.run,
+    jobs: [{ id: 9, name: 'Look / Look gate on the rooms it changes (1/3)', status: 'completed', conclusion: 'failure' }],
+  };
+  assert.deepEqual(inputsRed({ ci: look, beta: true }), []);
+  assert.equal(inputsRed({ ci: look }).length, 1, 'a Look gate red off the beta lane is red');
+  const down = {
+    name: 'Model check',
+    status: 'completed',
+    conclusion: 'failure',
+    steps: [{ name: 'Judge down', conclusion: 'success' }],
+  };
+  assert.deepEqual(inputsRed({ model: { run: { id: 7 }, jobs: [down] } }), []);
+  assert.equal(
+    inputsRed({ model: { run: { id: 7 }, jobs: [{ ...down, steps: [{ name: 'Verdict', conclusion: 'failure' }] }] } }).length,
+    1,
+  );
+  assert.deepEqual(
+    inputsRed({ ci: { run: RED_13698.ci.run, jobs: [{ id: 1, name: 'Rust', status: 'completed', conclusion: 'skipped' }] } }),
+    [],
+  );
+  // A finding of its own is no input's red, so nothing here holds the seal back and it fails as before: a named step the
+  // journeys run skipped (no red check says so) needs its Left-or-replaced line.
+  const own = await judgeSteps({
+    sha: HEAD,
+    repo: 'o/r',
+    title: 'charts: J-charts-desk-24 #3',
+    body: '',
+    runs: [
+      {
+        ...RED_13698.journeys,
+        path: '.github/workflows/real-app-journeys.yml',
+        head_repository: { full_name: 'o/r' },
+        repository: { full_name: 'o/r' },
+        conclusion: 'success',
+      },
+    ],
+    reportOf: async () => ({ states: { 'J-charts-desk-24#3': 'skipped' } }),
+  });
+  assert.equal(own.ok, false);
+  assert.match(own.lines.join('\n'), /Left-or-replaced: J-charts-desk-24 #3/);
+});
+
+test('project-state#4480 readRed reads the reds the seal would only repeat, and answers [] whenever it is unsure', async () => {
+  const { readRed } = await import('./journey-seal.mjs');
+  const pull = {
+    number: 13698,
+    title: 'charts: J-charts-desk-24 #6 #7',
+    body: '',
+    head: { ref: 'j/J-charts-desk-24', repo: { full_name: 'o/r' } },
+  };
+  const at = ({ ci = RED_13698.ci, journeysState = 'failed', ciStatus = 'completed' } = {}) => {
+    const reads = [];
+    const get = async (path) => {
+      reads.push(path);
+      if (path.includes('/workflows/ci.yml/runs'))
+        return { workflow_runs: [{ ...ci.run, status: ciStatus, conclusion: ciStatus === 'completed' ? ci.run.conclusion : null }] };
+      if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] };
+      if (path.includes('/workflows/model-check.yml/runs'))
+        return { workflow_runs: [{ id: 5, head_sha: HEAD, event: 'pull_request', status: 'completed', conclusion: 'success' }] };
+      if (path.includes('/workflows/real-app-journeys.yml/runs'))
+        return {
+          workflow_runs: [
+            { ...RED_13698.journeys, event: 'pull_request', head_repository: { full_name: 'o/r' }, repository: { full_name: 'o/r' } },
+          ],
+        };
+      if (path.includes(`/runs/${ci.run.id}/jobs`))
+        return {
+          jobs:
+            ciStatus === 'completed'
+              ? ci.jobs
+              : [...ci.jobs.filter((j) => j.name !== 'Start the seal'), { id: 5, name: 'Start the seal', status: 'in_progress' }],
+        };
+      throw new Error(path);
+    };
+    const reportOf = async (r) =>
+      r.id === RED_13698.journeys.id ? { states: { 'J-charts-desk-24#6': 'passed', 'J-charts-desk-24#7': journeysState } } : { error: 'x' };
+    return { reads, get, reportOf };
+  };
+  let io = at();
+  assert.deepEqual(await readRed({ get: io.get, repo: 'o/r', sha: HEAD, pulls: [pull], reportOf: io.reportOf }), [
+    'CI run 47615347884 (attempt 1): Tests (changed) was failure',
+    'CI run 47615347884 (attempt 1): Tests a year ahead (changed) was failure',
+    'J-charts-desk-24#7: failed in Real-app journeys run 47568378883 (attempt 1)',
+  ]);
+  // A green finished run's jobs are never read (the Model check's here).
+  assert.equal(io.reads.filter((r) => r.includes('/runs/5/jobs')).length, 0);
+  // CI's own Start the seal asking: its run is still going for that job alone, and is read through its jobs.
+  io = at({ ciStatus: 'in_progress' });
+  assert.equal((await readRed({ get: io.get, repo: 'o/r', sha: HEAD, pulls: [pull], reportOf: io.reportOf })).length, 3);
+  // A step left on a Left-or-replaced line is no red: the seal may pass it.
+  io = at({ ci: { ...RED_13698.ci, jobs: [] } });
+  assert.deepEqual(
+    await readRed({
+      get: io.get,
+      repo: 'o/r',
+      sha: HEAD,
+      pulls: [{ ...pull, body: 'Left-or-replaced: J-charts-desk-24 #7' }],
+      reportOf: io.reportOf,
+    }),
+    [],
+  );
+  // Planted: an unreadable read answers [] (the seal is started and judges, as before), never a held seal.
+  const logs = [];
+  assert.deepEqual(await readRed({ get: async () => ({}), repo: 'o/r', sha: HEAD, pulls: [pull], log: (l) => logs.push(l) }), []);
+  assert.deepEqual(
+    await readRed({
+      get: async () => {
+        throw new Error('HTTP 502');
+      },
+      repo: 'o/r',
+      sha: HEAD,
+      pulls: [pull],
+      log: (l) => logs.push(l),
+    }),
+    [],
+  );
+  assert.match(logs.join('\n'), /HTTP 502; the seal judges them itself/);
+});
+
+test('project-state#4480: `Does the seal wait for its inputs` and `CI jobs` never go red on a read the seal repeats', () => {
+  const seal = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  const now = (seal.split('\n  now:\n')[1] ?? '').split('\n  seal:\n')[0];
+  assert.match(now, /- name: Seal now, or wait for the inputs\n {8}id: now\n {8}continue-on-error: true\n/);
+  // A decision that failed still seals at once: its outcome, not the job's result, now says so.
+  assert.match(now, /now: \$\{\{ steps\.now\.outcome != 'success' && 'true' \|\| steps\.now\.outputs\.now \}\}/);
+  const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  assert.match(
+    ci,
+    /- name: Require needed jobs\n {8}id: needed\n(?: {8}#[^\n]*\n)+ {8}continue-on-error: \$\{\{ github\.event_name == 'pull_request' \}\}\n/,
+    "only on a pull request: a merge queue's commit is judged by this job alone",
+  );
+});
+
 // ---- Each input starts the seal itself (INTAFACED/project-state#1574, after 9 Nov 2026 14:50 UTC) ----------------------
 
 test('#1574 settledRun: a run going only because its Start the seal job is reads as finished, with its other jobs’ conclusion', async () => {
