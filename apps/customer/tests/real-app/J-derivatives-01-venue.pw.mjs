@@ -476,7 +476,10 @@ test(`${J} #7 looks at the order types: market and limit as offered; resting typ
   for (const name of ['Stop', 'Take profit', 'Trailing stop']) {
     const option = types.getByRole('option', { name: `${name}: not offered by this venue`, exact: true });
     await expect(option).toHaveAttribute('aria-disabled', 'true');
-    await option.click({ force: true });
+    // Pressed on itself: a forced click lands on a point of a ticket that may still move, as Market once did.
+    await option.dispatchEvent('click');
+    await expect(list).toHaveAttribute('aria-expanded', 'true');
+    await expect(types).toHaveAttribute('data-value', 'limit');
   }
   // A refused type is never chosen: the ticket keeps the type it had.
   await expect(types).toHaveAttribute('data-value', 'limit');
