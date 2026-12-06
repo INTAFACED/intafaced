@@ -22,7 +22,7 @@ import { StoreVenueRoutingGate } from '../../venue/venue-listing.js';
 import { LiveRunError, LiveRuns, parseLiveRunValues, type LiveRunView } from './live-runs.js';
 import { MemoryFreezeRead, type StrategySource } from './ports.js';
 import type { HaltView } from './halts.js';
-import { InMemoryLiveRunStore, liveLiquidateKey, liveOrderKey } from './store.js';
+import { InMemoryLiveRunStore, liveFundKey, liveLiquidateKey, liveOrderKey } from './store.js';
 
 // J-algo-dev-07 at the service, against the TEST venue simulator over loopback HTTP. Every figure is TEST. The person's
 // wallet is a fixed TEST key; svc-quant's answer (the strategy version's order blocks) is a fixed TEST answer here.
@@ -712,5 +712,127 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
     // 4. Retrying seq 1 settles it on the venue; only 150 USDC is committed, within the 200 USDC cap.
     const retried = await restarted.manualOrder(person, v.runId, order1);
     expect(retried.order.state).toBe('accepted');
+  });
+
+  // J-algo-dev-06 #8 at the service: the deploy's one funding move, from the person's main venue account into the run's
+  // sub-account, signed by their own wallet under `algo:fund:<strategy>:<run>:1` before the run's agent permission. A
+  // crash is a new LiveRuns over the same stored rows (the door's prepared actions and the run store), as a restarted
+  // process reads them. Every figure is TEST; INTAFACED holds nothing and the ledger posts nothing.
+  describe('J-algo-dev-06 #8: one funding move, read back from the venue after a crash', () => {
+    const FUND = '250';
+    const usdc = async (account: UserVenueAccount) => (await sim.balances(account)).value.find((b) => b.asset === 'USDC')?.total ?? ZERO;
+    /** A new process over the same stored rows: nothing is remembered but what was written. */
+    const restarted = () =>
+      new LiveRuns({
+        door,
+        store,
+        values: parseLiveRunValues(ON, AGENT),
+        strategies,
+        freeze,
+        liveTier: async () => 'basic',
+        halts: null,
+        now,
+      });
+
+    it('J-algo-dev-06 #8 the wallet is asked for the funding move first, under the run key; once the venue lists it the agent permission is asked and the run goes live', async () => {
+      const subBefore = await usdc(sub);
+      const mainBefore = await usdc(main());
+      let v = await runs.start(person, {}, terms({ fund: FUND }), 'DE');
+      const key = liveFundKey('trend', v.runId);
+      expect(v.state).toBe('signing');
+      expect(v.next).toMatchObject({ actionKey: key, signed: false });
+      expect(v.next!.prepared.intent).toMatchObject({
+        kind: 'sub_account_transfer',
+        subAccount: sub.subAccount,
+        direction: 'into_sub_account',
+        asset: 'USDC',
+        amount: a(FUND),
+        moveKey: key,
+      });
+      expect(v.funding).toMatchObject({ actionKey: key, asset: 'USDC', amount: a(FUND), state: 'to_sign' });
+      // Nothing moved before the wallet signed.
+      expect(await usdc(sub)).toBe(subBefore);
+      v = await runs.submit(person, v.runId, key, await sign(v.next!.prepared));
+      expect(v.funding!.state).toBe('moved');
+      expect(v.next!.actionKey).not.toBe(key);
+      expect(v.next!.prepared.intent.kind).toBe('approve_agent');
+      v = await runs.submit(person, v.runId, v.next!.actionKey, await sign(v.next!.prepared));
+      expect(v.state).toBe('running');
+      expect(await usdc(sub)).toBe(subBefore + a(FUND));
+      expect(await usdc(main())).toBe(mainBefore - a(FUND));
+      const kinds = (await store.events(USER, v.runId)).map((e) => e.kind);
+      expect(kinds.filter((k) => k === 'funded')).toHaveLength(1);
+    });
+
+    it('J-algo-dev-06 #8 a crash after the funding move is signed and sent: the retry finds the intent, reads the venue, asks nothing again; one move only', async () => {
+      const subBefore = await usdc(sub);
+      const first = await runs.start(person, {}, terms({ fund: FUND }), 'DE');
+      const key = liveFundKey('trend', first.runId);
+      const signed = await sign(first.next!.prepared);
+      // The venue applies the move, then the process dies before it records the answer.
+      afterSubmit = async () => {
+        afterSubmit = null;
+        throw new VenueRefusalError({ venueId: sim.venue.id, code: 'venue_down', detail: 'TEST: process died after the send' });
+      };
+      await expect(door.submit(person, key, signed, { liveRun: true })).rejects.toThrow();
+      expect((await door.stored(person, key))!.signature).not.toBeNull();
+      expect((await door.stored(person, key))!.lastOutcome).toBeNull();
+      expect(await usdc(sub)).toBe(subBefore + a(FUND));
+
+      // The retry: the same deploy again, in a new process. It finds the intent under its key, reads the venue's record
+      // by the signed nonce, and asks for the agent permission, never a second move.
+      const again = await restarted().start(person, {}, { ...terms({ fund: FUND }), runId: first.runId }, 'DE');
+      expect(again.funding!.state).toBe('moved');
+      expect(again.next!.prepared.intent.kind).toBe('approve_agent');
+      expect((await door.stored(person, key))!.prepared.nonce).toBe(first.next!.prepared.nonce);
+      expect(await usdc(sub)).toBe(subBefore + a(FUND));
+      // A different amount under the same run is another deploy: refused, nothing stored.
+      expect((await refused(runs.start(person, {}, { ...terms({ fund: '300' }), runId: first.runId }, 'DE'))).code).toBe(
+        'quant.live_run_reused',
+      );
+      const live = await runs.submit(person, first.runId, again.next!.actionKey, await sign(again.next!.prepared));
+      expect(live.state).toBe('running');
+      expect(await usdc(sub)).toBe(subBefore + a(FUND));
+    });
+
+    it('J-algo-dev-06 #8 an unknown result keeps the intent until read back: signed, never on the venue, the same bytes only; then one move', async () => {
+      const subBefore = await usdc(sub);
+      const first = await runs.start(person, {}, terms({ fund: FUND }), 'DE');
+      const key = liveFundKey('trend', first.runId);
+      const signed = await sign(first.next!.prepared);
+      // Signed and stored, then the send is lost before it reaches the venue.
+      loseNextSubmit = true;
+      const lost = await runs.submit(person, first.runId, key, signed);
+      expect(lost.state).toBe('signing');
+      expect(lost.funding!.state).toBe('unknown');
+      // The wallet is not asked to sign again: what is offered is the same signed action, by its key.
+      expect(lost.next).toMatchObject({ actionKey: key, signed: true });
+      expect(lost.next!.prepared.nonce).toBe(first.next!.prepared.nonce);
+      expect(await usdc(sub)).toBe(subBefore);
+      // A new process reads it the same way: unknown, the intent kept, no agent permission asked yet.
+      const read = await restarted().get(person, first.runId);
+      expect(read.state).toBe('signing');
+      expect(read.funding!.state).toBe('unknown');
+      expect(read.next!.actionKey).toBe(key);
+      expect((await sim.agents(sub)).value.map((x) => x.address.toLowerCase())).not.toContain(first.agentAddress);
+      // The same signed bytes sent again land once; sent a third time, nothing more moves.
+      const moved = await runs.submit(person, first.runId, key, signed);
+      expect(moved.funding!.state).toBe('moved');
+      await runs.submit(person, first.runId, key, signed).catch(() => undefined);
+      expect(await usdc(sub)).toBe(subBefore + a(FUND));
+    });
+
+    it('J-algo-dev-06 #8 a move the venue refuses abandons the run typed: nothing moved and no agent permission is asked', async () => {
+      const first = await runs.start(person, {}, terms({ fund: '1000000' }), 'DE');
+      const key = liveFundKey('trend', first.runId);
+      const subBefore = await usdc(sub);
+      const no = await refused(runs.submit(person, first.runId, key, await sign(first.next!.prepared)));
+      expect(no.code).toBe('quant.live_fund_refused');
+      const after = await runs.get(person, first.runId);
+      expect(after.state).toBe('abandoned');
+      expect(after.funding!.state).toBe('refused');
+      expect(await usdc(sub)).toBe(subBefore);
+      expect((await sim.agents(sub)).value.map((x) => x.address.toLowerCase())).not.toContain(first.agentAddress);
+    });
   });
 });
