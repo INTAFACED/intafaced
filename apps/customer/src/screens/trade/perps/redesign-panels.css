@@ -198,6 +198,31 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* S03 has three tabs here and ours five, so a narrow panel cuts the last at its edge. While there is more
+   past the row's end, a shade lies over that end, as the kit's tab rows draw it (.lt-tabs), so the cut tab reads as
+   "more", not as broken; lt-scroll-row's fade stands in where the browser can't ask the row. */
+@supports (container-type: scroll-state) {
+  :where(.rd) .scan-tabs.lt-scroll-row,
+  [dir='rtl'] :where(.rd) .scan-tabs.lt-scroll-row {
+    container-type: scroll-state;
+    animation: none;
+  }
+  @container scroll-state(scrollable: inline-end) {
+    :where(.rd) .scan-tabs::after {
+      content: '';
+      flex: none;
+      position: sticky;
+      inset-inline-end: 0;
+      inline-size: 2.5rem;
+      margin-inline-start: -2.5rem;
+      pointer-events: none;
+      background: linear-gradient(to right, transparent, var(--panel)); /* look-drift-allow: LTR end of the row */
+    }
+    [dir='rtl'] :where(.rd) .scan-tabs::after {
+      background: linear-gradient(to left, transparent, var(--panel)); /* look-drift-allow: RTL end of the row */
+    }
+  }
+}
 :where(.rd) .scan-tab {
   flex: 1 0 auto;
   padding-inline: 1.142857143rem;
