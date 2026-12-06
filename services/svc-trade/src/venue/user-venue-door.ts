@@ -455,8 +455,9 @@ export interface PrepareOptions extends DoorCaller {
    */
   readonly ownWorstPrice?: boolean;
   /**
-   * Set only by a stop move (protections.ts `create` with `replaces`): the venue's client id of the resting stop or take
-   * profit the new one replaces, checked there as resting, of the same role, symbol and side. The one-whole-close rule
+   * Set only by a stop move (protections.ts `create` with `replaces`, or `move` on a venue that moves no trigger in place):
+   * the venue's client id of the resting stop or take profit the new one replaces, checked there as resting, of the same
+   * role, symbol and side. The one-whole-close rule
    * judges the new one without it, as it judges a `replace_order`.
    */
   readonly replacesClose?: string;

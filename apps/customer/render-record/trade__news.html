@@ -89,7 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<div class="desk-room">
 <div class="lt-room" data-template="reading" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
 <div>
@@ -124,9 +124,9 @@
 </section>
 <section class="lt-region" data-region="body" aria-label="Article">
 <form class="lt-toolbar" aria-label="News">
-<label class="lt-field">
-<span>Category</span>
-<select>
+<div class="lt-field">
+<label for="_r_3_">Category</label>
+<select id="_r_3_">
 <option value="">All categories</option>
 <option value="markets">Markets</option>
 <option value="crypto">Crypto</option>
@@ -134,21 +134,21 @@
 <option value="company">Company</option>
 <option value="regulation">Regulation</option>
 </select>
-</label>
-<label class="lt-field">
-<span>Language</span>
-<select>
+</div>
+<div class="lt-field">
+<label for="_r_4_">Language</label>
+<select id="_r_4_">
 <option value="">All languages</option>
 <option value="en">English</option>
 <option value="es">Spanish</option>
 <option value="fr">French</option>
 </select>
-</label>
-<label class="lt-field">
-<span>Symbol</span>
-<input autocomplete="off" spellcheck="false" aria-describedby="news-symbol-hint" value="">
+</div>
+<div class="lt-field">
+<label for="news-symbol">Symbol</label>
+<input autocomplete="off" spellcheck="false" id="news-symbol" aria-describedby="news-symbol-hint" data-slot="input" value="">
 <small id="news-symbol-hint">For example BTC. Matches items tagged with that symbol.</small>
-</label>
+</div>
 </form>
 <p class="lt-hint" data-testid="news-applied" aria-live="polite">No filter applied. 0 stored items.</p>
 <div class="lit-empty">

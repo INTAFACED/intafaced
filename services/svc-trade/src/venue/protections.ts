@@ -222,7 +222,13 @@ export interface TriggerMoveRequest {
   readonly signer?: unknown;
 }
 
-/** The one action that moves the order in place, for the person to sign and send through `/api/v1/venue/submit`. */
+/**
+ * The next action of a move, for the person to sign and send through `/api/v1/venue/submit`. Where the venue moves a
+ * trigger in place it is the one move (`does: 'move'`). Where it moves none in place (Hyperliquid: its one-action modify
+ * carries no builder fee), a move is two actions, two calls: first the new stop or take profit is placed beside the old
+ * one (`does: 'place'`, `next: 'call_again'`), then, once the venue took it, the old one is cancelled (`does: 'cancel'`).
+ * The position is never left with none: a refused placement leaves the old order resting as it was.
+ */
 export interface TriggerMoveAnswer {
   readonly symbol: string;
   readonly venueClientOrderId: string;
@@ -235,6 +241,10 @@ export interface TriggerMoveAnswer {
   readonly actionKey: string;
   readonly prepared: PreparedAnswer['prepared'];
   readonly reused: boolean;
+  /** What this action does: the move in place, the new order placed, or the old one cancelled. */
+  readonly does: 'move' | 'place' | 'cancel';
+  /** `call_again`: once this action is sent and taken, call again (same request) for the next one. */
+  readonly next: 'call_again' | 'done';
 }
 
 /** How far back the opening fills are read: a position opened before it refuses `trade.breakeven_history_short`. */
@@ -869,18 +879,7 @@ export class VenueProtections {
 
     // The stops resting on this market now, as the venue lists them; each must be one our door placed, so it can be
     // cancelled by its key. One already at the price for the whole position is kept.
-    const ourKeys = new Map<string, string>();
-    let cursor: string | undefined;
-    for (let page = 0; page < 20; page += 1) {
-      const read = await this.deps.door.orders(principal, account.owner, cursor, undefined);
-      // An order's own key derives its client id; a cancel's action carries the id of the order it cancels, never its own.
-      for (const o of read.orders) {
-        const cloid = o.venueClientOrderId?.toLowerCase();
-        if (cloid && clientIdOf(account.venueId, o.actionKey) === cloid) ourKeys.set(cloid, o.actionKey);
-      }
-      if (!read.nextCursor) break;
-      cursor = read.nextCursor;
-    }
+    const ourKeys = await this.orderKeys(principal, account);
     // Each stop loss resting on this market with the key our door placed it under (null: placed outside INTAFACED).
     const resting = (await venue.openOrders(account)).value
       .filter((o) => o.symbol === symbol && o.trigger?.role === 'stop_loss' && o.trigger.state === 'waiting')
@@ -955,16 +954,20 @@ export class VenueProtections {
   }
 
   /**
-   * A resting stop or take profit moved to a new trigger in place, on a venue that moves trigger orders in place
+   * A resting stop or take profit moved to a new trigger. On a venue that moves trigger orders in place
    * (`movesTriggersInPlace`): the same order and client id, so the position never holds two of one role or none, and a
-   * venue that refuses leaves it as it rested. Its worst price follows the new trigger at the owner's close tolerance (a
+   * venue that refuses leaves it as it rested. On one that moves none in place (`TriggerMoveAnswer`): a new order placed
+   * beside it under `trigger-move:<owner>:<client id>:<trigger price>`, then the old one cancelled once the venue took the
+   * new one; a refused placement leaves the old one as it rested. Its worst price follows the new trigger at the owner's close tolerance (a
    * market exit), or a stop limit's limit moves by as much as its trigger. Nothing is sent here: the person signs the one
    * action and sends it through `/api/v1/venue/submit`, under `trigger-move:<owner>:<client id>:<trigger price>`, so the
    * same move sent again before the venue answers it is the same action; once the venue has answered, a move to that
    * trigger is a new action under its own try. A trigger already crossed is refused before anything is prepared.
    *
    * Crash points: none strands funds (no value moves through INTAFACED). Before the signature nothing changes on the
-   * venue; a move whose answer was lost is read back by the order's own client id.
+   * venue; a move whose answer was lost is read back by the order's own client id. A move by placing anew that stops
+   * after the placement leaves both orders resting, each reduce-only (neither can open a position): the same move asked
+   * again finds the placement taken and prepares the cancel.
    */
   async move(principal: Principal, req: TriggerMoveRequest): Promise<TriggerMoveAnswer> {
     // A moved stop or take profit is a changed order: the person's level is checked first, as the door checks it.
@@ -979,13 +982,6 @@ export class VenueProtections {
 
     const account = await this.deps.door.account(typeof req.owner === 'string' ? req.owner : '');
     const venue = await this.deps.door.venue();
-    if (venue.venue.movesTriggersInPlace !== true) {
-      throw new ProtectionError(
-        'trade.trigger_move_not_offered',
-        `${venue.venue.displayName} does not move a resting stop or target in place, so nothing was sent: change it from the position's exit orders`,
-        409,
-      );
-    }
     const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'perpetual') bad(`${symbol} is not a perpetual on ${venue.venue.displayName}`);
     const order = (await venue.openOrders(account)).value.find(
@@ -1018,23 +1014,92 @@ export class VenueProtections {
         ? add(order.price, sub(triggerPrice, order.trigger.price))
         : this.worstPrice(order.side, triggerPrice, market.tickSize);
     if (compare(price, ZERO) <= 0) bad('the stop limit would move its limit price to zero or below');
-    const answer = await this.deps.door.prepare(principal, {
-      owner: account.owner,
-      signer: orderSigner(signer, account.owner),
-      intent: { kind: 'move_trigger', symbol, venueClientOrderId: orderId, triggerPrice, price },
-      actionKey: `trigger-move:${account.owner}:${cloid}:${formatAmount(triggerPrice)}`,
-    });
-    return {
+    const moved = {
       symbol,
       venueClientOrderId: orderId,
       role,
       from: formatAmount(order.trigger.price),
       triggerPrice: formatAmount(triggerPrice),
       price: formatAmount(price),
-      actionKey: answer.actionKey,
-      prepared: answer.prepared,
-      reused: answer.reused,
     };
+    if (venue.venue.movesTriggersInPlace !== true) {
+      // Placed anew, then the old one cancelled: cancelled by the key our door placed it under, so one placed outside
+      // INTAFACED is refused before anything is placed.
+      const oldKey = (await this.orderKeys(principal, account)).get(cloid) ?? null;
+      if (oldKey === null) {
+        throw new ProtectionError(
+          'trade.trigger_move_not_offered',
+          `${venue.venue.displayName} does not move a resting stop or target in place, and this one was placed outside INTAFACED, so it can't be cancelled from here: change it on ${venue.venue.displayName}. Nothing was sent`,
+          409,
+        );
+      }
+      const at = formatAmount(triggerPrice);
+      const placed = await this.deps.door.prepare(
+        principal,
+        {
+          owner: account.owner,
+          signer: orderSigner(signer, account.owner),
+          intent: {
+            kind: 'place_order',
+            symbol,
+            side: order.side,
+            type: order.type === 'limit' ? 'limit' : 'market',
+            amount: order.remaining,
+            price,
+            timeInForce: order.type === 'limit' ? 'GTC' : 'IOC',
+            reduceOnly: true,
+            trigger: { price: triggerPrice, source: order.trigger.source, role },
+            parentClientOrderKey: null,
+            clientOrderKey: `trigger-move:${account.owner}:${cloid}:${at}`,
+            builderFee: null,
+          },
+          // A placement the venue definitely refused is prepared afresh when the same move is asked again.
+          retryRefused: true,
+        },
+        { replacesClose: orderId },
+      );
+      if (placed.lastOutcome?.definite !== true || !placed.lastOutcome.accepted) {
+        return {
+          ...moved,
+          actionKey: placed.actionKey,
+          prepared: placed.prepared,
+          reused: placed.reused,
+          does: 'place',
+          next: 'call_again',
+        };
+      }
+      const cancel = await this.deps.door.prepare(principal, {
+        owner: account.owner,
+        signer: orderSigner(signer, account.owner),
+        intent: { kind: 'cancel_order', symbol, clientOrderKey: oldKey },
+        actionKey: `trigger-move:cancel:${account.owner}:${cloid}:${at}`,
+      });
+      return { ...moved, actionKey: cancel.actionKey, prepared: cancel.prepared, reused: cancel.reused, does: 'cancel', next: 'done' };
+    }
+    const answer = await this.deps.door.prepare(principal, {
+      owner: account.owner,
+      signer: orderSigner(signer, account.owner),
+      intent: { kind: 'move_trigger', symbol, venueClientOrderId: orderId, triggerPrice, price },
+      actionKey: `trigger-move:${account.owner}:${cloid}:${formatAmount(triggerPrice)}`,
+    });
+    return { ...moved, actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused, does: 'move', next: 'done' };
+  }
+
+  /** The key our door placed each of the account's orders under, by the venue client id it derives (lowercased). */
+  private async orderKeys(principal: Principal, account: { owner: string; venueId: string }): Promise<Map<string, string>> {
+    const keys = new Map<string, string>();
+    let cursor: string | undefined;
+    for (let page = 0; page < 20; page += 1) {
+      const read = await this.deps.door.orders(principal, account.owner, cursor, undefined);
+      // An order's own key derives its client id; a cancel's action carries the id of the order it cancels, never its own.
+      for (const o of read.orders) {
+        const cloid = o.venueClientOrderId?.toLowerCase();
+        if (cloid && clientIdOf(account.venueId, o.actionKey) === cloid) keys.set(cloid, o.actionKey);
+      }
+      if (!read.nextCursor) break;
+      cursor = read.nextCursor;
+    }
+    return keys;
   }
 
   /** Every protection on the person's venue account: the venue's trigger orders our door sent, and the engine's stops. */
