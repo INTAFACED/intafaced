@@ -892,54 +892,40 @@ export class CommerceService {
     // A held purchase: the charge goes into the buyer's pot; the seller and the affiliate leg wait for the release.
     if (claimed.flow === 'hold') return this.ensureSubscriptionAccess(await this.held.hold(claimed), liveListing);
 
-    try {
-      // The ledger refuses a reused key whose body differs (another buyer's or other terms' payment already holds this
-      // purchase id), and a receipt for other terms is never settled as this sale: both `market.purchase_receipt_mismatch`.
-      // Too little balance is `market.insufficient_funds`.
-      const tx = await postWithReceipt(this.ledger, saleCall(claimed, snapshotPrice, snapshotBps));
+    // The ledger refuses a reused key whose body differs (another buyer's or other terms' payment already holds this
+    // purchase id), and a receipt for other terms is never settled as this sale: both `market.purchase_receipt_mismatch`.
+    // Too little balance is `market.insufficient_funds`. On any error the pending claim stays for reconciliation: a current
+    // rejection cannot erase an earlier uncertain post under this key.
+    const tx = await postWithReceipt(this.ledger, saleCall(claimed, snapshotPrice, snapshotBps));
 
-      // One update from pending. 0005 refuses a pending ledger_tx_id, and
-      // refuses a later status rewrite. This service does not post a reverse.
-      await this.notifyMarketAffiliateAccrue(claimed, snapshotPrice, snapshotBps);
-      await this.notifyMarketAffiliatePayout(claimed, snapshotPrice, snapshotBps);
+    // One update from pending. 0005 refuses a pending ledger_tx_id, and
+    // refuses a later status rewrite. This service does not post a reverse.
+    await this.notifyMarketAffiliateAccrue(claimed, snapshotPrice, snapshotBps);
+    await this.notifyMarketAffiliatePayout(claimed, snapshotPrice, snapshotBps);
 
-      const settledAtIso = this.now().toISOString();
-      const settledRows = await this.sql<PurchaseRow[]>`
-        UPDATE market.purchases
-           SET status = 'settled',
-               ledger_tx_id = ${tx.id},
-               settled_at = ${settledAtIso}::timestamptz,
-               rejection_code = NULL
-         WHERE id = ${claimed.id}
-           AND status = 'pending'
-        RETURNING *
-      `;
-      const settled = settledRows[0];
-      if (settled) return this.ensureSubscriptionAccess(toPurchase(settled), liveListing);
+    const settledAtIso = this.now().toISOString();
+    const settledRows = await this.sql<PurchaseRow[]>`
+      UPDATE market.purchases
+         SET status = 'settled',
+             ledger_tx_id = ${tx.id},
+             settled_at = ${settledAtIso}::timestamptz,
+             rejection_code = NULL
+       WHERE id = ${claimed.id}
+         AND status = 'pending'
+      RETURNING *
+    `;
+    const settled = settledRows[0];
+    if (settled) return this.ensureSubscriptionAccess(toPurchase(settled), liveListing);
 
-      // Another resume may have settled first, or a race rejected the row.
-      const [reload] = await this.sql<PurchaseRow[]>`
-        SELECT * FROM market.purchases WHERE id = ${claimed.id}
-      `;
-      if (reload?.status === 'settled') return this.ensureSubscriptionAccess(toPurchase(reload), liveListing);
-      if (reload?.status === 'rejected') {
-        throw new MarketError(reload.rejection_code ?? 'Purchase previously rejected', 'market.purchase_conflict');
-      }
-      throw new MarketError('Purchase settle returned no row', 'market.purchase_not_written');
-    } catch (err) {
-      if (err instanceof MarketError) throw err;
-      const code =
-        err && typeof err === 'object' && 'code' in err && typeof (err as { code: unknown }).code === 'string'
-          ? (err as { code: string }).code
-          : 'market.purchase_failed';
-      // A current rejection cannot erase an earlier uncertain post under this
-      // key. Rows do not prove authoritative absence of all prior effects.
-      // Retain the immutable pending claim for reconciliation on every error.
-      if (code === 'ledger.insufficient_funds') {
-        throw new MarketError('Insufficient balance for this purchase', 'market.insufficient_funds');
-      }
-      throw err;
+    // Another resume may have settled first, or a race rejected the row.
+    const [reload] = await this.sql<PurchaseRow[]>`
+      SELECT * FROM market.purchases WHERE id = ${claimed.id}
+    `;
+    if (reload?.status === 'settled') return this.ensureSubscriptionAccess(toPurchase(reload), liveListing);
+    if (reload?.status === 'rejected') {
+      throw new MarketError(reload.rejection_code ?? 'Purchase previously rejected', 'market.purchase_conflict');
     }
+    throw new MarketError('Purchase settle returned no row', 'market.purchase_not_written');
   }
 
   /** Best-effort; never throws. marketPurchase already posted. */

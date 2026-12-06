@@ -8,7 +8,7 @@
 import http from 'node:http';
 import { installTestWallet } from '../real-app/test-wallet.mjs';
 import { demoChain } from './chain.mjs';
-import { DEMO_NOW, accountRecords, demoAnswer } from './index.mjs';
+import { DEMO_NOW, demoAnswer, demoPreferences } from './index.mjs';
 import { demoWalletKey } from './seed.mjs';
 
 /**
@@ -27,9 +27,6 @@ export const DEMO_ROOMS = [
   { path: '/trade', signedIn: true },
   { path: '/trade/spot/PURR-USDC', signedIn: true },
   { path: '/trade/futures', signedIn: true },
-  // The desk's old address, which /trade/futures opens too: it stays while main's look gate self-test names it, since
-  // CI runs main's gate against this list.
-  { path: '/trade/perps', signedIn: true },
   { path: '/money', signedIn: true },
   { path: '/uc/recharge', signedIn: true },
   { path: '/verification', signedIn: true },
@@ -71,15 +68,16 @@ export function startDemoNode() {
 /**
  * Sets `page` on the demo world before it opens a room: the frozen clock, the answers, and signed in, the TEST wallet on
  * `node` (startDemoNode's url). A call the world has no answer for is passed to `onUnanswered` and refused with
- * `refusal`; signed out, the session check is refused as identity refuses it with no session (401), so the app draws its
+ * `refusal`; a record the room writes (`preferences.set`) is kept for this page and read back; signed out, the session check is refused as identity refuses it with no session (401), so the app draws its
  * signed-out page instead of waiting on an answer that never comes.
  */
 export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswered = () => {} }) {
   await page.clock.setFixedTime(new Date(DEMO_NOW));
-  const records = accountRecords();
+  // The page's own account records: a write the room makes is kept and read back, across reloads.
+  const preferences = demoPreferences();
   await page.route('**/api/**', (route) => {
     const r = route.request();
-    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn, now: DEMO_NOW, records });
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn, now: DEMO_NOW, preferences });
     if (answer) return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.json) });
     if (!signedIn && r.url().includes('/api/identity/trpc/auth.refresh'))
       return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify(NO_SESSION) });

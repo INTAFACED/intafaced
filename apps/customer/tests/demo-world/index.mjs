@@ -10,7 +10,8 @@
  *      TEST account has no fixture; never a sign-in, session or key call.
  * A read the recording has under the same path with another query (a desk polled at another depth) answers from it, so
  * a room asking a little differently still gets the venue's figures. A call neither layer answers is refused, so a room
- * with no data says so honestly.
+ * with no data says so honestly. The person's account records (`preferences.get` and `.set`) are the exception: each
+ * is answered for the namespace asked alone, from one page's own store (demoPreferences), never from another record.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { fixtureAnswer } from '../../../../tooling/ci/look-gate/fixture-answer.mjs';
@@ -72,16 +73,79 @@ export function recordedAnswer(href, method, { signedIn }) {
 const VENUE_ID = RECORDING.calls.signedIn['GET /api/v1/venue/status']?.json?.venue?.id ?? 'test-venue';
 const SEEDED = seededAccount(RECORDING.calls.signedIn, { now: DEMO_NOW, venueId: VENUE_ID });
 
+const PREFERENCES_GET = '/api/identity/trpc/preferences.get';
+const PREFERENCES_SET = '/api/identity/trpc/preferences.set';
+
+/** svc-identity's refusal of a write made against a version the record has moved on from. */
+const VERSION_CONFLICT = {
+  status: 409,
+  json: { error: { message: 'preferences.version_conflict', code: -32009, data: { code: 'CONFLICT', httpStatus: 409 } } },
+};
+
 /**
- * What the demo world answers for one service call: `{ status, json }`, or null (the caller refuses it). Given `records`
- * (one page's, from `accountRecords()`), the person's account records are kept there: what the page saves, it reads back.
+ * One page's account records, as svc-identity keeps them: a read answers the namespace asked (what the page stored, else
+ * what the recording's tester had stored, else nothing stored at version 0), and a write is a compare-and-set on
+ * `ifVersion` that a read then gives back. A request sent again under its `clientRequestId` answers as it did the first
+ * time; saving what the record already holds keeps its version. The store lives as long as the page, reloads included.
  */
-export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, records }) {
-  const url = new URL(href, 'http://x');
-  if (signedIn && records) {
-    const kept = records.answer(url, method, body);
-    if (kept) return kept;
+export function demoPreferences() {
+  const records = new Map();
+  const receipts = new Map();
+  const held = (namespace) => {
+    if (records.has(namespace)) return records.get(namespace);
+    const recorded = RECORDING.trpc[callKey('GET', `${PREFERENCES_GET}?${new URLSearchParams({ input: JSON.stringify({ namespace }) })}`)];
+    const data = recorded?.status === 200 ? recorded.json?.result?.data : null;
+    return data?.namespace === namespace ? { version: data.version, value: data.value } : { version: 0, value: null };
+  };
+  const ok = (data) => ({ status: 200, json: { result: { data } } });
+  return {
+    read(namespace) {
+      return ok({ namespace, ...held(namespace) });
+    },
+    write({ namespace, value = null, ifVersion, clientRequestId }) {
+      const receipt = clientRequestId && receipts.get(clientRequestId);
+      if (receipt)
+        return receipt.outcome === 'stored' ? ok({ namespace, version: receipt.version, value, outcome: 'stored' }) : VERSION_CONFLICT;
+      const now = held(namespace);
+      if (now.version !== ifVersion) {
+        if (clientRequestId) receipts.set(clientRequestId, { outcome: 'conflict' });
+        return VERSION_CONFLICT;
+      }
+      if (now.version > 0 && JSON.stringify(now.value) === JSON.stringify(value)) return ok({ namespace, ...now, outcome: 'stored' });
+      const next = { version: now.version + 1, value };
+      records.set(namespace, next);
+      if (clientRequestId) receipts.set(clientRequestId, { outcome: 'stored', version: next.version });
+      return ok({ namespace, ...next, outcome: 'stored' });
+    },
+  };
+}
+
+/** A `preferences.get` or `.set` answered from `store`; a malformed call is refused (null). With no store, nothing is written. */
+function preferencesAnswer(url, method, body, store) {
+  try {
+    if (url.pathname === PREFERENCES_GET && method === 'GET') {
+      const { namespace } = JSON.parse(url.searchParams.get('input') ?? '{}');
+      return typeof namespace === 'string' && namespace ? (store ?? demoPreferences()).read(namespace) : null;
+    }
+    if (url.pathname === PREFERENCES_SET && method === 'POST' && store) {
+      const input = JSON.parse(body ?? '{}');
+      if (typeof input.namespace !== 'string' || !input.namespace || typeof input.ifVersion !== 'number') return null;
+      return store.write(input);
+    }
+  } catch {
+    return null;
   }
+  return null;
+}
+
+/**
+ * What the demo world answers for one service call: `{ status, json }`, or null (the caller refuses it). `preferences`
+ * is the page's own store of account records (demoPreferences); with none, a record reads as recorded and a write is refused.
+ */
+export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, preferences }) {
+  const url = new URL(href, 'http://x');
+  if (signedIn && (url.pathname === PREFERENCES_GET || url.pathname === PREFERENCES_SET))
+    return preferencesAnswer(url, method, body, preferences);
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
     const seeded = SEEDED[url.pathname];
     return typeof seeded === 'function' ? seeded(url) : seeded;
@@ -100,64 +164,12 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, recor
   );
 }
 
-/**
- * The last layer: a tRPC read the recording's tester made, exact or the same procedure with other input. An account
- * record (`preferences.get`) names the record it answers, so another record's answer never stands in for it: one the
- * tester never read is the record of a person who never saved it, as identity answers one.
- */
+/** The last layer: a tRPC read the recording's tester made, exact or the same procedure with other input. */
 function recordedTrpc(href, method) {
   if (method !== 'GET') return null;
   const key = callKey(method, href);
   if (Object.hasOwn(RECORDING.trpc, key)) return RECORDING.trpc[key];
   const path = new URL(href, 'http://x').pathname;
-  if (path === '/api/identity/trpc/preferences.get') return neverSaved(href);
   const near = Object.keys(RECORDING.trpc).find((k) => new URL(k.slice(k.indexOf(' ') + 1), 'http://x').pathname === path);
   return near ? RECORDING.trpc[near] : null;
-}
-
-/** An account record nobody saved, under the name asked for; null for a read naming no record (refused). */
-function neverSaved(href) {
-  let namespace;
-  try {
-    namespace = JSON.parse(new URL(href, 'http://x').searchParams.get('input') ?? 'null')?.namespace;
-  } catch {
-    return null;
-  }
-  if (typeof namespace !== 'string' || !namespace) return null;
-  return { status: 200, json: { result: { data: { namespace, version: 0, value: null } } } };
-}
-
-/**
- * One page's account records (identity's `preferences.get` / `preferences.set`), kept in memory: a record saved is read
- * back at the version it was stored at, as identity keeps it; one never saved is answered by the layers below.
- */
-export function accountRecords() {
-  const kept = new Map();
-  const reply = (namespace, extra = {}) => ({ status: 200, json: { result: { data: { namespace, ...kept.get(namespace), ...extra } } } });
-  return {
-    answer(url, method, body) {
-      if (url.pathname === '/api/identity/trpc/preferences.get' && method === 'GET') {
-        let namespace;
-        try {
-          namespace = JSON.parse(url.searchParams.get('input') ?? 'null')?.namespace;
-        } catch {
-          return null;
-        }
-        return kept.has(namespace) ? reply(namespace) : null;
-      }
-      if (url.pathname === '/api/identity/trpc/preferences.set' && method === 'POST') {
-        let input;
-        try {
-          input = JSON.parse(body ?? 'null');
-        } catch {
-          return null;
-        }
-        if (typeof input?.namespace !== 'string' || !input.namespace) return null;
-        const version = (kept.get(input.namespace)?.version ?? 0) + 1;
-        kept.set(input.namespace, { version, value: input.value ?? null });
-        return reply(input.namespace, { outcome: 'stored' });
-      }
-      return null;
-    },
-  };
 }

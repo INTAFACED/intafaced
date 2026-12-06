@@ -402,7 +402,8 @@ function SearchPanel({
           );
         })}
       </ul>
-      {!rows.some((row) => row.group !== 'Help') && settled && payment.status !== 'failed' && (
+      {/* A Help article found is a result; "Open Help" alone is not (J-home-ia-02 #5, intafaced issue 13879). */}
+      {!found && settled && payment.status !== 'failed' && (
         <p className="tb-empty" role="status">
           {t('No results for "{query}"', { query })}
         </p>

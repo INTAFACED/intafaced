@@ -2,7 +2,15 @@ import { startCustodyLayer } from '../local-test-state.mjs';
 import path from 'node:path';
 import { testVenuePerpetuals, userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
-import { testOptionQuotes } from '../seed-options-test-listing.mjs';
+import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
+
+/**
+ * A public outside source the desk reads (market data, news): only on the stack with the live switch on, the beta's
+ * (`LOCAL_STACK_LIVE_TEST_NETWORK=on`, beta-host.mjs); blank on every other stack.
+ */
+function liveOutsideSource(name) {
+  return process.env.LOCAL_STACK_LIVE_TEST_NETWORK === 'on' ? name : '';
+}
 
 /** One labelled TEST value from this service's profile file; a missing one names the file instead of a bare TypeError. */
 function testValue(name) {
@@ -62,6 +70,13 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     DATABASE_URL: dbUrl('svc_trade', secrets),
     LEDGER_URL: urlOf('ledger'),
     TRADE_OPTIONS_TEST_QUOTES: testOptionQuotes(), // the paper option contracts' TEST figures
+    // The paper options book: a TEST starting amount and the TEST underlying marks expiry settles against.
+    TRADE_PAPER_OPTIONS_START_BALANCE: testValue('TRADE_PAPER_OPTIONS_START_BALANCE'),
+    TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: testUnderlyingMarks(),
+    // The asset panel's market cap, supply and description: CoinGecko's public API, no key and no sign-up, on the beta's
+    // stack alone (its live switch); a journeys' or builder's stack leaves it blank, so the read refuses by name and no
+    // journey depends on an outside site.
+    TRADE_COIN_FACTS_SOURCE: liveOutsideSource('coingecko'),
     IDENTITY_URL: urlOf('identity'),
     // With the owner's paid wallet provider or Hyperliquid testnet on (the beta stack), point svc-trade at
     // svc-protocol for the venue-wallet connection + sanctions gate and monthly paid-signature cap.

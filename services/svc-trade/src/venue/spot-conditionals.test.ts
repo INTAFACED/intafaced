@@ -806,4 +806,223 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       expect(await door.stored(person, `cancel:${spotKeys.leg(row, 'entry')}`)).toBeNull();
     });
   });
+
+  it('a stop the person moved after the pass read its rows is not fired at its old trigger and old limit', async () => {
+    await approveAgent();
+    const made = await s.create(person, req({ kind: 'stop_limit', triggerPrice: '95', limitPrice: '94' }), REGION);
+    if (made.restsOn !== 'engine') throw new Error('expected the engine');
+    const rowId = made.conditional.id;
+    // The market falls to 95: the old trigger is crossed.
+    await printAt('95');
+    // The engine's pass reads its live rows; the person's modify (trigger 90, limit 89) commits right after that read,
+    // before the pass claims this row (the pass does network reads per row in between).
+    const realLive = store.live.bind(store);
+    store.live = async () => {
+      const snapshot = await realLive();
+      expect(await s.modify(person, rowId, { triggerPrice: '90', limitPrice: '89' })).toMatchObject({
+        triggerPrice: '90',
+        status: 'armed',
+      });
+      return snapshot;
+    };
+    await s.tick();
+    store.live = realLive;
+    // Last trade 95 has not crossed the person's stop at 90: nothing may be sent.
+    expect(store.rows.get(rowId)!.status).toBe('armed');
+    const stored = await door.stored(person, spotKeys.fire(store.rows.get(rowId)!));
+    expect(stored).toBeNull();
+  });
+
+  it('a linked close the person cancels while the engine is placing its close reads cancelling, then leaves no order resting on the venue', async () => {
+    await approveAgent();
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('1'), price: a('100'), timeInForce: 'GTC' });
+    const made = await s.create(person, req({ kind: 'oto', side: 'buy', entryPrice: '100', entryTif: 'IOC', closePrice: '105' }), REGION);
+    if (made.restsOn !== 'engine' || !made.entry) throw new Error('expected an entry to sign');
+    await signAndSend(made.entry);
+    const rowId = made.conditional.id;
+    // The entry filled; the engine's pass moves it to `placing` and starts sending the close. The person presses Cancel
+    // while that send is on its way (after the row is `placing`, before the venue has the close).
+    const realSend = s.sendAsAgent.bind(s);
+    let cancelledView: unknown = null;
+    s.sendAsAgent = (async (row: never, intent: never) => {
+      const i = intent as { kind: string; clientOrderKey?: string };
+      if (cancelledView === null && i.kind === 'place_order' && i.clientOrderKey?.endsWith(':close')) {
+        cancelledView = await s.cancel(person, rowId);
+      }
+      return realSend(row, intent);
+    }) as typeof s.sendAsAgent;
+    await s.tick();
+    s.sendAsAgent = realSend;
+    await s.tick();
+    const row = store.rows.get(rowId)!;
+    const close = await order(spotKeys.leg(row, 'close'));
+    // The person was told it is being cancelled while its close was on its way, and the engine's next pass finished it...
+    expect(cancelledView).toMatchObject({ status: 'cancelling' });
+    expect(row.status).toBe('cancelled');
+    // ...so no close may rest on the venue for it (it locks the coins and can still sell them).
+    expect(close?.status).not.toBe('open');
+  });
+
+  describe('a linked close whose close reached the venue with its answer lost (#13978)', () => {
+    async function placedUnheard() {
+      await approveAgent();
+      await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('1'), price: a('100'), timeInForce: 'GTC' });
+      const made = await s.create(person, req({ kind: 'oto', side: 'buy', entryPrice: '100', entryTif: 'IOC', closePrice: '105' }), REGION);
+      if (made.restsOn !== 'engine' || !made.entry) throw new Error('expected an entry to sign');
+      await signAndSend(made.entry);
+      const realSend = s.sendAsAgent.bind(s);
+      s.sendAsAgent = (async (row: never, intent: never) => {
+        const i = intent as { kind: string; clientOrderKey?: string };
+        if (i.kind === 'place_order' && i.clientOrderKey?.endsWith(':close')) {
+          await realSend(row, intent);
+          return { kind: 'pending' };
+        }
+        return realSend(row, intent);
+      }) as typeof s.sendAsAgent;
+      await s.tick();
+      s.sendAsAgent = realSend;
+      const rowId = made.conditional.id;
+      expect(store.rows.get(rowId)!.status).toBe('placing');
+      expect(await order(spotKeys.leg(store.rows.get(rowId)!, 'close'))).toMatchObject({ status: 'open' });
+      return { rowId, realSend };
+    }
+
+    it('the person’s cancel cancels that close on the venue at once', async () => {
+      const { rowId } = await placedUnheard();
+      expect(await s.cancel(person, rowId)).toMatchObject({ status: 'cancelled' });
+      expect((await order(spotKeys.leg(store.rows.get(rowId)!, 'close')))?.status).not.toBe('open');
+    });
+
+    it('a revoke cancels that close on the venue before the wallet removes the key', async () => {
+      const { rowId } = await placedUnheard();
+      await s.revokeAgent(person, owner);
+      expect(store.rows.get(rowId)!.status).toBe('cancelled');
+      expect((await order(spotKeys.leg(store.rows.get(rowId)!, 'close')))?.status).not.toBe('open');
+    });
+
+    it('a cancel between the close being prepared and sent waits for its answer, then cancels it (#13978)', async () => {
+      await approveAgent();
+      await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('1'), price: a('100'), timeInForce: 'GTC' });
+      const made = await s.create(person, req({ kind: 'oto', side: 'buy', entryPrice: '100', entryTif: 'IOC', closePrice: '105' }), REGION);
+      if (made.restsOn !== 'engine' || !made.entry) throw new Error('expected an entry to sign');
+      await signAndSend(made.entry);
+      const rowId = made.conditional.id;
+      const realSubmit = door.submit.bind(door);
+      let cancelled: unknown = null;
+      door.submit = (async (...args: Parameters<typeof door.submit>) => {
+        if (cancelled === null && String(args[1]).endsWith(':close')) {
+          // The close is prepared under its key but not yet signed and sent: the person cancels now.
+          expect((await door.orderByKey(person, spotKeys.leg(store.rows.get(rowId)!, 'close'))).state).toBe('not_sent');
+          cancelled = await s.cancel(person, rowId);
+          expect(store.rows.get(rowId)!.status).not.toBe('cancelled');
+        }
+        return realSubmit(...args);
+      }) as typeof door.submit;
+      await s.tick();
+      door.submit = realSubmit;
+      expect(cancelled).toMatchObject({ status: 'cancelling' });
+      expect(store.rows.get(rowId)!.status).toBe('cancelled');
+      expect((await order(spotKeys.leg(store.rows.get(rowId)!, 'close')))?.status).not.toBe('open');
+    });
+
+    it('a cancel the venue refuses while the close still rests keeps the row cancelling, never cancelled', async () => {
+      const { rowId, realSend } = await placedUnheard();
+      s.sendAsAgent = (async (row: never, intent: never) =>
+        (intent as { kind: string }).kind === 'cancel_order'
+          ? { kind: 'refused', detail: 'TEST: the venue no longer lists the agent key' }
+          : realSend(row, intent)) as typeof s.sendAsAgent;
+      expect(await s.cancel(person, rowId)).toMatchObject({ status: 'cancelling' });
+      await s.tick();
+      expect(store.rows.get(rowId)!.status).toBe('cancelling');
+      s.sendAsAgent = realSend;
+      await s.tick();
+      expect(store.rows.get(rowId)!.status).toBe('cancelled');
+      expect((await order(spotKeys.leg(store.rows.get(rowId)!, 'close')))?.status).not.toBe('open');
+    });
+  });
+
+  it('a linked close whose close reached the venue with its answer lost, then frozen, leaves no order resting on the venue (#13978)', async () => {
+    await approveAgent();
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('1'), price: a('100'), timeInForce: 'GTC' });
+    const made = await s.create(person, req({ kind: 'oto', side: 'buy', entryPrice: '100', entryTif: 'IOC', closePrice: '105' }), REGION);
+    if (made.restsOn !== 'engine' || !made.entry) throw new Error('expected an entry to sign');
+    await signAndSend(made.entry);
+    const rowId = made.conditional.id;
+    // The close reaches the venue, but the engine never hears its answer: the row stays `placing`.
+    const realSend = s.sendAsAgent.bind(s);
+    s.sendAsAgent = (async (row: never, intent: never) => {
+      const i = intent as { kind: string; clientOrderKey?: string };
+      if (i.kind === 'place_order' && i.clientOrderKey?.endsWith(':close')) {
+        await realSend(row, intent);
+        return { kind: 'pending' };
+      }
+      return realSend(row, intent);
+    }) as typeof s.sendAsAgent;
+    await s.tick();
+    s.sendAsAgent = realSend;
+    expect(store.rows.get(rowId)!.status).toBe('placing');
+    // The person freezes their account: the agent key stops, so the next pass's placement is refused before the venue.
+    freeze.frozenUsers.add(USER);
+    await s.applySelfFreeze(USER).catch(() => undefined);
+    await s.tick();
+    await s.applySelfFreeze(USER);
+    const row = store.rows.get(rowId)!;
+    expect(row.status).toBe('cancelled');
+    expect((await order(spotKeys.leg(row, 'close')))?.status).not.toBe('open');
+  });
+
+  it.each([
+    ['its cancel of the close', 'cancel_order'],
+    ['the close it placed', 'place_order'],
+  ] as const)(
+    "a linked close cancelled while two engine passes run, the venue's answer to %s lost, leaves no order resting on the venue (#13978)",
+    async (_what, lost) => {
+      await approveAgent();
+      await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('1'), price: a('100'), timeInForce: 'GTC' });
+      const made = await s.create(person, req({ kind: 'oto', side: 'buy', entryPrice: '100', entryTif: 'IOC', closePrice: '105' }), REGION);
+      if (made.restsOn !== 'engine' || !made.entry) throw new Error('expected an entry to sign');
+      await signAndSend(made.entry);
+      const rowId = made.conditional.id;
+      // The close's status on the venue, or null while the venue holds nothing under its key.
+      const closeOf = async () => (await order(spotKeys.leg(store.rows.get(rowId)!, 'close')).catch(() => null))?.status ?? null;
+      // Whenever the row reads `cancelled`, no pass reads it again, so its close must not rest on the venue then.
+      const neverCancelledWhileResting = async () => {
+        if (store.rows.get(rowId)!.status === 'cancelled') expect(await closeOf()).not.toBe('open');
+      };
+      // Worker A's pass moves the row to `placing` and starts sending the close. Before the venue has it, the person
+      // cancels and worker B runs a whole pass. Then the venue's answer to one close action, whichever worker sent it, is
+      // lost: the action reaches the venue (a lost cancel never does: the close stays), but no worker hears its answer.
+      const other = engine();
+      let interleaved = false;
+      let lostAnswers = 0;
+      for (const worker of [s, other]) {
+        const realSend = worker.sendAsAgent.bind(worker);
+        worker.sendAsAgent = (async (row: never, intent: never) => {
+          const i = intent as { kind: string; clientOrderKey?: string };
+          const close = i.clientOrderKey?.endsWith(':close') === true;
+          if (worker === s && !interleaved && i.kind === 'place_order' && close) {
+            interleaved = true;
+            await s.cancel(person, rowId);
+            await other.tick();
+            await neverCancelledWhileResting();
+          }
+          if (i.kind === lost && close && lostAnswers === 0 && (lost === 'cancel_order' || worker === s)) {
+            if (lost === 'place_order') await realSend(row, intent);
+            lostAnswers += 1;
+            return { kind: 'pending' };
+          }
+          return realSend(row, intent);
+        }) as typeof s.sendAsAgent;
+      }
+      await s.tick();
+      expect(lostAnswers).toBe(1);
+      await neverCancelledWhileResting();
+      // Later passes, by either worker, finish the cancel on the venue.
+      await other.tick();
+      await s.tick();
+      expect(await closeOf()).not.toBeNull();
+      expect(await closeOf()).not.toBe('open');
+      expect(store.rows.get(rowId)!.status).toBe('cancelled');
+    },
+  );
 });
