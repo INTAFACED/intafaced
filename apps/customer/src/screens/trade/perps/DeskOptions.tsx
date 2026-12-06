@@ -385,6 +385,7 @@ function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] })
       <p className="pds-note pdo-note" data-testid="perps-options-quote-source">
         {t('Outside quotes', { source: first.name, time: formatDateTime(latest) })}
         {missing ? ` ${t(quoted.some((q) => q?.test) ? 'Some test quotes' : 'Some unquoted', { source: first.name })}` : ''}
+        {outside.some((s) => s.stale) ? ` ${t('Some stale', { source: first.name })}` : ''}
       </p>
     );
   }
@@ -449,6 +450,9 @@ function ChainRow({
   const left = timeLeft(m.expiryDatetime, now);
   const price = side === 'buy' ? quote?.ask : quote?.bid;
   const priced = price ? figure(fmtAmount(price), quote?.test) : null;
+  // A price from the last good read, its latest read having failed, says how old it is.
+  const stale = priced && quote?.quoteSource?.stale ? quote.quoteSource : null;
+  const asOf = stale ? formatAsOf(Date.parse(stale.at), { now }) : null;
   const columns = [
     ['Vol', fmtAmount(quote?.volume)],
     ['OI', fmtAmount(quote?.openInterest)],
@@ -496,10 +500,21 @@ function ChainRow({
           <Button
             tone="bare"
             className="chain-ask"
-            aria-label={priced ? t('Open ticket at', { contract: name, price: priced }) : t('Open ticket', { contract: name })}
+            aria-label={
+              stale && asOf && priced
+                ? t('Open ticket stale', { contract: name, price: priced, source: stale.name, time: asOf })
+                : priced
+                  ? t('Open ticket at', { contract: name, price: priced })
+                  : t('Open ticket', { contract: name })
+            }
             onClick={() => pick(m.symbol)}
           >
             {priced ?? t('Trade')}
+            {stale && asOf ? (
+              <time className="pdo-asof" dateTime={stale.at} data-testid="perps-option-row-as-of">
+                {t('As of', { time: asOf })}
+              </time>
+            ) : null}
           </Button>
         </span>
       </div>

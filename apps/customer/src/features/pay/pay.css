@@ -5,7 +5,7 @@
  */
 @layer theme, base, components, utilities;
 @layer components {
-  .if-business {
+  :is(.pay-room, .if-business) {
     .pay-destination small,
     .pay-cell-note {
       display: block;
@@ -299,7 +299,7 @@
 }
 
 @layer components {
-  .if-business {
+  :is(.pay-room, .if-business) {
     color: var(--lit-text-1);
     font-family: var(--lit-font-ui);
     font-size: var(--lit-type-body-size);
@@ -307,41 +307,41 @@
     font-weight: var(--lit-type-body-weight);
     padding-block-end: var(--if-space-16);
   }
-  .if-business :where(h2) {
+  :is(.pay-room, .if-business) :where(h2) {
     font-size: var(--lit-type-heading-size);
     line-height: var(--lit-type-heading-line);
     font-weight: var(--lit-type-heading-weight);
   }
-  .if-business :where(h3) {
+  :is(.pay-room, .if-business) :where(h3) {
     font-size: var(--lit-type-body-size);
     line-height: var(--lit-type-body-line);
     font-weight: var(--lit-type-heading-weight);
   }
-  .if-business :where(small) {
+  :is(.pay-room, .if-business) :where(small) {
     font-size: var(--lit-type-micro-size);
     line-height: var(--lit-type-micro-line);
   }
-  .if-business .muted {
+  :is(.pay-room, .if-business) .muted {
     color: var(--lit-text-2);
   }
-  .if-business .text-link {
+  :is(.pay-room, .if-business) .text-link {
     color: var(--lit-accent-text);
     text-decoration: underline;
     text-underline-offset: 0.25rem;
   }
-  .if-business .error-text {
+  :is(.pay-room, .if-business) .error-text {
     color: var(--lit-error-text);
   }
-  .if-business .numeric {
+  :is(.pay-room, .if-business) .numeric {
     font-family: var(--lit-font-mono);
     font-variant-numeric: tabular-nums;
   }
-  .if-business .form-stack {
+  :is(.pay-room, .if-business) .form-stack {
     display: flex;
     flex-direction: column;
     gap: var(--if-space-4);
   }
-  .if-business .field {
+  :is(.pay-room, .if-business) .field {
     display: flex;
     flex-direction: column;
     gap: var(--if-space-2);
@@ -349,8 +349,8 @@
     font-size: var(--lit-type-label-size);
     color: var(--lit-text-2);
   }
-  .if-business .field select,
-  .if-business .field textarea {
+  :is(.pay-room, .if-business) .field select,
+  :is(.pay-room, .if-business) .field textarea {
     border: 1px solid var(--lit-control-rim);
     border-radius: var(--lit-radius-control);
     background: var(--lit-control-bg);
@@ -360,66 +360,66 @@
     color: var(--lit-text-1);
     font: inherit;
   }
-  .if-business .actions {
+  :is(.pay-room, .if-business) .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--if-space-2);
   }
-  .if-business .pay-business {
+  :is(.pay-room, .if-business) .pay-business {
     display: grid;
     grid-template-columns: 13rem minmax(0, 1fr);
     gap: var(--if-space-8);
   }
-  .if-business .pay-section {
+  :is(.pay-room, .if-business) .pay-section {
     padding: var(--lit-pad-panel);
     border: 0;
     border-radius: var(--lit-radius-panel);
     background: var(--lit-solid-bg);
   }
-  .if-business .pay-section:first-child {
+  :is(.pay-room, .if-business) .pay-section:first-child {
     padding-block-start: var(--lit-pad-panel);
   }
-  .if-business .pay-section > header {
+  :is(.pay-room, .if-business) .pay-section > header {
     margin-block-end: var(--lit-gap-section);
   }
-  .if-business .pay-section > header p {
+  :is(.pay-room, .if-business) .pay-section > header p {
     font-size: var(--lit-type-label-size);
     line-height: var(--lit-type-label-line);
     color: var(--lit-text-2);
   }
   /* A section inside a section is a block on a hairline, not a box inside a box. */
-  .if-business .pay-section .pay-section {
+  :is(.pay-room, .if-business) .pay-section .pay-section {
     padding-inline: 0;
     border-block-start: 1px solid var(--lit-line);
     border-radius: 0;
     background: none;
   }
-  .if-business .pay-section .pay-section:first-child {
+  :is(.pay-room, .if-business) .pay-section .pay-section:first-child {
     border-block-start: 0;
   }
   @media (max-width: 1000px) {
-    .if-business .pay-business {
+    :is(.pay-room, .if-business) .pay-business {
       grid-template-columns: minmax(0, 1fr);
       gap: var(--if-space-6);
     }
   }
   @media (max-width: 600px) {
-    .if-business .pay-section {
+    :is(.pay-room, .if-business) .pay-section {
       padding: var(--if-space-3);
     }
-    .if-business .pay-section:first-child {
+    :is(.pay-room, .if-business) .pay-section:first-child {
       padding-block-start: var(--if-space-3);
     }
-    .if-business .pay-section > header {
+    :is(.pay-room, .if-business) .pay-section > header {
       flex-wrap: wrap;
       gap: var(--if-space-3);
     }
   }
 }
 @layer components {
-  .if-business input[type='checkbox'],
-  .if-business input[type='radio'] {
+  :is(.pay-room, .if-business) input[type='checkbox'],
+  :is(.pay-room, .if-business) input[type='radio'] {
     appearance: auto;
     accent-color: var(--lit-accent-fill);
   }

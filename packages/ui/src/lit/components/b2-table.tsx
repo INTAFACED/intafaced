@@ -19,6 +19,7 @@ import {
   filterAsks,
   filterRows,
   nextSort,
+  placeColumn,
   pressSort,
   sortRows,
   sortRowsBy,
@@ -227,6 +228,8 @@ function WindowBody<Row>({
 
 /** A column's width, in CSS pixels, before the person sets one (a column shown after the others were sized). */
 const DEFAULT_WIDTH = 112;
+/** How far, in CSS pixels, a pressed header moves before it takes its column along. */
+const DRAG_START = 4;
 
 export function Table<Row>({
   caption,
@@ -317,6 +320,80 @@ export function Table<Row>({
     edge.addEventListener('pointerup', up);
     edge.addEventListener('pointercancel', cancel);
   };
+  // A free column's header is dragged along the header row to move the column: pressed anywhere in it but its width's edge,
+  // it moves once the pointer has gone DRAG_START px, and drops just before or after the header it is let go over. A press
+  // that never moves that far stays a press (its sort key sorts). Fixed columns neither move nor take a drop.
+  const dragFrom = (event: React.PointerEvent<HTMLElement>, key: string) => {
+    const table = tableRef.current;
+    if (
+      !view ||
+      !table ||
+      event.button !== 0 ||
+      event.pointerType === 'touch' ||
+      (event.target instanceof Element && event.target.closest('.lt-col-edge'))
+    )
+      return;
+    const head = event.currentTarget;
+    const free = arrangeColumns(
+      inMode.filter((c) => !c.fixed),
+      view.value.order,
+    ).map((c) => c.key);
+    const x0 = event.clientX;
+    const y0 = event.clientY;
+    let moving = false;
+    let drop: { th: HTMLElement; key: string; after: boolean } | null = null;
+    const mark = (next: typeof drop) => {
+      if (drop?.th !== next?.th || drop?.after !== next?.after) {
+        drop?.th.removeAttribute('data-drop');
+        next?.th.setAttribute('data-drop', next.after ? 'after' : 'before');
+      }
+      drop = next;
+    };
+    const over = (e: PointerEvent) => {
+      const rtl = getComputedStyle(table).direction === 'rtl';
+      for (const th of table.querySelectorAll<HTMLElement>(':scope > thead > tr > th[data-col-free]')) {
+        const r = th.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) continue;
+        const k = th.dataset.colKey;
+        if (k === undefined || k === key) return null;
+        const later = e.clientX > r.left + r.width / 2;
+        return { th, key: k, after: rtl ? !later : later };
+      }
+      return null;
+    };
+    const move = (e: PointerEvent) => {
+      if (!moving && Math.hypot(e.clientX - x0, e.clientY - y0) < DRAG_START) return;
+      if (!moving) {
+        moving = true;
+        head.setAttribute('data-moving', '');
+        table.setAttribute('data-moving-col', '');
+      }
+      mark(over(e));
+    };
+    const end = (keep: boolean) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      head.removeAttribute('data-moving');
+      table.removeAttribute('data-moving-col');
+      const to = drop;
+      mark(null);
+      if (!moving) return;
+      // The press moved a column, so the click it ends in (dispatched right after this pointerup) is not a sort.
+      const swallow = (e: MouseEvent) => {
+        e.stopPropagation();
+        e.preventDefault();
+      };
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
+      if (keep && to) view.onChange({ ...view.value, order: placeColumn(free, { key, target: to.key, after: to.after }) });
+    };
+    const up = () => end(true);
+    const cancel = () => end(false);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+  };
   const shownSorts = view ? view.sorts : sort ? [sort] : [];
   const orderOf = (key: string) => (view ? ariaSortOf(view.sorts[0] ?? null, key) : ariaSortOf(sort ?? null, key));
   const markOf = (key: string) => {
@@ -403,9 +480,14 @@ export function Table<Row>({
               scope="col"
               data-align={c.align ?? 'start'}
               data-col-key={view ? c.key : undefined}
+              data-col-free={view && !c.fixed ? '' : undefined}
               style={sized ? { inlineSize: `${widthOf(c.key)}px` } : undefined}
               aria-sort={headSorts(c) ? orderOf(c.key) : undefined}
+              onPointerDown={view && !c.fixed ? (e) => dragFrom(e, c.key) : undefined}
             >
+              {/* The header's drag area (the redesign's), drawn under its words and sort key: it shows the pointer can take
+                  the column, and holds the press. Pointer only: the keyboard moves a column from the table's settings. */}
+              {view && !c.fixed ? <span className="lt-col-drag" role="button" aria-hidden="true" /> : null}
               {headSorts(c) ? (
                 <button type="button" className="lt-sort" aria-label={c.sortLabel} onClick={(e) => pressHead(c, e.shiftKey)}>
                   {c.label}
