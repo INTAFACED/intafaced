@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useWhenSet } from '../../../shared/outside';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
@@ -74,6 +75,11 @@ export function DeskSettingsKey({
   useShortcutsKey(shortcuts, setShortcuts);
   const key = useRef<HTMLButtonElement | null>(null);
   const keyBack = useCallback(() => key.current, []);
+  /**
+   * The dialogs are drawn in the desk's layer, not beside the key: on a phone the key sits in the top bar's folded menu,
+   * which is hidden while folded, so the comma and Ctrl or ⌘ with / opened a dialog nobody could see.
+   */
+  const inLayer = (dialog: ReactNode) => (container?.current ? createPortal(dialog, container.current) : dialog);
   return (
     <>
       <Menu
@@ -117,8 +123,10 @@ export function DeskSettingsKey({
           },
         ]}
       />
-      {open ? <SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} /> : null}
-      {shortcuts ? <ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} returnTo={keyBack} /> : null}
+      {open
+        ? inLayer(<SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} />)
+        : null}
+      {shortcuts ? inLayer(<ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} returnTo={keyBack} />) : null}
     </>
   );
 }

@@ -833,7 +833,9 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
     .locator('[role=tab]', { hasText: /^(Order history|Trade history|Fills)$/ })
     .first()
     .click();
+  // The fill's row in that tab's own table: the desk's Recent orders panel lists the same order, Filled, with no fee role.
   const row = page
+    .getByTestId('venue-fills')
     .locator('tr', { hasText: Number(venueBuy.price).toLocaleString('en-US') })
     .filter({ hasText: 'Buy' })
     .first();
