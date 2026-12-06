@@ -57,7 +57,6 @@ export const CHART_RESET_PLAN = {
   orderKinds: 'reset',
   openPositions: 'reset',
   optionOrders: 'reset',
-  optionPositions: 'reset',
   pnlUnit: 'reset',
   stackLabels: 'reset',
   candleBody: 'reset',

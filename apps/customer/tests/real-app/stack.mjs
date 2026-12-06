@@ -13,6 +13,7 @@ import {
 } from '../../../../tooling/scripts/local-test-facts.mjs';
 export { HOOK_PORTS, STACK_PORTS, stackUrl } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { noteStackTool } from './partner-start.mjs';
+import { untilQuoted } from './book-wait.mjs';
 
 // The parts of a real-app journey that are not the customer's browser: the stack's own tools (the TEST operators,
 // TEST funding, the other TEST trader) and the customer's own API through Edge, to read what the ledger holds.
@@ -580,6 +581,29 @@ export function withFeeNote(route, body, res) {
 }
 
 /**
+ * A signed-out read (a GET, no session) of `url`, as a visitor's browser sends it: `{ status, body }`, the body parsed
+ * as JSON when it is JSON. A kept-alive socket the server closed while the test did other work (each server closes an
+ * idle one after its own keep-alive timeout) fails before any answer (`UND_ERR_SOCKET`, "other side closed"); the read
+ * is sent once more, and the closed socket is not reused. It moves nothing, so a second send doubles nothing. Any other
+ * failure, and a second socket failure, fails the test.
+ */
+export async function signedOutRead(url, init = {}) {
+  const send = () => fetch(url, { ...init, method: 'GET' });
+  const res = await send().catch((error) => {
+    if (error?.cause?.code !== 'UND_ERR_SOCKET') throw error;
+    return send();
+  });
+  const text = await res.text();
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    /* not JSON: the body reads as null, as `res.json().catch(() => null)` did */
+  }
+  return { status: res.status, body };
+}
+
+/**
  * The customer's own API through Edge, signed in as `who` with a session of its own (not the browser's). An account
  * with an authenticator signs in with a fresh code from it (`totpCode`).
  */
@@ -726,18 +750,16 @@ export function otherTrader() {
 /** Best bid and ask on the real book, as decimal strings, with up to `depth` levels a side in `body`. The journey's own
  * fills can take one side for a moment, so this waits for the market maker's next quote before it refuses. */
 export async function bestPrices(symbol = 'BTC/USDT', depth = 50, waitMs = 15_000) {
-  const until = Date.now() + waitMs;
-  for (;;) {
-    const { status, body } = await fetch(`${EDGE}/api/v1/orderbook/${encodeURIComponent(symbol)}?limit=${depth}`, {
-      headers: { origin: ORIGIN },
-    }).then(json);
-    if (status !== 200) throw new Error(`depth read refused: ${status} ${JSON.stringify(body).slice(0, 300)}`);
-    const bid = body.bids?.[0]?.[0];
-    const ask = body.asks?.[0]?.[0];
-    if (bid && ask) return { bid, ask, body };
-    if (Date.now() >= until) throw new Error(`the ${symbol} book has no bid or no ask: ${JSON.stringify(body).slice(0, 300)}`);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
+  return untilQuoted(
+    async () => {
+      const { status, body } = await fetch(`${EDGE}/api/v1/orderbook/${encodeURIComponent(symbol)}?limit=${depth}`, {
+        headers: { origin: ORIGIN },
+      }).then(json);
+      if (status !== 200) throw new Error(`depth read refused: ${status} ${JSON.stringify(body).slice(0, 300)}`);
+      return body;
+    },
+    { symbol, waitMs, between: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) },
+  );
 }
 
 /** Decimal strings as scaled bigints, 18 places (the ledger answers USDT with more than 8; no floats near money). */

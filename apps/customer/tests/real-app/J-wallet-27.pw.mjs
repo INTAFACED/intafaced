@@ -359,7 +359,9 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   // Cancelled before its wait is over: gone from the room and from the account.
   await entry.getByRole('button', { name: 'Cancel this address', exact: true }).click();
   await approveOnSigningPage('Cancel a withdrawal address', second);
-  await expect(entry).toHaveCount(0, { timeout: 60_000 });
+  // The room's list read again after the account's cancel (an empty list says so; a list still loading shows nothing).
+  await expect(addresses.getByText('No withdrawal addresses yet.', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(entry).toHaveCount(0);
   expect(await usableAt()).toBe(0n);
   expect(prompts).toBe(2);
 
