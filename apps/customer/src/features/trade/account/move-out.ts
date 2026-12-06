@@ -29,14 +29,11 @@ export function moveOutWithdrawal(asset: string, amount: string, owner: string, 
 
 /**
  * A withdrawal the room asked for, kept by the venue's nonce from the moment the venue takes it, so a reload, a lost
- * answer or the end of the room's wait never drops it: it is followed again by its nonce. `before` is the
- * wallet's balance of the partner's pay-in token, in token units, before the withdrawal was signed (`null`: not read);
- * while others are kept it is theirs (`keepWithdrawal`), so every rise is measured from one point.
+ * answer or the end of the room's wait never drops it: it is followed again by its nonce.
  */
 export interface KeptWithdrawal {
   readonly nonce: string;
   readonly amount: string;
-  readonly before: string | null;
   /** What arrived and was sent on to the pay-in, once the wallet's send is out: the move is then followed by that send. */
   readonly arrived?: string;
 }
@@ -48,9 +45,8 @@ function parseOne(raw: unknown): KeptWithdrawal | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Partial<KeptWithdrawal>;
   if (typeof r.nonce !== 'string' || !r.nonce || typeof r.amount !== 'string') return null;
-  const before = typeof r.before === 'string' && /^\d+$/.test(r.before) ? r.before : null;
   const arrived = typeof r.arrived === 'string' && /^\d+(\.\d+)?$/.test(r.arrived) ? r.arrived : undefined;
-  return { nonce: r.nonce, amount: r.amount, before, ...(arrived ? { arrived } : {}) };
+  return { nonce: r.nonce, amount: r.amount, ...(arrived ? { arrived } : {}) };
 }
 
 /** The kept withdrawals, oldest first; a single one kept before the room kept a list reads as a list of one. */
@@ -65,72 +61,74 @@ export function parseKeptWithdrawals(text: string | null): KeptWithdrawal[] {
   }
 }
 
-/**
- * The list with a new withdrawal kept at its end. While others are kept, it takes their `before`: the wallet's balance
- * then already holds any of theirs that arrived, and a send on of theirs takes it out again, so only one starting point
- * counts every arrival once (`followWithdrawal`'s `ahead`).
- */
+/** The list with a new withdrawal kept at its end (one by its nonce). */
 export function keepWithdrawal(list: readonly KeptWithdrawal[], kept: KeptWithdrawal): KeptWithdrawal[] {
-  const others = list.filter((k) => k.nonce !== kept.nonce);
-  const base = others[0]?.before ?? null;
-  return [...others, base === null ? kept : { ...kept, before: base }];
+  return [...list.filter((k) => k.nonce !== kept.nonce), kept];
 }
 
 export const dropWithdrawal = (list: readonly KeptWithdrawal[], nonce: string): KeptWithdrawal[] => list.filter((k) => k.nonce !== nonce);
 
+/** The ERC-20 `Transfer(address,address,uint256)` event's topic. */
+const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const topicAddress = (topic: unknown) =>
+  typeof topic === 'string' && /^0x0{24}[0-9a-fA-F]{40}$/.test(topic) ? `0x${topic.slice(26).toLowerCase()}` : null;
+
 /**
- * What the kept withdrawals older than `nonce` may still bring to the wallet and the room has not sent on (`sent`: it
- * has): the part of the wallet's rise that is theirs before any is this one's, so two on their way never both claim one
- * arrival.
+ * What one transaction paid `owner` in `token`, in token units, read from its receipt: the sum of the token's own
+ * `Transfer` events to the owner. Null while the receipt is not there or not a success, or when it pays the owner none of
+ * the token: the payout is then not seen yet. Nothing else counts: any other money reaching the wallet is not this payout
+ *.
  */
-export function aheadOf(list: readonly KeptWithdrawal[], nonce: string, sent: (nonce: string) => boolean): string {
-  const at = list.findIndex((k) => k.nonce === nonce);
-  const older = at < 0 ? list : list.slice(0, at);
-  return formatAmount(older.filter((k) => !sent(k.nonce)).reduce((sum, k) => sum + parseAmount(k.amount), 0n));
+export function paidToWallet(receipt: unknown, token: string, owner: string): bigint | null {
+  if (typeof receipt !== 'object' || receipt === null) return null;
+  const r = receipt as { status?: unknown; logs?: unknown };
+  if (r.status !== '0x1' || !Array.isArray(r.logs)) return null;
+  let paid = 0n;
+  for (const log of r.logs as { address?: unknown; topics?: unknown; data?: unknown }[]) {
+    if (typeof log?.address !== 'string' || log.address.toLowerCase() !== token.toLowerCase()) continue;
+    const topics = Array.isArray(log.topics) ? log.topics : [];
+    if (topics.length !== 3 || String(topics[0]).toLowerCase() !== TRANSFER_TOPIC) continue;
+    if (topicAddress(topics[2]) !== owner.toLowerCase()) continue;
+    if (typeof log.data !== 'string' || !/^0x[0-9a-fA-F]{1,64}$/.test(log.data)) continue;
+    paid += BigInt(log.data);
+  }
+  return paid > 0n ? paid : null;
 }
 
 /**
  * Where a withdrawal stands for the move's second leg:
- * - `arrived`: what reached the wallet, to send on. From the venue when it reports the withdrawal paid with its network
- *   fee (the amount less that fee); otherwise from the chain: the rise in the wallet's own balance of the pay-in token
- *   since before the withdrawal was signed, never more than the withdrawal. A venue whose record only shows the debit
- *   (`pending`, no fee, no transaction) is followed this way.
+ * - `arrived`: what reached the wallet, to send on. Only from the venue's own payout: its report of the withdrawal paid
+ *   with its network fee (the amount less that fee), else the payout transaction it names, what that transaction paid
+ *   the wallet in the pay-in token, never more than the withdrawal. A rise in the wallet's balance alone is never taken
+ *   as this payout: an unrelated transfer, or another withdrawal landing, would be sent on as this one.
  * - `failed`: the venue reports it failed and returned it.
  * - `unknown`: the venue reports it paid with a network fee that leaves nothing, so nothing is sent on.
- * - `waiting`: nothing has arrived yet.
+ * - `waiting`: the venue's payout is not seen yet (a venue whose record only shows the debit stays here).
  */
 export type Arrival = { at: 'arrived'; amount: string } | { at: 'failed' } | { at: 'unknown' } | { at: 'waiting' };
 
-function arrivalOf(w: VenueWithdrawal | null, rise: bigint | null, tokenDecimals: number, ahead: bigint): Arrival {
+function arrivalOf(w: VenueWithdrawal | null, paid: bigint | null, tokenDecimals: number): Arrival {
   if (!w) return { at: 'waiting' };
   if (w.status === 'failed') return { at: 'failed' };
   if (w.status === 'done' && w.networkFee.known) {
     const left = parseAmount(w.amount) - parseAmount(w.networkFee.value);
     return left > 0n ? { at: 'arrived', amount: formatAmount(left) } : { at: 'unknown' };
   }
-  if (rise === null || rise <= 0n) return { at: 'waiting' };
-  const seen = parseAmount(exactUnits(rise.toString(), tokenDecimals)) - ahead;
-  if (seen <= 0n) return { at: 'waiting' };
+  if (paid === null || paid <= 0n) return { at: 'waiting' };
+  const seen = parseAmount(exactUnits(paid.toString(), tokenDecimals));
   const asked = parseAmount(w.amount);
   return { at: 'arrived', amount: formatAmount(seen < asked ? seen : asked) };
 }
 
-/** The wallet's rise in the pay-in token since `before`, in token units; null when either balance is not known. */
-function riseSince(before: string | null, now: bigint | null): bigint | null {
-  return before === null || now === null ? null : now - BigInt(before);
-}
-
 /**
  * Follows a withdrawal by its nonce until it has arrived, failed or the room's wait ends (`waiting`, with the withdrawal
- * still kept, to be followed again). `read` is the venue's own record of the withdrawal; `balance` the wallet's balance
- * of the pay-in token now, read from its chain, asked only while the venue's record alone does not say what arrived.
- * `ahead` is what older kept withdrawals may still bring (`aheadOf`): the rise counts for this one only past it.
+ * still kept, to be followed again). `read` is the venue's own record of the withdrawal; `paid` what the transaction the
+ * venue names as its payout paid the wallet in the pay-in token (`paidToWallet` on its receipt), asked only while the
+ * venue's record alone does not say what arrived.
  */
 export async function followWithdrawal(io: {
   read: () => Promise<VenueWithdrawal | null>;
-  balance: () => Promise<bigint | null>;
-  before: string | null;
-  ahead?: string;
+  paid: (txHash: string) => Promise<bigint | null>;
   tokenDecimals: number;
   pause: (ms: number) => Promise<void>;
   waitMs: number;
@@ -139,13 +137,12 @@ export async function followWithdrawal(io: {
 }): Promise<{ arrival: Arrival; w: VenueWithdrawal | null }> {
   const now = io.now ?? Date.now;
   const until = now() + io.waitMs;
-  const ahead = io.ahead ? parseAmount(io.ahead) : 0n;
   let w: VenueWithdrawal | null = null;
   for (;;) {
     w = await io.read();
     const fromVenue = w !== null && (w.status === 'failed' || (w.status === 'done' && w.networkFee.known));
-    const rise = w === null || fromVenue ? null : riseSince(io.before, await io.balance());
-    const arrival = arrivalOf(w, rise, io.tokenDecimals, ahead);
+    const paid = w === null || fromVenue || !w.txHash ? null : await io.paid(w.txHash);
+    const arrival = arrivalOf(w, paid, io.tokenDecimals);
     if (arrival.at !== 'waiting' || now() >= until) return { arrival, w };
     await io.pause(io.everyMs);
   }

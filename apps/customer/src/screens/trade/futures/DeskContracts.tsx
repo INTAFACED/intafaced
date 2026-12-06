@@ -6,6 +6,7 @@ import { venueMarketNamed } from '../desk/market';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../../features/trade/venue-api';
+import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import {
   DeskSigningContext,
   WalletBar,
@@ -33,7 +34,7 @@ import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { EntryExits } from './EntryExits';
 import type { TicketFill } from './VenueTicket';
-import { useDeskView, type DeskEvents } from './desk-view';
+import { limitTimeInForce, ticketTimeInForce, useDeskView, type DeskEvents } from './desk-view';
 import { ContractStrip, MarketRules } from './VenueContractRules';
 import type { AccountNow, ChartLayers, DeskFrame } from './desk-parts';
 import { FrameHost } from './desk-layers';
@@ -121,7 +122,15 @@ export function Contracts({
   const owner = unverified ? null : connected;
   const { perps, feeWait } = useOwnRates(listedPerps, owner, status.venue.id);
   const market = perps.find((m) => m.symbol === shownSymbol) ?? perps[0]!;
-  const { hideBalances, events } = useDeskView();
+  const { hideBalances, events, orders: orderDefaults } = useDeskView();
+  // The time in force chosen on the ticket, kept for the market it was chosen on: the ticket (keyed by symbol) starts
+  // again from the saved default on another market, and the book's Long limit key reads the same one.
+  const [tifChoice, chooseTifOn] = useState<{ symbol: string; tif: VenueTimeInForce } | null>(null);
+  const chosenTif = tifChoice?.symbol === market.symbol ? tifChoice.tif : null;
+  const limitTifOn = (shown: VenueMarket) =>
+    shown.symbol === market.symbol
+      ? ticketTimeInForce(chosenTif, orderDefaults, shown.timeInForce)
+      : limitTimeInForce(orderDefaults, shown.timeInForce);
   const reloadAccount = useCallback(() => reloadVenueAccount(owner, { positions: true }), [owner]);
   const entryExits = owner ? <EntryExits owner={owner} /> : null;
   useWhenSet(events ?? null, (desk) => desk.ready());
@@ -158,7 +167,7 @@ export function Contracts({
   };
   const look = useContext(ChartLookContext);
   const layersFor = (shown: VenueMarket, now: AccountNow): ChartLayers =>
-    chartLayersOf(shown, now, { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys });
+    chartLayersOf(shown, now, { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side, limitTifOn });
   const ticket = unverified ? (
     <div className="lt-stack" ref={ticketRef}>
       <VerifyFirstNote />
@@ -190,6 +199,8 @@ export function Contracts({
           resend={resend}
           side={side}
           setSide={setSide}
+          chosenTif={chosenTif}
+          chooseTif={(tif) => chooseTifOn({ symbol: market.symbol, tif })}
           approval={
             owner && needsSession ? (cancel) => <ApproveDeskSheet session={session} owner={owner} status={status} onClose={cancel} /> : null
           }

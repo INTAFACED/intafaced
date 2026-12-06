@@ -89,7 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<div class="bank-room">
 <div lang="en" style="display: contents;">
 <div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
@@ -144,21 +144,21 @@
 <span>A video call</span>
 </label>
 </fieldset>
-<label class="lt-field">
-<span>Allowance</span>
-<input inputmode="decimal" value="" name="allowance">
-</label>
-<label class="lt-field">
-<span>Asset</span>
-<select name="allowanceAsset">
+<div class="lt-field">
+<label for="_r_3_">Allowance</label>
+<input inputmode="decimal" id="_r_3_" data-slot="input" value="" name="allowance">
+</div>
+<div class="lt-field">
+<label for="_r_4_">Asset</label>
+<select name="allowanceAsset" id="_r_4_">
 <option value="USDT">USDT</option>
 <option value="USDC">USDC</option>
 </select>
-</label>
-<label class="lt-field">
-<span>Your password</span>
-<input autocomplete="current-password" type="password" value="" name="password">
-</label>
+</div>
+<div class="lt-field">
+<label for="_r_5_">Your password</label>
+<input autocomplete="current-password" id="_r_5_" data-slot="input" type="password" value="" name="password">
+</div>
 <button lang="en" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Use a passkey instead</button>
 <button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Save extra checks</button>
 </form>

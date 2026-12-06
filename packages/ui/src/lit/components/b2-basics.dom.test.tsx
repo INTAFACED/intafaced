@@ -116,6 +116,26 @@ describe('DecimalInput when it does not take what is typed', () => {
     expect(page.querySelector('output')!.textContent).toBe('');
   });
 
+  it("a bare box announces why it refused the text, in the labelled box's words, linked from the box (#13473)", async () => {
+    const labelled = draw(<Amount initial="12.5" label="Amount" />);
+    await typeAt(labelled.querySelector('input')!, 1, 'a');
+    const words = labelled.querySelector('[role="alert"]')!.textContent;
+    expect(words).toBeTruthy();
+    act(() => root?.unmount());
+    host?.remove();
+
+    const page = draw(<Amount initial="12.5" />);
+    const box = page.querySelector('input')!;
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+    await typeAt(box, 1, 'a');
+    expect(box.value).toBe('1a2.5');
+    const alert = page.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe(words);
+    expect(alert?.id).toBeTruthy();
+    expect(box.getAttribute('aria-describedby')?.split(' ')).toContain(alert!.id);
+    expect(alert?.className).toBe('lt-sr');
+  });
+
   it('a second point is kept as typed too, and taking it out gives the amount back', async () => {
     const page = draw(<Amount initial="1.25" />);
     const box = page.querySelector('input')!;
@@ -271,6 +291,66 @@ describe('an order ticket field typed key by key is never a different number', (
   });
 });
 
+// A box can already show more decimals than its precision takes, once a market's tick or lot changes under it.
+// An edit that leaves it no finer than it was is kept and refused in words, never ignored without a word.
+describe('a box finer than a new, smaller precision', () => {
+  function Ticket({ initial, from, to }: { initial: string; from: number; to: number }) {
+    const [value, setValue] = React.useState(initial);
+    const [precision, setPrecision] = React.useState(from);
+    return (
+      <>
+        <DecimalInput label="Price" value={value} onValueChange={setValue} precision={precision} />
+        <button type="button" id="tick" onClick={() => setPrecision(to)} />
+        <output>{value}</output>
+      </>
+    );
+  }
+  async function moveTick(page: HTMLElement) {
+    await act(async () => page.querySelector<HTMLButtonElement>('#tick')!.click());
+  }
+
+  it('a tick moving from 0.01 to 0.1 with "20.15" in the box: a digit typed before the point is kept and says why', async () => {
+    const page = draw(<Ticket initial="20.15" from={2} to={1} />);
+    const box = page.querySelector('input')!;
+    await moveTick(page);
+    expect(box.value).toBe('20.15');
+    await typeAt(box, 0, '1');
+    expect(box.value).toBe('120.15');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    const alert = page.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toBe('Up to 1 decimal place');
+    expect(box.getAttribute('aria-describedby')).toContain(alert.id);
+    expect(page.querySelector('output')!.textContent).toBe('');
+  });
+
+  it('a tick moving from 0.01 to 0.1 with "20.15" in the box: a digit finer still is refused, and trimming to the tick takes it', async () => {
+    const page = draw(<Ticket initial="20.15" from={2} to={1} />);
+    const box = page.querySelector('input')!;
+    await moveTick(page);
+    await typeAt(box, 5, '7');
+    expect(box.value).toBe('20.15');
+    expect(page.querySelector('output')!.textContent).toBe('20.15');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '20.1');
+      box.setSelectionRange(4, 4);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(box.value).toBe('20.1');
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+    expect(page.querySelector('output')!.textContent).toBe('20.1');
+  });
+
+  it('a lot moving from 0.1 to 1 with "2.5" in the box: a digit typed before the point is kept and says why', async () => {
+    const page = draw(<Ticket initial="2.5" from={1} to={0} />);
+    const box = page.querySelector('input')!;
+    await moveTick(page);
+    await typeAt(box, 0, '1');
+    expect(box.value).toBe('12.5');
+    expect(page.querySelector('[role="alert"]')!.textContent).toBe('Whole numbers only');
+    expect(page.querySelector('output')!.textContent).toBe('');
+  });
+});
+
 describe('Sheet', () => {
   // Escape asks the caller; a caller that declines (a request in flight) keeps the sheet open, so the retry
   // the room shows after a lost reply stays on screen (J-developer-07: "After a lost reply the dialog stays open").
@@ -369,5 +449,71 @@ describe('Dialog', () => {
     press(item);
     press(closeKey(box));
     expect(document.activeElement).toBe(box.querySelector('[data-testid="key"]'));
+  });
+});
+
+describe('Dialog that moves (moveHint)', () => {
+  // Spread, so this file loads on a kit whose Dialog has no moveHint yet and fails there by its own expects.
+  const moving = { moveHint: 'Drag the title to move Settings' };
+  const drawMoving = () =>
+    draw(
+      <Dialog title="Settings" closeLabel="Close" onClose={() => undefined} {...moving}>
+        <p>Body</p>
+      </Dialog>,
+    );
+  const press = (el: HTMLElement, ...keys: string[]) =>
+    act(() => {
+      for (const key of keys) el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    });
+  /** The dialog drawn at `box` in a window `width` by `height`, wherever it has been moved to. */
+  const placed = (dialog: HTMLElement, box: { left: number; top: number; right: number; bottom: number }) => {
+    const shift = () => {
+      const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(dialog.style.transform);
+      return m ? { x: Number(m[1]), y: Number(m[2]) } : { x: 0, y: 0 };
+    };
+    dialog.getBoundingClientRect = () => {
+      const { x, y } = shift();
+      return { left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y } as DOMRect;
+    };
+  };
+
+  it('heads with a draggable handle named by its title, described by the hint, that the arrow keys move a step', () => {
+    const box = drawMoving();
+    const dialog = box.querySelector('dialog')!;
+    const handle = dialog.querySelector<HTMLElement>('header.lt-sheet-head > [role="button"]');
+    expect(handle?.getAttribute('aria-roledescription')).toBe('draggable');
+    expect(handle!.textContent).toContain('Settings');
+    expect(document.getElementById(handle!.getAttribute('aria-describedby')!)?.textContent).toBe('Drag the title to move Settings');
+    expect(dialog.getAttribute('aria-labelledby')).toBe(handle!.querySelector('h2')!.id);
+    placed(dialog, { left: 100, top: 150, right: 600, bottom: 500 });
+    press(handle!, 'ArrowRight', 'ArrowDown');
+    expect(dialog.style.transform).toBe('translate(16px, 16px)');
+    press(handle!, 'ArrowLeft', 'ArrowLeft', 'ArrowUp');
+    expect(dialog.style.transform).toBe('translate(-16px, 0px)');
+  });
+
+  it('stays whole in the window however far it is moved, and one larger than the window keeps its start edge in it', () => {
+    Object.assign(window, { innerWidth: 1024, innerHeight: 768 });
+    const box = drawMoving();
+    const dialog = box.querySelector('dialog')!;
+    const handle = dialog.querySelector<HTMLElement>('[aria-roledescription="draggable"]');
+    expect(handle).not.toBeNull();
+    placed(dialog, { left: 10, top: 20, right: 510, bottom: 750 });
+    press(handle!, ...Array<string>(5).fill('ArrowDown'), ...Array<string>(5).fill('ArrowLeft'));
+    expect(dialog.style.transform).toBe('translate(-10px, 18px)');
+    placed(dialog, { left: 5, top: 5, right: 1500, bottom: 300 });
+    // Wider than the window, its start edge 5 past the window's: a step toward the end brings that edge back in, no further.
+    press(handle!, 'ArrowRight');
+    expect(dialog.style.transform).toBe('translate(-5px, 18px)');
+  });
+
+  it('without a hint keeps its plain head', () => {
+    const box = draw(
+      <Dialog title="Settings" closeLabel="Close" onClose={() => undefined}>
+        <p>Body</p>
+      </Dialog>,
+    );
+    expect(box.querySelector('header.lt-sheet-head > h2.lt-sheet-title')).not.toBeNull();
+    expect(box.querySelector('[aria-roledescription]')).toBeNull();
   });
 });

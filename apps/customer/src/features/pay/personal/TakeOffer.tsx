@@ -10,8 +10,8 @@ import { useLifetime } from '../../../shared/lifetime';
 import { keyOf } from '../../../shared/object-key';
 import { useInterval } from '../../../shared/outside';
 import { useSettledRead } from '../../../shared/settled-read';
-import { Button } from '@intafaced/ui/lit';
-import { Dialog } from '@intafaced/ui/lit/templates';
+import { Button, Select } from '@intafaced/ui/lit';
+import { Dialog, TextField } from '@intafaced/ui/lit/templates';
 import { PayDetails } from '../volt/parts';
 import { formatDateTime } from '../portal/ui/format';
 import { wasPlacedUnderHeldReference, type PersonalPayApi } from '../pay-api';
@@ -669,57 +669,46 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
           {t('takeLimits', { min: displayAmount(offer.minAmount), max: displayAmount(offer.maxAmount), asset: offer.asset })}
         </p>
         {wantsBalance ? <TakeAvailable state={available} asset={offer.asset} /> : null}
-        <label className="lt-field">
-          <span>{t('takeAmount', { asset: offer.asset })}</span>
-          <input
-            inputMode="decimal"
-            autoComplete="off"
-            value={amount}
-            onChange={(event) => {
-              setAmount(event.target.value);
-              setFiat('');
-              setLockFailure(null);
-            }}
-            aria-invalid={problem !== null && check.kind !== 'empty'}
-          />
-          {problem && check.kind !== 'empty' ? <small className="lt-refusal">{problem}</small> : null}
-        </label>
-        <label className="lt-field">
-          <span>{t('takeFiatAmount', { fiat: offer.fiatCurrency })}</span>
-          <input
-            inputMode="decimal"
-            autoComplete="off"
-            value={fiat}
-            onChange={(event) => {
-              // The coin amount waits for this fiat amount's conversion, so a stale one can't be reviewed meanwhile.
-              setFiat(event.target.value);
-              setAmount('');
-              setLockFailure(null);
-            }}
-            data-testid="take-fiat-amount"
-          />
-          <small className="lt-hint">
-            {converted === 'loading' ? t('takeFiatConverting', { asset: offer.asset }) : t('takeFiatHint', { asset: offer.asset })}
-          </small>
-          {converted && converted !== 'loading' && !converted.ok ? <TakeFailureNote failure={converted} context="quote" /> : null}
-        </label>
-        <label className="lt-field">
-          <span>{t('takeMethod')}</span>
-          <select
-            value={method}
-            onChange={(event) => {
-              setMethod(event.target.value);
-              setLockFailure(null);
-            }}
-          >
-            <option value="">{methods.length ? '—' : t('takeNoMethods')}</option>
-            {methods.map((id) => (
-              <option key={id} value={id}>
-                {methodLabel(id)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <TextField
+          label={t('takeAmount', { asset: offer.asset })}
+          inputMode="decimal"
+          autoComplete="off"
+          value={amount}
+          onChange={(value) => {
+            setAmount(value);
+            setFiat('');
+            setLockFailure(null);
+          }}
+          aria-invalid={problem !== null && check.kind !== 'empty'}
+          hint={problem && check.kind !== 'empty' ? <span className="lt-refusal">{problem}</span> : undefined}
+        />
+        <TextField
+          label={t('takeFiatAmount', { fiat: offer.fiatCurrency })}
+          inputMode="decimal"
+          autoComplete="off"
+          value={fiat}
+          onChange={(value) => {
+            // The coin amount waits for this fiat amount's conversion, so a stale one can't be reviewed meanwhile.
+            setFiat(value);
+            setAmount('');
+            setLockFailure(null);
+          }}
+          data-testid="take-fiat-amount"
+          hint={converted === 'loading' ? t('takeFiatConverting', { asset: offer.asset }) : t('takeFiatHint', { asset: offer.asset })}
+        />
+        {converted && converted !== 'loading' && !converted.ok ? <TakeFailureNote failure={converted} context="quote" /> : null}
+        <Select
+          label={t('takeMethod')}
+          value={method}
+          onChange={(value) => {
+            setMethod(value);
+            setLockFailure(null);
+          }}
+          options={[
+            { value: '', label: methods.length ? '—' : t('takeNoMethods') },
+            ...methods.map((id) => ({ value: id, label: methodLabel(id) })),
+          ]}
+        />
         <TakeSettlementNotice offer={offer} method={method} />
         <ContractEscrowChoice state={escrow} />
         <div aria-live="polite" data-testid="take-quote-area">

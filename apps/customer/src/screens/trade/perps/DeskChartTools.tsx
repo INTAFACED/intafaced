@@ -38,6 +38,8 @@ import { keptSettings, useDeskSettingsRecord, type DeskSettingsValue } from './d
 import { useDeskStudies } from './desk-studies';
 import { useLeaving } from './leaving';
 import { RdMark } from './redesign/icons';
+import { SwitchRow } from './overlay-parts';
+import { DeskPriceLineRows, DeskPriceLinesDrawn, useDeskPriceLines } from './DeskPriceLines';
 
 /** The perp desk's chart parts: the workbench's studies, drawings and templates, on candles (charts-desk-embed-feed-ops-018). */
 export const PERP_DESK = FEATURESETS['perp-desk'];
@@ -109,6 +111,8 @@ export function DeskChartTools({
   const [nonce, setNonce] = useState(0);
   const [applied, setApplied] = useState<Applied | null>(null);
   const [compareNote, setCompareNote] = useState<string | null>(null);
+  // Percent mode, as the Charts room's Percent box: for this chart while it is drawn, kept across its markets.
+  const [percent, setPercent] = useState(false);
   const studiesKey = storeKey(userId, STUDIES_AT);
   const kept = record.status === 'ready' ? record.value : null;
   const { account: studies, refused: studiesRefused } = useDeskStudies(studiesKey, own);
@@ -116,6 +120,7 @@ export function DeskChartTools({
   const drawnHere = (value: DeskSettingsValue) => drawingsOf(value, symbol, ownId);
   const ownRef = useRef(own);
   ownRef.current = own;
+  const priceLines = useDeskPriceLines(symbol);
 
   const saveDrawings = useCallback(
     async (doc: Parameters<typeof withDrawings>[2]) => {
@@ -302,12 +307,28 @@ export function DeskChartTools({
               interval={interval}
               style={mode}
               bars={bars}
-              percent={false}
+              percent={percent}
               compared={kept ? comparisonsOf(kept, symbol, ownId) : undefined}
               onCompared={kept ? (next) => void setCompared(next) : undefined}
               menu={{
                 sharing,
-                rows: (compared, others, add) => <CompareRows compared={compared} others={others} add={add} />,
+                rows: (compared, others, add) => (
+                  <>
+                    <div className="cc-percent-row">
+                      <SwitchRow
+                        plain
+                        label={t('Percent')}
+                        help={t('Percent help')}
+                        why={compared.length > 0 ? t('Percent while comparing') : undefined}
+                        checked={percent || compared.length > 0}
+                        disabled={compared.length > 0}
+                        onChange={setPercent}
+                        testId="perps-chart-percent"
+                      />
+                    </div>
+                    <CompareRows compared={compared} others={others} add={add} />
+                  </>
+                ),
               }}
             />
             {compareNote ? (
@@ -350,7 +371,9 @@ export function DeskChartTools({
               </DrawingsLayer>
             </div>
           ) : null}
+          <DeskPriceLineRows key={symbol} lines={priceLines.lines} tickSize={market.tickSize} onChange={priceLines.change} />
         </div>
+        <DeskPriceLinesDrawn host={host} lines={priceLines.lines} />
       </div>
     </PortalContainer>
   );
