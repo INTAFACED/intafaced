@@ -594,18 +594,32 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   await page.goto('/trade');
   await expect(page).toHaveURL(/\/trade$/);
   const markets = page.getByRole('grid', { name: 'Markets', exact: true });
+  const marketRow = markets
+    .getByRole('row')
+    .filter({ has: page.getByTestId('mkt-name__ticker') })
+    .first();
   await expect(markets).toBeVisible();
-  await expect(
-    markets
-      .getByRole('row')
-      .filter({ has: page.getByTestId('mkt-name__ticker') })
-      .first(),
-  ).toBeVisible();
+  await expect(marketRow).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
+  // The landing page's own Markets door opens the same Markets list, not "Page not found".
+  await page.goto('/');
+  await page
+    .getByRole('navigation', { name: 'Public navigation', exact: true })
+    .first()
+    .getByRole('link', { name: 'Markets', exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/trade$/);
+  await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toHaveCount(0);
+  await expect(markets).toBeVisible();
+  await expect(marketRow).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
   // A private room, with its query, asks to sign in and then opens exactly that room.
   const target = '/money?asset=BTC';
   await page.goto(target);
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toBeVisible();
+  // Signed out, the private room draws nothing of its own: no Assets heading, no wallet region.
+  await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toHaveCount(0);
+  await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toHaveCount(0);
   await page.locator('main').getByRole('link', { name: 'Sign in', exact: true }).click();
   // The prompt opens the sign-in sheet over the room, and the code lands the person back in that same room.
   await expect(page.getByRole('dialog', { name: 'Sign in or create your account', exact: true })).toBeVisible();

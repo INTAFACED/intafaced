@@ -87,7 +87,7 @@ test(`${J} #1 opens Deposit to the venue: the chain and asset the venue's bridge
   page,
 }) => {
   test.setTimeout(240_000);
-  // The person and their wallet, made as in J-wallet-22: signed up, Create with a passkey with a passkey on this device.
+  // The person and their wallet, made as in J-wallet-22: signed up, "Create with a passkey" on this device.
   const phone = await device(page);
   const who = await signUp(page, 'jwallet24');
   await openRoom(page, who);
