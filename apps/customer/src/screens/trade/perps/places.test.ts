@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLACE_PANEL, chartFocusHref, layoutHref, layoutOf, placeOf, whosTradingHref } from './places';
+import { PLACE_PANEL, chartFocusHref, chartIntervalOf, layoutHref, layoutOf, placeOf, whosTradingHref } from './places';
 
 // The addresses of the journal, the risk rules and a perpetual's market analytics open the desk with that part open,
 // from the address alone, so a reload opens it again.
@@ -47,6 +47,18 @@ describe('the places the desk opens from an address', () => {
     expect(placeOf(chartFocusHref('BTC-PERP', 'perpetual'))).toBe('chart');
     expect(placeOf(chartFocusHref('BTC-USDC', 'spot'))).toBe('chart');
     expect(placeOf('/trade/futures?open=chart&layout=chart-focus-ab12')).toBe('chart');
+  });
+
+  it("a Chart focus address may name its chart's interval, as /charts/:symbol?interval= did (issue 13043)", () => {
+    expect(chartFocusHref('XRPY-PERP', 'perpetual', '1m')).toBe('/trade/futures?symbol=XRPY-PERP&open=chart&interval=1m');
+    expect(chartFocusHref('BTC-USDC', 'spot', '4h')).toBe('/trade/spot/BTC-USDC?open=chart&interval=4h');
+    expect(placeOf(chartFocusHref('XRPY-PERP', 'perpetual', '1m'))).toBe('chart');
+    expect(chartIntervalOf(chartFocusHref('XRPY-PERP', 'perpetual', '1m'))).toBe('1m');
+    expect(chartIntervalOf('/trade/futures?open=chart&interval=1h&layout=chart-focus-ab12')).toBe('1h');
+    // None named, one the chart has not, or not a Chart focus address: no interval.
+    expect(chartIntervalOf(chartFocusHref('XRPY-PERP', 'perpetual'))).toBeNull();
+    expect(chartIntervalOf('/trade/futures?open=chart&interval=7m')).toBeNull();
+    expect(chartIntervalOf('/trade/futures?interval=1m')).toBeNull();
   });
 
   it('nothing for the desk on its own, or a part opened another way', () => {

@@ -37,6 +37,22 @@ describe('?open=chart opens the Chart focus layout on the market (#13043)', () =
     expect(host.querySelector('[data-testid="perps-chart"] [aria-label="Link group 1, on ETH-PERP"]')).not.toBeNull();
   });
 
+  it("opens its chart at the interval the address names, as /charts/:symbol?interval= did; none named, the chart's own", () => {
+    const interval = () => host.querySelector('[data-testid="perps-chart"] [data-testid="perps-chart-interval"]')?.textContent ?? '';
+    history.replaceState(null, '', CHART_FOCUS);
+    render(atAddress());
+    expect(shown()).toBe('Chart focus');
+    expect(interval()).toContain('5m');
+    unmount();
+    // The address `chartFocusHref('ETH-PERP', 'perpetual', '1m')` makes, as Leave replay in the journal links to it.
+    history.replaceState(null, '', `${CHART_FOCUS}&interval=1m`);
+    render(atAddress());
+    expect(shown()).toBe('Chart focus');
+    expect(interval()).toContain('1m');
+    expect(interval()).not.toContain('5m');
+    expect(host.querySelector('[data-testid="perps-chart"] [aria-label="Link group 1, on ETH-PERP"]')).not.toBeNull();
+  });
+
   it('makes a Chart focus layout from the preset when the person deleted theirs', () => {
     render(perps());
     const tabs = () => [...host.querySelectorAll('[data-testid="perps-layouts"] .tab-main')].map((el) => el.textContent);
