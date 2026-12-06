@@ -21216,6 +21216,190 @@
         }
       ]
     },
+    "trade.options.paperAccount": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "options.paperAccount",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read"
+      },
+      "refusals": {
+        "trade.paper_options_balance_unset": "PRECONDITION_FAILED"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asset": {
+            "type": "string"
+          },
+          "startBalance": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+          },
+          "cash": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+          },
+          "held": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+          },
+          "buyingPower": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+          },
+          "paper": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": ["asset", "startBalance", "cash", "held", "buyingPower", "paper"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "trade.options.paperPositions": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "options.paperPositions",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read"
+      },
+      "refusals": {
+        "trade.paper_options_balance_unset": "PRECONDITION_FAILED"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "marketId": {
+              "type": "string"
+            },
+            "symbol": {
+              "type": "string"
+            },
+            "underlying": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["call", "put"]
+            },
+            "strike": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+            },
+            "expiry": {
+              "type": "string"
+            },
+            "side": {
+              "type": "string",
+              "const": "long"
+            },
+            "qty": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+            },
+            "contractSize": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+            },
+            "avgPrice": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+            },
+            "cost": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+            },
+            "realized": {
+              "type": "string",
+              "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+            },
+            "mark": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "unrealized": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "settledAt": {
+              "type": ["string", "null"]
+            },
+            "settleMark": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "paper": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "marketId",
+            "symbol",
+            "underlying",
+            "type",
+            "strike",
+            "expiry",
+            "side",
+            "qty",
+            "contractSize",
+            "avgPrice",
+            "cost",
+            "realized",
+            "mark",
+            "unrealized",
+            "settledAt",
+            "settleMark",
+            "paper"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "trade.options.policy": {
       "service": "svc-trade",
       "module": "trade",

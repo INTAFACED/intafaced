@@ -1084,7 +1084,7 @@ export class VenueSpotConditionals {
   }
 
   /**
-   * Two engine passes at once : while this one placed the exit, the other finished the person's cancel with
+   * Two engine passes at once: while this one placed the exit, the other finished the person's cancel with
    * nothing resting yet, so the row reads `cancelled` and no pass would read it again. An exit whose placement or cancel
    * is still unanswered moves the row back to `cancelling`, and a later pass's `finishCancel` ends it once the venue
    * has cancelled what rests there.

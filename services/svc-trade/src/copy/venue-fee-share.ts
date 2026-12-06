@@ -39,6 +39,7 @@ import {
   builderFeePayoutKey,
   earnedBuilderFeeKey,
   formatAmount,
+  LedgerError,
   mul,
   type Amount,
   type LedgerClient,
@@ -187,8 +188,13 @@ function debitOf(tx: LedgerTx, assetId: string): Amount | null {
   return only && more.length === 0 ? only.amount : null;
 }
 
-const ledgerCode = (err: unknown): string | null =>
-  typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string' ? err.code : null;
+/**
+ * Counts only: the run tally a failed owe falls under. The row stays owing either way and the next run posts the same
+ * key, so a refusal of a retried call whose earlier attempt booked is marked owed then; nothing here says it did not book.
+ */
+const OWE_LEFT_FOR_NEXT_RUN: Readonly<Record<string, 'budgetShort'>> = {
+  'ledger.insufficient_funds': 'budgetShort',
+};
 
 export async function runVenueFeeShares(deps: VenueFeeShareDeps): Promise<VenueFeeShareRun> {
   // The share rate is the owner's number. Blank: nothing is recorded, set aside or owed (AGENTS.md floor 8).
@@ -315,7 +321,7 @@ export async function runVenueFeeShares(deps: VenueFeeShareDeps): Promise<VenueF
         },
       });
     } catch (err) {
-      if (ledgerCode(err) === 'ledger.insufficient_funds') {
+      if ((err instanceof LedgerError ? OWE_LEFT_FOR_NEXT_RUN[err.code] : undefined) === 'budgetShort') {
         budgetShort += 1;
         continue;
       }
