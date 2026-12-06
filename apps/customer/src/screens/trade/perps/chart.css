@@ -42,7 +42,7 @@
   }
 }
 
-/* The header: one slim row of 40, and the market is a field in the redesign's symbol, as wide as its name. */
+/* The header: one slim row of 44, and the market is a field in the redesign's symbol, as wide as its name. */
 .chart-header {
   flex-basis: 3.142857143rem;
   block-size: 3.142857143rem;
@@ -50,30 +50,90 @@
 .chart-header > * {
   flex: none;
 }
-.chart-header > .pd-panel-search {
+/* The link and search cells sit flush, one divider between them; the price starts the row's usual gap after. */
+.chart-header > .pd-head-search {
+  margin-inline-start: -0.714285714rem;
+}
+/* The name key carries the redesign's 12px end itself, so the cell adds none: the name keeps the room it had. */
+.pd-panel-head.chart-header > .pd-head-search {
+  padding-inline-end: 0;
+}
+/* A part of the row with no room for all of it goes on to a second line, which is not shown: the figures give way first
+   (the change, then the price), then the keys come closer together, and the market's name last, to its magnifier alone.
+   Each shrinks by so much more than the next that the next keeps its whole width until the one before has none to give. */
+.chart-header .pd-panel-search {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  /* The name key's own 8px start is the gap after the magnifier. */
+  column-gap: 0;
+  row-gap: 0.5rem;
+  /* As tall as the market's name key (43), so a second line starts below it and is never shown. */
+  block-size: 3.071428571rem;
+  min-inline-size: 1rem;
+  overflow: hidden;
+}
+.chart-header > .pd-head-search:focus-within {
+  flex: none;
+}
+.chart-header .pd-panel-search:focus-within {
+  flex-wrap: nowrap;
+  overflow: visible;
+}
+.chart-header > .chart-figures {
+  flex: 0 100000000 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 0.714285714rem;
+  min-inline-size: 0;
+  block-size: 1.75rem;
+  /* Empty, it takes no gap of its own. */
+  margin-inline-start: -0.714285714rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The first line's own start, so the price too can go on to the second. */
+.chart-figures::before {
+  content: '';
+  block-size: 1.75rem;
+}
+.chart-figures > .chart-price {
+  flex: none;
+}
+.chart-figures > .chart-change {
+  min-inline-size: 0;
+  overflow: hidden;
+}
+/* Its five keys and the gaps between them, each key a whole 24px target at the least. */
+.chart-header > .chart-tools {
+  flex: 0 10000 auto;
+  min-inline-size: 8.857142857rem;
+}
+.chart-header .chart-tool {
+  flex: 0 1 2.071428571rem;
+  min-inline-size: 1.714285714rem;
+}
+/* The magnifier as tall as the row too, so the name, wrapped away, starts below it. */
+.chart-header .chart-search {
+  block-size: 3.071428571rem;
 }
 .chart-header .chart-symbol {
   field-sizing: content;
-  min-inline-size: 3rem;
-  max-inline-size: 9rem;
-  block-size: 1.75rem;
-  padding: 0;
+  /* The redesign's symbol key (issue 13769): 43 tall, 8px and 12px ends, 4px corners; its words keep the room they had. */
+  min-inline-size: 4.428571429rem;
+  max-inline-size: 10.428571429rem;
+  block-size: 3.071428571rem;
+  padding-block: 0;
+  padding-inline: 0.571428571rem 0.857142857rem;
   border: 0;
+  border-radius: var(--if-r-xs);
   background: none;
   font-family: inherit;
 }
 .chart-header .search-item[aria-selected='true'] {
   background: var(--hover);
-}
-/* The change gives way first: its "since" ends in an ellipsis rather than push a tool past the panel. */
-.chart-header > .chart-change {
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  white-space: nowrap;
-  overflow: hidden;
 }
 .chart-change[data-direction='down'] {
   color: var(--lit-down-text);
@@ -97,6 +157,7 @@
   flex: 1 1 0;
   align-self: stretch;
   min-inline-size: 0.5rem;
+  margin-inline-start: -0.714285714rem;
 }
 
 .order-bar > :not(.ohlc) {
@@ -131,15 +192,60 @@
   text-transform: uppercase;
 }
 
-/* The link to the full chart sits in the space the redesign leaves before the interval. */
+/* The link to the full chart sits in the space the redesign leaves before the interval, a whole 24px target. */
 .chart-footer > .position-pill {
   flex: none;
-  inline-size: 1.571428571rem;
-  block-size: 1.571428571rem;
-  margin-inline: -0.857142857rem;
+  inline-size: 1.714285714rem;
+  block-size: 1.714285714rem;
+  margin-inline: -0.928571429rem;
 }
 .chart-footer > .position-pill + .interval {
   margin-inline-start: 0;
+}
+
+/* The redesign's own keys on the chart, as its code draws them (issue 13769), in our colours: Long and Short 24 tall in 13px
+   bold with 8px ends; the footer's ranges and interval key 32 tall with 4px ends, the interval key square beside the
+   chosen interval; Auto-scale a 36-wide lock key; every key's corners 4px. */
+.order-bar > :is(.buy-btn, .short-btn) {
+  block-size: 1.714285714rem;
+  padding-inline: 0.571428571rem;
+  border-radius: var(--if-r-xs);
+  font-size: 0.928571429rem;
+  font-weight: 700;
+}
+.pdc :is(.order-bar, .chart-footer) > .position-pill {
+  border-radius: var(--if-r-xs);
+}
+.chart-footer :is(.tf, .interval-btn) {
+  block-size: 2.285714286rem;
+  padding-inline: 0.285714286rem;
+  border-radius: var(--if-r-xs);
+}
+.chart-footer .interval .interval-btn {
+  justify-content: center;
+  inline-size: 2.285714286rem;
+}
+.chart-footer .interval-now {
+  color: var(--text);
+}
+.chart-footer > .autoscale {
+  justify-content: center;
+  inline-size: 2.571428571rem;
+  border-radius: var(--if-r-xs);
+}
+
+/* The range buttons, or on a chart too narrow for their row (a phone) one Range menu in their place (S13): exactly one
+   of the two shows. A 1440 window's chart, the book beside it, keeps the row in the smaller type above. */
+.chart-footer > .range-menu {
+  display: none;
+}
+@container pdc (max-width: 30rem) {
+  .chart-footer > .chart-timeframes {
+    display: none;
+  }
+  .chart-footer > .range-menu {
+    display: flex;
+  }
 }
 
 /* Our chart fills the redesign's chart body. */
@@ -158,6 +264,140 @@
   flex: 1;
   min-block-size: 12rem;
 }
+/* What the chart says at its oldest candle, over the plot's top, clear of the Volume line. */
+.chart-body > .older-note {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0.428571429rem;
+  inset-inline: 6rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.857142857rem;
+  text-align: center;
+  pointer-events: none;
+}
+/* A new range or interval being read: the last candles stay, dimmed, under a line at the plot's top that says so. */
+.chart-body[aria-busy='true'] > .lt-stack-tight {
+  opacity: 0.55;
+}
+.chart-body > .chart-reading {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 0.428571429rem;
+  inset-inline: 0;
+  inline-size: fit-content;
+  margin-inline: auto;
+  padding-inline: 0.571428571rem;
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-solid-bg-raised);
+  color: var(--text);
+  pointer-events: none;
+}
+/* The Volume line at the plot's top corner, with the key that folds the volume pane away and brings it back (S01). */
+.chart-body > .volume-line {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0.428571429rem;
+  inset-inline-start: 0.714285714rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.285714286rem;
+  color: var(--text);
+  font-size: 0.857142857rem;
+  font-weight: 500;
+  pointer-events: none;
+}
+.chart-body > .volume-line > span {
+  padding-inline: 0.285714286rem;
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-solid-bg-raised);
+}
+.chart-body > .volume-line > .volume-fold {
+  display: grid;
+  place-items: center;
+  inline-size: 1.571428571rem;
+  block-size: 1.571428571rem;
+  border-radius: var(--if-r-xs);
+  background: var(--lit-solid-bg-raised);
+  color: var(--muted);
+  pointer-events: auto;
+}
+.volume-fold[aria-expanded='false'] .icon {
+  transform: rotate(180deg);
+}
+
+/*
+ * A wide room: the order strip is drawn over the plot, as the redesign's chart (S01) has it, so the plot starts at the
+ * head's rule and its grid runs under the strip: Long and Short 66 by 24, 4 apart, 8 under the rule and 9.5 in, in 13px
+ * bold; the position mark, 24 square, 8 after them; the candle's readout 16.5 on, in 13px, clear of the price axis. Only
+ * its keys take a press, so the plot under the rest of the strip still takes the pointer. The price scale keeps the band
+ * under the strip (--pc-clear-top) free of bars and order lines, so nothing drawn crosses the readout. A failed read's
+ * note, the reading line and the Volume word stand under it (S01: the word 49 under the head's rule, its 24px key 12
+ * under it). A narrow room keeps the strip in its own rows above the plot, as before.
+ */
+@container room (min-width: 1024px) {
+  .pdc-main {
+    position: relative;
+  }
+  .pdc-main > .order-bar {
+    position: absolute;
+    z-index: 3;
+    inset-block-start: 0.5714rem;
+    inset-inline: 0.6786rem 4.2143rem;
+    block-size: 1.7143rem;
+    gap: 0.2857rem;
+    padding: 0;
+    pointer-events: none;
+  }
+  .pdc-main > [data-testid='venue-read-problem'] {
+    margin-block-start: 2.8571rem;
+  }
+  .order-bar > :not(.ohlc) {
+    pointer-events: auto;
+  }
+  .order-bar > :is(.buy-btn, .short-btn) {
+    justify-content: center;
+    min-inline-size: 4.7143rem;
+    block-size: 1.7143rem;
+    padding-inline: 0.5714rem;
+    font-size: 0.9286rem;
+    font-weight: 700;
+  }
+  .order-bar > .position-pill {
+    inline-size: 1.7143rem;
+    block-size: 1.7143rem;
+    margin-inline-start: 0.2857rem;
+  }
+  .order-bar > .ohlc {
+    block-size: 1.7143rem;
+    margin-inline-start: 0.8929rem;
+    font-size: 0.9286rem;
+  }
+  .ohlc [data-testid='pc-legend'] {
+    line-height: 1.7143rem;
+  }
+  /* The strip's one line has room for few figures beside the keys (a book beside the chart leaves it 250 wide at 1024):
+     the candle's change leads it, so it is never the one that gives way; the price figures follow (issue 13812). */
+  .ohlc [data-testid='pc-legend'] > span.lt-signed {
+    order: -1;
+  }
+  .pdc-main > .chart-body {
+    --pc-clear-top: 3.1429rem;
+  }
+  .chart-body > .chart-reading {
+    inset-block-start: 2.8571rem;
+  }
+  .chart-body > .volume-line {
+    inset-block-start: 3.1429rem;
+    inset-inline-start: 0.6786rem;
+    gap: 0.8571rem;
+  }
+  .chart-body > .volume-line > .volume-fold {
+    inline-size: 1.7143rem;
+    block-size: 1.7143rem;
+  }
+}
 .pdc-main > [data-testid='exit-lines'] {
   padding-inline: 0.75rem;
 }
@@ -173,9 +413,6 @@
 /* The interval list is placed by its positioner. */
 .lo-root .cc-interval-menu {
   position: static;
-}
-.cc-interval-option[data-highlighted] {
-  background: var(--hover);
 }
 /* The workbench's studies bar is the menu's own rows here, not a band with its own rule and spacing. */
 .lo-flyover .st {
@@ -224,6 +461,17 @@
 .lo-drawing-menu .dw-layer input,
 .lo-drawing-menu .dw-layer select {
   max-inline-size: 100%;
+}
+/*
+ * Once a drawing exists the menu is wide enough for its name beside its keys, widened over the chart and not the panel
+ * after it; only the selected drawing opens its details.
+ */
+.lo-drawing-menu:has([data-drawing-id]) {
+  inline-size: 17.5rem;
+  margin-inline-start: -5.071428571rem;
+}
+.lo-drawing-menu .dw-row:not([data-selected]) .dw-more {
+  display: none;
 }
 
 /* The market's trading session, with the band's own colour before its words. */
@@ -295,26 +543,42 @@
   margin: 0;
   color: var(--lit-text-3);
 }
+/* Long, the size and Short with no gap between them: the − and + are 24px boxes round a smaller icon, so they keep the
+   keys apart, and the side keys' words keep their 12 of room each side in the narrow book (issue 13770). */
 .pdc-sides {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 0.25rem;
+  column-gap: 0;
+  row-gap: 0.25rem;
   align-items: center;
 }
-/* The ladder's order size between Long and Short, on their row: minus, the size, plus. */
-.pdc-size {
+/* The book's limit key (the redesign strip's Buy limit and its price), after Short on a row of its own across the column,
+   so Long, the size and Short keep their row at any width. */
+.pdc-sides .pdc-limit {
+  grid-column: 1 / -1;
+}
+.pdc-limit-price {
+  margin-inline-start: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+/* The book column's order size between Long and Short, on their row: minus, the size, plus; the size 68 wide and 32 tall,
+   as the redesign's code draws it (issue 13770; 4.8571rem and 2.2857rem at the desk's 14px root). A ladder panel's size
+   (data-lit-keys track) takes the kit's track instead, its value shrinking to its third of the row, so its + never
+   slides under Short (issue 13869). */
+.pdc-size[data-lit-keys='stepper'] {
   display: grid;
-  grid-template-columns: auto 4rem auto;
+  grid-template-columns: auto 4.8571rem auto;
   align-items: center;
 }
-.pdc-size input {
+.pdc-size[data-lit-keys='stepper'] input {
   inline-size: 100%;
   min-inline-size: 0;
+  block-size: 2.2857rem;
   padding-inline: 0.125rem;
   text-align: center;
 }
 /* Prices sit in the ladder's middle, on either side of the spread. */
-.pdc-book [data-testid='perps-book-price'] {
+.pdc-book .lt-book [data-testid='perps-book-price'] {
   text-align: center;
 }
 .pdc-book-foot {
@@ -329,13 +593,86 @@
   border-block-start: 1px solid var(--lit-grid-line);
   background: var(--bg);
 }
+/* The ladder's Flatten sits with the zoom keys at the foot's end. */
+.pdc-flatten {
+  margin-inline-start: auto;
+}
+/* The ladder's Hide P&L key, after the position and order lines, as the redesign's ladder picture (S18) draws it. */
+.pdc-pnl-hide {
+  align-self: end;
+}
 .pdc-zoom svg {
   inline-size: 1rem;
   block-size: 1rem;
 }
-.pdc-zoom {
+
+/*
+ * The ladder panel, as the redesign's ladder picture (S18) measures it: a 16px inset with its P&L lines 8 under the
+ * head's rule, each 13px on 18 with its figure before its name, the position and the open orders stacked at the end;
+ * Long, the size and Short in three equal columns 8 apart, a rule 12 under them from edge to edge; a price every 28px,
+ * centred in the body font; the last price in a 21px bold pill. The keys' look is the kit's (ladder, track, joined).
+ */
+[data-type='depth'] > .pd-panel-body {
+  padding-inline: 1.1429rem;
+}
+.pdc-book[data-only='book'] {
+  padding-block-start: 0.5714rem;
+}
+/* The ladder panel's body has no block padding for the foot to sit in, so it holds at the body's own edge: its zoom keys and
+   Flatten stay whole when the book overflows. */
+.pdc-book[data-only='book'] .pdc-book-foot {
+  inset-block-end: 0;
+}
+.pdc-book[data-only='book'] .pdc-pnl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 0 0.5714rem;
+  font-size: 0.9286rem;
+  line-height: 1.2857rem;
+}
+.pdc-book[data-only='book'] .pdc-pnl-figures {
+  gap: 0;
+}
+.pdc-book[data-only='book'] .pdc-pnl-figures > div {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+.pdc-book[data-only='book'] .pdc-orders {
+  color: var(--lit-text-2);
+  text-align: end;
+}
+.pdc-book[data-only='book'] .pdc-orders > span {
+  display: block;
+}
+.pdc-book[data-only='book'] .pdc-pnl-hide {
+  align-self: start;
+}
+.pdc-book[data-only='book'] .pdc-sides {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5714rem;
+  margin-inline: -1.1429rem;
+  padding-inline: 1.1429rem;
+  padding-block-end: 0.8571rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.pdc-book[data-only='book'] .lt-book {
+  font-family: var(--lit-font-ui);
+  font-size: 0.9286rem;
+}
+.pdc-book[data-only='book'] .lt-book th:first-child {
+  text-align: center;
+}
+.pdc-book[data-only='book'] .lt-book-pick {
+  line-height: 2rem;
+}
+.pdc-book[data-only='book'] .lt-book-last-price {
   display: inline-flex;
-  gap: 0.1rem;
+  align-items: center;
+  block-size: 1.5rem;
+  padding-inline: 0.5714rem;
+  border-radius: 0.2857rem;
+  font-weight: 700;
 }
 
 /* A phone, or a narrow window: the book column goes under the chart, and the plot keeps a readable height. */
@@ -355,6 +692,13 @@
   }
   .chart-header > .chart-grip {
     display: none;
+  }
+  /* The row wraps here, so the figures are parts of it and nothing is left out. */
+  .chart-header > .chart-figures {
+    display: contents;
+  }
+  .chart-figures::before {
+    content: none;
   }
   /* Large text: a row that no longer fits goes on to the next line. */
   .chart-header > .chart-tools,
@@ -381,8 +725,12 @@
     flex: 1 0 100%;
     block-size: auto;
   }
-  .chart-body > .lt-stack-tight {
-    min-block-size: 20.5rem;
+  /* The plot's height and the readout's two lines are held while the candles are read, so nothing below them jumps. */
+  .pdc-main > .chart-body {
+    min-block-size: 18rem;
+  }
+  .order-bar > .ohlc:empty {
+    min-block-size: 3rem;
   }
   .chart-footer {
     flex: none;

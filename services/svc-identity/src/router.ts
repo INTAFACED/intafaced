@@ -177,6 +177,7 @@ import {
   IDENTITY_AUTH_SIGN_UP_RESEND,
   IDENTITY_AUTH_OAUTH_START,
   IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
+  IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
   IDENTITY_AUTH_STEP_UP_OPTIONS,
   IDENTITY_AUTH_LOGOUT_ALL,
   IDENTITY_AUTH_LOGIN,
@@ -664,6 +665,8 @@ export function toTrpcError(err: unknown): TRPCError {
       return new TRPCError({ code: 'FORBIDDEN', message, cause: err });
     case 'auth.mfa_not_enrolled':
     case 'auth.webauthn_not_enrolled':
+    case 'auth.device_signature_required':
+    case 'auth.device_signature_invalid':
       // FORBIDDEN, not UNAUTHORIZED: retrying with a code cannot help. The
       // client has to send the user through enrolment first, and the two
       // need different UI.
@@ -2064,8 +2067,21 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
+      ownerProofOptions: mountRecord(
+        IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
+        async ({ ctx }) => {
+          if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
+          try {
+            return await auth.startOwnerProof(ctx.principal.userId);
+          } catch (err) {
+            throw toFactorError(err);
+          }
+        },
+        kycProfileRefusal,
+      ),
+
       /**
-       * Self-service freeze (I-account-lifecycle-08). Needs the current password; revokes every session and key.
+       * Self-service freeze (I-account-lifecycle-08). Needs the current password or a passkey; revokes every session and key.
        * Not the staff freeze and not the ledger freeze.
        */
       selfFreeze: mountRecord(
@@ -2073,10 +2089,9 @@ export function createIdentityRouter(
         async ({ ctx, input }) => {
           try {
             const done = await auth.selfFreeze({
+              ...input,
               userId: ctx.principal.userId,
               actor: factorActor(ctx.principal, privilegedUserIds),
-              reason: input.reason,
-              password: input.password,
             });
             return { frozen: done.frozen, reason: done.reason, since: done.since.toISOString(), changed: done.changed };
           } catch (err) {
@@ -2260,6 +2275,7 @@ export function createIdentityRouter(
               sessionId: ctx.principal.sid,
               totpCode: input.totpCode,
               webauthn: input.webauthn,
+              ...(input.deviceApproval ? { deviceApproval: input.deviceApproval } : {}),
             });
             return { ...elevated, expiresAt: elevated.expiresAt.toISOString() };
           } catch (err) {

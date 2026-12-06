@@ -169,7 +169,7 @@ export function EmissionScheduleView({ schedule, minted }: { schedule: Loaded<Em
 }
 
 /** This account's weekly real-yield share per window (J-more-catalogue-20 #2), each amount read from its ledger posting. */
-export function YieldHistory() {
+function YieldHistory() {
   const api = useApi();
   const { userId } = useSession();
   const first = useResource(

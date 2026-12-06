@@ -82,7 +82,7 @@ function PriceLine({ data }: { data: AcademyCourseLearnerView }) {
 }
 
 /** The course's summary and syllabus, each item with its lock. Pure: the course arrives as props. */
-export function AuthoredCourseBody({ data, note }: { data: AcademyCourseLearnerView; note?: string }) {
+function AuthoredCourseBody({ data, note }: { data: AcademyCourseLearnerView; note?: string }) {
   const { t } = copy.useCopy();
   return (
     <div className="lt-stack">

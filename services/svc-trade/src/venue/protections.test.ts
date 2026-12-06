@@ -10,6 +10,8 @@ import {
   VenueRefusalError,
   type PreparedVenueAction,
   type UserVenue,
+  type UserVenueAccount,
+  type UserVenueFill,
 } from '@intafaced/venue-contracts';
 import { breakevenAnswerSchema, triggerMoveAnswerSchema } from '@intafaced/contracts/trade-venue-door';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
@@ -17,7 +19,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryEngineProtectionStore } from './protection-store.js';
-import { ENGINE_LABEL, ProtectionError, VENUE_LABEL, VenueProtections } from './protections.js';
+import { ENGINE_LABEL, positionEnded, ProtectionError, VENUE_LABEL, VenueProtections } from './protections.js';
 import { InMemoryEntryExitStore } from './entry-exit-store.js';
 import { VenueEntryExits } from './entry-exits.js';
 import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-keys.js';
@@ -394,6 +396,65 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     expect((await store.get(USER, made.protection.id))!.status).toBe('fired');
   });
 
+  it("#13550: a create that meets a read held for the venue's request limit stores nothing, and the same create asked again arms the stop once", async () => {
+    await flat();
+    await long('1');
+    await send(await p.prepareAgent(person, owner)).catch(() => undefined);
+    /** How many of the next position reads the venue's request limit holds, as the Hyperliquid adapter refuses them. */
+    let holds = 0;
+    door = doorOn(async () => {
+      const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 });
+      return new Proxy(inner, {
+        get(target, prop) {
+          const v = Reflect.get(target, prop, target) as unknown;
+          if (prop !== 'positions') return typeof v === 'function' ? (v as (...args: unknown[]) => unknown).bind(target) : v;
+          return async (account: UserVenueAccount) => {
+            if (holds > 0) {
+              holds -= 1;
+              throw new VenueRefusalError({
+                venueId: target.venue.id,
+                code: 'venue_down',
+                detail: "info clearinghouseState not sent: the venue's rate limit holds reads for 9 s more",
+                retryAfterSeconds: 9,
+              });
+            }
+            return (target as UserVenue).positions(account);
+          };
+        },
+      });
+    });
+    build();
+    const account = await door.account(owner);
+
+    // An engine stop: the held read refuses before anything is stored; the same press, asked again, arms one stop.
+    const stop = base({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' });
+    holds = 1;
+    await expect(p.create(person, stop, REGION)).rejects.toMatchObject({ refusal: { code: 'venue_down', retryAfterSeconds: 9 } });
+    expect((await store.listForOwner(USER, owner)).filter((r) => r.clientKey === stop.clientOrderId)).toHaveLength(0);
+    const armed = await p.create(person, stop, REGION);
+    if (armed.restsOn !== 'engine') throw new Error('expected the engine');
+    // Asked once more (an answer lost on the way), it is the same stop, not a second one.
+    const again = await p.create(person, stop, REGION);
+    if (again.restsOn !== 'engine') throw new Error('expected the engine');
+    expect(again.protection.id).toBe(armed.protection.id);
+    expect((await store.listForOwner(USER, owner)).filter((r) => r.clientKey === stop.clientOrderId)).toHaveLength(1);
+
+    // A stop the venue holds: the held read prepares nothing; asked again, one action, which the wallet signs once.
+    const tp = base({ kind: 'take_profit', triggerPrice: '3300' });
+    holds = 1;
+    await expect(p.create(person, tp, REGION)).rejects.toMatchObject({ refusal: { code: 'venue_down', retryAfterSeconds: 9 } });
+    const prepared = await p.create(person, tp, REGION);
+    if (prepared.restsOn !== 'venue') throw new Error('expected the venue');
+    expect(prepared.reused).toBe(false);
+    expect((await send(prepared)).outcome).toMatchObject({ definite: true, accepted: true });
+    const repeated = await p.create(person, tp, REGION);
+    if (repeated.restsOn !== 'venue') throw new Error('expected the venue');
+    expect(repeated.actionKey).toBe(prepared.actionKey);
+    expect(repeated.reused).toBe(true);
+    const cloid = venueClientOrderId(account.venueId, `protection:${owner}:take_profit:${tp.clientOrderId}`);
+    expect((await sim.openOrders(account)).value.filter((o) => o.venueClientOrderId === cloid)).toHaveLength(1);
+  });
+
   it('an engine stop whose position is gone is cancelled, not sent', async () => {
     await flat();
     await long('1');
@@ -404,6 +465,92 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     sim.setMark(ETH, a('2900'));
     await p.tick();
     expect(await store.get(USER, made.protection.id)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed' });
+  });
+
+  describe('#13399: an engine stop protects the position it was set on, never the next one', () => {
+    const position = async () => (await sim.positions(await door.account(owner))).value.find((x) => x.symbol === ETH);
+    async function trailing(distance: string) {
+      await flat();
+      await long('1');
+      await send(await p.prepareAgent(person, owner)).catch(() => undefined);
+      const made = await p.create(person, base({ kind: 'trailing_stop', trailingDistance: distance }), REGION);
+      if (made.restsOn !== 'engine') throw new Error('expected the engine');
+      return made.protection;
+    }
+
+    it('a long with a trailing stop is closed and a new long opened before the next pass: the price falls past the old trigger and the new long stays open', async () => {
+      const old = await trailing('50');
+      expect(old).toMatchObject({ status: 'armed', currentTrigger: '2950' });
+      await flat();
+      await long('1');
+      sim.setMark(ETH, a('2900'));
+      expect(await p.tick()).toEqual({ fired: 0 });
+      expect(await position()).toMatchObject({ side: 'long', size: a('1') });
+      expect(await store.get(USER, old.id)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed' });
+      expect((await p.list(person, owner)).find((v) => v.id === old.id)).toMatchObject({ status: 'cancelled' });
+      await p.tick();
+      expect(await position()).toMatchObject({ side: 'long', size: a('1') });
+    });
+
+    it('a pass that sees no position cancels the stop, so a long opened after it is never closed by it', async () => {
+      const old = await trailing('3');
+      await flat();
+      await p.tick();
+      expect(await store.get(USER, old.id)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed' });
+      await long('1');
+      sim.setMark(ETH, a('2900'));
+      await p.tick();
+      expect(await position()).toMatchObject({ side: 'long', size: a('1') });
+    });
+
+    it('a long reversed to a short cancels its stop at the next pass, with the price nowhere near the trigger', async () => {
+      const old = await trailing('50');
+      await flat();
+      await short('1');
+      await p.tick();
+      expect(await store.get(USER, old.id)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed' });
+      expect(await position()).toMatchObject({ side: 'short', size: a('1') });
+    });
+
+    it("an opening fill the venue stamps after the stop's own clock is the position the stop was set on, never a close", () => {
+      const armed = new Date('2026-12-04T15:54:04.000Z');
+      const fill = (side: 'buy' | 'sell', amount: string, ms: number) =>
+        ({ symbol: ETH, side, amount: a(amount), filledAt: new Date(armed.getTime() + ms) }) as UserVenueFill;
+      const row = { symbol: ETH, side: 'sell' as const, createdAt: armed };
+      const held = (fills: UserVenueFill[] | null, size = '1') => ({ signed: new Map([[ETH, a(size)]]), fills });
+      expect(positionEnded(row, held([fill('buy', '1', 5)]))).toBe(false);
+      expect(positionEnded(row, held([fill('buy', '1', 5), fill('buy', '1', 9)], '2'))).toBe(false);
+      expect(positionEnded(row, held([fill('sell', '1', 5), fill('buy', '1', 9)]))).toBe(true);
+      expect(positionEnded(row, held([fill('sell', '2', 5), fill('buy', '2', 9)]))).toBe(true);
+      expect(positionEnded(row, held(null))).toBe(false);
+      expect(positionEnded(row, { signed: new Map(), fills: null })).toBe(true);
+      expect(positionEnded(row, { signed: new Map([[ETH, -a('1')]]), fills: [] })).toBe(true);
+    });
+
+    it("a venue whose fills can't be read never holds back a stop whose price has crossed", async () => {
+      const stop = await trailing('50');
+      const fills = vi.spyOn(sim, 'fills').mockRejectedValue(new Error('TEST: the fills read is down'));
+      try {
+        sim.setMark(ETH, a('2940'));
+        await p.tick();
+        expect(fills).toHaveBeenCalled();
+      } finally {
+        fills.mockRestore();
+      }
+      expect((await store.get(USER, stop.id))!.status).toBe('fired');
+      expect(await position()).toBeUndefined();
+    });
+
+    it('a long added to, never closed, keeps its stop armed, and the stop still fires', async () => {
+      const kept = await trailing('50');
+      await long('1');
+      await p.tick();
+      expect(await store.get(USER, kept.id)).toMatchObject({ status: 'armed' });
+      sim.setMark(ETH, a('2940'));
+      await p.tick();
+      expect((await store.get(USER, kept.id))!.status).toBe('fired');
+      expect(await position()).toMatchObject({ side: 'long', size: a('1') });
+    });
   });
 
   it("our engine sends an order only on the person's level as identity holds it now, never one of its own", async () => {
@@ -710,6 +857,35 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     }
   });
 
+  // A stop dragged 2900 -> 2850 -> back to 2900 is a new move each time: never the first drag's stored, answered action
+  // replayed while the venue holds 2850, so "Stop moved" is said only of a stop the venue moved.
+  it('J-derivatives-32: a stop dragged back to a trigger it was moved to before is moved there on the venue', async () => {
+    await flat();
+    await long('1');
+    const account = await door.account(owner);
+    const sl = await p.create(person, base({ kind: 'stop_loss', triggerPrice: '2800' }), REGION);
+    if (sl.restsOn !== 'venue') throw new Error('expected the venue');
+    expect((await send(sl)).outcome).toMatchObject({ accepted: true });
+    const slId = sl.prepared.venueClientOrderId!;
+    const restsAt = async () =>
+      (await sim.openOrders(account)).value.find((o) => o.venueClientOrderId?.toLowerCase() === slId.toLowerCase())!.trigger!.price;
+    try {
+      const first = await p.move(person, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2900' });
+      expect((await send(first)).outcome).toMatchObject({ definite: true, accepted: true });
+      expect(await restsAt()).toBe(a('2900'));
+      const second = await p.move(person, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2850' });
+      expect((await send(second)).outcome).toMatchObject({ definite: true, accepted: true });
+      expect(await restsAt()).toBe(a('2850'));
+      // Dragged back to 2900: a new move, as the person sees it.
+      const back = await p.move(person, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2900' });
+      const sent = await send(back);
+      // What the person is told (accepted) must be what the venue holds.
+      expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+      expect(await restsAt()).toBe(a('2900'));
+    } finally {
+      await flat();
+    }
+  });
   it('#11070: refused in words with no position, or with a fee the venue does not report', async () => {
     await flat();
     expect((await refused(p.breakeven(person, { owner, symbol: ETH, clientOrderId: id('be') }))).code).toBe('trade.breakeven_no_position');
@@ -1047,7 +1223,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const other = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade protections seller'))).address.toLowerCase();
 
     /** A resting limit long of 0.8 at 3000, inside the book, with the stop and target the ticket saves with it. */
-    async function restWithExits() {
+    async function restWithExits(exitsAt = { stop_loss: '2850', take_profit: '3200' }) {
       const entry = `order:${owner}:${id('rest')}`;
       resting = entry;
       const placed = await door.prepare(person, {
@@ -1067,13 +1243,10 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         },
       });
       expect((await send(placed)).outcome).toMatchObject({ accepted: true, order: { status: 'open' } });
-      for (const [kind, triggerPrice] of [
-        ['stop_loss', '2850'],
-        ['take_profit', '3200'],
-      ] as const)
-        expect(await p.create(person, base({ kind, triggerPrice, quantity: '0.8', attachTo: entry }), REGION)).toMatchObject({
-          restsOn: 'entry',
-        });
+      for (const kind of ['stop_loss', 'take_profit'] as const)
+        expect(await p.create(person, base({ kind, triggerPrice: exitsAt[kind], quantity: '0.8', attachTo: entry }), REGION)).toMatchObject(
+          { restsOn: 'entry' },
+        );
       return entry;
     }
 
@@ -1159,6 +1332,45 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       ]);
       expect([...exitStore.rows.values()].map((r) => r.status)).toEqual(['set', 'set']);
       expect((await exits.list(person, owner)).exits).toEqual([]);
+    });
+
+    it("#13400: judges the exits on the entry's limit price, not the mark it has yet to reach, and sets them once it fills", async () => {
+      sim.setMark(ETH, a('3100'));
+      const entry = await restWithExits({ stop_loss: '2950', take_profit: '3050' });
+      const above = await refused(
+        p.create(person, base({ kind: 'stop_loss', triggerPrice: '3060', quantity: '0.8', attachTo: entry }), REGION),
+      );
+      expect(above.code).toBe('trade.protection_wrong_side');
+      expect(above.message).toContain("the entry's limit price (3000): it must be below it");
+      await approve();
+      sim.setMark(ETH, a('3000'));
+      await fill('0.8');
+      await pass();
+      expect(await armed()).toEqual([
+        ['stop_loss', '2950', '0.8'],
+        ['take_profit', '3050', '0.8'],
+      ]);
+    });
+
+    it('#13400: on a venue that links exits to their entry, the same exits are taken and rest with it', async () => {
+      sim.setMark(ETH, a('3100'));
+      const entry = await restWithExits({ stop_loss: '2950', take_profit: '3050' });
+      door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+      build();
+      for (const [kind, triggerPrice] of [
+        ['stop_loss', '2950'],
+        ['take_profit', '3050'],
+      ] as const) {
+        const made = await p.create(person, base({ kind, triggerPrice, quantity: '0.8', attachTo: entry }), REGION);
+        if (made.restsOn !== 'venue') throw new Error(`${kind} rests on the venue`);
+        expect((await send(made)).outcome).toMatchObject({ accepted: true, order: { status: 'open' } });
+      }
+      sim.setMark(ETH, a('3000'));
+      await fill('0.8');
+      expect(await armed()).toEqual([
+        ['stop_loss', '2950', '0.8'],
+        ['take_profit', '3050', '0.8'],
+      ]);
     });
 
     it('says what filled with no stop until the person approves the key, then sets it', async () => {

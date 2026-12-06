@@ -11,6 +11,7 @@ import {
   unbuiltSteps,
   STALE_RUNS,
   buildMap,
+  fileReach,
   builtMap,
   mapBuild,
   mapBuilds,
@@ -232,6 +233,43 @@ test('the map: built from the newest three whole runs, each journey reaching its
   assert.equal(serviceDir('postgres', SERVICES), null);
   assert.deepEqual(sourceOwner('packages/ui/dist/a.js'), { package: 'packages/ui' });
   assert.equal(sourceOwner('node_modules/x.js'), null);
+});
+
+test('serviceFiles: each service source file a journey ran, from the records’ code, read by fileReach; a map built without code keeps its bytes', () => {
+  const code = {
+    [TAX]: ['services/svc-tax/src/rates.ts', 'services/svc-tax/src/index.ts'],
+    [BANK]: ['services/svc-bank/src/loans.ts', 'services/svc-bank/dist/loans.js', 'apps/customer/src/x.ts'],
+    [BOTH]: ['services/svc-bank/src/loans.ts'],
+    [POPUP]: ['services/svc-edge/src/a.ts'],
+  };
+  const recs = () => records().map((r) => ({ ...r, codeServices: ['tax', 'bank', 'edge'], code: code[r.file] }));
+  const map = build([
+    run(3, '2026-11-08T15:00:00Z', recs()),
+    run(2, '2026-11-08T14:00:00Z', recs()),
+    run(1, '2026-11-08T13:00:00Z', recs()),
+  ]);
+  assert.deepEqual(reachOf(map, 'serviceFiles', 'services/svc-tax/src/rates.ts'), [TAX]);
+  assert.deepEqual(reachOf(map, 'serviceFiles', 'services/svc-bank/src/loans.ts'), [BANK, BOTH]);
+  // Only a service's own source paths; a journey the map reads as full (POPUP's record is incomplete) adds none.
+  assert.deepEqual(Object.keys(map.serviceFiles), [
+    'services/svc-bank/src/loans.ts',
+    'services/svc-tax/src/index.ts',
+    'services/svc-tax/src/rates.ts',
+  ]);
+  const names = (p) =>
+    fileReach(map, p)
+      .map((i) => map.journeys[i])
+      .sort();
+  assert.deepEqual(names('services/svc-bank/src/loans.ts'), [BANK, BOTH]);
+  assert.deepEqual(names('apps/customer/src/features/tax/TaxRoom.tsx'), [TAX], 'a customer file reads its own record');
+  for (const p of ['services/svc-bank/src/new.ts', 'services/svc-bank', 'packages/ui/src/button.ts', 'crates/svc-bank/src/a.rs'])
+    assert.deepEqual(fileReach(map, p), [], p);
+  assert.deepEqual(fileReach(null, 'services/svc-bank/src/loans.ts'), []);
+  // Everything else is the map it was: the per-service reach still holds what the service logs say.
+  for (const k of ['journeys', 'full', 'services', 'packages', 'customer']) assert.deepEqual(map[k], MAP[k], k);
+  // Runs whose records carry no code (before the service recorder) build the map byte for byte as before.
+  assert.equal(Object.hasOwn(MAP, 'serviceFiles'), false);
+  assert.equal(mapText(build()), mapText(MAP));
 });
 
 test('planted: a one-service change selects that service’s journeys and no others, plus the journeys the map can’t speak for', () => {
@@ -826,7 +864,7 @@ test('planted: a screen no journey opened takes none from the registry that load
   const desk = `${SRC}/screens/trade/perps`;
   const real = customerImporters();
   const own = (f) => f.startsWith(`${desk}/`);
-  // /trade/futures opens the desk since #11379; planted here is the desk before it, loaded by the registry alone.
+  // /trade/futures alone opens the desk now (#13518); planted here is the desk as it was, loaded by the registry alone.
   const opener = `${SRC}/screens/trade/futures/index.tsx`;
   const every = LOADERS.journeys.map((_, i) => i);
   const [bank] = LOADERS.customer[`${SRC}/features/bank/Cards.tsx`];
@@ -846,7 +884,7 @@ test('planted: a screen no journey opened takes none from the registry that load
     importers: Object.fromEntries(
       Object.entries(real.importers)
         .filter(([f]) => own(f))
-        .map(([f, by]) => [f, by.filter((one) => one !== opener)]),
+        .map(([f, by]) => [f, by.map((one) => (one === opener ? `${SRC}/app/screens.ts` : one))]),
     ),
     screens: [`${desk}/index.tsx`],
   };
@@ -873,7 +911,10 @@ test('planted: a screen no journey opened takes none from the registry that load
 });
 
 test('customerImporters: a screen loaded the ordinary way too, or one that only passes a component on, is not told apart', () => {
-  assert.ok(customerImporters().screens?.includes(`${SRC}/screens/trade/perps/index.tsx`), 'screens.ts loads the desk only when it opens');
+  assert.ok(
+    customerImporters().screens?.includes(`${SRC}/screens/trade/futures/index.tsx`),
+    'screens.ts loads the desk only when it opens',
+  );
   const dir = mkdtempSync(join(tmpdir(), 'reach-screens-'));
   const put = (f, text) => {
     mkdirSync(join(dir, SRC, posix.dirname(f)), { recursive: true });
@@ -1340,7 +1381,6 @@ test('the harness: what tooling/scripts and the real-app files run in Node, foll
     'packages/contracts',
     'apps/customer/src/app/path-match.ts', // ../../src/app/path-match.ts from a real-app file
     'apps/customer/deployment/host-dispatch.mjs', // from tooling/scripts/local-test-stack.mjs
-    'services/svc-fix/scripts/ensure-toolchain.mjs',
   ])
     assert.ok(h.includes(p), `${p} is part of the harness`);
   assert.equal(h.includes('services/svc-tax'), false, 'a service the harness does not import is not the harness');

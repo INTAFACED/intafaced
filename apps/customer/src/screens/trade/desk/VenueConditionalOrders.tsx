@@ -14,6 +14,7 @@ import { VENUE_POLL_MS, heldKeys, outcomeText, useVenueApi, useWhenConnected } f
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { refusalOf, useExitSigner, useSignPrepared, type Refusal } from '../futures/VenueProtect';
 import { canonical } from '../futures/venue-protect-logic';
+import { useBalance } from '../futures/desk-view';
 import { Button } from '@intafaced/ui/lit';
 import { spotConditionalCopy } from './spot-conditional-copy';
 import { ENTRY_KINDS, SPOT_FIELDS, legsOutOfOrder, optionalField, spotClientId, type SpotField } from './spot-conditional-logic';
@@ -449,22 +450,23 @@ const LIVE = new Set(['entry', 'placing', 'open', 'armed']);
 const REASONS = ['entry_filled_nothing', 'take_profit_ended', 'cancelled', 'ended_on_venue'] as const;
 const isReason = (r: string | null): r is (typeof REASONS)[number] => REASONS.includes(r as (typeof REASONS)[number]);
 
-function legLine(t: CT, leg: SpotLegView, asset: (leg: SpotLegView) => string): string {
+function legLine(t: CT, leg: SpotLegView, asset: (leg: SpotLegView) => string, shown: (text: string) => string): string {
   return t('leg_line', {
     role: t(`role_${leg.role}`),
     side: t(`side_${leg.side}`),
-    quantity: canonical(leg.quantity),
-    price: leg.type === 'market' ? t('leg_market') : leg.price ? t('leg_price', { price: canonical(leg.price) }) : '',
-    trigger: leg.triggerPrice ? t('leg_trigger', { price: canonical(leg.triggerPrice) }) : '',
+    quantity: shown(canonical(leg.quantity)),
+    price: leg.type === 'market' ? t('leg_market') : leg.price ? t('leg_price', { price: shown(canonical(leg.price)) }) : '',
+    trigger: leg.triggerPrice ? t('leg_trigger', { price: shown(canonical(leg.triggerPrice)) }) : '',
     where: leg.restsOn === 'venue' ? t('leg_venue') : t('leg_engine'),
     status: t(`leg_${leg.status}`),
-    locked: leg.locked && parseAmount(leg.locked) > 0n ? t('leg_locked', { locked: canonical(leg.locked), asset: asset(leg) }) : '',
+    locked: leg.locked && parseAmount(leg.locked) > 0n ? t('leg_locked', { locked: shown(canonical(leg.locked)), asset: asset(leg) }) : '',
     linked: leg.linkedTo ? t('leg_linked', { role: t(`role_${leg.linkedTo}`).toLowerCase() }) : '',
   });
 }
 
 function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onChanged: () => void }) {
   const { t } = spotConditionalCopy.useCopy();
+  const balance = useBalance();
   const venue = useVenueApi();
   const [editing, setEditing] = useState(false);
   const [trigger, setTrigger] = useState(o.triggerPrice ?? '');
@@ -502,10 +504,10 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
         {t(`side_${o.side}`)}
       </td>
       <td data-cell="size" data-label={t('col_size')}>
-        {canonical(o.quantity)}
+        {balance(canonical(o.quantity))}
       </td>
       <td data-cell="trigger" data-label={t('col_trigger')}>
-        {o.triggerPrice ? canonical(o.triggerPrice) : ''}
+        {o.triggerPrice ? balance(canonical(o.triggerPrice)) : ''}
       </td>
       <td data-cell="reference" data-label={t('col_reference')}>
         {o.referencePrice ? `${canonical(o.referencePrice)} (${t('Reference note')})` : live ? t('reference_none') : ''}
@@ -533,7 +535,7 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
         <ul>
           {o.legs.map((leg) => (
             <li key={leg.role} data-leg={leg.role} data-leg-status={leg.status} data-rests-on={leg.restsOn}>
-              {legLine(t, leg, asset)}
+              {legLine(t, leg, asset, balance)}
             </li>
           ))}
         </ul>

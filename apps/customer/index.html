@@ -103,9 +103,14 @@
       /* one column (under the kit's 64rem): the next step follows the total; the other rail sections come after the
          markets, below the fold, where the frame draws nothing */
       @container lt-page (max-width: 63.99rem) {
-        #boot-frame .bf-side > .hm-rail-sec:not(.hm-next) {
+        #boot-frame .bf-side > .hm-rail-sec:not(.hm-next),
+        #boot-frame .bf-centre > .hm-rail-sec {
           display: none;
         }
+      }
+      /* the market table's head cells hold no words, only a line box as tall as Home's column names */
+      #boot-frame .lt-market-table th::before {
+        content: '\00a0';
       }
       /* the range switch, empty at its drawn size (five short words in pills) */
       #boot-frame .bf-ranges {
@@ -188,15 +193,68 @@
                   </div>
                 </div>
               </div>
-              <div class="lit-surface hm-markets" data-layer="content" data-material="solid">
-                <div class="lt-panel-head" data-part="panel-head">
-                  <span class="lt-panel-title"></span>
-                  <div class="lt-panel-aside"><div class="lit-segmented bf-markets-view"></div></div>
+              <div class="hm-centre bf-centre">
+                <div class="lit-surface hm-markets" data-layer="content" data-material="solid">
+                  <div class="lt-panel-head" data-part="panel-head">
+                    <span class="lt-panel-title"></span>
+                    <div class="lt-panel-aside"><div class="lit-segmented bf-markets-view"></div></div>
+                  </div>
+                  <!-- the market table's loading rows, as Home draws them while the markets are on their way: the
+                       centre's panels under it start where Home's do -->
+                  <div class="lt-market-table" data-loading="true">
+                    <table class="lt-table" data-mode="simple">
+                      <thead>
+                        <tr><th></th><th></th><th></th><th></th><th></th></tr>
+                      </thead>
+                      <tbody>
+                      <tr>
+                        <td><span class="lt-market-name"><span class="lt-market-bone"></span><span class="lt-market-text"><span class="lt-market-symbol"></span></span></span></td>
+                        <td></td><td></td><td></td><td></td>
+                      </tr>
+                      <tr>
+                        <td><span class="lt-market-name"><span class="lt-market-bone"></span><span class="lt-market-text"><span class="lt-market-symbol"></span></span></span></td>
+                        <td></td><td></td><td></td><td></td>
+                      </tr>
+                      <tr>
+                        <td><span class="lt-market-name"><span class="lt-market-bone"></span><span class="lt-market-text"><span class="lt-market-symbol"></span></span></span></td>
+                        <td></td><td></td><td></td><td></td>
+                      </tr>
+                      <tr>
+                        <td><span class="lt-market-name"><span class="lt-market-bone"></span><span class="lt-market-text"><span class="lt-market-symbol"></span></span></span></td>
+                        <td></td><td></td><td></td><td></td>
+                      </tr>
+                      <tr>
+                        <td><span class="lt-market-name"><span class="lt-market-bone"></span><span class="lt-market-text"><span class="lt-market-symbol"></span></span></span></td>
+                        <td></td><td></td><td></td><td></td>
+                      </tr>
+                      <tr>
+                        <td><span class="lt-market-name"><span class="lt-market-bone"></span><span class="lt-market-text"><span class="lt-market-symbol"></span></span></span></td>
+                        <td></td><td></td><td></td><td></td>
+                      </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <section class="hm-rail-sec">
+                  <div class="hm-rail-head"><span class="bf-line bf-side-head"></span></div>
+                  <div class="lt-ghost" data-ghost="rows" data-busy="">
+                    <span class="lt-ghost-item"></span><span class="lt-ghost-item"></span>
+                  </div>
+                </section>
+                <div class="hm-rail-sec hm-activity">
+                  <div class="lt-stack">
+                    <div class="lt-title-row"><span class="bf-line bf-side-head"></span></div>
+                    <div>
+                      <div class="lt-ghost" data-ghost="rows" data-busy="">
+                        <span class="lt-ghost-item"></span><span class="lt-ghost-item"></span><span class="lt-ghost-item"></span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
-            <!-- the rail as Home's loading state draws it: the next step and Needs you, open positions, Agent, your
-                 levels and recent activity -->
+            <!-- the rail as Home's loading state draws it: the next step and Needs you, Agent and your levels (open
+                 positions and recent activity sit in the centre, under the markets) -->
             <div class="lt-page-col hm-side bf-side">
               <section class="hm-rail-sec hm-next">
                 <div class="hm-started">
@@ -206,12 +264,6 @@
                   <div class="lt-ghost" data-ghost="rows" data-busy="">
                     <span class="lt-ghost-item"></span><span class="lt-ghost-item"></span>
                   </div>
-                </div>
-              </section>
-              <section class="hm-rail-sec">
-                <div class="hm-rail-head"><span class="bf-line bf-side-head"></span></div>
-                <div class="lt-ghost" data-ghost="rows" data-busy="">
-                  <span class="lt-ghost-item"></span><span class="lt-ghost-item"></span>
                 </div>
               </section>
               <section class="hm-rail-sec">
@@ -235,16 +287,6 @@
                   </div>
                 </dl>
               </section>
-              <div class="hm-rail-sec">
-                <div class="lt-stack">
-                  <div class="lt-title-row"><span class="bf-line bf-side-head"></span></div>
-                  <div>
-                    <div class="lt-ghost" data-ghost="rows" data-busy="">
-                      <span class="lt-ghost-item"></span><span class="lt-ghost-item"></span><span class="lt-ghost-item"></span>
-                    </div>
-                  </div>
-                </div>
-              </div>
             </div>
           </div>
         </div>

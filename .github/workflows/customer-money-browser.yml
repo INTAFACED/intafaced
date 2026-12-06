@@ -1,4 +1,4 @@
-# Money, notifications, coin room, account settings and perp desk browser checks (Playwright, mocked API, no services), on
+# Money, notifications, coin room, account settings, perp desk and phone menu browser checks (Playwright, mocked API, no services), on
 # each pull request and push to main that touches the customer app or what it is built from; the merge seal waits for them
 # when they run and fails on their red (#8708).
 name: Customer Money browser checks
@@ -80,6 +80,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm exec playwright test --config apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs
 
+      # The top bar's account menu at phone size on the demo world: every control in it stays clear of the bottom dock (#12627).
+      - name: Phone menus clear of the bottom dock on the demo world
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/app/phone-dock-fit.playwright.config.mjs
+
   # A pull request in this repository ends here: it starts merge-seal.yml's seal, or re-runs its verdict, once every input
   # on the head has finished (journey-seal.mjs --recheck, START_JOB), as CI's, the CI review's and the journeys' last job
   # does. The default branch's script, never the pull request's code. Fails closed: if it fails, the seal waits.
@@ -88,7 +93,7 @@ jobs:
     needs: [money]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 6 # healthy run: seconds; waiting out a seal that is already running takes up to 4 minutes
+    timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset
     permissions:
       contents: read
       actions: write # start or re-run merge-seal.yml's seal on this head through the Actions API
@@ -100,6 +105,7 @@ jobs:
           persist-credentials: false
       - name: Start the seal
         env:
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.pull_request.head.sha }}

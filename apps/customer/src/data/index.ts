@@ -26,6 +26,7 @@ export {
 export { useVenueDays, useVenueYear, venueDaysSource, type VenueDay } from './venue-day';
 export {
   everyMarket,
+  openSpot,
   listedCount,
   pickSource,
   useMarketCatalogue,

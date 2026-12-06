@@ -23,7 +23,7 @@ import { assertZeroPiiSurface } from '../attestations/zero-pii.js';
  *   · The same Blueprint always yields a byte-identical card, so re-sharing is
  *     idempotent and a diff in CI means somebody changed the design.
  *
- * ── Why SVG, when §7.1 says PNG ─────────────────────────────────────────────
+ * ── Why SVG, when §7.1 says PNG
  *
  * §7.1 names the vendor path — a rasterizer, then a PNG. Doctrine §0.4 makes
  * that rasterizer a *rail*: an adapter, behind an interface, that the platform
@@ -38,7 +38,7 @@ import { assertZeroPiiSurface } from '../attestations/zero-pii.js';
  * fetches for an unfurl — and when there is no renderer we say so rather than
  * inventing a URL.
  *
- * ── What is deliberately NOT on this card ───────────────────────────────────
+ * ── What is deliberately NOT on this card
  *
  * **No personal data. None.** No name, no handle, no avatar, no birth data, no
  * user id, no dates that could pin a person down. Everything drawn here is

@@ -74,8 +74,6 @@ function DashboardReads({
     />
   );
 }
-export { LayoutDashboardView as DashboardView } from './DashboardHome';
-
 /** A figure that opens the list holding it, or stands alone; it names its period (`Kpi` in `../components`). */
 function Kpi({ label, period, value, note, href }: { label: string; period?: string; value: ReactNode; note?: ReactNode; href?: string }) {
   const body = (

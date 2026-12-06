@@ -1,7 +1,9 @@
 /**
- * Where the perp desk's layouts are kept. Signed out: on this device, under one key. Signed in: with the account, in the
- * `perps` part of the record the spot desk's layouts are in (`../desk/saved-layouts.ts`), so they open on every device,
- * and in that account's own copy on this device, which the desk works from when the account can't be read or saved.
+ * Where a new desk's layouts are kept: the perp desk's (`perps`, the default) or the venue Spot desk's (`spot`), each its
+ * own list (`LAYOUT_LISTS`), so a save on one desk never reads or changes the other's. Signed out: on this device, under
+ * the list's key. Signed in: with the account, in the list's own part of the record our own book's desk keeps its layouts
+ * in (`../desk/saved-layouts.ts`), so they open on every device, and in that account's own copy on this device, which the
+ * desk works from when the account can't be read or saved.
  *
  * - Each change is kept as what happened to one layout (`Pending`) and put into the account's list as it stands, by the
  *   layout's id, so a device that read an older list never takes back what another device did to another layout. One
@@ -14,24 +16,36 @@
 import { createContext, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import {
-  DESK_PERP_PRESETS,
   DESK_PERP_PRESET_IDS,
+  DESK_SPOT_PRESET_IDS,
   EMPTY_DESK_LAYOUTS,
   type DeskLayoutsValue,
   type DeskPerpPresetId,
   type DeskPerpsValue,
   type DeskWorkspaceV2,
+  shippedPresetOf,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { accountRecordIo, REPLY_UNKNOWN } from '../../../features/preferences/account-record';
 import { useSession } from '../../../features/session/session';
 import { rebaseAndWrite, type RecordIo } from '../../../features/watchlists';
 import { useRunning } from '../../../shared/running';
 import { DESK_LAYOUTS_RECORD } from '../desk/saved-layouts';
-import { drawable, freeName, leftOn, readLayouts, withSettings, type PerpLayout, type PerpLayouts } from './layouts';
+import { drawable, freeName, leftOn, readLayouts, withCurrentPreset, withSettings, type PerpLayout, type PerpLayouts } from './layouts';
 
-/** Where this device keeps the layouts of nobody signed in; an account's copy is under this and its id. */
+/** Where this device keeps the perp desk's layouts of nobody signed in; an account's copy is under this and its id. */
 export const LAYOUTS_KEY = 'intafaced.trade.perps.layouts';
-const JOINED_KEY = `${LAYOUTS_KEY}.joined`;
+/** The same for the venue Spot desk's layouts. */
+export const SPOT_LAYOUTS_KEY = 'intafaced.trade.spot.layouts';
+
+/**
+ * Each new desk's list: its part of the account's record, its key on this device, and its presets, the layouts a person
+ * with none starts with. A desk names only its own list.
+ */
+const LAYOUT_LISTS = {
+  perps: { field: 'perps', key: LAYOUTS_KEY, presets: DESK_PERP_PRESET_IDS },
+  spot: { field: 'spot', key: SPOT_LAYOUTS_KEY, presets: DESK_SPOT_PRESET_IDS },
+} as const satisfies Record<string, { field: keyof DeskLayoutsValue; key: string; presets: readonly DeskPerpPresetId[] }>;
+export type LayoutsList = keyof typeof LAYOUT_LISTS;
 /** A drag or a run of key presses is written to the account once it settles, not on every step. */
 const SETTLE_MS = 500;
 /** The desk waits this long for the account's layouts, so it opens on their market; then it opens on this device's copy. */
@@ -84,12 +98,13 @@ function mergeLayouts(stored: DeskPerpsValue | undefined, copy: DeviceCopy): Des
   return { layouts: kept, active };
 }
 
-/** A preset as it ships: its name and its panels where they were. The markets and intervals it shows are no arrangement. */
-function untouched({ name, desk }: PerpLayout, names: Record<DeskPerpPresetId, string>): boolean {
-  const preset = DESK_PERP_PRESET_IDS.find((one) => one === desk.preset);
-  if (!preset || name !== names[preset]) return false;
-  const arranged = (one: DeskWorkspaceV2) => [one.panels.map((panel) => [panel.id, panel.type, panel.grid]), one.links?.members];
-  return same(arranged(desk), arranged(DESK_PERP_PRESETS[preset]));
+/**
+ * A preset as it ships: its name, its panels where they were and its tables as they ship. The markets and
+ * intervals it shows are no arrangement.
+ */
+function untouched({ name, desk }: PerpLayout, names: Record<DeskPerpPresetId, string>, presets: readonly DeskPerpPresetId[]): boolean {
+  const preset = shippedPresetOf(desk, presets);
+  return preset !== null && name === names[preset];
 }
 
 export interface LayoutsView {
@@ -105,6 +120,11 @@ export interface LayoutsView {
   problem: null | { kind: 'unread' } | { kind: 'unsaved'; code: string };
   /** Layouts the account keeps that this desk can't draw (a newer desk's), left out of the tabs and kept. */
   hidden: number;
+  /**
+   * The layout the account's copy put in the place of the one on screen, by its id, and the id its panels were drawn under:
+   * drawn under it still, they keep what the person has open in them (a tab, a half-typed order change).
+   */
+  drawnAs: Readonly<Record<string, string>>;
 }
 
 export interface LayoutsBook {
@@ -125,6 +145,7 @@ export function createLayoutsBook({
   storage,
   names,
   chartSettings,
+  list = 'perps',
   now = Date.now,
 }: {
   userId: string | null;
@@ -134,9 +155,15 @@ export function createLayoutsBook({
   names: Record<DeskPerpPresetId, string>;
   /** The interval and range this device shows the chart panel with this id at, for a layout that names none. */
   chartSettings: (panelId: string) => DeskWorkspaceV2['panels'][number]['settings'];
+  /** Which desk's list: the perp desk's unless named. */
+  list?: LayoutsList;
   now?: () => number;
 }): LayoutsBook {
-  const key = userId ? `${LAYOUTS_KEY}:${userId}` : LAYOUTS_KEY;
+  const { field, key: deviceKey, presets } = LAYOUT_LISTS[list];
+  const listOf = (value: DeskLayoutsValue): DeskPerpsValue | undefined => value[field];
+  const isUntouched = (one: PerpLayout) => untouched(one, names, presets);
+  const joinedKey = `${deviceKey}.joined`;
+  const key = userId ? `${deviceKey}:${userId}` : deviceKey;
   const get = (from: string) => {
     try {
       return storage().getItem(from);
@@ -160,10 +187,9 @@ export function createLayoutsBook({
   let joining = false;
   const read = (): DeviceCopy | null => {
     const held = readOwn();
-    if (!userId || get(JOINED_KEY) !== null) return held;
-    const device = readLayouts(get(LAYOUTS_KEY), () => null);
-    if (!device || (device.layouts.length === DESK_PERP_PRESET_IDS.length && device.layouts.every((one) => untouched(one, names))))
-      return held;
+    if (!userId || get(joinedKey) !== null) return held;
+    const device = readLayouts(get(deviceKey), () => null);
+    if (!device || (device.layouts.length === presets.length && device.layouts.every(isUntouched))) return held;
     joining = true;
     const joined = now();
     const at = new Date(joined).toISOString();
@@ -173,7 +199,7 @@ export function createLayoutsBook({
       pending: { ...held?.pending },
     };
     for (const one of device.layouts) {
-      const op = untouched(one, names) ? 'seed' : 'new';
+      const op = isUntouched(one) ? 'seed' : 'new';
       if (op === 'seed' && held) continue;
       const id = own(one.id, joined);
       copy.layouts.push(withCharts({ ...one, id, name: freeName(copy.layouts, one.name) }));
@@ -197,7 +223,9 @@ export function createLayoutsBook({
     unkept: false,
     problem: null,
     hidden: 0,
+    drawnAs: {},
   };
+  let shownBeforeAnyKept: string | null = null;
   const show = (next: Partial<LayoutsView>) => {
     view = { ...view, layouts: copy, ...next };
     for (const listener of listeners) listener();
@@ -219,15 +247,21 @@ export function createLayoutsBook({
   };
 
   const adopt = (sent: Pending) => {
-    const perps = record?.value.perps;
-    if (!copy && !perps) return;
-    const held: DeviceCopy = copy ?? { layouts: [], active: perps?.active ?? '', pending: {} };
+    const stored = record ? listOf(record.value) : undefined;
+    if (!copy && !stored) return;
+    const held: DeviceCopy = copy ?? { layouts: [], active: stored?.active ?? '', pending: {} };
     const pending = Object.fromEntries(Object.entries(held.pending).filter(([id, change]) => change !== sent[id]));
-    const merged = mergeLayouts(perps, { ...held, pending });
-    const layouts = merged.layouts.filter((one) => drawable(one.desk)).map(({ id, name, desk }) => ({ id, name, desk }));
+    const merged = mergeLayouts(stored, { ...held, pending });
+    const layouts = merged.layouts
+      .map((one) => ({ ...one, desk: withCurrentPreset(one.desk) }))
+      .filter((one) => drawable(one.desk))
+      .map(({ id, name, desk }) => ({ id, name, desk }));
     view = { ...view, hidden: merged.layouts.length - layouts.length };
     if (layouts.length === 0) return;
+    const before = copy?.active ?? shownBeforeAnyKept;
     copy = { layouts, active: layouts.some((one) => one.id === merged.active) ? merged.active! : layouts[0]!.id, pending };
+    if (before !== null && !layouts.some((one) => one.id === before))
+      view = { ...view, drawnAs: { [copy.active]: view.drawnAs[before] ?? before } };
     keep();
   };
 
@@ -238,14 +272,14 @@ export function createLayoutsBook({
   };
 
   const problemWriting = async (base: NonNullable<typeof record>, sent: DeviceCopy): Promise<LayoutsView['problem']> => {
-    if (same(mergeLayouts(base.value.perps, sent), base.value.perps)) return null;
-    const put = (value: DeskLayoutsValue) => ({ ...value, perps: mergeLayouts(value.perps, sent) });
+    if (same(mergeLayouts(listOf(base.value), sent), listOf(base.value))) return null;
+    const put = (value: DeskLayoutsValue): DeskLayoutsValue => ({ ...value, [field]: mergeLayouts(listOf(value), sent) });
     const written = await rebaseAndWrite(base, io!, put, EMPTY_DESK_LAYOUTS);
     if (written.record) record = written.record;
     if (written.outcome.ok) return null;
     if (written.outcome.code === REPLY_UNKNOWN) {
       const found = await latest();
-      if (found && same(mergeLayouts(found.value.perps, sent), found.value.perps)) return null;
+      if (found && same(mergeLayouts(listOf(found.value), sent), listOf(found.value))) return null;
     }
     return { kind: 'unsaved', code: written.outcome.code };
   };
@@ -284,7 +318,7 @@ export function createLayoutsBook({
   };
 
   const moment = (id: string) => {
-    const known = record?.value.perps?.layouts.find((one) => one.id === id)?.savedAt;
+    const known = (record && listOf(record.value))?.layouts.find((one) => one.id === id)?.savedAt;
     return new Date(Math.max(now(), known ? Date.parse(known) + 1 : 0)).toISOString();
   };
 
@@ -295,7 +329,7 @@ export function createLayoutsBook({
       if (!io) return;
       if (joining && keep()) {
         try {
-          storage().setItem(JOINED_KEY, '1');
+          storage().setItem(joinedKey, '1');
         } catch {
           view = { ...view, unkept: true };
         }
@@ -319,6 +353,7 @@ export function createLayoutsBook({
     firstOf: (first, at = now()) =>
       userId ? { layouts: first.layouts.map((one) => ({ ...one, id: own(one.id, at) })), active: own(first.active, at) } : first,
     change(update, first) {
+      shownBeforeAnyKept = first.active;
       const held: DeviceCopy = copy ?? { ...first, pending: {} };
       if (!copy && userId) for (const { id } of first.layouts) held.pending[id] = { op: 'seed', at: moment(id) };
       const next = update(held);
@@ -334,7 +369,7 @@ export function createLayoutsBook({
           if (!before && active === one.id) active = id;
           const op = pending[id]?.op;
           pending[id] = {
-            op: !before ? 'new' : op === 'seed' && untouched(one, names) ? 'seed' : op === 'seed' || op === 'new' ? 'new' : 'edit',
+            op: !before ? 'new' : op === 'seed' && isUntouched(one) ? 'seed' : op === 'seed' || op === 'new' ? 'new' : 'edit',
             at: moment(id),
           };
           return withCharts({ ...one, id });
@@ -361,7 +396,8 @@ function parsed(raw: string): Record<string, unknown> {
 const layoutsOf = (raw: string) => JSON.stringify({ layouts: parsed(raw).layouts, active: parsed(raw).active });
 const pendingOf = (raw: string): Pending => pendingSchema.safeParse(parsed(raw).pending).data ?? {};
 
-export type LayoutsDesk = LayoutsView & { book: LayoutsBook };
+/** `presets`: the desk's own presets, the ones its frame offers. */
+export type LayoutsDesk = LayoutsView & { book: LayoutsBook; presets: readonly DeskPerpPresetId[] };
 
 /**
  * The layouts of whoever is signed in (or of this device), kept running while the desk is on screen. What one person's
@@ -370,6 +406,7 @@ export type LayoutsDesk = LayoutsView & { book: LayoutsBook };
 export function usePerpLayouts(
   names: Record<DeskPerpPresetId, string>,
   chartSettings: (panelId: string) => DeskWorkspaceV2['panels'][number]['settings'],
+  list: LayoutsList = 'perps',
 ): LayoutsDesk {
   const { api, userId, restoring, restoreFailed } = useSession();
   const session = useRef({ api, userId, names });
@@ -386,11 +423,12 @@ export function usePerpLayouts(
       storage: () => localStorage,
       names: session.current.names,
       chartSettings,
+      list,
     });
-  }, [userId, chartSettings]);
+  }, [userId, chartSettings, list]);
   useRunning(book);
   const view = useSyncExternalStore(book.subscribe, book.view, book.view);
-  return { ...view, waiting: view.waiting || (restoring && !restoreFailed), book };
+  return { ...view, waiting: view.waiting || (restoring && !restoreFailed), book, presets: LAYOUT_LISTS[list].presets };
 }
 
 /** The layouts, read once by the desk's screen (which opens the desk on their market) and drawn by its frame. */

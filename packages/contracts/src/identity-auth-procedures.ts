@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
+import { withdrawTokenApprovalSchema } from './device-signature.js';
 import { signInChallengeSchema, signInChallengeProofSchema } from './identity-signin-challenge.js';
 import { loggedOutEverywhereSchema } from './identity-account-room.js';
 import {
@@ -13,6 +14,7 @@ import {
   walletChallengeInput,
   walletChallengeOutput,
   walletAnswerFields,
+  withOwnerProof,
 } from './identity-call-schemas.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
@@ -120,7 +122,7 @@ export const IDENTITY_AUTH_SELF_FREEZE_STATUS = defineProcedure({
 });
 
 /**
- * Self-service freeze (I-account-lifecycle-08). Needs the current password; revokes every session and key.
+ * Self-service freeze (I-account-lifecycle-08). Needs the current password or a passkey; revokes every session and key.
  * Not the staff freeze and not the ledger freeze.
  */
 export const IDENTITY_AUTH_SELF_FREEZE = defineProcedure({
@@ -130,7 +132,7 @@ export const IDENTITY_AUTH_SELF_FREEZE = defineProcedure({
   path: 'auth.selfFreeze',
   access: { caller: 'signedIn' },
   refusals: {},
-  input: z.object({ reason: z.enum(SELF_FREEZE_REASONS), password: z.string().min(1).max(200) }),
+  input: withOwnerProof({ reason: z.enum(SELF_FREEZE_REASONS) }),
   output: z.object({ frozen: z.literal(true), reason: z.enum(SELF_FREEZE_REASONS), since: z.string(), changed: z.boolean() }),
   samples: [
     { verdict: 'accept', input: { reason: 'compromise', password: 'placeholder' } },
@@ -452,6 +454,19 @@ export const IDENTITY_AUTH_SUB_ACCOUNT_SESSION = defineProcedure({
  * WebAuthn options for step-up (passkey withdraw). Challenge kind is
  * `step-up` so a passwordless-login assertion cannot be reused here.
  */
+/** The passkey challenge a signed-in person answers where a change asks for their password (`withOwnerProof`). */
+export const IDENTITY_AUTH_OWNER_PROOF_OPTIONS = defineProcedure({
+  ...base,
+  name: 'identity.auth.ownerProofOptions',
+  kind: 'mutation',
+  path: 'auth.ownerProofOptions',
+  access: { caller: 'person' },
+  refusals: {},
+  input: NO_INPUT,
+  output: authenticationOptions,
+  samples: [{ verdict: 'accept' }],
+});
+
 export const IDENTITY_AUTH_STEP_UP_OPTIONS = defineProcedure({
   ...base,
   name: 'identity.auth.stepUpOptions',
@@ -676,6 +691,8 @@ export const IDENTITY_AUTH_STEP_UP = defineProcedure({
           clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
         })
         .optional(),
+      /** Required when this session's trusted device holds a signing key. */
+      deviceApproval: withdrawTokenApprovalSchema.optional(),
     })
     .refine((v) => Boolean(v.totpCode) !== Boolean(v.webauthn), {
       message: 'Provide exactly one of totpCode or webauthn',

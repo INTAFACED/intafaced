@@ -46,13 +46,29 @@ export function builderApprovalLine(
   return approved ? 'Builder approved' : 'Builder not approved';
 }
 
-/**
- * Whether an order carries our builder fee, read from the venue's own preview: a known zero means it carries none (a
- * spot buy, which the venue charges no builder fee on; project-state PR 1888) and so needs no approval. Anything else,
- * including a fee the venue doesn't report, is treated as carrying one.
- */
-export function carriesBuilderFee(builderFee: VenuePreview['builderFee']): boolean {
-  return !(builderFee.known && /^0(\.0+)?$/.test(builderFee.value.amount));
+type BuilderFeePreview = Pick<VenuePreview, 'kind' | 'builderFee' | 'builderFeeBps' | 'feeDiscount'>;
+
+const zeroFee = (fee: VenuePreview['builderFee']): boolean => fee.known && /^0(\.0+)?$/.test(fee.value.amount);
+
+export function carriesBuilderFee(p: Pick<VenuePreview, 'builderFee' | 'builderFeeBps'>): boolean {
+  return p.builderFeeBps === undefined ? !zeroFee(p.builderFee) : p.builderFeeBps !== null;
+}
+
+export function fillsNothing(p: BuilderFeePreview): boolean {
+  const free = /^0(\.0+)?$/.test(p.builderFeeBps ?? '') || (p.feeDiscount?.bps ?? 0) >= 10_000;
+  return zeroFee(p.builderFee) && !free && (p.kind === 'perpetual' || carriesBuilderFee(p));
+}
+
+export function BuilderFeeAmount({ preview: p }: { preview: BuilderFeePreview }) {
+  const { t } = venueCopy.useCopy();
+  if (fillsNothing(p)) return t('Builder none no fill');
+  if (!carriesBuilderFee(p)) return t('Builder none spot buy');
+  return (
+    <>
+      <Known value={p.builderFee.known ? { known: true, value: p.builderFee.value.amount } : { known: false }} />{' '}
+      {p.builderFee.known ? p.builderFee.value.asset : ''}
+    </>
+  );
 }
 
 /**
@@ -75,6 +91,8 @@ export function ReviewDialog({
   extra,
   after,
   result,
+  ring = null,
+  onRingEnd,
   onConfirm,
   onClose,
 }: {
@@ -94,13 +112,17 @@ export function ReviewDialog({
   /** What follows the order's outcome on the sheet (the protections attached to an entry, J-derivatives-03 #4). */
   after?: ReactNode;
   result: ActionResult | null;
+  /** The order Confirm has just sent, by its side: a ring runs once round Confirm (the kit's data-lit-ring). */
+  ring?: 'buy' | 'sell' | null;
+  /** The ring has run its course, so the next order's can run again. */
+  onRingEnd?: () => void;
   onConfirm: () => void;
   onClose: () => void;
 }) {
   const { t } = venueCopy.useCopy();
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const p = preview.value;
-  const carries = carriesBuilderFee(p.builderFee);
+  const carries = carriesBuilderFee(p);
   const requiredBps = requiredBuilderFeeBps(status, p);
   const approved = carries ? builderApproved(account, status, requiredBps) : true;
   const [approving, setApproving] = useState<ActionResult | null>(null);
@@ -128,7 +150,7 @@ export function ReviewDialog({
           {t('Approve in wallet')}
         </Button>
       ) : null}
-      <OutcomeLine result={approving} owner={owner} />
+      <OutcomeLine result={approving} owner={owner} approval={{ confirm: confirmLabel }} />
       {beforeConfirm}
       <div className="lt-row">
         <Button
@@ -137,6 +159,10 @@ export function ReviewDialog({
             approved !== true || confirmDisabled || (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')
           }
           onClick={onConfirm}
+          data-lit-ring={ring ?? undefined}
+          onAnimationEnd={(e) => {
+            if (e.animationName === 'lit-ring-clear') onRingEnd?.();
+          }}
         >
           {confirmLabel}
         </Button>
@@ -170,16 +196,7 @@ export function ReviewDialog({
           <div>
             <dt>{t('Our builder fee')}</dt>
             <dd className="lt-num lt-end" data-line="builder-fee">
-              {!carries ? (
-                t('Builder none spot buy')
-              ) : status.builder ? (
-                <>
-                  <Known value={p.builderFee.known ? { known: true, value: p.builderFee.value.amount } : { known: false }} />{' '}
-                  {p.builderFee.known ? p.builderFee.value.asset : ''}
-                </>
-              ) : (
-                <span role="alert">{t('Builder fee owner blank')}</span>
-              )}
+              {!carries || status.builder ? <BuilderFeeAmount preview={p} /> : <span role="alert">{t('Builder fee owner blank')}</span>}
             </dd>
           </div>
           {carries && p.feeDiscount ? (

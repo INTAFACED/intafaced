@@ -53,22 +53,7 @@ function ActionFailure({ result, lang }: { result: Failed; lang: string }) {
 /** `useAcademyAction`, drawn with the kit. */
 export function useKitAcademyAction() {
   const { controls, view } = useAcademyActionState();
-  const {
-    language,
-    running,
-    failure,
-    presentation,
-    ownedFailure,
-    shown,
-    snapshot,
-    copy,
-    redraw,
-    cleanup,
-    reviewing,
-    dismiss,
-    send,
-    userId,
-  } = view;
+  const { language, running, failure, presentation, ownedFailure, shown, snapshot, copy, redraw, cleanup, reviewing, dismiss, send } = view;
   const words = copy.forLocale(language);
   const owned = failure?.code === 'academy.original_changed' ? 'changed' : 'unavailable';
   const feedback = (
@@ -137,13 +122,6 @@ export function useKitAcademyAction() {
     <Sheet open title={present(request.title)} onClose={() => dismiss(request)}>
       <div className="lt-stack">
         <KitPresented value={request.content} />
-        <p className="lt-hint">
-          {moreText('common.acting.as.account')}
-          <code className="lt-code" lang="zxx">
-            {userId}
-          </code>
-          {moreText('common.the.service.enforces.your.scope.and.jurisdiction')}
-        </p>
         <div className="lt-actions">
           <Button tone="secondary" onClick={() => dismiss(request)}>
             {moreText('common.back')}

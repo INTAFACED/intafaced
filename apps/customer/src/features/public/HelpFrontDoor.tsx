@@ -53,7 +53,7 @@ function WaitingBanner({ userId }: { userId: string }) {
 }
 
 /** The support desk, opened on its help search with the visitor's words when there are any. */
-export function supportDeskHref(query: string): string {
+function supportDeskHref(query: string): string {
   const q = query.trim();
   return q ? `/support?${new URLSearchParams({ q })}` : '/support';
 }
@@ -62,7 +62,7 @@ export function supportDeskHref(query: string): string {
  * Where a request started from the help centre goes. After a search that found nothing it is the request form with the
  * search words as its subject draft (SP-kb-03); otherwise the support desk, on its help search with the words.
  */
-export function requestDestination(query: string, found: boolean): string {
+function requestDestination(query: string, found: boolean): string {
   return query.trim() && !found ? supportNewHref(query) : supportDeskHref(query);
 }
 

@@ -25,7 +25,8 @@ on:
     branches: [main]
     # `edited`: a pull request retargeted to main gets this seal too (review 7552-R1). An edit, like a push, asks whether
     # to seal now; when a verdict is already on the head it seals at once, so an earlier green never stands for the new
-    # title or body (CI review on e1ba6699). Fails closed: a missing seal blocks, and a running one does too.
+    # title or body (CI review on e1ba6699), unless it edits no line the seal reads (journey-seal.mjs editSealsNothing).
+    # Fails closed: a missing seal blocks, and a running one does too.
     # `auto_merge_enabled`: an input's `Start the seal` job touches only armed pull requests (journey-seal.mjs armed; the
     # CI review's, every ready one: sealedOnReview), so one armed after its inputs finished is sealed here, at once.
     types: [opened, synchronize, reopened, edited, auto_merge_enabled]
@@ -61,7 +62,14 @@ jobs:
     name: Does the seal wait for its inputs
     if: github.run_attempt == '1'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
+    # A spent API budget: on a push or an open of a head the App's seal never stood on, this job waits for the reset
+    # and decides then, so no earlier verdict stands on the head meanwhile.
+    # On 4-5 Dec it failed instead, and each failure ran the seal at once, which waited for the reset and then
+    # polled its inputs every 5 minutes for up to an hour, a draft's included: at 00:28 UTC on 5 Dec 42 of the 45
+    # seals waiting had got there this way, and their polls spent the next hour's budget within about 30 minutes of
+    # each reset (INTAFACED/project-state#4332). An edit, a reopen or an arming never waits here: an earlier App
+    # verdict on the head would stand meanwhile, so it fails, and the seal opens a new check at once.
+    timeout-minutes: 70 # healthy run: seconds; up to 61 minutes for a spent budget's reset on a new head
     permissions:
       contents: read # the default branch's scripts, and ci.yml at the head
       actions: read # the input runs on the head
@@ -75,6 +83,29 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+      # On a push or an open, whether the App's seal ever stood on this head (seal-app-check.mjs --prior, on the App's own
+      # budget): only a head with none may wait for a spent budget's reset below. A head sealed before (the same commit
+      # pushed again) would keep that verdict standing while it waited. Any failure here leaves `prior` unset: no wait.
+      - name: Mint the seal App's token to read this head's checks
+        id: prior-token
+        continue-on-error: true
+        if: github.event.action == 'opened' || github.event.action == 'synchronize'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: 6023382
+          private-key: ${{ secrets.MERGE_SEAL_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-checks: read
+      - name: Has the App's seal stood on this head before
+        id: prior
+        continue-on-error: true
+        if: steps.prior-token.outcome == 'success'
+        env:
+          APP_TOKEN: ${{ steps.prior-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node tooling/ci/seal-app-check.mjs --prior
       - name: Seal now, or wait for the inputs
         id: now
         env:
@@ -82,6 +113,7 @@ jobs:
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          API_BUDGET_WAIT_MIN: ${{ steps.prior.outputs.prior == 'false' && '61' || '' }}
         run: node tooling/ci/journey-seal.mjs --seal-now
       # The App's `CI merge seal` is in progress once this run seals now (seal-app-check.mjs --open), or when the step above
       # failed, since the seal then runs at once: an earlier App verdict on the head (an edit, a reopen) never stands as the
@@ -104,7 +136,6 @@ jobs:
         if: ${{ !cancelled() && steps.app-token.outcome == 'success' }}
         env:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_ID: ${{ github.run_id }}
@@ -121,15 +152,14 @@ jobs:
     runs-on: ubuntu-24.04
     # healthy run: seconds once its inputs have finished; up to 60 minutes waiting for them, checking every 5 (journey-seal.mjs WAIT_POLLS)
     # (a change to the judges alone: up to 50 in judge-repair.mjs first), and up to 20 more for the CI review
-    # (tooling/ci/review-marker.mjs), up to 15 for a spent API budget's reset, and up
+    # (tooling/ci/review-marker.mjs), up to 61 for a spent API budget's reset, and up
     # to 18 for a Doctrine gates job it re-runs itself on main's rules now (ci-jobs-seal.mjs judgeWaitingOnGates)
-    timeout-minutes: 120
-    # A read GitHub refuses because the workflow token's hourly budget is spent waits for the reset when it is at most
-    # this many minutes away, then asks once more (tooling/ci/api-budget.mjs resetWait). Past that, or still spent, the
-    # seal fails closed with the same words as before. Before this, an agent re-ran each such seal by hand (run
-    # 44981346475, #9601, 22 Nov 2026: stopped at 04:15 UTC, the budget back at 04:22).
+    timeout-minutes: 180
+    # A read GitHub refuses because the workflow token's hourly budget is spent waits for the reset, always under an hour
+    # away, then asks once more (tooling/ci/api-budget.mjs resetWait); still spent, the seal fails closed. It was 15
+    # minutes until 4 Dec 2026, when 59 runs failed on a reset 33 minutes away and nothing ran them again (#13213).
     env:
-      API_BUDGET_WAIT_MIN: 15
+      API_BUDGET_WAIT_MIN: 61
     # The App's key (seal-app-check.mjs): a secret of this environment, whose deployment branch rule allows main alone.
     environment: merge-seal
     permissions:
@@ -163,7 +193,6 @@ jobs:
         if: steps.app-token.outcome == 'success'
         env:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_ID: ${{ github.run_id }}
@@ -262,13 +291,14 @@ jobs:
     environment: merge-seal
     permissions:
       contents: read # the default branch's script
-      actions: read # the seal runs on the head, so only the newest writes
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-          sparse-checkout: tooling/ci/seal-app-check.mjs
+          sparse-checkout: |
+            tooling/ci/seal-app-check.mjs
+            tooling/ci/run-jobs.mjs
           sparse-checkout-cone-mode: false
       - name: Mint the seal App's token
         id: app-token
@@ -285,7 +315,6 @@ jobs:
         continue-on-error: true
         env:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_ID: ${{ github.run_id }}

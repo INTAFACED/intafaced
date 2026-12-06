@@ -246,8 +246,6 @@ export class ControlService {
     return { merchantId, tierId: control.tier?.id ?? null, asOf: at.toISOString(), rows };
   }
 
-  // ── operator reads ────────────────────────────────────────────────────────
-
   async listTiers() {
     const rows = await this.sql<Array<Parameters<typeof toTier>[0] & { merchants: string; merchant_visible: boolean }>>`
       SELECT t.*, (SELECT count(*) FROM pay.control_merchant_profiles p WHERE p.tier_id = t.id) AS merchants

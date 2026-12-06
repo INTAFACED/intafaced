@@ -292,6 +292,17 @@ pub fn health_body(
     Json::Object(fields)
 }
 
+/// `/health` while a book write holds the engine's lock: the process is alive, the venue halt is read from the
+/// engine's own flag, and `engineBusy` says the book's counts were not read. Nothing is invented for them.
+pub fn busy_health_body(service: &str, venue_halted: bool) -> Json {
+    Json::obj([
+        ("ok", Json::Bool(true)),
+        ("service", Json::str(service)),
+        ("venueHalted", Json::Bool(venue_halted)),
+        ("engineBusy", Json::Bool(true)),
+    ])
+}
+
 /// `GET /ready`: stricter than liveness. A disabled engine is alive (it still serves depth and health) but must not
 /// receive orders, so it answers 503; so does a book whose hold check closed admission.
 pub fn ready(engine: &MatchingEngine) -> Response {

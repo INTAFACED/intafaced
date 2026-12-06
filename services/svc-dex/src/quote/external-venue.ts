@@ -8,9 +8,7 @@ import { getJson, parseLevels, type HttpVenueOptions } from './wire.js';
 /**
  * EXTERNAL VENUES — the §27 `MarketDataAdapter`, ours, credential-free.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY THERE IS NO `ccxt` IMPORT IN THIS FILE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * §27, INTAFACED CONNECT: _"Our own CCXT-class layer, built past it: typed,
  * streaming-first, latency-graded… **No third-party connectivity library in the
@@ -33,9 +31,7 @@ import { getJson, parseLevels, type HttpVenueOptions } from './wire.js';
  *      Reading the venue's own strings costs one adapter and keeps the
  *      eighteenth decimal place.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * CONFIGURED, NOT HARDCODED
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * No venue is named in this file. A venue is a row of configuration
  * (`DEX_EXTERNAL_VENUES`), which buys three things:
@@ -49,9 +45,7 @@ import { getJson, parseLevels, type HttpVenueOptions } from './wire.js';
  * **The default set is empty.** A service that had no outbound network egress
  * yesterday does not silently acquire it. An operator opts in per venue.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * CREDENTIALS: NOT NEEDED HERE, AND REFUSED NEXT DOOR
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Public depth needs no key on any tier-one venue, so the quote path works today
  * with nothing issued. Execution is the opposite: it needs trade-scoped Venue
@@ -59,7 +53,7 @@ import { getJson, parseLevels, type HttpVenueOptions } from './wire.js';
  * `MarketDataSource.submit()` therefore throws `VenueExecutionRefused` rather
  * than returning a plausible rejection — see the argument there.
  *
- * ── What is NOT built, named rather than implied ────────────────────────────
+ * ── What is NOT built, named rather than implied
  *
  * · **No rate-limit governor.** §27 asks for one per venue. This adapter fetches
  *   on every quote, so a busy market will hit a public endpoint hard enough to

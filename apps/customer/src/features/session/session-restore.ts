@@ -13,9 +13,9 @@ export { sessionSchema } from '@intafaced/contracts/customer-session-session-res
 export type Session = z.infer<typeof sessionSchema>;
 
 /** One lock name for every tab of this origin, so two tabs never rotate the same cookie at once. */
-export const REFRESH_LOCK = 'ifc-session-refresh';
+const REFRESH_LOCK = 'ifc-session-refresh';
 /** Cross-tab announcements: a rotated access token for the same user, and logout. Memory to memory; nothing is stored. */
-export const SESSION_CHANNEL = 'ifc-session';
+const SESSION_CHANNEL = 'ifc-session';
 
 /**
  * Refresh timing. The server accepts the just-rotated cookie again for REFRESH_REUSE_GRACE_SECONDS (default 10) and hands
@@ -33,7 +33,7 @@ const BACKOFF_MAX_MS = 60_000;
  * tab acted as a sub-account and is back on the main account, because the sub-account could not be confirmed again.
  */
 export type SessionNotice = 'reused' | 'frozen' | 'idle' | 'subaccount_ended';
-export function noticeFor(code: string | undefined): SessionNotice | null {
+function noticeFor(code: string | undefined): SessionNotice | null {
   if (code === 'auth.session_reused') return 'reused';
   if (code === 'auth.account_frozen') return 'frozen';
   return code === 'auth.session_idle' ? 'idle' : null;
@@ -46,7 +46,7 @@ export function noticeFor(code: string | undefined): SessionNotice | null {
  * left unused. Before the first refresh or the first use is known, a refresh counts as use, as it always did.
  */
 /** Calls `onUse` for a key, a click or a touch, at most once every few seconds; returns the way to stop listening. */
-export function watchUse(onUse: (at: number) => void, now: () => number = Date.now): () => void {
+function watchUse(onUse: (at: number) => void, now: () => number = Date.now): () => void {
   const target = globalThis.window;
   if (!target?.addEventListener) return () => undefined;
   let last = 0;
@@ -162,12 +162,20 @@ export function createSessionRefresher(
     async idle(): Promise<void> {
       if (flight) await flight.catch(() => undefined);
     },
+    async noTabRefreshing(): Promise<void> {
+      if (flight) await flight.catch(() => undefined);
+      const locks = options.locks === undefined ? browserLocks() : (options.locks ?? undefined);
+      if (locks)
+        await Promise.resolve(REFRESH_LOCK)
+          .then((name) => locks.request(name, async () => undefined))
+          .catch(() => undefined);
+    },
   };
 }
 export type SessionRefresher = ReturnType<typeof createSessionRefresher>;
 
 /** `auth.subAccountSession` on the main account's token: a token for this tab only, never stored or shared. */
-export async function requestSubAccountSession(
+async function requestSubAccountSession(
   main: Session,
   subAccountId: string,
   options: { fetch?: typeof fetch } = {},
@@ -262,6 +270,8 @@ const MAX_TIMER_MS = 2_147_483_647;
  * so a token refreshed a minute ago is still good there.
  */
 const MIN_REFRESH_GAP_MS = 60_000;
+const REPLACED_TOKEN_WAIT_MS = 1_000;
+const ROTATIONS_KEPT = 8;
 
 /**
  * The sign-in, held in memory only: the access token lives in this closure and nowhere else (no storage, no cookie the
@@ -304,6 +314,7 @@ export function createSessionController(
   let failures = 0;
   /** The refresh a 401 on an expired token started (a tab that slept or was offline); further 401s wait for it. */
   let healing: Promise<void> | null = null;
+  let cookieGaveInPlaceOfRefused: { token: string; at: number } | null = null;
   /** When the last silent refresh was asked for, by this tab's clock: the next one waits at least MIN_REFRESH_GAP_MS. */
   let lastSilentAt = Number.NEGATIVE_INFINITY;
   let boot: Promise<void> | null = null;
@@ -339,7 +350,21 @@ export function createSessionController(
     }, delay);
   }
 
+  const rotatedFrom = new Map<string, string>();
   function set(next: SessionState) {
+    const before = state.session;
+    const after = next.session;
+    if (
+      before &&
+      after &&
+      before.accessToken !== after.accessToken &&
+      !before.subAccountId &&
+      !after.subAccountId &&
+      before.userId === after.userId
+    ) {
+      rotatedFrom.set(before.accessToken, before.userId);
+      for (const old of rotatedFrom.keys()) if (rotatedFrom.size > ROTATIONS_KEPT) rotatedFrom.delete(old);
+    }
     state = next;
     for (const listener of [...listeners]) listener();
   }
@@ -548,6 +573,39 @@ export function createSessionController(
       void reenter('keep');
     } else if (!current.subAccountId) adopt(rotated);
   }
+  function replacedWithin(token: string, ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(wait);
+        listeners.delete(check);
+        resolve();
+      };
+      const check = () => {
+        if (state.session?.accessToken !== token) done();
+      };
+      const wait = setTimeout(done, ms);
+      listeners.add(check);
+      check();
+    });
+  }
+  async function replaced(session: Session) {
+    const started = epoch;
+    const still = () => epoch === started && state.session?.accessToken === session.accessToken;
+    await refresher.noTabRefreshing();
+    if (still()) await replacedWithin(session.accessToken, REPLACED_TOKEN_WAIT_MS);
+    if (!still()) return;
+    const given = cookieGaveInPlaceOfRefused;
+    if (given?.token === session.accessToken && now() - given.at < MIN_REFRESH_GAP_MS) {
+      clear();
+      return;
+    }
+    if (now() - lastSilentAt < BACKOFF_FIRST_MS) return;
+    disarm();
+    await silent(session);
+    const next = state.session;
+    if (next && next.accessToken !== session.accessToken && !next.subAccountId)
+      cookieGaveInPlaceOfRefused = { token: next.accessToken, at: now() };
+  }
   async function bootRefresh() {
     // Already signed in (a harness or a sign-in that beat the boot): nothing to restore, and no cookie rotation to spend.
     if (state.session) return;
@@ -556,6 +614,7 @@ export function createSessionController(
     if (outcome.kind === 'session') refreshedAt = now();
     if (epoch !== started || state.session) return;
     if (outcome.kind === 'session') {
+      tell({ type: 'session', session: outcome.session });
       const remembered = memory.read();
       // A reload of a tab that acted as a sub-account: ask for it again on the main token before the rooms paint.
       if (remembered && remembered.userId === outcome.session.userId) {
@@ -588,21 +647,33 @@ export function createSessionController(
      * A request on this token came back 401. A tab acting as a sub-account asks for it again (its session may have just
      * been rotated). A token past its own expiry by this tab's clock is a refresh the tab missed (it slept, so its timer
      * never ran, or ran while the network was gone): it is refreshed from the cookie at once, at most once every
-     * BACKOFF_FIRST_MS, and only a refused refresh signs out. Any other tab is signed out. A sub-account tab already
-     * asking, or waiting to ask again, starts nothing new on a 401: the pauses keep growing.
+     * BACKOFF_FIRST_MS, and only a refused refresh signs out. A token that has not expired may be one another tab's
+     * refresh just replaced: once no tab is refreshing the tab takes the token that tab shares, or else asks the cookie,
+     * and only a refused cookie, or a refused token the cookie just gave, signs out. A sub-account tab already asking,
+     * or waiting to ask again, starts nothing new on a 401: the pauses keep growing. It answers with the main-account token
+     * that replaced the refused one, for the read to be sent again once, or with nothing.
      */
-    unauthorized(requestToken: string | undefined) {
-      if (!requestToken || state.session?.accessToken !== requestToken) return;
+    unauthorized(requestToken: string | undefined): Promise<string | undefined> {
+      const successor = () => {
+        const held = state.session;
+        return requestToken && held && !held.subAccountId && rotatedFrom.get(requestToken) === held.userId ? held.accessToken : undefined;
+      };
+      if (!requestToken || state.session?.accessToken !== requestToken) return Promise.resolve(successor());
       const session = state.session;
       if (!session.subAccountId || !wanted) {
-        if (!(Date.parse(session.expiresAt) <= now())) clear();
-        else if (!healing && now() - lastSilentAt >= BACKOFF_FIRST_MS) {
+        if (!(Date.parse(session.expiresAt) <= now())) {
+          healing ??= replaced(session).finally(() => {
+            healing = null;
+          });
+        } else if (!healing && now() - lastSilentAt >= BACKOFF_FIRST_MS) {
           disarm();
           healing = silent(session).finally(() => {
             healing = null;
           });
         }
+        return (healing ?? Promise.resolve()).then(successor, successor);
       } else if (!reentry && reentryTimer === undefined) void reenter('keep');
+      return Promise.resolve(undefined);
     },
     /** Idempotent: the boot refresh runs once however often this is called (React StrictMode mounts twice). */
     start(): Promise<void> {
