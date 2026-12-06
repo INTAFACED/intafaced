@@ -88,6 +88,16 @@ test('a raw browser control in the room is a finding; a kit part and the shell a
     '<button>Raw</button><input type="text" aria-label="Raw"><select aria-label="Pick"><option>A</option></select><button class="lt-button">Kit</button><div class="lt-field"><textarea aria-label="Kit"></textarea></div><button style="display:none">Hidden</button>',
   );
   assert.deepEqual(kit.findings['kit-control'], ['raw <button>', 'raw <input type=text>', 'raw <select>']);
+  // The kit's own buttons: a chart's mark drawn as a button and a folding section's head.
+  const own = await kitOn(
+    '<button class="lt-chart-mark">Entry</button><div class="lt-disclosure"><h3 class="lt-disclosure-head"><button>More</button></h3></div>',
+  );
+  assert.equal(own.findings['kit-control'], undefined);
+  // A raw control in a kit panel, or in a folding section's body, is still the room's.
+  const inKit = await kitOn(
+    '<section class="lt-panel"><button>Raw</button></section><div class="lt-disclosure"><div class="lt-disclosure-body"><textarea aria-label="Raw"></textarea></div></div>',
+  );
+  assert.deepEqual(inKit.findings['kit-control'], ['raw <button>', 'raw <textarea>']);
 });
 
 test('a font, type size, radius, row height, duration or easing outside the desk set is a finding', { skip }, async () => {
