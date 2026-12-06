@@ -932,8 +932,9 @@ test(`${J} outside: run notices by email, SMS or push show their vendor notice a
   );
   if (!declared) throw new Error(BLOCKED.outside);
 
-  // Green only on a real notice: a run finished on the person's own session writes exactly one inbox row, read back
-  // from the notify service, and each out-of-app channel whose vendor is unset carries exactly its vendor notice.
+  // Green only on a real notice: each background run finished on the person's own session writes exactly one inbox
+  // row, read back from the notify service, and the out-of-app channel it asked for, its vendor unset, carries exactly
+  // its vendor notice.
   const name = `${J} outside`;
   const notifyCall = (procedure, input) => as(agents.account(), `/api/notify/trpc/${procedure}`, input);
   // The stack wires no email, SMS or push vendor (its notify profile sets none), so every channel already starts blank
@@ -945,24 +946,45 @@ test(`${J} outside: run notices by email, SMS or push show their vendor notice a
     expect(row.notConnected, `${name}: the ${channel} vendor notice`).toBe(`vendor.${channel}`);
   }
 
+  // The notice is the background run's (packages/events agentRunCompleted): a run started from the person's own session
+  // in the background, asking to be told on one channel. One run per channel, each its own notice.
   const sessionId = ok(await personCall('session.open', { agentId: 'navigator' }, 'POST')).id;
-  let runId;
+  const runs = {};
   try {
-    runId = ok(await personRun(sessionId, `${J}:outside:${sessionId}`, kept('task'), ASK)).runId;
+    for (const channel of CHANNELS) {
+      runs[channel] = ok(
+        await personCall(
+          'run.background.start',
+          { sessionId, requestId: `${J}:outside:${sessionId}:${channel}`, task: kept('task'), ask: LATER_ASK, steps: 1, notice: channel },
+          'POST',
+        ),
+      ).runId;
+    }
+    for (const channel of CHANNELS) {
+      await expect
+        .poll(async () => ok(await personCall('run.background.get', { runId: runs[channel] })).state, {
+          message: `${name}: the ${channel} run completes`,
+          timeout: 30_000,
+        })
+        .toBe('completed');
+    }
   } finally {
     ok(await personCall('session.close', { sessionId }, 'POST'));
   }
-  const ofRun = async () =>
-    ok(await notifyCall('notify.list', { limit: 100 })).items.filter(
-      ({ kind, params }) => kind === 'agents.run.completed' && params.runId === runId,
-    );
-  await expect.poll(async () => (await ofRun()).length, { message: `${name}: exactly one inbox row` }).toBe(1);
-  const [notice] = await ofRun();
-  const deliveries = ok(await notifyCall('notify.deliveries', { notificationId: notice.id }));
   for (const channel of CHANNELS) {
-    expect(
-      deliveries.filter((row) => row.channel === channel).map(({ status, refusalCode }) => ({ status, refusalCode })),
-      `${name}: the ${channel} delivery refused for its unset vendor`,
-    ).toEqual([{ status: 'refused', refusalCode: 'channel.not_configured' }]);
+    const ofRun = async () =>
+      ok(await notifyCall('notify.list', { limit: 100 })).items.filter(
+        ({ kind, params }) => kind === 'agents.run.completed' && params.runId === runs[channel],
+      );
+    await expect.poll(async () => (await ofRun()).length, { message: `${name}: exactly one inbox row for the ${channel} run` }).toBe(1);
+    const [notice] = await ofRun();
+    const deliveries = ok(await notifyCall('notify.deliveries', { notificationId: notice.id }));
+    // Only the channel the person asked for goes out of app, and it refuses for its unset vendor.
+    for (const other of CHANNELS) {
+      expect(
+        deliveries.filter((row) => row.channel === other).map(({ status, refusalCode }) => ({ status, refusalCode })),
+        `${name}: the ${channel} run's ${other} delivery`,
+      ).toEqual(other === channel ? [{ status: 'refused', refusalCode: 'channel.not_configured' }] : []);
+    }
   }
 });
