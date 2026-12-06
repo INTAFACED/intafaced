@@ -273,7 +273,7 @@ export async function approvePqTradingKey(
 }
 
 /** What each withdrawal-address action signs as its first field: the account's own constants. */
-export const WITHDRAWAL_ADDRESS_ACTION = {
+const WITHDRAWAL_ADDRESS_ACTION = {
   add: keccak256(toHex('INTAFACED post-quantum account v1: add withdrawal address')),
   cancel: keccak256(toHex('INTAFACED post-quantum account v1: cancel withdrawal address')),
 } as const;

@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { z } from 'zod';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { Button, Field, Tag } from '@intafaced/ui/lit';
 import type { Refusal } from '@intafaced/ui/lit/templates';
@@ -10,38 +9,13 @@ import { useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import { useNow } from '../../../shared/use-now';
 import { addressApprovalFrom, addressApprovalLink, LIVE_ADDRESS_DELAY_SECONDS } from './pq-address-approval';
+import { dropAddressTrip, keepAddressTrip, readAddressTrip } from './pq-address-trip';
 import { signedBack } from './pq-approval';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy, waitText } from './post-quantum-copy';
 import { POST_QUANTUM_PATH } from './signing-link';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-
-/**
- * The round trip to the signing page for one address: what was asked, and the visit it belongs to. Only public values:
- * kept in this tab's sessionStorage until the page that comes back has used it, whatever the answer.
- */
-const TRIP_KEY = 'intafaced.pq-address-trip';
-const tripSchema = z.object({
-  visit: z.string().regex(/^[0-9a-f]{32}$/),
-  userId: z.string(),
-  account: z.string(),
-  action: z.enum(['add', 'cancel']),
-  to: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
-  deadline: z.string(),
-});
-type Trip = z.infer<typeof tripSchema>;
-
-function readTrip(): Trip | null {
-  try {
-    const parsed = tripSchema.safeParse(JSON.parse(sessionStorage.getItem(TRIP_KEY) ?? 'null'));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-const keepTrip = (trip: Trip) => sessionStorage.setItem(TRIP_KEY, JSON.stringify(trip));
-const dropTrip = () => sessionStorage.removeItem(TRIP_KEY);
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 /** How often the list looks at the clock, so a waiting address turns usable on screen when its wait ends. */
@@ -63,7 +37,7 @@ export function PqAddresses(props: { api: ApiClient; userId: string; account: Pr
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [back] = useState(() => {
-    const trip = readTrip();
+    const trip = readAddressTrip();
     const signed = trip && trip.userId === userId && trip.account === owner ? signedBack(window.location.hash, trip.visit) : null;
     return trip && signed ? { trip, signed } : null;
   });
@@ -91,7 +65,7 @@ export function PqAddresses(props: { api: ApiClient; userId: string; account: Pr
       const prepared = await pq.withdrawalAddressPrepare(action, address);
       if (!prepared.ok) return refused(title, prepared);
       const visit = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-      keepTrip({ visit, userId, account: owner, action, to: prepared.data.to, deadline: prepared.data.deadline });
+      keepAddressTrip({ visit, userId, account: owner, action, to: prepared.data.to, deadline: prepared.data.deadline });
       leaveTo(addressApprovalLink(window.location.origin, visit, addressApprovalFrom(prepared.data, account)));
     });
 
@@ -100,7 +74,7 @@ export function PqAddresses(props: { api: ApiClient; userId: string; account: Pr
     navigate(POST_QUANTUM_PATH, true);
     void once('approving', async () => {
       const sent = await pq.withdrawalAddressSend({ action: trip.action, to: trip.to, deadline: trip.deadline, ...signed });
-      dropTrip();
+      dropAddressTrip();
       if (!sent.ok) return refused(trip.action === 'add' ? t('addressRefusedTitle') : t('cancelAddressRefusedTitle'), sent);
       if (trip.action === 'add') setTo('');
       setEpoch((n) => n + 1);
