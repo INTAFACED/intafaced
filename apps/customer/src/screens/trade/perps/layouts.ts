@@ -170,8 +170,7 @@ export function firstLayouts(
 /**
  * A preset's arrangements before its current one, each panel's grid by its id: a layout kept in one of them, which nobody
  * arranged since, is drawn in the preset's current arrangement (`withCurrentPreset`). Trade's before issue 13097 kept its
- * order ticket below the window with the recent orders over a taller positions; issue 13097's put the chart over the
- * positions and the order ticket over the recent orders, in the window, until the redesign's S01 (issue 13830).
+ * order ticket below the window.
  */
 const RETIRED: Partial<Record<DeskPerpPresetId, readonly Record<string, { type: string; grid: DeskPanel['grid'] }>[]>> = {
   trade: [
@@ -182,14 +181,6 @@ const RETIRED: Partial<Record<DeskPerpPresetId, readonly Record<string, { type: 
       orders: { type: 'orders', grid: { x: 18, y: 0, w: 6, h: 11 } },
       positions: { type: 'positions', grid: { x: 18, y: 11, w: 6, h: 13 } },
       order: { type: 'order-entry', grid: { x: 18, y: 24, w: 6, h: 24 } },
-    },
-    {
-      account: { type: 'account', grid: { x: 0, y: 0, w: 6, h: 10 } },
-      markets: { type: 'watchlist', grid: { x: 0, y: 10, w: 6, h: 14 } },
-      chart: { type: 'chart', grid: { x: 6, y: 0, w: 12, h: 14 } },
-      positions: { type: 'positions', grid: { x: 6, y: 14, w: 12, h: 10 } },
-      order: { type: 'order-entry', grid: { x: 18, y: 0, w: 6, h: 18 } },
-      orders: { type: 'orders', grid: { x: 18, y: 18, w: 6, h: 6 } },
     },
   ],
 };

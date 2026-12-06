@@ -129,6 +129,17 @@ describe('SqlSpotConditionalStore on Postgres (trade.user_venue_spot_conditional
     expect(await store.move(r.id, 'armed', 'firing', new Date(), { whilePriced: { trigger: a('90'), limit: a('89') } })).toBe(true);
   });
 
+  it('records a cancel asked while the exits are placing without ending the row; the placement then cannot open it', async () => {
+    const r = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000d1', 'asked-1'));
+    expect(await store.move(r.id, 'placing', 'placing', new Date(), { cancelReason: 'cancelled' })).toBe(true);
+    expect(await store.get(USER, r.id)).toMatchObject({ status: 'placing', cancelReason: 'cancelled' });
+    expect(await store.move(r.id, 'placing', 'open', new Date(), { unlessCancelAsked: true })).toBe(false);
+    expect(await store.move(r.id, 'placing', 'cancelling', new Date())).toBe(true);
+    expect(await store.move(r.id, 'cancelling', 'cancelled', new Date())).toBe(true);
+    const plain = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000d2', 'asked-2'));
+    expect(await store.move(plain.id, 'placing', 'open', new Date(), { unlessCancelAsked: true })).toBe(true);
+  });
+
   it('refuses a row whose fields do not fit its kind', async () => {
     await expect(
       store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000c5', 'bad-1', { kind: 'stop_limit', takeProfitPrice: a('1') })),
