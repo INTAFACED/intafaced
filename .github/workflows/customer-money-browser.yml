@@ -81,7 +81,7 @@ jobs:
         run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs
 
       # The perp desk's docked frame on the demo world: the whole chart shows above the positions panel (#12036). Three
-      # workers on this four-core runner, so the step stays well inside the job's limit (#13967).
+      # workers on this four-core runner, so the step stays well inside the job's limit.
       - name: Perp desk frame on the demo world
         if: ${{ !cancelled() }}
         run: pnpm exec playwright test --config apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs

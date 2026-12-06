@@ -18,8 +18,8 @@ const config = defineConfig({
   testDir: here,
   testMatch: 'desk-fit/*.pw.mjs',
   // Three at once: each test has its own page, its own routes and its own demo node on an ephemeral port, so none shares
-  // state. Two at a time the step took about 11 of the Money browser checks' 20 minutes and grows with every desk check
-  // (#13967; held by tooling/ci/money-browser-time.test.mjs).
+  // state. Fewer leaves the Money browser checks too little of their 20 minutes as desk checks are added (held by
+  // tooling/ci/money-browser-time.test.mjs).
   workers: 3,
   retries: 0,
   timeout: 60000,
