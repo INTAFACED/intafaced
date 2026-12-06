@@ -1269,7 +1269,9 @@ test('the time limit is read from the workflow, and only a job that ran that lon
   assert.equal(revive.checkLimitMinutes?.(HELD_CHECKS[0]), T_LIMIT);
   assert.equal(revive.checkLimitMinutes?.(HELD_CHECKS[1]), null, "CI's held pass reads test files, not stopped steps");
   const money = readFileSync(new URL(`../../.github/workflows/${HELD_CHECKS[0].file}`, import.meta.url), 'utf8');
-  assert.equal(revive.jobLimitMinutes?.(money, HELD_CHECKS[0].job), T_LIMIT);
+  // #14094: the roll-up only judges; its parts run the steps, and every part the check names is a job of the workflow.
+  for (const part of HELD_CHECKS[0].parts) assert.equal(revive.jobLimitMinutes?.(money, part), T_LIMIT, `${part}: a job of the workflow`);
+  assert.equal(revive.jobLimitMinutes?.(money, HELD_CHECKS[0].job), 5, "the roll-up's own limit is not the parts'");
   assert.equal(revive.jobLimitMinutes?.(money, 'Start the seal'), 70, "the next job's limit is its own");
   assert.equal(revive.jobLimitMinutes?.(money, 'No such job'), null);
   const stopped = stoppedJobs(PERP, '2026-12-06T00:45:19Z', '2026-12-06T01:05:36Z');
@@ -1278,6 +1280,21 @@ test('the time limit is read from the workflow, and only a job that ran that lon
   assert.equal(revive.timedOut?.(stopped[0], null), false);
   assert.deepEqual(failedStepsOf(stopped, 'Money browser checks', T_LIMIT), [PERP]);
   assert.deepEqual(failedStepsOf(stopped, 'Money browser checks'), [], 'with no limit a cancelled step is no red, as before');
+});
+
+test("#14094: a red desk part and the roll-up after it are the check's own red; any other red job is the pull request's", () => {
+  const { job, parts } = HELD_CHECKS[0];
+  const run = (deskConclusion, other) => [
+    { id: 1, name: 'Money rooms', conclusion: 'success', steps: [{ name: 'Money screen in the harness', conclusion: 'success' }] },
+    { id: 2, name: 'Perp desk frame (1/2)', conclusion: 'success', steps: [{ name: PERP, conclusion: 'success' }] },
+    { id: 3, name: 'Perp desk frame (2/2)', conclusion: deskConclusion, steps: [{ name: PERP, conclusion: deskConclusion }] },
+    { id: 4, name: job, conclusion: deskConclusion, steps: [{ name: 'Every part passed', conclusion: deskConclusion }] },
+    { id: 5, name: 'Start the seal', conclusion: other ?? 'success', steps: [] },
+  ];
+  assert.deepEqual(failedStepsOf(run('failure'), job, T_LIMIT, parts), [PERP, 'Every part passed']);
+  assert.equal(failedStepsOf(run('failure', 'failure'), job, T_LIMIT, parts), null);
+  assert.equal(failedStepsOf(run('failure'), job, T_LIMIT), null, 'without its parts, a desk part is another job');
+  assert.equal(revive.isCheckJob('Perp desk frame (2/2) again', job, parts), false);
 });
 
 test('planted: a run a newer push stopped, main still stopped by its limit, or a stop on a step main never stopped on stays as it is', async () => {

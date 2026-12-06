@@ -573,13 +573,13 @@ describe('the settings dialog’s Chart pages', () => {
     expect(box('compareName').checked, 'a compared market starts without its name on the label (#13058)').toBe(false);
     pick('studyLastLine');
     expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLine: true });
-    expect(sw('countdown').getAttribute('aria-checked')).toBe('false');
-    act(() => sw('countdown').click());
+    expect(box('countdown').checked, 'the countdown is a tick under the main market, as in the redesign (S07b)').toBe(false);
+    pick('countdown');
     expect(held.chart?.countdown).toBe(true);
     act(() => sw('mainMarkers').click());
     draw();
     expect(held.chart?.mainMarkers).toBe(false);
-    expect(sw('countdown').disabled, 'the countdown is its own setting (#13058)').toBe(false);
+    expect(box('countdown').disabled, 'the countdown is its own setting (#13058)').toBe(false);
     expect(box('mainPriceLine').disabled).toBe(true);
   });
 

@@ -7,14 +7,13 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { DEVICE_KEY, EDGE, ORIGIN, ROOT, api, fromUnits, fund, journeyState, json, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { addAuthenticator } from './identity-factors.mjs';
-import { CHAIN_ID, TOKEN_USD, fundOnTestChain } from './dex.mjs';
+import { CHAIN_ID, TOKEN_USD } from './dex.mjs';
 import { installTestWallet, TEST_WALLET, testWalletKey } from './test-wallet.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueRecord } from './venue.mjs';
-import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
-import { TEST_VENUE_DEPOSIT_ADDRESS } from '../../../../tooling/scripts/local-test-venue.mjs';
 import { bankPerson, cardsOf, staffDoors, stepUpRuleOf } from './bank-desk.mjs';
 import { data as reply } from './campaign-desk.mjs';
-import { chainTransfers, chainUsd, mineBlocks, tokenUsdUnits as usdUnits } from './chain-node.mjs';
+import { chainTransfers, chainUsd, tokenUsdUnits as usdUnits } from './chain-node.mjs';
+import { rewardFunds } from './reward-funds.mjs';
 import { userVenue } from './venue-room.mjs';
 
 // J-bank-13, in the running app (docs/roadmap/journeys.json): I get a card. One TEST account, signed up in Germany,
@@ -713,35 +712,11 @@ async function earnBuilderFees(session) {
 }
 
 /**
- * Pays INTAFACED's TEST rewards wallet from our own TEST builder fees, as the launch money model moves them: the TEST
- * trader sends 20 TEST USD to the TEST venue's deposit address on the chain (so the venue holds tokens to pay a withdrawal
- * from), then the TEST venue records a claim of our unclaimed builder fees (its TEST claim control). svc-trade books it
- * collected and sweeps what is above the TEST float to the rewards wallet; nothing here moves our money itself.
+ * Pays INTAFACED's TEST rewards wallet from our own TEST builder fees: reward-funds.mjs's claim, by the same TEST trader,
+ * covers every unclaimed fee, a retry's earlier attempt included (claim-cover.mjs), never a fixed amount. This file
+ * earns its fees its own way, so it names the builder address. It funds no pot through it.
  */
-async function claimOurBuilderFees(builder) {
-  fundOnTestChain(traderOwner, 'venue');
-  const { createWalletClient, encodeFunctionData, http, parseAbiItem } = await import('viem');
-  const chain = {
-    id: CHAIN_ID,
-    name: 'TEST chain',
-    nativeCurrency: { name: 'TEST ETH', symbol: 'ETH', decimals: 18 },
-    rpcUrls: { default: { http: [GATE_URL] } },
-  };
-  const before = await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS);
-  const wallet = createWalletClient({ account: traderKey, chain, transport: http(GATE_URL) });
-  await wallet.sendTransaction({
-    to: TOKEN_USD.address,
-    data: encodeFunctionData({
-      abi: [parseAbiItem('function transfer(address to, uint256 value) returns (bool)')],
-      functionName: 'transfer',
-      args: [TEST_VENUE_DEPOSIT_ADDRESS, 20_000_000n],
-    }),
-  });
-  await mineBlocks(4);
-  expect(await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS)).toBe(before + 20_000_000n);
-  const claimed = await testVenue('/test/builder-claim', { builder });
-  expect(claimed.status, JSON.stringify(claimed.body)).toBe(200);
-}
+const { claimOurBuilderFees } = rewardFunds({ J, RUN, operators: null });
 
 /** The person's own campaigns API through Edge, on the bank client's session. */
 async function campaignsAs(api, procedure, input) {
