@@ -372,8 +372,9 @@
     color: var(--lit-text-2);
   }
 
-  /* Old screens, and the public frame, inside the new shell */
+  /* Old screens inside the new shell, rooms that left the old element sheet, and the public frame */
   .legacy-room,
+  .desk-room,
   .public-shell {
     min-inline-size: 0;
   }
