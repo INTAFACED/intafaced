@@ -451,6 +451,17 @@
   margin: 0;
   padding: 0.5rem 1.142857143rem;
 }
+.pdc-price-lines {
+  border-block-start: 1px solid var(--lit-line);
+}
+.pdc-price-lines form {
+  display: grid;
+  gap: 0.5rem;
+}
+.pdc-price-lines ul {
+  list-style: none;
+  padding-inline: 0;
+}
 .lo-drawing-menu .dw-layer {
   block-size: auto;
   overflow: visible;
