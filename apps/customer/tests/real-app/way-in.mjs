@@ -20,8 +20,19 @@ export async function typeCode(page, code) {
   await sheet(page).getByRole('button', { name: 'Continue', exact: true }).click();
 }
 
-/** From `/register` (the desk with the sheet open) to "About you", with the code mailed to this new address. */
-export async function reachAboutYou(page, who, { open = () => page.goto('/register') } = {}) {
+/**
+ * Opens the sheet as a visitor does: the front page, then the top bar's "Sign up". Never `page.goto('/register')`: that
+ * address only forwards to the desk with the sheet open, so no menu path reaches it and a step that typed it is not
+ * proven (tooling/ci/menu-reach.mjs; run 20210 dropped J-identity-22 #1 for it).
+ */
+export async function openSignUp(page) {
+  await page.goto('/');
+  await page.getByRole('banner').getByRole('link', { name: 'Sign up', exact: true }).click();
+  await expect(sheet(page)).toBeVisible();
+}
+
+/** From the sheet `open` opens (by default the top bar's "Sign up") to "About you", with the code mailed to this new address. */
+export async function reachAboutYou(page, who, { open = () => openSignUp(page) } = {}) {
   await open();
   const seen = mailedCodes(who.email).length;
   await askCode(page, who.email);

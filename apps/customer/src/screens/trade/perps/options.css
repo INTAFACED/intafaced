@@ -48,6 +48,11 @@
   line-height: 1.1;
   text-align: center;
 }
+.pdo-asof {
+  display: block;
+  color: var(--muted);
+  font-size: 0.7143rem;
+}
 .pdo-ask {
   display: flex;
   justify-content: flex-end;

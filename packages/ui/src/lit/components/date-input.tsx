@@ -122,12 +122,12 @@ export function DateInput({ type = 'date', locale, className, value, defaultValu
   );
 }
 
-const isDayType = (type: string | undefined): type is 'date' | 'datetime-local' => type === 'date' || type === 'datetime-local';
+const isDayType = (type: string | undefined): type is DateKind => type === 'date' || type === 'datetime-local' || type === 'month';
 
 /**
- * The one box a field draws: a `DateInput` for a day or a day and a time, the plain native box for anything else. Every
- * field (the kit's `Field` and `TextField`, and the app's own field wrappers) draws through this, so no field writes a
- * day in the browser's language.
+ * The one box a field draws: a `DateInput` for a day, a day and a time, or a month, the plain native box for anything
+ * else. Every field (the kit's `Field` and `TextField`, and the app's own field wrappers) draws through this, so no field
+ * writes a day or a month in the browser's language.
  */
 export function DateOrInput({ ref, type, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> }) {
   if (isDayType(type)) return <DateInput {...props} type={type} ref={ref} />;
