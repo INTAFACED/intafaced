@@ -53,6 +53,7 @@ import {
   closingSide,
   coverage,
   exitWrongSide,
+  movedSize,
   protectionClientId,
   sizeToClose,
   whereItRests,
@@ -283,10 +284,12 @@ export function ProtectDialog({
   const left = () => waitStop.current?.signal.aborted === true;
 
   /**
-   * Move a stop that rests on the venue to a new trigger (J-derivatives-35 #4): the venue holds a trigger order, so its old
-   * one is cancelled, then the new one placed on the same size, side and source, each signed once. Between the two the
-   * position has no stop, as with the breakeven stop (svc-trade protections.ts `breakeven`); a failed second step says so.
-   * Both are reduce-only, so a daily loss limit never holds them.
+   * Move a stop that rests on the venue to a new trigger (J-derivatives-35 #4): the venue holds a trigger order, so the new
+   * one is placed first, on the same side and source and on no more than the position holds now (a part closed since
+   * leaves the old stop larger than the position), and the old one cancelled only once the venue took it, each
+   * signed once. A move never leaves the position less protected than before: a new stop not placed leaves the
+   * old one resting, and an old one not cancelled leaves both resting, each said in words. Both are reduce-only, so a
+   * daily loss limit never holds them.
    */
   async function refusalOnMarkNow(p: ProtectionView, trigger: string): Promise<Refusal | null> {
     const held = { kind: kindWords(t, p.kind).toLowerCase(), from: canonical(p.triggerPrice ?? '') };
@@ -317,9 +320,7 @@ export function ProtectDialog({
     try {
       const crossed = await refusalOnMarkNow(p, canonical(trigger));
       if (crossed) return { refusal: crossed };
-      const cancelled = await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey });
-      const notCancelled = refusalOf(cancelled, (r) => outcomeText(v, r));
-      if (notCancelled) return { refusal: notCancelled };
+      const held = { kind: kindWords(t, p.kind).toLowerCase(), from: canonical(p.triggerPrice ?? ''), to: canonical(trigger) };
       const clientOrderId = protectionClientId(Date.now(), counter.current++);
       const created = await connected(() =>
         createThroughHolds({
@@ -327,21 +328,28 @@ export function ProtectDialog({
           symbol: p.symbol,
           kind: p.kind,
           side: p.side,
-          quantity: canonical(p.quantity),
+          quantity: canonical(movedSize(p.quantity, position?.size ?? null)),
           triggerSource: p.triggerSource,
           triggerPrice: canonical(trigger),
           clientOrderId,
+          ...(p.venueClientOrderId ? { replaces: p.venueClientOrderId } : {}),
           signer: chosen.signer,
         }),
       );
-      if (left()) return { refusal: { message: t('Move unprotected', { detail: t('Arm still waiting') }), code: null } };
+      if (left()) return { refusal: { message: t('Move not placed', { detail: t('Arm still waiting'), ...held }), code: null } };
       if (!created.ok) {
         const detail = heldReadSeconds(created) !== null ? t('Arm still waiting') : created.message;
-        return { refusal: { message: t('Move unprotected', { detail }), code: created.code ?? null } };
+        return { refusal: { message: t('Move not placed', { detail, ...held }), code: created.code ?? null } };
       }
-      if (created.data.restsOn !== 'venue') return { moved: true };
-      const placed = refusalOf(await sign(created.data), (r) => outcomeText(v, r));
-      return placed ? { refusal: { message: t('Move unprotected', { detail: placed.message }), code: placed.code } } : { moved: true };
+      if (created.data.restsOn === 'venue') {
+        const placed = refusalOf(await sign(created.data), (r) => outcomeText(v, r));
+        if (placed) return { refusal: { message: t('Move not placed', { detail: placed.message, ...held }), code: placed.code } };
+      }
+      const cancelled = await run({ kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey });
+      const notCancelled = refusalOf(cancelled, (r) => outcomeText(v, r));
+      if (notCancelled)
+        return { refusal: { message: t('Move old kept', { detail: notCancelled.message, ...held }), code: notCancelled.code } };
+      return { moved: true };
     } finally {
       busy.current = false;
       setSending(false);

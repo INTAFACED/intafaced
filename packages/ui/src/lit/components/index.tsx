@@ -241,13 +241,17 @@ export function Field({ label, hint, error, before, after, id, className, ...res
   );
 }
 
-export type SelectOption = string | { value: string; label: string };
+export type SelectOption = string | { value: string; label: string; lang?: string; dir?: 'ltr' | 'rtl' };
 
 export type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'children'> & {
-  label: string;
+  /** The words over the select (or, in a row, at its start); words a room marks with their language stay marked. */
+  label: React.ReactNode;
+  /** Each choice, with its own `lang` and `dir` where its words are in another language than the page. */
   options: readonly SelectOption[];
   onChange?: (value: string) => void;
-  hint?: string;
+  hint?: React.ReactNode;
+  /** `row`: one settings row, its words and hint at the start and the select at the end (the desk's settings page). */
+  layout?: 'row';
 };
 
 /**
@@ -255,17 +259,21 @@ export type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'o
  * through `aria-labelledby` (unless the caller names it with `aria-label`): a select inside its label would otherwise be named by the label and its chosen option
  * ("Status All statuses").
  */
-export function Select({ label, options, onChange, hint, className, ...rest }: SelectProps) {
+export function Select({ label, options, onChange, hint, layout, className, ...rest }: SelectProps) {
   const labelId = `${React.useId()}-label`;
   return (
-    <label className={clsx('lt-field', className)}>
+    <label className={clsx('lt-field', className)} data-layout={layout}>
       <span id={labelId}>{label}</span>
       <select aria-labelledby={rest['aria-label'] ? undefined : labelId} {...rest} onChange={(e) => onChange?.(e.target.value)}>
         {options.map((o) => {
           const value = typeof o === 'string' ? o : o.value;
-          return (
+          return typeof o === 'string' ? (
             <option key={value} value={value}>
-              {typeof o === 'string' ? o : o.label}
+              {o}
+            </option>
+          ) : (
+            <option key={value} value={value} lang={o.lang} dir={o.dir}>
+              {o.label}
             </option>
           );
         })}
@@ -279,12 +287,14 @@ export type CheckboxProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 't
   /** The words beside the box. A box whose words don't name it alone (a column of "Allowed" ticks) also takes an `aria-label`. */
   children: React.ReactNode;
   onCheckedChange?: (checked: boolean) => void;
+  /** `row`: one settings row, its words at the start and the box at the end, drawn as an on and off switch (still a tick box to the reader). */
+  layout?: 'row';
 };
 
 /** A tick box and its words, one row, the browser's own control in the kit's accent. */
-export function Checkbox({ children, onCheckedChange, className, ...rest }: CheckboxProps) {
+export function Checkbox({ children, onCheckedChange, layout, className, ...rest }: CheckboxProps) {
   return (
-    <label className={clsx('lt-field', className)}>
+    <label className={clsx('lt-field', className)} data-layout={layout}>
       <input {...rest} type="checkbox" onChange={(e) => onCheckedChange?.(e.target.checked)} />
       <span>{children}</span>
     </label>

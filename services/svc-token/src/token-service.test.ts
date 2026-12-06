@@ -9,6 +9,8 @@ import { MemoryEventBus } from '@intafaced/events';
 import {
   MemoryLedger,
   LedgerError,
+  InsufficientFundsError,
+  stampPostAttempts,
   formatAmount,
   parseAmount as amt,
   recipes,
@@ -440,6 +442,48 @@ describe('svc-token money PG-hard', () => {
       expect(await stakedOf(USER_A)).toBe('1000');
       expect(await balanceOf(USER_A)).toBe('4000');
       expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('keeps the pending claim when a retried stake post is refused for funds after an earlier attempt booked it', async () => {
+      // A funds refusal from attempt 2 proves nothing about attempt 1, which here booked.
+      await fund(USER_A, '1000');
+      const stakeId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+      const realPost = ledger.post.bind(ledger);
+      ledger.post = async (tx) => {
+        if (tx.reason !== 'token.stake') return realPost(tx);
+        await realPost(tx);
+        const refused = new InsufficientFundsError('synthetic-account', 'IFC', '1000', '0');
+        stampPostAttempts(refused, 2);
+        throw refused;
+      };
+
+      await expect(token.stake({ userId: USER_A, amount: amt('1000'), tier: 'flex', stakeId })).rejects.toThrow(/Insufficient/);
+
+      const rows = await sql<Array<{ status: string }>>`SELECT status FROM token.stakes WHERE id = ${stakeId}`;
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe('pending');
+      expect(await stakedOf(USER_A)).toBe('1000');
+      ledger.post = realPost;
+      const recovered = await token.stake({ userId: USER_A, amount: amt('1000'), tier: 'flex', stakeId });
+      expect(recovered.status).toBe('active');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('keeps a pending claim an earlier call left when this re-post is refused for funds, since that call may still land', async () => {
+      // The claim existed before this call, so its earlier post is still in flight; a single
+      // refused attempt now is no proof under the key.
+      await fund(USER_A, '500');
+      const stakeId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+      await sql`
+        INSERT INTO token.stakes (id, user_id, amount, tier, multiplier_bps, started_at, unlocks_at, status)
+        VALUES (${stakeId}, ${USER_A}, ${'1000'}::numeric, 'flex', 10000, now(), null, 'pending')
+      `;
+
+      await expect(token.stake({ userId: USER_A, amount: amt('1000'), tier: 'flex', stakeId })).rejects.toThrow(/Insufficient/);
+
+      const rows = await sql<Array<{ status: string }>>`SELECT status FROM token.stakes WHERE id = ${stakeId}`;
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe('pending');
     });
 
     it('keeps the pending claim when ledger post fails after applying (no post-without-claim)', async () => {
@@ -1798,6 +1842,29 @@ describe('svc-token money PG-hard', () => {
       expect(await burnIfC()).toBe(amt('600'));
       const rows = await sql<Array<{ status: string }>>`SELECT status FROM token.buyback_runs WHERE id = ${runId}`;
       expect(rows[0]?.status).toBe('settled');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('keeps a fresh run when its retried burn is refused for funds after an earlier attempt burned', async () => {
+      // A funds refusal from attempt 2 proves nothing about attempt 1, which here burned.
+      const runId = crypto.randomUUID();
+      const input = { runId, revenueWindow: JULY, revenueTotal: { IFC: '1000' }, tokensBought: amt('1000') };
+      await ledger.post(recipes.mintEmission({ epoch: 0, assetId: 'IFC', amount: amt('1000'), destination: rewardsEngine('IFC') }));
+      const realPost = ledger.post.bind(ledger);
+      ledger.post = async (tx) => {
+        if (tx.reason !== 'token.burn') return realPost(tx);
+        await realPost(tx);
+        const refused = new InsufficientFundsError('synthetic-account', 'IFC', '600', '0');
+        stampPostAttempts(refused, 2);
+        throw refused;
+      };
+
+      await expect(token.settleBuybackFill(input)).rejects.toThrow(/Insufficient/);
+
+      expect(await burnIfC()).toBe(amt('600'));
+      const rows = await sql<Array<{ status: string }>>`SELECT status FROM token.buyback_runs WHERE id = ${runId}`;
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe('pending');
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
