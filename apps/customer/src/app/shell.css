@@ -378,6 +378,15 @@
   .public-shell {
     min-inline-size: 0;
   }
+  /* A room on the desk's kit (LegacyRoom): the kit's parts space its words by their gaps, so a bare heading or paragraph
+     takes no browser margin. Nothing else: its colour, type and controls come from the kit. */
+  :where(.desk-room),
+  :where(.desk-room) * {
+    box-sizing: border-box;
+  }
+  :where(.desk-room) :where(h1, h2, h3, h4, p) {
+    margin: 0;
+  }
 
   /* Dev builds: why a hidden screen is open */
   .dev-ribbon {
@@ -680,7 +689,7 @@
 @media (max-width: 47.9375rem) {
   /* Phone: the brand keeps its name, the controls close up, and signed out the search waits in the page. */
   :root .tb-right {
-    gap: 0.7143rem;
+    gap: min(0.7143rem, 2.6vw);
   }
   :root .tb-search {
     display: none;
@@ -691,7 +700,7 @@
   display: inline-flex;
   align-items: center;
   block-size: 2.2857rem;
-  padding-inline: 0.8571rem;
+  padding-inline: min(0.8571rem, 3.1vw);
   border: 0;
   border-radius: var(--if-space-2);
   font-size: var(--lit-type-label-size);

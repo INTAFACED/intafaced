@@ -117,10 +117,12 @@ describe('the perp desk’s settings menu', () => {
         [...row.querySelectorAll('kbd')].map((k) => k.textContent).join(' '),
       ]),
     ).toEqual([
-      ['Switch layout', 'Option or Alt ← →'],
+      ['Previous layout', 'Option or Alt ←'],
+      ['Next layout', 'Option or Alt →'],
       ['Jump to layout', 'Option or Alt 1–8'],
       ['New layout', 'Option or Alt N'],
       ['Switch panel', 'Shift ↑ ↓ ← →'],
+      ['Select row', '↑ ↓'],
       ['Search', '/ Ctrl or ⌘ K'],
       ['Open Settings', ','],
       ['Open or close these shortcuts', 'Ctrl or ⌘ /'],
@@ -131,14 +133,14 @@ describe('the perp desk’s settings menu', () => {
     expect(titles()).toEqual(['Orders']);
     expect(
       [...dialog.querySelectorAll('.lo-kb-row')].map(
-        (row) => `${row.querySelector('dt')!.textContent}: ${row.querySelector('dd')!.textContent}`,
+        (row) => `${row.querySelector('dt')!.textContent}: ${[...row.querySelectorAll('kbd')].map((k) => k.textContent).join('+')}`,
       ),
     ).toEqual([
       'Buy at market: B',
       'Sell at market: S',
-      'Buy limit at the ask: ShiftB',
-      'Sell limit at the bid: ShiftS',
-      'Edit the size: ShiftQ',
+      'Buy limit at the ask: Shift+B',
+      'Sell limit at the bid: Shift+S',
+      'Edit the size: Shift+Q',
       'Hold to close and cancel open on BTC-PERP: the chart, ladder or asset panel in use, else the desk’s market: F',
     ]);
     act(() => testId('perps-shortcuts-tab-chart')!.click());
@@ -209,7 +211,10 @@ describe('the perp desk’s settings menu', () => {
     const field = document.createElement('input');
     host.append(field);
     const press = (target: Element, init: KeyboardEventInit = {}) =>
-      act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: ',', bubbles: true, cancelable: true, ...init })));
+      act(
+        () =>
+          void target.dispatchEvent(new KeyboardEvent('keydown', { key: ',', code: 'Comma', bubbles: true, cancelable: true, ...init })),
+      );
     press(field);
     press(document.body, { metaKey: true });
     expect(testId('perps-settings')).toBeNull();
@@ -569,13 +574,13 @@ describe('the settings dialog’s Chart pages', () => {
     expect(box('compareName').checked, 'a compared market starts without its name on the label (#13058)').toBe(false);
     pick('studyLastLine');
     expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLine: true });
-    expect(sw('countdown').getAttribute('aria-checked')).toBe('false');
-    act(() => sw('countdown').click());
+    expect(box('countdown').checked, 'the countdown is a tick under the main market, as in the redesign (S07b)').toBe(false);
+    pick('countdown');
     expect(held.chart?.countdown).toBe(true);
     act(() => sw('mainMarkers').click());
     draw();
     expect(held.chart?.mainMarkers).toBe(false);
-    expect(sw('countdown').disabled, 'the countdown is its own setting (#13058)').toBe(false);
+    expect(box('countdown').disabled, 'the countdown is its own setting (#13058)').toBe(false);
     expect(box('mainPriceLine').disabled).toBe(true);
   });
 

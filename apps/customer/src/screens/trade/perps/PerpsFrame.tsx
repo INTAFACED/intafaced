@@ -22,6 +22,7 @@ import { measurePanels, settlePanels } from './desk-settle';
 import { askedToOpen } from './popover';
 import { PLACE_PANEL, layoutHref, layoutOf, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
+import { useBoundKeys } from './desk-keys';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
 import {
   activeLayout,
@@ -90,7 +91,7 @@ export function PerpsFrame(parts: DeskParts) {
   const markets: Markets = { desk: deskMarket, other: { ...deskMarket, symbol: other.symbol } };
   const names = presetNames(t);
   const presets = presetIdsOf(parts.kind);
-  const oneChart = parts.chartPanel !== undefined;
+  const oneChart = parts.kind === 'spot';
   const { book, layouts: held, unkept, problem, hidden, drawnAs } = useLayoutsDesk();
   const [first] = useState(() => book.firstOf(firstLayouts(names, markets, presets)));
   const state: PerpLayouts = held ?? first;
@@ -204,7 +205,7 @@ export function PerpsFrame(parts: DeskParts) {
     if (!wide && order) return void setPicked('order');
     ticket.show();
   });
-  const chartPair = parts.chartPanel === undefined && !(options.contract !== null && holdsOptions(desk));
+  const chartPair = !(options.contract !== null && holdsOptions(desk));
   const ownPair =
     tab === 'order' || (tab === 'chart' && chartPair) || (tab === 'book' && desk.panels.some((panel) => panel.type === 'depth'));
   const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open;
@@ -222,14 +223,20 @@ export function PerpsFrame(parts: DeskParts) {
     });
     if (from === 'scratch') setGallery(true);
   };
+  const boundKeys = useBoundKeys();
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) =>
-    layoutKey(e, move, () => {
-      const now = keyed.current;
-      if (!adding) now.back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      if (adding && now.first) return now.first.focus();
-      now.focusFirst = true;
-      setAdding(true);
-    }),
+    layoutKey(
+      e,
+      move,
+      () => {
+        const now = keyed.current;
+        if (!adding) now.back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        if (adding && now.first) return now.first.focus();
+        now.focusFirst = true;
+        setAdding(true);
+      },
+      boundKeys,
+    ),
   );
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => panelKey(e, layer.current));
   const [inUse, setInUse] = useState<string | null>(null);

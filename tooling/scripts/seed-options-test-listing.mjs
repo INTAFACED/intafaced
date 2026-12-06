@@ -54,10 +54,22 @@ export const testOptionQuotes = () => JSON.stringify(Object.fromEntries(TEST_OPT
  */
 export const testUnderlyingMarks = () => JSON.stringify({ BTC: '60000', ETH: '2000' });
 
-/** 08:00 UTC, the hour option venues expire at, `days` after `now`. */
-function testOptionExpiry(days, now = new Date()) {
-  const at = new Date(now.getTime() + days * DAY_MS);
-  at.setUTCHours(8, 0, 0, 0);
+/**
+ * The first month-end expiry at least `days` after `now`: the last Friday of its month at 08:00 UTC, the day and hour the
+ * outside options market lists its monthly contracts on, so a paper contract's quote is that market's own contract on
+ * the same terms (svc-trade `TRADE_OPTIONS_QUOTE_SOURCE`).
+ */
+export function testOptionExpiry(days, now = new Date()) {
+  const earliest = new Date(now.getTime() + days * DAY_MS);
+  for (let month = 0; ; month += 1) {
+    const at = lastFridayAt8(earliest.getUTCFullYear(), earliest.getUTCMonth() + month);
+    if (at.getTime() >= earliest.getTime()) return at;
+  }
+}
+
+function lastFridayAt8(year, month) {
+  const at = new Date(Date.UTC(year, month + 1, 0, 8));
+  at.setUTCDate(at.getUTCDate() - ((at.getUTCDay() + 2) % 7));
   return at;
 }
 
@@ -68,12 +80,14 @@ export async function insertOptionTestListing(sql, l) {
       maker_bps, taker_bps, status, display_name, listed_at, paper, contract_size,
       option_type, option_style, option_strike, option_expiry_at, settlement_fixing
     ) VALUES (
-      ${l.symbol}, ${l.baseAsset}, ${l.quoteAsset}, 'options', '0.5'::numeric, '0.1'::numeric,
+      ${l.symbol}, ${l.baseAsset}, ${l.quoteAsset}, 'options', '0.01'::numeric, '0.1'::numeric,
       '0.1'::numeric, '0.05'::numeric, 0, 0, 'active', ${l.displayName}, now(), true, '1'::numeric,
       ${l.optionType}, 'european', ${l.strike}::numeric, ${testOptionExpiry(l.expiresInDays)}, 'TEST paper: no price source'
     )
     ON CONFLICT (symbol) DO UPDATE SET
       option_expiry_at = EXCLUDED.option_expiry_at,
+      -- A cent: the outside market's quote, shown in dollars and cents, is a price the ticket takes.
+      tick_size = EXCLUDED.tick_size,
       updated_at = now()
     WHERE trade.markets.kind = 'options' AND trade.markets.paper = true
     RETURNING id, symbol
@@ -86,7 +100,8 @@ export async function insertOptionTestListing(sql, l) {
  * One TEST live (not paper) contract, so a tester sees what the chain does with a live one: it lists it marked Live and
  * its ticket refuses with the reason (J-charts-desk-24 #6). The owner's settlement values stay blank, so svc-trade still
  * refuses any order on it (`trade.unsettled_asset_class_listing`, spot/risk.ts `assertTradable`), runs no exercise for it
- * and gives it no figures: it carries no quote. The same call strikes and expiry as the BTC paper ones, so it lists beside them in the chain.
+ * and gives it no TEST figures; on the beta, where the outside quote source is set, the chain shows that market's quote for
+ * it, named, while its orders stay refused. The same call strikes and expiry as the BTC paper ones, so it lists beside them in the chain.
  */
 const TEST_LIVE_OPTION_LISTING = Object.freeze({
   symbol: 'TESTBTC75000C/USDC',
