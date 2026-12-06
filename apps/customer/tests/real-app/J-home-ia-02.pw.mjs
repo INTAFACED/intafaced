@@ -23,9 +23,10 @@ import { betaHides, setBetaAccess } from '../../src/app/beta-volt.ts';
 // `betaRoomList(beta-screens.json's rooms, the route table)`, and every menu, More tile, search result and room route reads
 // it at run time (apps/customer/src/app/beta-volt.ts `betaRooms`). Each page here is given that same value, made the same
 // way from the same files, before the app loads, so the app in the browser draws the beta's own doors, rows, tiles and
-// search and opens "Not in this beta" for a room the beta hides, as the hosted beta does. The other difference, the beta's JSX
-// runtime that drops in-room links to hidden rooms (beta-links.ts), is not applied: a room here may still draw such a
-// link, so a press on one would open "Not in this beta" and fail, which makes these steps stricter than the beta.
+// search and sends a hidden room's address to the nearest room it shows, or Home, as the hosted beta does. The other
+// difference, the beta's JSX runtime that drops in-room links to hidden rooms (beta-links.ts), is not applied: a room here
+// may still draw such a link, so a press on one would land on another address and fail, which makes these steps stricter
+// than the beta.
 const J = 'J-home-ia-02';
 const RUN = Date.now().toString(36);
 // A published help article in the platform's own catalogue (svc-support kb-catalog, kb-account-access).
@@ -75,16 +76,11 @@ function betaShows(href) {
   );
 }
 
-/** The page opened its room: the address is `href`'s, the room drew, and it is not "Not in this beta" or a sign-in wall. */
+/** The page opened its room: the address is `href`'s (the beta sends a hidden room's address elsewhere), the room drew, and it is not a sign-in wall. */
 async function openedRoom(page, href, label) {
   const path = href.split(/[?#]/)[0];
   await expect(page, `${label}: ${href} opens`).toHaveURL((url) => url.pathname === path);
   await expect(page.locator('main').first(), `${label}: ${href} draws its room`).not.toBeEmpty();
-  await expect(
-    page.getByRole('heading', { name: 'Not in this beta', exact: true }),
-    `${label}: ${href} is not "Not in this beta"`,
-  ).toHaveCount(0);
-  await expect(page.getByText('This room is not part of this beta', { exact: true }), `${label}: ${href}`).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true }), `${label}: ${href} needs no sign-in`).toHaveCount(
     0,
   );
@@ -231,7 +227,7 @@ test(`${J} #1 the top bar has five doors, the same five on the phone bar; every 
     ).toBe(false);
   }
 
-  // Every door and every row, pressed in the top bar, opens its room: never "Not in this beta".
+  // Every door and every row, pressed in the top bar, opens its room, never one the beta sends elsewhere.
   const tabs = expected.Simple;
   for (const tab of tabs) {
     await page.goto('/home');
@@ -335,7 +331,7 @@ test(`${J} #2 More and All services have a tile for every room of the one route 
   for (const href of tiles) expect(betaShows(href), `the ${href} tile is a room the beta shows`).toBe(true);
   await stepPicture();
 
-  // Every tile and every link of All services, pressed, opens its room: never "Not in this beta".
+  // Every tile and every link of All services, pressed, opens its room, never one the beta sends elsewhere.
   const links = [...new Set([...tiles, ...shown.flatMap((group) => group.links.map((link) => link.href))])];
   for (const href of links) {
     await page.goto('/more');

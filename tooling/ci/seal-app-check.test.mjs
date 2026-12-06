@@ -296,3 +296,89 @@ test('#4332 merge-seal.yml: the seal-now step waits for a reset only when --prio
   );
   assert.ok(now.indexOf('--prior') < now.indexOf('--seal-now'));
 });
+
+// intafaced #13884 and #13843 (5 Dec 2026): run 47569949681's re-run gave the verdict, but deferred to run
+// 47570076655, started later and already finished with its seal waiting, so its `publish` job was skipped; nobody wrote
+// the App's seal and both green, armed PRs stayed blocked.
+const WAITED = [
+  { id: 47569949681, event: 'pull_request_target', status: 'in_progress', run_started_at: '2026-12-05T21:13:35Z' },
+  {
+    id: 47570076655,
+    event: 'pull_request_target',
+    status: 'completed',
+    conclusion: 'success',
+    run_attempt: 1,
+    run_started_at: '2026-12-05T21:14:59Z',
+  },
+];
+const jobsOf = (publish, now = 'success') => ({
+  jobs: [
+    { name: 'Does the seal wait for its inputs', conclusion: now },
+    { name: "The seal's verdict from its App", conclusion: publish },
+  ],
+});
+function waitedRead(publish, runs = WAITED) {
+  const reads = [];
+  const read = async (method, path) => {
+    reads.push(path.split('?')[0]);
+    return path.includes('/jobs') ? jobsOf(publish) : { workflow_runs: runs };
+  };
+  return { read, reads };
+}
+
+test('#13884: a newer run that finished without writing its verdict (it only waited) stops nothing: the verdict is written', async () => {
+  const f = fake({ listed: [check({ id: 42, external_id: '47569949681' })] });
+  const { read, reads } = waitedRead('skipped');
+  const r = await close({ ...f, read, ...ctx, runId: '47569949681', jobStatus: 'success' });
+  assert.deepEqual(r, { conclusion: 'success' });
+  assert.equal(f.calls.at(-1).body.conclusion, 'success');
+  assert.ok(reads.includes('/repos/o/r/actions/runs/47570076655/attempts/1/jobs'), "the newer run's attempt's jobs are read");
+  // open alike: the waiting run never opens a check, so this run does.
+  const g = fake();
+  assert.ok((await open({ ...g, read: waitedRead('skipped').read, ...ctx, runId: '47569949681' })).id);
+});
+
+test('#13884: a newer finished run that did write its verdict, or whose jobs are unread, still decides', async () => {
+  const failedRun = [WAITED[0], { ...WAITED[1], conclusion: 'cancelled' }];
+  for (const read of [
+    waitedRead('success').read,
+    waitedRead('failure').read,
+    waitedRead(null).read, // a publisher queued: it will write
+    waitedRead('skipped', failedRun).read, // a run cancelled or failed is no wait
+    async (m, path) => (path.includes('/jobs') ? jobsOf('skipped', 'failure') : { workflow_runs: WAITED }), // its now job failed
+    async (m, path) => {
+      if (path.includes('/jobs')) throw new Error('GitHub 502');
+      return { workflow_runs: WAITED };
+    },
+    async () => ({ workflow_runs: WAITED }),
+  ]) {
+    const f = fake({ listed: [check({ id: 42, external_id: '47569949681' })] });
+    const r = await close({ ...f, read, ...ctx, runId: '47569949681', jobStatus: 'success' });
+    assert.match(r.skipped, /run 47570076655 is newer/);
+    assert.deepEqual(f.calls, []);
+  }
+});
+
+test('#13884: --close gives a newer run still running a minute to finish, then writes if it only waited', async () => {
+  let n = 0;
+  const running = [WAITED[0], { ...WAITED[1], status: 'in_progress' }];
+  const read = async (method, path) => (path.includes('/jobs') ? jobsOf('skipped') : { workflow_runs: n++ < 2 ? running : WAITED });
+  const waits = [];
+  const f = fake({ listed: [check({ id: 42, external_id: '47569949681' })] });
+  const r = await close({ ...f, read, wait: async (ms) => waits.push(ms), ...ctx, runId: '47569949681', jobStatus: 'success' });
+  assert.deepEqual(r, { conclusion: 'success' });
+  assert.ok(waits.length >= 1 && waits.length <= 4);
+  // Still running after a minute: it decides, as before.
+  const stuck = [];
+  const g = fake({ listed: [check({ id: 42, external_id: '47569949681' })] });
+  const r2 = await close({
+    ...g,
+    read: async () => ({ workflow_runs: running }),
+    wait: async (ms) => stuck.push(ms),
+    ...ctx,
+    runId: '47569949681',
+    jobStatus: 'success',
+  });
+  assert.match(r2.skipped, /run 47570076655 is newer/);
+  assert.equal(stuck.length, 4);
+});
