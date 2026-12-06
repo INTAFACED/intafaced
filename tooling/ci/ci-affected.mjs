@@ -379,6 +379,12 @@ export function sealNeeded(flags, results) {
   if (flags.rust && results.rust !== 'success') problems.push(`rust was ${results.rust || 'missing'} (the change reaches Rust)`);
   // The look gate, when a pull request changes what a Customer room draws: skipped or missing is a failure then.
   if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
+  // The guards that judge a pull request by main's rules (ci.yml's Rules from main job, project-state#4413), on every pull
+  // request: skipped or missing is a failure then. A run made before ci.yml had the job has none: merge origin/main and push.
+  if (flags.rules && results.rules !== 'success')
+    problems.push(
+      `rules was ${results.rules || 'missing'} (main's rules judge every pull request${results.rules ? '' : ': merge origin/main and push, so CI runs the Rules from main job'})`,
+    );
   // A job that ran and did not succeed is red whatever this classification says. The run's own `changes` job may judge
   // a different tree (the pull request merged onto main) and ask for tests this one doesn't; a red there must never
   // pass. (The CI review on 21b74e6e, 22 Nov 2026: a reader main gained after the branch point.)
@@ -387,6 +393,7 @@ export function sealNeeded(flags, results) {
     ['tests-full', testsNeeded],
     ['rust', flags.rust],
     ['look', flags.look],
+    ['rules', flags.rules],
   ]) {
     if (!needed && ranRed(results[name])) problems.push(`${name} ran and was ${results[name]} (a job that ran red stays red)`);
   }
@@ -449,10 +456,12 @@ function runSeal() {
     affected: process.env.AFFECTED === 'true',
     rust: process.env.RUST === 'true',
     look: process.env.LOOK === 'true',
+    rules: process.env.RULES === 'true',
   };
   const results = {
     changes: process.env.CHANGES,
     gates: process.env.GATES,
+    rules: process.env.RULES_RESULT,
     build: process.env.BUILD,
     'tests-full': process.env.T_FULL,
     rust: process.env.RUST_RESULT,

@@ -47,6 +47,7 @@ const job = (id, name, conclusion = 'success', status = 'completed') => ({ id, n
 const green = (tests = ['Tests (changed)']) => [
   job(1, 'Affected tests'),
   job(2, 'Doctrine gates'),
+  job(3, 'Rules from main'),
   job(4, 'Typecheck & build'),
   ...tests.map((t, i) => job(10 + i, t)),
 ];
@@ -91,6 +92,21 @@ test('planted: a red or missing required job fails', () => {
     false,
   );
   assert.equal(judgeCiJobs({ run: run(1), jobs: green().filter((j) => j.name !== 'Doctrine gates'), files: product }).ok, false);
+});
+
+test('project-state#4413: every pull request needs the Rules from main job; missing, skipped or red fails, a merge queue needs none', () => {
+  const without = green().filter((j) => j.name !== 'Rules from main');
+  const missing = judgeCiJobs({ run: run(1), jobs: without, files: product });
+  assert.equal(missing.ok, false);
+  assert.match(missing.lines.join('\n'), /rules was missing .*merge origin\/main and push/);
+  for (const conclusion of ['skipped', 'failure', 'cancelled']) {
+    const v = judgeCiJobs({ run: run(1), jobs: [...without, job(3, 'Rules from main', conclusion)], files: ['docs/a.md'] });
+    assert.equal(v.ok, false, conclusion);
+    assert.match(v.lines.join('\n'), new RegExp(`rules was ${conclusion}`));
+  }
+  const queue = Array.from({ length: SHARD_COUNT }, (_, i) => `Tests (${i + 1}/${SHARD_COUNT})`);
+  const skipped = [...green(queue).filter((j) => j.name !== 'Rules from main'), job(3, 'Rules from main', 'skipped'), job(5, 'Rust')];
+  assert.equal(judgeCiJobs({ run: run(1), jobs: skipped, files: [], forceFull: true }).ok, true, 'a merge queue runs none of them');
 });
 
 test('the Format job is no longer required: a run without it passes, and a red one, like any job that ran red, still fails', () => {
@@ -649,6 +665,8 @@ test("the seal watches every gate's script, read from gates.mjs, and the script 
   // Each names the job that runs it as the API does, so a change to it is judged against that job's start.
   for (const s of mainRuleSteps()) assert.match(s.job ?? '', /^[^$'"]+$/, `${s.path}: its job has a plain name`);
   for (const s of ['tooling/ci/test-diff-guard.mjs', 'tooling/ci/journey-baseline-guard.mjs']) assert.ok(rules.atStart.includes(s), s);
+  // project-state#4413: they run in a job of their own, so only a re-run of that job reads main's copy again.
+  for (const s of ['tooling/ci/test-diff-guard.mjs', 'tooling/ci/look-drift.mjs']) assert.equal(rules.readBy?.[s], 'Rules from main', s);
   for (const p of [...rules.atStart, ...rules.inTree]) assert.ok(existsSync(new URL(`../../${p}`, import.meta.url)), `${p} is missing`);
   // #9081: the baselines that may only shrink are no rule change.
   for (const b of ['tooling/ci/dead-code-baseline.json', 'tooling/ci/conflict-keys-baseline.json'])
@@ -862,8 +880,10 @@ test('jobResults: a failed shard beside skipped ones reads as failure', () => {
 // #9920 merged on 22 Nov 2026 with its Look gate red: the required seal never asked for the Look job (classify() never
 // set `look`) and never read it (jobResults had no `look`, and its jobs are named `Look / …` by look-pr.yml).
 const PR_9920 = JSON.parse(readFileSync(new URL('./fixtures/ci-jobs-seal-9920.json', import.meta.url), 'utf8'));
+// The same run as ci.yml runs it now: with its Rules from main job (project-state#4413), which it ran inside Doctrine gates then.
+const withRules = (jobs) => [...jobs, { id: 1, name: 'Rules from main', status: 'completed', conclusion: 'success' }];
 const lookGreen = (jobs) =>
-  jobs.map((j) => (j.name.startsWith('Look / ') ? { ...j, conclusion: 'success' } : j)).filter((j) => j.name !== 'CI jobs');
+  withRules(jobs.map((j) => (j.name.startsWith('Look / ') ? { ...j, conclusion: 'success' } : j)).filter((j) => j.name !== 'CI jobs'));
 
 test('#9920: the real run with two red Look gate shards fails the seal and names the Look gate', () => {
   const v = judgeCiJobs({ run: PR_9920.run, jobs: PR_9920.jobs, files: PR_9920.files });
@@ -936,21 +956,25 @@ function fullShards() {
 // The beta lane (journey-verdict.mjs BETA_GATE, project-state decision PR #4061): on a beta pull request the Look gate
 // runs and reports, and never holds the merge; every other job still does.
 test('the beta lane, planted look failure: #9920 run with its Look gate red passes a beta pull request, says the look is advisory, and holds any other', () => {
-  const beta = judgeCiJobs({ run: PR_9920.run, jobs: PR_9920.jobs, files: PR_9920.files, betaPull: true });
+  const beta = judgeCiJobs({ run: PR_9920.run, jobs: withRules(PR_9920.jobs), files: PR_9920.files, betaPull: true });
   assert.equal(beta.ok, true, beta.lines.join('\n'));
   assert.ok(
     beta.lines.some((l) => /look was failure: advisory on a beta pull request \(the beta lane\), so it holds nothing/.test(l)),
     beta.lines.join('\n'),
   );
-  assert.equal(judgeCiJobs({ run: PR_9920.run, jobs: PR_9920.jobs, files: PR_9920.files }).ok, false, 'another pull request is held');
+  assert.equal(
+    judgeCiJobs({ run: PR_9920.run, jobs: withRules(PR_9920.jobs), files: PR_9920.files }).ok,
+    false,
+    'another pull request is held',
+  );
   // A red unit test, build or Doctrine gates job still holds a beta pull request.
-  const testRed = PR_9920.jobs.map((j) => (j.name.startsWith('Tests (') ? { ...j, conclusion: 'failure' } : j));
+  const testRed = withRules(PR_9920.jobs).map((j) => (j.name.startsWith('Tests (') ? { ...j, conclusion: 'failure' } : j));
   assert.ok(
     testRed.some((j) => j.name.startsWith('Tests (')),
     'the fixture has a test job',
   );
   assert.equal(judgeCiJobs({ run: PR_9920.run, jobs: testRed, files: PR_9920.files, betaPull: true }).ok, false);
-  const gatesRed = PR_9920.jobs.map((j) => (j.name === 'Doctrine gates' ? { ...j, conclusion: 'failure' } : j));
+  const gatesRed = withRules(PR_9920.jobs).map((j) => (j.name === 'Doctrine gates' ? { ...j, conclusion: 'failure' } : j));
   assert.equal(judgeCiJobs({ run: PR_9920.run, jobs: gatesRed, files: PR_9920.files, betaPull: true }).ok, false);
   // A green Look gate on a beta pull request adds no line.
   const green = judgeCiJobs({ run: PR_9920.run, jobs: lookGreen(PR_9920.jobs), files: PR_9920.files, betaPull: true });
