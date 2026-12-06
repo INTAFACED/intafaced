@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import {
+  LedgerError,
   MemoryLedger,
   formatAmount,
   houseFees,
@@ -197,9 +198,7 @@ describe('market held purchase (MC-market-02)', () => {
       const listingId = await listing();
       // Claimed held, refused for funds, retried after the switch went off: still held.
       const poor = randomUUID();
-      const spend = vi
-        .spyOn(ledger, 'post')
-        .mockRejectedValueOnce(Object.assign(new Error('Insufficient USDT'), { code: 'ledger.insufficient_funds' }));
+      const spend = vi.spyOn(ledger, 'post').mockRejectedValueOnce(new LedgerError('Insufficient USDT', 'ledger.insufficient_funds'));
       await expect(service(ON).purchase({ buyerId: BUYER, listingId, purchaseId: poor })).rejects.toMatchObject({
         code: 'market.insufficient_funds',
       });
@@ -585,7 +584,7 @@ describe('market held purchase (MC-market-02)', () => {
       const listingId = await listing();
       const released = await held(listingId);
       const refunded = await held(listingId);
-      const short = () => Object.assign(new Error('Insufficient USDT'), { code: 'ledger.insufficient_funds' });
+      const short = () => new LedgerError('Insufficient USDT', 'ledger.insufficient_funds');
       const refuse = vi.spyOn(ledger, 'post').mockRejectedValueOnce(short());
       await expect(service(ON).held.refund({ sellerUserId: SELLER, purchaseId: refunded.id })).rejects.toMatchObject({
         code: 'market.held_pot_short',

@@ -328,6 +328,10 @@ describe("the beta's menus", () => {
       ['/quant/editor', false],
       ['/money/activity', false],
       ['/trade/orders', false],
+      ['/trade/positions', false],
+      ['/trade/journal', false],
+      ['/trade/risk/rules', false],
+      ['/trade/markets/downloads', false],
     ]);
     const tabs = tabSpecs('simple', true);
     expect(tabs.find((tab) => tab.door === 'Trade')).toBeUndefined();
