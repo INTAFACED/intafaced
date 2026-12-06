@@ -325,13 +325,10 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         await expect(free).toHaveAttribute('data-value', '0');
         await expect(review).toBeEnabled();
         expect(await testDeposit(wallet.address, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
-        await expect(free).toHaveAttribute('data-value', '1000', { timeout: 30_000 });
-        // The figure the ticket shows is the venue's own: its record of the wallet's USDC, read on loopback.
+        // The venue's own record of the wallet's USDC, read on loopback, holds the 1000 free that the ticket then shows.
         const held = await venueBalance(wallet.address, 'USDC');
-        expect(
-          sameDecimal(held.free, await free.getAttribute('data-value')),
-          `the ticket shows the venue's own ${held.free} USDC free`,
-        ).toBe(true);
+        expect(sameDecimal(held.free, '1000'), `the venue holds ${held.free} USDC free for the wallet`).toBe(true);
+        await expect(free).toHaveAttribute('data-value', '1000', { timeout: 30_000 });
         await expect(review).toBeEnabled();
       } else {
         await expect(done.getByRole('button', { name: 'Add funds', exact: true })).toBeVisible();
