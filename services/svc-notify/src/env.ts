@@ -124,7 +124,6 @@ const schema = serviceEnvSchema
       NOTIFY_EMAIL_GATEWAY_URL: blankAsAbsent(z.string().url().optional()),
       NOTIFY_EMAIL_GATEWAY_TOKEN: blankAsAbsent(z.string().min(16).optional()),
 
-      /** Push gateway. */
       NOTIFY_PUSH_GATEWAY_URL: blankAsAbsent(z.string().url().optional()),
       NOTIFY_PUSH_GATEWAY_TOKEN: blankAsAbsent(z.string().min(16).optional()),
       /**
@@ -139,7 +138,6 @@ const schema = serviceEnvSchema
           .optional(),
       ),
 
-      /** SMS gateway. */
       NOTIFY_SMS_GATEWAY_URL: blankAsAbsent(z.string().url().optional()),
       NOTIFY_SMS_GATEWAY_TOKEN: blankAsAbsent(z.string().min(16).optional()),
 
@@ -227,6 +225,11 @@ const schema = serviceEnvSchema
       NOTIFY_STATUS_LINK_SECRET: blankAsAbsent(z.string().min(32).optional()),
       /** The public site origin the links in status mail open, e.g. https://example.test. No default. */
       NOTIFY_PUBLIC_ORIGIN: blankAsAbsent(z.string().url().optional()),
+      /**
+       * The public Security page: off until the owner approves its public text. Off, `securityPage.read` refuses
+       * with `notify.security_page_off` and the page lists nothing; the checks' readings are kept either way.
+       */
+      NOTIFY_SECURITY_PAGE_ON: bool(false),
 
       /**
        * Public trade base URL for v22.alerts marks (`GET /api/v1/markets?limit=` +

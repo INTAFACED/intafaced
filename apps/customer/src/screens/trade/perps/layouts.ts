@@ -269,6 +269,47 @@ export function stackOf(desk: DeskWorkspaceV2, stepFirst = false): DeskPanel[] {
   return [...desk.panels].sort((a, b) => place(a) - place(b) || a.grid.x - b.grid.x || a.grid.y - b.grid.y);
 }
 
+/** On a phone the desk shows one part of the layout at a time; these are the parts, in the order its bar lists them. */
+const PHONE_TABS = ['chart', 'order', 'book', 'positions', 'markets', 'options'] as const;
+export type PhoneTab = (typeof PHONE_TABS)[number];
+/** The part each panel type is shown in on a phone; a new panel type fails the type check here until it has one. */
+const TAB_OF = {
+  chart: 'chart',
+  'order-entry': 'order',
+  depth: 'book',
+  tape: 'book',
+  positions: 'positions',
+  orders: 'positions',
+  account: 'positions',
+  pnl: 'positions',
+  'closed-trades': 'positions',
+  watchlist: 'markets',
+  scanner: 'markets',
+  asset: 'markets',
+  'option-chain': 'options',
+  'option-payoff': 'options',
+} as const satisfies Record<PerpPanelType, PhoneTab>;
+const tabOfType = (type: string): PhoneTab => (TAB_OF as Partial<Record<string, PhoneTab>>)[type] ?? 'positions';
+
+/**
+ * The phone's parts that the layout has, in the bar's order, each with its panels in `stackOf`'s order. A person with a
+ * step to take before they can trade has the account panel, whose main key is that step, on the chart's part, under it.
+ */
+export function phoneTabs(desk: DeskWorkspaceV2, stepFirst = false): { tab: PhoneTab; panels: DeskPanel[] }[] {
+  const stack = stackOf(desk, stepFirst);
+  const chart = stack.find((panel) => panel.type === 'chart');
+  const tabOf = (panel: DeskPanel): PhoneTab => (stepFirst && chart && panel.type === 'account' ? 'chart' : tabOfType(panel.type));
+  return PHONE_TABS.map((tab) => ({ tab, panels: stack.filter((panel) => tabOf(panel) === tab) })).filter((one) => one.panels.length > 0);
+}
+
+/** The part a layout opens on: its chart, else its positions, else its first. */
+export const firstTab = (tabs: readonly { tab: PhoneTab }[]): PhoneTab =>
+  (['chart', 'positions'] as const).find((tab) => tabs.some((one) => one.tab === tab)) ?? tabs[0]?.tab ?? 'chart';
+
+/** The part a panel of this type is shown in. */
+export const phoneTabOf = (desk: DeskWorkspaceV2, type: string, stepFirst = false): PhoneTab =>
+  phoneTabs(desk, stepFirst).find((one) => one.panels.some((panel) => panel.type === type))?.tab ?? tabOfType(type);
+
 const has = (desk: DeskWorkspaceV2, type: string) => desk.panels.some((panel) => panel.type === type);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -445,16 +486,45 @@ export function resetBorder(desk: DeskWorkspaceV2, path: string): DeskWorkspaceV
   return base ? moveBorder(desk, path, base.at) : desk;
 }
 
-/** Every border put back where the layout's preset (or scratch) has it, when it holds the same panels. */
-export function resetBorders(desk: DeskWorkspaceV2): DeskWorkspaceV2 {
-  const base = baseOf(desk);
-  const ids = (d: DeskWorkspaceV2) =>
-    d.panels
-      .map((p) => p.id)
-      .sort()
-      .join(' ');
-  if (ids(base) !== ids(desk)) return desk;
-  return { ...desk, panels: desk.panels.map((p) => ({ ...p, grid: { ...base.panels.find((b) => b.id === p.id)!.grid } })) };
+/** What a layout's Reset can do: put it back as its preset, nothing (it is as its preset), or nothing (it has no preset). */
+export type ResetState = 'can' | 'at-preset' | 'scratch';
+
+const presetOf = (desk: DeskWorkspaceV2): DeskPerpPresetId | undefined => DESK_PERP_PRESET_IDS.find((one) => one === desk.preset);
+
+/** Whether a layout made from a preset can be reset to it: it has other panels, or one in another place or size. */
+export function resetStateOf(desk: DeskWorkspaceV2): ResetState {
+  const preset = presetOf(desk);
+  if (!preset) return 'scratch';
+  const base = DESK_PERP_PRESETS[preset];
+  const same =
+    desk.panels.length === base.panels.length &&
+    base.panels.every((b) => desk.panels.some((p) => p.id === b.id && p.type === b.type && sameGrid(p.grid, b.grid)));
+  return same ? 'at-preset' : 'can';
+}
+
+/**
+ * A layout made from a preset put back as the preset: its panels, places and sizes, whatever was added, removed, moved or
+ * resized since. A panel the preset and the layout share keeps its settings (a chart's interval) and its link group; one
+ * the preset gets back joins its preset group, the order's panels the order's group, on the desk's market. A layout with
+ * no preset, or one already as its preset, is returned as it is.
+ */
+export function resetLayout(desk: DeskWorkspaceV2, deskMarket: DeskLinkContext): DeskWorkspaceV2 {
+  if (resetStateOf(desk) !== 'can') return desk;
+  const base = DESK_PERP_PRESETS[presetOf(desk)!];
+  const kept = (b: DeskPanel) => desk.panels.find((p) => p.id === b.id && p.type === b.type);
+  const panels = base.panels.map((b) => ({ ...b, settings: { ...(kept(b)?.settings ?? b.settings) }, grid: { ...b.grid } }));
+  let links = desk.links ? linksOn(desk, deskMarket) : undefined;
+  for (const gone of desk.panels.filter((p) => !panels.some((b) => b.id === p.id && b.type === p.type)))
+    if (links) links = leaveGroup(links, gone.id);
+  const order = orderColour(desk);
+  const presetOrder = orderColour(base);
+  for (const back of base.panels.filter((b) => !kept(b))) {
+    const colour = base.links?.members[back.id];
+    if (colour === undefined) continue;
+    const to = isOrderSet(back) || colour === presetOrder ? (order ?? colour) : colour;
+    links = joinGroup(links ?? { members: {}, groups: {} }, back.id, to, deskMarket);
+  }
+  return { ...desk, panels, ...(links ? { links } : {}) };
 }
 
 /** Whether a panel shows the whole account, so no market is chosen or linked in it. */
@@ -536,6 +606,55 @@ export function showing(state: PerpLayouts, deskMarket: DeskLinkContext): PerpLa
 /** A chart panel's own settings replaced (its interval and range), every other one kept. */
 export function withSettings(desk: DeskWorkspaceV2, panelId: PanelId, settings: DeskPanel['settings']): DeskWorkspaceV2 {
   return { ...desk, panels: desk.panels.map((one) => (one.id === panelId ? { ...one, settings: { ...one.settings, ...settings } } : one)) };
+}
+
+/**
+ * The parts of a chart that follow the other charts of its link group (J-charts-desk-08 #3): its interval, its crosshair and
+ * its dates in view. The market already travels through the link group. Each is off until switched on in a chart's menu.
+ */
+export const CHART_SYNC_PARTS = ['interval', 'crosshair', 'range'] as const;
+export type ChartSyncPart = (typeof CHART_SYNC_PARTS)[number];
+export type ChartSync = Record<ChartSyncPart, boolean>;
+
+/** A chart panel's sync switches, as its settings keep them under `sync`; any part not kept on is off. */
+export function chartSyncOf(panel: DeskPanel): ChartSync {
+  const held = panel.settings.sync;
+  const kept = typeof held === 'object' && held !== null && !Array.isArray(held) ? held : {};
+  return { interval: kept.interval === true, crosshair: kept.crosshair === true, range: kept.range === true };
+}
+
+/** The link group's charts besides this one, in the layout's order; none when it is in no group. */
+function groupCharts(desk: DeskWorkspaceV2, panelId: PanelId): DeskPanel[] {
+  const colour = desk.links?.members[panelId];
+  if (colour === undefined) return [];
+  return desk.panels.filter((one) => one.id !== panelId && one.type === 'chart' && desk.links?.members[one.id] === colour);
+}
+
+/** The charts that follow this one for a part: those in its link group with the part on, when it has the part on too. */
+export function chartFollowers(desk: DeskWorkspaceV2, panelId: PanelId, part: ChartSyncPart): DeskPanel[] {
+  const panel = desk.panels.find((one) => one.id === panelId);
+  if (!panel || panel.type !== 'chart' || !chartSyncOf(panel)[part]) return [];
+  return groupCharts(desk, panelId).filter((one) => chartSyncOf(one)[part]);
+}
+
+/** A part's sync switched on or off for a chart and every chart of its link group, so the group follows as one. */
+export function withChartSync(desk: DeskWorkspaceV2, panelId: PanelId, part: ChartSyncPart, on: boolean): DeskWorkspaceV2 {
+  const joined = new Set([panelId, ...groupCharts(desk, panelId).map((one) => one.id)]);
+  return {
+    ...desk,
+    panels: desk.panels.map((one) =>
+      joined.has(one.id) && one.type === 'chart'
+        ? { ...one, settings: { ...one.settings, sync: { ...chartSyncOf(one), [part]: on } } }
+        : one,
+    ),
+  };
+}
+
+/** A chart's view kept, and its interval and range given to every chart that follows its interval; their other settings kept. */
+export function withChartView(desk: DeskWorkspaceV2, panelId: PanelId, settings: DeskPanel['settings']): DeskWorkspaceV2 {
+  const followers = chartFollowers(desk, panelId, 'interval');
+  const shared = { interval: settings.interval ?? null, range: settings.range ?? null };
+  return followers.reduce((next, one) => withSettings(next, one.id, shared), withSettings(desk, panelId, settings));
 }
 
 /**

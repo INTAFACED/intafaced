@@ -1,23 +1,9 @@
 // volt-room: /trade/screener
 import { TradeSubNav } from '../../../screens/trade/TradeSubNav';
-import { useEffect, useMemo, useState } from 'react';
-import { z } from 'zod';
-import { ohlcvSchema } from '@intafaced/exchange-contract/schemas';
+import { useMemo, useState } from 'react';
 import { RecordListTemplate, Sparkline, type RoomState } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Select } from '@intafaced/ui/lit';
-import {
-  fmtAmount,
-  fmtPct,
-  fmtPrice,
-  pickSource,
-  useMarkets,
-  useSparklines,
-  useTickers,
-  useVenueDays,
-  useVenueMarketStates,
-  useVenueTickers,
-  type TickerRow,
-} from '../../../data';
+import { fmtAmount, fmtPct, fmtPrice, useSparklines, useVenueDays } from '../../../data';
 import { useSession } from '../../session';
 import { chartHrefFor, useWatchlists } from '../../watchlists';
 import {
@@ -28,7 +14,6 @@ import {
   SCREEN_TIMEFRAMES,
   columnsFor,
   draftOf,
-  isCandleTimeframe,
   kindOf,
   listSymbols,
   orderRows,
@@ -37,9 +22,7 @@ import {
   resultsFileName,
   screen,
   startOf,
-  timeframeChange,
   volumeOf,
-  type CandleRow,
   type FilterStep,
   type Row,
   type ScreenColumn,
@@ -52,6 +35,7 @@ import {
 import { BoundFields, useFilterDraft } from './BoundFields';
 import { SavedScreens, useScreenSaves } from './SavedScreens';
 import { screenerCopy } from './screener-copy';
+import { useScreenMarkets, useTimeframeChanges } from './reads';
 
 /**
  * The screener, /trade/screener (C-alerts-scan-07; J-charts-desk-12), on the record-list template. It screens the listed spot
@@ -60,65 +44,6 @@ import { screenerCopy } from './screener-copy';
  * read from the candle route. A screen is kept on the account (`trade.screens`) under the owner's cap; a blank cap refuses
  * the save. A view only: nothing here places an order or changes a market.
  */
-
-type Cell = { state: 'value'; ratio: string } | { state: 'no-history' } | { state: 'not-served' } | { state: 'loading' };
-const candlesSchema = z.array(ohlcvSchema);
-/** How often a 1 h, 4 h or 1 d change is read again. */
-const CANDLE_REFRESH_MS = 60_000;
-
-/** The change over a candle timeframe for each symbol, read again every minute. 24 h needs no read: the ticker has it. */
-function useTimeframeChanges(symbols: readonly string[], tf: ScreenTimeframe, tickers: Readonly<Record<string, TickerRow>> | undefined) {
-  const { api } = useSession();
-  const key = symbols.join(',');
-  /** Reads by `<timeframe>:<symbol>`, so a refresh keeps the last read on screen until the next one lands. */
-  const [candles, setCandles] = useState<Record<string, readonly CandleRow[] | 'not-served'>>({});
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    if (!isCandleTimeframe(tf) || key === '') return;
-    const controller = new AbortController();
-    void Promise.all(
-      key.split(',').map(async (symbol) => {
-        const result = await api.rest(`/ohlcv/${encodeURIComponent(symbol)}`, candlesSchema, {
-          query: { timeframe: tf, limit: 2 },
-          signal: controller.signal,
-        });
-        return [`${tf}:${symbol}`, result.ok ? (result.data satisfies readonly CandleRow[]) : ('not-served' as const)] as const;
-      }),
-    ).then((pairs) => {
-      if (!controller.signal.aborted) setCandles((before) => ({ ...before, ...Object.fromEntries(pairs) }));
-    });
-    const timer = setTimeout(() => setRevision((value) => value + 1), CANDLE_REFRESH_MS);
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [api, key, tf, revision]);
-
-  return (symbol: string): Cell => {
-    const ticker = tickers?.[symbol];
-    if (!isCandleTimeframe(tf)) return ticker?.changePct24h ? { state: 'value', ratio: ticker.changePct24h } : { state: 'no-history' };
-    const read = candles[`${tf}:${symbol}`];
-    if (read === undefined) return { state: 'loading' };
-    if (read === 'not-served') return { state: 'not-served' };
-    const ratio = timeframeChange(read, ticker?.last, tf, Date.now());
-    return ratio === null ? { state: 'no-history' } : { state: 'value', ratio };
-  };
-}
-
-const EMPTY = { status: 'empty' } as const;
-
-/** The markets of one kind, their prices and, for perpetuals, their funding: our listing's spot markets or the venue's own contracts. */
-function useScreenMarkets(kind: ScreenKind) {
-  const spot = { markets: useMarkets(), tickers: useTickers({ intervalMs: 5000 }) };
-  const states = useVenueMarketStates();
-  const prices = useVenueTickers();
-  const venue = useMemo(() => {
-    const { perpetuals, tickers } = pickSource(states, EMPTY, EMPTY, prices);
-    const listed = states.status === 'ready' ? states.data.value.markets : [];
-    return { markets: perpetuals, tickers, funding: Object.fromEntries(listed.map((m) => [m.symbol, m.funding1h ?? null])) };
-  }, [states, prices]);
-  return kind === 'spot' ? { ...spot, funding: undefined } : venue;
-}
 
 export function ScreenerRoom() {
   const { t } = screenerCopy.useCopy();
@@ -433,7 +358,7 @@ export function ScreenerRoom() {
         }
         summary={
           <div>
-            <p data-testid="screener-count">{t(total === 1 ? 'count_one' : 'count_other', { count: String(total) })}</p>
+            <p data-testid="screener-count">{t('count', { count: String(total) })}</p>
             {tickers.status === 'error' || tickers.status === 'refused' ? <p role="alert">{t('pricesFailed')}</p> : null}
           </div>
         }

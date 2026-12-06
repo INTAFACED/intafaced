@@ -37,6 +37,7 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   'Sign in title': 'Sign in to trade futures',
   'Sign in body': 'Positions, margin and orders belong to your account.',
   'Sign in': 'Sign in',
+  'Sign in to trade': 'Sign in to trade',
   'Plane off title': 'Futures trading is switched off',
   'Plane off reason':
     'Futures trading is currently paused. Open positions stay as they are. Nothing can be opened or changed until it resumes.',
@@ -72,7 +73,6 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   'Price in': 'Price ({asset})',
   'Size in': 'Size ({asset})',
 
-  // Chart
   Chart: 'Chart',
   'Chart intervals': 'Chart intervals',
   'Chart style': 'Chart style',

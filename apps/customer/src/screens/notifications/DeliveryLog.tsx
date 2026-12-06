@@ -77,7 +77,7 @@ function Row({
   const { api } = useSession();
   const [open, setOpen] = useState(false);
   const [records, setRecords] = useState<Records>({ status: 'idle' });
-  const words = describe(item, markets, base);
+  const words = describe(item, markets, base, zone);
   async function toggle() {
     const next = !open;
     setOpen(next);

@@ -15,7 +15,7 @@ import {
   tool,
   toUnits,
 } from './stack.mjs';
-import { free, fundedTrader, held, openOrders, signIn, signUp } from './desk.mjs';
+import { free, fundedTrader, held, openOrders, signIn, signUp, verifyBasic } from './desk.mjs';
 import { bodyRows, tableIn } from './tables.mjs';
 import { botPass } from './job-pass.mjs';
 
@@ -138,13 +138,7 @@ test(`${J} #2 creates a TWAP below the owner's tier: refused as tier insufficien
   test.setTimeout(300_000);
   // Verified at basic, funded; the TEST bot verification level is full.
   const basic = await signUp(page, 'jeb');
-  await page.goto('/verification');
-  await page.getByLabel('Level to request').selectOption({ label: 'Basic' });
-  await page.getByLabel('Country code').fill('DE');
-  await page.getByRole('button', { name: 'Review request' }).click();
-  await page.getByRole('button', { name: 'Submit this request' }).click();
-  await expect(page.getByText('Your reviewed request')).toBeVisible();
-  tool('local-test-gates.mjs', 'verify');
+  await verifyBasic(basic);
   fund(basic.email, 'USDT', '1000');
   await signOutBrowser(page.context());
   await signIn(page, basic);
@@ -1008,7 +1002,9 @@ test(`${J} #8 opens the algo list and blotter and cancels with one child failing
       // The status word, and the partial-misses badge exactly when the service's counts call for it.
       const partial = progress.missesRecorded > 0 && progress.childrenEmitted < parent.slicesPlanned;
       expect((await text('Status')).replace(/\s+/g, ' ')).toBe(
-        partial ? `${STATUS_WORD[progress.status]} Partial: ${progress.missesRecorded} misses` : STATUS_WORD[progress.status],
+        partial
+          ? `${STATUS_WORD[progress.status]} Partial: ${progress.missesRecorded} ${progress.missesRecorded === 1 ? 'miss' : 'misses'}`
+          : STATUS_WORD[progress.status],
       );
       const next = await text('Next slice');
       // A schedule that is not running has no next slice: the cell draws its blank as a dash.

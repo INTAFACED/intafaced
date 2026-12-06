@@ -28,6 +28,8 @@
  *     tests work not built yet and stays out until it first passes. No set-aside excuses one;
  *   - an input could not be read: this run's report, the named run's report, the pass history since it, or an issue.
  *     Every unreadable input is red (fail closed), never green.
+ * Those rules judge a run on main. A run off main (a pull request's, a branch's) reads none of main's
+ * runs: it is judged on its own report against the proven list, PROVEN_PATH (judgeOwn, project-state #4385).
  * Not red on a beta pull request's run: a red step outside the beta's own journeys, money and sign-in (the beta lane,
  * BETA_GATE and betaLane below); it is listed apart. Every other run, main's included, judges every step.
  * The workflow adds the rest: a shard with no report, and a shard job red for any reason other than its journeys failing
@@ -81,6 +83,7 @@ import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import { BUDGET_TITLE, ghResetWait, waitLine } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { BETA_SCREENS } from '../scripts/journey-screens.mjs';
@@ -101,6 +104,40 @@ export const LEDGER_CLIENT = '@intafaced/ledger-client';
 export const HISTORY_MAX = 150;
 /** How long the machine sets a flaky step aside, from the first run on main where it was flaky. */
 export const SET_ASIDE_DAYS = 7;
+
+/**
+ * The verdict's summary line, its red count last, the red rows (`- ` lines) after it; `own`: a pull request's run judged
+ * alone (project-state #4385). RED_SUMMARY reads the count from either wording: the held pass reads a run's red rows
+ * by it (journeys-revive.mjs verdictReds). Planted: from #13711 (5 Dec 2026, 10:51 UTC) a pull request's run said
+ * "red: **N**." where the held pass looked only for main's wording, and read every pull request as "no verdict summary"
+ * (#13417, #14063 on 6 Dec, held by J-agents-08#7 after main had lost it: project-state#2548).
+ */
+export const redSummary = (verdict, { own }) =>
+  own
+    ? `Failing steps, and proven steps missing: ${verdict.failing}; red: **${verdict.red.length}**.`
+    : `Failing or missing steps: ${verdict.failing}; tests with no step title failing after a pass on main: ${verdict.testsFailing ?? 0}; outside the list or against its rules: **${verdict.red.length}**.`;
+/**
+ * The verdict's section naming each test with no step title that failed or was skipped in this run, by its run file, with
+ * its error's first line. It turns no verdict red (a test with no step title is judged as judge() and judgeOwn say); it
+ * is there so a red one reads as failed in the run's own summary, never as passed by a green verdict (#14160: run
+ * 47640052394 was green while J-wallet-01-custodial.pw.mjs failed). The merge seal holds a pull request that changes
+ * such a file on the same reds (journey-seal.mjs judgeTouchedRun). `runTests` is readReport()'s.
+ */
+export function stepLessLines(runTests) {
+  const rows = [];
+  for (const [f, byTitle] of Object.entries(runTests ?? {}).sort(([a], [b]) => a.localeCompare(b)))
+    for (const [title, x] of Object.entries(byTitle))
+      if (x !== 'passed') rows.push(`- ${f} › ${title}: ${x.status}: ${stripVTControlCharacters(String(x.first ?? '')).slice(0, 200)}`);
+  return [
+    `### Tests with no step title that failed or were skipped in this run: ${rows.length}`,
+    '',
+    "They don't turn this verdict red on their own; the merge seal holds a pull request that changes their file until each passes or fails the same way on main.",
+    '',
+    ...(rows.length ? rows : ['None.']),
+    '',
+  ];
+}
+export const RED_SUMMARY = /(?:; red|outside the list or against its rules): \*\*(\d+)\*\*\.$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STEP_TITLE = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)\b/;
 /** A test title's journey step (`J-tax-01#3`), or null for a test that is not a numbered step (setup, `starts:`). */
@@ -138,6 +175,8 @@ export const passedAfterFailing = (t) => {
 export const testPassed = (t) => t.status === 'expected' || (t.status === 'flaky' && passedAfterFailing(t));
 /** A journey test file, as the real-app folder names them. */
 const PARTIAL_JOURNEY_FILE = /^J-[a-z0-9-]+\.pw\.mjs$/;
+/** Whether a run file's name is a journey file's. Main trust leaves these to the verdict (post-merge-trust.mjs, #14211). */
+export const isJourneyFile = (file) => PARTIAL_JOURNEY_FILE.test(file);
 /** Any run file in the real-app folder, a journey's or a look sweep's. */
 const RUN_FILE_NAME = /^[A-Za-z0-9._-]+\.pw\.mjs$/;
 /**
@@ -159,8 +198,25 @@ export const testOfKey = (key) => {
   const rest = s.slice(at + TEST_KEY.length);
   return `${s.slice(0, at)} › ${rest.slice(rest.indexOf(' › ') + 3)}`;
 };
+/**
+ * How one test in a run file with no journey steps failed, so the seal can tell a red main already has from a new one
+ * (journey-seal.mjs judgeTouchedRun): its Playwright status, its error's first line, and the changed lines of an expect
+ * diff (`+ "x",`, `- "y",`; not the `- Expected`/`+ Received` counts), colour codes stripped, from its last failing try.
+ * Null when it passed.
+ */
+const DIFF_COUNT = /^[-+] (?:Expected|Received)\b/;
+export function failureOf(tests) {
+  if (tests?.length && tests.every(testPassed)) return null;
+  const t = (tests ?? []).find((x) => !testPassed(x));
+  const r = [...(t?.results ?? [])].reverse().find((x) => x?.error?.message);
+  const lines = stripVTControlCharacters(String(r?.error?.message ?? '')).split('\n');
+  return { status: String(t?.status ?? 'none'), first: lines[0], diff: lines.filter((l) => /^[-+] /.test(l) && !DIFF_COUNT.test(l)) };
+}
 export function readReport(report) {
   const states = {};
+  // Each test with no step title, by its run file (a look sweep's, or a journey file's `part of #n`, `starts:` and the
+  // like): { file: { title: failureOf(tests) ?? 'passed' } }. Two tests of one title in a file keep both failures, in the order the report lists them, so main's run and a head's read the same way.
+  const runTests = {};
   const files = {};
   // Tests with no step title in journey files: { key: "passed"|"flaky"|"failed"|"skipped" } by the steps' rule, and
   // each one's file (testKey). The verdict judges them once they have passed on main (judge).
@@ -187,6 +243,19 @@ export function readReport(report) {
         const f = String(spec.file ?? here ?? '')
           .split('/')
           .pop();
+        // Each test with no step title, in a journey file or another run file, keeps how it failed (runTests), so a
+        // file with no steps that ran red is named failed with its error, never "not run" (#14160).
+        if (RUN_FILE_NAME.test(f)) {
+          const byTitle = (runTests[f] ??= {});
+          const was = byTitle[spec.title];
+          const now = failureOf(tests) ?? 'passed';
+          byTitle[spec.title] =
+            was === undefined || was === 'passed'
+              ? now
+              : now === 'passed'
+                ? was
+                : { status: `${was.status} | ${now.status}`, first: `${was.first} | ${now.first}`, diff: [...was.diff, ...now.diff] };
+        }
         if (!PARTIAL_JOURNEY_FILE.test(f)) {
           if (RUN_FILE_NAME.test(f)) (tests.length && tests.every(testPassed) ? partial : partialFailed).add(f);
           continue;
@@ -214,7 +283,7 @@ export function readReport(report) {
   };
   for (const suite of report?.suites ?? []) walk(suite, suite.file);
   for (const f of partial) if (!partialFailed.has(f) && !ran.has(f)) ran.add(f);
-  return { states, files, ran: [...ran].sort(), retried, tests: tests_, testFiles, screens };
+  return { states, files, ran: [...ran].sort(), retried, tests: tests_, testFiles, screens, runTests };
 }
 /** The paths a spec's tests annotated as their screens, on the test or on any of its results; a bad annotation is none. */
 export function betaScreensOf(tests) {
@@ -338,7 +407,7 @@ export const dependsOnLedgerClient = (m) =>
 // It counts as money, failing closed, so a touch of `svc-<x>` stays money when its TypeScript is deleted.
 const isMoneyPackage = (m) => m?.name === LEDGER_CLIENT || dependsOnLedgerClient(m) || m?.rustService === true;
 /** The money code AGENTS.md "How work flows" 8 names: packages/ledger-client, every package that depends on it directly,
- *  and svc-edge, svc-ops, svc-protocol and svc-fix. `manifests` is manifestsAt(root). Their folders, e.g. `services/svc-bank`. */
+ *  and svc-edge, svc-ops and svc-protocol. `manifests` is manifestsAt(root). Their folders, e.g. `services/svc-bank`. */
 export const moneyCodeDirs = (manifests) =>
   new Set([
     // Not a Rust service's crate: the reach is read from the JavaScript coverage, which never reaches Rust.
@@ -346,7 +415,6 @@ export const moneyCodeDirs = (manifests) =>
     'services/svc-edge',
     'services/svc-ops',
     'services/svc-protocol',
-    'services/svc-fix',
   ]);
 export function moneyRule({ journeys, slices, manifests }) {
   const money = new Set([...manifests].filter(([, m]) => isMoneyPackage(m)).map(([root]) => root));
@@ -634,6 +702,159 @@ export function judge({
   return { failing: failing.size, testsFailing, red, setAside: kept, flaky: flakySteps, moneyByHead, retired, offBeta: hiddenRed };
 }
 
+/**
+ * THE PROVEN LIST (project-state decision PR #4389, on issue #4385, 5 Dec 2026): the steps main's proof count holds proven, kept in this
+ * repository at PROVEN_PATH and rewritten from that count (tooling/ci/proven-steps.mjs). A pull request's run is judged
+ * on its own report against it (judgeOwn), never against main's pass history: main's own reds landed on pull requests
+ * that didn't cause them (about 15 in the 7 days to 5 Dec, against about 5 real catches; #4355, row T2).
+ */
+export const PROVEN_PATH = 'tooling/ci/proven-steps.json';
+const STEP_ID = /^J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+#\d+$/;
+/**
+ * The proven list from its file's text: { steps: Set, run, problem }. Anything off (not JSON, no `steps` array, a step
+ * that is not `J-x-NN#n`, one listed twice, a `count` that disagrees, an empty list) is a `problem`, which the verdict
+ * reads as red (fail closed): an unreadable list never lets a pull request through.
+ */
+export function readProven(text) {
+  let f;
+  try {
+    f = JSON.parse(text);
+  } catch (e) {
+    return { steps: new Set(), problem: `${PROVEN_PATH} is not JSON (${e.message})` };
+  }
+  const list = f?.steps;
+  if (!Array.isArray(list) || !list.length) return { steps: new Set(), problem: `${PROVEN_PATH} has no list of steps` };
+  const bad = list.filter((s) => typeof s !== 'string' || !STEP_ID.test(s));
+  if (bad.length)
+    return {
+      steps: new Set(),
+      problem: `${PROVEN_PATH} holds ${bad.length} entry(ies) that are not a step id, first ${JSON.stringify(bad[0])}`,
+    };
+  const steps = new Set(list);
+  if (steps.size !== list.length) return { steps, problem: `${PROVEN_PATH} lists a step more than once` };
+  if (f.count !== undefined && f.count !== steps.size)
+    return { steps, problem: `${PROVEN_PATH} says count ${f.count} but lists ${steps.size}` };
+  return { steps, run: f.run ?? null, problem: null };
+}
+/** The proven list a checkout at `root` holds (readProven). A missing file is a problem, never an empty list. */
+export function provenAt(root) {
+  try {
+    return readProven(readFileSync(join(root, PROVEN_PATH), 'utf8'));
+  } catch (e) {
+    return { steps: new Set(), problem: `${PROVEN_PATH} couldn't be read (${e.code ?? e.message})` };
+  }
+}
+/** A journey file's journey id (`J-wallet-04-security-lock.pw.mjs` → `J-wallet-04`), or null. */
+const JOURNEY_FILE_ID = /^(J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+)(?:-[a-z0-9-]+)?\.pw\.mjs$/;
+export const journeyOfFile = (f) =>
+  JOURNEY_FILE_ID.exec(
+    String(f ?? '')
+      .split('/')
+      .pop(),
+  )?.[1] ?? null;
+/**
+ * A pull request's own verdict (project-state #4385): its run against the proven list, nothing of main's runs.
+ * `newest` is readReport() for the run; `proven` is readProven()'s answer from the default branch (the merge seal) or
+ * this commit (the run's own step); `money` the money rule; `baseline` the committed list of steps not built yet, read
+ * only for a money step; `target` the journey files a targeted run named, or null for a full run; `listed` every step
+ * docs/roadmap/journeys.json holds; `offBeta` the beta lane (betaLane). Red when:
+ *   - the proven list can't be read (fail closed);
+ *   - a proven step failed in this run;
+ *   - a proven step this run should have run is skipped or missing: on a full run every proven step; on a targeted run
+ *     each proven step of a journey it ran (a run takes every file of a journey it names, journey-touch.mjs
+ *     withSiblings). A proven step the journey list no longer holds and that is missing now is retired, not red;
+ *   - a money step failed and the committed baseline doesn't hold it by judge()'s money rules (money checks are never
+ *     waived, OWNER 225 and 227): judge() itself reads each failing step, given no named run and no pass history, and
+ *     its money reds stand, `headMoney` and `headBaseline` (the merge seal's, judge()) included. So a money step that
+ *     fails and is not in the baseline, an entry whose money flag the rule disagrees with, and a change that makes a
+ *     baselined step money without moving its entry stay red, as before; a non-money step off the proven list does not.
+ *     A step is money here when main's rule or the head's (`headMoney`) says so, the stricter of the two.
+ *     `issues` are the regression issues judge() reads for such a step (fetchInputs with `issuesOnly`).
+ * Nothing is set aside: a pull request's run never was. A red outside the beta's own journeys on a beta pull request's
+ * run is listed apart (the beta lane), never a money one. Main's runs keep judge() and every rule above it.
+ * Returns judge()'s shape; each red carries `own: true` and its `kind` (failed, skipped or missing), so the seal matches
+ * an inherited red by its step and kind (journey-seal.mjs sameOnMain).
+ */
+export function judgeOwn({
+  newest,
+  proven,
+  money = {},
+  baseline = null,
+  target = null,
+  listed = null,
+  offBeta = NO_LANE,
+  headMoney = null,
+  headBaseline = null,
+  issues = {},
+}) {
+  const red = [];
+  const hiddenRed = [];
+  const states = newest?.states ?? {};
+  const moneyAt = (step) => (money[step] ?? true) || (headMoney ? (headMoney[step] ?? true) : false);
+  const no = (step, why, isMoney, mark = {}) => {
+    const r = { step, why, money: isMoney, own: true, kind: states[step] === undefined ? 'missing' : states[step], ...mark };
+    (offBeta.has(step) && !r.money ? hiddenRed : red).push(r);
+  };
+  if (!proven || proven.problem) {
+    red.push({ step: '(input)', why: `the proven list couldn't be read: ${proven?.problem ?? 'none given'}`, money: true, own: true });
+    return { failing: 0, testsFailing: 0, red, setAside: [], flaky: [], moneyByHead: [], retired: [], offBeta: [] };
+  }
+  const steps = proven.steps;
+  const ranJourneys = new Set([...(target ?? newest?.ran ?? [])].map(journeyOfFile).filter(Boolean));
+  const expected = (step) => !target || ranJourneys.has(step.split('#')[0]);
+  const onList = listed ? new Set(listed) : null;
+  const failing = new Set(
+    Object.entries(states)
+      .filter(([, s]) => s === 'failed')
+      .map(([k]) => k),
+  );
+  const retired = [];
+  // judge()'s money reds on this run's failing steps, with no named run and no pass history (above).
+  const none = { states: {}, files: {}, tests: {} };
+  const byMoney = new Map();
+  const asMoney = judge({
+    newest: { ...none, states: Object.fromEntries([...failing].map((k) => [k, 'failed'])) },
+    named: none,
+    baseline,
+    money,
+    issues,
+    headMoney,
+    headBaseline: headMoney ? (headBaseline ?? baseline) : null,
+  });
+  // Every red judge() gives that touches money: money by its own reading, a money flag the baseline disagrees on, or a
+  // step money by main's rule or the head's.
+  for (const r of asMoney.red) if (r.money || r.mismatch || moneyAt(r.step)) byMoney.set(r.step, r);
+  for (const step of [...failing].sort(byStep)) {
+    const m = byMoney.get(step);
+    // `mismatch` goes on, so the merge seal reads the head's own money rule for it, as it does for judge()'s.
+    const mark = m?.mismatch ? { mismatch: true } : {};
+    if (steps.has(step)) no(step, `proven on main, failing in this run${m ? `; ${m.why}` : ''}`, moneyAt(step) || Boolean(m), mark);
+    else if (m) no(step, m.why, true, mark);
+  }
+  let missing = 0;
+  for (const step of [...steps].sort(byStep)) {
+    if (failing.has(step) || !expected(step)) continue;
+    const s = states[step];
+    if (s === 'passed' || s === 'flaky') continue;
+    if (s === undefined && onList && !onList.has(step)) {
+      retired.push(step);
+      continue;
+    }
+    missing++;
+    no(step, `proven on main, ${s ?? 'missing'} in this run`, moneyAt(step));
+  }
+  return {
+    failing: failing.size + missing,
+    testsFailing: 0,
+    red,
+    setAside: [],
+    flaky: [],
+    moneyByHead: asMoney.moneyByHead,
+    retired,
+    offBeta: hiddenRed,
+  };
+}
+
 /** A git command's exit: 0 or 1 (a plain no). Any other failure (a missing object, a shallow clone, no git) throws, so a
  *  git error is never read as "no" (CI review on #7363, 7a3b0af). `exec` stands in for execFileSync in tests. */
 function gitYes(args, exec = execFileSync) {
@@ -898,16 +1119,27 @@ export function budgetRetry(call, { wait = pause, waitFor = ghResetWait, log = c
     return call();
   }
 }
-const ghPages = (path, key) => {
+/**
+ * Every item of a GitHub list, pages of 100. `most`: the most items GitHub serves for this list. Once that many are read,
+ * the next page is empty by GitHub's own rule, so it is not asked for (intafaced#13394).
+ */
+const ghPages = (path, key, { most = Infinity } = {}) => {
   const out = [];
   for (let page = 1; page <= 20; page++) {
     const body = ghApi(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
     const items = key ? body[key] : body;
     out.push(...items);
-    if (items.length < 100) return out;
+    if (items.length < 100 || out.length >= most) return out;
   }
   throw new Error(`${path}: more than 20 pages`);
 };
+/**
+ * GitHub serves at most 1,000 runs for a workflow's runs listed with `branch`, `status` or `created` (REST docs, "List
+ * workflow runs for a workflow"). Main's history listing since the named run asks all three: on 4 Dec 2026 it held 2,500
+ * runs, pages 1 to 10 came back full and page 11 came back empty with a total_count of 0, in every verdict and every seal
+ * step (intafaced#13394). Stopping at 1,000 reads exactly the runs the empty page 11 left it with, one call fewer.
+ */
+const FILTERED_RUNS_MOST = 1000;
 /** True only when `gh run download` failed because the run has no such artifact. Any other failure (a refused or
  *  rate-limited call, a network or server error) is not "no artifact": the list is unreadable, and unreadable is red. */
 export function missingArtifact(stderr) {
@@ -1046,6 +1278,7 @@ export function fetchInputs({
   get = ghApi,
   pages = ghPages,
   memo = null,
+  issuesOnly = false,
 }) {
   // `memo` (a Map the caller keeps for one process): each GET this reads is read once, however many runs it judges. The
   // merge seal judges up to MAIN_LOOKBACK of main's runs and every run on the head with the same baseline, and each read
@@ -1075,6 +1308,24 @@ export function fetchInputs({
   let passedSince = {};
   const issues = {};
   const shas = {};
+  let judged = null;
+  const readIssues = () => {
+    for (const n of [...new Set((baseline.steps ?? []).filter((e) => e.state === 'regression').map((e) => e.issue))]) {
+      try {
+        issues[n] = once(`issue ${n}`, () => ({
+          issue: get(`/repos/${repo}/issues/${n}`),
+          comments: pages(`/repos/${repo}/issues/${n}/comments`),
+        }));
+      } catch (e) {
+        issues[n] = { problem: e.message.split('\n')[0] };
+      }
+    }
+  };
+  // `issuesOnly`: a pull request's own verdict (judgeOwn) reads the regression issues alone, never main's runs.
+  if (issuesOnly) {
+    readIssues();
+    return { named, passedSince, issues, problems, shas, skipped, entries, leftOut, run: judged };
+  }
   try {
     named = reportOf(baseline.run.id);
   } catch (e) {
@@ -1083,10 +1334,12 @@ export function fetchInputs({
   try {
     const namedRun = once(`run ${baseline.run.id}`, () => get(`/repos/${repo}/actions/runs/${baseline.run.id}`));
     const run = thisRun ?? get(`/repos/${repo}/actions/runs/${thisRunId}`);
+    judged = run;
     const all = once(`main since ${namedRun.created_at}`, () =>
       pages(
         `/repos/${repo}/actions/workflows/${JOURNEYS_FILE}/runs?branch=main&status=completed&created=${encodeURIComponent(`>=${namedRun.created_at}`)}`,
         'workflow_runs',
+        { most: FILTERED_RUNS_MOST },
       ),
     );
     shas[namedRun.run_number] = namedRun.head_sha;
@@ -1128,17 +1381,8 @@ export function fetchInputs({
   } catch (e) {
     problems.push(`the pass history couldn't be read: ${e.message}`);
   }
-  for (const n of [...new Set((baseline.steps ?? []).filter((e) => e.state === 'regression').map((e) => e.issue))]) {
-    try {
-      issues[n] = once(`issue ${n}`, () => ({
-        issue: get(`/repos/${repo}/issues/${n}`),
-        comments: pages(`/repos/${repo}/issues/${n}/comments`),
-      }));
-    } catch (e) {
-      issues[n] = { problem: e.message.split('\n')[0] };
-    }
-  }
-  return { named, passedSince, issues, problems, shas, skipped, entries, leftOut };
+  readIssues();
+  return { named, passedSince, issues, problems, shas, skipped, entries, leftOut, run: judged };
 }
 
 function main() {
@@ -1158,6 +1402,10 @@ function main() {
     : null;
   const repo = process.env.GITHUB_REPOSITORY;
   const fetch = process.argv.includes('--fetch');
+  // A run off main (a pull request's, a branch's) is judged on its own report against the proven list
+  // (judgeOwn, project-state #4385); main's runs keep the baseline, its named run and main's pass history (judge).
+  // Offline, --own asks for the same.
+  const own = process.argv.includes('--own') || (fetch && process.env.GITHUB_REF !== MAIN_REF);
 
   let newest = null;
   if (!reportFile || !existsSync(reportFile)) problem('this run kept no merged journey report');
@@ -1173,9 +1421,19 @@ function main() {
     number: Number(arg('--run-number') ?? process.env.GITHUB_RUN_NUMBER) || null,
     at: arg('--now') ?? new Date().toISOString(),
   };
-  if (fetch) {
+  // This run as fetchInputs read it, so the set-aside list below reads it no second time (intafaced#13349).
+  let current = null;
+  if (own) {
+    // Nothing of main's runs: the proven list is read below, from this commit; only the regression issues, when fetching.
+    if (fetch) {
+      const got = fetchInputs({ repo, baseline, thisRunId: process.env.GITHUB_RUN_ID, issuesOnly: true });
+      issues = got.issues;
+      for (const why of got.problems) problem(why);
+    } else if (arg('--issues-file')) issues = json(arg('--issues-file'));
+  } else if (fetch) {
     const got = fetchInputs({ repo, baseline, thisRunId: process.env.GITHUB_RUN_ID });
     ({ named, passedSince, issues, skipped, entries, leftOut = [] } = got);
+    if (String(got.run?.id) === String(process.env.GITHUB_RUN_ID)) current = got.run;
     for (const why of got.problems) problem(why);
   } else {
     try {
@@ -1219,9 +1477,10 @@ function main() {
       // Offline: the file stands for the run just before this one; an incomplete one leaves no complete list to read.
       const list = json(arg('--prior-set-aside'));
       carry(list.incomplete ? { unreadable: true } : { steps: list.steps ?? [], previous: true }, 'in the given file');
-    } else if (fetch) {
+    } else if (fetch && !own) {
+      // A run off main reads none of main's runs (judgeOwn): it excuses nothing, so it carries no set-aside list.
       assertFullHistory();
-      const current = ghApi(`/repos/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`);
+      current ??= ghApi(`/repos/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`);
       thisRun = { number: current.run_number, at: current.created_at };
       const recent = ghApi(`/repos/${repo}/actions/workflows/${JOURNEYS_FILE}/runs?branch=main&status=completed&per_page=30`).workflow_runs;
       const found = priorSetAside(
@@ -1270,8 +1529,9 @@ function main() {
     process.env.GITHUB_EVENT_NAME === 'pull_request' &&
     isBetaPull({ headRef: process.env.GITHUB_HEAD_REF });
   const offBeta = betaPull ? betaLane({ beta, guard, modules: owners, orders }) : NO_LANE;
-  const verdict =
-    newest && named
+  const verdict = own
+    ? judgeOwn({ newest, proven: provenAt(root), money, baseline, target, listed: Object.keys(money), offBeta, issues })
+    : newest && named
       ? judge({
           newest,
           named,
@@ -1324,9 +1584,11 @@ function main() {
     writeFileSync(arg('--set-aside-out'), `${JSON.stringify(out, null, 2)}\n`);
   }
   const lines = [
-    '### Verdict against the list of steps not built yet',
+    own ? "### Verdict on this run's own report, against the proven list" : '### Verdict against the list of steps not built yet',
     '',
-    `Baseline: run ${baseline.run?.number} (\`${BASELINE_PATH}\`).${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`,
+    own
+      ? `Off main, so judged on this run alone (project-state #4385): red only for a step in \`${PROVEN_PATH}\` that fails, is skipped or is missing here, or a money step that fails and the baseline doesn't list as unbuilt. Main's runs are not read; main's full run after the merge judges every step.${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`
+      : `Baseline: run ${baseline.run?.number} (\`${BASELINE_PATH}\`).${target ? ` Targeted run: ${[...target].join(', ')}.` : ''}`,
     ...(skipped.length
       ? [
           '',
@@ -1339,18 +1601,23 @@ function main() {
           `Pass history: left out main run ${leftOut.join(', run ')}, on commits this head does not contain. A step built on main after this branch was cut is not held against it; main's own runs still judge it.`,
         ]
       : []),
-    `Failing or missing steps: ${verdict.failing}; tests with no step title failing after a pass on main: ${verdict.testsFailing ?? 0}; outside the list or against its rules: **${verdict.red.length}**.`,
+    redSummary(verdict, { own }),
     '',
     ...(verdict.red.length
       ? verdict.red.map((r) => `- ${r.step}${r.money ? ' (money)' : ''}: ${r.why}`)
-      : ['Every failing step is on the list by its rules, so this run is green.']),
+      : [
+          own
+            ? 'No proven step and no money step fails here, so this run is green.'
+            : 'Every failing step is on the list by its rules, so this run is green.',
+        ]),
     '',
-    `### Retired: passed in run ${baseline.run?.number}, no longer on the journey list, missing now: ${verdict.retired.length}`,
+    `### Retired: ${own ? 'proven' : `passed in run ${baseline.run?.number}`}, no longer on the journey list, missing now: ${verdict.retired.length}`,
     '',
     "A step docs/roadmap/journeys.json no longer lists left with its test; the journey-list guard lets a step leave the list only on an owner's `Journey-retired:` line. It does not turn this verdict red. A step still on the list stays red when missing.",
     '',
     ...(verdict.retired.length ? verdict.retired.map((step) => `- ${step}: retired, missing now`) : ['None.']),
     '',
+    ...stepLessLines(newest?.runTests),
     `### Set aside by the machine: ${asideRows.filter((r) => r.active).length}`,
     '',
     `A step that failed, then passed on its retry, on main, is set aside for ${SET_ASIDE_DAYS} days from the first such run. It still runs and its result is below; it doesn't count as proven; its failure doesn't turn this verdict red. A money step is never set aside.`,

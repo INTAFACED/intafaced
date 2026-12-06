@@ -35,21 +35,28 @@ interface Series {
   kind: unknown;
   applied: Record<string, unknown>[];
   lines: Record<string, unknown>[];
+  /** The points last handed to the series. */
+  data?: unknown;
 }
 let series: Series[];
 let chartApplied: Record<string, unknown>[];
-let chartMade: { layout?: { background?: unknown } } = {};
+let chartMade: {
+  layout?: { background?: unknown; fontSize?: unknown };
+  rightPriceScale?: Record<string, unknown>;
+  timeScale?: Record<string, unknown>;
+} = {};
 
 function fakeSeries(kind: unknown): Series & Record<string, unknown> {
   const s: Series & Record<string, unknown> = {
     kind,
     applied: [],
     lines: [],
-    setData: () => undefined,
+    setData: (data: unknown) => void (s.data = data),
     update: () => undefined,
     applyOptions: (o: Record<string, unknown>) => void s.applied.push(o),
     createPriceLine: (o: Record<string, unknown>) => (s.lines.push(o), o),
     removePriceLine: (o: Record<string, unknown>) => void s.lines.splice(s.lines.indexOf(o), 1),
+    attachPrimitive: () => undefined,
   };
   series.push(s);
   return s;
@@ -82,7 +89,7 @@ beforeEach(() => {
     LineSeries: { line: true },
     AreaSeries: { area: true },
     BarSeries: { bars: true },
-    HistogramSeries: {},
+    HistogramSeries: { columns: true },
     createSeriesMarkers: () => ({ setMarkers: () => undefined }),
   };
   host = document.createElement('div');
@@ -161,7 +168,14 @@ describe('the desk chart draws the account’s chart look', () => {
     expect(chartMade.layout?.background).toEqual({ type: 'solid', color: 'rgb(77, 77, 77)' });
   });
 
-  it('with the default look, draws as before: a free crosshair, both gridlines, zoom at the pointer, the price line and label', async () => {
+  it('its axes carry 13px labels and no border line on either scale, as the redesign draws them (issue 12921)', async () => {
+    await draw(DEFAULT_CHART_LOOK);
+    expect(chartMade.layout?.fontSize).toBe(13);
+    expect(chartMade.rightPriceScale?.borderVisible).toBe(false);
+    expect(chartMade.timeScale?.borderVisible).toBe(false);
+  });
+
+  it('with the default look: a free crosshair, both gridlines, zoom at the pointer, the price line and label, candles with their border (#13058)', async () => {
     await draw(DEFAULT_CHART_LOOK);
     expect(lastChart()).toMatchObject({
       crosshair: { mode: 0 },
@@ -174,7 +188,7 @@ describe('the desk chart draws the account’s chart look', () => {
       title: '',
       upColor: UP,
       downColor: DOWN,
-      borderVisible: false,
+      borderVisible: true,
       borderUpColor: UP,
       borderDownColor: DOWN,
       wickVisible: true,
@@ -205,7 +219,7 @@ describe('the desk chart draws the account’s chart look', () => {
     ['no price label', { mainPriceLabel: false }, { priceLineVisible: true, lastValueVisible: false }],
     ['the name beside the label', { mainName: true }, { title: 'BTC-PERP' }],
     ['no candle body', { candleBody: false }, { upColor: 'transparent', downColor: 'transparent' }],
-    ['the candle border', { candleBorder: true }, { borderVisible: true, borderUpColor: UP, borderDownColor: DOWN }],
+    ['no candle border', { candleBorder: false }, { borderVisible: false, borderUpColor: UP, borderDownColor: DOWN }],
     ['no wicks', { candleWick: false }, { wickVisible: false }],
   ] as const)('%s reaches the main series in place', async (_name, patch, expected) => {
     await draw(DEFAULT_CHART_LOOK);
@@ -213,6 +227,21 @@ describe('the desk chart draws the account’s chart look', () => {
     await draw(look(patch));
     expect(lastMain()).toMatchObject(expected);
     expect(series).toHaveLength(made);
+  });
+
+  // intafaced issue 13043: the desk draws the Charts room's last two types, so a chart saved in either keeps its type there.
+  it('draws Heikin Ashi as candles worked from the bars, with the candle look the person set', async () => {
+    await draw(look({ candleBody: false }), 'heikin-ashi');
+    expect(main().kind).toEqual(CANDLES);
+    // One TEST bar: its Heikin Ashi close is the mean of its four prices, (58000 + 60100 + 57900 + 60030) / 4; its open the mean of its own open and close.
+    expect(main().data).toEqual([{ time: 3600, open: 59015, high: 60100, low: 57900, close: 59007.5 }]);
+    expect(lastMain()).toMatchObject({ upColor: 'transparent', downColor: 'transparent', borderUpColor: UP, borderDownColor: DOWN });
+  });
+
+  it('draws columns at each close, in the up colour for a bar that closed above its open', async () => {
+    await draw(DEFAULT_CHART_LOOK, 'columns');
+    expect(main().kind).toEqual({ columns: true });
+    expect(main().data).toEqual([{ time: 3600, value: 60030, color: UP }]);
   });
 
   it('a line chart leaves the library magnet off too, and gives no candle parts', async () => {

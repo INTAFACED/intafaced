@@ -2,7 +2,7 @@
 // Market: live
 import { readFileSync } from 'node:fs';
 import { test, expect } from './journey.mjs';
-import { EDGE, journeyState, times, toUnits } from './stack.mjs';
+import { EDGE, api, journeyState, times, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { closedBarsSince, tapeWindow } from './tape.mjs';
 import { FIRST_BACKTEST_WAIT } from './resample-window.mjs';
@@ -22,9 +22,29 @@ function developer() {
   return who;
 }
 
-const ROOMS = ['Start', 'Studio', 'Backtest', 'Sandbox', 'Execution'];
+// Every Algo dev room, in the order the room bar lists them, with where each one opens
+// (apps/customer/src/features/quant/QuantRooms.tsx QUANT_ROOMS, labels from algo-copy.ts).
+const ROOMS = [
+  ['Start', '/quant'],
+  ['Strategies', '/quant/strategies'],
+  ['Shared with me', '/quant/shared'],
+  ['Library', '/quant/library'],
+  ['Live runs', '/quant/live'],
+  ['Limits', '/quant/limits'],
+  ['Studio', '/quant/studio'],
+  ['Backtest', '/quant/backtest'],
+  ['Sandbox', '/quant/sandbox'],
+  ['Editor', '/quant/editor'],
+  ['Tester', '/quant/tester'],
+  ['Optimiser', '/quant/optimise'],
+  ['Data', '/quant/data'],
+  ['Execution', '/execution'],
+];
 
-test(`${J} #1 opens Algo dev from the Trade menu: every room listed, quick start at zero of three, no strategy saved`, async ({ page }) => {
+test(`${J} #1 opens Algo dev from the Trade menu: every room listed, quick start at zero of three, no strategy saved`, async ({
+  page,
+  stepPicture,
+}) => {
   const who = await signUp(page, 'ja');
   await verify(page, who);
   run.reset({ account: who });
@@ -40,9 +60,13 @@ test(`${J} #1 opens Algo dev from the Trade menu: every room listed, quick start
   await expect(page).toHaveURL(/\/quant$/);
   await expect(page.getByRole('heading', { name: 'Algo dev', level: 1 })).toBeVisible();
 
-  // Every room is listed, none hidden, and each one opens.
+  // Every room is listed, exactly the product's rooms in order, and none is hidden.
   const rooms = page.getByRole('navigation', { name: 'Algo dev rooms' });
-  for (const name of ROOMS) await expect(rooms.getByRole('link', { name })).toBeVisible();
+  const listed = await rooms
+    .getByRole('link')
+    .evaluateAll((links) => links.map((link) => [link.textContent.trim(), new URL(link.href).pathname]));
+  expect(listed).toEqual(ROOMS);
+  for (const [name] of ROOMS) await expect(rooms.getByRole('link', { name, exact: true })).toBeVisible();
   await expect(rooms.getByRole('link', { name: 'Start' })).toHaveAttribute('aria-current', 'page');
 
   // The quick start is ticked from this account's own rows: nothing yet, and no sample strategy anywhere.
@@ -51,17 +75,14 @@ test(`${J} #1 opens Algo dev from the Trade menu: every room listed, quick start
   await expect(page.getByText('No strategy is saved yet.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Your strategies' }).getByRole('table')).toHaveCount(0);
   await expect(page.getByText('Simulated only.')).toBeVisible();
+  await stepPicture();
 
   // Each room in the list opens its own page.
-  for (const [name, path] of [
-    ['Studio', /\/quant\/studio$/],
-    ['Backtest', /\/quant\/backtest$/],
-    ['Sandbox', /\/quant\/sandbox$/],
-  ]) {
+  for (const [name, path] of ROOMS.filter(([room]) => ['Studio', 'Backtest', 'Sandbox'].includes(room))) {
     await page.goto('/quant');
-    await page.getByRole('navigation', { name: 'Algo dev rooms' }).getByRole('link', { name }).click();
-    await expect(page).toHaveURL(path);
-    await expect(page.getByRole('navigation', { name: 'Algo dev rooms' }).getByRole('link', { name })).toHaveAttribute(
+    await page.getByRole('navigation', { name: 'Algo dev rooms' }).getByRole('link', { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.getByRole('navigation', { name: 'Algo dev rooms' }).getByRole('link', { name, exact: true })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -113,6 +134,7 @@ const templateNumbers = (rules) => [
 
 test(`${J} #2 picks a starter template and presses Use: a draft with every number blank and no return claim; Use again after a lost reply leaves one draft`, async ({
   page,
+  stepPicture,
 }) => {
   // The product keeps a template's numbers blank, not this fixture: the publish door refuses a template with one set.
   const numbered = await opsPublish({
@@ -169,6 +191,7 @@ test(`${J} #2 picks a starter template and presses Use: a draft with every numbe
   }
   await expect(page.getByLabel('Simulated starting cash')).toHaveValue('');
   await expect(page.getByTestId('quant-save-state')).toContainText('Fill in a name, the starting cash');
+  await stepPicture(page);
 
   // One draft: this account's one Studio draft slot holds the template, once, with every number still blank, and the
   // account has no saved strategy.
@@ -194,6 +217,7 @@ test(`${J} #2 picks a starter template and presses Use: a draft with every numbe
 
 test(`${J} #3 types the signal rule inputs: a blank required input refuses by name and nothing runs; filled, the builder shows the generated source`, async ({
   page,
+  stepPicture,
 }) => {
   await signIn(page, developer());
   await page.goto('/quant/studio');
@@ -245,6 +269,7 @@ test(`${J} #3 types the signal rule inputs: a blank required input refuses by na
   await builder.getByRole('button', { name: 'Build source' }).click();
   await expect(source).toContainText('const fast = ema(closes, 3);');
   await expect(source).not.toContainText('The rules changed');
+  await stepPicture();
 
   // Nothing was saved: the library is still empty. Clear the form for the next step (the second press confirms).
   await expect(page.getByText('No strategy is saved yet.')).toBeVisible();
@@ -274,6 +299,42 @@ async function studioRules(page, { name, cash, symbol, qty, drawdown, notional, 
   await page.getByLabel('Max notional (service unit unspecified)').fill(notional);
   await page.getByLabel('Kill threshold (service unit unspecified)').fill(kill);
 }
+
+// Steps #4 to #7 also check svc-quant's own doors through Edge, signed in as the developer with a session of its own
+// (stack.mjs api), beside what their screens show, so a wrong stored row fails at the layer that made it. A tRPC reply's
+// data, as the doors answer it.
+const dataOf = (body) => body?.result?.data?.json ?? body?.result?.data;
+const refusalOf = (body) => body?.error?.json?.message ?? body?.error?.message ?? '';
+
+/** One svc-quant call as the developer; a query goes as GET with its input, a mutation as POST. */
+async function quant(procedure, input, kind = 'query') {
+  const session = await api(developer());
+  const res =
+    kind === 'query'
+      ? await session.get(`/api/quant/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`)
+      : await session.post(`/api/quant/trpc/${procedure}`, input);
+  return { status: res.status, data: dataOf(res.body), body: res.body };
+}
+async function quantOk(procedure, input, kind) {
+  const res = await quant(procedure, input, kind);
+  expect(res.status, `${procedure}: ${JSON.stringify(res.body).slice(0, 400)}`).toBe(200);
+  return res.data;
+}
+/** Every strategy the developer's library lists. */
+const libraryRows = async () => (await quantOk('studio.list', { limit: 50 })).strategies;
+/** Every stored run of the developer, newest first. */
+const runs = async () => (await quantOk('backtest.history', { limit: 50 })).runs;
+
+// The rules the studio saves for the first strategy (StudioSave.tsx's body), every figure a TEST simulation input.
+const FIRST = {
+  name: 'TEST first strategy',
+  cash: '1000',
+  blocks: [{ side: 'buy', symbol: 'BTC/USDT', qty: '0.01' }],
+  modules: null,
+  risk: { maxDrawdown: '100', maxNotional: '500', kill: '50' },
+  environment: 'paper',
+  presentedAs: 'paper',
+};
 
 test(`${J} #4 saves the strategy at version 1; Save again after a lost reply makes no duplicate, and a change makes one version 2`, async ({
   page,
@@ -337,55 +398,95 @@ test(`${J} #4 saves the strategy at version 1; Save again after a lost reply mak
   await expect(home.getByRole('row')).toHaveCount(2);
   await expect(home).toContainText('Version 2');
   run.write({ strategy: 'TEST first strategy' });
+  // At svc-quant's own door: the library lists the one strategy at version 2, holding exactly versions 1 and 2.
+  const [saved] = await libraryRows();
+  expect((await libraryRows()).map((row) => [row.name, row.version])).toEqual([['TEST first strategy', 2]]);
+  const detail = await quantOk('studio.get', { id: saved.id });
+  expect(detail.versions.map((v) => v.version)).toEqual([1, 2]);
+  expect(detail.versions.map((v) => v.blocks[0].qty)).toEqual(['0.01', '0.02']);
+  run.write({ strategyId: saved.id });
 });
 
+// A TEST name for the strategy that a spreadsheet would run as a formula (#8).
+const FORMULA_NAME = '=1+1 TEST formula name';
 // The window both backtest steps run on: the last hour of the TEST tape, fixed once so #6 repeats #5's inputs exactly.
 const WINDOW_MINUTES = 60;
+// The signal rules the strategy trades by from #5 on: TEST inputs on 1 minute bars of the local TEST market.
+const SIGNAL_RULES = {
+  symbol: 'BTC/USDT',
+  barSize: '1m',
+  signal: { kind: 'ma_cross', average: 'sma', fast: '1', slow: '2' },
+  sizing: { kind: 'quantity', value: '0.01' },
+  exit: { stopLossPercent: '', takeProfitPercent: '' },
+};
+/** The backtest's inputs, as the backtest form sends them (BacktestRoom.tsx run). */
+const backtestInput = (strategy, window, slippageBps = '5') => ({
+  strategyId: strategy.id,
+  strategyVersion: strategy.version,
+  cash: '1000',
+  from: `${window.from}:00.000Z`,
+  to: `${window.to}:00.000Z`,
+  fillTiming: 'next_open',
+  costs: { feeRole: 'taker', slippageBps, delayBars: '0' },
+});
+const strategyOf = () => {
+  const { strategyId, version } = run.read();
+  if (!strategyId || !version) throw new Error(`${J} #5 saved no signal version, so this step has no strategy to run`);
+  return { id: strategyId, version };
+};
 
 test(`${J} #5 sets cash, a window, the fee, slippage and delay, and runs with slippage blank: a refusal names slippage and nothing runs; the published fee rates show`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(15 * 60_000);
   // The TEST market maker trades about once a minute: fix the window once the last hour holds a closed round trip of the
   // strategy, so #6's run has a sale to close its purchase and #7 its trade statistics.
-  const { from, to } = await tapeWindow(WINDOW_MINUTES, FIRST_BACKTEST_WAIT);
-  await signIn(page, developer());
-  // The strategy now trades by signal rules: TEST inputs on 1 minute bars of the local TEST market, saved as version 3.
-  await page.goto('/quant/studio');
-  // This browser holds no draft: the saved version 2 is opened from the library.
-  await page.getByRole('button', { name: 'Open TEST first strategy' }).click();
-  await expect(page.getByTestId('quant-save-state')).toHaveText('Saved as version 2.');
-  await page.getByLabel('How the strategy trades').selectOption('signal');
-  const builder = page.getByTestId('quant-signal-builder');
-  await builder.getByLabel('Symbol').fill('BTC/USDT');
-  await builder.getByLabel('Bar size').selectOption('1m');
-  await builder.getByLabel('Fast average (bars)').fill('1');
-  await builder.getByLabel('Slow average (bars)').fill('2');
-  await builder.getByLabel('Size', { exact: true }).fill('0.01');
-  await page.getByRole('button', { name: 'Save to library', exact: true }).click();
-  await expect(page.getByTestId('quant-save-state')).toHaveText('Saved as version 3.');
+  const window = await tapeWindow(WINDOW_MINUTES, FIRST_BACKTEST_WAIT);
+  const { strategyId } = run.read();
+  if (!strategyId) throw new Error(`${J} #4 saved no strategy, so this step has nothing to run`);
+  // The strategy now trades by signal rules, saved as version 3.
+  const signal = await quantOk(
+    'studio.update',
+    { ...FIRST, blocks: [], modules: SIGNAL_RULES, id: strategyId, idempotencyKey: `studio.update:${strategyId}:from-v2` },
+    'mutation',
+  );
+  expect(signal.version).toBe(3);
+  run.write({ window, version: signal.version });
 
-  await page.goto('/quant/backtest');
-  const room = page.getByTestId('quant-bar-backtest');
-  await room.getByRole('combobox', { name: /^Strategy/ }).selectOption({ label: 'TEST first strategy' });
-  await expect(room.getByTestId('quant-backtest-rules')).toHaveText('Version 3: BTC/USDT, 1m bars.');
-  // The published schedule is read before anything runs: the rates the run will charge, with the schedule version,
-  // exactly as the exchange publishes them to everyone.
+  // The rates the run will charge, with the schedule version, exactly as the exchange publishes them to everyone.
   const schedule = await (await fetch(`${EDGE}/api/v1/fees/published`)).json();
   const rates = schedule.fees['BTC/USDT'];
   expect(rates, 'the published schedule has a BTC/USDT rate').toBeTruthy();
+  expect(await quantOk('backtest.fee', { symbol: 'BTC/USDT' })).toEqual({
+    symbol: 'BTC/USDT',
+    version: schedule.version,
+    makerBps: rates.makerBps,
+    takerBps: rates.takerBps,
+  });
+
+  // Cash, the window, the fee rate and the delay set; slippage left blank. The run is refused by name and nothing runs.
+  const before = await runs();
+  const refused = await quant('backtest.start', backtestInput(strategyOf(), window, ''), 'mutation');
+  expect(refused.status, JSON.stringify(refused.body).slice(0, 400)).toBe(400);
+  expect(refusalOf(refused.body)).toBe('quant.cost_unset — slippage — fill in slippage in basis points; it is never assumed to be 0');
+  expect(await runs()).toEqual(before);
+
+  // The screen: the form with the published rates, slippage left blank and refused by name; nothing ran.
+  await signIn(page, developer());
+  await page.goto('/quant/backtest');
+  const room = page.getByTestId('quant-bar-backtest');
+  await room.getByRole('combobox', { name: /^Strategy/ }).selectOption({ label: FIRST.name });
+  await expect(room.getByTestId('quant-backtest-rules')).toHaveText('Version 3: BTC/USDT, 1m bars.');
   await expect(room.getByTestId('quant-fee-ledger')).toContainText(
     `Published fee schedule ${schedule.version} for BTC/USDT: taker ${rates.takerBps} basis points, maker ${rates.makerBps} basis points.`,
   );
-  // The saved starting cash is offered; the developer keeps it.
   await expect(room.getByLabel('Starting cash')).toHaveValue('1000');
-  run.write({ window: { from, to } });
-  await room.getByLabel('From (UTC)').fill(from);
-  await room.getByLabel('To (UTC)').fill(to);
+  await room.getByLabel('From (UTC)').fill(window.from);
+  await room.getByLabel('To (UTC)').fill(window.to);
   await room.getByRole('combobox', { name: /^Fill a signal at/ }).selectOption('next_open');
   await room.getByRole('combobox', { name: /^Fee rate/ }).selectOption('taker');
   await room.getByLabel('Delay (bars)').fill('0');
-
   const started = [];
   page.on('response', (res) => {
     if (res.url().includes('/trpc/backtest.start')) started.push(res.status());
@@ -395,6 +496,8 @@ test(`${J} #5 sets cash, a window, the fee, slippage and delay, and runs with sl
   await expect(room.getByLabel('Slippage (basis points)')).toHaveAttribute('aria-invalid', 'true');
   await expect(room.getByTestId('quant-bar-result')).toHaveCount(0);
   expect(started).toEqual([400]);
+  await stepPicture();
+  expect(await runs()).toEqual(before);
   // Nothing ran: the quick start's backtest step is still open.
   await page.goto('/quant');
   await expect(page.getByTestId('quant-quick-start-count')).toHaveText('1 of 3 steps done');
@@ -402,6 +505,7 @@ test(`${J} #5 sets cash, a window, the fee, slippage and delay, and runs with sl
 
 test(`${J} #6 runs on the TEST tape: sided trades, equity moving with them, fees subtracted from gross, no fill inside a gap; the same inputs again read back the same stored run`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(15 * 60_000);
   const { window } = run.read();
@@ -525,30 +629,32 @@ test(`${J} #6 runs on the TEST tape: sided trades, equity moving with them, fees
   // The same inputs again: the same stored run, not a second one.
   await room.getByTestId('quant-backtest-run').click();
   await expect(result).toHaveAttribute('data-run-id', runId);
+  await result.getByRole('button', { name: 'Orders and trades', exact: true }).click();
+  await expect(result.getByTestId('quant-bar-trade')).toHaveCount(trades.length);
+  await stepPicture();
   run.write({ backtest: { runId, net, trades: trades.length } });
   await page.goto('/quant');
   await expect(page.getByTestId('quant-quick-start-count')).toHaveText('2 of 3 steps done');
+  // At svc-quant's own door: the same inputs read back the one stored run, checked against the tape, and store no other.
+  const before = await runs();
+  const stored = await quantOk('backtest.start', backtestInput(strategyOf(), window), 'mutation');
+  expect(stored.runId).toBe(runId);
+  expect(stored.strategyVersion).toBe(3);
+  expect(await runs()).toEqual(before);
+  expect(before.filter((row) => row.runId === runId)).toHaveLength(1);
+  expect([stored.coverage.bars, stored.coverage.expected]).toEqual([tape.size, (toMs - fromMs) / 60_000]);
+  expect(stored.coverage.gaps.map((gap) => [Date.parse(gap.from), Date.parse(gap.to)])).toEqual(expectedGaps);
+  expect(stored.trades.map((t) => [t.side, Date.parse(t.ts)])).toEqual(fills.map((f) => [f.side, f.at]));
+  expect(stored.trades.map((t) => toUnits(t.fee))).toEqual(fills.map((f) => toUnits(f.fee)));
+  const { totals } = stored;
+  expect([totals.gross, totals.fees, totals.slippage, totals.net].map(toUnits)).toEqual([gross, fees, slip, net].map(toUnits));
+  expect(toUnits(fees)).toBe(stored.trades.reduce((sum, t) => sum + toUnits(t.fee), 0n));
+  expect(stored.equity.map((point) => point.equity)).toEqual(equity.map((point) => point.equity));
 });
-
-/** Fills the backtest form with the inputs #6 ran, for a window, and presses Run. */
-async function runBacktest(page, window, slippage = '5') {
-  await page.goto('/quant/backtest');
-  const room = page.getByTestId('quant-bar-backtest');
-  await room.getByRole('combobox', { name: /^Strategy/ }).selectOption({ label: 'TEST first strategy' });
-  await room.getByLabel('From (UTC)').fill(window.from);
-  await room.getByLabel('To (UTC)').fill(window.to);
-  await room.getByRole('combobox', { name: /^Fill a signal at/ }).selectOption('next_open');
-  await room.getByRole('combobox', { name: /^Fee rate/ }).selectOption('taker');
-  await room.getByLabel('Delay (bars)').fill('0');
-  await room.getByLabel('Slippage (basis points)').fill(slippage);
-  await room.getByTestId('quant-backtest-run').click();
-  const result = room.getByTestId('quant-bar-result');
-  await expect(result).toBeVisible();
-  return result;
-}
 
 test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and trade statistics from the run's own trades; win rate reads "no trades" on an empty run and Sharpe is not set while the risk-free rate is blank`, async ({
   page,
+  stepPicture,
 }) => {
   const { window, backtest } = run.read();
   if (!window || !backtest) throw new Error(`${J} #6 stored no run, so this step has no metrics to read`);
@@ -588,15 +694,27 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
   const losses = profits.filter((profit) => profit < 0n);
   await expect(figure('wins')).toHaveAttribute('data-value', String(wins.length));
   await expect(figure('losses')).toHaveAttribute('data-value', String(losses.length));
-  // Profit factor is gross profit over gross loss, or "not defined" with its reason when nothing lost.
-  if (losses.length) {
-    const gained = wins.reduce((sum, profit) => sum + profit, 0n);
-    const lost = -losses.reduce((sum, profit) => sum + profit, 0n);
-    const shown = Number(await figure('profitFactor').getAttribute('data-value'));
-    expect(shown).toBeCloseTo(Number((gained * 10_000n) / lost) / 10_000, 2);
-  } else {
-    await expect(figure('profitFactor')).toHaveAttribute('data-reason', 'no_losing_trades');
-  }
+  // Profit factor is gross profit over gross loss, rounded down (compared to four places), or "not defined" with its
+  // reason when nothing lost (services/svc-quant/src/engine/metrics.ts).
+  const gained = wins.reduce((sum, profit) => sum + profit, 0n);
+  const lost = -losses.reduce((sum, profit) => sum + profit, 0n);
+  const fourPlaces = (text) => {
+    const [whole, fraction = ''] = text.split('.');
+    return `${whole}.${`${fraction}0000`.slice(0, 4)}`;
+  };
+  const quotient = lost > 0n ? (gained * 10_000n) / lost : 0n;
+  const factor = figure('profitFactor');
+  await expect
+    .poll(async () => {
+      const value = await factor.getAttribute('data-value');
+      // An undefined figure renders an empty value, a defined one an empty reason (result-words.ts metricView).
+      return { value: value ? fourPlaces(value) : null, reason: (await factor.getAttribute('data-reason')) || null };
+    })
+    .toEqual(
+      lost > 0n
+        ? { value: `${quotient / 10_000n}.${String(quotient % 10_000n).padStart(4, '0')}`, reason: null }
+        : { value: null, reason: 'no_losing_trades' },
+    );
 
   // Drawdown is the largest fall from a running peak of the equity curve, run-up the largest rise from a running trough.
   let peak = curve[0];
@@ -617,6 +735,7 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
     await expect(figure(key)).toHaveAttribute('data-reason', 'quant.risk_free_unset');
     await expect(figure(key)).toContainText('Not set: the risk-free rate is not published');
   }
+  await stepPicture();
 
   // An empty run: a window of the first two closed bars has no cross, so no trade. Win rate reads "no trades", not 0.
   const [first] = await closedBarsSince(window.from);
@@ -632,17 +751,63 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
   const winRate = empty.getByTestId('quant-metric-winRate');
   await expect(winRate).toHaveAttribute('data-reason', 'no_trades');
   await expect(winRate.locator('dd').first()).toHaveText('No trades');
+  // At svc-quant's own door: the report is the engine's, on #6's run, and the empty run's win rate is null with its reason.
+  const stored = await quantOk('backtest.start', backtestInput(strategyOf(), window), 'mutation');
+  expect(stored.runId).toBe(backtest.runId);
+  expect(toUnits(stored.metrics.returns.net.value)).toBe(toUnits(backtest.net));
+  expect([stored.metrics.trades.roundTrips, stored.metrics.trades.wins, stored.metrics.trades.losses]).toEqual([
+    profits.length,
+    wins.length,
+    losses.length,
+  ]);
+  expect(toUnits(stored.metrics.risk.maxDrawdown.value)).toBe(fall);
+  expect(toUnits(stored.metrics.risk.maxRunUp.value)).toBe(rise);
+  for (const key of ['sharpe', 'sortino'])
+    expect(stored.metrics.returns[key], key).toEqual({ value: null, reason: 'quant.risk_free_unset' });
+  const none = await quantOk('backtest.start', backtestInput(strategyOf(), { from, to }), 'mutation');
+  expect(none.trades).toEqual([]);
+  expect(none.metrics.trades.winRate).toEqual({ value: null, reason: 'no_trades' });
 });
+
+/** Fills the backtest form with the inputs #6 ran, for a window, and presses Run. */
+async function runBacktest(page, window, slippage = '5', strategy = FIRST.name) {
+  await page.goto('/quant/backtest');
+  const room = page.getByTestId('quant-bar-backtest');
+  await room.getByRole('combobox', { name: /^Strategy/ }).selectOption({ label: strategy });
+  await room.getByLabel('From (UTC)').fill(window.from);
+  await room.getByLabel('To (UTC)').fill(window.to);
+  await room.getByRole('combobox', { name: /^Fill a signal at/ }).selectOption('next_open');
+  await room.getByRole('combobox', { name: /^Fee rate/ }).selectOption('taker');
+  await room.getByLabel('Delay (bars)').fill('0');
+  await room.getByLabel('Slippage (basis points)').fill(slippage);
+  await room.getByTestId('quant-backtest-run').click();
+  const result = room.getByTestId('quant-bar-result');
+  await expect(result).toBeVisible();
+  return result;
+}
 
 test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the equity curve with a marker on each fill, the trades with their side, and a CSV of one row per trade with formula cells neutralised`, async ({
   page,
+  stepPicture,
 }) => {
-  const { window, backtest } = run.read();
+  const { window, backtest, strategyId } = run.read();
   if (!window || !backtest) throw new Error(`${J} #6 stored no run, so this step has nothing to chart`);
+  // The person's own text in the file: the strategy is renamed (no new version, so the same stored run) to a name a
+  // spreadsheet would run as a formula. svc-quant stores the name as typed; the file the screen saves must not run it.
+  const organise = async (name) => {
+    const head = (await libraryRows()).find((row) => row.id === strategyId);
+    expect(head, 'the library lists the strategy').toBeTruthy();
+    const { folder, description, organised } = head;
+    const key = `studio.organise:${strategyId}:${organised}`;
+    const renamed = await quantOk('studio.organise', { id: strategyId, name, folder, description, idempotencyKey: key }, 'mutation');
+    expect(renamed.name).toBe(name);
+    expect(renamed.version).toBe(head.version);
+  };
+  await organise(FORMULA_NAME);
   await signIn(page, developer());
   // The stack's own reply for the stored run: the fills the screen, the chart and the file must all carry.
   const replied = page.waitForResponse((r) => r.url().includes('/api/quant/trpc/backtest.start') && r.ok());
-  const result = await runBacktest(page, window);
+  const result = await runBacktest(page, window, '5', FORMULA_NAME);
   const stored = (await (await replied).json()).result.data;
   expect(stored.runId).toBe(backtest.runId);
   expect(stored.trades).toHaveLength(backtest.trades);
@@ -653,8 +818,8 @@ test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the e
   const shown = await result.getByTestId('quant-bar-trade').evaluateAll((rows) => rows.map((row) => [row.dataset.ts, row.dataset.side]));
   expect(shown).toHaveLength(backtest.trades);
 
-  // Download CSV: one row per trade, in order, with its side. The TEST run's cells are times, sides and decimals, none of
-  // which contains a comma.
+  // Download CSV: one row per trade, in order, with its side and the strategy's name. The TEST run's cells are times,
+  // sides, decimals and that name, none of which contains a comma.
   const csvOf = async () => {
     const [download] = await Promise.all([page.waitForEvent('download'), result.getByTestId('quant-bar-csv').click()]);
     expect(download.suggestedFilename()).toBe(`backtest-${backtest.runId}-trades.csv`);
@@ -663,16 +828,20 @@ test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the e
       .split('\r\n');
   };
   const csv = await csvOf();
-  expect(csv[0]).toBe('time_utc,side,reason,quantity,bar_price,fill_price,fee,slippage');
+  expect(csv[0]).toBe('time_utc,side,reason,quantity,bar_price,fill_price,fee,slippage,strategy');
   const rows = csv.slice(1).map((line) => line.split(','));
   expect(rows.map(([ts, side]) => [ts, side])).toEqual(shown);
   expect(shown).toEqual(stored.trades.map((t) => [t.ts, t.side]));
   // Every cell is the stack's own value for that fill, and a cell that would start a formula (an equals sign, or the
-  // other formula leads + - @) is saved behind an apostrophe; no cell of the file starts a formula.
+  // other formula leads + - @) is saved behind an apostrophe; no cell of the file starts a formula. The strategy's name
+  // starts with an equals sign, so every row holds one such cell, saved as `'=…`.
   const safe = (value) => (/^[=+\-@]/.test(value) ? `'${value}` : value);
   expect(rows).toEqual(
-    stored.trades.map((t) => [t.ts, t.side, t.reason, t.qty, t.barPrice, t.price, t.fee, t.slippage].map((cell) => safe(String(cell)))),
+    stored.trades.map((t) =>
+      [t.ts, t.side, t.reason, t.qty, t.barPrice, t.price, t.fee, t.slippage, FORMULA_NAME].map((cell) => safe(String(cell))),
+    ),
   );
+  expect(rows.map((row) => row.at(-1))).toEqual(rows.map(() => `'${FORMULA_NAME}`));
   for (const cell of csv.flatMap((line) => line.split(','))) expect(cell, cell).not.toMatch(/^[=+\-@]/);
 
   // Charts: the equity curve, with a marker on the bar of each fill and the same side.
@@ -713,9 +882,13 @@ test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the e
   values.forEach((value, i) => {
     const expectedY = H - Number(((value - bottom) * BigInt(H) * 1000n) / (top - bottom)) / 1000;
     expect(Math.abs(drawn[i][1] - expectedY), `y of point ${i} (equity ${stored.equity[i].equity})`).toBeLessThanOrEqual(1);
-    if (value === top) expect(drawn[i][1]).toBe(0);
-    if (value === bottom) expect(drawn[i][1]).toBe(H);
   });
+  // Every point at the highest equity sits on the top edge, and every point at the lowest on the bottom edge.
+  const edgeYs = (edge) => drawn.filter((_, i) => values[i] === edge).map(([, y]) => y);
+  const peaks = edgeYs(top);
+  const troughs = edgeYs(bottom);
+  expect(peaks, 'every highest-equity point is drawn at the top edge').toEqual(peaks.map(() => 0));
+  expect(troughs, 'every lowest-equity point is drawn at the bottom edge').toEqual(troughs.map(() => H));
   // One marker per fill, in order, with its side, on the curve's point for the bar it filled on: a triangle whose tip
   // (the vertex off the other two's line) sits straight above that point for a buy and straight below it for a sell.
   const markers = await result
@@ -734,34 +907,18 @@ test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the e
     expect(tip[0], `the ${side} marker at ${ts} is centred on its bar`).toBe(x);
     expect((base[0][0] + base[1][0]) / 2).toBe(x);
     const baseY = base[0][1];
-    if (side === 'buy') expect(tip[1]).toBeLessThan(baseY);
-    else expect(tip[1]).toBeGreaterThan(baseY);
+    expect(Math.sign(tip[1] - baseY), `the ${side} marker at ${ts} points ${side === 'buy' ? 'up' : 'down'}`).toBe(
+      { buy: -1, sell: 1 }[side],
+    );
     // The triangle straddles the curve's point for that bar.
     expect(Math.min(tip[1], baseY)).toBeLessThanOrEqual(y);
     expect(Math.max(tip[1], baseY)).toBeGreaterThanOrEqual(y);
   }
   await expect(result.getByText(/^Equity by bar\. A triangle pointing up marks a buy/)).toBeVisible();
+  await stepPicture();
 
-  // Formula cells are neutralised in the file this screen saves: the run's reply is read again with one TEST cell
-  // that begins with an equals sign (the service never sends one), and the saved file starts that cell with an apostrophe.
-  const crafted = '=1+1 TEST formula cell';
-  await page.route('**/api/quant/trpc/backtest.start*', async (route) => {
-    const reply = await route.fetch();
-    const body = await reply.json();
-    body.result.data.trades[0].ts = crafted;
-    await route.fulfill({ response: reply, json: body });
-  });
-  const reread = page.waitForResponse((r) => r.url().includes('/api/quant/trpc/backtest.start'));
-  await page.getByTestId('quant-backtest-run').click();
-  await reread;
-  await expect(result).toHaveAttribute('data-run-id', backtest.runId);
-  await result.getByRole('button', { name: 'Orders and trades' }).click();
-  // The screen shows the reply with the crafted cell before the file is saved.
-  await expect(result.getByTestId('quant-bar-trade').first()).toHaveAttribute('data-ts', crafted);
-  const neutral = await csvOf();
-  expect(neutral[1].split(',')[0]).toBe(`'${crafted}`);
-  expect(neutral.slice(2)).toEqual(csv.slice(2));
-  await page.unroute('**/api/quant/trpc/backtest.start*');
+  // The strategy takes its name back for the steps after this one.
+  await organise(FIRST.name);
 });
 
 test(`${J} #9 opens run history, renames a run, compares two side by side and filters the log to warnings: newest first with label, version and outcome; the result stays the same; no ranking by return; only warning lines show`, async ({

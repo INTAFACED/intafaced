@@ -59,7 +59,7 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
@@ -77,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -92,8 +92,8 @@
 <div class="flex min-w-0 flex-col [container:room/inline-size]" data-screen="margin">
 <div class="mx-auto flex w-full max-w-(--if-container-max) flex-col gap-8 px-(--if-gutter) py-6">
 <header class="lt-stack">
-<h1 class="text-xl font-semibold text-fg">Margin account</h1>
-<p class="max-w-3xl text-base text-fg-2">Futures margin is isolated: each position carries its own margin and can lose only that. This page shows how much you have at risk and how close each position is.</p>
+<h1 class="lt-title">Margin account</h1>
+<p class="lt-text lt-muted max-w-3xl">Futures margin is isolated: each position carries its own margin and can lose only that. This page shows how much you have at risk and how close each position is.</p>
 </header>
 <nav class="lt-tabs" aria-label="Trading rooms" data-region="section-tabs">
 <a href="/trade/spot/BTC-USDT" class="lt-tab">Spot</a>
@@ -166,7 +166,7 @@
 </div>
 </section>
 <section aria-labelledby="margin-health" class="lt-stack">
-<h2 id="margin-health" class="text-md font-medium text-fg">Position health</h2>
+<h2 id="margin-health" class="lt-panel-title">Position health</h2>
 <div class="lt-table-scroll" tabindex="0" role="region" aria-label="Margin health of your open positions">
 <table class="lt-table lt-table-dense" data-mode="simple">
 <caption class="lt-sr">Margin health of your open positions</caption>
@@ -194,11 +194,11 @@
 </tbody>
 </table>
 </div>
-<p class="text-xs text-fg-2">Margin ratio is maintenance margin divided by your margin plus unrealised PnL. Healthy, Watch and Danger are guide levels (50%, 80%, 100%), not the liquidation trigger. A dash appears when figures are unavailable.</p>
+<p class="lt-label">Margin ratio is maintenance margin divided by your margin plus unrealised PnL. Healthy, Watch and Danger are guide levels (50%, 80%, 100%), not the liquidation trigger. A dash appears when figures are unavailable.</p>
 </section>
 <section aria-labelledby="margin-rules" class="grid gap-6 lg:grid-cols-2">
 <div class="lt-stack">
-<h2 id="margin-rules" class="text-md font-medium text-fg">Margin rules</h2>
+<h2 id="margin-rules" class="lt-panel-title">Margin rules</h2>
 <dl class="lt-kv" aria-label="Margin rules">
 <div data-slot="key-value-row">
 <dt>Margin mode</dt>
@@ -237,19 +237,19 @@
 </div>
 </div>
 <div class="lt-stack">
-<h2 class="text-md font-medium text-fg">Spot margin and borrowing</h2>
+<h2 class="lt-panel-title">Spot margin and borrowing</h2>
 <div data-slot="state-block" data-kind="refused" class="lt-state">
 <p class="lt-state-title">Spot margin is not offered</p>
 <p class="lt-state-body">Margin borrowing for spot trades is not offered. Spot orders are funded in full from your available balance.</p>
 <a class="lit-button" data-tone="secondary" data-size="md" role="link" href="/trade/spot/BTC-USDT">Trade spot</a>
 </div>
 <a href="/bank/loans" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="sm">See bank loans</a>
-<h2 class="mt-4 text-md font-medium text-fg">How liquidation works</h2>
-<ul class="flex list-disc flex-col gap-2 pl-5 text-sm text-fg-2">
+<h2 class="lt-panel-title">How liquidation works</h2>
+<ul class="lt-note m-0 flex list-disc flex-col gap-2 ps-5">
 <li>The platform watches each position’s mark price. When a position can no longer cover its maintenance margin it is closed in steps, not all at once where that is safe.</li>
 <li>While a liquidation step is running, changes to that position are refused.</li>
 <li>A loss that has been posted is not reversed. A later correction is a new entry.</li>
-<li>If a position cannot be closed at a fair price, auto-deleveraging may apply. Details are published in the auto-deleveraging notice on the futures desk. <a class="text-accent-text underline" href="/trade/futures">Read the auto-deleveraging notice</a>
+<li>If a position cannot be closed at a fair price, auto-deleveraging may apply. Details are published in the auto-deleveraging notice on the futures desk. <a class="lt-link" href="/trade/futures">Read the auto-deleveraging notice</a>
 </li>
 </ul>
 </div>

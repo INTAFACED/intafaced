@@ -1,6 +1,6 @@
-import { routeDeskSettings, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { routeDeskSettings, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -15,8 +15,8 @@ async function openChartDesk(page, { width, height }) {
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await routeDeskSettings(page);
-  await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await page.goto('/trade/futures');
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
 
@@ -57,7 +57,7 @@ test('desk at 1440x900: a candle colour picked in Chart settings is kept after a
   await page.getByTestId('perps-settings-colour-cyan').click();
   await expect(square).toHaveAttribute('data-colour', 'cyan');
   await page.reload();
-  await connectDemoWallet(page, { signedIn: true });
+  await connectDeskWallet(page);
   await openDisplay();
   await expect(page.getByTestId('perps-settings-colour-body-up')).toHaveAttribute('data-colour', 'cyan');
 });

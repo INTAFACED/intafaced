@@ -1,4 +1,4 @@
-import { defineCopy } from '../../../shared/i18n';
+import { defineCopy, type CopyCatalog } from '../../../shared/i18n';
 
 /**
  * English source only. The new perp desk's settings menu, its settings dialog (App: Display and Orders; Chart: Display,
@@ -13,6 +13,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Menu help': 'Help',
   'Dialog title': 'Settings',
   Close: 'Close settings',
+  'Move hint': 'Drag the title to move Settings, or press an arrow key while it has focus.',
   Pages: 'Settings pages',
   'Group app': 'App',
   'Page display': 'Display',
@@ -27,9 +28,23 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Sound loading': 'Loading',
   'Sound trading': 'Trading',
   'Privacy mode': 'Privacy mode',
+  'Single keys': 'Desk keys',
+  'Single keys note':
+    'The trading, Settings, layout, panel and search keys act anywhere on the desk. Off, every one of them does nothing, so speech input or a stray press can’t open an order review or start the flatten hold; only Ctrl or ⌘ with / still opens the keyboard shortcuts, to turn them back on. Kept with your account.',
+  'Single keys off':
+    'Desk keys are off: only Ctrl or ⌘ with / works, to open this list. Esc still closes a menu or dialog, and the chart’s own keys work while it has focus.',
   'Privacy mode note':
     'Balances, margin, profit or loss, sizes, and entry and order prices on the desk are hidden, and your lines leave the chart.',
   Reset: 'Reset',
+  'Group all': 'All settings',
+  'Page reset': 'Reset settings',
+  'Reset title': 'Reset settings?',
+  'Reset what':
+    'Back to their defaults: Display (accessible colours, privacy mode and sounds off, single-key shortcuts on), each order default, table sorting, every Chart page, each chart’s indicators and comparisons, your favourite intervals and the keys you changed.',
+  'Reset kept':
+    'Kept: your layouts, with each chart’s interval, and your drawings on every chart, which can’t be brought back once gone. Your daily loss limit stays too.',
+  'Reset confirm': 'Reset settings',
+  'Reset cancel': 'Cancel',
   'Kind perpetual': 'Perpetuals',
   'Kind spot': 'Spot',
   'Kind option': 'Options',
@@ -39,7 +54,7 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Unit quote': 'Dollars (quote currency)',
   'Not chosen': 'The market’s own',
   'Orders note':
-    'Time in force applies to limit orders: a market order is always immediate or cancel. A choice the market does not offer falls back to the market’s own. The perpetual ticket starts with its amount in the unit chosen here and can switch it.',
+    'Time in force applies to limit orders: a market order is always immediate or cancel. A choice the market does not offer falls back to the market’s own. Each ticket starts with its amount in the unit chosen here and can switch it.',
   'Signed out': 'Kept on this device. Sign in to keep order defaults with your account.',
   Loading: 'Reading your settings…',
   'Read failed': 'Your settings could not be read.',
@@ -51,12 +66,13 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Page chart data': 'Data',
   'Page chart trading': 'Trading',
   'Chart signed out': 'Sign in to keep chart settings with your account.',
-  'Chart kept': 'Kept with your account, so every device draws the desk’s charts and the full chart the same way.',
   'Chart type': 'Chart type',
   'Type candles': 'Candles',
   'Type bars': 'Bars',
   'Type line': 'Line',
   'Type area': 'Area',
+  'Type columns': 'Columns',
+  'Type heikin ashi': 'Heikin Ashi',
   'Chart colour': 'Colour',
   'Colour updown': 'Up and down colours',
   'Colour lime': 'Lime',
@@ -90,11 +106,9 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Colour taken': '{colour}: already the other side’s, so up and down stay apart',
   'Colour up': 'Up (the app’s own)',
   'Colour down': 'Down (the app’s own)',
-  'Colours note': 'Up and down always differ, and ▲ and ▼ stay on the readout.',
   'Colours accessible note':
     'Accessible colours is on: the chart keeps its accessible up and down pair. Turn it off in Display to pick colours here.',
   'High and low': 'High and low price',
-  'High and low note': 'Lines at the highest high and lowest low of the candles the chart holds.',
   On: 'On',
   Off: 'Off',
   'Main market': 'Main market',
@@ -104,7 +118,6 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Price label': 'Price label',
   'Name on label': 'Name beside the price label',
   Countdown: 'Countdown to the next candle',
-  'Countdown note': 'The time left until the current candle closes, under the main market’s price label.',
   'Last value line': 'Last value line',
   'Last value label': 'Last value label',
   'Show open orders': 'Show open orders',
@@ -114,14 +127,13 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Kind stop market': 'Stop market',
   'Kind stop limit': 'Stop limit',
   'Kind trailing stop': 'Trailing stop',
-  'Order kinds note':
-    'A market order fills at once, so its line shows only while the venue reports one open. A trailing stop is drawn where it would trigger now.',
   'Show open positions': 'Show open positions',
   'Show open positions note': 'Your position’s entry and estimated liquidation price as lines.',
   'Open P&L': 'Open P&L on the entry line',
   'Pnl amount': 'Amount',
   'Pnl percent': 'Percent of the entry value',
-  'Pnl percent note': 'The percent is the open P&L over the entry price times the size.',
+  'Pnl percent tip': 'The position’s open P&L divided by its entry value, the entry price times the size, to two places.',
+  'Pnl percent tip label': 'How the percent is worked out',
   'Stack labels': 'Stack labels',
   'Stack labels note': 'Labels whose prices sit close are set side by side instead of over each other.',
   Gridlines: 'Gridlines',
@@ -143,10 +155,14 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Status change note': 'The candle’s change in the readout above the chart.',
   'Time scale': 'Time scale',
   'Time scale note': 'The times along the chart’s foot.',
-  'Data note': 'Where the venue publishes a market’s trading session, the chart highlights it.',
   'Order button': 'Order button',
   'Order button note': 'The desk places orders from its ticket; the chart has no order button of its own.',
-  'Trading note': 'There are no options here, so no option positions are drawn on the chart.',
+  'Option positions': 'Include option positions on underlying',
+  'Option positions note': 'There is no way to read your open option positions, so none can be drawn on their underlying’s chart.',
+  'Option positions note label': 'Why option positions are off',
+  'Option orders': 'Include option orders on underlying',
+  'Option orders note':
+    'Each resting option order on this market’s asset is drawn as a dashed line at its contract’s strike, named by the contract. Paper contracts say TEST.',
   'Shortcuts title': 'Keyboard shortcuts',
   'Shortcuts close': 'Close keyboard shortcuts',
   'Shortcut groups': 'Shortcut groups',
@@ -161,20 +177,38 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Key buy limit': 'Buy limit at the ask',
   'Key sell limit': 'Sell limit at the bid',
   'Key size': 'Edit the size',
-  'Key flatten': 'Hold to flatten everything, as the Flatten button',
+  'Key flatten': 'Hold to close and cancel open on {symbol}: the chart, ladder or asset panel in use, else the desk’s market',
   'Section layout': 'Layout',
   'Layout note': 'Anywhere on the desk, outside a text field.',
-  'Key cycle layout': 'Switch layout',
+  'Key previous layout': 'Previous layout',
+  'Key next layout': 'Next layout',
   'Key jump layout': 'Jump to layout',
   'Key new layout': 'New layout',
   'Section widgets': 'Widgets',
-  'Widgets note': 'Anywhere on the desk, outside a text field. Moving between panels only moves the focus: it presses nothing.',
+  'Widgets note':
+    'Anywhere on the desk, outside a text field. Moving between panels only moves the focus: it presses nothing. In a panel with a picked row, as the markets list, ↑ and ↓ pick the row before or after it, as a press on that row does.',
   'Key switch panel': 'Switch panel',
+  'Key select row': 'Select row',
   'Section menus': 'Menus and dialogs',
   'Key search': 'Search',
   'Key settings': 'Open Settings',
   'Key shortcuts': 'Open or close these shortcuts',
   'Key close': 'Close a menu or dialog',
+  'Key none': 'No key',
+  'Key change label': 'Change the key for {action}',
+  'Key recording': 'Press the new key for {action}',
+  'Key press': 'Press a key',
+  'Key recording note': 'Press the new key for {action}. Delete takes its key away; Esc keeps it as it is.',
+  'Keys default': 'Restore the default keys',
+  'Keys fixed note': 'Press a key above to change it. The others stay as they are, and no action may take them.',
+  'Key refused held': 'That key is {holder}’s. Clear it there first.',
+  'Key refused alt needed': 'A layout key needs Option or Alt with it.',
+  'Key refused alt refused': 'Only the layout keys take Option or Alt; this one is a single key, with or without Shift.',
+  'Key refused kept': 'That key belongs to the browser or to another desk key that can’t be changed.',
+  'Key refused modified': 'A desk key is never pressed with Ctrl or ⌘: those are the browser’s.',
+  'Key saved': '{action} is now {keys}.',
+  'Key cleared': '{action} has no key now.',
+  'Keys restored': 'Every key is back to its default.',
   'Section full chart': 'Full chart',
   'Full chart note': 'On the full chart (the expand key in the chart’s head opens it), with the chart in focus.',
   'Key pan': 'Move the chart ten bars back or forward',
@@ -188,3 +222,10 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Key cancel': 'Stop placing a drawing, or let go of the selected one',
   or: 'or',
 });
+
+type SettingsMessages = typeof perpsSettingsCopy extends CopyCatalog<infer T> ? T : never;
+/** Every settings word with no value to fill in: the words a list of keys may name without parameters. */
+export type PlainSettingsKey = {
+  [K in keyof SettingsMessages]: SettingsMessages[K] extends `${string}{${string}}${string}` ? never : K;
+}[keyof SettingsMessages] &
+  string;

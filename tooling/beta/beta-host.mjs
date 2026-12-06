@@ -11,14 +11,15 @@
  *                                             TEST mailbox page; after each round it restarts the public front when the
  *                                             checkout's beta-front.mjs changed (syncFront); it exits after a round that
  *                                             changed this file, asking systemd to start the new copy at once
- *   node tooling/beta/beta-host.mjs round     one round: fetch main, move the checkout to it when main has moved and a
- *                                             move is due (moveDue: with testers seen lately, once a day at BETA_MOVE_AT or
+ *   node tooling/beta/beta-host.mjs round     one round: fetch main, move the checkout to the head of main's newest
+ *                                             finished journeys run (provenHead) when it has moved and a move is due
+ *                                             (moveDue: with testers seen lately, once a day at BETA_MOVE_AT or
  *                                             on demand, #11029), launch or update the stack, run the TEST funds check,
  *                                             wait until it is readied, write status.json: `updating` from before the
  *                                             checkout moves until then, so the front shows its updating page, never a
  *                                             half-built app (#10299). A moved commit that fails goes back to the last
  *                                             good one and is refused until main moves past it
- *   node tooling/beta/beta-host.mjs move      on demand: the supervisor moves to main within 15 seconds, between slots;
+ *   node tooling/beta/beta-host.mjs move      on demand: the supervisor moves within 15 seconds, between slots;
  *                                             it also ends a hold that `back` set
  *   node tooling/beta/beta-host.mjs back [<sha>]   a commit that started but broke testers: within 15 seconds the
  *                                             supervisor moves the beta back to <sha>, a commit on main (default: the
@@ -69,6 +70,7 @@ import { fileURLToPath } from 'node:url';
 import { PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
 import {
   AGENTS_INVITE_PREFIX,
+  agentsInvite,
   INVITED_RECENT_MS,
   TOKEN_RE,
   invitedPaths,
@@ -81,7 +83,9 @@ import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
 import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
-import { ghDeps } from './beta-reports.mjs';
+import { REPORT_REPO, ghDeps } from './beta-reports.mjs';
+import { JOURNEYS_ARTIFACT, shardsWithoutReport } from '../ci/post-merge-trust.mjs';
+import { runJobsSync } from '../ci/run-jobs.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
@@ -238,6 +242,8 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_USER_VENUE: BETA_USER_VENUE,
     // The stack reaches the live test network only with this beside hl-testnet; builders' stacks on this box lack it (#11061).
     LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
+    // The desk's public outside sources (coin facts, headlines, option quotes): the beta's alone, never a CI run's.
+    LOCAL_STACK_DESK_OUTSIDE_SOURCES: 'on',
     LOCAL_STACK_TEST_MARKETS: 'off',
     LOCAL_STACK_VALUATION_PRICES: 'test',
     LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: walletProviderFor(ceiling),
@@ -860,10 +866,11 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
 /**
  * How many invited testers are on now: seen in the last INVITED_RECENT_MS on the mailbox or, on any request, through the
  * public front (beta-front.mjs seen.json), so a tester who signs in by passkey and never opens the mailbox holds the
- * beta too (#12399).
+ * beta too (#12399). The agents' own invite (agentsInvite: every walk and ready check signs in under it) is never a
+ * tester, so their walks never hold main to the daily slot (#13948).
  */
 export function testersOn(paths, now = Date.now()) {
-  return readInvited(paths.invited, { seenSince: now - INVITED_RECENT_MS, seen: paths.seen }).size;
+  return [...readInvited(paths.invited, { seenSince: now - INVITED_RECENT_MS, seen: paths.seen })].filter((t) => !agentsInvite(t)).length;
 }
 
 function log(paths, line) {
@@ -981,6 +988,49 @@ export function decide({ screening, head, target, due = true, refused = null }) 
 }
 
 /**
+ * Where the beta moves: the head of main's newest finished Real-app journeys run, the run the count reads (success or
+ * failure, never cancelled; its merged report and a report from every shard, post-merge-trust.mjs). Main's own head
+ * rarely has one, since a newer merge cancels its run, so the beta served builds no run had judged and testers tested
+ * another build than the one counted. `runs` newest first, `reportsOf(id)` { jobs (null: unread), artifacts } (names);
+ * { sha, run, why }, sha null when no run qualifies.
+ */
+export function provenHead(runs, reportsOf) {
+  const done = runs.filter((r) => r.status === 'completed' && ['success', 'failure'].includes(r.conclusion)).slice(0, 5);
+  for (const r of done) {
+    const { jobs, artifacts } = reportsOf(r.id);
+    if (jobs && artifacts.includes(JOURNEYS_ARTIFACT) && !shardsWithoutReport(jobs, artifacts).length)
+      return { sha: r.head_sha, run: r.run_number, why: `the head of run ${r.run_number}, main's newest finished journeys run` };
+  }
+  return { sha: null, why: `none of main's ${done.length} newest finished journeys runs holds every report, so the beta stays` };
+}
+
+/** provenHead read from GitHub with gh; unread, { sha: null, why }. */
+function provenNow() {
+  const gh = (...args) => {
+    const r = spawnSync('gh', ['api', ...args], { encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 26 });
+    if (r.status !== 0)
+      throw new Error(
+        String(r.stderr || r.error?.message || '')
+          .trim()
+          .slice(0, 200),
+      );
+    return r.stdout;
+  };
+  const at = (p) => `repos/${REPORT_REPO}/actions/${p}`;
+  try {
+    const runs = JSON.parse(gh(at('workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30'))).workflow_runs;
+    return provenHead(runs, (id) => ({
+      jobs: runJobsSync(at(`runs/${id}/jobs?filter=latest`), (p) => JSON.parse(gh(p))),
+      artifacts: gh('--paginate', '--jq', '.artifacts[].name', at(`runs/${id}/artifacts?per_page=100`))
+        .split('\n')
+        .filter(Boolean),
+    }));
+  } catch (e) {
+    return { sha: null, why: `main's finished journeys runs are unread (${e.message}), so the beta stays` };
+  }
+}
+
+/**
  * One line for `beta-host.mjs status`: the state, the commit served, main's commit when it differs, why, and where new
  * wallets are made (with invites refused while that is the TEST provider).
  */
@@ -1082,6 +1132,7 @@ const roundIo = {
   run,
   check: (state, link) => checkStack(state, link, BETA_ROUND_HOSTS, BETA_CUSTODY),
   readied: readiedNow,
+  proven: provenNow,
   anvil: ensureAnvil,
   reapAnvil: stopLeftoverAnvils,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -1093,7 +1144,22 @@ const roundIo = {
 };
 
 export async function round(paths = betaPaths(), io = {}) {
-  const { git, run, check: checkWith, readied: readiedWith, anvil, reapAnvil, sleep, now, newer, paidCeiling } = { ...roundIo, ...io };
+  const {
+    git,
+    run,
+    check: checkWith,
+    readied: readiedWith,
+    proven: provenWith,
+    anvil,
+    reapAnvil,
+    sleep,
+    now,
+    newer,
+    paidCeiling,
+  } = {
+    ...roundIo,
+    ...io,
+  };
   const provider = walletProviderFor(paidCeiling);
   const finish = (p, status) => finishRound(p, status, provider);
   fs.mkdirSync(paths.state, { recursive: true, mode: 0o700 });
@@ -1101,14 +1167,17 @@ export async function round(paths = betaPaths(), io = {}) {
   if (noCheckout) return finish(paths, { state: 'down', reason: noCheckout });
   const fetched = git(paths.checkout, 'fetch', '--quiet', 'origin', 'main');
   if (fetched.status !== 0) log(paths, `fetch failed (${fetched.stderr.trim()}); the round goes on with the last main it has`);
-  const mainTarget = git(paths.checkout, 'rev-parse', 'origin/main').stdout.trim();
+  const mainAt = git(paths.checkout, 'rev-parse', 'origin/main').stdout.trim();
   const head = git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
+  // Unread, the beta stays where it is, and a hold or a refusal stands as it was.
+  const proven = provenWith();
+  const mainTarget = proven.sha ?? head;
   const prev = readJson(paths.status, {});
   const screening = fs.existsSync(paths.screening);
   // The last commit that came up, and the moved commit that failed: refused only until main moves past it (#11029).
   const served = readJson(paths.served, {}) ?? {};
   let good = served.good ?? (prev.state === 'up' ? prev.sha : null) ?? null;
-  let refused = served.refused?.sha === mainTarget ? served.refused : null;
+  let refused = served.refused?.sha === mainTarget || !proven.sha ? (served.refused ?? null) : null;
   // A move this supervisor's previous copy handed over to it (below): its launch fails back like any move.
   const resumed = served.handover === head;
   let handover = null;
@@ -1116,7 +1185,9 @@ export async function round(paths = betaPaths(), io = {}) {
   // A move back (`beta-host.mjs back`, #11065): the beta goes to the named commit and stays there until main moves past
   // the main of the ask; the round's target is then the held commit, never main.
   const backAsk = readJson(paths.backTo, null);
-  const hold = holdFor({ held: served.held ?? null, ask: backAsk, asked, main: mainTarget, served: prev.sha ?? head });
+  const hold = proven.sha
+    ? holdFor({ held: served.held ?? null, ask: backAsk, asked, main: mainTarget, served: prev.sha ?? head })
+    : { held: served.held ?? null, line: null };
   if (hold.line) log(paths, hold.line);
   const held = hold.held;
   const target = held ? held.sha : mainTarget;
@@ -1141,13 +1212,13 @@ export async function round(paths = betaPaths(), io = {}) {
       sha: head,
     });
   if (asked) fs.rmSync(paths.moveNow, { force: true });
-  if (backAsk) fs.rmSync(paths.backTo, { force: true });
+  if (backAsk && proven.sha) fs.rmSync(paths.backTo, { force: true });
   let why = held
     ? heldWhy
     : step === 'update'
-      ? `moved to main ${target.slice(0, 9)} ${slot.why}`
+      ? `moved to main ${target.slice(0, 9)} ${slot.why}, ${proven.why}`
       : head === target
-        ? `main ${target.slice(0, 9)} is the newest main`
+        ? `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
         : refused
           ? `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`
           : slot.why;
@@ -1166,7 +1237,6 @@ export async function round(paths = betaPaths(), io = {}) {
   const settingsNew = settingsChanged(paths, paidCeiling);
   const otherCustody = bookOnOtherCustody(paths);
   const env = stackEnv(paths, process.env, fs.existsSync(paths.anvil), paidCeiling);
-  const mainAt = mainTarget;
   // A tester never meets the stack half-built (#10299): from before the checkout moves until the stack is readied, the
   // status reads `updating`, and the front shows its updating page instead of the app. A launch on a stack that was up and
   // readied restarts nothing (same commit), so it stays `up`.

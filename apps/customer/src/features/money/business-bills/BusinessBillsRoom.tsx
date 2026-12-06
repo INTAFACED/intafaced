@@ -3,7 +3,7 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod';
 import { Button, DateInput } from '@intafaced/ui/lit';
-import { FlowTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { FileField, FlowTemplate, TextField, type RoomState } from '@intafaced/ui/lit/templates';
 import {
   businessBillLimitsSchema,
   businessBillSchema,
@@ -373,10 +373,7 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
             );
           }}
         >
-          <label className="lt-field">
-            <span>{t('file')}</span>
-            <input type="file" name="bill" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          </label>
+          <FileField label={t('file')} name="bill" onChange={setFile} />
           <Button type="submit" tone="primary" disabled={change.busy || !file}>
             {t('upload')}
           </Button>
@@ -388,7 +385,7 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
         <ul>
           {list.map((b) => (
             <li key={b.id} data-testid="bill-row" data-id={b.id} data-status={b.status} data-duplicate-of={b.duplicateOf?.id ?? ''}>
-              <a href={`/bank/business/bill?id=${b.id}`}>
+              <a className="lt-link" href={`/bank/business/bill?id=${b.id}`}>
                 <strong>{b.vendor ?? t('noVendor')}</strong>
               </a>{' '}
               · {b.reference ?? ''} · {b.amount ? `${b.amount} ${b.assetId}` : t('noAmount')} ·{' '}
@@ -402,7 +399,7 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
                   ) : (
                     <>
                       {t('maybeDuplicate')}{' '}
-                      <a href={`/bank/business/bill?id=${b.duplicateOf.id}`}>
+                      <a className="lt-link" href={`/bank/business/bill?id=${b.duplicateOf.id}`}>
                         {b.duplicateOf.vendor ?? t('noVendor')} {b.duplicateOf.reference ?? ''}
                       </a>
                     </>
@@ -443,14 +440,8 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
               });
           }}
         >
-          <label className="lt-field">
-            <span>{t('vendorName')}</span>
-            <input name="vendorName" value={vendorName} onChange={(e) => setVendorName(e.target.value)} />
-          </label>
-          <label className="lt-field">
-            <span>{t('vendorCap')}</span>
-            <input name="vendorCap" inputMode="decimal" value={vendorCap} onChange={(e) => setVendorCap(e.target.value)} />
-          </label>
+          <TextField label={t('vendorName')} name="vendorName" value={vendorName} onChange={setVendorName} />
+          <TextField label={t('vendorCap')} name="vendorCap" inputMode="decimal" value={vendorCap} onChange={setVendorCap} />
           <Button tone="primary" type="submit" disabled={change.busy || !vendorName.trim() || !vendorCap.trim()}>
             {t('saveVendor')}
           </Button>
@@ -487,15 +478,14 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
           }}
         >
           {(['perPayment', 'daily', 'monthly'] as const).map((k) => (
-            <label key={k} className="lt-field">
-              <span>{t(k)}</span>
-              <input
-                name={k}
-                inputMode="decimal"
-                value={shownLimits[k]}
-                onChange={(e) => setLimits({ ...shownLimits, [k]: e.target.value })}
-              />
-            </label>
+            <TextField
+              key={k}
+              label={t(k)}
+              name={k}
+              inputMode="decimal"
+              value={shownLimits[k]}
+              onChange={(value) => setLimits({ ...shownLimits, [k]: value })}
+            />
           ))}
           <Button tone="primary" type="submit" disabled={change.busy}>
             {t('saveLimits')}
@@ -540,7 +530,9 @@ export function BusinessBillRoom({ search }: { search: string }) {
           <h2>{t('payTitle')}</h2>
           <p>{t('payBody')}</p>
           <p>
-            <a href="/bank/business/bills">{t('backToInbox')}</a>
+            <a className="lt-link" href="/bank/business/bills">
+              {t('backToInbox')}
+            </a>
           </p>
         </div>
       }
@@ -590,7 +582,7 @@ function BillParts({
         <Section id="duplicate" title={t('duplicateTitle')}>
           <p data-testid="bill-duplicate-of" data-id={b.duplicateOf.id} data-cleared={String(b.duplicateCleared)}>
             {b.duplicateCleared ? t('duplicateCleared') : t('duplicateBody')} {t('maybeDuplicate')}{' '}
-            <a href={`/bank/business/bill?id=${b.duplicateOf.id}`}>
+            <a className="lt-link" href={`/bank/business/bill?id=${b.duplicateOf.id}`}>
               {b.duplicateOf.vendor ?? t('noVendor')} {b.duplicateOf.reference ?? ''} · {b.duplicateOf.amount ?? ''}
             </a>
           </p>
@@ -662,16 +654,15 @@ function BillParts({
               ['dueDate', 'date'],
             ] as const
           ).map(([k, type]) => (
-            <label key={k} className="lt-field">
-              <span>{t(k)}</span>
-              <input
-                name={k}
-                type={type}
-                disabled={b.status !== 'inbox'}
-                value={shown[k]}
-                onChange={(e) => setReview({ ...shown, [k]: e.target.value })}
-              />
-            </label>
+            <TextField
+              key={k}
+              label={t(k)}
+              name={k}
+              type={type}
+              disabled={b.status !== 'inbox'}
+              value={shown[k]}
+              onChange={(value) => setReview({ ...shown, [k]: value })}
+            />
           ))}
           <Button tone="primary" type="submit" disabled={change.busy || b.status !== 'inbox'}>
             {t('saveReview')}
@@ -751,23 +742,19 @@ function BillParts({
             </label>
             {lines.map((l, i) => (
               <fieldset key={i} data-testid="bill-split-line">
-                <label className="lt-field">
-                  <span>{t('category')}</span>
-                  <input
-                    name={`category-${i}`}
-                    value={l.category}
-                    onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, category: e.target.value } : x)))}
-                  />
-                </label>
-                <label className="lt-field">
-                  <span>{t('lineAmount')}</span>
-                  <input
-                    name={`lineAmount-${i}`}
-                    inputMode="decimal"
-                    value={l.amount}
-                    onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))}
-                  />
-                </label>
+                <TextField
+                  label={t('category')}
+                  name={`category-${i}`}
+                  value={l.category}
+                  onChange={(value) => setLines(lines.map((x, j) => (j === i ? { ...x, category: value } : x)))}
+                />
+                <TextField
+                  label={t('lineAmount')}
+                  name={`lineAmount-${i}`}
+                  inputMode="decimal"
+                  value={l.amount}
+                  onChange={(value) => setLines(lines.map((x, j) => (j === i ? { ...x, amount: value } : x)))}
+                />
                 <Button tone="primary" type="button" onClick={() => setLines(lines.filter((_, j) => j !== i))}>
                   {t('removeLine')}
                 </Button>

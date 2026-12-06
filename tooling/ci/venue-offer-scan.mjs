@@ -39,7 +39,9 @@ import { fileURLToPath } from 'node:url';
 export const OFFER_GATES = {
   schedule_cancel: { field: 'scheduledCancel' },
   place_orders: { field: 'ordersPerAction' },
-  move_trigger: { field: 'movesTriggersInPlace', sentBy: 'moveTrigger' },
+  // A screen's `moveTrigger` door call sends no `move_trigger` of its own: svc-trade's protections.ts `move` reads the
+  // venue's movesTriggersInPlace and, where the venue moves none in place, places the new order and cancels the old.
+  move_trigger: { field: 'movesTriggersInPlace' },
   set_position_mode: { field: 'positionModes' },
   move_position: { field: 'positionMoves' },
   update_isolated_margin: { read: 'isolatedMargin' },

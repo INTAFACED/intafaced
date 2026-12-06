@@ -39,8 +39,6 @@ export function networkLabel(chainId: number | null | undefined): { name: string
   return known ? { ...known, known: true } : { name: 'Unrecognised network', note: 'Not confirmed as INTACHAIN.', known: false };
 }
 
-// ── Source answers (what each service returns, reduced to what the blockers read) ───────────────────────────────────────
-
 export const protocolChainStatusSchema = z.object({
   reachable: z.boolean(),
   configuredChainId: z.number(),
@@ -307,8 +305,6 @@ export function standingBlockers(action: ProtocolAction): Blocker[] {
 export function blockersFor(action: ProtocolAction, snapshot: ProtocolSnapshot, p1Go: boolean = INTACHAIN_P1_GO): Blocker[] {
   return CHECKS[action].map((check) => check(snapshot, p1Go)).filter((found): found is Blocker => found !== null);
 }
-
-// ── The `protocol.blockers` read ────────────────────────────────────────────────────────────────────────────────────────
 
 export const protocolBlockersInputSchema = z
   .object({

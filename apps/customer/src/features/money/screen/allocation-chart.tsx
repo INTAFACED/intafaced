@@ -17,7 +17,7 @@ interface Slice {
 }
 
 /** Slices of the counted total, biggest first, from decimal strings (no floats). */
-export function slicesOf(rows: readonly MoneyRow[], otherLabel: string): Slice[] {
+function slicesOf(rows: readonly MoneyRow[], otherLabel: string): Slice[] {
   const sized = rows.flatMap((row) => {
     const share = dec(row.share);
     return share !== null && share > 0n ? [{ row, share }] : [];

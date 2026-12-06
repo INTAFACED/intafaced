@@ -6,7 +6,15 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { guardPostingFreeze, postingFromHealth } from '../../../../tooling/scripts/journey-freeze-guard.mjs';
 import { FAIL_FAST, failFastSteps, failsFast } from '../../../../tooling/scripts/journey-fail-fast.mjs';
-import { REACH_ATTACHMENT, makeCodeReader, makeLogReader, makeRecorder, settleCode } from '../../../../tooling/scripts/journey-reach.mjs';
+import {
+  REACH_ATTACHMENT,
+  loadScript,
+  makeCodeReader,
+  makeLogReader,
+  makeRecorder,
+  originalAt,
+  settleCode,
+} from '../../../../tooling/scripts/journey-reach.mjs';
 import { codeReachDir } from '../../../../tooling/scripts/service-reach.mjs';
 import { makeFileContexts, makeScreens } from '../../../../tooling/scripts/journey-screens.mjs';
 import { localStackState } from '../../../../tooling/scripts/local-test-state.mjs';
@@ -15,7 +23,7 @@ import { LEDGER, ROOT, recordSignIn } from './stack.mjs';
 import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
 import { fromTop, takePicture } from './step-picture.mjs';
-import { takeCoverage } from './coverage-read.mjs';
+import { processSample, processesWhileStuck, ranWhileStuck, takeCoverage } from './coverage-read.mjs';
 
 // Every journey imports `test` (and `expect`) from here, never from '@playwright/test' directly
 // (tooling/scripts/journey-freeze-guard.test.mjs fails a file that does), and so does every helper that asserts, so a
@@ -161,6 +169,13 @@ async function startCoverage(page, { opened = false } = {}) {
   }
   page.on('websocket', (ws) => noted(() => reach.request(reachFile, ws.url(), 'WS')));
 }
+/** A built script's offset as its source file and line; its own address where the build has no map for it. */
+function sourceOf(url, offset) {
+  if (!URL.canParse(url)) return 'no address';
+  const script = loadScript({ distDir: path.join(ROOT, 'apps', 'customer', 'dist'), scriptPath: new URL(url).pathname });
+  const at = script.lines ? originalAt(script, offset) : null;
+  return at ? `${at.source}:${at.line}` : `${new URL(url).pathname}:${offset}`;
+}
 async function readCoverage(page, { last = false } = {}) {
   const entry = covered.get(page);
   // A page that once gave no answer is frozen: it is not asked again, so each later close costs nothing.
@@ -168,10 +183,43 @@ async function readCoverage(page, { last = false } = {}) {
   try {
     reach.coverage(reachFile, await takeCoverage(entry.cdp));
   } catch (error) {
-    if (error?.stuck) entry.stuck = true;
     if (!entry.gone) reach.incomplete(reachFile, 'noRead');
+    if (error?.stuck) {
+      entry.stuck = true;
+      // Its script is stopped to name what froze it, so the page closes: no later step may pass on a page it freed.
+      // A page its script can't free is stuck in the browser's own work or blocked on a wait: its renderers say which,
+      // over the time the script is given to stop.
+      const before = await processSampleOf(page);
+      let ran = await ranWhileStuck(entry.cdp, error.asked, { where: sourceOf }).catch((e) => `not read: ${e.message}`);
+      if (ran.startsWith('its script did not stop')) ran += `; ${await processesOf(page, before)}`;
+      console.error(`${path.basename(reachFile ?? '')}: a page froze; ${ran}`);
+      if (!last) await page.close().catch(() => {});
+    }
   }
   if (last) entry.gone = true;
+}
+/** The browser's renderers while a page is frozen outside its script (coverage-read.mjs processesWhileStuck). */
+const browserSessions = new WeakMap(); // browser -> its CDP session
+function browserSessionOf(page) {
+  const browser = page.context().browser();
+  if (!browser) throw new Error('no browser');
+  if (!browserSessions.has(browser)) browserSessions.set(browser, browser.newBrowserCDPSession());
+  return browserSessions.get(browser);
+}
+async function processSampleOf(page) {
+  try {
+    return await processSample(await browserSessionOf(page));
+  } catch (error) {
+    return { error };
+  }
+}
+async function processesOf(page, before) {
+  try {
+    if (before.error) throw before.error;
+    return `processes ${await processesWhileStuck(await browserSessionOf(page), before)}`;
+  } catch (error) {
+    return `processes not read: ${error?.message ?? error}`;
+  }
 }
 const readAll = (pages, opts) => Promise.all(pages.map((p) => readCoverage(p, opts)));
 

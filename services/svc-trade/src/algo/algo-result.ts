@@ -122,7 +122,7 @@ const SCALE_36_DECIMALS = 36;
 const DECIMAL_RE = /^(-?)(\d+)(?:\.(\d+))?$/;
 
 /** Parse a Postgres numeric text at scale 10^36. More than 36 decimals refuses. */
-export function parseScale36(text: string): bigint {
+function parseScale36(text: string): bigint {
   const m = DECIMAL_RE.exec(text.trim());
   if (!m) throw new Error(`algo result: malformed numeric "${text}"`);
   const [, sign, whole, frac = ''] = m;

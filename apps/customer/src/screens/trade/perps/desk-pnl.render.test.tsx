@@ -7,10 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { venueAccountHistorySchema } from '@intafaced/contracts/trade-venue-door';
 import { TRADE_JOURNAL_CLOSED_TRADES, tradeJournalSchema, type JournalTrade } from '@intafaced/contracts/trade-journal-procedures';
-import type { VenueUp } from '../../../features/trade/venue-api';
+import type { VenueFill, VenueUp } from '../../../features/trade/venue-api';
 import { DeskViewProvider } from '../futures/desk-view';
 import { AccountInfo } from './DeskAccount';
-import { AccountPnl, ClosedTrades } from './DeskPnl';
+import { AccountPnl, ClosedTrades, type PnlView } from './DeskPnl';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,6 +23,8 @@ const state = vi.hoisted(() => ({
   userId: 'user-1' as string | null,
   history: {} as Record<string, unknown>,
   journal: 'pending' as unknown,
+  fills: 'pending' as unknown,
+  fillsSince: [] as string[],
   calls: [] as unknown[][],
 }));
 const answer = (a: unknown) => (a === undefined || a === 'pending' ? new Promise(() => undefined) : Promise.resolve(a));
@@ -36,6 +38,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => ({
   useVenueApi: () => ({
     accountSummary: () => answer({ ok: true, data: { asOf: AT, value: { asset: 'USDC-PERP', equity: '1769.417' } } }),
     accountHistory: (_owner: string, range: string) => answer(state.history[range]),
+    fills: (_owner: string, since: string) => (state.fillsSince.push(since), answer(state.fills)),
   }),
 }));
 
@@ -127,6 +130,8 @@ beforeEach(() => {
   state.history = {};
   state.journal = 'pending';
   state.calls = [];
+  state.fills = 'pending';
+  state.fillsSince = [];
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -140,7 +145,9 @@ const render = (node: React.ReactElement, hideBalances = false) =>
 const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const press = (name: string) =>
   act(async () => [...host.querySelectorAll<HTMLElement>('button')].find((b) => b.getAttribute('aria-label') === name)!.click());
-const pnl = (owner: string | null = OWNER) => <AccountPnl status={STATUS} owner={owner} />;
+const pnl = (owner: string | null = OWNER, view: PnlView = 'lines', showView: (next: PnlView) => void = () => undefined) => (
+  <AccountPnl status={STATUS} owner={owner} asset="USDC" view={view} showView={showView} />
+);
 const trades = (owner: string | null = OWNER) => <ClosedTrades status={STATUS} owner={owner} />;
 
 describe("the account's value and P&L", () => {
@@ -184,7 +191,8 @@ describe("the account's value and P&L", () => {
     expect(byId('perps-pnl-value')?.textContent).toBe('1,769.417 USDC');
     expect(byId('perps-pnl-change')?.textContent).toBe('+69.417 USDC');
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('up');
-    expect(byId('perps-account-today')?.textContent).toBe(`${byId('perps-pnl-change')?.textContent} Today`);
+    // The same amount as the P&L panel's, with the account panel's day % (69.417 / 1700) beside it.
+    expect(byId('perps-account-today')?.textContent).toBe(`${byId('perps-pnl-change')?.textContent} (+4.08%) Today`);
     await press('One week');
     expect(byId('perps-pnl-change')?.textContent).toBe('-130.583 USDC');
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('down');
@@ -222,6 +230,56 @@ describe("the account's value and P&L", () => {
     expect(byId('perps-pnl-change')?.textContent).toBe(`${HIDDEN_MASK} USDC`);
     expect(byId('perps-pnl-change')?.dataset.direction).toBe('flat');
     expect(host.textContent).not.toMatch(/769|69\.417/);
+  });
+});
+
+describe('the calendar of daily results', () => {
+  const day = (date: string) => host.querySelector<HTMLElement>(`[data-day="${date}"]`)!;
+  const fill = (filledAt: string, realisedPnl: string | null, venueFee: string) =>
+    ({ symbol: 'BTC-PERP', price: '60000', venueFee, builderFee: '0', feeAsset: 'USDC', realisedPnl, filledAt }) as VenueFill;
+  const fills = (value: VenueFill[]): Answer => ({ ok: true, data: { asOf: AT, value } });
+  beforeEach(() => void vi.useFakeTimers({ now: Date.parse(AT), toFake: ['Date'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it('the lines read no fills; the calendar key asks for the calendar', async () => {
+    const showView = vi.fn();
+    await render(pnl(OWNER, 'lines', showView));
+    expect(state.fillsSince).toEqual([]);
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Calendar')!.click());
+    expect(showView).toHaveBeenCalledWith('calendar');
+  });
+
+  it('reads the month, then the one before once; a result, no trades and a day to come each read as what they are', async () => {
+    state.fills = fills([fill('2026-12-01T01:00:00.000Z', '-10.5', '0.251')]);
+    await render(pnl(OWNER, 'calendar'));
+    expect(state.fillsSince).toEqual(['2026-12-01T00:00:00.000Z']);
+    expect(day('2026-12-01').title).toContain(': -10.751 USDC');
+    expect(day('2026-12-01').querySelector<HTMLElement>('.lt-signed')?.textContent).toBe('-10.75');
+    expect(day('2026-12-02').dataset.state).toBe('ahead');
+    state.fills = fills([fill('2026-11-30T23:00:00.000Z', '4', '0')]);
+    await press('The month before');
+    expect(state.fillsSince).toEqual(['2026-12-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z']);
+    expect(day('2026-11-29').dataset.state).toBe('none');
+    expect(day('2026-11-30').querySelector('.lt-signed')?.textContent).toBe('+4.00');
+    await press('The month after');
+    await press('The month before');
+    expect(state.fillsSince.filter((since) => since.startsWith('2026-11'))).toHaveLength(1);
+  });
+
+  it("a refused read leaves every day not known, under the venue's words", async () => {
+    state.fills = DOWN;
+    await render(pnl(OWNER, 'calendar'));
+    expect(byId('venue-read-problem')?.textContent).toContain('TEST down');
+    expect([...host.querySelectorAll<HTMLElement>('[data-day]')].every((one) => one.dataset.state === 'unknown')).toBe(true);
+    expect(host.querySelector('.lt-signed')).toBeNull();
+  });
+
+  it('privacy mode masks each result, its name and its colour', async () => {
+    state.fills = fills([fill('2026-12-01T01:00:00.000Z', '-10.5', '0')]);
+    await render(pnl(OWNER, 'calendar'), true);
+    expect(day('2026-12-01').querySelector<HTMLElement>('.lt-signed')?.dataset.direction).toBe('flat');
+    expect(day('2026-12-01').outerHTML).not.toContain('10.5');
+    expect(day('2026-12-01').outerHTML).toContain(HIDDEN_MASK);
   });
 });
 

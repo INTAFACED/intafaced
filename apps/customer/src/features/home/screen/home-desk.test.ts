@@ -24,4 +24,14 @@ describe('Simple Home keeps the desk only', () => {
     expect(css).not.toMatch(/flex:\s*1\b/);
     expect(css).toMatch(/\.hm-chart\s*\{\s*block-size:\s*clamp\(/);
   });
+
+  it('balances the columns: the centre holds the markets, the open positions and orders and the recent activity', () => {
+    const screen = read('./index.tsx');
+    const centre = screen.slice(screen.indexOf('<div className="hm-centre"'), screen.indexOf('<PageColumn className="hm-side"'));
+    expect(centre).toContain('marketsPanel');
+    expect(centre).toContain('<OpenPositions');
+    expect(centre).toContain('<RecentActivity');
+    const css = read('./home-desk.css');
+    expect(css).not.toMatch(/--if-(?!space-|dur-|ease)/);
+  });
 });

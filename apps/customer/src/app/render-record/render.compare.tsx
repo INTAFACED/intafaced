@@ -41,8 +41,16 @@ const missing: string[] = [];
 let matched = 0;
 let stale: string[] = [];
 
+/**
+ * A whole-app number leaves each room's record: the language menu's written share ("español · 44% written", "44% of the
+ * app") counts every string in the app, so any change adding words moved /login's record, and two such changes, each
+ * green alone, turned main red together. The room's own markup is still compared; language-options.test.ts holds how
+ * the share is measured and language-menu.render.test.tsx that each written language shows it.
+ */
+const withoutWholeAppNumbers = (html: string) => html.replace(/(?:&lt;1|\d{1,3})(?=% written|% of the app)/g, '{share}');
+
 /** One line per tag, so a difference reads as the lines that changed. */
-const lines = (html: string) => html.replace(/></g, '>\n<');
+const lines = (html: string) => withoutWholeAppNumbers(html).replace(/></g, '>\n<');
 
 function firstDifferences(recorded: string, now: string) {
   const a = recorded.split('\n');

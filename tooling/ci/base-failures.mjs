@@ -202,7 +202,7 @@ export function recordOf({ summary, reports, scriptOf, outcome, sha, event, shar
 const LEDGER_CLIENT = '@intafaced/ledger-client';
 const DEP_KEYS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
 /** The money code services AGENTS.md names beside the ledger client's dependents. */
-export const MONEY_NAMED = ['services/svc-edge', 'services/svc-ops', 'services/svc-protocol', 'services/svc-fix'];
+export const MONEY_NAMED = ['services/svc-edge', 'services/svc-ops', 'services/svc-protocol'];
 
 /**
  * The repo's money code, its TypeScript part (`manifests`: folder -> package.json): packages/ledger-client, every package

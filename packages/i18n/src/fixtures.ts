@@ -18,8 +18,6 @@
  */
 import { en, isPluralMessage, type Catalog, type Message, type PluralMessage } from './catalog.js';
 
-// ── Pseudo-locale ────────────────────────────────────────────────────────────
-
 const ACCENTED: Readonly<Record<string, string>> = {
   a: 'á',
   b: 'ƀ',
@@ -115,8 +113,6 @@ export function pseudoCatalog(options: PseudoOptions = {}): Catalog {
   for (const [key, message] of Object.entries(en)) out[key] = pseudoMessage(message as Message, options);
   return out as Catalog;
 }
-
-// ── Right-to-left samples ───────────────────────────────────────────────────
 
 export interface RtlSample {
   /** BCP-47 tag to put on `lang`. */

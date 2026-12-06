@@ -1,6 +1,6 @@
 /*
- * The perp desk's markets column (DeskMarkets.tsx), measured from the redesign's watchlist panel and symbol search: a 34px head with the list's name, an
- * 11px header row, 41px rows with a quiet 13px rank, the picked row tinted in the panel's link colour, "+ Add" at the foot; the
+ * The perp desk's markets column (DeskMarkets.tsx), measured from the redesign's watchlist panel and symbol search: a 34px head with the list's name, a
+ * 13px bold header row, 40px rows with a quiet 13px rank, the picked row tinted in the panel's link colour, "+ Add" at the foot; the
  * search a 324.5px panel 4px under its key, one key in its field, 24px chips 4 apart, 13px bold group titles and 32px rows. Sizes in rem (the desk's 14px root). Every
  * colour is a role token; the desk's root re-values them to Lime A, and colour sits only on figures.
  */
@@ -29,9 +29,16 @@
   inline-size: 1rem;
   block-size: 1rem;
 }
-/* The panel's body already keeps the side gutters. */
+/* The panel's body already keeps the side gutters; the title switch is 28px high. */
 .pdm .watchlist-title {
+  block-size: 2rem;
   margin-inline: 0;
+}
+
+/* The tabs under the head: All, Favourites, Gainers and Losers, one line, the shown one pressed. */
+.pdm-tabs {
+  align-self: flex-start;
+  margin-block-end: 0.25rem;
 }
 
 /* The switcher's list, under the head, in place. */
@@ -82,9 +89,6 @@
 .pdm-table .lt-table tbody tr {
   block-size: 2.8571rem;
   cursor: pointer;
-}
-.pdm-table .lt-table tbody tr:hover {
-  background: var(--lit-header-tint);
 }
 .pdm-table .lt-table tbody tr[data-selected] {
   background: var(--lit-solid-bg-raised);
@@ -191,7 +195,15 @@
   }
   .pdm-table .lt-market-full {
     color: var(--lit-text-1);
+    font-size: 0.9286rem;
     font-weight: 700;
+  }
+  /* In a narrow column (a 1440 window's quarter) the market keeps the table's smaller words, so Volume still lies whole
+     in view with nothing scrolled; wider, the redesign's 13px. */
+  @container markets (max-width: 26rem) {
+    .pdm-table .lt-market-full {
+      font-size: 0.8571rem;
+    }
   }
   .pdm-test {
     position: absolute;
@@ -259,16 +271,16 @@
   }
 }
 
-/* "+ Add" at the foot, a 41px row. */
+/* "+ Add" at the foot, a 40px row. */
 .pdm > .pdm-add {
   display: flex;
   align-self: flex-start;
   align-items: center;
   gap: 0.5rem;
-  min-block-size: 2.93rem;
+  min-block-size: 2.8571rem;
 }
 
-/* The market search: a 320px panel on the kit's popover (its surface, hairline and shadow), under the head and over the
+/* The market search: a 324.5px panel on the kit's popover (its surface, hairline and shadow), under the head and over the
    workspace, its field, its chips, then the groups; the groups scroll, the panel never does. */
 .pdm-search {
   display: flex;

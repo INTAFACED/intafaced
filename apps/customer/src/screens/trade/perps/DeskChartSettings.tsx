@@ -4,10 +4,13 @@
  * candle's parts, high and low markers, the markers of the main market, compared markets and indicators, open-order
  * lines by kind, the open position's result unit and stacked labels). Held with the account (`trade.desk.settings`),
  * the nine carried over from this device's on the first read; the desk's charts and the full chart draw them. A switch
- * the desk's chart does not draw is shown off with the reason, never hidden and never pretending.
+ * the desk's chart does not draw is shown off with the reason, never hidden and never pretending. Drawn as the redesign's
+ * pages: no notes under the sections, and a group of choices under its switch has no heading of its own (its name is
+ * still its fieldset's, for a screen reader). The chart's type, which the redesign sets from the chart itself, stays
+ * here, last on Display, until the desk's chart has a key of its own for it.
  */
-import { useState, type ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { useId, useState } from 'react';
+import { Button, InfoTip } from '@intafaced/ui/lit';
 import {
   CANDLE_COLOUR_TOKEN,
   CANDLE_COLOURS,
@@ -19,14 +22,14 @@ import {
 } from '../../charts/chart-look';
 import { usePreferences } from '../../../shared/preferences';
 import { useDeskChartSwitches, type ChartSwitch } from './desk-chart-switches';
-import { perpsSettingsCopy } from './settings-copy';
+import { perpsSettingsCopy, type PlainSettingsKey } from './settings-copy';
 import { CheckRow, RadioRow, ResetKey, SwitchRow as Row } from './overlay-parts';
 
 export type ChartPage = 'chart-display' | 'chart-price' | 'chart-data' | 'chart-trading';
 
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
 /** Every word without a value to fill in. */
-type Key = Exclude<Parameters<Copy>[0], 'Not saved' | 'Colour of up' | 'Colour of down' | 'Colour grid' | 'Colour taken'>;
+type Key = PlainSettingsKey;
 type Write = () => Promise<{ ok: true } | { ok: false; code: string }>;
 type Chart = ReturnType<typeof useDeskChartSwitches>;
 type LookPatch = Parameters<Chart['setLook']>[0];
@@ -69,10 +72,17 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
     ],
   },
   'chart-data': { switches: ['showTime', 'showChange', 'timeScale'], look: [] },
-  'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels'] },
+  'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders'] },
 };
 
-const MODE_LABELS = { candles: 'Type candles', bars: 'Type bars', line: 'Type line', area: 'Type area' } as const;
+const MODE_LABELS = {
+  candles: 'Type candles',
+  bars: 'Type bars',
+  line: 'Type line',
+  area: 'Type area',
+  columns: 'Type columns',
+  'heikin-ashi': 'Type heikin ashi',
+} as const;
 const COLOUR_LABELS = {
   lime: 'Colour lime',
   white: 'Colour white',
@@ -122,12 +132,11 @@ export function ChartSettingsPage({ page }: { page: ChartPage }) {
   };
   const keys = PAGE_KEYS[page];
   return (
-    <div data-testid={`perps-settings-${page}`}>
+    <div data-testid={`perps-settings-${page}`} className="lo-chart-rows">
       {page === 'chart-display' ? <DisplayPage {...parts} /> : null}
       {page === 'chart-price' ? <PricePage {...parts} /> : null}
       {page === 'chart-data' ? <DataPage {...parts} /> : null}
       {page === 'chart-trading' ? <TradingPage {...parts} /> : null}
-      <p className="lo-disclosure">{t('Chart kept')}</p>
       {problem ? (
         <p role="alert" className="lo-disclosure" data-testid="perps-settings-chart-problem">
           {problem}
@@ -150,9 +159,19 @@ interface Parts {
 }
 
 /** One of the nine switches, with its words; one the desk's chart doesn't draw is shown off and disabled. */
-function SwitchRow({ t, chart, sw, id, label, note, drawn = true }: Parts & { id: ChartSwitch; label: Key; note: Key; drawn?: boolean }) {
+function SwitchRow({
+  t,
+  chart,
+  sw,
+  id,
+  label,
+  note,
+  drawn = true,
+  plain = false,
+}: Parts & { id: ChartSwitch; label: Key; note: Key; drawn?: boolean; plain?: boolean }) {
   return (
     <Row
+      plain={plain}
       label={t(label)}
       help={t(note)}
       why={drawn ? undefined : t(note)}
@@ -182,13 +201,15 @@ function LookSwitchRow({
   label,
   note,
   off = false,
-}: Parts & { id: LookSwitch; label: Key; note?: Key; off?: boolean }) {
+  plain = false,
+}: Parts & { id: LookSwitch; label: Key; note?: Key; off?: boolean; plain?: boolean }) {
   return (
     <Row
       label={t(label)}
       help={note ? t(note) : undefined}
       checked={chart.look[id]}
       disabled={off}
+      plain={plain}
       onChange={(next) => look(lookPatch(id, next))}
       testId={`perps-settings-chart-${id}`}
     />
@@ -239,6 +260,7 @@ const CANDLE_ROWS: readonly { part: CandlePart; label: Key; shown?: 'candleBody'
 function CandleColours({ t, chart, look }: Parts) {
   const { accessibleColours } = usePreferences();
   const [open, setOpen] = useState<{ part: CandlePart; side: 'up' | 'down' } | null>(null);
+  const why = useId();
   const pick = (part: CandlePart, side: 'up' | 'down', colour: CandleColour) => {
     const pair = chart.look.candleColours[part];
     setOpen(null);
@@ -246,8 +268,8 @@ function CandleColours({ t, chart, look }: Parts) {
     look({ candleColours: { ...chart.look.candleColours, [part]: { ...pair, [side]: colour } } });
   };
   return (
-    <fieldset className="lo-field" data-testid="perps-settings-chart-colours">
-      <legend className="lo-field-label">{t('Chart colours')}</legend>
+    <fieldset className="lo-field lo-settings-part lo-colours" data-testid="perps-settings-chart-colours">
+      <legend className="lo-section-title">{t('Chart colours')}</legend>
       {CANDLE_ROWS.map(({ part, label, shown }) => {
         const pair = chart.look.candleColours[part];
         return (
@@ -278,6 +300,7 @@ function CandleColours({ t, chart, look }: Parts) {
                       })}
                       aria-expanded={isOpen}
                       disabled={accessibleColours}
+                      aria-describedby={accessibleColours ? why : undefined}
                       data-colour={pair[side]}
                       data-testid={`perps-settings-colour-${part}-${side}`}
                       onClick={() => setOpen(isOpen ? null : { part, side })}
@@ -329,12 +352,19 @@ function CandleColours({ t, chart, look }: Parts) {
           </div>
         );
       })}
-      <p className="lo-disclosure">{t(accessibleColours ? 'Colours accessible note' : 'Colours note')}</p>
+      {accessibleColours ? (
+        <p id={why} className="lo-order-sublabel">
+          {t('Colours accessible note')}
+        </p>
+      ) : null}
     </fieldset>
   );
 }
 
-/** One choice of a few, as radio buttons in a fieldset. */
+/**
+ * One choice of a few, as radio buttons in a fieldset. `heading`: its name heads it, as a section's does; otherwise it
+ * sits under the switch that turns it on, and its name is only for a screen reader.
+ */
 function Choice<V extends string>({
   t,
   name,
@@ -343,7 +373,8 @@ function Choice<V extends string>({
   labels,
   onPick,
   disabled = false,
-  note,
+  heading = false,
+  tips = {},
 }: {
   t: Copy;
   name: string;
@@ -352,15 +383,18 @@ function Choice<V extends string>({
   labels: Record<V, Key>;
   onPick: (value: V) => void;
   disabled?: boolean;
-  note?: ReactNode;
+  heading?: boolean;
+  /** An option's (i) beside its words, outside the radio's label so a press on it never picks the option. */
+  tips?: Partial<Record<V, { text: Key; label: Key }>>;
 }) {
   return (
     <fieldset className="lo-field" disabled={disabled} data-testid={`perps-settings-chart-${name}`}>
-      <legend className="lo-field-label">{t(legend)}</legend>
+      <legend className={heading ? 'lo-section-title' : 'lit-sr'}>{t(legend)}</legend>
       <div className={disabled ? 'lo-radios is-disabled' : 'lo-radios'}>
         {(Object.keys(labels) as V[]).map((option) => {
           const word: Key = labels[option];
-          return (
+          const tip = tips[option];
+          const row = (
             <RadioRow
               key={option}
               name={`perps-chart-${name}`}
@@ -372,9 +406,16 @@ function Choice<V extends string>({
               {t(word)}
             </RadioRow>
           );
+          return tip ? (
+            <div key={option} className="lo-radio-tip">
+              {row}
+              <InfoTip text={t(tip.text)} label={t(tip.label)} side="end" data-testid={`perps-settings-chart-${name}-${option}-tip`} />
+            </div>
+          ) : (
+            row
+          );
         })}
       </div>
-      {note}
     </fieldset>
   );
 }
@@ -385,35 +426,7 @@ function DisplayPage(parts: Parts) {
   return (
     <>
       <div className="lo-settings-part">
-        <Choice t={t} name="mode" legend="Chart type" value={chart.look.mode} labels={MODE_LABELS} onPick={(mode) => look({ mode })} />
-        {chart.look.mode === 'line' ? (
-          <Choice
-            {...colour}
-            name="lineColour"
-            value={chart.look.lineColour}
-            labels={COLOUR_LABELS}
-            onPick={(lineColour) => look({ lineColour })}
-          />
-        ) : chart.look.mode === 'area' ? (
-          <Choice
-            {...colour}
-            name="areaColour"
-            value={chart.look.areaColour}
-            labels={COLOUR_LABELS}
-            onPick={(areaColour) => look({ areaColour })}
-          />
-        ) : chart.look.mode === 'bars' ? (
-          <Choice
-            {...colour}
-            name="barColour"
-            value={chart.look.barColour}
-            labels={BAR_COLOUR_LABELS}
-            onPick={(barColour) => look({ barColour })}
-          />
-        ) : null}
-      </div>
-      <div className="lo-settings-part">
-        <Choice t={t} name="zoom" legend="Zoom" value={chart.look.zoom} labels={ZOOM_LABELS} onPick={(zoom) => look({ zoom })} />
+        <Choice t={t} name="zoom" legend="Zoom" heading value={chart.look.zoom} labels={ZOOM_LABELS} onPick={(zoom) => look({ zoom })} />
       </div>
       <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="snap" label="Snap" note="Snap note" />
@@ -443,6 +456,42 @@ function DisplayPage(parts: Parts) {
       <div className="lo-settings-part">
         <SwitchRow {...parts} id="alertLevels" label="Show alerts" note="Show alerts note" />
       </div>
+      <div className="lo-settings-part">
+        <Choice
+          t={t}
+          name="mode"
+          legend="Chart type"
+          heading
+          value={chart.look.mode}
+          labels={MODE_LABELS}
+          onPick={(mode) => look({ mode })}
+        />
+        {chart.look.mode === 'line' ? (
+          <Choice
+            {...colour}
+            name="lineColour"
+            value={chart.look.lineColour}
+            labels={COLOUR_LABELS}
+            onPick={(lineColour) => look({ lineColour })}
+          />
+        ) : chart.look.mode === 'area' ? (
+          <Choice
+            {...colour}
+            name="areaColour"
+            value={chart.look.areaColour}
+            labels={COLOUR_LABELS}
+            onPick={(areaColour) => look({ areaColour })}
+          />
+        ) : chart.look.mode === 'bars' ? (
+          <Choice
+            {...colour}
+            name="barColour"
+            value={chart.look.barColour}
+            labels={BAR_COLOUR_LABELS}
+            onPick={(barColour) => look({ barColour })}
+          />
+        ) : null}
+      </div>
     </>
   );
 }
@@ -457,15 +506,15 @@ function PricePage(parts: Parts) {
           t={t}
           name="highLow"
           legend="High and low"
+          heading
           value={chart.look.highLow ? 'on' : 'off'}
           labels={{ on: 'On', off: 'Off' }}
           onPick={(v) => look({ highLow: v === 'on' })}
-          note={<p className="lo-disclosure">{t('High and low note')}</p>}
         />
       </div>
       <div className="lo-settings-part">
         <h3 className="lo-section-title">{t('Markers')}</h3>
-        <LookSwitchRow {...parts} id="mainMarkers" label="Main market" />
+        <LookSwitchRow {...parts} id="mainMarkers" label="Main market" plain />
         <Checks
           {...parts}
           off={!mainMarkers}
@@ -475,8 +524,9 @@ function PricePage(parts: Parts) {
             { id: 'mainName', label: 'Name on label' },
           ]}
         />
-        <LookSwitchRow {...parts} id="countdown" label="Countdown" note="Countdown note" off={!mainMarkers || !chart.look.mainPriceLabel} />
-        <LookSwitchRow {...parts} id="compareMarkers" label="Compared markets" />
+        {/* The redesign's fourth tick under the main market; its own setting, so the main market's switch never locks it. */}
+        <Checks {...parts} off={false} ids={[{ id: 'countdown', label: 'Countdown' }]} />
+        <LookSwitchRow {...parts} id="compareMarkers" label="Compared markets" plain />
         <Checks
           {...parts}
           off={!compareMarkers}
@@ -486,7 +536,7 @@ function PricePage(parts: Parts) {
             { id: 'compareName', label: 'Name on label' },
           ]}
         />
-        <LookSwitchRow {...parts} id="studyMarkers" label="Indicators" />
+        <LookSwitchRow {...parts} id="studyMarkers" label="Indicators" plain />
         <Checks
           {...parts}
           off={!studyMarkers}
@@ -495,12 +545,12 @@ function PricePage(parts: Parts) {
             { id: 'studyLastLabel', label: 'Last value label' },
           ]}
         />
-        <SwitchRow {...parts} id="showName" label="Symbol name" note="Symbol name note" drawn={false} />
+        <SwitchRow {...parts} id="showName" label="Symbol name" note="Symbol name note" drawn={false} plain />
       </div>
       <div className="lo-settings-part">
         <h3 className="lo-section-title">{t('Scales')}</h3>
-        <SwitchRow {...parts} id="priceScale" label="Price scale" note="Price scale note" />
-        <SwitchRow {...parts} id="logScale" label="Log scale" note="Log scale note" />
+        <SwitchRow {...parts} id="priceScale" label="Price scale" note="Price scale note" plain />
+        <SwitchRow {...parts} id="logScale" label="Log scale" note="Log scale note" plain />
       </div>
     </>
   );
@@ -512,21 +562,20 @@ function DataPage(parts: Parts) {
     <>
       <div className="lo-settings-part">
         <h3 className="lo-section-title">{t('Status line')}</h3>
-        <SwitchRow {...parts} id="showTime" label="Status time" note="Status time note" />
-        <SwitchRow {...parts} id="showChange" label="Status change" note="Status change note" />
+        <SwitchRow {...parts} id="showTime" label="Status time" note="Status time note" plain />
+        <SwitchRow {...parts} id="showChange" label="Status change" note="Status change note" plain />
       </div>
       <div className="lo-settings-part">
         <h3 className="lo-section-title">{t('Scales')}</h3>
-        <SwitchRow {...parts} id="timeScale" label="Time scale" note="Time scale note" />
+        <SwitchRow {...parts} id="timeScale" label="Time scale" note="Time scale note" plain />
       </div>
-      <p className="lo-disclosure">{t('Data note')}</p>
     </>
   );
 }
 
 function TradingPage(parts: Parts) {
   const { t, chart, look } = parts;
-  const { openOrders, openPositions, orderKinds } = chart.look;
+  const { openOrders, orderKinds } = chart.look;
   return (
     <>
       <div className="lo-settings-part">
@@ -544,7 +593,6 @@ function TradingPage(parts: Parts) {
             </CheckRow>
           ))}
         </div>
-        <p className="lo-disclosure">{t('Order kinds note')}</p>
       </div>
       <div className="lo-settings-part">
         <LookSwitchRow {...parts} id="openPositions" label="Show open positions" note="Show open positions note" />
@@ -554,16 +602,29 @@ function TradingPage(parts: Parts) {
           legend="Open P&L"
           value={chart.look.pnlUnit}
           labels={PNL_LABELS}
+          tips={{ percent: { text: 'Pnl percent tip', label: 'Pnl percent tip label' } }}
           onPick={(pnlUnit) => look({ pnlUnit })}
-          disabled={!openPositions}
-          note={<p className="lo-disclosure">{t('Pnl percent note')}</p>}
         />
+        {/* The redesign's tick (S07d, C96). No option position can be read, so it stays off and its (i) says why. */}
+        <div className="lo-radio-tip">
+          <CheckRow checked={false} disabled onChange={() => undefined} testId="perps-settings-chart-optionPositions">
+            {t('Option positions')}
+          </CheckRow>
+          <InfoTip
+            text={t('Option positions note')}
+            label={t('Option positions note label')}
+            side="end"
+            data-testid="perps-settings-chart-optionPositions-tip"
+          />
+        </div>
         <LookSwitchRow {...parts} id="stackLabels" label="Stack labels" note="Stack labels note" />
+      </div>
+      <div className="lo-settings-part">
+        <LookSwitchRow {...parts} id="optionOrders" label="Option orders" note="Option orders note" />
       </div>
       <div className="lo-settings-part">
         <SwitchRow {...parts} id="orderButton" label="Order button" note="Order button note" drawn={false} />
       </div>
-      <p className="lo-disclosure">{t('Trading note')}</p>
     </>
   );
 }

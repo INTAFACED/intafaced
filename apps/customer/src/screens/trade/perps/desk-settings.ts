@@ -1,6 +1,8 @@
 /**
  * The desk settings the account keeps (`trade.desk.settings`): here, each market kind's order defaults, which the new
- * perp desk's Orders page sets and its tickets read, and how the desk's tables are sorted. A missing field means the person has not chosen, and the ticket
+ * perp desk's Orders page sets and its tickets read. A record kept in an older shape may still hold its tables' sorting
+ * (`sorts`), which the record keeps as it is and the desk no longer reads: a table is now arranged with the layout
+ * (table-views.ts). A missing field means the person has not chosen, and the ticket
  * keeps its shipped default (the market's first time in force, the size typed in the base asset).
  */
 import {
@@ -8,18 +10,15 @@ import {
   deskSettingsPreferenceSchema,
   deskSettingsRequestId,
   deskSettingsValueSchema,
-  DESK_TABLE_SORTS_MAX,
   type DeskMarketKind,
   type DeskOrderDefaults,
   type DeskSettingsValue,
-  type DeskTableSort,
 } from '@intafaced/contracts/desk-settings-preferences';
 import { createContext, useCallback, useContext, useRef } from 'react';
 import { z } from 'zod';
 import { useAccountRecord, type AccountRecord, type RecordWrite } from '../../../features/preferences/account-record';
 import { useSession } from '../../../features/session';
 import { useDeviceSetting } from '../../../features/trade/hooks';
-import type { TableSorts } from '../../../features/trade/venue/table-sort';
 
 export type { DeskMarketKind, DeskOrderDefaults, DeskSettingsValue };
 
@@ -28,7 +27,7 @@ const EMPTY: DeskSettingsValue = {};
 const DEVICE_KEY = 'trade-desk-settings:guest';
 const isDeskSettings = (value: unknown): value is DeskSettingsValue => deskSettingsValueSchema.safeParse(value).success;
 
-/** The account's record; signed out, what this device keeps (`value`) stands in for the order defaults and the table sorting. */
+/** The account's record; signed out, what this device keeps (`value`) stands in for the order defaults. */
 export type DeskRecord =
   Exclude<AccountRecord<DeskSettingsValue>, { status: 'signed-out' }> | { status: 'signed-out'; value?: DeskSettingsValue };
 
@@ -99,26 +98,13 @@ export function withoutOrderDefaults(value: DeskSettingsValue): DeskSettingsValu
   return rest;
 }
 
-/** The settings with one table's sorting kept (null: forgotten); past the most tables a record holds, the one sorted longest ago is forgotten. */
-function withTableSort(value: DeskSettingsValue, table: string, sort: DeskTableSort | null): DeskSettingsValue {
-  const { [table]: _old, ...others } = value.sorts ?? {};
-  const sorts = sort ? [...Object.entries(others), [table, sort] as const] : Object.entries(others);
-  return { ...value, sorts: Object.fromEntries(sorts.slice(-DESK_TABLE_SORTS_MAX)) };
-}
-
 export type DeskSettingsRecord = ReturnType<typeof useDeskSettings>;
 
-/** The desk's tables' sorting, read from and kept in the desk settings. */
-export const tableSortsOf = ({ record, change }: DeskSettingsRecord): TableSorts => ({
-  of: (table) => keptSettings(record).sorts?.[table] ?? null,
-  keep: (table, sort) => void change((value) => withTableSort(value, table, sort)),
-});
-
 /** The record, read once by the desk's screen and handed to its settings key below the venue widgets. */
-const RecordContext = createContext<DeskSettingsRecord | null>(null);
-export const DeskSettingsProvider = RecordContext.Provider;
+export const DeskSettingsContext = createContext<DeskSettingsRecord | null>(null);
+export const DeskSettingsProvider = DeskSettingsContext.Provider;
 export function useDeskSettingsRecord(): DeskSettingsRecord {
-  const record = useContext(RecordContext);
+  const record = useContext(DeskSettingsContext);
   if (!record) throw new Error('useDeskSettingsRecord outside DeskSettingsProvider');
   return record;
 }
