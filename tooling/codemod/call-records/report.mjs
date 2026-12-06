@@ -283,7 +283,7 @@ function main() {
     // A door with no caller left by name: nothing to plan (its crate need not be indexed).
     if (how.door && !found) return { service, door: how.door, sites: 0, planned: 0, records: 0, left: {} };
     const s = plan(service, false, how);
-    // No tRPC router to read (svc-edge, svc-fix, svc-ws; svc-matching serves REST): no app calls it by name.
+    // No tRPC router to read (svc-edge, svc-ws; svc-matching serves REST): no app calls it by name.
     if (s.error && /no src\/router\.ts|no create\*Router function/.test(s.error)) return { service, sites: found, noTrpcRouter: true };
     if (s.error) return { service, sites: found, error: s.error };
     return {
