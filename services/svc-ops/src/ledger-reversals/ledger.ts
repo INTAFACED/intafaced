@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
+import { DEFINITE_POST_REFUSAL_CODES } from '@intafaced/ledger-client';
 import { LEDGER_OPERATOR_REVERSE, type OperatorReverseCall } from '@intafaced/ledger-client/operator-reverse';
 
 /**
  * What one call to svc-ledger's `operatorReverse` door proved:
  * - `posted`: the ledger answered with the reversing transaction under exactly this key, for this original;
- * - `refused`: the ledger named a refusal that proves nothing was booked under this key (`reversedBy` when it named the
- *   first reversal of the original);
+ * - `refused`: the ledger named a refusal it gives before booking (`reversedBy` when it named the first reversal of the
+ *   original); an engine refusal proves nothing was booked only when no earlier send can still land (the desk decides);
  * - `retry`: anything else, the posting freeze and a lost or unreadable reply included. The door books one key once and
  *   answers the same key with the first booking, so sending the same key and body again is always safe.
  */
@@ -20,18 +21,23 @@ export interface ReversalLedger {
   reverse(call: OperatorReverseCall, expectedKey: string): Promise<ReverseOutcome>;
 }
 
-/** Answers the ledger gives before it books anything under the key: the request is settled as refused. */
-const PROVEN_REFUSALS: ReadonlySet<string> = new Set([
-  'ledger.tx_not_found',
-  'ledger.reversal_already_reversed',
-  // The recipe refuses an original that moved a customer's balance: nothing is booked, and sending again changes nothing.
-  'ledger.invalid_entry',
-  'ledger.insufficient_funds',
-  'ledger.owner_identity_space',
-  'ledger.custody_layer_off',
-  'ledger.caller_forbidden',
-  'ledger.unauthenticated',
-]);
+/**
+ * Codes the door answers whatever this key did: `refused` (true of the original, so they settle the request on any send)
+ * or `retry` (the posting freeze lifts). Any other engine refusal (`DEFINITE_POST_REFUSAL_CODES`, `@intafaced/ledger-client`)
+ * is `refused` too, but proves nothing was booked only when no earlier send under the key can still land
+ * (`refusalNeedsOnlySend`): the desk decides that. Every other code, the door's own checks before the key is read
+ * (`ledger.unauthenticated`, `ledger.caller_forbidden`, `ledger.custody_layer_off`) included, is `retry`.
+ */
+const DOOR_ANSWERS: Readonly<Partial<Record<string, 'refused' | 'retry'>>> = {
+  'ledger.tx_not_found': 'refused',
+  'ledger.reversal_already_reversed': 'refused',
+  'ledger.frozen': 'retry',
+};
+
+/** A refusal that proves nothing was booked only when the send it answers is the only one under the key that can land. */
+export function refusalNeedsOnlySend(code: string): boolean {
+  return DOOR_ANSWERS[code] === undefined && DEFINITE_POST_REFUSAL_CODES.has(code);
+}
 
 /** A send whose reply never came back, or came back in a shape this service does not read. */
 const LEDGER_REPLY_LOST = 'ledger.reply_lost' as const;
@@ -57,7 +63,7 @@ export function reverseOutcomeOf(
   }
   const refusal = REFUSAL_BODY.safeParse(body);
   const code = refusal.success ? (refusal.data.code ?? null) : null;
-  if (code !== null && PROVEN_REFUSALS.has(code)) {
+  if (code !== null && (DOOR_ANSWERS[code] === 'refused' || refusalNeedsOnlySend(code))) {
     const named =
       refusal.success && refusal.data.reversedBy !== undefined && TX_ID.test(refusal.data.reversedBy) ? refusal.data.reversedBy : null;
     return { kind: 'refused', code, reversedBy: code === 'ledger.reversal_already_reversed' ? named : null };
