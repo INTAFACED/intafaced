@@ -412,6 +412,16 @@ describe('fillParts', () => {
     ]);
   });
 
+  it('J-portfolio-03 #3: a perp sell holds USDC collateral, so its hold and release are its value in USDC, never its BTC size (#13877)', () => {
+    const lines = venueLines([{ ...fill('f1', 'sell', '0.001'), symbol: 'BTC-PERP' }], [], 'TEST venue');
+    expect(parts(lines, order({ side: 'sell', status: 'canceled', locked: '0', lockedAsset: 'USDC' }))).toEqual([
+      ['sold', false, '0.001', 'BTC', 'f1'],
+      ['got', true, '60', 'USDC', 'f1'],
+      ['held', false, '120', 'USDC', null],
+      ['released', true, '60', 'USDC', null],
+    ]);
+  });
+
   it('orderLines groups the venue trade lines of one order', () => {
     const lines = venueLines(
       [fill('f1', 'buy', '0.001'), fill('f2', 'buy', '0.001'), { ...fill('f3', 'buy', '1'), venueClientOrderId: '0xother' }],
@@ -517,6 +527,41 @@ describe('venueLines with includeOrders (J-portfolio-03 #3)', () => {
       ['paid', 'f1', '60', 'USDC'],
       ['fee', 'f1', '0.04', 'USDC'],
     ]);
+  });
+
+  it('J-portfolio-03 #3: a cancelled or resting perp sell shows its USDC value in USDC, never its BTC size labelled USDC (#13877)', () => {
+    const perp = (entry: ReturnType<typeof orderEntry>) => ({ ...entry, order: { ...entry.order, symbol: 'BTC-PERP' } });
+    const lines = venueLines(
+      [],
+      [],
+      'TEST venue',
+      [],
+      [
+        perp(
+          orderEntry({ venueClientOrderId: '0xsell', side: 'sell', status: 'canceled', locked: '0', price: '38250', amount: '0.00114' }),
+        ),
+        perp(orderEntry({ venueClientOrderId: '0xbuy', side: 'buy', status: 'canceled', locked: '0', price: '34539', amount: '0.0003' })),
+        perp(orderEntry({ venueClientOrderId: '0xrest', side: 'sell', status: 'open', locked: '0', price: '37984', amount: '0.0019' })),
+      ],
+      { includeOrders: true },
+    );
+    expect(lines.map((l) => [l.ref, l.kind, l.amount, l.asset])).toEqual([
+      ['0xsell', 'order_cancelled', '43.605', 'USDC'],
+      ['0xbuy', 'order_cancelled', '10.3617', 'USDC'],
+      ['0xrest', 'order_hold', '72.1696', 'USDC'],
+    ]);
+  });
+
+  it('a cancelled spot sell still shows the BTC it held, in BTC', () => {
+    const [line] = venueLines(
+      [],
+      [],
+      'TEST venue',
+      [],
+      [orderEntry({ venueClientOrderId: '0xspot', side: 'sell', status: 'canceled', locked: '0', lockedAsset: 'BTC', amount: '0.002' })],
+      { includeOrders: true },
+    );
+    expect([line?.amount, line?.asset]).toEqual(['0.002', 'BTC']);
   });
 
   it('never duplicates a partially filled or cancelled-after-fill order as a resting or cancelled-nothing-spent row', () => {

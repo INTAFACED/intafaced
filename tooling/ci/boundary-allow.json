@@ -29,6 +29,12 @@
     },
     {
       "rule": "M-balance",
+      "file": "services/svc-trade/drizzle/20261205140000_paper_option_book.sql",
+      "detail": "start_balance",
+      "reason": "paper options practice figure, never money: the owner's paper starting amount a paper account opens at; nothing in these tables is posted to the ledger or read as a real balance (spot/paper-options.ts, its money test proves no post)"
+    },
+    {
+      "rule": "M-balance",
       "file": "services/svc-trade/drizzle/0013_position_margin_current.sql",
       "detail": "margin_current",
       "reason": "KNOWN GAP: a mirror of the ledger collateral pot that open-credit reads (briefs-scope-audit 2026-10-20 gap 4). Owner: Trade build thread. Remove this entry when open credit reads the ledger pot"

@@ -96,21 +96,19 @@ export function measureKit({ oldNames, deskSet, controlWrapper }) {
       return [];
     }
   };
-  const declarations = (r) => {
-    let text = '';
-    for (let i = 0; i < r.style.length; i++) text += r.style.item(i) + ':' + r.style.getPropertyValue(r.style.item(i)) + ';';
-    return text;
-  };
+  // Its declarations as written (a shorthand keeps its var(), which its longhands read as empty while it is pending),
+  // less each custom property's definition: a scope mapping one name onto another reads nothing until a style uses it.
+  const declarations = (cssText) => String(cssText || '').replace(/(^|;)\s*--[\w-]+\s*:[^;]*/g, '$1');
 
   // Old token names, in a rule that reaches a shown element of the room, or in a style attribute.
   for (const r of rules) {
-    const names = declarations(r).match(old);
+    const names = declarations(r.style.cssText).match(old);
     if (!names) continue;
     const el = inRoom(fullSelector(r)).find((e) => !isKit(e) && shown(e));
     if (el) for (const n of new Set(names)) put('token', 'reads ' + n, el);
   }
   for (const el of room.querySelectorAll('[style]')) {
-    const names = (el.getAttribute('style') || '').match(old);
+    const names = declarations(el.getAttribute('style')).match(old);
     if (names && !isKit(el)) for (const n of new Set(names)) put('token', 'reads ' + n, el);
   }
 
@@ -182,7 +180,8 @@ export function measureKit({ oldNames, deskSet, controlWrapper }) {
       const f = family(c.fontFamily);
       if (set.font.size && !set.font.has(f)) put('scale', 'font ' + f, el);
       const s = px(c.fontSize);
-      if (set.size.length && !near(set.size, s, 0.25)) put('scale', 'type size ' + round(s) + 'px', el);
+      // Text at size 0 is never drawn (a gap trick or a hidden label): no size to judge.
+      if (s > 0 && set.size.length && !near(set.size, s, 0.25)) put('scale', 'type size ' + round(s) + 'px', el);
     }
     const r = el.getBoundingClientRect();
     const half = Math.min(r.width, r.height) / 2;
@@ -204,6 +203,8 @@ export function measureKit({ oldNames, deskSet, controlWrapper }) {
     const table = el.closest('table, [role="table"], [role="grid"], [role="treegrid"]');
     if (isKit(el) || (table && kitClass(table))) continue;
     const h = el.getBoundingClientRect().height;
+    // A row that draws nothing (a spacer, a virtual list's filler: no words, picture or control) is no row a person reads.
+    if (!el.innerText?.trim() && !el.querySelector('img, svg, canvas, picture, input, button, select, textarea')) continue;
     if (h < 2 * Math.min(...set.row) && !near(set.row, h, 1)) put('scale', 'row height ' + round(h) + 'px', el);
   }
   return out;

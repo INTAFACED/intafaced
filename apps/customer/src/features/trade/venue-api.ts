@@ -402,6 +402,14 @@ function historyArgs(query: Record<string, string | undefined>): Record<string, 
 }
 
 /**
+ * Whether a venue read was refused because the venue publishes none of it (`trade.venue.not_offered`): a room reads
+ * that as "not published by this venue", never as a read that failed, and never shows the venue's own code name.
+ */
+export function isNotOffered(failure: { readonly code?: string } | null | undefined): boolean {
+  return failure?.code === 'trade.venue.not_offered';
+}
+
+/**
  * The whole seconds a refused call waits for, when the door refused it only because the venue's request limit holds its
  * reads (`trade.venue.venue_down` with `retryAfterSeconds`): a wait with a known end, nothing sent. Null for anything else.
  */
