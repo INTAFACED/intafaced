@@ -132,7 +132,7 @@ export function ChartSettingsPage({ page }: { page: ChartPage }) {
   };
   const keys = PAGE_KEYS[page];
   return (
-    <div data-testid={`perps-settings-${page}`} className={page === 'chart-display' ? undefined : 'lo-chart-rows'}>
+    <div data-testid={`perps-settings-${page}`} className="lo-chart-rows">
       {page === 'chart-display' ? <DisplayPage {...parts} /> : null}
       {page === 'chart-price' ? <PricePage {...parts} /> : null}
       {page === 'chart-data' ? <DataPage {...parts} /> : null}
@@ -268,7 +268,7 @@ function CandleColours({ t, chart, look }: Parts) {
     look({ candleColours: { ...chart.look.candleColours, [part]: { ...pair, [side]: colour } } });
   };
   return (
-    <fieldset className="lo-field lo-settings-part" data-testid="perps-settings-chart-colours">
+    <fieldset className="lo-field lo-settings-part lo-colours" data-testid="perps-settings-chart-colours">
       <legend className="lo-section-title">{t('Chart colours')}</legend>
       {CANDLE_ROWS.map(({ part, label, shown }) => {
         const pair = chart.look.candleColours[part];
