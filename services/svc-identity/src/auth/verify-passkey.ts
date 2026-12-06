@@ -177,8 +177,8 @@ export async function verifyPasskey(
 
     const nextCounter =
       current.alg === ML_DSA_65 || coseKeyAlgorithm(b64urlDecode(current.publicKey)) === ML_DSA_65
-        ? await mlDsaAssertion(rpId, origins, held.challenge, current, response)
-        : await libraryAssertion(ceremony, rpId, origins, held.challenge, current, response);
+        ? await mlDsaAssertion({ rpId, origins, challenge: held.challenge, current, response })
+        : await libraryAssertion(ceremony, { rpId, origins, challenge: held.challenge, current, response });
     const next = creds.map((c) =>
       c.credentialId === current.credentialId ? { ...c, counter: nextCounter, lastVerifiedAt: new Date().toISOString() } : c,
     );
@@ -191,17 +191,20 @@ export async function verifyPasskey(
   });
 }
 
+/** One assertion: who asks, from where, against which challenge, for which stored passkey, with which response. */
+type Assertion = {
+  rpId: string;
+  origins: string[];
+  challenge: string;
+  current: StoredPasskey;
+  response: AuthenticationResponseJSON;
+};
+
 /**
  * An ML-DSA-65 passkey's assertion, verified by webauthn.ts: the library verifies ML-DSA only through WebCrypto, which
  * Node 22 lacks. Same origin, RP, challenge, user-verification and counter checks as the library path.
  */
-async function mlDsaAssertion(
-  rpId: string,
-  origins: string[],
-  challenge: string,
-  current: StoredPasskey,
-  response: AuthenticationResponseJSON,
-): Promise<number> {
+async function mlDsaAssertion({ rpId, origins, challenge, current, response }: Assertion): Promise<number> {
   try {
     const { newCounter } = await verifyAssertionHere({ rpID: rpId, rpName: rpId, origin: origins }, challenge, current, {
       id: response.id,
@@ -222,11 +225,7 @@ async function mlDsaAssertion(
 
 async function libraryAssertion(
   ceremony: VerifyPasskeyCeremony,
-  rpId: string,
-  origins: string[],
-  challenge: string,
-  current: StoredPasskey,
-  response: AuthenticationResponseJSON,
+  { rpId, origins, challenge, current, response }: Assertion,
 ): Promise<number> {
   let verified: Awaited<ReturnType<typeof verifyAuthenticationResponse>>;
   try {

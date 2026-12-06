@@ -135,7 +135,10 @@ function requireRp(rp: PasskeyRp): { rpId: string; rpName: string; origins: stri
   return { rpId, rpName, origins };
 }
 
-function mlDsaPasskey(rpId: string, origins: string[], challenge: string, response: RegistrationResponseJSON): StoredPasskey {
+/** One registration ceremony: who asks, from where, against which challenge, with which response. */
+type Registration = { rpId: string; origins: string[]; challenge: string; response: RegistrationResponseJSON };
+
+function mlDsaPasskey({ rpId, origins, challenge, response }: Registration): StoredPasskey {
   let cred: ReturnType<typeof verifyRegistrationHere>;
   try {
     cred = verifyRegistrationHere({ rpID: rpId, rpName: rpId, origin: origins }, challenge, {
@@ -162,13 +165,7 @@ function mlDsaPasskey(rpId: string, origins: string[], challenge: string, respon
   };
 }
 
-async function libraryPasskey(
-  ceremony: PasskeyCeremony,
-  rpId: string,
-  origins: string[],
-  challenge: string,
-  response: RegistrationResponseJSON,
-): Promise<StoredPasskey> {
+async function libraryPasskey(ceremony: PasskeyCeremony, { rpId, origins, challenge, response }: Registration): Promise<StoredPasskey> {
   let verified: Awaited<ReturnType<typeof verifyRegistrationResponse>>;
   try {
     verified = await ceremony.verify({
@@ -285,8 +282,8 @@ export async function enrollPasskey(
   // to the library, which accepts ES256 alone.
   const stored: StoredPasskey =
     attestedKeyAlgorithm(response.response.attestationObject) === ML_DSA_65
-      ? mlDsaPasskey(rpId, origins, held.challenge, response)
-      : await libraryPasskey(ceremony, rpId, origins, held.challenge, response);
+      ? mlDsaPasskey({ rpId, origins, challenge: held.challenge, response })
+      : await libraryPasskey(ceremony, { rpId, origins, challenge: held.challenge, response });
   // The ceremony above is pure crypto, so it runs before the lock. Re-read the
   // list under a row lock: a racing enrol, login counter write or unenrol that
   // committed since the first read is merged, never overwritten, and a removed
