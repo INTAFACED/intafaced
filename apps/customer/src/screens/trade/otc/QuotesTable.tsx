@@ -109,7 +109,7 @@ export function QuotesTable({
         ltr: true,
         sortType: 'text',
         cell: (r) => (
-          <span className="font-mono" title={r.id}>
+          <span className="lt-mono" title={r.id}>
             {shortId(r.id)}
           </span>
         ),
@@ -170,7 +170,7 @@ export function QuotesTable({
         onSort={setSort}
         selected={selected ?? undefined}
         onSelect={onSelect}
-        empty={<p className="m-0 p-3 text-sm text-fg-2">{t('No quotes')}</p>}
+        empty={<p className="lt-note p-3">{t('No quotes')}</p>}
       />
       <p className="lt-hint">{t('Quotes table note')}</p>
       {/* The list above is the way in; a quote that isn't listed opens by its reference. */}

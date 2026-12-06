@@ -7,6 +7,10 @@ import {
   protocolPqAccountSchema,
   protocolPqAccountStatusOutputSchema,
   protocolPqAccountTurnOnInputSchema,
+  protocolPqTradingKeyApproveInputSchema,
+  protocolPqTradingKeyApproveOutputSchema,
+  protocolPqTradingKeyPrepareInputSchema,
+  protocolPqTradingKeyPrepareOutputSchema,
 } from './protocol-pq-account.js';
 
 /** svc-protocol's `pqAccount.*` (J-wallet-27): the signed-in person's own post-quantum account. */
@@ -102,5 +106,76 @@ export const PROTOCOL_PQ_ACCOUNT_OF = defineProcedure({
   samples: [
     { verdict: 'accept', input: { owner: '0x00000000000000000000000000000000000000a1' } },
     { verdict: 'refuse', input: { owner: '0x12' } },
+  ],
+});
+
+const NO_ACCOUNT_REFUSED = {
+  /** The owner's settings are blank, or the chain is a mainnet. */
+  'protocol.pq_account_unset': 'PRECONDITION_FAILED',
+  /** The person has no wallet of their own. */
+  'protocol.pq_account_no_wallet': 'PRECONDITION_FAILED',
+  /** The person has not turned the account on. */
+  'protocol.pq_account_off': 'PRECONDITION_FAILED',
+} as const satisfies Refusals;
+
+const KEY = '0x00000000000000000000000000000000000000b7';
+
+/**
+ * What the person's passkey signs to approve a trading key for their post-quantum account (J-wallet-27 #4): read from the
+ * account itself (its next nonce), with a deadline. Nothing is sent or kept.
+ */
+export const PROTOCOL_PQ_TRADING_KEY_PREPARE = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.tradingKeyPrepare',
+  kind: 'mutation',
+  path: 'pqAccount.tradingKeyPrepare',
+  refusals: {
+    ...NO_ACCOUNT_REFUSED,
+    /** The approval's end is in the past, or more than 180 days ahead, which the venue refuses. */
+    'protocol.pq_trading_key_expiry': 'BAD_REQUEST',
+  },
+  input: protocolPqTradingKeyPrepareInputSchema,
+  output: protocolPqTradingKeyPrepareOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { key: KEY, validUntil: '1800000000000' } },
+    { verdict: 'refuse', input: { key: KEY, validUntil: 'soon' } },
+  ],
+});
+
+/**
+ * Hands the person's post-quantum signature to the relayer, which sends the account's approveTradingKey() and pays its
+ * gas; the account checks the signature and tells the venue (CoreWriter). The chain's answer is returned; the venue's own
+ * list of keys is read through svc-trade.
+ */
+export const PROTOCOL_PQ_TRADING_KEY_APPROVE = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.tradingKeyApprove',
+  kind: 'mutation',
+  path: 'pqAccount.tradingKeyApprove',
+  refusals: {
+    ...NO_ACCOUNT_REFUSED,
+    /** The signature is not one of the account's two keys over this approval. Nothing was sent. */
+    'protocol.pq_signature': 'FORBIDDEN',
+    /** The signature's time has passed. Nothing was sent. */
+    'protocol.pq_account_expired': 'PRECONDITION_FAILED',
+    /** The relayer that pays the gas took nothing. */
+    'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
+    /** Sent, and the chain has not reported it yet. */
+    'protocol.pq_account_pending': 'CONFLICT',
+  },
+  input: protocolPqTradingKeyApproveInputSchema,
+  output: protocolPqTradingKeyApproveOutputSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        key: KEY,
+        name: 'pq-trading valid_until 1800000000000',
+        deadline: '1800000000',
+        by: 'main',
+        signature: `0x${'ab'.repeat(7856)}`,
+      },
+    },
+    { verdict: 'refuse', input: { key: KEY, name: 'pq-trading', deadline: '1800000000', by: 'main', signature: '0xab' } },
   ],
 });
