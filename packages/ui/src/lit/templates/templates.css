@@ -2050,6 +2050,39 @@ button.lt-tab:focus-visible {
 .lt-col-edge:hover {
   background: var(--lit-line-strong);
 }
+/* A free column's header is dragged to move the column: its drag area fills the cell under the words and the sort key
+   (the cell isolates, so the area draws over the cell's ground and under its content), the column being moved is marked,
+   and a line shows the side of the header it will drop beside. */
+.lt-table[data-view] th[data-col-free] {
+  isolation: isolate;
+  user-select: none;
+}
+.lt-col-drag {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  cursor: grab;
+}
+.lt-table[data-moving-col],
+.lt-table[data-moving-col] * {
+  cursor: grabbing;
+}
+.lt-table[data-view] th[data-moving] {
+  color: var(--lit-text-1);
+}
+.lt-table[data-view] th[data-drop]::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inline-size: 0.125rem;
+  background: var(--lit-focus);
+}
+.lt-table[data-view] th[data-drop='before']::after {
+  inset-inline-start: 0;
+}
+.lt-table[data-view] th[data-drop='after']::after {
+  inset-inline-end: 0;
+}
 .lt-table-tools {
   display: flex;
   flex-wrap: wrap;
@@ -2206,7 +2239,8 @@ button.lt-tab:focus-visible {
 }
 /* A finger's keys: no hover, no dragged edge (a column is sized from the settings), each key a finger's size. */
 @media (pointer: coarse) {
-  .lt-col-edge {
+  .lt-col-edge,
+  .lt-col-drag {
     display: none;
   }
   .lt-table-key,
@@ -2226,7 +2260,8 @@ button.lt-tab:focus-visible {
   }
 }
 @container room (max-width: 599px) {
-  .lt-col-edge {
+  .lt-col-edge,
+  .lt-col-drag {
     display: none;
   }
 }

@@ -36114,7 +36114,7 @@
                           },
                           "mode": {
                             "type": "string",
-                            "enum": ["candles", "bars", "line", "area"]
+                            "enum": ["candles", "bars", "line", "area", "columns", "heikin-ashi"]
                           },
                           "lineColour": {
                             "type": "string",
@@ -36210,9 +36210,6 @@
                             "type": "boolean"
                           },
                           "optionOrders": {
-                            "type": "boolean"
-                          },
-                          "optionPositions": {
                             "type": "boolean"
                           },
                           "pnlUnit": {
@@ -39622,7 +39619,7 @@
                           },
                           "mode": {
                             "type": "string",
-                            "enum": ["candles", "bars", "line", "area"]
+                            "enum": ["candles", "bars", "line", "area", "columns", "heikin-ashi"]
                           },
                           "lineColour": {
                             "type": "string",
@@ -39718,9 +39715,6 @@
                             "type": "boolean"
                           },
                           "optionOrders": {
-                            "type": "boolean"
-                          },
-                          "optionPositions": {
                             "type": "boolean"
                           },
                           "pnlUnit": {

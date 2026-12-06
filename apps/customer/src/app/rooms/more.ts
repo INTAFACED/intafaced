@@ -327,6 +327,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More' as const,
     area: 'more' as const,
     hidden: true,
+    kit: true as const,
   })),
   {
     path: '/academy/learning/course/:slug',
@@ -375,6 +376,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More',
     area: 'more',
     hidden: true,
+    kit: true,
   },
   {
     path: '/academy/rooms/messages/:conversationId',
@@ -434,9 +436,9 @@ export const moreRooms = areaRooms('more', moreCopy, [
     area: 'more',
     hidden: true,
   },
+  { path: '/academy', title: 'Academy', description: 'Rooms, learning and certifications', door: 'More', area: 'more', kit: true },
   ...(
     [
-      ['academy', 'Academy', 'Rooms, learning and certifications'],
       ['agents', 'Agents', 'Your agent fleet'],
       ['agents/team', 'Agents team', 'Roles, a shared pool and project limits for your business'],
       ['agents/approvals', 'Approvals', 'What your agents want to do, held until you decide'],
@@ -601,6 +603,7 @@ export const moreRooms = areaRooms('more', moreCopy, [
   },
   {
     path: '/blueprint/crew',
+    kit: true,
     title: 'Blueprint crew',
     description: 'Your profile and connected intelligence',
     door: 'More',

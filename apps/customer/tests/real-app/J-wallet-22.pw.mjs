@@ -5,7 +5,7 @@ import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { api, journeyState, restartService, signOutBrowser, stackUrl, startService, stopService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
-import { testDeposit, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
+import { otherTraderKey, otherTraderRun, testDeposit, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
 import { device, openRoom, recorded } from './embedded-wallet.mjs';
 import { asBeta } from './as-beta.mjs';
 import { aboutYou, reachAboutYou, sheet } from './way-in.mjs';
@@ -362,6 +362,7 @@ test(`${J} #4 signs to connect it to the venue account: connected with its expir
 
 test(`${J} #5 exports the key, or adds a recovery method, with step-up: the provider's own flow after the passkey; INTAFACED never receives the key`, async ({
   page,
+  stepPicture,
 }) => {
   // One restart of svc-protocol for a provider that offers no export, and back.
   test.setTimeout(300_000);
@@ -405,6 +406,8 @@ test(`${J} #5 exports the key, or adds a recovery method, with step-up: the prov
   await expect(page.getByText(`Recovery passkey added at ${PROVIDER}. Your wallet now answers to 2 passkeys.`)).toBeVisible({
     timeout: 20_000,
   });
+  // The step's screen: the provider's own flow done in the wallet room, before the page goes on to the no-export case.
+  await stepPicture(page);
   const recovery = (await phone.held()).find((c) => c.credentialId !== credential.credentialId);
   expect(recovery).toBeTruthy();
   run.write({ recovery });
@@ -1007,4 +1010,144 @@ test(`${J} outside: the wallet is a browser wallet for the rest of the app: Mone
   await expect(rows).toHaveCount(0, { timeout: 30_000 });
   expect(prompts).toEqual(['/__test-wallet-provider/client/signtyped', '/__test-wallet-provider/client/signtyped']);
   expect((await testVenue('/open-orders', { account: await venueAccount(address) })).value.length).toBe(before);
+});
+
+/**
+ * A trader who opened a position with their INTAFACED wallet comes back in a new tab: the desk shows it, with the account
+ * value and the full ticket, and asks for no "Switch your wallet to the venue's network". Each new tab starts the
+ * wallet on the app's network (its network is kept in the tab's own storage), so the desk puts it on its own. A TEST maker
+ * (another TEST trader on the TEST venue, as J-derivatives-02 #6 seeds one) rests a BTC-PERP ask, the person's wallet
+ * signs a long that fills it, and a new tab of the same browser reads the position with nothing pressed.
+ */
+test(`${J} outside: a position the wallet opened shows on the futures desk in a new tab, with no press to switch the wallet's network`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const s0 = walletState();
+  const { who, address, credential } = s0;
+  if (!s0.verified) {
+    await signIn(page, who);
+    await verify(page, who);
+    run.write({ verified: true });
+  }
+  const owner = address.toLowerCase();
+  const runId = process.env.JOURNEY_RUN_ID ?? 'local';
+  const client = await api(who);
+  await testVenue('/test/deposit', {
+    account: await venueAccount(address),
+    asset: 'USDC',
+    amount: '1000',
+    depositRef: `j-wallet-22:${runId}:${client.userId}:usdc:new-tab`,
+  });
+  const SYMBOL = 'BTC-PERP';
+  // The TEST venue's BTC-PERP book already holds the TEST market maker's quotes, so the maker's ask rests just above its
+  // best bid (whole tens, so on the market's tick) and the long is priced at the best ask then on the book.
+  const book = async () => (await testVenue('/book', { symbol: SYMBOL, depth: 1 })).value;
+  const tens = (n) => String(Math.ceil(n / 10) * 10);
+  const bestBid = Number((await book()).bids[0]?.price ?? 59_000);
+  const ASK = tens(bestBid * 1.002);
+  const makerName = `jw22-new-tab-maker-${randomBytes(4).toString('hex')}`;
+  const maker = otherTraderKey(makerName).address.toLowerCase();
+  expect(await testDeposit(maker, 'USDC', '50000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  expect(
+    await otherTraderRun(makerName, { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 100_000, marginMode: 'isolated' }),
+  ).toMatchObject({ accepted: true });
+  const askKey = `order:maker:ask:${randomBytes(4).toString('hex')}`;
+  expect(
+    await otherTraderRun(makerName, {
+      kind: 'place_order',
+      symbol: SYMBOL,
+      side: 'sell',
+      type: 'limit',
+      amount: '0.001',
+      price: ASK,
+      timeInForce: 'GTC',
+      reduceOnly: false,
+      clientOrderKey: askKey,
+      builderFee: null,
+    }),
+  ).toMatchObject({ accepted: true, order: { status: 'open' } });
+
+  try {
+    await device(page, [credential]);
+    const prompts = walletPrompts(page);
+    await signIn(page, who);
+    await page.goto('/trade/futures');
+    await expect(page.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
+    // The desk connects the person's own wallet and puts it on the venue's network itself: no Switch to press.
+    await expect(page.getByTestId('venue-wallet-address').first()).toHaveText(owner, { timeout: 20_000 });
+    await expect(page.getByTestId('venue-next-step-wallet')).toHaveCount(0);
+    const sign = () =>
+      page
+        .getByRole('dialog', { name: 'Check before you sign', exact: true })
+        .getByRole('button', { name: 'Continue in wallet', exact: true })
+        .click();
+    await page
+      .getByRole('button', { name: /^BTC-PERP · / })
+      .first()
+      .click();
+    const margin = page.getByTestId('venue-margin');
+    const leverage = margin.getByTestId('venue-leverage-current');
+    await expect(leverage).toHaveText(/^(None set on the venue|Set on the venue)/, { timeout: 20_000 });
+    if ((await leverage.textContent()).startsWith('None set')) {
+      await margin.locator('[data-mode="isolated"] input').check();
+      await margin.getByRole('textbox', { name: 'Leverage (times)', exact: true }).fill('10');
+      await margin.getByRole('button', { name: 'Sign this leverage setting', exact: true }).click();
+      await sign();
+      await expect(leverage).toHaveText('Set on the venue: 10x, Isolated', { timeout: 20_000 });
+    }
+    const ticket = page.getByTestId('venue-ticket');
+    await ticket.getByRole('button', { name: 'Long', exact: true }).click();
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
+    await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.001');
+    // A buy limit a little above the best ask fills at the best ask; the venue's band is far wider.
+    const price = tens(Number((await book()).asks[0].price) * 1.005);
+    await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill(price);
+    await moreOrderOptions(ticket);
+    const asset = ticket.getByRole('combobox', { name: 'Margin asset', exact: true });
+    if (await asset.isVisible()) await asset.selectOption('USDC');
+    await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
+    const review = page.getByTestId('venue-review');
+    const approve = review.getByRole('button', { name: 'Approve in wallet', exact: true });
+    await expect(review.getByRole('button', { name: /^(Open|Place) long/ })).toBeVisible();
+    if (await approve.isVisible()) {
+      await approve.click();
+      await sign();
+      await expect(approve).toHaveCount(0, { timeout: 20_000 });
+    }
+    await review.getByRole('button', { name: /^(Open|Place) long/ }).click();
+    await sign();
+    await expect(review.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 30_000 });
+    // The venue's own record: the person's wallet holds a BTC-PERP long.
+    await expect
+      .poll(async () => (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === SYMBOL)?.size ?? null, {
+        timeout: 20_000,
+      })
+      .not.toBeNull();
+    const size = (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === SYMBOL).size;
+    expect(prompts.length, 'every signature was the wallet’s, after the passkey').toBeGreaterThan(0);
+
+    // A new tab of the same browser: its own tab storage is empty. The position shows there with nothing pressed.
+    const tab = await page.context().newPage();
+    const tabPrompts = walletPrompts(tab);
+    await tab.goto('/trade/futures');
+    await expect(tab.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
+    await tab
+      .getByRole('button', { name: /^BTC-PERP · / })
+      .first()
+      .click();
+    const row = tab.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
+    await expect(row).toBeVisible({ timeout: 12_000 });
+    await expect(row.locator('[data-cell="size"]')).toHaveText(size);
+    await expect(tab.getByTestId('venue-account')).toBeVisible();
+    await expect(tab.getByTestId('venue-ticket')).toBeVisible();
+    await expect(tab.getByTestId('venue-next-step-wallet')).toHaveCount(0);
+    await expect(tab.getByText('Your open positions show here.', { exact: true })).toHaveCount(0);
+    expect(tabPrompts, 'reading the position asks the wallet nothing').toEqual([]);
+    await stepPicture(tab);
+  } finally {
+    await otherTraderRun(makerName, { kind: 'cancel_order', symbol: SYMBOL, clientOrderKey: askKey }).catch(() => undefined);
+  }
 });
