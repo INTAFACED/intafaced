@@ -1,6 +1,6 @@
 import { AuthError, type AuthErrorCode } from '@intafaced/auth';
 import { type ExchangeErrorCode } from '@intafaced/exchange-contract';
-import { InsufficientFundsError, LedgerError, MoneyError } from '@intafaced/ledger-client';
+import { LedgerError, MoneyError } from '@intafaced/ledger-client';
 import { MatchingNoBookError, MatchingUnavailableError, TRADE_QUEUE_UNAVAILABLE } from './spot/matching-client.js';
 import { TradeError, type TradeErrorCode } from './spot/types.js';
 import { TradingControlError } from './controls/trading-controls.js';
@@ -75,6 +75,14 @@ interface Arm {
  *     exists and its settlement is not confirmed, so this is an unknown outcome,
  *     never a refusal: 5xx, and the caller reads the order before resending.
  */
+/**
+ * The CCXT class for a ledger code that has one of its own; every other ledger code is `ExchangeError`. Words only,
+ * keyed by the ledger's code: whether a post committed is read through `post-outcome.ts`, never here.
+ */
+const LEDGER_CCXT_CLASS: Partial<Record<string, ExchangeErrorCode>> = {
+  'ledger.insufficient_funds': 'InsufficientFunds',
+};
+
 const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   /** No such listing. A bot should drop it from its rotation. */
   'trade.market_not_found': { ccxt: 'BadSymbol', status: 404 },
@@ -763,14 +771,6 @@ export function toCcxtError(err: unknown): CcxtErrorResponse | null {
     return { status: arm.status, body: { code: arm.ccxt, message: err.message, intafacedCode: err.code } };
   }
 
-  // Subclass before superclass: InsufficientFundsError extends LedgerError.
-  if (err instanceof InsufficientFundsError) {
-    return {
-      status: 400,
-      body: { code: 'InsufficientFunds', message: err.message, intafacedCode: err.code },
-    };
-  }
-
   if (err instanceof MoneyError) {
     // A malformed decimal on the wire — the caller's to fix.
     return { status: 400, body: { code: 'BadRequest', message: err.message, intafacedCode: 'money.invalid' } };
@@ -795,7 +795,7 @@ export function toCcxtError(err: unknown): CcxtErrorResponse | null {
     }
     // Any other ledger refusal. A client branches on `intafacedCode`, not on
     // the class name and not on message text.
-    return { status: 400, body: { code: 'ExchangeError', message: err.message, intafacedCode } };
+    return { status: 400, body: { code: LEDGER_CCXT_CLASS[err.code] ?? 'ExchangeError', message: err.message, intafacedCode } };
   }
 
   return null;

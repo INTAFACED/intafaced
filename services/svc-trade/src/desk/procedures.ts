@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { scopedProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
-import { InsufficientFundsError } from '@intafaced/ledger-client';
+import { LedgerError } from '@intafaced/ledger-client';
+
+/** Ledger codes the desk answers as the caller's bad request, keyed by the ledger's code. Words only. */
+const LEDGER_BAD_REQUEST: Partial<Record<string, true>> = { 'ledger.insufficient_funds': true };
 import type { TradeService } from '../spot/trade-service.js';
 import { TradeError } from '../spot/types.js';
 import { deskTrpcError } from './errors.js';
@@ -34,7 +37,7 @@ async function asTrpc<T>(fn: () => Promise<T>): Promise<T> {
     if (err instanceof TradeError && err.code === 'trade.paper_options_balance_unset') {
       throw new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
     }
-    if (err instanceof TradeError || err instanceof InsufficientFundsError) {
+    if (err instanceof TradeError || (err instanceof LedgerError && LEDGER_BAD_REQUEST[err.code])) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
     }
     throw err;

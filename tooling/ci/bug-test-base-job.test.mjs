@@ -17,6 +17,7 @@ const readOr = (path) => {
   }
 };
 const merged = readOr('../../.github/workflows/bug-test-merged.yml');
+const foundYml = readOr('../../.github/workflows/bug-test-found.yml');
 const job = (name) => {
   const at = ci.indexOf(`\n  ${name}:\n`);
   assert.notEqual(at, -1, `ci.yml has no job ${name}`);
@@ -173,4 +174,71 @@ test('a red bug test holds the merge: the seal fails on a red job it does not ot
   const red = otherRedJobs([{ id: 1, name, status: 'completed', conclusion: 'failure' }]);
   assert.deepEqual(red, [`${name} was failure (a job that ran red stays red)`]);
   assert.deepEqual(otherRedJobs([{ id: 1, name, status: 'completed', conclusion: 'skipped' }]), []);
+});
+
+/**
+ * Whether the found-code replay (bug-test-found.yml, project-state#4434) runs main's rules alone: started by hand, on the
+ * default branch only, its tie and its judging from main's copy, both commits' installs and tests only inside the judge,
+ * the judge the last step, and no write. Its run and job names are what project-state's board reads.
+ */
+export function foundFromMain(text) {
+  const on = /\non:\n([\s\S]*?)\n\S/.exec(text)?.[1] ?? '';
+  const steps = text
+    .slice(text.indexOf('\n    steps:\n'))
+    .split(/\n {6}- /)
+    .slice(1);
+  const at = (re) => steps.findIndex((s) => re.test(s));
+  const which = at(/node "\$script" --found-fix "\$PR" --issue "\$ISSUE" --found "\$FOUND"/);
+  const fetch = at(/git fetch --no-tags --depth=1 origin "\$SHA"/);
+  const judge = at(/^name: The test for issue \$\{\{ inputs\.issue \}\} on the code it was found on\n/);
+  return (
+    /^ {2}workflow_dispatch:$/m.test(on) &&
+    !/^ {2}(?:pull_request|pull_request_target|push|schedule|workflow_run)\b/m.test(on) &&
+    text.includes("\nrun-name: 'Bug test on the found code: #${{ inputs.issue }} by #${{ inputs.pr }}'\n") &&
+    /\n {4}name: Bug test on the found code\n {4}if: github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)\n/.test(
+      text,
+    ) &&
+    /git worktree add --detach "\$RUNNER_TEMP\/rules" HEAD\n\s+script="\$RUNNER_TEMP\/rules\/tooling\/ci\/bug-test-base\.mjs"/.test(text) &&
+    which >= 0 &&
+    which < fetch &&
+    fetch < judge &&
+    judge === steps.length - 1 &&
+    /SCRIPT: \$\{\{ steps\.fix\.outputs\.script \}\}[\s\S]*run: node "\$SCRIPT" --issue "\$ISSUE" --found-code "\$SHA" --files "\$FILES"\n?$/.test(
+      steps[judge],
+    ) &&
+    !/pnpm install/.test(text) &&
+    !/test-infra/.test(text) &&
+    !/\n {4}services:\n/.test(text) &&
+    !/\n\s+cache: pnpm\n/.test(text) &&
+    !/node tooling\/ci\/bug-test-base\.mjs/.test(text) &&
+    !/run:[^\n]*\$\{\{ inputs\./.test(text) &&
+    !/: write\b/.test(text) &&
+    /uses: actions\/checkout@[0-9a-f]{40}[^\n]*\n\s+with:\n(?:\s+#[^\n]*\n)*\s+persist-credentials: false\n/.test(text) &&
+    (text.match(/uses: actions\/checkout@/g) ?? []).length === 1
+  );
+}
+
+test("a later check's replay runs main's rules on the found commit and on main, started by hand on main alone, fenced in the judge", () => {
+  assert.equal(foundFromMain(foundYml), true);
+});
+
+test("fails (planted): a found-code replay that runs the branch's copy, skips the tie, may write, or runs code outside the judge", () => {
+  const planted = [
+    foundYml.replace('run: node "$SCRIPT" --issue', 'run: node tooling/ci/bug-test-base.mjs --issue'),
+    foundYml.replace('git worktree add --detach "$RUNNER_TEMP/rules" HEAD', 'true'),
+    foundYml.replace("    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)\n", ''),
+    foundYml.replace('on:\n  workflow_dispatch:\n', 'on:\n  pull_request:\n  workflow_dispatch:\n'),
+    foundYml.replace('      contents: read\n', '      contents: write\n'),
+    foundYml.replace(/\nrun-name: .*\n/, '\nrun-name: replay\n'),
+    // The found commit taken from the input, not from main's tie.
+    foundYml.replace('node "$script" --found-fix "$PR" --issue "$ISSUE" --found "$FOUND"', 'echo "sha=$FOUND" >> "$GITHUB_OUTPUT"'),
+    foundYml.replace('      - name: The code the bug', '      - run: pnpm install --frozen-lockfile\n      - name: The code the bug'),
+    foundYml.replace('    steps:\n', '    services:\n      postgres:\n        image: postgres:16-alpine\n    steps:\n'),
+    `${foundYml}      - run: echo done\n`,
+    foundYml.replace('          persist-credentials: false\n', ''),
+  ];
+  for (const text of planted) {
+    assert.notEqual(text, foundYml);
+    assert.equal(foundFromMain(text), false);
+  }
 });
