@@ -177,13 +177,10 @@ jobs:
       - name: Stack logs
         if: failure() && steps.plan.outputs.files != ''
         run: |
-          node tooling/ci/stack-log-window.mjs "$JOURNEY_REPORT" "$LOCAL_STACK_STATE/logs" || {
-            echo "::warning::stack-log-window.mjs failed; printing each log's last 2000 lines"
-            for f in "$LOCAL_STACK_STATE"/logs/*.log; do
-              [ -f "$f" ] || continue
-              echo "::group::$f"; tail -2000 "$f" || true; echo "::endgroup::"
-            done
-          }
+          for f in "$LOCAL_STACK_STATE"/logs/*.log; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"; tail -100 "$f" || true; echo "::endgroup::"
+          done
       - name: Stop the stack
         if: always() && steps.plan.outputs.files != ''
         run: node tooling/scripts/local-test-stack.mjs stop || true
