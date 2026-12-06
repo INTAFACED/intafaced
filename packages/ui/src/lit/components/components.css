@@ -2963,6 +2963,13 @@ a.lit-button {
   color: var(--lit-text-1);
   font-weight: var(--lit-type-figure-weight);
 }
+/* Where a press hands the last price to the ticket (onPickLast), the same pill is a key. */
+button.lt-book-last-price {
+  border: 0;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
 .lt-book-last-label {
   text-align: end;
 }

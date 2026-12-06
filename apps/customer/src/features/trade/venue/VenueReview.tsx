@@ -73,7 +73,7 @@ export function BuilderFeeAmount({ preview: p }: { preview: BuilderFeePreview })
 
 /**
  * The Review sheet of one order, every line the venue's: what it locks, its fee and our builder fee as separate lines,
- * the fee role, the time in force and the client id held for retry, the builder-fee approval when the wallet has not
+ * the fee role, the time in force, that a retry can't place it twice (the order's key itself is never shown), the builder-fee approval when the wallet has not
  * signed one (signed here, or on Confirm, before the order), and, on a perpetual, `extra` (margin, liquidation, total). Confirm signs
  * and sends; a second press while it runs is the same action.
  */
@@ -230,9 +230,9 @@ export function ReviewDialog({
             <dd data-line="tif">{word(t, 'tif', intent.timeInForce)}</dd>
           </div>
           <div>
-            <dt>{t('Client id held')}</dt>
-            <dd className="lt-num lt-end" data-line="client-id">
-              {intent.clientOrderKey}
+            <dt>{t('Sent once')}</dt>
+            <dd className="lt-end" data-line="client-id" data-order-key={intent.clientOrderKey}>
+              {t('Sent once line')}
             </dd>
           </div>
           {extra}

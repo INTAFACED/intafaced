@@ -67,7 +67,7 @@ import { useDeskChartSwitches } from './desk-chart-switches';
 import { OLDER_PAGE, useOlderCandles } from './older-candles';
 import { DeskChartAlerts } from './DeskChartAlerts';
 import { ChartSession } from './ChartSession';
-import { useOptionOrderLines, useOptionPositionLines } from './option-lines';
+import { useOptionOrderLines } from './option-lines';
 import './redesign/shell.css';
 import './redesign/chart-menus.css';
 import './chart.css';
@@ -327,9 +327,8 @@ export function PerpsChart({
   const engineLines = engineProtectionLines(symbol, protections.data?.protections ?? [], layers.position, look, ft);
   const { hideBalances } = useDeskView();
   const optionLines = useOptionOrderLines(market.baseAsset, look.optionOrders);
-  const optionHeld = useOptionPositionLines(market.baseAsset, look.openPositions && look.optionPositions);
   const ownLines = hideBalances ? [] : [...layers.lines, ...layers.orderLines, ...engineLines];
-  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines, ...optionHeld];
+  const accountLines = hideBalances ? [] : [...ownLines, ...optionLines];
   const chartLines = [...accountLines, ...extremeLines];
   const last = tape.data?.value[0];
   const tickerRead = useVenueTickers();
@@ -569,15 +568,6 @@ export function PerpsChart({
                   {optionLines.map((line, n) => (
                     <li key={n} data-testid="chart-option-line" data-price={line.price}>
                       {t('Option order line', { contract: line.title ?? '', price: displayAmount(line.price) })}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {hideBalances || optionHeld.length === 0 ? null : (
-                <ul className="sr-only" aria-label={t('Option position lines')} data-testid="chart-option-positions">
-                  {optionHeld.map((line, n) => (
-                    <li key={n} data-testid="chart-option-position" data-price={line.price}>
-                      {t('Option position line', { contract: line.title ?? '', price: displayAmount(line.price) })}
                     </li>
                   ))}
                 </ul>
@@ -845,6 +835,8 @@ export function BookColumn({
   };
   const pick = (price: string, side: 'ask' | 'bid') =>
     side === 'ask' ? layers.toTicket('buy', { price, size }) : layers.toTicket('sell', { price, size: ownSize ?? smallestAt(price) });
+  // The last price, on the side the ticket is on: a buy takes the book's size as an ask does, a sell as a bid does.
+  const pickLast = (price: string) => pick(price, (layers.ticketSide ?? 'buy') === 'buy' ? 'ask' : 'bid');
   const unverified = useUnverified();
   const tape = useVenueTape(symbol, TAPE_ROWS);
   const bookAt = useFreshAsOf(book.data);
@@ -889,8 +881,10 @@ export function BookColumn({
         spread: t('Spread'),
         last: t('Last trade'),
         pick: (price) => t('Pick price', { price }),
+        pickLast: (price) => t('Pick last price', { price }),
       }}
       onPick={spot ? spot.onPickPrice : pick}
+      onPickLast={spot ? undefined : pickLast}
       rowMarks={(_, side) => ({ 'data-testid': spot ? 'venue-book-row' : 'perps-book-row', 'data-side': side })}
       priceMarks={{ 'data-testid': spot ? 'venue-book-price' : 'perps-book-price' }}
       amountMarks={{ 'data-testid': spot ? 'venue-book-amount' : 'perps-book-amount' }}

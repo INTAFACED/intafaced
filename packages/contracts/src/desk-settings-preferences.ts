@@ -31,7 +31,8 @@ export type DeskMarketKind = (typeof DESK_MARKET_KINDS)[number];
 
 /** The intervals the desk chart offers: the quick row first, then the ones under More. */
 export const DESK_CHART_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d', '3m', '30m', '2h', '6h', '12h', '1w'] as const;
-export const DESK_CHART_MODES = ['candles', 'bars', 'line', 'area'] as const;
+/** The chart types the desk draws: every type the Charts room draws (intafaced issue 13043), so a saved chart keeps its type on the desk. */
+export const DESK_CHART_MODES = ['candles', 'bars', 'line', 'area', 'columns', 'heikin-ashi'] as const;
 /** The colours a line, area or bar chart can be drawn in, each one of the app's own; bars also keep their up and down pair. */
 export const DESK_CHART_COLOURS = ['lime', 'white', 'amber', 'pink', 'cyan'] as const;
 export const DESK_CHART_BAR_COLOURS = ['updown', ...DESK_CHART_COLOURS] as const;
@@ -132,7 +133,6 @@ export const deskChartLookSchema = z
       .optional(),
     openPositions: z.boolean().optional(),
     optionOrders: z.boolean().optional(),
-    optionPositions: z.boolean().optional(),
     pnlUnit: z.enum(DESK_CHART_PNL_UNITS).optional(),
     stackLabels: z.boolean().optional(),
     candleBody: z.boolean().optional(),

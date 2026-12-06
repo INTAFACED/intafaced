@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test, expect } from './journey.mjs';
+import { founderDoor } from './founder-door.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { ORIGIN, api, tool } from './stack.mjs';
 import { signIn, signUp } from './desk.mjs';
@@ -21,20 +22,11 @@ async function learnerWrite(who, procedure, input) {
 }
 
 /** Staff act through Academy's admin door with the stack's TEST founders, the same door the console uses. */
-let staffDoor;
-async function door() {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, a: await sessions.a.tradeOpsToken(), b: await sessions.b.tradeOpsToken() };
-  })();
-  return staffDoor;
-}
+const door = founderDoor();
 /** One call through the door as founder `who`, answered as it came back. */
 async function staffCall(kind, procedure, input, who = 'a') {
-  const d = await door();
-  return d.ctx.edge[kind]('academy', procedure, input, d[who]);
+  const { ctx, sessions } = await door();
+  return ctx.edge[kind]('academy', procedure, input, await sessions[who].tradeOpsToken());
 }
 async function staff(kind, procedure, input) {
   const res = await staffCall(kind, procedure, input);

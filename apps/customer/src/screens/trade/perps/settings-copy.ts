@@ -70,6 +70,8 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Type bars': 'Bars',
   'Type line': 'Line',
   'Type area': 'Area',
+  'Type columns': 'Columns',
+  'Type heikin ashi': 'Heikin Ashi',
   'Chart colour': 'Colour',
   'Colour updown': 'Up and down colours',
   'Colour lime': 'Lime',
@@ -115,8 +117,6 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Price label': 'Price label',
   'Name on label': 'Name beside the price label',
   Countdown: 'Countdown to the next candle',
-  'Countdown note':
-    'The time left until the current candle closes, under the main market’s price label, or in its place with the label off.',
   'Last value line': 'Last value line',
   'Last value label': 'Last value label',
   'Show open orders': 'Show open orders',
@@ -157,9 +157,6 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Option orders': 'Include option orders on underlying',
   'Option orders note':
     'Each resting option order on this market’s asset is drawn as a dashed line at its contract’s strike, named by the contract. Paper contracts say TEST.',
-  'Option positions': 'Include option positions on underlying',
-  'Option positions note':
-    'Each open paper option position on this market’s asset is drawn at its contract’s strike, named by the contract and its size. It only matters while open positions are shown.',
   'Shortcuts title': 'Keyboard shortcuts',
   'Shortcuts close': 'Close keyboard shortcuts',
   'Shortcut groups': 'Shortcut groups',
@@ -182,8 +179,10 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Key jump layout': 'Jump to layout',
   'Key new layout': 'New layout',
   'Section widgets': 'Widgets',
-  'Widgets note': 'Anywhere on the desk, outside a text field. Moving between panels only moves the focus: it presses nothing.',
+  'Widgets note':
+    'Anywhere on the desk, outside a text field. Moving between panels only moves the focus: it presses nothing. In a panel with a picked row, as the markets list, ↑ and ↓ pick the row before or after it, as a press on that row does.',
   'Key switch panel': 'Switch panel',
+  'Key select row': 'Select row',
   'Section menus': 'Menus and dialogs',
   'Key search': 'Search',
   'Key settings': 'Open Settings',
