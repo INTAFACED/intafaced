@@ -21,6 +21,7 @@ import {
   type VenuePositionMode,
   type VenueUp,
 } from '../venue-api';
+import { isNotOffered } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { AsOfLine, Known, OutcomeLine, TestMark } from '../venue/volt/VoltVenue';
 import { keepsDraft, knownText, useTradingAddress, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
@@ -1218,7 +1219,11 @@ function SubAccounts({
     <section className="lt-stack" aria-label={t('subsTitle', words)} data-testid="positions-subs" data-venue={v.id}>
       <h2>{t('subsTitle', words)}</h2>
       <p className="lt-hint">{t('subsLead')}</p>
-      {subs.failure ? (
+      {isNotOffered(subs.failure) ? (
+        <p className="lt-hint" data-line="not-published">
+          {t('subsNotPublished', words)}
+        </p>
+      ) : subs.failure ? (
         <p className="lt-refusal" role="alert" data-refusal={subs.failure.code}>
           {t('subsNotOffered', { ...words, detail: subs.failure.message })}
         </p>
