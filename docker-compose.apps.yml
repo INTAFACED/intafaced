@@ -637,76 +637,6 @@ services:
       svc-ledger:
         condition: service_healthy
 
-  # QuickFIX/J 3.0.2 acceptor (H1). Not the Node image.
-  # Pin: services/svc-fix/PIN.quickfixj commit 6334e2d288e5 (QFJ 3.0.2).
-  # Image CMD / this command run io.intafaced.fix.FixAcceptorMain — not stdin FixAdapterMain.
-  #
-  # Documented process (profile `fix`): a clean clone must not crash-loop.
-  # Blank FIX_SOCKET_ACCEPT_PORT / CompIDs / HeartBtInt refuse (exit 2);
-  # svc-fix does not invent a listen port, CompID, or heartbeat.
-  #
-  #   docker compose -f docker-compose.apps.yml --profile fix up -d --build svc-fix
-  #
-  # MATCHING_BASE_URL is the fleet hostname (same shape as other S2S pins).
-  # FIX_COMPID_ACCOUNT_JSON is OWNER-SET; blank → matching_account_unmapped
-  # BEFORE any matching POST. Tests may use fixture CompIDs. Never invent live maps.
-  # BeginString only FIX.4.2 / FIX.4.4 / FIX.5.0 / FIXT.1.1; else refuse.
-  # FIX TCP is not /api/ or /ws/ — do not recut edge nginx.
-  # H1b drop-copy: second QFJ acceptor only when FIX_DROPCOPY_* is OWNER-SET.
-  svc-fix:
-    image: intafaced/svc-fix:dev
-    build:
-      context: .
-      dockerfile: services/svc-fix/Dockerfile
-    container_name: intafaced-svc-fix
-    profiles: ['fix']
-    restart: unless-stopped
-    command:
-      [
-        'java',
-        '-javaagent:/app/opentelemetry-javaagent.jar',
-        '-cp',
-        '/app/svc-fix.jar',
-        'io.intafaced.fix.FixAcceptorMain',
-      ]
-    environment:
-      <<: *internal-secret
-      SERVICE_NAME: svc-fix
-      # Tracing, through the OpenTelemetry Java agent in the image: the fleet's one OTEL_ENABLED switch, the same
-      # collector, traces only (the Node services export no metrics or logs either).
-      OTEL_JAVAAGENT_ENABLED: ${OTEL_ENABLED:-true}
-      OTEL_SERVICE_NAME: svc-fix
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
-      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
-      OTEL_METRICS_EXPORTER: none
-      OTEL_LOGS_EXPORTER: none
-      # The operator's off switch for FIX order entry (flag fix.gateway). Unset is on; off turns new orders away.
-      FIX_GATEWAY_ENABLED: ${FIX_GATEWAY_ENABLED:-}
-      MATCHING_BASE_URL: http://svc-matching:4005
-      # The market lifecycle owner: every order's admission proof comes from svc-trade's lifecycle gate.
-      TRADE_URL: http://svc-trade:4004
-      FIX_COMPID_ACCOUNT_JSON: ${FIX_COMPID_ACCOUNT_JSON:-}
-      FIX_BEGIN_STRING: ${FIX_BEGIN_STRING:-}
-      FIX_SENDER_COMP_ID: ${FIX_SENDER_COMP_ID:-}
-      FIX_TARGET_COMP_ID: ${FIX_TARGET_COMP_ID:-}
-      FIX_SOCKET_ACCEPT_PORT: ${FIX_SOCKET_ACCEPT_PORT:-}
-      FIX_HEARTBTINT: ${FIX_HEARTBTINT:-}
-      MATCHING_RULEBOOK_VERSION: ${MATCHING_RULEBOOK_VERSION:-}
-      # H1b: second QFJ acceptor when OWNER-SET. Blank → no drop-copy session.
-      # Do not invent CompID/port/heartbeat. Distinct from order-entry.
-      FIX_DROPCOPY_BEGIN_STRING: ${FIX_DROPCOPY_BEGIN_STRING:-}
-      FIX_DROPCOPY_SENDER_COMP_ID: ${FIX_DROPCOPY_SENDER_COMP_ID:-}
-      FIX_DROPCOPY_TARGET_COMP_ID: ${FIX_DROPCOPY_TARGET_COMP_ID:-}
-      FIX_DROPCOPY_SOCKET_ACCEPT_PORT: ${FIX_DROPCOPY_SOCKET_ACCEPT_PORT:-}
-      FIX_DROPCOPY_HEARTBTINT: ${FIX_DROPCOPY_HEARTBTINT:-}
-      # Blank = memory drop-copy session (no replay after restart). Owner directory only.
-      FIX_DROPCOPY_STORE_PATH: ${FIX_DROPCOPY_STORE_PATH:-}
-    depends_on:
-      svc-matching:
-        condition: service_started
-      svc-trade:
-        condition: service_started
-
   # THE ORDERING THAT ACTUALLY MATTERS.
   #
   # svc-trade calls `bus.subscribe('orderFilled')` at boot, and `orderFilled`
@@ -1856,7 +1786,7 @@ services:
 
   # Lot export (tax.engine). Reads ledger; no second book. Owner map blank →
   # tax.jurisdiction_unmapped at the door — never a silent country default.
-  # The Rust binary (crates/svc-tax), its own image, like svc-fix's.
+  # The Rust binary (crates/svc-tax), its own image.
   svc-tax:
     image: intafaced/svc-tax:dev
     build:
