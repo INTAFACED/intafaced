@@ -54,6 +54,7 @@ const OPTIONS_CATALOGUE = {
       chanceOfProfit: { buy: '0.2178', sell: '0.7805' },
       delta: '0.3301',
       test: true,
+      quoteSource: null,
       quoteReason: 'no_quote_feed',
     })),
   nextCursor: null,
@@ -117,6 +118,7 @@ for (const { width, height } of [
             background: s.backgroundColor,
             radius: s.borderTopLeftRadius,
             pad: s.paddingTop,
+            across: [s.paddingInlineStart, s.paddingInlineEnd],
             align: s.textAlign,
             cut: el.scrollWidth > el.clientWidth + 0.5,
             text1: colour('--lit-text-1'),
@@ -226,7 +228,10 @@ for (const { width, height } of [
       ['400', false, true, false],
       ['400', false, true, false],
       ['400', false, true, false],
+      ['400', false, true, false],
     ]);
+    // Each tab keeps the redesign's 16 on either side of its words (its spacing.04), a phone's too.
+    for (const one of assetTabs) expect(one.across, one.text).toEqual(['16px', '16px']);
     // The scan's title 21/400, its empty words 15, its chips 24 tall at 13/700: each whole inside the panel, a phone's too.
     await scanner.scrollIntoViewIfNeeded();
     await shot('redesign-scanner');

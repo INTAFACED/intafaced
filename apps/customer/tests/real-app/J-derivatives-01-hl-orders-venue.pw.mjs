@@ -3,10 +3,11 @@ import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { api, fromUnits, journeyState, toUnits } from './stack.mjs';
-import { signUp, verify } from './desk.mjs';
+import { confirm, reviewSheet, signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   connectVenueWallet,
+  expectVenuePrice,
   continueInWallet,
   hyperliquidForThisFile,
   openVenueDesk,
@@ -105,6 +106,70 @@ test.beforeAll(async ({ browser }) => {
 });
 
 recordPerpDesk(test, venue, run, `/trade/perps?symbol=${SYMBOL}`);
+
+/**
+ * TEST setup, not a journey step: on Hyperliquid (live or replayed) the account holds an asset besides the contract's
+ * settle asset, so #6 has one to choose and see refused. The ticket never offers the perp account's own USDC as a second
+ * choice, so when the funded TEST wallet holds nothing besides USDC this buys the smallest TEST spot order of PURR, the
+ * one spot token the test network trades every day, from the spot desk itself: a limit 2 percent over the venue's ask,
+ * so it fills at once. The PURR is kept, so a later day's run buys nothing.
+ * The simulator's start already credits TEST BTC (setup above).
+ */
+const SECOND_ASSET_PAIR = 'PURR-USDC';
+test.beforeAll(async ({ browser }) => {
+  if (!sessionVenue) return;
+  test.setTimeout(300_000);
+  const page = await browser.newPage();
+  try {
+    const owner = venue.trader.toLowerCase();
+    const market = (await venueRecord(owner, '/markets')).value.find((m) => m.symbol === SYMBOL);
+    expect(market, `${SYMBOL} is on the venue's own market list`).toBeTruthy();
+    const besides = async () =>
+      (await venueRecord(owner, '/balances')).value
+        .filter((b) => b.asset !== market.quoteAsset && b.asset !== market.marginBalance)
+        .map((b) => b.asset);
+    if ((await besides()).length > 0) return;
+    const spot = (await venueRecord(owner, '/markets')).value.find((m) => m.symbol === SECOND_ASSET_PAIR);
+    expect(spot, `${SECOND_ASSET_PAIR} is on the venue's own market list`).toBeTruthy();
+    expect(spot.minOrderNotional, `${SECOND_ASSET_PAIR}'s smallest order value, as the venue publishes it`).toBeTruthy();
+    const { ask } = (await venueRecord(owner, '/best-prices', { symbol: SECOND_ASSET_PAIR })).value;
+    expect(ask, `the venue has an ask on ${SECOND_ASSET_PAIR}`).not.toBeNull();
+    const price = upOnPriceRule((toUnits(ask) * 10_200n) / 10_000n, spot.tickSize);
+    const value = (toUnits(spot.minOrderNotional) * 11n) / 10n;
+    const lot = toUnits(spot.lotSize);
+    // The smallest size on the venue's lot worth at least that value at that price.
+    const amount = fromUnits((((value * SCALE) / toUnits(price) + lot - 1n) / lot) * lot);
+    const { account } = run.read();
+    await openVenueDesk(page, account, `/trade/spot/${SECOND_ASSET_PAIR}`, venue.key);
+    await startVenueSession(page);
+    await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
+    await page
+      .getByTestId('dk-order')
+      .getByRole('group', { name: 'Buy or sell', exact: true })
+      .getByRole('button', { name: 'Buy', exact: true })
+      .click();
+    const form = page.locator('form[data-testid="dk-form"][data-side="buy"]');
+    await form.getByRole('textbox', { name: 'Price', exact: true }).fill(price);
+    const preview = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview' && r.request().method() === 'POST');
+    await form.getByRole('textbox', { name: 'Amount', exact: true }).fill(amount);
+    expect((await preview).status()).toBe(200);
+    await form.getByRole('button', { name: `Buy ${spot.baseAsset}`, exact: true }).click();
+    await expect(reviewSheet(page)).toBeVisible();
+    const placed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/submit' && r.request().method() === 'POST');
+    await confirm(page, 'buy');
+    const submitted = await placed;
+    expect(submitted.status(), await submitted.text()).toBe(200);
+    expect((await submitted.json()).outcome, `the venue took the TEST ${SECOND_ASSET_PAIR} buy`).toMatchObject({
+      definite: true,
+      accepted: true,
+    });
+    await expect
+      .poll(besides, { timeout: 30_000, message: `the account holds ${spot.baseAsset} besides ${market.quoteAsset}` })
+      .toContain(spot.baseAsset);
+  } finally {
+    await page.close();
+  }
+});
 
 /** The desk on BTC-PERP with the wallet connected, and the contract as the venue's own record lists it. */
 async function desk(page) {
@@ -253,7 +318,7 @@ test(`${J} #6 types a TEST size and leverage and presses Review: initial margin,
   await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
   const sheet = page.getByTestId('venue-review');
   await expect(sheet).toBeVisible();
-  const clientId = (await line(sheet, 'client-id').innerText()).trim();
+  const clientId = await line(sheet, 'client-id').getAttribute('data-order-key');
   const p = (
     await venueRecord(owner, '/preview', {
       intent: {
@@ -339,12 +404,12 @@ test(`${J} #8 confirms Open long and signs: the venue opens one position; a doub
   await stepPicture();
 });
 
-test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as exact decimals as the venue reports them, with an as-of time, on Hyperliquid's test network`, async ({
+test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, leverage and liquidation price as the venue reports them, each price at its market's own digits with the exact figure on hover, with an as-of time, on Hyperliquid's test network`, async ({
   page,
   stepPicture,
 }) => {
   test.setTimeout(240_000);
-  const { owner } = await desk(page);
+  const { owner, market } = await desk(page);
   const room = page.getByTestId('venue-positions');
   await expect(row(page)).toBeVisible({ timeout: 20_000 });
   // The mark moves between two reads: read the venue and the room together until one poll agrees.
@@ -352,16 +417,13 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     const p = await positionOf(owner);
     expect(p, `the ${SYMBOL} position #8 opened`).not.toBeNull();
     await expect(row(page).locator('[data-cell="size"]')).toHaveText(p.size, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="entry"]')).toHaveText(p.entryPrice, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="mark"]')).toHaveText(p.markPrice, { timeout: 2_000 });
+    await expectVenuePrice(row(page).locator('[data-cell="entry"]'), p.entryPrice, market.tickSize, { timeout: 2_000 });
+    await expectVenuePrice(row(page).locator('[data-cell="mark"]'), p.markPrice, market.tickSize, { timeout: 2_000 });
     await expect(row(page).locator('[data-cell="unrealised"]')).toHaveText(p.unrealisedPnl, { timeout: 2_000 });
     await expect(row(page).locator('[data-cell="margin"]')).toHaveText(p.margin, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="liquidation"]')).toHaveText(
-      p.liquidationPrice.known ? p.liquidationPrice.value : 'not known',
-      {
-        timeout: 2_000,
-      },
-    );
+    if (p.liquidationPrice.known)
+      await expectVenuePrice(row(page).locator('[data-cell="liquidation"]'), p.liquidationPrice.value, market.tickSize, { timeout: 2_000 });
+    else await expect(row(page).locator('[data-cell="liquidation"]')).toHaveText('not known', { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   // The leverage and margin mode as the venue reports them: isolated at LEVERAGE times, set in #6.
   const p = await positionOf(owner);
@@ -495,11 +557,24 @@ test(`${J} #10 closes 40 percent, then the rest: the venue's split results sum t
     }
   }
   expect(await person.balances()).toEqual(ledgerBefore);
-  // The picture is of the two closes' own results, below the recent orders in the panel.
-  await page
-    .getByTestId('venue-fills')
-    .locator(`tr[data-fill="${closing.at(-1).fillId}"]`)
-    .scrollIntoViewIfNeeded();
+  // The picture is of the full close's result and the two closes' own results that sum to it: the closed position's row at
+  // the top of the panel (under its headings where the panel is tall enough for them too), its closing fills under it,
+  // each whole inside the panel.
+  const whole = async (line) =>
+    line.evaluate((el) => {
+      let box = el.parentElement;
+      while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      const r = el.getBoundingClientRect();
+      const edge = box ? box.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      return r.top >= edge.top - 0.5 && r.bottom <= edge.bottom + 0.5 && r.bottom <= innerHeight + 0.5;
+    });
+  const closingRows = closing.map((f) => page.getByTestId('venue-fills').locator(`tr[data-fill="${f.fillId}"]`));
+  await page.getByTestId('venue-history').evaluate((history) => history.scrollIntoView({ block: 'start' }));
+  const all = async () => (await Promise.all([closed, ...closingRows].map(whole))).every(Boolean);
+  if (!(await all())) await closed.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await expect.poll(() => whole(closed), { message: 'the closed position whole in the panel' }).toBe(true);
+  for (const [i, line] of closingRows.entries())
+    await expect.poll(() => whole(line), { message: `closing fill ${closing[i].fillId} whole in the panel` }).toBe(true);
   await stepPicture();
 });
 

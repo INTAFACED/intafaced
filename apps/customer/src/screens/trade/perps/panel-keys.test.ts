@@ -4,7 +4,8 @@
 // nothing while the person types in a field. The focus lands on the panel itself, never a control in it: a field kept
 // every later press, and a menu key opened its menu on the next (issue 13363).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { panelKey } from './PerpsFrame';
+import { panelKey } from './frame/frame-keys';
+import { savePreferences } from '../../../shared/preferences';
 
 let room: HTMLDivElement;
 const pressed = vi.fn();
@@ -70,6 +71,18 @@ describe('Shift with an arrow moves between panels', () => {
     for (const init of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: false }]) {
       key(el('chart-key'), { key: 'ArrowDown', shiftKey: true, ...init });
       expect(document.activeElement).toBe(el('chart-key'));
+    }
+  });
+
+  it("does nothing with the desk's keys switched off", () => {
+    el('chart-key').focus();
+    savePreferences({ deskKeys: false });
+    try {
+      const e = key(el('chart-key'), { key: 'ArrowDown', shiftKey: true });
+      expect(document.activeElement).toBe(el('chart-key'));
+      expect(e.defaultPrevented).toBe(false);
+    } finally {
+      savePreferences({ deskKeys: true });
     }
   });
 });

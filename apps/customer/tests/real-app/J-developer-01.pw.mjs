@@ -179,6 +179,7 @@ const readDownload = async (download) => Buffer.concat(await (await download.cre
 
 test(`${J} #1 opens /developers: sections per audience with an access statement each, no section hidden, and an unbuilt section names its blocker`, async ({
   page,
+  stepPicture,
 }) => {
   const portal = await portalSections(page);
   // The portal's own list has every audience, each with its sections.
@@ -228,6 +229,10 @@ test(`${J} #1 opens /developers: sections per audience with an access statement 
       }
     }
   }
+
+  // The step's screen is the portal home with every audience's sections: its picture is taken here, before the step opens
+  // each section.
+  await stepPicture();
 
   // Each section opens as itself. A section not yet built shows its named blocker and links to a real slice id.
   const sliceIds = new Set(JSON.parse(readFileSync(path.join(ROOT, 'docs/roadmap/slices.json'), 'utf8')).map((slice) => slice.id));

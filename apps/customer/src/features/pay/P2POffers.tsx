@@ -5,7 +5,7 @@ import { useResource } from '../../shared/resource';
 import { useFocusOn } from '../../shared/focus-on';
 import { useJournalRestore } from '../../shared/journal-restore';
 import { useLifetime } from '../../shared/lifetime';
-import { Button, Fold } from '@intafaced/ui/lit';
+import { Button, Fold, Select } from '@intafaced/ui/lit';
 import { Field } from './volt/parts';
 import { PAUSED_OFFERS_SHOWN, type PersonalPayApi } from './pay-api';
 import { id, type BoardQuery, type BoardSort, type Offer, type OfferPage } from './schemas';
@@ -343,40 +343,40 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
                 onChange={(event) => setAsset(event.target.value.toUpperCase())}
                 maxLength={16}
               />
-              <label className="lt-field">
-                <PayCopy k="fiatCurrency" />
-                <select value={fiat} onChange={(event) => setFiat(event.target.value)}>
-                  <option value="">{payCopy.t('allReturnedCurrencies')}</option>
-                  {currencies.resource.status === 'ready' &&
-                    currencies.resource.data.map((currency) => (
-                      <option key={currency.code} value={currency.code}>
-                        {currency.code} · {currency.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="lt-field">
-                <PayCopy k="makerSide" />
-                <select value={side} onChange={(event) => setSide(event.target.value)}>
-                  <option value="">{payCopy.t('buyAndSell')}</option>
-                  <option value="sell">{payCopy.t('sellingAsset')}</option>
-                  <option value="buy">{payCopy.t('buyingAsset')}</option>
-                </select>
-              </label>
-              <label className="lt-field">
-                {p2pDepth.t('filterMethod')}
-                <select value={method} onChange={(event) => setMethod(event.target.value)}>
-                  <option value="">{p2pDepth.t('anyMethod')}</option>
-                  {registeredMethods.resource.status === 'ready' &&
-                    [...new Map(registeredMethods.resource.data.map((entry) => [entry.methodId, entry.label])).entries()].map(
-                      ([methodId, label]) => (
-                        <option key={methodId} value={methodId}>
-                          {label}
-                        </option>
-                      ),
-                    )}
-                </select>
-              </label>
+              <Select
+                label={<PayCopy k="fiatCurrency" />}
+                value={fiat}
+                onChange={setFiat}
+                options={[
+                  { value: '', label: payCopy.t('allReturnedCurrencies') },
+                  ...(currencies.resource.status === 'ready'
+                    ? currencies.resource.data.map((currency) => ({ value: currency.code, label: `${currency.code} · ${currency.name}` }))
+                    : []),
+                ]}
+              />
+              <Select
+                label={<PayCopy k="makerSide" />}
+                value={side}
+                onChange={setSide}
+                options={[
+                  { value: '', label: payCopy.t('buyAndSell') },
+                  { value: 'sell', label: payCopy.t('sellingAsset') },
+                  { value: 'buy', label: payCopy.t('buyingAsset') },
+                ]}
+              />
+              <Select
+                label={p2pDepth.t('filterMethod')}
+                value={method}
+                onChange={setMethod}
+                options={[
+                  { value: '', label: p2pDepth.t('anyMethod') },
+                  ...(registeredMethods.resource.status === 'ready'
+                    ? [...new Map(registeredMethods.resource.data.map((entry) => [entry.methodId, entry.label])).entries()].map(
+                        ([methodId, label]) => ({ value: methodId, label }),
+                      )
+                    : []),
+                ]}
+              />
               <Field
                 label={t('fiatAmount')}
                 value={fiatAmount}
@@ -384,13 +384,15 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
                 onChange={(event) => setFiatAmount(event.target.value)}
                 maxLength={40}
               />
-              <label className="lt-field">
-                {t('sort')}
-                <select value={sort} onChange={(event) => setSort(event.target.value as BoardSort)}>
-                  <option value="price_asc">{t('sortPriceAsc')}</option>
-                  <option value="price_desc">{t('sortPriceDesc')}</option>
-                </select>
-              </label>
+              <Select
+                label={t('sort')}
+                value={sort}
+                onChange={(value) => setSort(value as BoardSort)}
+                options={[
+                  { value: 'price_asc', label: t('sortPriceAsc') },
+                  { value: 'price_desc', label: t('sortPriceDesc') },
+                ]}
+              />
               <Button type="submit" tone="secondary">
                 <PayCopy k="applyFilters" />
               </Button>

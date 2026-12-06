@@ -4,6 +4,8 @@ import {
   LedgerError,
   classifyPostOutcome,
   formatAmount,
+  provesPostNotCommitted,
+  refusedWith,
   parseAmount,
   type PostRequest,
 } from '@intafaced/ledger-client';
@@ -540,11 +542,13 @@ export class StaffHoldDesk {
       const tx = await ledger.postRecipe(sent.call);
       outcome = { status: 'posted', uncertain: sent.uncertain, txId: tx.id, code: null };
     } catch (err) {
-      const cls = classifyPostOutcome(err, { singleAttempt: true });
-      if (sent.uncertain || cls === 'unknown') {
+      // One attempt by this call, the first under the key unless the row is in doubt: a reply that proves nothing (a
+      // transport that retried included) leaves the movement in doubt, for its key to decide.
+      const unsent = classifyPostOutcome(err, { singleAttempt: true }) === 'unsent';
+      if (sent.uncertain || !provesPostNotCommitted(err, { singleAttempt: true })) {
         outcome = { status: 'settling', uncertain: true, txId: null, code: null };
-      } else if (cls === 'unsent' || (err instanceof LedgerError && err.code === 'ledger.frozen')) {
-        outcome = { status: 'pending_retry', uncertain: false, txId: null, code: cls === 'unsent' ? LEDGER_POST_UNSENT : 'ledger.frozen' };
+      } else if (unsent || refusedWith(err, ['ledger.frozen'], { singleAttempt: true })) {
+        outcome = { status: 'pending_retry', uncertain: false, txId: null, code: unsent ? LEDGER_POST_UNSENT : 'ledger.frozen' };
       } else {
         outcome = { status: 'refused', uncertain: false, txId: null, code: err instanceof LedgerError ? err.code : LEDGER_POST_LOST };
       }

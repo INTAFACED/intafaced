@@ -26,7 +26,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runJobs } from './run-jobs.mjs';
 import { SHARD_COUNT, classify, narrowCandidates, reachesLook, sealNeeded, shardMatrix } from './ci-affected.mjs';
-import { MODEL_JOB, START_JOB, isModelDown, pullFiles } from './journey-seal.mjs';
+import { MODEL_JOB, MONEY_PATHS, MONEY_WORKFLOW_PATH, START_JOB, isModelDown, pullFiles, touchesMoney } from './journey-seal.mjs';
+export { MONEY_PATHS, MONEY_WORKFLOW_PATH, touchesMoney };
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { BETA_GATE, isBetaPull } from './journey-verdict.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
@@ -34,7 +35,13 @@ import { githubFetch, githubToken } from './github-fetch.mjs';
 export const CI_WORKFLOW_PATH = '.github/workflows/ci.yml';
 
 /** ci.yml's job names (`name:`), keyed as sealNeeded keys its results. */
-export const CI_JOBS = { changes: 'Affected tests', gates: 'Doctrine gates', build: 'Typecheck & build', rust: 'Rust' };
+export const CI_JOBS = {
+  changes: 'Affected tests',
+  gates: 'Doctrine gates',
+  rules: 'Rules from main',
+  build: 'Typecheck & build',
+  rust: 'Rust',
+};
 /** The test matrix's jobs: `Tests (1/16)` … or `Tests (changed)`. */
 export const TEST_JOB = /^Tests \(.+\)$/;
 /** ci.yml's Look job (look-pr.yml, #9325): a reusable workflow, so its jobs are named `Look / Build (before)`,
@@ -114,6 +121,9 @@ export function judgeCiJobs({ run, jobs, files, forceFull = false, tree = null, 
   // Customer room or the kit; files unreadable whole count as drawing one. Never a merge queue's commit (main's look
   // gate is the daily one). classify() leaves it out, so until #9920 this seal never asked for it.
   flags.look = !forceFull && (files === null || reachesLook(files));
+  // The guards from main (ci.yml's Rules from main job, project-state#4413) judge every pull request; a merge queue's
+  // commit runs none of them.
+  flags.rules = !forceFull;
   const results = jobResults(jobs);
   // The beta lane (journey-verdict.mjs BETA_GATE, project-state decision PR #4061: "The automatic look check stops
   // blocking beta screens"): on a beta pull request (a `beta/` branch, isBetaPull) the Look gate still runs and reports,
@@ -141,20 +151,7 @@ export function judgeCiJobs({ run, jobs, files, forceFull = false, tree = null, 
   return { ok: false, wait: false, lines: [...problems.map((p) => `${id}: ${p}`), ...notes] };
 }
 
-/** The money browser checks' workflow (#8708) and the paths it runs on, as its `pull_request` and `push` triggers list them
- *  (ci-jobs-seal.test.mjs keeps the three lists equal). A pattern ending in `/**` is a folder; any other is one file. */
-export const MONEY_WORKFLOW_PATH = '.github/workflows/customer-money-browser.yml';
 export const MONEY_JOB = 'Money browser checks';
-export const MONEY_PATHS = [
-  'apps/customer/**',
-  'packages/ui/**',
-  'packages/i18n/**',
-  'packages/exchange-contract/**',
-  'packages/contracts/**',
-  '.github/workflows/customer-money-browser.yml',
-];
-export const touchesMoney = (files) =>
-  (files ?? []).some((f) => MONEY_PATHS.some((p) => (p.endsWith('/**') ? f.startsWith(p.slice(0, -2)) : f === p)));
 
 /**
  * The money browser checks on this exact head (#8708): when they ran there, the merge waits for their verdict. The newest

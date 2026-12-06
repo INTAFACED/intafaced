@@ -22,6 +22,7 @@ import {
   userAvailable,
   futuresLossSink,
   InsufficientFundsError,
+  stampPostAttempts,
   type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { MemoryEventBus } from '@intafaced/events';
@@ -954,7 +955,10 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
         if (prop === 'post') {
           return async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
             if (req.reason === 'futures.profit.realized') {
-              throw new InsufficientFundsError(formatAccountRef(profitPot()), 'USDT', '1000', '0');
+              // One attempt, refused: the ledger proves nothing booked.
+              const err = new InsufficientFundsError(formatAccountRef(profitPot()), 'USDT', '1000', '0');
+              stampPostAttempts(err, 1);
+              throw err;
             }
             return target.post(req);
           };
@@ -987,6 +991,62 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     // The real ledger pays it on the next tick.
     expect((await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) })).paid).toHaveLength(1);
     expect(formatAmount((await ledger.balance(profitPot())).amount)).toBe('0');
+  });
+
+  /**
+   * The profit's first attempt booked and its reply was lost; the client's retry is refused for funds. That refusal
+   * proves nothing: the profit is never recorded as owed while it was paid, and the payout tick never counts it short.
+   */
+  it('a retried profit refused after its earlier attempt booked: never owed, and a later try finds it paid', async () => {
+    feed('50000');
+    const pos = await positions.open({
+      clientOpenId: 't-open-payout-retried',
+      userId: ALICE,
+      symbol: 'BTC/USDT-PERP',
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    await fundProfitSource('500');
+    let lostReply = true;
+    const retrying = new Proxy(ledger, {
+      get(target, prop, receiver) {
+        if (prop === 'post') {
+          return async (req: Parameters<MemoryLedgerBook['post']>[0]) => {
+            const tx = await target.post(req);
+            if (!(lostReply && req.reason === 'futures.profit.realized')) return tx;
+            lostReply = false;
+            const err = new InsufficientFundsError(formatAccountRef(profitPot()), 'USDT', '500', '0');
+            stampPostAttempts(err, 2);
+            throw err;
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const owe = (l: MemoryLedgerBook) =>
+      payOrOweProfit({
+        tx: sql,
+        ledger: tradeLedgerOver(l),
+        profitId: `retried:${pos.id!}`,
+        positionId: pos.id!,
+        userId: ALICE,
+        assetId: 'USDT',
+        amount: amt('500'),
+      });
+    await expect(owe(retrying)).rejects.toMatchObject({ code: 'ledger.insufficient_funds' });
+    expect(await listPayoutsForUser(sql, ALICE)).toMatchObject([{ state: 'pending' }]);
+
+    // The payout tick meets the same lost reply: it reports the row errored, never short, and the next tick pays it once.
+    lostReply = true;
+    const tick = await runPayoutTick({ sql, ledger: tradeLedgerOver(retrying) });
+    expect(tick.stillPending).toEqual([]);
+    expect(tick.errored).toHaveLength(1);
+    expect(await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) })).toMatchObject({ paid: [`retried:${pos.id!}`] });
+    expect(formatAmount((await ledger.balance(profitPot())).amount)).toBe('0');
+    expect(ledger.journal().filter((tx) => tx.reason === 'futures.profit.realized')).toHaveLength(1);
+    expect(await pendingPayoutTotals(sql)).toEqual([]);
   });
 
   it('pays a profit exactly equal to the source balance — the bound is a ceiling, not a margin of safety', async () => {
