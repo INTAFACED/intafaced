@@ -21,7 +21,7 @@ for (const [width, height] of [
     await routeDeskSettings(page, 'trade.watchlists', [
       { id: 'majors', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['ETH-PERP'] }] },
     ]);
-    await page.goto('/trade/perps');
+    await page.goto('/trade/futures');
     await connectDeskWallet(page);
     const panel = page.getByTestId('perps-watchlist');
     const title = panel.getByTestId('perps-watchlist-switch');
@@ -64,7 +64,7 @@ for (const [width, height] of [
       refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
     await routeDeskSettings(page);
-    await page.goto('/trade/perps');
+    await page.goto('/trade/futures');
     await connectDeskWallet(page);
     const chart = page.getByTestId('perps-chart');
     await chart.getByTestId('perps-chart-studies').click();

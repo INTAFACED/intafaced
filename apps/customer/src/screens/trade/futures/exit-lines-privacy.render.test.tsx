@@ -31,9 +31,10 @@ type Chart = ChartOrderHost['chart'];
 type Pane = ReturnType<Chart['panes']>[number];
 
 // TEST chart: price p is drawn at y = 4000 - p, in one 2000-pixel price pane.
-function fakeHost(): ChartOrderHost {
+function fakeHost(paneHeight = 2000): ChartOrderHost {
   const stage = document.createElement('div');
   const element = document.createElement('div');
+  Object.defineProperty(element, 'clientWidth', { value: 380 });
   stage.append(element);
   document.body.append(stage);
   const timeScale = fake<ReturnType<Chart['timeScale']>>({
@@ -44,12 +45,13 @@ function fakeHost(): ChartOrderHost {
     timeScale: () => timeScale,
     subscribeCrosshairMove: () => undefined,
     unsubscribeCrosshairMove: () => undefined,
-    panes: () => [fake<Pane>({ paneIndex: () => 0, getHeight: () => 2000 })],
+    panes: () => [fake<Pane>({ paneIndex: () => 0, getHeight: () => paneHeight })],
   });
   const main = fake<ChartOrderHost['main']>({
     priceToCoordinate: (price: number) => 4000 - price,
     coordinateToPrice: (y: number) => 4000 - y,
-    getPane: () => ({ paneIndex: () => 0, getHeight: () => 2000, getSeries: () => [] }),
+    getPane: () => ({ paneIndex: () => 0, getHeight: () => paneHeight, getSeries: () => [] }),
+    priceScale: () => ({ width: () => 60 }),
     applyOptions: () => undefined,
   });
   return { chart, main, element, tickSize: '0.1' };
@@ -91,18 +93,17 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function draw(hideBalances: boolean) {
+function draw(hideBalances: boolean, [stop, target] = ['2850', '3200'], paneHeight = 2000) {
   act(() =>
     root.render(
       <DeskViewProvider value={{ hideBalances }}>
         <ExitLines
-          host={fakeHost()}
+          host={fakeHost(paneHeight)}
           market={market}
           owner="0x1111111111111111111111111111111111111111"
           position={position}
-          openOrders={[exit('stop_loss', '2850'), exit('take_profit', '3200')]}
+          openOrders={[exit('stop_loss', stop!), exit('take_profit', target!)]}
           basis={basis}
-          movesInPlace
           breakeven={vi.fn()}
           breakevenBusy={false}
           breakevenNote={null}
@@ -128,5 +129,47 @@ describe('the chart’s stop and target lines under privacy mode', () => {
     draw(false);
     expect(line('stop')).toContain('Stop 2,850 · -7.50 USDC');
     expect(line('target')).toContain('Target 3,200 · +10.00 USDC');
+  });
+});
+
+describe('the Breakeven key on a phone’s chart', () => {
+  const SIZES: Record<string, [number, number]> = {
+    'exit-line-stop': [210, 24],
+    'exit-line-target': [210, 24],
+    'exit-line-entry': [89, 24],
+    'exit-line-entry-actions': [79, 42],
+  };
+  const sizeOf = (el: HTMLElement) => SIZES[el.dataset.testid ?? ''] ?? [0, 0];
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return sizeOf(this)[0];
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return sizeOf(this)[1];
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const boxOf = (id: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+    const [width, height] = sizeOf(el);
+    const top = parseFloat(el.style.insetBlockStart) - (el.dataset.mark === 'menu' ? 0 : height / 2);
+    const left = parseFloat(el.style.insetInlineStart);
+    return { left, right: left + width, top, bottom: top + height };
+  };
+
+  // The entry is drawn at y = 1000, the stop 35 px under it and the target 35 px above.
+  it.each([
+    ['past the stop', 2000, { left: 8, top: 1048 }],
+    ['beside the stop in a plot that ends under it', 1060, { left: 226, top: 1014 }],
+  ])('goes %s, covering neither the stop nor the target', (_, paneHeight, at) => {
+    draw(false, ['2965', '3035'], paneHeight);
+    const key = boxOf('exit-line-entry-actions');
+    for (const id of ['exit-line-stop', 'exit-line-target', 'exit-line-entry']) {
+      const label = boxOf(id);
+      const apart = key.right <= label.left || label.right <= key.left || key.bottom <= label.top || label.bottom <= key.top;
+      expect(apart, `${id} ${JSON.stringify({ key, label })}`).toBe(true);
+    }
+    expect(key).toMatchObject(at);
   });
 });

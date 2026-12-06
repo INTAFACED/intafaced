@@ -41,7 +41,10 @@ function world() {
     return sim.submit(prepared, await sign(prepared));
   };
   /** A prepared action built by hand, skipping prepare's checks, so submit's own checks are what refuse it. */
-  const forged = async (intent: VenueIntent, nonce: string) => {
+  const forged = async (intent: VenueIntent, tag: string) => {
+    // A nonce inside the venue's window (microseconds near its clock), distinct from prepare's own, so the window
+    // never refuses it first: submit's own checks are what refuse it.
+    const nonce = String(now * 1000 + 500_000 + Number(tag));
     const typedData = buildTypedData(sim.venue.id, account, signer, intent, nonce, sim.chainId);
     const prepared: PreparedVenueAction = {
       venueId: sim.venue.id,
@@ -124,6 +127,8 @@ describe('TEST venue simulator: the TEST stock perpetual (J-derivatives-27)', ()
       'XEXB-PERP',
       'XRPY-PERP',
       'XCRB-PERP',
+      'XCDK-PERP',
+      'XCST-PERP',
     ]);
     const m = markets.find((x) => x.symbol === XSTK)!;
     expect(m).toMatchObject({

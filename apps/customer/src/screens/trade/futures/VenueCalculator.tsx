@@ -5,6 +5,7 @@ import { displayAmount } from '../../../shared/money';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import { fractionDigits } from '../../../data/decimal';
+import { fmtPctPoints, fmtPrice } from '../../../data/format';
 import { calculateVenueMargin, type VenueCalcResult } from './venue-calculator-logic';
 import { venueCalculatorCopy } from './venue-calculator-copy';
 import { percentOf } from './venue-risk-logic';
@@ -19,6 +20,7 @@ export function VenueCalculator({
   venueName,
   builderFeeBps,
   crossAvailable = null,
+  reading = false,
   test,
 }: {
   market: VenueMarket;
@@ -26,6 +28,8 @@ export function VenueCalculator({
   builderFeeBps: string | null;
   /** What the account's cross positions can lose before liquidation, as the venue reports it; null: no cross to work out. */
   crossAvailable?: string | null;
+  /** The venue's rates or the account's cross figure are still being read: Calculate waits, so nothing reads as unpublished. */
+  reading?: boolean;
   test: boolean;
 }) {
   const { t } = venueCalculatorCopy.useCopy();
@@ -35,7 +39,7 @@ export function VenueCalculator({
   const [entryPrice, setEntryPrice] = useState(market.mark.known ? market.mark.value : '');
   const [exitPrice, setExitPrice] = useState('');
   const [leverage, setLeverage] = useState('');
-  const [shown, setShown] = useState<{ side: 'long' | 'short'; cross: boolean; result: VenueCalcResult } | null>(null);
+  const [asked, setAsked] = useState(false);
 
   const sizePlaces = Math.min(18, fractionDigits(market.lotSize) ?? 6);
   const pricePlaces = Math.min(18, fractionDigits(market.tickSize) ?? 2);
@@ -47,11 +51,13 @@ export function VenueCalculator({
     builderFeeBps,
   );
 
-  const touch = () => setShown(null);
+  const touch = () => setAsked(false);
   const run = () => {
-    if (!candidate) return;
-    setShown({ side, cross: backing !== null, result: candidate });
+    if (!candidate || reading) return;
+    setAsked(true);
   };
+  const shown: { side: 'long' | 'short'; cross: boolean; result: VenueCalcResult } | null =
+    asked && candidate ? { side, cross: backing !== null, result: candidate } : null;
 
   const money = (value: string | null, fallback: string) => (value === null ? fallback : `${displayAmount(value)} ${quote}`);
   const notPublished = t('Not published', { venue: venueName });
@@ -169,7 +175,7 @@ export function VenueCalculator({
           />
         </div>
         <div>
-          <Button tone="primary" type="submit" disabled={candidate === null}>
+          <Button tone="primary" type="submit" disabled={candidate === null || reading}>
             {t('Calculate')}
           </Button>
         </div>
@@ -192,11 +198,17 @@ export function VenueCalculator({
                   : t('Tier not published', { venue: venueName }),
               },
               { label: t('Maintenance margin'), value: money(shown.result.maintenanceMargin, notPublished) },
-              { label: t('Liquidation price'), value: money(shown.result.liquidationPrice, notPublished) },
+              {
+                label: t('Liquidation price'),
+                value:
+                  shown.result.liquidationPrice === null
+                    ? notPublished
+                    : `${fmtPrice(shown.result.liquidationPrice, market.tickSize)} ${quote}`,
+              },
               { label: t('P&L at exit'), value: money(shown.result.pnl, notEntered) },
               {
                 label: t('Return on margin'),
-                value: shown.result.roePercent === null ? notEntered : `${displayAmount(shown.result.roePercent, 2)}%`,
+                value: shown.result.roePercent === null ? notEntered : fmtPctPoints(shown.result.roePercent, { signed: false }),
               },
               {
                 label: t('Estimated fees'),

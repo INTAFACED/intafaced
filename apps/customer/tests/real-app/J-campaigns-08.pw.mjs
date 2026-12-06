@@ -2,12 +2,12 @@
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { signIn, signUp } from './desk.mjs';
+import { signIn, signUp, verifyBasic } from './desk.mjs';
 import { TOKEN_USD, fundOnTestChain } from './dex.mjs';
 import { api, journeyState, signOutBrowser, stepState, tool } from './stack.mjs';
 import { chainBalance, venueForThisFile } from './venue.mjs';
 import { chainReceipt, rewardFunds } from './reward-funds.mjs';
-import { connectWallet, data, myRewards, operatorPair, usdUnits, verifyBasic, walletOf } from './campaign-desk.mjs';
+import { connectWallet, data, myRewards, operatorPair, usdUnits, walletOf } from './campaign-desk.mjs';
 import { connections } from './venue-room.mjs';
 
 // J-campaigns-08, in the running app (docs/roadmap/journeys.json): claim a voucher and use it. One test per step, titled
@@ -138,7 +138,7 @@ test(`${J} #1 opens /campaigns/mine: my vouchers, an honest empty state when non
   const page = await (await browser.newContext()).newPage();
   const me = await signUp(page, 'jc08me');
   // Starts: a wallet connected. The person's own TEST wallet, connected to their account (svc-protocol's record).
-  await verifyBasic(page);
+  await verifyBasic(me);
   const walletKey = walletKeyOf(me);
   const ownWallet = privateKeyToAccount(walletKey).address.toLowerCase();
   fundOnTestChain(ownWallet, 'venue');

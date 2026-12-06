@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { localeDate } from '@intafaced/i18n/display';
-import { Button, Checkbox, Select } from '@intafaced/ui/lit';
+import { Button, Checkbox, Select, formatAsOf } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
 import { placesOf } from '../desk/text';
 import { optionsCopy } from '../options/copy';
@@ -14,6 +14,7 @@ import { Refusal } from '../rooms/RoomNotices';
 import { fmtAmount, UNKNOWN } from '../rooms/ui';
 import { DeskIcon } from './desk-icons';
 import { deskOptionsCopy } from './options-copy';
+import type { Leaving } from './leaving';
 import { usePopover } from './popover';
 import { isPrice, midPrice, stepPrice } from './price-step';
 
@@ -54,9 +55,12 @@ export function OptionTicket({
   layer,
   close,
   notice,
+  leave,
   ...order
 }: TicketProps & {
   market: ListedMarket;
+  /** Its way out: while it leaves it stays drawn, inert, until its motion has played. */
+  leave: Leaving;
   /** The contract's figures, when the service has any. */
   quote: OptionQuote | undefined;
   /** The room's root, which the ticket is drawn over. */
@@ -77,7 +81,7 @@ export function OptionTicket({
   const tick = market.precision.price;
   const [moved, setMoved] = useState({ x: 0, y: 0 });
   const [held, setHeld] = useState<{ x: number; y: number } | null>(null);
-  const { id } = usePopover(true, close);
+  const { id } = usePopover(!leave.leaving, close);
   const field = useId();
   if (!layer.current) return null;
   const premium = ticket.premium ? ticket.figure(`${fmtAmount(ticket.premium.amount)} ${ticket.premium.asset}`) : UNKNOWN;
@@ -92,7 +96,8 @@ export function OptionTicket({
           tabIndex={-1}
           data-side={side}
           data-testid="perps-option-ticket"
-          ref={focusOnOpen}
+          ref={leave.leaving ? leave.ref : focusOnOpen}
+          {...leave.marks}
           style={{ translate: `${moved.x}px ${moved.y}px` }}
         >
           <div
@@ -199,6 +204,7 @@ export function OptionTicket({
                 price: quoted(fmtAmount(sideQuote), quote?.test),
               })}
             </div>
+            {quote?.quoteSource && sideQuote ? <QuoteAge source={quote.quoteSource} /> : null}
             <div className="lo-row">
               <span className="lo-row-label">{o('Time in force')}</span>
               <span className="lo-select-wrap">
@@ -274,6 +280,21 @@ export function OptionTicket({
       {ticket.confirm}
     </div>,
     layer.current,
+  );
+}
+
+/**
+ * When the outside quote under the price was read, beside the price a paper order fills at; a last good read standing
+ * in for a failed one says so.
+ */
+function QuoteAge({ source }: { source: NonNullable<OptionQuote['quoteSource']> }) {
+  const { t } = deskOptionsCopy.useCopy();
+  const time = formatAsOf(Date.parse(source.at), { now: Date.now() });
+  if (!time) return null;
+  return (
+    <div className="lo-quote" data-testid="perps-option-quote-age" data-stale={source.stale || undefined}>
+      <time dateTime={source.at}>{t(source.stale ? 'Quote stale' : 'Quote read', { source: source.name, time })}</time>
+    </div>
   );
 }
 

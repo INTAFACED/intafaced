@@ -6,6 +6,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { ToastProvider, useToast } from '@intafaced/ui/lit';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
@@ -187,7 +188,6 @@ const desk = () => (
   </ToastProvider>
 );
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
-const field = (label: string) => ticket().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
 const button = (scope: HTMLElement, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
 const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
@@ -211,9 +211,9 @@ async function press(b: HTMLButtonElement) {
 /** A limit long of 0.01 at 58000, reviewed, and Confirm pressed with the venue's answer held back until `answer`. */
 async function sendLong() {
   render(desk());
-  await press(button(ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!, 'Limit'));
-  type(field('Price'), '58000');
-  type(field('Size (BTC)'), '0.01');
+  await chooseType('Limit');
+  type(ticketField('Price'), '58000');
+  type(ticketField('Size (BTC)'), '0.01');
   preview.mockResolvedValueOnce({ ok: true, data: PREVIEW });
   await press(button(ticket(), 'Review long'));
   let answer!: (value: unknown) => void;

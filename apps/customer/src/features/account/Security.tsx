@@ -1,6 +1,7 @@
 // volt-room: /uc/safe
 import { useRef, useState, type FormEvent } from 'react';
 import { StaffAccessLink } from './StaffAccess';
+import { PostQuantumLink } from '../protocol';
 import { flushSync } from 'react-dom';
 import { passkeyRegisteredSchema, totpConfirmedSchema } from '@intafaced/contracts/identity-account-room';
 import { useSession } from '../session';
@@ -29,17 +30,19 @@ import { CompromisedEntry } from './CompromisedEntry';
 import { SecurityLock } from './SecurityLock';
 import { MfaResetWaiting } from './MfaResetWaiting';
 import { TrustedDevices } from './TrustedDevices';
+import { DeviceSigningKey } from './DeviceSigningKey';
 import { securityCopy as copy } from './security-copy';
 import { refusalCopy } from '../../data/refusals';
 import {
+  actionBlocked,
   familyBlocked,
   finishSecurity,
+  finishSignOut,
   isPreEffectRefusal,
   passkeysIn,
   prepareSecurity,
   readSecurity,
   saveSecurity,
-  securityFamily,
   securityKey,
   securitySessionLock,
   stepUpKind,
@@ -211,12 +214,12 @@ export function Security() {
   });
   /** The call options for this change: its abort signal. */
   const sending = (_intent: Original, signal?: AbortSignal) => (signal ? { signal } : {});
-  const blocked = (kind: SecurityKind) => !userId || busy || familyBlocked(journal, securityFamily(kind));
+  const blocked = (kind: SecurityKind) => !userId || busy || actionBlocked(journal, kind);
   function open(kind: SecurityKind, credential?: Passkey) {
     if (!userId || blocked(kind) || running.current || !api.canWrite()) return;
     const latest = readSecurity(userId);
     setStored({ owner: userId, value: latest });
-    if (familyBlocked(latest, securityFamily(kind))) return;
+    if (actionBlocked(latest, kind)) return;
     const intent: Original = {
       owner: userId,
       client: api,
@@ -257,7 +260,7 @@ export function Security() {
     if (!same(intent)) return false;
     let guardRetained = false;
     const unconfirmed = !answer.ok && !isPreEffectRefusal(record.kind, answer);
-    if (!unconfirmed) guardRetained = !finishSecurity(record);
+    if (!unconfirmed) guardRetained = !(record.kind === 'logout' && answer.ok ? finishSignOut(record) : finishSecurity(record));
     sync(intent.owner);
     setResponse({ original: intent, record, answer, receipt, guardRetained, unconfirmed });
     if (guardRetained) setProblem('storage');
@@ -291,7 +294,7 @@ export function Security() {
         }
         const latest = readSecurity(intent.owner);
         sync(intent.owner);
-        if (familyBlocked(latest, securityFamily(intent.kind))) {
+        if (actionBlocked(latest, intent.kind)) {
           if (latest.failed) setProblem('storage');
           return;
         }
@@ -617,6 +620,7 @@ export function Security() {
             <VerifyEmail />
             <SecurityChecklist revision={methodsRevision} />
             <MfaResetWaiting />
+            <PostQuantumLink />
             {uncertainty.map((record) => {
               const preparation = record.kind === 'options' || record.kind === 'setup';
               const retained = currentResponse?.guardRetained && currentResponse.record?.requestId === record.requestId;
@@ -645,7 +649,9 @@ export function Security() {
                             ? 'optionsBoundary'
                             : record.kind === 'setup'
                               ? 'setupBoundary'
-                              : 'unknownBody'
+                              : record.kind === 'logout'
+                                ? 'logoutUnknownBody'
+                                : 'unknownBody'
                       }
                     />
                   </p>
@@ -855,6 +861,7 @@ export function Security() {
             <CompromiseDeviceReview />
             <SessionLimits />
             <TrustedDevices onChanged={() => setSeatVersion((value) => value + 1)} />
+            <DeviceSigningKey />
             <PasskeyNames revision={passkeyRevision} />
             <SigninMethods revision={passkeyRevision} onChanged={methodsChanged} />
             <AntiPhishing />

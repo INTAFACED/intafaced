@@ -180,8 +180,6 @@ export class CustodyUtxoService {
     return w as WalletRow & { address: string };
   }
 
-  // ── inventory ──────────────────────────────────────────────────────────────
-
   /** Refresh the inventory from the node. A recorded output the node no longer reports is spent. */
   private async refresh(w: WalletRow & { address: string }): Promise<void> {
     const seen = await this.node().list({ networkId: w.network_id, address: w.address });
@@ -229,8 +227,6 @@ export class CustodyUtxoService {
       return utxoView({ ...row, label: input.label });
     });
   }
-
-  // ── owner triggers ─────────────────────────────────────────────────────────
 
   private async assertNetwork(networkId: string): Promise<void> {
     const [n] = await this.deps.sql`SELECT 1 FROM pay.network_registry WHERE network_id = ${networkId}`;
@@ -287,8 +283,6 @@ export class CustodyUtxoService {
     }
     return { due: reasons.length > 0, reasons, utxoCount, feeNote };
   }
-
-  // ── consolidation ──────────────────────────────────────────────────────────
 
   private async findIntent(q: Queryable, intentRef: string): Promise<IntentRow | undefined> {
     const [row] = await q.unsafe<IntentRow[]>(`${SELECT_INTENT} WHERE c.intent_ref = $1`, [intentRef]);

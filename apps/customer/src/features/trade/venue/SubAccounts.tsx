@@ -1,7 +1,7 @@
 import { useVenueRead } from './shared-read';
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { canonicalDecimal, draftId, keys, type AsOf, type VenueBalance } from '../venue-api';
+import { canonicalDecimal, draftId, isNotOffered, keys, type AsOf, type VenueBalance } from '../venue-api';
 import {
   AsOfLine,
   BalanceTable,
@@ -92,7 +92,11 @@ export function SubAccountsPanel({
         {t('Sub-accounts')} <TestMark test={test} />
       </h2>
       <p className="lt-quiet">{t('Sub-accounts why')}</p>
-      {subs.failure ? (
+      {isNotOffered(subs.failure) ? (
+        <p className="lt-quiet" data-line="not-published">
+          {t('Sub-accounts not published')}
+        </p>
+      ) : subs.failure ? (
         <p className="lt-note lt-note-bad" role="alert" data-refusal={subs.failure.code}>
           {t('Sub-accounts not offered', { detail: subs.failure.message })}
         </p>

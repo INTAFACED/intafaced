@@ -21,6 +21,26 @@ export const ORDER_STATUSES = [
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+/**
+ * Whether each house order status is final: the book fills and releases nothing more of it. Spelled as the house book
+ * spells them (`cancelled`); `recovery_required` and `hold_unknown` wait on an operator, so are not.
+ */
+export const ORDER_FINAL = {
+  pending: false,
+  open: false,
+  filled: true,
+  cancelled: true,
+  rejected: true,
+  expired: true,
+  recovery_required: false,
+  hold_unknown: false,
+} as const satisfies Record<OrderStatus, boolean>;
+
+/** A status read from a row as text, checked against the house book's own spellings. */
+export function isOrderStatus(status: string): status is OrderStatus {
+  return Object.hasOwn(ORDER_FINAL, status);
+}
+
 /** How a row is first written: a live order before its hold, or a row with no hold to wait for. */
 const SPOT_ORDER_STARTS = ['live', 'paper', 'house_maker'] as const;
 export type SpotOrderStart = (typeof SPOT_ORDER_STARTS)[number];

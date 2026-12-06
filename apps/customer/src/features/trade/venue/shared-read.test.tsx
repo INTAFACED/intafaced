@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import { VENUE_POLL_MS } from './poll';
-import { READ_STALE, useFreshAsOf, useVenueRead, type SharedRead } from './shared-read';
+import { READ_STALE, useFreshAsOf, useVenueRead, type SharedRead, setLiveMarketForTests, type LiveRead } from './shared-read';
+import type { LiveChannel, LiveMarket, LiveUpdate, LiveWatcher } from './live-market';
 
 /**
  * Unit card — one read per market across the desk's panels
@@ -131,6 +132,23 @@ describe('useVenueRead', () => {
     expect(seen.get('ticket')?.data).toBe(6);
     expect(seen.get('ticket')?.failure).toBeNull();
   });
+});
+
+it('a refused read is tried again after its own shorter wait, then keeps its interval', async () => {
+  const held = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'held' } as ApiResult<number>;
+  const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
+  load.mockResolvedValueOnce(held);
+  function Slow() {
+    seen.set('slow', useVenueRead(load, 'slow-read', 60_000, undefined, 10_000));
+    return null;
+  }
+  await act(async () => root.render(<Slow />));
+  await flush();
+  expect(seen.get('slow')?.failure?.message).toBe('held');
+  await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
+  expect(seen.get('slow')?.data).toBe(1);
+  await act(async () => void (await vi.advanceTimersByTimeAsync(50_000)));
+  expect(load).toHaveBeenCalledTimes(2);
 });
 
 /**
@@ -296,6 +314,96 @@ describe('an answer that reads the same', () => {
     expect(load).toHaveBeenCalledTimes(3);
     expect(shown.failure).toBe(failure);
     expect(drawn.panel).toBe(panelsBefore);
+  });
+});
+
+/**
+ * Unit card — a shared read fed by the live stream
+ *
+ * 1. Promise: a read with a live channel shows each update as it comes and stops reading the venue while the stream is
+ *    live; the moment the stream is down it reads at once and every interval again; an answer older than 30 s whose
+ *    reads fail is dropped (an old price is missing, not live).
+ * 2. Break: the desk read its book, best prices and candles every 2 s and nothing was live; a failed read kept its answer
+ *    on screen for ever.
+ * 3. Done bar: the cases below.
+ */
+describe('useVenueRead with a live channel', () => {
+  let watchers: { channel: LiveChannel; watcher: LiveWatcher; stopped: boolean }[];
+  let was: LiveMarket;
+  const fake: LiveMarket = {
+    watch(channel, watcher) {
+      const w = { channel, watcher, stopped: false };
+      watchers.push(w);
+      return () => void (w.stopped = true);
+    },
+  };
+  const live: LiveRead<number> = {
+    channel: { ch: 'book', market: 'BTC-PERP' },
+    apply: (_read: number, update: LiveUpdate) => (update.ch === 'book' ? Number(update.bids[0]?.[0]) : undefined),
+  };
+  const book = (bid: string): LiveUpdate => ({ ch: 'book', bids: [[bid, '1']], asks: [], at: 0 });
+  function LivePanel({ name, load }: { name: string; load: (signal: AbortSignal) => Promise<ApiResult<number>> }) {
+    seen.set(name, useVenueRead(load, 'live:BTC', VENUE_POLL_MS, live));
+    return null;
+  }
+  beforeEach(() => {
+    watchers = [];
+    was = setLiveMarketForTests(fake);
+  });
+  afterEach(() => void setLiveMarketForTests(was));
+
+  it('shows each update, stops reading while live, and reads at once and every interval when the stream is down', async () => {
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
+    await act(async () => root.render(<LivePanel name="book" load={load} />));
+    await flush();
+    expect(watchers).toHaveLength(1);
+    expect(seen.get('book')).toMatchObject({ data: 1, live: false });
+    await tick();
+    expect(load).toHaveBeenCalledTimes(2);
+    act(() => watchers[0]!.watcher.update(book('7')));
+    expect(seen.get('book')).toMatchObject({ data: 7, live: true });
+    await tick();
+    await tick();
+    await tick();
+    expect(load).toHaveBeenCalledTimes(2);
+    act(() => watchers[0]!.watcher.update(book('8')));
+    expect(seen.get('book')?.data).toBe(8);
+    await act(async () => watchers[0]!.watcher.down());
+    await flush();
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(seen.get('book')).toMatchObject({ data: 1, live: false });
+    await tick();
+    expect(load).toHaveBeenCalledTimes(4);
+    await act(async () => root.render(<></>));
+    expect(watchers[0]!.stopped).toBe(true);
+  });
+
+  it('an update that comes before the first read answers goes into that answer, and the read is live from then', async () => {
+    let answer: (value: ApiResult<number>) => void = () => undefined;
+    const load = vi.fn((_signal: AbortSignal) => new Promise<ApiResult<number>>((resolve) => (answer = resolve)));
+    await act(async () => root.render(<LivePanel name="book" load={load} />));
+    act(() => watchers[0]!.watcher.update(book('9')));
+    expect(seen.get('book')?.data).toBeNull();
+    await act(async () => answer({ ok: true, data: 1 }));
+    await flush();
+    expect(seen.get('book')).toMatchObject({ data: 9, live: true });
+    await tick();
+    await tick();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops an answer older than 30 s once the stream is down and the reads fail', async () => {
+    let ok = true;
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> =>
+      ok ? { ok: true, data: 1 } : { ok: false, reason: 'unreachable', message: 'venue down' },
+    );
+    await act(async () => root.render(<LivePanel name="book" load={load} />));
+    await flush();
+    ok = false;
+    await tick();
+    expect(seen.get('book')).toMatchObject({ data: 1, failure: { message: 'venue down' } });
+    for (let waited = VENUE_POLL_MS; waited <= 30_000; waited += VENUE_POLL_MS) await tick();
+    expect(seen.get('book')).toMatchObject({ data: null, failure: { message: 'venue down' } });
   });
 });
 

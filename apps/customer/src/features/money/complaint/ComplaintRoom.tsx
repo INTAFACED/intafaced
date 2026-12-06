@@ -1,7 +1,7 @@
 // volt-room: /bank/safety/complaint
 import { useState, type FormEvent } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { FlowTemplate, SelectField, TextAreaField } from '@intafaced/ui/lit/templates';
 import type { SupportComplaintTopic } from '@intafaced/contracts/support-safety';
 import { useSession } from '../../session';
 import { safetyCopy, type SafetyCopyKey } from '../safety-copy';
@@ -51,32 +51,24 @@ export function ComplaintRoom() {
         <div>
           {sent ? <Acknowledgement ack={sent} title={t('complaintReceived')} live /> : null}
           <form aria-label={t('complaintTitle')} onSubmit={(e) => void submit(e)}>
-            <label className="lt-field">
-              <span>{t('topicLabel')}</span>
-              <select name="topic" value={topic} onChange={(e) => setTopic(e.target.value as SupportComplaintTopic)}>
-                {TOPICS.map(([value, key]) => (
-                  <option key={value} value={value}>
-                    {t(key)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="lt-field">
-              <span>{t('detailsLabel')}</span>
-              <textarea
-                name="details"
-                value={details}
-                maxLength={5000}
-                rows={6}
-                onChange={(e) => setDetails(e.target.value)}
-                aria-describedby="complaint-details-hint"
-              />
-              <small id="complaint-details-hint">{t('detailsHint')}</small>
-            </label>
-            <label className="lt-field">
-              <span>{t('outcomeLabel')}</span>
-              <textarea name="outcome" value={outcome} maxLength={2000} rows={3} onChange={(e) => setOutcome(e.target.value)} />
-            </label>
+            <SelectField
+              label={t('topicLabel')}
+              name="topic"
+              value={topic}
+              onChange={(value) => setTopic(value as SupportComplaintTopic)}
+              options={TOPICS.map(([value, key]) => ({ value, label: t(key) }))}
+            />
+            <TextAreaField
+              id="complaint-details"
+              label={t('detailsLabel')}
+              hint={t('detailsHint')}
+              name="details"
+              value={details}
+              maxLength={5000}
+              rows={6}
+              onChange={setDetails}
+            />
+            <TextAreaField label={t('outcomeLabel')} name="outcome" value={outcome} maxLength={2000} rows={3} onChange={setOutcome} />
             <Button type="submit" tone="primary" aria-busy={busy || undefined} disabled={busy || !ready}>
               {t('sendComplaint')}
             </Button>

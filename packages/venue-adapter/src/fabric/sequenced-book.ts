@@ -14,9 +14,7 @@ import {
 /**
  * THE SEQUENCED BOOK TRACKER — §27's "WS-first, sequenced books, gap-detected".
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE FAILURE THIS FILE EXISTS TO MAKE IMPOSSIBLE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * A websocket depth stream that silently drops one update leaves a book that
  * answers every question instantly, renders perfectly, and is WRONG. There is
@@ -33,9 +31,7 @@ import {
  * Serving a desynced book "because it is probably still close" is the same bug
  * as not checking at all, only deliberate.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE JOIN — the window a gap detector cannot see
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * The subtle failure is not the gap mid-stream. It is the join: you fetch a
  * snapshot over REST and you subscribe over WS, and updates that land between
@@ -52,9 +48,7 @@ import {
  * fetch a newer one. This tracker refuses to go live until that holds, which is
  * why `onSnapshot` can answer `snapshot-stale` and why a caller must loop.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY SEQUENCES ARE RANGES
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Venues coalesce several updates into one frame under load, and publish the
  * range they cover. A tracker that assumed one update per message would call
@@ -64,9 +58,7 @@ import {
  * levels are absolute totals and re-applying one is idempotent. Only a batch
  * that starts strictly beyond `sequence + 1` is a gap.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT IS DELEGATED
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * The mutation itself is `@intafaced/market-data`'s `applyDelta` — this repo's
  * prior art, already property-tested against `diffDepth` over generated books.
@@ -78,9 +70,7 @@ import {
  * translation from venue ranges to `market-data`'s single-step model is right,
  * and it fires in tests rather than in production.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * MONEY
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Every wire level is read through `readDecimal` before it reaches the book, so
  * a venue that starts emitting JSON numbers is refused at the boundary rather
@@ -247,8 +237,6 @@ export class SequencedBookTracker {
     return out;
   }
 
-  // ──────────────────────────────────────────────────────────────────────────
-
   /**
    * Seed or re-seed from a full book.
    *
@@ -414,8 +402,6 @@ export class SequencedBookTracker {
 
     return { kind: 'applied', state: 'live', sequence: this.#book.sequence };
   }
-
-  // ──────────────────────────────────────────────────────────────────────────
 
   /**
    * Best price on one side, in a single pass.
