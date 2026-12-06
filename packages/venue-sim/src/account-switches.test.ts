@@ -213,7 +213,7 @@ describe('the TEST venue per-account switches', () => {
     expect(ordRes.out.asOf).toEqual(releasedAt);
   });
 
-  it('holds a submit past the 13 second venue wait of svc-trade, up to 30 seconds', async () => {
+  it('holds a submit up to 30 seconds, past any venue wait of svc-trade', async () => {
     const held = await call(sim, '/test/account-switches', { owner: mine.address, submitDelayMs: 30_000 });
     expect(held.status).toBe(200);
     expect((await call(sim, '/test/account-switches', { owner: mine.address, submitDelayMs: 0 })).status).toBe(200);
