@@ -34,8 +34,12 @@ trace() {
 }
 
 # run <name> <closers> <expect: "pass" or the invariant that must be violated> [<sed expression that breaks the model>]
+# [<the amend's drop D, 0 for no amend>]. With no amend the hold is 2; with one it is 3, so the amend can lower an order
+# the engine has already matched part of.
 run() {
-  local name="$1" paths="$2" expect="$3" breaks="${4:-}" d="$work/$1"
+  local name="$1" paths="$2" expect="$3" breaks="${4:-}" drop="${5:-0}" d="$work/$1"
+  local hold=2
+  [ "$drop" -gt 0 ] && hold=3
   mkdir -p "$d"
   if [ -n "$breaks" ]; then
     sed -E "$breaks" "$here/OneHold.tla" > "$d/OneHold.tla"
@@ -43,7 +47,7 @@ run() {
   else
     cp "$here/OneHold.tla" "$d/OneHold.tla"
   fi
-  printf 'CONSTANTS H = 2  Q = 1  R = 2  Paths = {%s}\nSPECIFICATION Spec\nINVARIANTS Conservation PaysOnce NoReleaseOfOwed EveryFillPaid\nCHECK_DEADLOCK FALSE\n' "$paths" > "$d/OneHold.cfg"
+  printf 'CONSTANTS H = %s  Q = 1  R = 2  Paths = {%s}  D = %s\nSPECIFICATION Spec\nINVARIANTS Conservation PaysOnce NoReleaseOfOwed HoldCoversBook EveryFillPaid\nCHECK_DEADLOCK FALSE\n' "$hold" "$paths" "$drop" > "$d/OneHold.cfg"
   local status=0
   ( cd "$d" && "$java" -XX:+UseSerialGC -Xmx512m -cp "$jar" tlc2.TLC -workers 1 -config OneHold.cfg OneHold.tla > out.txt 2>&1 ) || status=$?
   # TLC's exit: 0 no error, 11 to 13 a broken rule (deadlock, invariant, temporal property); anything else (a parse
@@ -62,14 +66,24 @@ run() {
 # The code as it is: every closer hands finalize the engine's remainder, and finalize refuses under the row lock.
 run code-cancel-mass-stp '"user", "mass", "stp"' pass
 run code-expiry-sweep    '"user", "expiry", "sweep"' pass
+# A native amend lowering the order by 1 while it rests, alongside a person's cancel and an expiry (#13650).
+run code-amend           '"user", "expiry"' pass '' 1
 
 # Broken on purpose, each a real past mistake or the one its rule exists for.
 # 1. #8560 itself: "cancel all" finalizes without the engine's remainder (svc-trade before this check moved into finalize).
 run broken-mass-skips-guard '"user", "mass"' NoReleaseOfOwed 's/^Evidenced == Closers \\cup \{"CC"\}/Evidenced == (Closers \\ {"mass"}) \\cup {"CC"}/'
 # 2. The fill posts without its trade.fill:<id> key, so a redelivered fill pays twice.
 run broken-no-fill-key '"user"' PaysOnce 's/IF fillPosts > 0 THEN/IF FALSE THEN/'
-# 3. The release ignores the fill rows already written (hold - 0 instead of hold - sum of fills).
-run broken-sum-ignores-rows '"user"' NoReleaseOfOwed 's/sumRead EXCEPT !\[p\] = IF rows THEN Q ELSE 0\]/sumRead EXCEPT ![p] = 0]/'
+# 3. The release ignores the fill rows already written (hold - 0 instead of hold - sum of fills), in finalize as it was
+#    before #12402: with assertFillsPaid in place it refuses first, so the variant takes that out too.
+run broken-sum-ignores-rows '"user"' NoReleaseOfOwed 's/sumRead EXCEPT !\[p\] = IF rows THEN Q ELSE 0\]/sumRead EXCEPT ![p] = 0]/; s/^Unpaid == rows \/\\ fillPosts = 0/Unpaid == FALSE/'
+
+# 4. The amend skips isAmendAheadOfFill before the engine call: a fill matched but not yet written is left out of the
+#    new qty, and the release takes the hold the book still needs.
+run broken-amend-skips-ahead-check '"user"' HoldCoversBook 's/IF AheadOfFill\(aCommitted.\) THEN Go\("A", "done"\)/IF FALSE THEN Go("A", "done")/' 1
+# 5. finalize without assertFillsPaid (#12402), after an amend whose release landed but whose amend_released write
+#    rolled back: the close's hold - fills - amend_released is too big, and only a paid fill's draw on the pot caps it.
+run broken-fin-skips-paid-guard '"user"' NoReleaseOfOwed 's/^Unpaid == rows \/\\ fillPosts = 0/Unpaid == FALSE/' 1
 
 # A broken rule fails (1); a run that could not check, with no rule broken, exits 3: the workflow reads it as judge down.
 if [ "$failed" -eq 0 ] && [ "$couldnt" -eq 1 ]; then exit 3; fi
