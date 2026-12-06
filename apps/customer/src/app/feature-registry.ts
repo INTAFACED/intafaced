@@ -1,6 +1,7 @@
 import { betaAccess, betaHides, betaRooms, betaRow, betaShownHref, type BetaAccess, type BetaNeed } from './beta-volt';
 import { hasPattern, matchPath } from './path-match';
 import { bankFeatures } from './rooms/money';
+import type { WaitsFor } from './waits-for-copy';
 
 /**
  * One row per feature that is still to be confirmed live (UI-SPEC 3.4), with the reason and what unlocks it.
@@ -35,8 +36,8 @@ export interface Feature {
   status: FeatureStatus;
   /** Shown in the dev ribbon, so it names the cause in plain words. */
   reason: string;
-  /** What a blocked room waits for, in a customer's words, shown above the room; a row without it shows nothing there. */
-  waitsFor?: string;
+  /** What a blocked room waits for, in a customer's words, shown above the room; a row without it shows nothing there. A copy key, written in every language (`waits-for-copy.ts`). */
+  waitsFor?: WaitsFor;
   unlock: string;
   /** The tab the feature belongs to (`tabHome` gives that tab's landing page). */
   tab: FeatureTab;
