@@ -93,14 +93,6 @@ jobs:
       - name: Install
         if: steps.plan.outputs.files != ''
         run: pnpm install --frozen-lockfile
-      # svc-fix's pinned JDK and Maven archives, the same cache Real-app journeys keeps.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.plan.outputs.files != ''
-        with:
-          path: |
-            ${{ runner.temp }}/stack-state/java-tools/jdk.tgz
-            ${{ runner.temp }}/stack-state/java-tools/maven.tgz
-          key: java-tools-${{ runner.os }}-${{ hashFiles('services/svc-fix/scripts/ensure-toolchain.mjs') }}
       - name: Install the browser
         if: steps.plan.outputs.files != ''
         timeout-minutes: 15
@@ -174,13 +166,19 @@ jobs:
           path: /tmp/intafaced-real-app/results
           if-no-files-found: warn
           retention-days: 7
+      # Each service's log from a minute before to a minute after every failed step, then its last 2000 lines, as Real-app
+      # journeys prints them (tooling/ci/stack-log-window.mjs), to this job's output, which masks secrets (#13780: the
+      # last 100 lines began after J-derivatives-01 #6 had failed, so its cause was not in the run).
       - name: Stack logs
         if: failure() && steps.plan.outputs.files != ''
         run: |
-          for f in "$LOCAL_STACK_STATE"/logs/*.log; do
-            [ -f "$f" ] || continue
-            echo "::group::$f"; tail -100 "$f" || true; echo "::endgroup::"
-          done
+          node tooling/ci/stack-log-window.mjs "$JOURNEY_REPORT" "$LOCAL_STACK_STATE/logs" || {
+            echo "::warning::stack-log-window.mjs failed; printing each log's last 2000 lines"
+            for f in "$LOCAL_STACK_STATE"/logs/*.log; do
+              [ -f "$f" ] || continue
+              echo "::group::$f"; tail -2000 "$f" || true; echo "::endgroup::"
+            done
+          }
       - name: Stop the stack
         if: always() && steps.plan.outputs.files != ''
         run: node tooling/scripts/local-test-stack.mjs stop || true

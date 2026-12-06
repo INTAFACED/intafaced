@@ -27,13 +27,13 @@ import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
 import { feeShown } from './fee-rates';
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
-import { useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
+import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../../../screens/trade/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, readAllVenueOrders };
-export { outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
+export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
 /** The TEST label every venue figure carries while the venue is a TEST one. */
@@ -60,7 +60,7 @@ export function Known({
 }) {
   const { t } = venueCopy.useCopy();
   if (value.known) return <>{render(value.value)}</>;
-  return <>{'none' in value && value.none ? t('Liquidation none') : t('Not known')}</>;
+  return <>{unknownText(t, value)}</>;
 }
 
 /**
@@ -477,7 +477,11 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           return submitSigned(answer.actionKey, p, signature, cancel);
         }
         promptedHere.current.add(answer.actionKey);
-        const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(p.typedData) });
+        const signed = await wallet.sign({
+          kind: 'typedData',
+          typedData: walletTypedData(p.typedData),
+          ...(intent.kind === 'approve_builder_fee' ? { purpose: t('Approve our fee') } : {}),
+        });
         if (signed.status === 'rejected') return { kind: 'rejected' };
         if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };
         const signature = { digest: p.digest, signature: signed.signature, signedBy: owner };

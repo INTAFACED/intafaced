@@ -42,10 +42,10 @@ export interface DeskParts {
    */
   account?: (figures: React.ReactNode) => React.ReactNode;
   /**
-   * The desk's own chart, bound to its one market: when set, the frame draws it in its one chart panel instead of its own
-   * chart, and refuses a second chart.
+   * The spot desk's own parts of the chart (`SpotChart`: the chart's market, the DOM, "Trade from the chart"), drawn by the
+   * chart on the desk's own market; absent on the futures desk.
    */
-  chartPanel?: React.ReactNode;
+  spotChart?: SpotChart;
   /**
    * The layers a chart on `shown` draws, from the account's record as it is `now`. A panel that draws them reads the
    * record itself (`useDeskLayers`), so a change to it redraws that panel, not the desk.
@@ -95,11 +95,28 @@ export interface ChartLayers {
   openOrders: number;
   /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
   toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
+  /** The side the ticket is on now, for a price handed to it with no side of its own (the book's last price). */
+  ticketSide?: 'buy' | 'sell';
   /**
    * The flatten hold on this market alone, as the F key holds it over this panel: its position closed and its open orders
    * cancelled once held 0.65 s; letting go earlier sends nothing. Absent where the desk has no flatten (spot).
    */
   flatten?: { hold: () => void; letGo: () => void };
+}
+
+/**
+ * The spot desk's chart: the redesign's chart with Buy and Sell where futures says Long and Short, the venue's
+ * last price, best bid and ask and their time over the candles, the interval keys, no position figures (a spot desk holds
+ * none), and the book's and trades' rows marked as the spot journeys read them. Buy and Sell only bring the ticket up;
+ * nothing on the chart sends an order but "Trade from the chart" with instant placement on, as before.
+ */
+export interface SpotChart {
+  /** On the chart's own bar: the chart's market and the DOM's key (J-charts-desk-14). */
+  tools?: React.ReactNode;
+  /** Under the chart: "Trade from the chart" and the DOM, when it is open (J-charts-desk-14). */
+  below?: React.ReactNode;
+  /** A book level or a print clicked: its price on the limit tickets, the sizes kept, nothing reviewed or sent. */
+  onPickPrice?: (price: string) => void;
 }
 
 /** The account's record the chart's layers are drawn from. */

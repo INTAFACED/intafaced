@@ -316,7 +316,7 @@ async function developerFixture(page, kind, uncertainAction = false) {
       document.getElementById('root').style.display = 'none';
       const host = document.createElement('div');
       host.id = 'isolated-fixture';
-      host.className = 'if-app if-business';
+      host.className = 'if-app pay-room';
       document.body.append(host);
       document.documentElement.dataset.theme = 'dark';
       const endpoint = {
@@ -541,7 +541,7 @@ test('subscription review fixes: an uncertain create is checked, then resent onc
       );
       document.getElementById('root').style.display = 'none';
       const host = document.createElement('div');
-      host.className = 'if-app if-business';
+      host.className = 'if-app pay-room';
       document.body.append(host);
       createRoot(host).render(
         React.createElement(CreateSubscriptionView, {
@@ -646,7 +646,7 @@ test('subscription review fixes: an uncertain create that had committed is found
       );
       document.getElementById('root').style.display = 'none';
       const host = document.createElement('div');
-      host.className = 'if-app if-business';
+      host.className = 'if-app pay-room';
       document.body.append(host);
       createRoot(host).render(
         React.createElement(CreateSubscriptionView, {
@@ -758,7 +758,7 @@ test('subscription recovery: reload locks the stored path and conflict clears th
         );
         document.getElementById('root').style.display = 'none';
         const host = document.createElement('div');
-        host.className = 'if-app if-business';
+        host.className = 'if-app pay-room';
         document.body.append(host);
         createRoot(host).render(
           React.createElement(CreateSubscriptionView, {

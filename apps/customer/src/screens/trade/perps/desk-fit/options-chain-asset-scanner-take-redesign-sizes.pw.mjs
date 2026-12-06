@@ -54,6 +54,7 @@ const OPTIONS_CATALOGUE = {
       chanceOfProfit: { buy: '0.2178', sell: '0.7805' },
       delta: '0.3301',
       test: true,
+      quoteSource: null,
       quoteReason: 'no_quote_feed',
     })),
   nextCursor: null,
@@ -224,6 +225,7 @@ for (const { width, height } of [
     const assetTabs = await looks(asset.locator('.scan-tab'));
     expect(assetTabs.map((one) => [one.weight, one.color === one.text1, one.color === one.text2, one.cut])).toEqual([
       ['700', true, false, false],
+      ['400', false, true, false],
       ['400', false, true, false],
       ['400', false, true, false],
       ['400', false, true, false],

@@ -20,13 +20,15 @@ interface LayersDesk {
   t: ReturnType<typeof futuresVenueCopy.useCopy>['t'];
   toTicketOn: DeskParts['toTicketOn'];
   keys: DeskKeys;
+  /** The side the ticket is on now. */
+  side: 'buy' | 'sell';
 }
 
 /** The layers a chart on `shown` draws (ChartLayers), from the account's record as it is `now`. */
 export function chartLayersOf(
   shown: VenueMarket,
   { positions: positionsNow, positionsAnswered, orders: ordersNow, fills: fillsNow }: AccountNow,
-  { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys }: LayersDesk,
+  { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side }: LayersDesk,
 ): ChartLayers {
   const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
   const position = positionsNow.find((p) => p.symbol === shown.symbol);
@@ -40,7 +42,6 @@ export function chartLayersOf(
             position={heldThere}
             openOrders={ordersNow}
             basis={heldThere ? basisIn(heldThere, fillsNow, perps, status) : null}
-            movesInPlace={status.movesTriggersInPlace === true}
             breakeven={(symbol) => void breakeven.run(symbol, 'chart')}
             breakevenBusy={breakeven.busy}
             breakevenNote={breakeven.noteAt('chart', shown.symbol)}
@@ -69,6 +70,7 @@ export function chartLayersOf(
     positionUnread: !positionsAnswered,
     openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
     toTicket: toTicketOn(shown),
+    ticketSide: side,
     flatten: { hold: () => keys.holdFlatten(shown.symbol), letGo: keys.letGoFlatten },
   };
 }

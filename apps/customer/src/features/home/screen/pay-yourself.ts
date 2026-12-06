@@ -8,10 +8,11 @@ import { z } from 'zod';
 import { formatAmount, parseAmount } from '../../../shared/money';
 
 /**
- * The coins Home counts as spendable today: a dollar stablecoin, or dollars. TESTUSD is the stack's TEST chain stand-in
- * for a dollar stablecoin (services/svc-protocol/scripts/seed-test-chain.ts), held only on test stacks.
+ * The coins Home counts as spendable today: a dollar stablecoin (USDC or USDT, wherever a source holds it, as Net worth
+ * counts it), or dollars. TESTUSD is the stack's TEST chain stand-in for a dollar stablecoin
+ * (services/svc-protocol/scripts/seed-test-chain.ts), held only on test stacks.
  */
-const SPENDABLE_ASSETS: readonly string[] = ['USDC', 'USD', 'TESTUSD'];
+const SPENDABLE_ASSETS: readonly string[] = ['USDC', 'USDT', 'USD', 'TESTUSD'];
 /** The asset a pay yourself move withdraws and the partner credits. */
 export const PAY_ASSET = 'USDC';
 

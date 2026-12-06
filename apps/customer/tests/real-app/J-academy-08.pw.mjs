@@ -1,5 +1,6 @@
 // World: restart
 import { test, expect } from './journey.mjs';
+import { academyStaff } from './academy-staff.mjs';
 import { ORIGIN, api, restartWith } from './stack.mjs';
 import { signIn, signUp } from './desk.mjs';
 
@@ -50,20 +51,8 @@ async function write(who, procedure, input) {
   return res.body.result.data;
 }
 
-/** Staff act through Academy's admin door with the stack's TEST founder A, the same door the ops desk uses. */
-let staffDoor;
-async function staff(kind, procedure, input) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, token: await sessions.a.tradeOpsToken() };
-  })();
-  const { ctx, token } = await staffDoor;
-  const res = await ctx.edge[kind]('academy', procedure, input, token);
-  expect(res.status, res.text.slice(0, 300)).toBe(200);
-  return JSON.parse(res.text).result.data;
-}
+/** Staff act through Academy's admin door as the stack's TEST founder A (academy-staff.mjs). */
+const staff = academyStaff();
 
 /** Academy restarted with the stack's TEST post and message limits blank (`off`), or back on them. */
 const academyPostLimits = (on) => restartWith('academy', 'LOCAL_STACK_ACADEMY_POST_LIMITS', on);

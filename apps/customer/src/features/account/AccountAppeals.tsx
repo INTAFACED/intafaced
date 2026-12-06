@@ -4,6 +4,7 @@ import { APPEAL_TEXT_MAX, type Appeal } from '@intafaced/contracts/identity-appe
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
+import { TextAreaField } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
 import { usePreferences } from '../../shared/preferences';
 import { stamp } from '../../shared/time';
@@ -114,23 +115,16 @@ export function AccountAppeals({ restrictions }: { restrictions: readonly Accoun
       )}
       {appealable && mine.windowDays !== null && !openOne && (
         <form onSubmit={(e) => void send(e)} data-testid="account-appeals__form" noValidate>
-          <div className="lt-field">
-            <label htmlFor="appeal-text">
-              <Copy k="textLabel" />
-            </label>
-            <textarea
-              id="appeal-text"
-              name="appeal-text"
-              maxLength={APPEAL_TEXT_MAX}
-              value={text}
-              onChange={(e) => setText(e.currentTarget.value)}
-              aria-describedby="appeal-text-hint"
-              aria-invalid={empty || undefined}
-            />
-            <small id="appeal-text-hint">
-              <Copy k="textHint" params={{ max: String(APPEAL_TEXT_MAX) }} />
-            </small>
-          </div>
+          <TextAreaField
+            id="appeal-text"
+            name="appeal-text"
+            label={<Copy k="textLabel" />}
+            hint={<Copy k="textHint" params={{ max: String(APPEAL_TEXT_MAX) }} />}
+            maxLength={APPEAL_TEXT_MAX}
+            value={text}
+            onChange={setText}
+            aria-invalid={empty || undefined}
+          />
           {empty && (
             <p role="alert">
               <Copy k="textEmpty" />
