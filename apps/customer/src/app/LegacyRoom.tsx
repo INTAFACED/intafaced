@@ -13,6 +13,16 @@ const MoreRoutes = lazyRoom(() => import('../features/more/MoreRoutes').then((mo
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
 
 /**
+ * The personal banking rooms: `/bank` and everything under it but business banking and ramps. They draw on the kit's
+ * parts and their own element defaults on its roles (`features/money/bank-room.css`), not the old element sheet.
+ */
+export function isBankRoom(path: string): boolean {
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  if (pathname !== '/bank' && !pathname.startsWith('/bank/')) return false;
+  return !/^\/bank\/(?:business|ramps)(?:\/|$)/.test(pathname);
+}
+
+/**
  * Renders an old view inside the new shell. Its element selectors (`button`, `a`, `h1`, `table`, …)
  * are scoped to `.legacy-room` in `shared/styles.css`, so they cannot reach new screens.
  * `path` is the OLD route path plus query (for example `/exchange/BTC-USDT`), because the old views read it.
@@ -32,7 +42,7 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
       <AccountRoutes path={path} />
     );
   return (
-    <div className={area === 'pay' ? 'if-business' : 'legacy-room'}>
+    <div className={area === 'money' && isBankRoom(path) ? 'bank-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
       <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
     </div>
   );

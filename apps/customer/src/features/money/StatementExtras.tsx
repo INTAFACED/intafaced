@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useResource } from '../../shared/resource';
+import { Select } from '@intafaced/ui/lit';
 import { Button } from '../../shared/ui';
 import { ServiceOffNotice, NOT_CONNECTED_CODES, type NotConnectedCode } from '../../shared/service-off';
 import { useSession } from '../session';
@@ -85,16 +86,12 @@ export function TaxStatements() {
   return (
     <DepthPanel title={t('taxTitle')} lead={t('taxLead')}>
       <section className="lt-stack" data-testid="tax-statements" aria-label={t('taxTitle')}>
-        <label className="lt-field">
-          <span>{t('taxYear')}</span>
-          <select value={year} onChange={(event) => setYear(Number(event.target.value))}>
-            {Array.from({ length: 6 }, (_, back) => thisYear - back).map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={t('taxYear')}
+          value={String(year)}
+          onChange={(value) => setYear(Number(value))}
+          options={Array.from({ length: 6 }, (_, back) => String(thisYear - back))}
+        />
         {tax.kind === 'loading' && <p role="status">{t('taxLoading')}</p>}
         {tax.kind === 'list' && tax.count === 0 && <p role="status">{t('taxEmpty')}</p>}
         {tax.kind === 'off' && <ServiceOffNotice code={tax.code} action={t('taxAction')} role="status" />}

@@ -286,6 +286,12 @@
   border-color: var(--lit-text-1);
   background: radial-gradient(circle, var(--lit-text-1) 0 0.2143rem, transparent 0.2857rem);
 }
+/* The kit's Radio holds a card's title and its hint in one span: they stack, as they did on the card. */
+.bd-choice > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--if-space-1);
+}
 .bd-choice--off {
   opacity: 0.7;
 }

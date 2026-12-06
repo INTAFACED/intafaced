@@ -89,7 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<div class="bank-room">
 <div lang="en" style="display: contents;">
 <div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
@@ -104,9 +104,9 @@
 <section class="lt-region" data-region="step" aria-label="This step">
 <div>
 <form aria-label="Make a complaint">
-<label class="lt-field">
-<span>What is it about</span>
-<select name="topic">
+<div class="lt-field">
+<label for="_r_3_">What is it about</label>
+<select name="topic" id="_r_3_">
 <option value="account">My account</option>
 <option value="cards">Cards</option>
 <option value="payments">Payments and transfers</option>
@@ -114,18 +114,18 @@
 <option value="support">The support I got</option>
 <option value="other">Something else</option>
 </select>
-</label>
-<label class="lt-field">
-<span>What went wrong</span>
-<textarea name="details" maxlength="5000" rows="6" aria-describedby="complaint-details-hint">
+</div>
+<div class="lt-field">
+<label for="complaint-details">What went wrong</label>
+<textarea name="details" maxlength="5000" id="complaint-details" aria-describedby="complaint-details-hint" rows="6">
 </textarea>
 <small id="complaint-details-hint">At least 10 characters. Say what happened and when.</small>
-</label>
-<label class="lt-field">
-<span>What you want us to do (optional)</span>
-<textarea name="outcome" maxlength="2000" rows="3">
+</div>
+<div class="lt-field">
+<label for="_r_4_">What you want us to do (optional)</label>
+<textarea name="outcome" maxlength="2000" id="_r_4_" rows="3">
 </textarea>
-</label>
+</div>
 <button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Send complaint</button>
 </form>
 </div>

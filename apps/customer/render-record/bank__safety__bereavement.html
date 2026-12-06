@@ -89,7 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<div class="bank-room">
 <div lang="en" style="display: contents;">
 <div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
@@ -104,14 +104,14 @@
 <section class="lt-region" data-region="step" aria-label="This step">
 <div>
 <form aria-label="Report a death">
-<label class="lt-field">
-<span>Full name of the person who died</span>
-<input maxlength="200" autocomplete="off" value="" name="deceasedName">
-</label>
-<label class="lt-field">
-<span>Their email or handle, if you know it (optional)</span>
-<input maxlength="200" autocomplete="off" value="" name="deceasedContact">
-</label>
+<div class="lt-field">
+<label for="_r_3_">Full name of the person who died</label>
+<input maxlength="200" autocomplete="off" id="_r_3_" value="" name="deceasedName">
+</div>
+<div class="lt-field">
+<label for="_r_4_">Their email or handle, if you know it (optional)</label>
+<input maxlength="200" autocomplete="off" id="_r_4_" value="" name="deceasedContact">
+</div>
 <label class="lt-field">
 <span>Date of death</span>
 <span class="lit-date" data-empty="">
@@ -120,9 +120,9 @@
 </span>
 </span>
 </label>
-<label class="lt-field">
-<span>Your relation to them</span>
-<select name="relation">
+<div class="lt-field">
+<label for="_r_5_">Your relation to them</label>
+<select name="relation" id="_r_5_">
 <option value="spouse_or_partner">Spouse or partner</option>
 <option value="child">Child</option>
 <option value="parent">Parent</option>
@@ -131,21 +131,21 @@
 <option value="law_firm">Law firm acting for the estate</option>
 <option value="other">Other</option>
 </select>
-</label>
-<label class="lt-field">
-<span>Your full name</span>
-<input maxlength="200" autocomplete="name" value="" name="reporterName">
-</label>
-<label class="lt-field">
-<span>How we can reach you</span>
-<input maxlength="200" autocomplete="email" aria-describedby="bereavement-contact-hint" value="" name="reporterContact">
+</div>
+<div class="lt-field">
+<label for="_r_6_">Your full name</label>
+<input maxlength="200" autocomplete="name" id="_r_6_" value="" name="reporterName">
+</div>
+<div class="lt-field">
+<label for="bereavement-contact">How we can reach you</label>
+<input maxlength="200" autocomplete="email" id="bereavement-contact" aria-describedby="bereavement-contact-hint" value="" name="reporterContact">
 <small id="bereavement-contact-hint">An email address or phone number.</small>
-</label>
-<label class="lt-field">
-<span>Anything else we should know (optional)</span>
-<textarea name="details" maxlength="5000" rows="4">
+</div>
+<div class="lt-field">
+<label for="_r_7_">Anything else we should know (optional)</label>
+<textarea name="details" maxlength="5000" id="_r_7_" rows="4">
 </textarea>
-</label>
+</div>
 <button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Send report</button>
 </form>
 </div>

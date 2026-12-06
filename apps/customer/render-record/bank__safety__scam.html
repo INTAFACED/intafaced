@@ -89,7 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<div class="bank-room">
 <div lang="en" style="display: contents;">
 <div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
@@ -104,29 +104,29 @@
 <section class="lt-region" data-region="step" aria-label="This step">
 <div>
 <form aria-label="Report a scam">
-<label class="lt-field">
-<span>Have you sent money</span>
-<select name="when">
+<div class="lt-field">
+<label for="_r_3_">Have you sent money</label>
+<select name="when" id="_r_3_">
 <option value="after_sending">Yes, I already sent money</option>
 <option value="before_sending">No, someone is asking me to</option>
 </select>
-</label>
-<label class="lt-field">
-<span>Amount</span>
-<input inputmode="decimal" autocomplete="off" value="" name="amount">
-</label>
-<label class="lt-field">
-<span>Currency or asset</span>
-<input autocomplete="off" maxlength="16" value="USDT" name="asset">
-</label>
-<label class="lt-field">
-<span>Transfer reference</span>
-<input autocomplete="off" maxlength="64" aria-describedby="scam-transfer-hint" value="" name="transfer">
+</div>
+<div class="lt-field">
+<label for="_r_4_">Amount</label>
+<input inputmode="decimal" autocomplete="off" id="_r_4_" value="" name="amount">
+</div>
+<div class="lt-field">
+<label for="_r_5_">Currency or asset</label>
+<input autocomplete="off" maxlength="16" id="_r_5_" value="USDT" name="asset">
+</div>
+<div class="lt-field">
+<label for="scam-transfer">Transfer reference</label>
+<input autocomplete="off" maxlength="64" id="scam-transfer" aria-describedby="scam-transfer-hint" value="" name="transfer">
 <small id="scam-transfer-hint">The reference on the transfer’s receipt, letters and numbers. It must be a transfer you sent.</small>
-</label>
-<label class="lt-field">
-<span>How they contacted you</span>
-<select name="contactedBy">
+</div>
+<div class="lt-field">
+<label for="_r_6_">How they contacted you</label>
+<select name="contactedBy" id="_r_6_">
 <option value="phone_call">A phone call</option>
 <option value="text_message">A text message</option>
 <option value="email">An email</option>
@@ -135,12 +135,12 @@
 <option value="in_person">In person</option>
 <option value="other">Another way</option>
 </select>
-</label>
-<label class="lt-field">
-<span>What happened (optional)</span>
-<textarea name="details" maxlength="5000" rows="5">
+</div>
+<div class="lt-field">
+<label for="_r_7_">What happened (optional)</label>
+<textarea name="details" maxlength="5000" id="_r_7_" rows="5">
 </textarea>
-</label>
+</div>
 <button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Send scam report</button>
 </form>
 </div>
