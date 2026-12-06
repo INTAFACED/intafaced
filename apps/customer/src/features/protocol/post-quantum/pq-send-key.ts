@@ -11,7 +11,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const slot = (owner: string, account: string) => `pq-send-unknown:${owner.toLowerCase()}:${account.toLowerCase()}`;
 
 /** The kept key for this wallet's sends into this account, or null; anything else stored there reads as none. */
-export function keptPqSendKey(owner: string, account: string, storage: Store = localStorage): string | null {
+function keptPqSendKey(owner: string, account: string, storage: Store = localStorage): string | null {
   try {
     const kept = storage.getItem(slot(owner, account));
     return kept !== null && kept.startsWith(`pq-send:${owner.toLowerCase()}:`) ? kept : null;
