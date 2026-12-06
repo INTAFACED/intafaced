@@ -175,6 +175,8 @@ export const passedAfterFailing = (t) => {
 export const testPassed = (t) => t.status === 'expected' || (t.status === 'flaky' && passedAfterFailing(t));
 /** A journey test file, as the real-app folder names them. */
 const PARTIAL_JOURNEY_FILE = /^J-[a-z0-9-]+\.pw\.mjs$/;
+/** Whether a run file's name is a journey file's. Main trust leaves these to the verdict (post-merge-trust.mjs, #14211). */
+export const isJourneyFile = (file) => PARTIAL_JOURNEY_FILE.test(file);
 /** Any run file in the real-app folder, a journey's or a look sweep's. */
 const RUN_FILE_NAME = /^[A-Za-z0-9._-]+\.pw\.mjs$/;
 /**
