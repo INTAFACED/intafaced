@@ -102,4 +102,14 @@ describe('every field draws a day through DateInput', () => {
     expect(html(<Field label="Name" value="x" onChange={none} />)).not.toContain('lit-date');
     expect(html(<TextField label="At" type="datetime-local" value="2026-11-23T14:05" onChange={none} />)).toContain('class="lit-date"');
   });
+
+  it("a month field writes its month by name in the page's language, never the browser's digits (#14110)", () => {
+    expect(html(<DateOrInput type="month" value="2026-09" onChange={none} />)).toContain('class="lit-date"');
+    const field = html(<Field label="Month" type="month" value="2026-09" onChange={none} />);
+    expect(field).toContain('class="lit-date"');
+    expect(field).toContain('type="month"');
+    expect(field).toContain(`data-shown="${formatDateValue('2026-09', 'month')}"`);
+    expect(formatDateValue('2026-09', 'month', 'en')).toBe('Sep 2026');
+    expect(html(<TextField label="Month" type="month" value="2026-09" onChange={none} />)).toContain('class="lit-date"');
+  });
 });
