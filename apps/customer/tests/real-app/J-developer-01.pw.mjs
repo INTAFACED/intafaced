@@ -179,6 +179,7 @@ const readDownload = async (download) => Buffer.concat(await (await download.cre
 
 test(`${J} #1 opens /developers: sections per audience with an access statement each, no section hidden, and an unbuilt section names its blocker`, async ({
   page,
+  stepPicture,
 }) => {
   const portal = await portalSections(page);
   // The portal's own list has every audience, each with its sections.
@@ -229,6 +230,10 @@ test(`${J} #1 opens /developers: sections per audience with an access statement 
     }
   }
 
+  // The step's screen is the portal home with every audience's sections: its picture is taken here, before the step opens
+  // each section.
+  await stepPicture();
+
   // Each section opens as itself. A section not yet built shows its named blocker and links to a real slice id.
   const sliceIds = new Set(JSON.parse(readFileSync(path.join(ROOT, 'docs/roadmap/slices.json'), 'utf8')).map((slice) => slice.id));
   for (const section of all) {
@@ -244,11 +249,10 @@ test(`${J} #1 opens /developers: sections per audience with an access statement 
         `No page is published for this section. It is waiting on ${section.blocker}.`,
       );
     } else if (section.href !== section.route) {
-      // A section published elsewhere links to that page, and the page opens as itself.
+      // A section published elsewhere links to that page. The page is another area's room (merchant payments, business
+      // cards) that the beta leaves out, so the step stays in the portal; that the link lands on a room the app routes is
+      // proven below the browser (src/features/developers/developers.test.tsx, "links every section published elsewhere").
       await expect(main.getByRole('link', { name: /Open the published page/ }), section.title).toHaveAttribute('href', section.href);
-      await page.goto(section.href);
-      await expect(page.getByRole('main').getByRole('heading').first(), section.href).toBeVisible();
-      await expect(page.getByRole('heading', { name: /No such (developer )?page/ }), section.href).toHaveCount(0);
     }
   }
 });
