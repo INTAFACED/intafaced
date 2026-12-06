@@ -350,7 +350,9 @@
   color: var(--text);
   pointer-events: none;
 }
-/* The Volume line at the plot's top corner, with the key that folds the volume pane away and brings it back (S01). */
+/* The Volume line at the plot's top corner, with the key that folds the volume pane away and brings it back (S01). The
+   word is plain bold text on the panel, no fill behind it, its first letter in line with the Long key's start above it:
+   S01 measures it 38.5 wide with an 8px ascender, about 11px (issue 12921). */
 .chart-body > .volume-line {
   position: absolute;
   z-index: 2;
@@ -360,15 +362,10 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 0.285714286rem;
-  color: var(--text);
-  font-size: 0.857142857rem;
-  font-weight: 500;
+  color: var(--lit-text);
+  font-size: 0.785714286rem;
+  font-weight: 700;
   pointer-events: none;
-}
-.chart-body > .volume-line > span {
-  padding-inline: 0.285714286rem;
-  border-radius: var(--lit-radius-key);
-  background: var(--lit-solid-bg-raised);
 }
 .chart-body > .volume-line > .volume-fold {
   display: grid;
