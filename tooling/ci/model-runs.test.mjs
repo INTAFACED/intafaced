@@ -25,16 +25,12 @@ const RUNS = {
     'code-lock-lost',
     'broken-reverted-not-final', // #10183: a reverted receipt gives the hold back only once final
     'broken-nosigner-closes-held', // #12895: with no signer, a key holding signed bytes is not closed
-    'shallow-settle', // #14175: a reconcile settles below the rail's depth (open finding, expected to fail its rule)
-    'shallow-settle-fixed',
+    'before-14191-shallow-settle', // #14175: a reconcile settled below the rail's depth, before #14191
   ],
   'services/svc-trade/model/check.sh': [
-    'code-amend', // an amend that lowers the quantity releases part of the hold (applyNativeAmendHold)
-    'broken-close-skips-paid-check', // #12402: finalize refuses while a written fill is not booked (assertFillsPaid)
     'broken-sweep-skips-unpaid', // #12402: sweepUnbookedFills pays a fill the bus gave up on
     'broken-sweep-skips-held-closes', // #12402: retryHeldCloses closes an order a refusal held open
-    'broken-amend-skips-fill-wait', // the amend waits for the fills the engine executed
-    'broken-amend-release-unkeyed', // the amend's release is keyed by its version
+    'broken-amend-retry-reposts', // an amend's retry reads its release back by key, never posts it again
   ],
 };
 

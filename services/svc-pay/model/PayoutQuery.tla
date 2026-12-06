@@ -20,7 +20,7 @@
 \* The chain (#10183): a broadcast transaction waits in the pool, then is mined and either moves the value or reverts. Until
 \* its receipt is at the rail's depth (`minConfirmations`, `final`) a reorg can put it back in the pool, where the same
 \* signed bytes are mined again and may come out the other way. A journalled hash is read by its receipt: moved is
-\* `sent` at any depth; reverted is `reverted` once final, `unknown` before; no receipt is `unknown`.
+\* `sent` once final (#14191), reverted is `reverted` once final, either is `unknown` before; no receipt is `unknown`.
 \*
 \* CanSwitch (#12895): the payer's chain can go watch-only (no signer, custody off) and later get its signer back. With
 \* no signer a send closes the key first: closed, it refuses (`pay.signer_unset`); signed bytes or a hash already
@@ -143,11 +143,11 @@ PRetry == /\ ppc = "dead" /\ signed /\ ~hashed /\ ~closed /\ ~failed /\ ~settled
 RLock == /\ rpc \in {"idle", "wait"} /\ (rpc = "wait" => seen # View)
          /\ lock = NULL /\ dispatched /\ ~failed /\ ~settled /\ lock' = "reconciler" /\ rpc' = "query"
          /\ UNCHANGED <<chainVars, book, signer, fresh, seen, ppc, restarts>>
-\* queryPayout. A journalled hash is read by its receipt (sendDepth): moved -> sent; reverted -> reverted once final,
-\* unknown before; no receipt -> unknown. lookupSend: signed bytes -> unknown; else not_sent. Fixed: a not_sent answer
+\* queryPayout. A journalled hash is read by its receipt (sendDepth): moved -> sent and reverted -> reverted, each once
+\* final, unknown before (#14191); no receipt -> unknown. lookupSend: signed bytes -> unknown; else not_sent. Fixed: a not_sent answer
 \* closes the key in the same step; without TakesPending a key a send has claimed -> unknown, with it the claim is
 \* taken and the answer is not_sent.
-Answer == IF hashed THEN (IF chain = "moved" THEN "sent" ELSE IF chain = "reverted" /\ final THEN "reverted" ELSE "unknown")
+Answer == IF hashed THEN (IF chain = "moved" /\ final THEN "sent" ELSE IF chain = "reverted" /\ final THEN "reverted" ELSE "unknown")
           ELSE IF signed THEN "unknown"
           ELSE IF Fixed /\ ~TakesPending /\ claimed /\ ~closed THEN "unknown" ELSE "not_sent"
 \* not_sent or reverted: post the reverse (keyed: once) and mark the settlement failed. sent: settle. unknown: the hold

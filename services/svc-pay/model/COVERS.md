@@ -5,7 +5,7 @@
 - **NeverPaidTwice** (the promise): a payout's value never both moves on the chain and comes back.
 - **ReversedOnce**: the money goes back once.
 - **SignedOnce**: one transaction is signed for the key.
-- **PaidOutMoved**: a payout settled as paid out moved its value, once its transaction is final. The code breaks it today (#14175, below).
+- **PaidOutMoved**: a payout settled as paid out moved its value, once its transaction is final. This model found it broken (#14175), fixed by #14191 (below).
 - **No dead end** (TLC's deadlock check, on in every run): the only state with no step out is `Done`, both stopped and the held money answered (settled, given back, or never held). The `before-8828-ends` run keeps the dead end #8828 fixed.
 
 NeverPaidTwice said "never both sent and given back" until #13651. Since #10183 the code gives back the hold of a send that left and reverted at the rail's depth, so "sent" now means the value moved.
@@ -18,22 +18,21 @@ services/svc-pay/model/check.sh
 
 It needs Java 11 or later (`java` on the PATH, or `JAVA=/path/to/java`). It downloads the TLA+ tools pinned to v1.7.4 by URL and SHA-256 into `~/.cache/intafaced-tla`. It takes a few seconds. `SHOW_TRACE=1` prints the order of events for each violation.
 
-| Run                              | What                                                                                | Expected                                 |
-| -------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------- |
-| `code-lock-held`                 | the code, the lock never lost, the payer dying and retrying, reorgs, signer switch  | no error (2,218 distinct states)         |
-| `code-lock-lost`                 | the code, the lock's connection may drop, every rule                                | no error (5,587 distinct states)         |
-| `shallow-settle`                 | the code, PaidOutMoved                                                              | **PaidOutMoved violated**: #14175, open  |
-| `shallow-settle-fixed`           | `sent` only at the rail's depth, the lock may drop, every rule                      | no error                                 |
-| `before-8828-ends`               | before #8828 (`TakesPending = FALSE`): a claimed key is unknown                     | **deadlock reached**: the #8828 finding  |
-| `open-lock-held`                 | before #8604 (`not_sent` left the key open), the lock held                          | no error                                 |
-| `open-lock-lost`                 | before #8604, the lock may drop, the promise                                        | **NeverPaidTwice violated**: the finding |
-| `open-lock-lost-kept`            | before #8604, the lock may drop, every other rule                                   | no error                                 |
-| `broken-no-signed-check`         | `lookupSend` ignores the journalled signed bytes                                    | NeverPaidTwice violated                  |
-| `broken-reverse-unkeyed`         | the reverse is not keyed                                                            | ReversedOnce violated                    |
-| `broken-resign-on-pending`       | a retry finding a pending claim signs again instead of stalling                     | SignedOnce violated                      |
-| `broken-putsigned-ignores-close` | `putSigned` does not need the pending claim, the lock may drop                      | NeverPaidTwice violated                  |
-| `broken-reverted-not-final`      | #10183 without its depth check: a reverted receipt gives the hold back before final | NeverPaidTwice violated                  |
-| `broken-nosigner-closes-held`    | #12895 closing a key that holds signed bytes                                        | deadlock reached: the hold is stuck      |
+| Run                              | What                                                                                | Expected                                      |
+| -------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------- |
+| `code-lock-held`                 | the code, the lock never lost, the payer dying and retrying, reorgs, signer switch  | no error (2,170 distinct states)              |
+| `code-lock-lost`                 | the code, the lock's connection may drop, every rule                                | no error (5,305 distinct states)              |
+| `before-14191-shallow-settle`    | before #14191: `sent` at any depth, PaidOutMoved                                    | **PaidOutMoved violated**: the #14175 finding |
+| `before-8828-ends`               | before #8828 (`TakesPending = FALSE`): a claimed key is unknown                     | **deadlock reached**: the #8828 finding       |
+| `open-lock-held`                 | before #8604 (`not_sent` left the key open), the lock held                          | no error                                      |
+| `open-lock-lost`                 | before #8604, the lock may drop, the promise                                        | **NeverPaidTwice violated**: the finding      |
+| `open-lock-lost-kept`            | before #8604, the lock may drop, every other rule                                   | no error                                      |
+| `broken-no-signed-check`         | `lookupSend` ignores the journalled signed bytes                                    | NeverPaidTwice violated                       |
+| `broken-reverse-unkeyed`         | the reverse is not keyed                                                            | ReversedOnce violated                         |
+| `broken-resign-on-pending`       | a retry finding a pending claim signs again instead of stalling                     | SignedOnce violated                           |
+| `broken-putsigned-ignores-close` | `putSigned` does not need the pending claim, the lock may drop                      | NeverPaidTwice violated                       |
+| `broken-reverted-not-final`      | #10183 without its depth check: a reverted receipt gives the hold back before final | NeverPaidTwice violated                       |
+| `broken-nosigner-closes-held`    | #12895 closing a key that holds signed bytes                                        | deadlock reached: the hold is stuck           |
 
 The historical runs (`before-8828-ends`, `open-*`, broken 1 to 4) keep the signer on (`CanSwitch = FALSE`), as the code was then.
 
@@ -59,11 +58,9 @@ A journalled hash says only that the send left. `queryPayout` reads its receipt 
 
 With no signer, `send` closes the key before it refuses (`pay.signer_unset`), so a refusal on the payer's own fresh dispatch gives the hold back with nothing sent. Signed bytes or a hash already journalled make `close` answer `held`, and the send throws: the hold waits until a signer is back and a retry resends the same bytes (`PRetry`). Closing such a key would strand the hold for good (`broken-nosigner-closes-held`). After an earlier dispatch a refusal never gives the hold back (`payoutSettlement`'s `priorDispatched`).
 
-## The open finding (#14175)
+## The shallow settle (found here, #14175; fixed, #14191)
 
-`queryPayout` answers `sent` for a mined, unreverted send at any depth, and `reconcileDispatchedPayout` settles it; the payer itself waits for the rail's depth. Run `shallow-settle`, `SHOW_TRACE=1`: the payer broadcasts, the transaction is mined, the payer journals the hash and dies; the reconciler hears `sent` at depth 1 and settles; a reorg mines the same bytes again and they revert, now final. The payout reads paid out with nothing moved. Answering `sent` only at the depth keeps every rule (`shallow-settle-fixed`). When #14175 lands, `shallow-settle` changes to expect a pass.
-
-A `not_sent` answer carries `KeyClosed`, a value only `BroadcastStore.close` makes (`ChainSendLookup` in `services/svc-pay/src/rails/chain-port.ts`), so a chain port cannot answer `not_sent` without closing the key: #8604's mistake no longer compiles.
+Before #14191, `queryPayout` answered `sent` for a mined, unreverted send at any depth, and `reconcileDispatchedPayout` settled it; the payer itself waits for the rail's depth. Run `before-14191-shallow-settle`, `SHOW_TRACE=1`: the payer broadcasts, the transaction is mined, the payer journals the hash and dies; the reconciler hears `sent` at depth 1 and settles; a reorg mines the same bytes again and they revert, now final. The payout read paid out with nothing moved. The fix (now the code): below `minConfirmations` a success is `unknown` and the hold stays; every run of the code keeps PaidOutMoved.
 
 ## What it covers
 
@@ -87,7 +84,7 @@ The merchant payout's hold is on a customer account, so `LEDGER_CUSTODY_LAYER` (
 
 ## Last confirmed
 
-Against `992cefd637` (#13651), 6 Dec 2026 (`check.sh`, TLC 1.7.4, Java 21: every run as expected).
+Against `6bbe094010` (#13651), 6 Dec 2026 (`check.sh`, TLC 1.7.4, Java 21: every run as expected).
 
 **Out of date since:** nothing.
 

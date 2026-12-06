@@ -5,7 +5,16 @@ import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { api, journeyState, restartService, signOutBrowser, stackUrl, startService, stopService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
-import { otherTraderKey, otherTraderRun, testDeposit, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
+import {
+  otherTraderKey,
+  otherTraderRun,
+  sameDecimal,
+  testDeposit,
+  venueBalance,
+  venueForThisFile,
+  venueInfo,
+  venueRecord,
+} from './venue.mjs';
 import { device, openRoom, recorded } from './embedded-wallet.mjs';
 import { asBeta } from './as-beta.mjs';
 import { aboutYou, reachAboutYou, sheet } from './way-in.mjs';
@@ -80,6 +89,12 @@ async function disconnectVenue(who, address) {
 }
 
 const panel = (page) => page.locator('[data-panel="embedded-wallet"]');
+/** Every wallet signature the provider is asked for: a message (`/client/sign`) or typed data (`/client/signtyped`). */
+const WALLET_SIGN = /^\/__test-wallet-provider\/client\/sign(typed)?$/;
+/** The device's passkey `credential` as the device holds it now (its signCount rises each time it answers). */
+const passkeyOf = (held, credential) => held.find((c) => c.credentialId === credential.credentialId);
+/** The device reports a credential id in base64; the page sends it to the provider in base64url. */
+const boundId = (credential) => Buffer.from(credential.credentialId, 'base64').toString('base64url');
 
 const card = (page) => page.getByRole('dialog', { name: 'Your wallet', exact: true });
 
@@ -283,10 +298,17 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
     try {
       const page = await context.newPage();
       const signs = [];
-      page.on('request', (r) => r.url().includes('/__test-wallet-provider/client/sign') && signs.push(r.url()));
-      const { who } = await newOnCard(page, beta ? 'jw22bt' : 'jw22ln');
+      page.on(
+        'request',
+        (r) => WALLET_SIGN.test(new URL(r.url()).pathname) && signs.push({ path: new URL(r.url()).pathname, body: r.postDataJSON() }),
+      );
+      const { who, phone } = await newOnCard(page, beta ? 'jw22bt' : 'jw22ln');
       await card(page).getByRole('button', { name: 'Create with a passkey', exact: true }).click();
-      await card(page).getByRole('button', { name: 'Sign to connect', exact: true }).click({ timeout: 30_000 });
+      const connect = card(page).getByRole('button', { name: 'Sign to connect', exact: true });
+      await expect(connect).toBeVisible({ timeout: 30_000 });
+      const [credential] = await phone.held();
+      const passkeyUses = credential.signCount;
+      await connect.click();
       const done = page.getByRole('dialog', { name: 'You’re in.', exact: true });
       await expect(done).toBeVisible({ timeout: 30_000 });
       const { wallet } = await recorded(who);
@@ -294,11 +316,22 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
       const expiresAt = await done.getByTestId('embedded-venue-expires').getAttribute('datetime');
       expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now());
       expect(signs, 'one signature connects it').toHaveLength(1);
+      // After the passkey: the device's passkey for this wallet answered, and the one signature carried its assertion.
+      expect(passkeyOf(await phone.held(), credential).signCount, 'the passkey approved the signature').toBeGreaterThan(passkeyUses);
+      expect(signs[0]).toMatchObject({
+        path: '/__test-wallet-provider/client/sign',
+        body: { walletId: wallet.providerWalletId, assertion: { credentialId: boundId(credential) } },
+      });
       const { chainId } = await venueInfo();
       expect(await venueConnections(who)).toEqual([
         { address: wallet.address, chainId, connectedAt: expect.any(String), expiresAt, status: 'live', holdsKey: false },
       ]);
+      // The venue's own record, as J-wallet-09 #2: the one signature gave no agent key for the new wallet, so only its own
+      // key can act for its account there.
+      expect((await onVenue(wallet.address)).agents, 'the venue knows no agent key for the wallet the card connected').toEqual([]);
       if (beta) {
+        // The send itself is the beta host's (tooling/beta/beta-testnet.mjs TESTNET_GRANT, to the wallet's address once the
+        // trading checks pass, proven by beta-testnet.test.mjs); a test stack has no testnet funder, so the card's words are read.
         await expect(done.getByText('25 TEST USDC is on its way to your wallet', { exact: true })).toBeVisible();
         await expect(done).toContainText('This is test money on the venue’s test network.');
         await stepPicture(page);
@@ -313,6 +346,9 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         await expect(free).toHaveAttribute('data-value', '0');
         await expect(review).toBeEnabled();
         expect(await testDeposit(wallet.address, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+        // The venue's own record of the wallet's USDC, read on loopback, holds the 1000 free that the ticket then shows.
+        const held = await venueBalance(wallet.address, 'USDC');
+        expect(sameDecimal(held.free, '1000'), `the venue holds ${held.free} USDC free for the wallet`).toBe(true);
         await expect(free).toHaveAttribute('data-value', '1000', { timeout: 30_000 });
         await expect(review).toBeEnabled();
       } else {
@@ -333,10 +369,13 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
 test(`${J} #4 signs to connect it to the venue account: connected with its expiry, as J-wallet-09 #2, from the same address, after the passkey`, async ({
   page,
 }) => {
-  const { who, address, credential } = walletState();
-  await device(page, [credential]);
+  const { who, address, walletId, credential } = walletState();
+  const phone = await device(page, [credential]);
   const signs = [];
-  page.on('request', (r) => r.url().includes('/__test-wallet-provider/client/sign') && signs.push(r.url()));
+  page.on(
+    'request',
+    (r) => WALLET_SIGN.test(new URL(r.url()).pathname) && signs.push({ path: new URL(r.url()).pathname, body: r.postDataJSON() }),
+  );
   await openRoom(page, who);
   await expect(panel(page).locator('[data-embedded-address]')).toHaveText(address);
   // A connection left live from an earlier run of this step is ended first, so this step makes one.
@@ -344,12 +383,19 @@ test(`${J} #4 signs to connect it to the venue account: connected with its expir
     await disconnectVenue(who, address);
     await page.reload();
   }
+  const passkeyUses = passkeyOf(await phone.held(), credential).signCount;
   await page.getByRole('button', { name: 'Connect to the venue', exact: true }).click();
   const expires = page.getByTestId('embedded-venue-expires');
   await expect(expires).toBeVisible({ timeout: 20_000 });
   const expiresAt = await expires.getAttribute('datetime');
   expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now());
   expect(signs).toHaveLength(1);
+  // After the passkey: the wallet's passkey on this device answered, and the one signature carried its assertion.
+  expect(passkeyOf(await phone.held(), credential).signCount, 'the passkey approved the signature').toBeGreaterThan(passkeyUses);
+  expect(signs[0]).toMatchObject({
+    path: '/__test-wallet-provider/client/sign',
+    body: { walletId, assertion: { credentialId: boundId(credential) } },
+  });
   // svc-protocol's venue connection, J-wallet-09's record: this wallet's address, live, holding no key, on the chain the
   // venue's own signatures name.
   const { chainId } = await venueInfo();

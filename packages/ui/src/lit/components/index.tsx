@@ -67,12 +67,17 @@ export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   /** sm: a dense desk or table control. */
   size?: 'sm' | 'md' | 'lg';
   block?: boolean;
+  /**
+   * flush: a quiet button standing alone under a section's text (a "Show more") starts its words at the text's edge:
+   * it moves back by its own side padding, so the press area keeps its size and only its place changes.
+   */
+  flush?: boolean;
   /** Working: the button stays in focus order, says it is busy and takes no click (no second submit, no second action). */
   busy?: boolean;
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { tone = 'secondary', size = 'md', block, busy = false, className, type = 'button', onClick, ...rest },
+  { tone = 'secondary', size = 'md', block, flush, busy = false, className, type = 'button', onClick, ...rest },
   ref,
 ) {
   return (
@@ -97,6 +102,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       data-tone={tone}
       data-size={size}
       data-block={block || undefined}
+      data-flush={flush || undefined}
     />
   );
 });

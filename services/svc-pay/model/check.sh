@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Model-checks PayoutQuery.tla: the code keeps every rule, the lock held or lost; each fixed finding fails before its fix;
-# each deliberately broken variant fails on the rule it breaks; the open finding (a shallow settle) fails until it is
-# fixed. Exit 0 only when all of that holds. Needs Java 11+ (`java` on PATH, or $JAVA).
+# each deliberately broken variant fails on the rule it breaks. Exit 0 only when all of that holds. Needs Java 11+ (`java` on PATH, or $JAVA).
 # The TLA+ tools are pinned to v1.7.4 by URL and SHA-256 and cached in ${TLA_CACHE:-~/.cache/intafaced-tla}.
 set -euo pipefail
 
@@ -27,7 +26,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failed=0
 couldnt=0
-ALL="NeverPaidTwice ReversedOnce SignedOnce"
+ALL="NeverPaidTwice ReversedOnce SignedOnce PaidOutMoved"
 
 # The whole counterexample of a run that broke a rule, from the line that names the break to the end; a run that
 # names none prints its last 80 lines.
@@ -71,16 +70,11 @@ run() {
 }
 
 # The code: not_sent closes the key (#8604) and takes a claim with no signed bytes (#8828); a reverted send gives the hold
-# back once final (#10183); a chain with no signer closes the key before it refuses (#12895). Every rule holds, the lock
-# held or lost, the payer dying and retrying, reorgs and the signer going and coming back included, and no state is
+# back once final (#10183) and a moved one settles once final (#14191); a chain with no signer closes the key before it
+# refuses (#12895). Every rule holds, the lock held or lost, the payer dying and retrying, reorgs and the signer going and coming back included, and no state is
 # left with the hold stuck (the deadlock check is on).
 run code-lock-held FALSE TRUE "$ALL" pass
 run code-lock-lost TRUE TRUE "$ALL" pass
-# The open finding: a reconcile settles a send mined but not yet at the rail's depth (queryPayout answers `sent` at any
-# depth); a reorg then mines the same bytes reverted, and the payout reads paid out though nothing moved. The payer
-# itself waits for the depth. With `sent` only at the depth, the rule holds.
-run shallow-settle FALSE TRUE PaidOutMoved PaidOutMoved
-run shallow-settle-fixed TRUE TRUE "$ALL PaidOutMoved" pass 's/IF chain = "moved" THEN "sent"/IF chain = "moved" \/\\ final THEN "sent"/'
 # Before #8828 (a query answered unknown for any claimed key): a send that claimed its key and died or whose signer threw
 # before journalling signed bytes left the payout with no step out: every retry's claim stalls, every query answers
 # unknown, the hold stays.
@@ -90,6 +84,9 @@ TAKES=FALSE SWITCH=FALSE run before-8828-ends FALSE TRUE "$ALL" deadlock
 SWITCH=FALSE run open-lock-held      FALSE FALSE "$ALL" pass
 SWITCH=FALSE run open-lock-lost      TRUE FALSE NeverPaidTwice NeverPaidTwice
 SWITCH=FALSE run open-lock-lost-kept TRUE FALSE "ReversedOnce SignedOnce" pass
+# Before #14191 (a found finding of this model, #14175): a reconcile settled a send mined but not yet at the rail's depth;
+# a reorg then mined the same bytes reverted, and the payout read paid out though nothing moved.
+run before-14191-shallow-settle FALSE TRUE PaidOutMoved PaidOutMoved 's/IF chain = "moved" \/\\ final THEN "sent"/IF chain = "moved" THEN "sent"/'
 
 # Broken on purpose, each failing on the rule it exists for.
 # 1. lookupSend ignores the journalled signed bytes: a payer that died after its broadcast, before journalling the hash,
