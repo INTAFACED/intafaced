@@ -281,7 +281,7 @@ function isOwnSubAccountKey(kind: VenueIntent['kind'], key: string): boolean {
  * amount the deploy wizard stated from their main account into the run's own sub-account, once, before the run's agent
  * permission is signed. Only the live run stores one (`assertLiveRunKey`), and only as a move into a sub-account.
  */
-export const LIVE_FUND_KEY_PREFIX = 'algo:fund:';
+const LIVE_FUND_KEY_PREFIX = 'algo:fund:';
 
 function isLiveFundMove(kind: VenueIntent['kind'], caller: DoorCaller | undefined, key: string): boolean {
   return kind === 'sub_account_transfer' && caller?.liveRun === true && key.startsWith(LIVE_FUND_KEY_PREFIX);
