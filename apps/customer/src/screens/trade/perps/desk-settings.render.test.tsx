@@ -604,6 +604,48 @@ describe('the settings dialog’s Chart pages', () => {
     expect(held.chart).toEqual({ gridLines: false });
   });
 
+  it('J-12921 Trading: Open P&L % carries an (i) saying how the percent is worked out, and pressing it never picks percent (S07d)', () => {
+    held = { chart: { gridLines: false } };
+    draw();
+    openChart('trading');
+    const tip = testId<HTMLButtonElement>('perps-settings-chart-pnlUnit-percent-tip');
+    expect(tip, 'the redesign draws an (i) beside Open P&L % (S07d)').not.toBeNull();
+    expect(tip!.getAttribute('aria-label')).toBe('How the percent is worked out');
+    const described = document.getElementById(tip!.getAttribute('aria-describedby')!);
+    expect(described!.textContent).toBe(
+      'The position’s open P&L divided by its entry value, the entry price times the size, to two places.',
+    );
+    expect(testId('perps-settings-chart-pnlUnit-amount-tip'), 'Amount needs no (i)').toBeNull();
+    act(() => tip!.click());
+    expect(tip!.getAttribute('aria-expanded')).toBe('true');
+    expect(box('pnlUnit-percent').checked, 'the (i) sits outside the option, so pressing it picks nothing').toBe(false);
+    expect(held.chart).toEqual({ gridLines: false });
+  });
+
+  it('J-12921 Trading: "Include option positions on underlying" is a tick after Open P&L %, off and disabled, its (i) saying why (S07d)', () => {
+    held = { chart: { gridLines: false } };
+    draw();
+    openChart('trading');
+    expect(testId('perps-settings-chart-optionPositions'), 'the redesign carries the tick on the Trading page (S07d, C96)').not.toBeNull();
+    const tick = box('optionPositions');
+    expect(tick.closest('label')!.textContent).toBe('Include option positions on underlying');
+    expect(tick.checked, 'no option position can be read, so it is never shown on').toBe(false);
+    expect(tick.disabled).toBe(true);
+    const ids = [...document.querySelectorAll('[data-testid^="perps-settings-chart-"]')].map((n) => n.getAttribute('data-testid'));
+    const at = (id: string) => ids.indexOf(`perps-settings-chart-${id}`);
+    expect(at('pnlUnit-percent')).toBeLessThan(at('optionPositions'));
+    expect(at('optionPositions')).toBeLessThan(at('stackLabels'));
+    const tip = testId<HTMLButtonElement>('perps-settings-chart-optionPositions-tip')!;
+    expect(tip.getAttribute('aria-label')).toBe('Why option positions are off');
+    expect(document.getElementById(tip.getAttribute('aria-describedby')!)!.textContent).toBe(
+      'There is no way to read your open option positions, so none can be drawn on their underlying’s chart.',
+    );
+    act(() => tick.closest('label')!.click());
+    act(() => tip.click());
+    expect(tick.checked, 'neither the row nor its (i) turns it on').toBe(false);
+    expect(held.chart, 'nothing is written').toEqual({ gridLines: false });
+  });
+
   it('Trading: option orders on the underlying are on by default; off is written to the account, Reset turns them back on', () => {
     held = { chart: { gridLines: false } };
     draw();

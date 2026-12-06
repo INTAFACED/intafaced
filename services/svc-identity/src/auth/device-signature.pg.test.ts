@@ -449,21 +449,106 @@ if (!(await postgresAvailable(URL))) {
     await expect(stepUp({ ...rest, signature: good })).rejects.toMatchObject({ code: 'auth.device_signature_invalid' });
   });
 
-  it('actionApproval.createSamePerson, which proves its factor through auth.stepUp, approves nothing unsigned on a keyed device', async () => {
+  // A key id is a uuid, and both paths judge it through one helper, so an upper-case spelling approves on each.
+  // Each outcome is read as a value, what was approved or the refusal's code, so a refusal fails the test's own expect.
+  it('the withdrawal token takes an upper-case spelling of the key id', async () => {
     const user = await newUser();
-    await addKey(user);
+    const key = await addKey(user);
+    const challenge = await deviceKeys.challenge(user.principal);
+    if (!challenge.required) throw new Error('a device with a key is asked to sign');
+    const signature = key.sign(deviceApprovalMessage({ keyId: key.keyId, challengeId: challenge.challengeId, ...WITHDRAW_TOKEN_APPROVAL }));
+    const outcome = await auth
+      .stepUp({
+        ...user.who,
+        totpCode: code(user.secret),
+        deviceApproval: { keyId: key.keyId.toUpperCase(), challengeId: challenge.challengeId, signature } as never,
+      })
+      .then(
+        (token) => token.scopes,
+        (refused: { code?: string }) => [refused.code],
+      );
+    expect(outcome).toContain('trade:withdraw');
+  });
+
+  it('a device-signed step-up takes an upper-case spelling of the key id', async () => {
+    const user = await newUser();
+    const key = await addKey(user);
+    const [scope] = Object.keys(DEVICE_SIGNED_ACTIONS) as Array<keyof typeof DEVICE_SIGNED_ACTIONS>;
+    const begun = await stepUps.begin(user.who, beginInput(scope!, FIELDS[scope!]));
+    const message = deviceApprovalMessage({
+      keyId: key.keyId,
+      challengeId: begun.challengeId,
+      scope: scope!,
+      payloadHash: begun.payloadHash,
+    });
+    const outcome = await stepUps
+      .complete(user.who, {
+        challengeId: begun.challengeId,
+        totpCode: code(user.secret),
+        deviceApproval: { keyId: key.keyId.toUpperCase(), signature: key.sign(message) } as never,
+      })
+      .then(
+        (done) => done.scope,
+        (refused: { code?: string }) => refused.code,
+      );
+    expect(outcome).toBe(scope);
+  });
+
+  it('actionApproval.createSamePerson approves on a keyed device only with its signature over this action and payload (#13842)', async () => {
+    const user = await newUser();
+    const key = await addKey(user);
     const { actionApproval } = createActionApprovalRouter(approvals, {
       privilegedUserIds: [],
       verifyFactor: async (input) => void (await auth.stepUp(input)),
     }).createCaller(await ctxOf(user));
-    await expect(
-      actionApproval.createSamePerson({
-        actionType: 'pay.step_up.payoutDestination.set',
-        payloadHash: `sha256:${'a'.repeat(64)}`,
-        totpCode: code(user.secret),
-      }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect(await db.sql`SELECT 1 FROM action_approvals WHERE action_type = 'pay.step_up.payoutDestination.set'`).toHaveLength(0);
+    const actionType = 'pay.step_up.payoutDestination.set';
+    const payloadHash = `sha256:${'a'.repeat(64)}`;
+    const signed = async (binding: { scope: string; payloadHash: string }) => {
+      const challenge = await deviceKeys.challenge(user.principal);
+      if (!challenge.required) throw new Error('a device with a key is asked to sign');
+      const { keyId, challengeId } = challenge;
+      return { keyId, challengeId, signature: key.sign(deviceApprovalMessage({ keyId, challengeId, ...binding })) };
+    };
+    // A device refusal is decided before the factor, so the refused calls carry a code that is never checked.
+    const UNSPENT = '000000';
+    const approved = async () => db.sql`SELECT 1 FROM action_approvals WHERE action_type = ${actionType} AND payload_hash = ${payloadHash}`;
+
+    // Unsigned on a keyed device: refused before the code is spent, nothing approved.
+    await expect(actionApproval.createSamePerson({ actionType, payloadHash, totpCode: UNSPENT })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+    expect(await approved()).toHaveLength(0);
+
+    // Signed for another payload, or for the withdrawal token: refused.
+    for (const binding of [{ scope: actionType, payloadHash: `sha256:${'b'.repeat(64)}` }, WITHDRAW_TOKEN_APPROVAL]) {
+      const deviceApproval = await signed(binding);
+      await expect(actionApproval.createSamePerson({ actionType, payloadHash, totpCode: UNSPENT, deviceApproval })).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+    }
+    // Either half spoiled: refused.
+    for (const half of ['mldsa', 'p256'] as const) {
+      const { signature, ...rest } = await signed({ scope: actionType, payloadHash });
+      await expect(
+        actionApproval.createSamePerson({
+          actionType,
+          payloadHash,
+          totpCode: UNSPENT,
+          deviceApproval: { ...rest, signature: flip(signature, half) },
+        }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    }
+    expect(await approved()).toHaveLength(0);
+
+    // Both halves over this action and payload: approved, once.
+    const deviceApproval = await signed({ scope: actionType, payloadHash });
+    const approval = await actionApproval.createSamePerson({ actionType, payloadHash, totpCode: code(user.secret), deviceApproval });
+    expect(approval).toMatchObject({ actionType, payloadHash, status: 'APPROVED' });
+    expect(await approved()).toHaveLength(1);
+    // The same challenge never approves twice.
+    await expect(actionApproval.createSamePerson({ actionType, payloadHash, totpCode: UNSPENT, deviceApproval })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
   });
 
   it('a removed device holds no key, so its key no longer signs and is no longer asked for', async () => {

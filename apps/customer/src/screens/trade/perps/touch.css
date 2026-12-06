@@ -196,6 +196,10 @@
   .pd .lo-settings-body :is(.lo-nav-btn, .lt-select-button, .lo-reset, .lo-switch-row, .lo-check-row, .lo-radio-row, .lo-color-row) {
     min-block-size: var(--pd-touch);
   }
+  /* An option's or tick's (i) (Open P&L %, Include option positions): a press as wide and tall as the row's. */
+  .pd .lo-settings-body .lo-radio-tip {
+    --tip-press: var(--pd-touch);
+  }
   .pd .lo-settings-body .lo-swatch {
     position: relative;
   }
