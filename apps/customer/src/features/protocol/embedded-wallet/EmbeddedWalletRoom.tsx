@@ -131,7 +131,9 @@ export function EmbeddedWalletRoom() {
     (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } })),
     `embedded-wallet-venue:${userId ?? 'out'}`,
   );
-  const [made, setMade] = useState<ProtocolEmbeddedWalletRecord | null>(null);
+  // The wallet made or found on a press, with the provider svc-protocol names as keeping it: the status read before the
+  // wallet existed names the setting's provider, which need not be the one that made it.
+  const [made, setMade] = useState<{ wallet: ProtocolEmbeddedWalletRecord; provider: ProtocolEmbeddedWalletProvider | null } | null>(null);
   const [opened, setOpened] = useState<VenueConnection | null>(null);
   const [exported, setExported] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -143,9 +145,10 @@ export function EmbeddedWalletRoom() {
   const pendingPasskey = useRef<EmbeddedWalletPasskey | null>(null);
 
   const read = status.resource.status === 'ready' ? status.resource.data : null;
-  const provider = read?.provider ?? null;
-  const wallet = made ?? read?.wallet ?? null;
-  const client = embeddedWalletClient(provider, wallet);
+  const provider = made?.provider ?? read?.provider ?? null;
+  const wallet = made?.wallet ?? read?.wallet ?? null;
+  // Never a signing client at a provider that does not keep the wallet: it holds no key for it and refuses every press.
+  const client = wallet && provider?.id !== wallet.provider ? null : embeddedWalletClient(provider, wallet);
   const name = providerName(provider, t);
   const listed = connections.resource.status === 'ready' ? connections.resource.data.connections : [];
   const fromServer = wallet ? listed.find((c) => c.address.toLowerCase() === wallet.address.toLowerCase()) : undefined;
@@ -180,7 +183,7 @@ export function EmbeddedWalletRoom() {
       // The wallet this person already has comes back first, before any passkey is made.
       const latest = await embedded.status();
       if (!latest.ok) return setRefusal(embeddedRefusal(latest, provider, t));
-      if (latest.data.wallet) return setMade(latest.data.wallet);
+      if (latest.data.wallet) return setMade({ wallet: latest.data.wallet, provider: latest.data.provider });
       if (!latest.data.provider)
         return setRefusal(
           embeddedRefusal(
@@ -211,7 +214,11 @@ export function EmbeddedWalletRoom() {
         return setRefusal(embeddedRefusal(result, latest.data.provider, t));
       }
       pendingPasskey.current = null;
-      setMade(result.data.wallet);
+      // svc-identity may route this person to the TEST provider whatever the setting names: read back where it is kept.
+      const kept = await embedded.status();
+      const keptAt = kept.ok && kept.data.wallet?.address === result.data.wallet.address ? kept.data.provider : null;
+      setMade({ wallet: result.data.wallet, provider: keptAt });
+      if (!keptAt) status.reload();
       noteEmbeddedWalletMade();
     });
 
