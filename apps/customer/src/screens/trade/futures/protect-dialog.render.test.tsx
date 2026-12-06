@@ -456,12 +456,12 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
     nonce: '1',
   });
 
-  function renderAndMove(run: RunAction, to: string) {
+  function renderAndMove(run: RunAction, to: string, position: VenuePosition = POSITION) {
     act(() => {
       root.render(
         <ProtectDialog
           market={MARKET}
-          position={POSITION}
+          position={position}
           side="long"
           owner={OWNER}
           venueName="TEST Venue"
@@ -498,6 +498,24 @@ describe('ProtectDialog moving a stop places the new one before cancelling the o
       triggerPrice: '2400',
       quantity: '0.3',
       side: 'sell',
+      replaces: '0x01',
+    });
+    expect(run).toHaveBeenCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' });
+    expect(host.querySelector('[data-testid="protection-refusal"]')).toBeNull();
+  });
+
+  it('moves a stop larger than what is left after a partial close onto what the position holds now', async () => {
+    const run = vi.fn<RunAction>(async () => acceptedRun());
+    createProtection.mockResolvedValueOnce(preparedVenueProtection('protection:stop-2400'));
+    submit.mockResolvedValueOnce(acceptedSubmit());
+    // The stop rests for 0.3; part of the position closed since, so it holds 0.12.
+    await renderAndMove(run, '2400', { ...POSITION, size: '0.12' });
+    await flush();
+
+    expect(createProtection.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'stop_loss',
+      triggerPrice: '2400',
+      quantity: '0.12',
       replaces: '0x01',
     });
     expect(run).toHaveBeenCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' });

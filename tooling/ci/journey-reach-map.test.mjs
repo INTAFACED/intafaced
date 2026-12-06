@@ -1383,7 +1383,6 @@ test('the harness: what tooling/scripts and the real-app files run in Node, foll
     'packages/contracts',
     'apps/customer/src/app/path-match.ts', // ../../src/app/path-match.ts from a real-app file
     'apps/customer/deployment/host-dispatch.mjs', // from tooling/scripts/local-test-stack.mjs
-    'services/svc-fix/scripts/ensure-toolchain.mjs',
   ])
     assert.ok(h.includes(p), `${p} is part of the harness`);
   assert.equal(h.includes('services/svc-tax'), false, 'a service the harness does not import is not the harness');

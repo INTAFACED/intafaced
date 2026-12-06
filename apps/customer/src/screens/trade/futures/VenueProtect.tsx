@@ -53,6 +53,7 @@ import {
   closingSide,
   coverage,
   exitWrongSide,
+  movedSize,
   protectionClientId,
   sizeToClose,
   whereItRests,
@@ -284,7 +285,8 @@ export function ProtectDialog({
 
   /**
    * Move a stop that rests on the venue to a new trigger (J-derivatives-35 #4): the venue holds a trigger order, so the new
-   * one is placed on the same size, side and source first, and the old one cancelled only once the venue took it, each
+   * one is placed first, on the same side and source and on no more than the position holds now (a part closed since
+   * leaves the old stop larger than the position), and the old one cancelled only once the venue took it, each
    * signed once. A move never leaves the position less protected than before: a new stop not placed leaves the
    * old one resting, and an old one not cancelled leaves both resting, each said in words. Both are reduce-only, so a
    * daily loss limit never holds them.
@@ -326,7 +328,7 @@ export function ProtectDialog({
           symbol: p.symbol,
           kind: p.kind,
           side: p.side,
-          quantity: canonical(p.quantity),
+          quantity: canonical(movedSize(p.quantity, position?.size ?? null)),
           triggerSource: p.triggerSource,
           triggerPrice: canonical(trigger),
           clientOrderId,

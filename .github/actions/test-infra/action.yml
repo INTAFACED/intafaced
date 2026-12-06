@@ -7,7 +7,7 @@ description: >-
 runs:
   using: composite
   steps:
-    # The JDK and Maven archives that sbe-codec's and svc-fix's ensure-toolchain.mjs pin by URL and checksum. Without
+    # The JDK and Maven archives that sbe-codec's ensure-toolchain.mjs pins by URL and checksum. Without
     # this every shard downloaded Maven 3.9.11 twice (once per package) from repo.maven.apache.org, and one network
     # drop there turned an unrelated PR red (#6860, run 40993912442). Only the archives are cached, once, outside the
     # checkout: each script still checks an archive's checksum before using it and downloads its own on a mismatch,
@@ -18,9 +18,9 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/java-archives
-        key: java-archives-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/sbe-codec/scripts/ensure-toolchain.mjs', 'services/svc-fix/scripts/ensure-toolchain.mjs') }}
+        key: java-archives-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/sbe-codec/scripts/ensure-toolchain.mjs') }}
 
-    - name: Hand the archives to sbe-codec and svc-fix
+    - name: Hand the archives to sbe-codec
       shell: bash
       env:
         HIT: ${{ steps.java-archives.outputs.cache-hit }}
@@ -38,7 +38,7 @@ runs:
           fi
         fi
         if [ -d "$dir" ]; then
-          for tools in packages/sbe-codec/.tools services/svc-fix/.tools; do
+          for tools in packages/sbe-codec/.tools; do
             mkdir -p "$tools"
             for archive in jdk.tgz maven.tgz; do
               [ -e "$tools/$archive" ] || cp "$dir/$archive" "$tools/"
@@ -63,16 +63,6 @@ runs:
           !packages/sbe-codec/.tools/m2/**/resolver-status.properties
         key: maven-repo-sbe-codec-${{ runner.os }}-${{ hashFiles('packages/sbe-codec/pom.xml') }}
         restore-keys: maven-repo-sbe-codec-${{ runner.os }}-
-
-    - name: Restore svc-fix's Maven repository
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          services/svc-fix/.tools/m2
-          !services/svc-fix/.tools/m2/**/*.lastUpdated
-          !services/svc-fix/.tools/m2/**/resolver-status.properties
-        key: maven-repo-svc-fix-${{ runner.os }}-${{ hashFiles('services/svc-fix/pom.xml') }}
-        restore-keys: maven-repo-svc-fix-${{ runner.os }}-
 
     - name: Test environment
       shell: bash

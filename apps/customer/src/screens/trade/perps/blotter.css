@@ -314,7 +314,7 @@
    sideways scroll. */
 @container room (min-width: 600px) {
   @container blotter (max-width: 65rem) {
-    .pd-blotter [data-testid='venue-history'] > .lt-table-scroll .lt-table th {
+    .pd-blotter [data-testid='venue-history'] > .lt-table-view > .lt-table-scroll .lt-table th {
       white-space: normal;
     }
     .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table,
