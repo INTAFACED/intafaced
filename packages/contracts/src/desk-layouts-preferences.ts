@@ -314,12 +314,12 @@ export function legacyDeskOf(desk: DeskWorkspace): DeskWorkspaceV1 | null {
 
 /**
  * The perp desk's presets on the 24-column grid, docked columns over the window's 24 rows (`DESK_PERP_ROWS`). Trade is the
- * redesign's workspace (S01): the account over the markets list, the chart the whole height, and the recent orders over
- * the positions in the last column, each half of it (issue 13830). Trade, Scanner and Options keep the order ticket below
- * the window (a panel from row 24 on, in the last column), so one press on the chart's Buy or Short opens it over the desk,
- * whole, on the first screen (S13; issue 13097). Every panel of the order's group is in green, the first link colour; the
- * second chart of Two charts is in blue, on its own market. Scanner is one market's summary, the scan and the chart, all in
- * green, so a row picked sets them all; Options is the chart over the options chain. A group's market here is a
+ * redesign's desk with the order ticket in the window: the account over the markets list, the chart over the positions,
+ * and the order ticket over the recent orders in the last column, so its side, size, price and Review are on the first
+ * screen (issue 13097). Every panel of the order's group is in green, the first link colour; the second chart of Two
+ * charts is in blue, on its own market. Scanner is one market's summary, the scan and the chart, all in green, so a row
+ * picked sets them all; Options is the chart over the options chain. Both keep the order ticket below the window (a
+ * panel from row 24 on, in the last column), scrolled to when an order is started. A group's market here is a
  * placeholder the desk replaces with the market it is on when the preset is opened.
  */
 export const DESK_PERP_ROWS = 24;
@@ -332,10 +332,10 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     panels: [
       { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 10 } },
       { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 10, w: 6, h: 14 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: DESK_PERP_ROWS } },
-      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 0, w: 6, h: 12 } },
-      { id: 'positions', type: 'positions', settings: {}, grid: { x: 18, y: 12, w: 6, h: 12 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: DESK_PERP_ROWS, w: 6, h: DESK_PERP_ROWS } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 14 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 6, y: 14, w: 12, h: 10 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: 0, w: 6, h: 18 } },
+      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 18, w: 6, h: 6 } },
     ],
     links: {
       members: { account: 'green', markets: 'green', chart: 'green', orders: 'green', positions: 'green', order: 'green' },

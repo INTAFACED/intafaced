@@ -39,7 +39,7 @@ const DECIMAL_RE = /^[0-9]+(\.[0-9]+)?$/;
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const HUNDRED = parseAmount('100');
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-/** The asset the lock counts and withdraws: the venue's perpetuals collateral, USDC. */
+/** The unit the lock counts its profit and offer in: USDC. What a withdrawal draws on is the venue's own (withdrawAssetOf). */
 const PROFIT_LOCK_ASSET = 'USDC';
 /** USDC's smallest unit: an offer's amount is rounded down to it. */
 const ASSET_DECIMALS = 6;
@@ -124,6 +124,20 @@ export function filledIn(amount: Amount, free: Amount, fee: MaybeKnown<Amount>):
 /** Where offers are handed over; throws when the bus did not take one (it stays unpublished). */
 export interface ProfitLockNotices {
   publish(offer: ProfitLockOffer): Promise<void>;
+}
+
+/**
+ * The asset a withdrawal from the account draws on, as the venue names it: the asset of its own account summary, its
+ * perpetuals collateral (Hyperliquid: USDC-PERP). A venue that reports no summary is refused by name, never guessed.
+ */
+async function withdrawAssetOf(venue: UserVenue, account: UserVenueAccount): Promise<string> {
+  if (!venue.accountSummary)
+    throw new VenueRefusalError({
+      venueId: venue.venue.id,
+      code: 'not_offered',
+      detail: `${venue.venue.displayName} reports no account summary, so the asset a withdrawal draws on is not known`,
+    });
+  return (await venue.accountSummary(account)).value.asset;
 }
 
 export function busProfitLockNotices(bus: Pick<EventBus, 'publish'>): ProfitLockNotices {
@@ -408,10 +422,11 @@ export class VenueProfitLocks {
     let balancesAsOf: Date;
     try {
       read = await this.profit(venue, lock, week);
+      const asset = await withdrawAssetOf(venue, account);
       const balances = await venue.balances(account);
-      free = balances.value.find((b) => b.asset === lock.asset)?.free ?? ZERO;
+      free = balances.value.find((b) => b.asset === asset)?.free ?? ZERO;
       balancesAsOf = balances.asOf;
-      terms = await withdrawalFees(venue, lock.asset);
+      terms = await withdrawalFees(venue, asset);
     } catch (err) {
       log('trade.profit_lock.venue_unread', { lock: lock.id, message: err instanceof Error ? err.message : String(err) });
       const last = await this.deps.store.get({ userId: principal.userId, venueId: account.venueId, owner: account.owner });
