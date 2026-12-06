@@ -1585,7 +1585,7 @@ test('main-trust.yml runs the CI held pass after each green CI run on main, nami
   assert.match(ci, /^name: CI$/m);
   assert.ok(ci.includes('    name: Tests (${{ matrix.shard }})\n'));
   assert.ok(ci.includes('    name: Tests a year ahead (${{ matrix.shard }})\n'));
-  assert.ok(ci.includes("'CI jobs' }}"));
+  assert.ok(ci.includes('    name: CI jobs\n'));
   assert.ok(ci.includes("- name: 'Failing: ${{ env.FAILED_SHORT }}'"));
 });
 

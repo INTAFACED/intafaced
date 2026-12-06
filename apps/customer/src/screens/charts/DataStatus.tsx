@@ -6,6 +6,7 @@
 import type { ReactNode } from 'react';
 import type { DataStatus, TradeRefusal } from './data-status';
 import { chartsCopy } from './copy';
+import './data-status.css';
 
 type Words = ReturnType<typeof chartsCopy.useCopy>['t'];
 

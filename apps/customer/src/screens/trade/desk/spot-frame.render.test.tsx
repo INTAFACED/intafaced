@@ -181,6 +181,11 @@ vi.mock('../../charts/owner-values', async (original) => ({
   useChartOwnerValues: () => ({ status: 'loading' }),
   useChartOwnerCounts: () => ({ status: 'loading' }),
 }));
+// The data status's server clock (`/time`), still being read in the same way.
+vi.mock('../../charts/market-state', async (original) => ({
+  ...(await original<typeof import('../../charts/market-state')>()),
+  useServerClock: () => ({ status: 'loading' }),
+}));
 // Our engine's option orders on the chart's base: none here, as with no option order.
 vi.mock('../perps/option-lines', () => ({ useOptionOrderLines: () => [], useOptionPositionLines: () => [] }));
 
@@ -374,6 +379,29 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(review()).toBeNull();
     expect(preview).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it('a pair the venue halted reads Halted on the chart, whose Buy and Sell are off with the halt named (#13043, J-charts-desk-02 #3)', async () => {
+    const trading = market;
+    const listed = markets;
+    market = { ...trading, status: 'halted' };
+    markets = listed.map((m) => (m === trading ? market : m));
+    held.listing = markets;
+    try {
+      await renderSpot();
+      const chip = document.querySelector('[data-testid="chart-status"]');
+      expect(chip?.getAttribute('data-status')).toBe('halted');
+      expect(document.querySelector('[data-testid="chart-banner"]')?.getAttribute('data-kind')).toBe('halted');
+      for (const id of ['perps-chart-long', 'perps-chart-short']) {
+        const key = document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+        expect(key.disabled).toBe(true);
+        expect(key.title).toBe('Order entry is off: this market is halted.');
+      }
+    } finally {
+      market = trading;
+      markets = listed;
+      held.listing = listed;
+    }
   });
 
   it('Shift+Q puts focus on the shown ticket’s size', async () => {
