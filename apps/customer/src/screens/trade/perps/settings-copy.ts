@@ -1,4 +1,4 @@
-import { defineCopy } from '../../../shared/i18n';
+import { defineCopy, type CopyCatalog } from '../../../shared/i18n';
 
 /**
  * English source only. The new perp desk's settings menu, its settings dialog (App: Display and Orders; Chart: Display,
@@ -27,11 +27,11 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Sound loading': 'Loading',
   'Sound trading': 'Trading',
   'Privacy mode': 'Privacy mode',
-  'Single keys': 'Single-key shortcuts',
+  'Single keys': 'Desk keys',
   'Single keys note':
-    'B, S, F, Shift+Q, comma and slash act on one press anywhere on the desk. Off, they do nothing, so speech input or a stray press can’t open an order review or start the flatten hold. Kept with your account.',
+    'The trading, Settings, layout, panel and search keys act anywhere on the desk. Off, every one of them does nothing, so speech input or a stray press can’t open an order review or start the flatten hold; only Ctrl or ⌘ with / still opens the keyboard shortcuts, to turn them back on. Kept with your account.',
   'Single keys off':
-    'Single-key shortcuts are off: B, S, F, Shift+Q, comma and slash do nothing. The keys with Ctrl, ⌘ or Option, the arrows and Esc still work.',
+    'Desk keys are off: only Ctrl or ⌘ with / works, to open this list. Esc still closes a menu or dialog, and the chart’s own keys work while it has focus.',
   'Privacy mode note':
     'Balances, margin, profit or loss, sizes, and entry and order prices on the desk are hidden, and your lines leave the chart.',
   Reset: 'Reset',
@@ -155,6 +155,9 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Option orders': 'Include option orders on underlying',
   'Option orders note':
     'Each resting option order on this market’s asset is drawn as a dashed line at its contract’s strike, named by the contract. Paper contracts say TEST.',
+  'Option positions': 'Include option positions on underlying',
+  'Option positions note':
+    'Each open paper option position on this market’s asset is drawn at its contract’s strike, named by the contract and its size. It only matters while open positions are shown.',
   'Shortcuts title': 'Keyboard shortcuts',
   'Shortcuts close': 'Close keyboard shortcuts',
   'Shortcut groups': 'Shortcut groups',
@@ -172,7 +175,8 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Key flatten': 'Hold to close and cancel open on {symbol}: the chart, ladder or asset panel in use, else the desk’s market',
   'Section layout': 'Layout',
   'Layout note': 'Anywhere on the desk, outside a text field.',
-  'Key cycle layout': 'Switch layout',
+  'Key previous layout': 'Previous layout',
+  'Key next layout': 'Next layout',
   'Key jump layout': 'Jump to layout',
   'Key new layout': 'New layout',
   'Section widgets': 'Widgets',
@@ -183,6 +187,21 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Key settings': 'Open Settings',
   'Key shortcuts': 'Open or close these shortcuts',
   'Key close': 'Close a menu or dialog',
+  'Key none': 'No key',
+  'Key change label': 'Change the key for {action}',
+  'Key recording': 'Press the new key for {action}',
+  'Key press': 'Press a key',
+  'Key recording note': 'Press the new key for {action}. Delete takes its key away; Esc keeps it as it is.',
+  'Keys default': 'Restore the default keys',
+  'Keys fixed note': 'Press a key above to change it. The others stay as they are, and no action may take them.',
+  'Key refused held': 'That key is {holder}’s. Clear it there first.',
+  'Key refused alt needed': 'A layout key needs Option or Alt with it.',
+  'Key refused alt refused': 'Only the layout keys take Option or Alt; this one is a single key, with or without Shift.',
+  'Key refused kept': 'That key belongs to the browser or to another desk key that can’t be changed.',
+  'Key refused modified': 'A desk key is never pressed with Ctrl or ⌘: those are the browser’s.',
+  'Key saved': '{action} is now {keys}.',
+  'Key cleared': '{action} has no key now.',
+  'Keys restored': 'Every key is back to its default.',
   'Section full chart': 'Full chart',
   'Full chart note': 'On the full chart (the expand key in the chart’s head opens it), with the chart in focus.',
   'Key pan': 'Move the chart ten bars back or forward',
@@ -196,3 +215,10 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Key cancel': 'Stop placing a drawing, or let go of the selected one',
   or: 'or',
 });
+
+type SettingsMessages = typeof perpsSettingsCopy extends CopyCatalog<infer T> ? T : never;
+/** Every settings word with no value to fill in: the words a list of keys may name without parameters. */
+export type PlainSettingsKey = {
+  [K in keyof SettingsMessages]: SettingsMessages[K] extends `${string}{${string}}${string}` ? never : K;
+}[keyof SettingsMessages] &
+  string;
