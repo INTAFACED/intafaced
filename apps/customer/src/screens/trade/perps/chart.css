@@ -519,6 +519,14 @@
   border-block-start: 1px solid var(--lit-grid-line);
   background: var(--bg);
 }
+/* The ladder's Flatten sits with the zoom keys at the foot's end. */
+.pdc-flatten {
+  margin-inline-start: auto;
+}
+/* The ladder's Hide P&L key, after the position and order lines, as the redesign's ladder picture (S18) draws it. */
+.pdc-pnl-hide {
+  align-self: end;
+}
 .pdc-zoom svg {
   inline-size: 1rem;
   block-size: 1rem;
@@ -536,9 +544,14 @@
 .pdc-book[data-only='book'] {
   padding-block-start: 0.5714rem;
 }
+/* The ladder panel's body has no block padding for the foot to sit in, so it holds at the body's own edge: its zoom keys and
+   Flatten stay whole when the book overflows. */
+.pdc-book[data-only='book'] .pdc-book-foot {
+  inset-block-end: 0;
+}
 .pdc-book[data-only='book'] .pdc-pnl {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: start;
   gap: 0 0.5714rem;
   font-size: 0.9286rem;
@@ -557,6 +570,9 @@
 }
 .pdc-book[data-only='book'] .pdc-orders > span {
   display: block;
+}
+.pdc-book[data-only='book'] .pdc-pnl-hide {
+  align-self: start;
 }
 .pdc-book[data-only='book'] .pdc-sides {
   grid-template-columns: repeat(3, minmax(0, 1fr));
