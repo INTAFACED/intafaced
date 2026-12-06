@@ -259,11 +259,13 @@ export class ReferralService {
       const key = referralRewardKey({ campaignId, inviteeId: invitee.invitee_id, side, accountId });
       const refusal = await this.refusalOf(tx, { campaignId, accountId, campaign: campaign ?? null, reward });
       const state = refusal ? 'withheld' : 'qualified';
+      // Both unique keys name the same row: the reward key is the programme, the period (invitee and side) and the account,
+      // so a clash on either is this side's reward already written.
       const made = await tx`
         INSERT INTO campaigns.reward_intents (reward_key, campaign_id, account_id, period, asset, amount, state, reason, form)
         VALUES (${key}, ${campaignId}, ${accountId}, ${referralPeriod(invitee.invitee_id, side)}, ${reward.asset},
           ${formatAmount(parseAmount(reward.amount))}, ${state}, ${refusal}, 'paid')
-        ON CONFLICT (reward_key) DO NOTHING`;
+        ON CONFLICT DO NOTHING`;
       if (made.count === 0) continue;
       await tx`INSERT INTO campaigns.redemption_attempts (reward_key, outcome, reason) VALUES (${key}, ${state}, ${refusal})`;
       await tx`
