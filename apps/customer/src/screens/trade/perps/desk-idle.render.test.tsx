@@ -263,7 +263,7 @@ describe('the perp desk at rest', () => {
     const markAfter = host.querySelector('[data-cell="mark"]')?.textContent;
     expect(markBefore).toBeTruthy();
     expect(markAfter).not.toBe(markBefore);
-    expect(Number(markAfter)).toBe(mark);
+    expect(Number(markAfter?.replace(/,/g, ''))).toBe(mark);
     // The desk itself is not drawn again for it (on main, once per new price).
     expect(drawn.frame - framesBefore).toBe(0);
   });

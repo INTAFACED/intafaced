@@ -62,6 +62,9 @@ import { crop, decodePng, encodePng } from './png.mjs';
 import * as policy from './policy.mjs';
 import { revertParent } from './revert.mjs';
 import * as gpu from './gpu-budget.mjs';
+import { KIT_CONFIG, judgeKit, measureKit, offKitSection } from './kit-set.mjs';
+
+export { KIT_CONFIG, judgeKit, measureKit, offKit, offKitSection } from './kit-set.mjs';
 import { sweepRoutes } from '../../../apps/customer/tests/real-app/routes.mjs';
 import * as world from '../../../apps/customer/tests/real-app/look-fixtures.mjs';
 import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
@@ -726,7 +729,7 @@ async function check(context, origin, target, vpName, opts) {
     ),
   );
   await prepare(page, target);
-  const row = { target: target.name, viewport: vpName, findings: {}, notes: [] };
+  const row = { target: target.name, viewport: vpName, findings: {}, notes: [], ...(target.customer ? { customer: true } : {}) };
   const add = (kind, items) => items.length && (row.findings[kind] = items);
   try {
     await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
@@ -735,7 +738,7 @@ async function check(context, origin, target, vpName, opts) {
     if (target.admin && target.path !== '/login' && new URL(page.url()).pathname === '/login')
       add('signin', ['landed on /login: the console refused the TEST founder session (admin.mjs seals it as founder-session.ts)']);
     row.lit = await page.evaluate(() => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction]'));
-    await page.addStyleTag({ content: FREEZE_CSS });
+    const freeze = await page.addStyleTag({ content: FREEZE_CSS });
     // A lazy room shows its loader first; measure what it settles on, or keep the shot of the loader and judge nothing.
     if (!(await roomLoaded(page, row))) {
       const shotPath = join(opts.out, 'shots', target.room, `${vpName}.png`);
@@ -798,6 +801,16 @@ async function check(context, origin, target, vpName, opts) {
     add('targets', m.small.slice(0, 20));
 
     add('font', await fontFindings(page, m));
+
+    // One design system (kit-set.mjs, #13834): a Customer page drawn off the desk's kit, kind by kind. Its durations are
+    // read with the freeze off for that one measurement.
+    if (target.customer) {
+      await freeze.evaluate((el) => (el.disabled = true));
+      const kit = judgeKit(await page.evaluate(measureKit, KIT_CONFIG));
+      await freeze.evaluate((el) => (el.disabled = false));
+      Object.assign(row.findings, kit.findings);
+      if (kit.note) row.notes.push(kit.note);
+    }
 
     // focus not obscured
     const focus = [];
@@ -1173,6 +1186,7 @@ function report(rows, opts) {
     `Not checked yet: rooms with no fixture in apps/customer/tests/real-app/look-fixtures.mjs show their refuse state.`,
     '',
     ...focusDebt(rows, litTargets),
+    ...offKitSection(rows),
     '## Every page',
     '',
     '| Page | Viewport | Findings | Notes |',

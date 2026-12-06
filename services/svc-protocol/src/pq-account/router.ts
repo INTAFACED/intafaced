@@ -1,5 +1,6 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import {
+  PROTOCOL_PQ_ACCOUNT_OF,
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_STATUS,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
@@ -62,6 +63,12 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
         throw embeddedWalletTrpcError(err);
       });
       return prepared;
+    }),
+    of: mountProtocolRecord(PROTOCOL_PQ_ACCOUNT_OF, async ({ input }) => {
+      const owner = getAddress(input.owner);
+      const setting = deps.setting();
+      const account = setting ? await onChain('pqAccount.of', () => readPqAccount(deps.chain(), setting.factory, owner)) : null;
+      return { owner, account: account?.address ?? null };
     }),
     turnOn: mountProtocolRecord(PROTOCOL_PQ_ACCOUNT_TURN_ON, async ({ ctx, input }) => {
       const { setting, owner } = await ready(ctx.principal.userId);
