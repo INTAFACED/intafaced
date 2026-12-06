@@ -23,38 +23,19 @@ export function usePanelBoxes() {
 
 /**
  * The column with a panel below the window rests on its docked panels or on that panel, never between them with a strip
- * of it at the window's edge: a scroll that ends between them goes on the way it was going, unless what has the focus is
- * in one of them (a form a key opened and focused, which the browser scrolled towards): then it rests on that one, so the
- * focused field stays in view (issue 13830: Trade's positions sit just above its ticket below the window).
+ * of it at the window's edge: a scroll that ends between them goes on the way it was going.
  */
 function restWhole(column: HTMLDivElement | null) {
   if (!column) return;
   let rested = column.scrollTop;
-  // Whether the last move was the focus coming into the column rather than the person scrolling it.
-  let byFocus = false;
-  const focusIn = () => (byFocus = true);
-  const scrolled = () => (byFocus = false);
   const settle = () => {
     const end = column.scrollHeight - column.clientHeight;
     const at = column.scrollTop;
-    if (at > 1 && at < end - 1) {
-      const focused = byFocus ? document.activeElement : null;
-      const [docked, under] = [...column.children];
-      const top = docked?.contains(focused) ? 0 : under?.contains(focused) ? end : at > rested ? end : 0;
-      column.scrollTo({ top });
-    } else rested = at;
-    byFocus = false;
+    if (at > 1 && at < end - 1) column.scrollTo({ top: at > rested ? end : 0 });
+    else rested = at;
   };
   column.addEventListener('scrollend', settle);
-  column.addEventListener('focusin', focusIn);
-  column.addEventListener('wheel', scrolled, { passive: true });
-  column.addEventListener('touchmove', scrolled, { passive: true });
-  return () => {
-    column.removeEventListener('scrollend', settle);
-    column.removeEventListener('focusin', focusIn);
-    column.removeEventListener('wheel', scrolled);
-    column.removeEventListener('touchmove', scrolled);
-  };
+  return () => column.removeEventListener('scrollend', settle);
 }
 
 /** One part of the tree: a panel's place, or two parts with the border between them. */
