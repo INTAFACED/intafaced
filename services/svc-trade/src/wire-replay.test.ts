@@ -1742,9 +1742,23 @@ function readGolden(): Golden {
     };
     Object.assign(g.inputs, shard.inputs);
     for (const [call, answers] of Object.entries(shard.answers))
-      g.answers[call] = Object.fromEntries(Object.entries(answers).map(([k, [status, i]]) => [k, { status, body: shard.bodies[i]! }]));
+      g.answers[call] = Object.fromEntries(
+        Object.entries(answers)
+          .filter(([k]) => signsToday(k))
+          .map(([k, [status, i]]) => [k, { status, body: shard.bodies[i]! }]),
+      );
   }
   return g;
+}
+
+/**
+ * A recorded row signed by a service the replay no longer signs as is never sent, so it is not compared: retiring a
+ * service from SERVICES and recording a new call on the old list, each green alone, then leave main red together. Each
+ * service still in SERVICES keeps every row; `WIRE_REPLAY_WRITE=1` drops the retired rows from the files.
+ */
+function signsToday(key: string): boolean {
+  const caller = key.slice(key.lastIndexOf(' ') + 1);
+  return !caller.startsWith('svc-') || (SERVICES as readonly string[]).includes(caller);
 }
 
 async function send(
