@@ -248,6 +248,7 @@ export function PerpsChart({
     if (refocus) key?.focus();
   };
   const [autoScale, setAutoScale] = useAutoScale(host);
+  const autoScaleKey = `${useId()}-autoscale`;
   const chartMarkets = useVenueChartMarkets();
   const venueFallbackSource = useMemo<ChartSource>(
     () => ({
@@ -783,21 +784,26 @@ export function PerpsChart({
                 <ChartSession host={host} session={market.session.value} newestMs={latest.t} stepMs={stepOf(interval)} />
               ) : null}
               <div className="footer-spacer" />
-              <Button
-                tone="bare"
-                className="autoscale"
-                title={t('Auto-scale name')}
-                disabled={host === null}
-                aria-pressed={autoScale}
-                data-testid="perps-chart-autoscale"
-                onClick={() => {
-                  host?.chart.applyOptions({ rightPriceScale: { autoScale: true } });
-                  setAutoScale(true);
-                }}
-              >
-                <RdIcon name="lock" size={14} />
-                <span className="sr-only">{t('Auto-scale')}</span>
-              </Button>
+              <div className="autoscale-cell">
+                <Button
+                  id={autoScaleKey}
+                  tone="bare"
+                  className="autoscale"
+                  title={t('Auto-scale name')}
+                  disabled={host === null}
+                  aria-pressed={autoScale}
+                  data-testid="perps-chart-autoscale"
+                  onClick={() => {
+                    host?.chart.applyOptions({ rightPriceScale: { autoScale: true } });
+                    setAutoScale(true);
+                  }}
+                >
+                  <RdIcon name="lock" size={14} />
+                </Button>
+                <label className="autoscale-name" htmlFor={autoScaleKey}>
+                  {t('Auto-scale')}
+                </label>
+              </div>
             </div>
           </div>
           <BookColumn
