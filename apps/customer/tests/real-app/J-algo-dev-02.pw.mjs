@@ -711,13 +711,14 @@ test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: 
   await expect(state).toHaveAttribute('data-active', 'true');
   await expect(state).toHaveAttribute('data-links', String(before + 1));
   await expect(share.getByTestId('quant-share-create')).toHaveCount(0);
-  // At svc-quant's own door: one more link and it is active; a second create at the old count refuses as stale and
-  // stores none.
-  const { runId } = run.read().variants;
+  // At svc-quant's own door: one more link and it is active. Created again, whether as the same press (the count the
+  // screen read) or a later one (the new count), the run answers with that one active link, shows no token again and
+  // stores no second link.
   expect(await doorOk('result.share.get', { runId })).toMatchObject({ links: before + 1, active: true });
-  const stale = await door('result.share.create', { runId, seq: before }, 'mutation');
-  expect(stale.status, JSON.stringify(stale.body).slice(0, 400)).toBe(400);
-  expect(quantRefusalOf(stale.body)).toMatch(/^quant\.share_seq_stale/);
+  for (const seq of [before, before + 1]) {
+    const again = await doorOk('result.share.create', { runId, seq }, 'mutation');
+    expect(again, `create at seq ${seq}`).toMatchObject({ links: before + 1, active: true, token: null, path: null });
+  }
   expect(await doorOk('result.share.get', { runId })).toMatchObject({ links: before + 1, active: true });
   const token = decodeURIComponent(link.split('/').at(-1));
   // Read with no session at all, the link serves the result under its label and nothing that names the account, the
