@@ -1,5 +1,6 @@
 import { coinFactsReader } from './market-facts/coin-facts.js';
 import { headlinesReader } from './market-facts/headlines.js';
+import { optionQuoteSource, optionsVolumeReader } from './spot/options-outside-quotes.js';
 import Fastify from 'fastify';
 import { createRiskStopService } from './futures/risk-stop.js';
 import { registerRiskStopRest } from './futures/risk-stop-rest.js';
@@ -452,6 +453,7 @@ const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
   futuresTestSeed: env.TRADE_FUTURES_TEST_SEED,
   optionsSettlementAssetLaw: env.TRADE_OPTIONS_SETTLEMENT_ASSET_LAW,
   optionsTestQuotes,
+  optionsQuoteSource: optionQuoteSource(env.TRADE_OPTIONS_QUOTE_SOURCE),
   // The paper options book: paper balances, holds, fills and positions, never posted. Its starting amount is the owner's;
   // blank refuses every paper option order and read by name.
   paperOptionsStartBalance: parsePaperOptionsStartBalance(env.TRADE_PAPER_OPTIONS_START_BALANCE),
@@ -1247,7 +1249,11 @@ export const appRouter = createTradeRouter(
   marginUseWatch,
   venueEntryExits,
   // Public facts the desk shows beside a market, each read from an outside source and named on the wire.
-  { coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE), headlines: headlinesReader(env.TRADE_HEADLINES_SOURCE) },
+  {
+    coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE),
+    headlines: headlinesReader(env.TRADE_HEADLINES_SOURCE),
+    optionsVolume: optionsVolumeReader(env.TRADE_OPTIONS_QUOTE_SOURCE),
+  },
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

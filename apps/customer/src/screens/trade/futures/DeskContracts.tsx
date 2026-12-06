@@ -18,7 +18,7 @@ import {
   type ActionResult,
   type RunAction,
 } from '../../../features/trade/venue/VenueKit';
-import { VenueSessionPanel, useDeskSession } from '../../../features/trade/venue/VenueSession';
+import { ApproveDeskSheet, VenueSessionPanel, useDeskSession } from '../../../features/trade/venue/VenueSession';
 import { AllVenuesPositions } from '../../../features/trade/positions/AllVenuesPositions';
 import { betaRooms } from '../../../app/beta-volt';
 import { ChartLookContext } from '../../charts/chart-look';
@@ -146,12 +146,6 @@ export function Contracts({
     return listed ? () => toTicketOn(listed)(order.side, fill) : null;
   };
   const unlistedNotice = unlisted ? <UnlistedNotice owner={owner} unlisted={unlisted} shown={market.symbol} /> : null;
-  /** The session panel above the ticket, in view, with its Start focused when the session's state is read. */
-  const toSessionPanel = () => {
-    const panel = ticketRef.current?.querySelector<HTMLElement>('[data-testid="venue-session"]');
-    panel?.scrollIntoView?.({ block: 'nearest' });
-    panel?.querySelector<HTMLElement>('[data-testid="venue-session-start"]')?.focus({ preventScroll: true });
-  };
   const riskRow: AccountRowBase = {
     status,
     perps,
@@ -180,13 +174,12 @@ export function Contracts({
   ) : (
     <div className="lt-stack" ref={ticketRef}>
       {/* No wallet yet: the order form with its one step, connecting it; then the wallet. Connected: the ticket
-          comes first, the wallet under it; with no live trading session on a venue a session signs, starting one
-          comes first and the ticket waits for it. */}
+          comes first, the wallet and the trading session under it; with none live on a venue a session signs, the
+          first order asks for it (ApproveDeskSheet). */}
       {owner ? null : (
         <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
       )}
       {owner ? null : <WalletBar />}
-      {owner && needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
       {owner ? (
         <TicketRead
           key={`t:${market.symbol}`}
@@ -197,14 +190,15 @@ export function Contracts({
           resend={resend}
           side={side}
           setSide={setSide}
-          disabled={needsSession}
-          toSession={toSessionPanel}
+          approval={
+            owner && needsSession ? (cancel) => <ApproveDeskSheet session={session} owner={owner} status={status} onClose={cancel} /> : null
+          }
           feeWait={feeWait}
           handle={takeTicket}
         />
       ) : null}
       {owner ? <WalletBar /> : null}
-      {owner && !needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
+      {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
       {owner && market.marginAccount?.known ? (
         <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} test={status.test} />
       ) : null}
@@ -274,7 +268,7 @@ export function Contracts({
           layersFor,
           toTicketOn,
           ticket,
-          nextStep: <NextStep owner={owner} startTrading={needsSession && session.read ? toTicketField : null} />,
+          nextStep: <NextStep owner={owner} />,
           openTicket,
           keys,
           blotter,
