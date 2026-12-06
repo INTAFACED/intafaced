@@ -20,6 +20,7 @@ import {
 import { founderSignIn } from './admin.mjs';
 import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, virtualAuthenticator } from './identity-factors.mjs';
 import { usePassword } from './way-in.mjs';
+import { answerAfterNavigation } from './navigation.mjs';
 
 // J-identity-02, in the running app (docs/roadmap/journeys.json): sign in, on a new device too. One test per step this
 // build serves, titled "J-identity-02 #<n>". Every person here is a TEST person on the local stack, signed up through
@@ -101,6 +102,9 @@ test(`${J} #1 signs in with the handle or the email and a password and is return
   expect(byEmail).toBe(byHandle);
   await expect(page).toHaveURL(/\/money\?asset=BTC$/);
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toHaveCount(0);
+  // It is the Money room itself, signed in (Assets on the launch model): its own heading and wallet region.
+  await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Assets', exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('region', { name: 'Your wallet', exact: true })).toBeVisible();
 });
 
 /**
@@ -206,25 +210,50 @@ test(`${J} #1 signs in with a phone and a password and is returned to the room t
 test(`${J} #8 a private address while signed out goes to sign-in and back to that exact room; a reload keeps the sign-in`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   const who = await account(browser);
   const room = '/money?asset=BTC';
+  const main = page.getByRole('main');
+  /** The Money room itself, signed in (Assets on the launch model): its own heading and wallet region. */
+  const roomShown = async () => {
+    await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toBeVisible();
+    await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toBeVisible();
+  };
+  // Typed while signed out: the room stays in place, at that exact address, with its sign-in prompt and none of its own.
   await page.goto(room);
-  // The room keeps its place and says why it is empty; its sign-in link carries the way back.
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible();
-  await page.getByRole('main').getByRole('link', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/money\?asset=BTC$/);
+  await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toHaveCount(0);
+  await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toHaveCount(0);
+  // Its sign-in link goes to sign-in, carrying that exact room as the way back.
+  await main.getByRole('link', { name: 'Sign in' }).click();
   await usePassword(page);
   await expect(page).toHaveURL(/\/login\?redirect=/);
+  expect(new URL(page.url()).searchParams.get('redirect')).toBe(room);
+  const answered = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/auth.login'));
   await fillSignIn(page, who.email, who.password);
+  const login = await answered;
+  expect(login.status()).toBe(200);
+  const userId = (await login.json()).result.data.userId;
   await expect(page).toHaveURL(/\/money\?asset=BTC$/);
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toHaveCount(0);
-  // A reload keeps the sign-in: the same room, still signed in, and identity still answers for this person.
-  await page.reload();
+  await roomShown();
+  // A reload keeps the sign-in: identity's refresh answers for this same person from the kept refresh cookie, and the
+  // same room comes back signed in, with its own heading and wallet and no sign-in form or link.
+  const refresh = await answerAfterNavigation(
+    page,
+    (r) => new URL(r.url()).pathname.endsWith('/auth.refresh'),
+    () => page.reload(),
+  );
+  expect(refresh.status()).toBe(200);
+  expect((await refresh.json()).result.data.userId).toBe(userId);
   await expect(page).toHaveURL(/\/money\?asset=BTC$/);
+  await roomShown();
   await expect(page.locator('input[name=password]')).toHaveCount(0);
-  await expect(page.getByRole('main')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toHaveCount(0);
-  await expect(page.getByRole('main').getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+  await expect(main.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
+  await stepPicture();
 });
 
 test(`${J} #2 several wrong passwords give a typed lockout with the minutes left`, async ({ page, browser, stepPicture }) => {
