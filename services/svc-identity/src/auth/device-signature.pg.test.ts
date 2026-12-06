@@ -450,19 +450,24 @@ if (!(await postgresAvailable(URL))) {
   });
 
   // A key id is a uuid, and both paths judge it through one helper, so an upper-case spelling approves on each.
+  // Each outcome is read as a value, what was approved or the refusal's code, so a refusal fails the test's own expect.
   it('the withdrawal token takes an upper-case spelling of the key id', async () => {
     const user = await newUser();
     const key = await addKey(user);
     const challenge = await deviceKeys.challenge(user.principal);
     if (!challenge.required) throw new Error('a device with a key is asked to sign');
     const signature = key.sign(deviceApprovalMessage({ keyId: key.keyId, challengeId: challenge.challengeId, ...WITHDRAW_TOKEN_APPROVAL }));
-    await expect(
-      auth.stepUp({
+    const outcome = await auth
+      .stepUp({
         ...user.who,
         totpCode: code(user.secret),
         deviceApproval: { keyId: key.keyId.toUpperCase(), challengeId: challenge.challengeId, signature } as never,
-      }),
-    ).resolves.toMatchObject({ scopes: expect.arrayContaining(['trade:withdraw']) });
+      })
+      .then(
+        (token) => token.scopes,
+        (refused: { code?: string }) => [refused.code],
+      );
+    expect(outcome).toContain('trade:withdraw');
   });
 
   it('a device-signed step-up takes an upper-case spelling of the key id', async () => {
@@ -476,13 +481,17 @@ if (!(await postgresAvailable(URL))) {
       scope: scope!,
       payloadHash: begun.payloadHash,
     });
-    await expect(
-      stepUps.complete(user.who, {
+    const outcome = await stepUps
+      .complete(user.who, {
         challengeId: begun.challengeId,
         totpCode: code(user.secret),
         deviceApproval: { keyId: key.keyId.toUpperCase(), signature: key.sign(message) } as never,
-      }),
-    ).resolves.toMatchObject({ scope });
+      })
+      .then(
+        (done) => done.scope,
+        (refused: { code?: string }) => refused.code,
+      );
+    expect(outcome).toBe(scope);
   });
 
   it('actionApproval.createSamePerson, which proves its factor through auth.stepUp, approves nothing unsigned on a keyed device', async () => {
