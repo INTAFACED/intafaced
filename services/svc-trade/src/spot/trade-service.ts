@@ -775,6 +775,7 @@ export class TradeService {
     this.paperOptions = new PaperOptionsBook(sql, {
       startBalance: options.paperOptionsStartBalance ?? null,
       quotes: options.optionsTestQuotes ?? new Map(),
+      outside: options.optionsQuoteSource ?? null,
       marks: options.paperOptionMarks ?? NO_PAPER_OPTION_MARKS,
     });
     this.optionsSettlementFixing = options.optionsSettlementFixing ?? '';

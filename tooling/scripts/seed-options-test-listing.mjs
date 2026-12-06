@@ -80,12 +80,14 @@ export async function insertOptionTestListing(sql, l) {
       maker_bps, taker_bps, status, display_name, listed_at, paper, contract_size,
       option_type, option_style, option_strike, option_expiry_at, settlement_fixing
     ) VALUES (
-      ${l.symbol}, ${l.baseAsset}, ${l.quoteAsset}, 'options', '0.5'::numeric, '0.1'::numeric,
+      ${l.symbol}, ${l.baseAsset}, ${l.quoteAsset}, 'options', '0.01'::numeric, '0.1'::numeric,
       '0.1'::numeric, '0.05'::numeric, 0, 0, 'active', ${l.displayName}, now(), true, '1'::numeric,
       ${l.optionType}, 'european', ${l.strike}::numeric, ${testOptionExpiry(l.expiresInDays)}, 'TEST paper: no price source'
     )
     ON CONFLICT (symbol) DO UPDATE SET
       option_expiry_at = EXCLUDED.option_expiry_at,
+      -- A cent: the outside market's quote, shown in dollars and cents, is a price the ticket takes.
+      tick_size = EXCLUDED.tick_size,
       updated_at = now()
     WHERE trade.markets.kind = 'options' AND trade.markets.paper = true
     RETURNING id, symbol
