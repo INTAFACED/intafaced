@@ -26,7 +26,7 @@ import {
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
 import { feeShown } from './fee-rates';
-import { READ_STALE, VENUE_POLL_MS } from './poll';
+import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../../../screens/trade/futures/desk-view';
@@ -541,6 +541,12 @@ export function keepsDraft(result: ActionResult): boolean {
 export function ReadProblem({ failure, venueName }: { failure: { message: string; code?: string } | null; venueName: string }) {
   const { t } = venueCopy.useCopy();
   if (!failure) return null;
+  if (failure.code === READS_HELD)
+    return (
+      <p className="lt-quiet" role="status" data-testid="venue-read-held">
+        {t('Read held')}
+      </p>
+    );
   const down = failure.code === 'trade.venue.venue_down';
   return (
     <p className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">
