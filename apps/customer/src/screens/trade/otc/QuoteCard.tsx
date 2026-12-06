@@ -193,25 +193,21 @@ export function QuoteCard({ api, writer, quote, readAt, now, providers, onCheck,
   const confirmBlock = confirming === 'accept' && phase !== 'open' ? t('Phase open-late') : lockedWhy;
 
   return (
-    <section
-      aria-label={t('Quote')}
-      data-quote-id={quote.quoteId}
-      className="flex flex-col gap-3 rounded-md border border-line bg-panel p-3"
-    >
+    <section aria-label={t('Quote')} data-quote-id={quote.quoteId} className="lt-panel">
       <header className="lt-toolbar">
-        <h3 className="m-0 text-md font-medium text-fg">{t('Quote title', { pair })}</h3>
+        <h3 className="lt-panel-title">{t('Quote title', { pair })}</h3>
         <LifecycleChip lifecycle={chip} />
         <Freshness asOf={readAt} now={now} />
       </header>
-      <p className="m-0 text-sm text-fg" role="status" data-testid="phase-line">
+      <p className="lt-text lt-small" role="status" data-testid="phase-line">
         {t(PHASE_LINE[chip === 'unconfirmed' ? 'unconfirmed' : phase])}
       </p>
-      <p className="m-0 text-lg font-medium text-fg tabular-nums">
+      <p className="lt-heading lt-num">
         {t('Quoted price')}: <span data-testid="quote-price">{`${fmtPrice(quote.quotedPrice, null)} ${quote.quoteAsset}`}</span>
       </p>
       {life === 'expired' ? <Refusal words={roomWords({ code: 'trade.otc_quote_expired' })} size="inline" /> : null}
       {life === 'bound' ? (
-        <p className="m-0 text-sm text-fg">
+        <p className="lt-text lt-small">
           {t('Settle window')}:{' '}
           <span data-testid="settle-by">
             {at(quote.settleBy) === null
@@ -260,7 +256,7 @@ export function QuoteCard({ api, writer, quote, readAt, now, providers, onCheck,
         </Button>
       </div>
       {mismatch ? (
-        <p role="alert" className="m-0 text-sm text-warn">
+        <p role="alert" className="lt-note lt-note-warn">
           {t('Quote mismatch')}
         </p>
       ) : null}
