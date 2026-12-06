@@ -2412,10 +2412,11 @@ export const SEAL_WORKFLOWS = [
 export const CI_JOBS_NAME = 'CI jobs';
 
 /**
- * Whether a head's ci.yml (its text) names its seal job CI_JOBS_NAME on a pull request: plainly, or, on a head from
- * before 6 Dec 2026, by a name expression whose pull request branch is `CI jobs` (project-state#4480). Pure.
+ * Whether a head's ci.yml (its text) names a job exactly CI_JOBS_NAME. A name expression, as on a head from before
+ * 6 Dec 2026, is not read: such a head seals at once while the ruleset takes the seal from any source but its App
+ * (project-state#4480). Pure.
  */
-export const namesCiJobs = (headCi) => /\n {4}name: (CI jobs|\$\{\{[^\n]* \|\| 'CI jobs' \}\})\n/.test(String(headCi ?? ''));
+export const namesCiJobs = (headCi) => String(headCi ?? '').includes(`\n    name: ${CI_JOBS_NAME}\n`);
 
 /**
  * The seal's own GitHub App (seal-app-check.mjs APP_ID, which this must equal: journey-seal.test.mjs). Written here, not

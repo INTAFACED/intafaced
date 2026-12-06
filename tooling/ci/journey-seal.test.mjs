@@ -2434,9 +2434,18 @@ test('#1574 sealNow: a first attempt waits only when nothing could stand in for 
     'an old ci.yml',
   );
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: null, going }).now, true, 'no ci.yml at the head');
-  // A head from before 6 Dec 2026 names its job by an expression that is `CI jobs` on a pull request: it waits as before.
-  const exprCi = "jobs:\n  merge-seal:\n    name: ${{ github.event_name == 'x' && 'CI merge seal' || 'CI jobs' }}\n";
-  assert.equal(sealNow({ files: ['services/a.ts'], headCi: exprCi, going }).now, false, 'an older ci.yml naming `CI jobs`');
+  // Planted: a name expression is never read as `CI jobs`, even one ending in it, since it may be `CI merge seal` on a
+  // pull request (project-state#4480 review): it seals at once.
+  for (const ev of ['pull_request', 'x'])
+    assert.equal(
+      sealNow({
+        files: ['services/a.ts'],
+        headCi: `jobs:\n  merge-seal:\n    name: \${{ github.event_name == '${ev}' && 'CI merge seal' || 'CI jobs' }}\n`,
+        going,
+      }).now,
+      true,
+      `an expression name (${ev})`,
+    );
   // Every input already finished (the first attempt got its runner late): seal now, since no re-check is coming.
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: newCi, going: [] }).now, true);
   // The name sealNow looks for is the one main's ci.yml gives its job.
