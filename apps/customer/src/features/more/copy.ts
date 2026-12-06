@@ -270,7 +270,7 @@ const messages = {
   'agents.outcome': 'Outcome',
   'agents.cost': 'Cost',
   'agents.agent.audit.activity': 'Agent audit activity',
-  'agents.asset.not.supplied.by.log': ' · asset not supplied by log',
+  'agents.asset.not.supplied.by.log': ' · asset not recorded',
   'availabilityrooms.mining.pool.connection': 'Mining pool connection',
   'availabilityrooms.pool.process': 'Pool process',
   'availabilityrooms.ledger.configuration': 'Ledger configuration',
@@ -838,7 +838,6 @@ const messages = {
   'common.check.original.outcome': 'Check original outcome',
   'common.this.action.has.no.universal.recovery.lookup':
     'This action has no universal recovery lookup. Keep its records and contact Support before sending another request.',
-  'common.acting.as.account': 'Acting as account ',
   'common.back': 'Back',
   'academy.authoritative.identity.rank.perks.returned.academy.holds': 'Perks from your identity rank. Academy holds no perk money.',
   'academyprogrammes.no.decision.recorded': 'No decision recorded',
@@ -1230,7 +1229,7 @@ const es = {
   'agents.outcome': 'Resultado',
   'agents.cost': 'Coste',
   'agents.agent.audit.activity': 'Actividad de auditoría del agente',
-  'agents.asset.not.supplied.by.log': ' · el registro no proporciona el activo',
+  'agents.asset.not.supplied.by.log': ' · activo no registrado',
   'availabilityrooms.mining.pool.connection': 'Conexión al pool de minería',
   'availabilityrooms.pool.process': 'Proceso del pool',
   'availabilityrooms.ledger.configuration': 'Configuración del libro contable',
@@ -1819,7 +1818,6 @@ const es = {
   'common.check.original.outcome': 'Comprobar resultado original',
   'common.this.action.has.no.universal.recovery.lookup':
     'Esta acción no tiene una consulta universal de recuperación. Conserva sus registros y contacta con Support antes de enviar otra solicitud.',
-  'common.acting.as.account': 'Actuando como cuenta ',
   'common.back': 'Volver',
   'academy.authoritative.identity.rank.perks.returned.academy.holds':
     'Ventajas de tu rango de identidad. La Academia no guarda dinero de ventajas.',
@@ -2215,7 +2213,7 @@ const fr = {
   'agents.outcome': 'Résultat',
   'agents.cost': 'Coût',
   'agents.agent.audit.activity': 'Activité d’audit de l’agent',
-  'agents.asset.not.supplied.by.log': ' · actif non fourni par le journal',
+  'agents.asset.not.supplied.by.log': ' · actif non enregistré',
   'availabilityrooms.mining.pool.connection': 'Connexion au pool de minage',
   'availabilityrooms.pool.process': 'Processus du pool',
   'availabilityrooms.ledger.configuration': 'Configuration du grand livre',
@@ -2802,7 +2800,6 @@ const fr = {
   'common.check.original.outcome': 'Vérifier le résultat initial',
   'common.this.action.has.no.universal.recovery.lookup':
     'Cette action ne dispose d’aucune consultation universelle de récupération. Conserve ses enregistrements et contacte Support avant d’envoyer une autre demande.',
-  'common.acting.as.account': 'Action au nom du compte ',
   'common.back': 'Retour',
   'academy.authoritative.identity.rank.perks.returned.academy.holds':
     'Avantages de ton rang d’identité. L’Académie ne détient aucun argent d’avantages.',

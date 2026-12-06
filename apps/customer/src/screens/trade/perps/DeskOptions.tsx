@@ -234,11 +234,12 @@ function Chain({
   const [day, setDay] = useState<string | null>(kept.day ?? null);
   const [falling, setFalling] = useState(kept.falling ?? true);
   const [shown, setShown] = useState<string | null>(null);
+  // As the redesign's options picture (S02) names it, "Exp Dec 4 (5D)": the year only when it isn't this one's.
   const expiryLabel = (one: string) => {
-    const date = formatDay(one);
+    const date = formatListDay(one, now);
     const left = utcCalendarDaysUntil(one, now);
-    if (left === null || left < 0) return date;
-    return left === 0 ? o('Expiry today', { date }) : o('Expiry days left', { date, days: String(left) });
+    if (left === null || left < 0) return t('Expiry list', { date });
+    return left === 0 ? t('Expiry list today', { date }) : t('Expiry list days left', { date, days: String(left) });
   };
   if (markets.status === 'refused') return <RefusedRegion code={markets.code} />;
   if (markets.status === 'loading' || markets.status === 'empty') return <StateBlock kind="loading" rows={3} />;
@@ -385,13 +386,21 @@ function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] })
       <p className="pds-note pdo-note" data-testid="perps-options-quote-source">
         {t('Outside quotes', { source: first.name, time: formatDateTime(latest) })}
         {missing ? ` ${t(quoted.some((q) => q?.test) ? 'Some test quotes' : 'Some unquoted', { source: first.name })}` : ''}
+        {outside.some((s) => s.stale) ? ` ${t('Some stale', { source: first.name })}` : ''}
       </p>
     );
   }
   return <p className="pds-note pdo-note">{t(quoted.some((q) => q?.test) ? 'Test quotes' : 'No quotes')}</p>;
 }
 
-const formatDay = (day: string) => localeDate(new Date(day), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/** An expiry in the chain's list: month and day, with the year only when it isn't the year now (UTC). */
+const formatListDay = (day: string, now: number) =>
+  localeDate(new Date(day), {
+    day: 'numeric',
+    month: 'short',
+    ...(new Date(day).getUTCFullYear() === new Date(now).getUTCFullYear() ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  });
 
 function Pair<V extends string>({
   label,
@@ -449,6 +458,9 @@ function ChainRow({
   const left = timeLeft(m.expiryDatetime, now);
   const price = side === 'buy' ? quote?.ask : quote?.bid;
   const priced = price ? figure(fmtAmount(price), quote?.test) : null;
+  // A price from the last good read, its latest read having failed, says how old it is.
+  const stale = priced && quote?.quoteSource?.stale ? quote.quoteSource : null;
+  const asOf = stale ? formatAsOf(Date.parse(stale.at), { now }) : null;
   const columns = [
     ['Vol', fmtAmount(quote?.volume)],
     ['OI', fmtAmount(quote?.openInterest)],
@@ -496,10 +508,21 @@ function ChainRow({
           <Button
             tone="bare"
             className="chain-ask"
-            aria-label={priced ? t('Open ticket at', { contract: name, price: priced }) : t('Open ticket', { contract: name })}
+            aria-label={
+              stale && asOf && priced
+                ? t('Open ticket stale', { contract: name, price: priced, source: stale.name, time: asOf })
+                : priced
+                  ? t('Open ticket at', { contract: name, price: priced })
+                  : t('Open ticket', { contract: name })
+            }
             onClick={() => pick(m.symbol)}
           >
             {priced ?? t('Trade')}
+            {stale && asOf ? (
+              <time className="pdo-asof" dateTime={stale.at} data-testid="perps-option-row-as-of">
+                {t('As of', { time: asOf })}
+              </time>
+            ) : null}
           </Button>
         </span>
       </div>

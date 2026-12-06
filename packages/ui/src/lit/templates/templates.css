@@ -816,6 +816,11 @@
   color: var(--lit-text-3);
 }
 
+/* The code inside a reference keeps the reference's own face, not the browser's code font. */
+.lt-ref code {
+  font: inherit;
+}
+
 /* The service-off notice (service-off.tsx): the sentence, then its allowlist code in a quieter face. */
 .lt-service-off-code {
   color: var(--lit-text-3);
@@ -1762,6 +1767,37 @@ button.lt-tab:focus-visible {
   font-weight: 600;
 }
 
+/* A dialog that moves (Dialog's moveHint): its title is the handle, as wide and tall as the head leaves it. */
+.lt-dialog-move {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-inline-size: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.lt-dialog-move:active {
+  cursor: grabbing;
+}
+/* The handle may be shorter than its words (a head padded to the redesign's measures): the ring goes round the head. */
+.lt-dialog-move:focus-visible {
+  outline: none;
+}
+.lt-sheet-head:has(> .lt-dialog-move:focus-visible) {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: -2px;
+}
+.lt-dialog-move > .lt-sheet-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The close key in a sheet's or a dialog's head: a quiet square on the head's line, not a pill. */
 .lt-sheet-head > .lt-button {
   box-sizing: border-box;
@@ -2050,6 +2086,39 @@ button.lt-tab:focus-visible {
 .lt-col-edge:hover {
   background: var(--lit-line-strong);
 }
+/* A free column's header is dragged to move the column: its drag area fills the cell under the words and the sort key
+   (the cell isolates, so the area draws over the cell's ground and under its content), the column being moved is marked,
+   and a line shows the side of the header it will drop beside. */
+.lt-table[data-view] th[data-col-free] {
+  isolation: isolate;
+  user-select: none;
+}
+.lt-col-drag {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  cursor: grab;
+}
+.lt-table[data-moving-col],
+.lt-table[data-moving-col] * {
+  cursor: grabbing;
+}
+.lt-table[data-view] th[data-moving] {
+  color: var(--lit-text-1);
+}
+.lt-table[data-view] th[data-drop]::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inline-size: 0.125rem;
+  background: var(--lit-focus);
+}
+.lt-table[data-view] th[data-drop='before']::after {
+  inset-inline-start: 0;
+}
+.lt-table[data-view] th[data-drop='after']::after {
+  inset-inline-end: 0;
+}
 .lt-table-tools {
   display: flex;
   flex-wrap: wrap;
@@ -2206,7 +2275,8 @@ button.lt-tab:focus-visible {
 }
 /* A finger's keys: no hover, no dragged edge (a column is sized from the settings), each key a finger's size. */
 @media (pointer: coarse) {
-  .lt-col-edge {
+  .lt-col-edge,
+  .lt-col-drag {
     display: none;
   }
   .lt-table-key,
@@ -2226,7 +2296,8 @@ button.lt-tab:focus-visible {
   }
 }
 @container room (max-width: 599px) {
-  .lt-col-edge {
+  .lt-col-edge,
+  .lt-col-drag {
     display: none;
   }
 }

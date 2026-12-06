@@ -66,6 +66,10 @@
   text-align: start;
   cursor: pointer;
 }
+:where(.rd) .cc-percent-row {
+  padding-block-start: 0.285714286rem;
+  padding-inline: 1.142857143rem;
+}
 :where(.rd) .lo-fly-label {
   flex: 1;
   min-width: 0;

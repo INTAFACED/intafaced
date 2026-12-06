@@ -1,3 +1,4 @@
+import { betaDropsLink } from '../../app/beta-links';
 import { copy, t as copyText, Text } from './copy';
 import { isHiddenPath } from '../../app/feature-registry';
 import { agentConnectCopy } from './agent-connect-copy';
@@ -16,7 +17,8 @@ import { Details, Limit } from './catalogue-parts';
 import { useKitAction as useAction } from './volt-action';
 import { presentActionFailure } from './action-state';
 import { Campaigns } from './Campaigns';
-import { AgentsCatalogue, refusalKeyWords, refusalWords } from './AgentsCatalogue';
+import { AgentsCatalogue, agentRefusal, coachReasonWords, refusalKeyWords } from './AgentsCatalogue';
+import { RefusalReference } from '../../shared/refusal-reference';
 import { agentsCatalogueCopy } from './agents-catalogue-copy';
 import { costRange, runCosts, SESSION_AGENT_IDS } from './agents-catalogue';
 import { preservePaperHref } from './trade-context';
@@ -423,7 +425,9 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
               ? entry
               : res.ok
                 ? { ...entry, status: 'completed', cost: res.data.cost }
-                : { ...entry, status: res.reason === 'uncertain' ? 'unknown' : 'refused', code: res.message },
+                : res.reason === 'uncertain'
+                  ? { ...entry, status: 'unknown', code: null }
+                  : { ...entry, status: 'refused', code: res.message },
           ),
         );
         if (res.ok && action.isCurrent() && contextMatches(expected)) setReply(res.data);
@@ -1028,7 +1032,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
               c.status === 'refuse' ? (
                 <p role="status">
                   <Text k="agents.the.coach.cannot.ground.this.request" />
-                  {c.reason}
+                  {coachReasonWords(c.reason)}
                   <Text k="agents.nothing.was.generated" />
                 </p>
               ) : (
@@ -1040,9 +1044,14 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   <ul>
                     {c.citations.map((r) => (
                       <li key={r.slug}>
-                        <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
-                          {r.title}
-                        </a>
+                        {/* The beta leaves the Academy out (app/beta-links.ts): the lesson keeps its title, unlinked. */}
+                        {betaDropsLink(`/academy/${encodeURIComponent(r.slug)}`) ? (
+                          r.title
+                        ) : (
+                          <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
+                            {r.title}
+                          </a>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -1083,7 +1092,9 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
     </div>
   );
 }
-function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
+export function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
+  const preferences = usePreferences();
+  const authored = sessionCopy.forLocale(preferences.language);
   return (
     <ScrollTable
       headers={[
@@ -1097,18 +1108,20 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
     >
       {rows.map((r) => (
         <tr key={r.id}>
-          <td>{r.occurredAt}</td>
+          <td>
+            <time dateTime={r.occurredAt}>{sessionTime(r.occurredAt, preferences)}</time>
+          </td>
           <td>
             {r.agentId}
             <small className="lt-mono lt-muted">{r.sessionId}</small>
           </td>
           <td>
-            {r.sequence}. {r.kind}
+            <span lang={authored.languageFor(r.kind)}>{authored.t(r.kind)}</span>
             <small>{r.tool ?? r.task ?? ''}</small>
           </td>
           <td>
-            {r.status}
-            {r.refusalCode && <small>{r.refusalCode}</small>}
+            {agentsReviewCopy.t(`status_${r.status}`)}
+            {r.refusalCode && <RefusalWords code={r.refusalCode} />}
           </td>
           <td>
             {r.cost}
@@ -1167,11 +1180,7 @@ function SessionHistory({ rows }: { rows: AgentAction[] }) {
           <small>
             <Text k="agents.asset.not.supplied.by.log" />
           </small>
-          {row.refusalCode && (
-            <small>
-              {refusalWords(row.refusalCode)} <span lang="zxx">{row.refusalCode}</span>
-            </small>
-          )}
+          {row.refusalCode && <RefusalWords code={row.refusalCode} />}
         </li>
       ))}
     </ol>
@@ -1227,6 +1236,16 @@ type RunRow = {
   code: string | null;
 };
 
+/** A refusal's words, with its code only as the labelled support reference */
+function RefusalWords({ code }: { code: string }) {
+  const refusal = agentRefusal(code);
+  return (
+    <small>
+      {refusal.words} {refusal.code ? <RefusalReference code={refusal.code} /> : null}
+    </small>
+  );
+}
+
 const RETURNS_BOARD_REFUSAL = 'agents.refused.copy_intel.returns_board_refused';
 
 /** This session's runs on this page, newest first: each row exists before the engine is called. */
@@ -1247,7 +1266,7 @@ function Runs({ rows, onSendAgain }: { rows: RunRow[]; onSendAgain: (row: RunRow
           </td>
           <td>
             {t(`run_${row.status}`)}
-            {row.code ? <small lang="zxx"> {row.code}</small> : null}
+            {row.code ? <RefusalWords code={row.code} /> : null}
             {row.status === 'completed' ? (
               <div>
                 <Button tone="secondary" onClick={() => onSendAgain(row)}>

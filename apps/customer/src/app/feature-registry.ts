@@ -1,6 +1,7 @@
 import { betaAccess, betaHides, betaRooms, betaRow, betaShownHref, type BetaAccess, type BetaNeed } from './beta-volt';
 import { hasPattern, matchPath } from './path-match';
 import { bankFeatures } from './rooms/money';
+import type { WaitsFor } from './waits-for-copy';
 
 /**
  * One row per feature that is still to be confirmed live (UI-SPEC 3.4), with the reason and what unlocks it.
@@ -35,8 +36,8 @@ export interface Feature {
   status: FeatureStatus;
   /** Shown in the dev ribbon, so it names the cause in plain words. */
   reason: string;
-  /** What a blocked room waits for, in a customer's words, shown above the room; a row without it shows nothing there. */
-  waitsFor?: string;
+  /** What a blocked room waits for, in a customer's words, shown above the room; a row without it shows nothing there. A copy key, written in every language (`waits-for-copy.ts`). */
+  waitsFor?: WaitsFor;
   unlock: string;
   /** The tab the feature belongs to (`tabHome` gives that tab's landing page). */
   tab: FeatureTab;
@@ -160,6 +161,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Scheduled transfers are off locally',
     unlock: 'scheduler flag + review',
+    waitsFor: 'scheduled transfers, which are switched off',
     tab: 'money',
   },
   // The Bank's rows: their one table is in rooms/money.ts.
@@ -255,6 +257,7 @@ export const features: readonly Feature[] = [
     reason:
       'Request makes payment links on this device and has no service behind it; Bill pay has no biller network and Send globally has no live rate, so both show their steps with the controls off',
     unlock: 'the request service (PP-send-request-12), the bills rail (PP-send-request-19) and the cross-border rail (PP-send-request-21)',
+    waitsFor: 'connected services for payment requests, bill pay and sending abroad',
     tab: 'pay',
   },
   {
@@ -420,6 +423,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: "Needs owner's instrument encryption provider",
     unlock: 'owner',
+    waitsFor: 'a provider that encrypts your payment details',
     tab: 'pay',
   },
   {
