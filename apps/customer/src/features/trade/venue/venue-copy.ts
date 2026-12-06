@@ -37,6 +37,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Venue unavailable': 'The venue is not answering: {detail}',
   'Venue refused': '{detail}',
   'Read failed': 'Couldn’t read the venue: {detail}',
+  'Read held': 'Reading the venue again in a moment…',
   'Read stale': 'The venue hasn’t answered for a while, so its figures are hidden until it does.',
   'Reading markets': 'Reading the venue’s markets…',
 
@@ -82,6 +83,7 @@ export const venueCopy = defineCopy('trade.venue', {
   status_canceled: 'Cancelled',
   status_rejected: 'Rejected',
   status_expired: 'Expired',
+  'Status part filled': 'Part filled: {unfilled} not filled, cancelled',
   side_buy: 'Buy',
   side_sell: 'Sell',
   side_long: 'Long',
@@ -137,6 +139,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome open': 'Open on the venue.',
   'Outcome filled': 'Filled on the venue.',
   'Outcome partly': 'Partly filled on the venue.',
+  'Outcome part filled': 'Filled {filled} of {amount} on the venue. The other {unfilled} did not fill and is cancelled.',
   'Outcome cancelled': 'Cancelled on the venue; its lock is released.',
   'Outcome done': 'The venue accepted it.',
   'Outcome fee approved': 'Our builder fee is approved. Your order is not sent: press {confirm} to send it.',
@@ -188,6 +191,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Sub-accounts why':
     'A sub-account is a second account on the venue under your same wallet. Moving coins between your accounts is not a sale: each coin keeps its acquired date and cost.',
   'Sub-accounts not offered': 'This venue offers no sub-accounts: {detail}',
+  'Sub-accounts not published': 'This venue offers no sub-accounts.',
   'No sub-accounts': 'You have no sub-accounts on this venue.',
   'Sub-account name': 'Name for a new sub-account',
   'Open sub-account': 'Open sub-account',

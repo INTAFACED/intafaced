@@ -43,3 +43,19 @@ export function useScrolledTo<T extends HTMLElement>(on: boolean) {
 
 /** A market's Who's trading tab on the desk: where `/trade/analytics/:pair` goes for a perpetual. */
 export const whosTradingHref = (symbol: string) => `/trade/futures?symbol=${encodeURIComponent(symbol)}&open=whos-trading`;
+
+/**
+ * The layout the address names (`?layout=<id>`), each layout's own address: switching layouts is a move in the
+ * app that changes the address, so Back and Forward step through the layouts shown, and a link or a reload opens one.
+ */
+export function layoutOf(path: string): string | null {
+  const id = new URL(path, 'http://desk.invalid').searchParams.get('layout');
+  return id === null || id === '' ? null : id;
+}
+
+/** The same address naming another layout, everything else in it (the market, a place, the hash) kept. */
+export function layoutHref(path: string, id: string): string {
+  const url = new URL(path, 'http://desk.invalid');
+  url.searchParams.set('layout', id);
+  return url.pathname + url.search + url.hash;
+}
