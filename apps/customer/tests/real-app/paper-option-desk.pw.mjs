@@ -3,7 +3,8 @@ import { test, expect } from './journey.mjs';
 import { signUp, verify } from './desk.mjs';
 import { api } from './stack.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { openVenueDesk, sameDecimal, seedChartCandles, venueForThisFile } from './venue.mjs';
+import { openVenueDesk, sameDecimal, venueForThisFile } from './venue.mjs';
+import { seedChartCandles } from './seed-chart-candles.mjs';
 
 // intafaced#13806, the desk half: on the perp desk's Options layout a person buys one paper call from the chain; it fills
 // at the contract's TEST ask, shows in Positions marked Paper and on the underlying's chart (C96 "Include option positions
