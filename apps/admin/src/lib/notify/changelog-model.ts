@@ -39,7 +39,8 @@ export interface ChangelogEntry {
   readonly body: string;
   readonly status: 'draft' | 'published';
   readonly publishedAt: string | null;
-  readonly area: ChangelogArea;
+  /** Null on an entry written before changelog entries carried their fields: it has no area, flag or dates. */
+  readonly area: ChangelogArea | null;
   readonly breaking: boolean;
   readonly addedOn: string | null;
   readonly releaseOn: string | null;
@@ -56,8 +57,12 @@ export interface ChangelogDeskView {
 }
 
 const strOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
+const NO_FIELDS = { area: null, breaking: false, addedOn: null, releaseOn: null, migrationNote: null } as const;
 
-/** `notify.operatorNotices` rows of kind `changelog`, read whole or not at all. */
+/**
+ * `notify.operatorNotices` rows of kind `changelog`, read whole or not at all. svc-notify sends `changelog: null` on an
+ * entry written before entries carried their fields; that entry reads with no area, not breaking and no dates.
+ */
 export function readChangelogEntries(raw: unknown): ChangelogEntry[] | null {
   if (!Array.isArray(raw)) return null;
   const out: ChangelogEntry[] = [];
@@ -71,13 +76,14 @@ export function readChangelogEntries(raw: unknown): ChangelogEntry[] | null {
       (n.status !== 'draft' && n.status !== 'published') ||
       !strOrNull(n.publishedAt) ||
       typeof n.authorId !== 'string' ||
-      typeof n.createdAt !== 'string' ||
-      !isRecord(n.changelog)
+      typeof n.createdAt !== 'string'
     )
       return null;
-    const c = n.changelog;
+    const c = n.changelog === null || n.changelog === undefined ? NO_FIELDS : n.changelog;
+    if (!isRecord(c)) return null;
+    const area = c.area === null ? null : isArea(c.area) ? c.area : undefined;
     if (
-      !isArea(c.area) ||
+      area === undefined ||
       typeof c.breaking !== 'boolean' ||
       !strOrNull(c.addedOn) ||
       !strOrNull(c.releaseOn) ||
@@ -90,7 +96,7 @@ export function readChangelogEntries(raw: unknown): ChangelogEntry[] | null {
       body: n.body,
       status: n.status,
       publishedAt: n.publishedAt,
-      area: c.area,
+      area,
       breaking: c.breaking,
       addedOn: c.addedOn,
       releaseOn: c.releaseOn,

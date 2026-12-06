@@ -123,6 +123,14 @@ describe('developer changelog desk BFF (J-developer-18 #4)', () => {
     expect(body.entries.kind).toBe('ok');
     expect(body.entries.data[0]).toMatchObject({ id: NOTICE_ID, area: 'trading', breaking: true, releaseOn: '2027-01-05' });
     expect(decodeURIComponent(calls(c).find((x) => x.url.includes('notify.operatorNotices'))!.url)).toContain('changelog');
+    // An entry written before entries carried their fields comes with `changelog: null`: it reads, with no area.
+    upstream({
+      'notify.operatorNotices': () => ok([ENTRY, { ...ENTRY, id: '44444444-4444-4444-8444-444444444444', changelog: null }]),
+      'actionApproval.list': () => ok({ approvals: [] }),
+    });
+    const mixed = (await (await GET(get())).json()).entries;
+    expect(mixed.kind).toBe('ok');
+    expect(mixed.data[1]).toMatchObject({ area: null, breaking: false, releaseOn: null });
     upstream({
       'notify.operatorNotices': () => ok([{ ...ENTRY, kind: 'announcement' }]),
       'actionApproval.list': () => ok({ approvals: [] }),

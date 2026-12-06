@@ -180,7 +180,7 @@ function EntryCard({
       </h3>
       <p>{entry.body}</p>
       <p className="dk-muted" data-testid="changelog-filing">
-        {AREA_LABEL[entry.area]}
+        {entry.area ? AREA_LABEL[entry.area] : 'Area not set'}
         {entry.breaking ? ' · Breaking' : ''}. In effect {entry.releaseOn ?? 'date not set'}.
         {entry.publishedAt ? ` Published ${formatWhen(entry.publishedAt)}.` : ''}
         {entry.authorId === me ? ' Written by you.' : ''}

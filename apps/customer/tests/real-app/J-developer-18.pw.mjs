@@ -238,6 +238,8 @@ test(`${J} #4 publishes a breaking changelog entry with a release date: it shows
   let staff = null;
   try {
     await expect(a.getByRole('heading', { level: 1, name: 'Developer changelog', exact: true })).toBeVisible();
+    // The desk read svc-notify's entries: a list it could not read would hide the entry this step writes.
+    await expect(a.getByText('Changelog entries could not be read', { exact: true })).toHaveCount(0);
     const draft = a.getByTestId('changelog-draft');
     await draft.getByLabel('Title', { exact: true }).fill(ENTRY.title);
     await draft.getByLabel('What changes', { exact: true }).fill(ENTRY.body);
