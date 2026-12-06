@@ -177,14 +177,17 @@
 .pd .rd th[data-align='end'] .lt-sort {
   justify-content: flex-end;
 }
-/* An arranged table's header is the redesign's 40px cell, its 30px sort key at the foot. A free column's whole cell is its
-   drag area: under the pointer, anywhere in the cell, the area takes the desk's layer, and the press layer while it is
-   pressed or its column is being moved. A phone hides the header row, so this holds from a computer's width up. */
+/* An arranged table's header is the redesign's 40px cell, its words, sort key or not, on one line in its lower 30px. A
+   free column's whole cell is its drag area: under the pointer, anywhere in the cell, the area takes the desk's layer, and
+   the press layer while it is pressed or its column is being moved. A phone hides the header row, so this holds from a
+   computer's width up. */
 @container room (min-width: 600px) {
   .pd .rd .lt-table[data-view] > thead > tr > th {
+    box-sizing: border-box;
     block-size: 2.8571rem;
-    vertical-align: bottom;
-    align-content: end;
+    padding-block-start: 0.7143rem;
+    vertical-align: middle;
+    align-content: center;
   }
 }
 .pd .rd .lt-table[data-view] th[data-col-free]:hover > .lt-col-drag {
