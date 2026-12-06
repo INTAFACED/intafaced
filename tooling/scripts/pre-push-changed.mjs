@@ -21,6 +21,8 @@
  *   typecheck           turbo's typecheck of each package whose code the push changes (no dependents)  Typecheck & build
  *   unit tests          each changed vitest file, and those beside a changed file (x.ts: x.test.ts, x.render.test.tsx),
  *                       in its package's vitest; never a database one (*.pg.test.*, *.db.test.*)   the Tests job
+ *                       Without TEST_DATABASE_URL here, a run whose only failures are whole suites in files that read it
+ *                       (a database `describe` whose `beforeAll` needs one) is NO DATABASE, not a refusal (#13916)
  * The bug test and tooling tests are #11485: over 24 hours to 29 Nov, 19 PR runs failed the tooling-tests gate and 8
  * failed the bug test for want of a test file, each a CI round for what is known here in seconds. The import half is
  * project-state#4355: over 28 Nov-5 Dec 2026, 45 first pushes failed the Bug test with a test that "does not load on the
@@ -353,6 +355,35 @@ export function onlyTimedOut(out) {
     )
   );
 }
+
+/**
+ * The suites of a vitest run that failed as a whole (its "Failed Suites", a `describe` whose `beforeAll` threw) in a file
+ * that reads `TEST_DATABASE_URL` (`readsDatabase(file)`, file relative to the run's folder), and whether those are its
+ * only failures (#13916). A push runs where CI's Tests job has Postgres and the box may have none: 286 test files read
+ * that variable without a `.pg.`/`.db.` name, and a database suite of one (algo-result.test.ts's "shared test postgres")
+ * throws "TEST_DATABASE_URL is required" in its `beforeAll` while the file's no-database `describe` runs and passes.
+ * A failed test, a file that failed to load (`FAIL  f [ f ]`), an unhandled or type error, or a suite in a file that
+ * reads no database is a finding, so `only` is false.
+ */
+export function databaseSuites(out, readsDatabase) {
+  const text = String(out ?? '').replace(COLOUR, '');
+  const header = /⎯ Failed Suites (\d+) ⎯/.exec(text);
+  if (!header) return { suites: [], only: false };
+  const rest = text.slice(header.index + header[0].length);
+  const end = rest.search(/⎯ Failed Tests \d+ ⎯|^\s*Test Files\s/m);
+  const fails = [...(end < 0 ? rest : rest.slice(0, end)).matchAll(/^[ \t]*FAIL[ \t]+(\S+)[ \t]*(.*)$/gm)].map(([, file, after]) => ({
+    file,
+    whole: after.trim().startsWith('['),
+    named: after.trim().startsWith('>'),
+  }));
+  const suites = fails.filter((f) => f.named && readsDatabase(f.file)).map((f) => f.file);
+  const only =
+    fails.length > 0 && suites.length === fails.length && !/⎯ Failed Tests \d+ ⎯|Unhandled (?:Errors?|Rejection)|Type Errors/.test(text);
+  return { suites, only };
+}
+
+/** Whether a test file's text reads the test database's address (CI's Tests job sets it; a push may have none). */
+export const readsTestDatabase = (source) => /\bTEST_DATABASE_URL\b/.test(source);
 
 // ── render record: which parts this change most likely redraws ──────────────────────────────────────────────────────
 
@@ -779,6 +810,18 @@ async function main() {
     const r = await run(c.vitest ? cmd.concat(ownLimit(until - Date.now())) : cmd, { cwd: c.cwd, deadline: until, env });
     // A test check whose only failures are past a per-test limit a test names itself found nothing: a timeout.
     if (c.vitest && r.verdict === 'fail' && onlyTimedOut(r.out)) Object.assign(r, { verdict: 'timeout', testLimit: true });
+    // Without a test database here, a suite of a file that needs one failing as a whole is CI's to judge (#13916).
+    if (c.vitest && r.verdict === 'fail' && !env.TEST_DATABASE_URL?.trim()) {
+      const db = databaseSuites(r.out, (f) => {
+        try {
+          return readsTestDatabase(readFileSync(join(ROOT, c.cwd ?? '', f), 'utf8'));
+        } catch {
+          return false;
+        }
+      });
+      if (db.only) Object.assign(r, { verdict: 'no database' });
+      else if (db.suites.length) r.noDatabase = db.suites;
+    }
     return { c, ...r, took: Math.round((Date.now() - t0) / 1000) };
   }
 
@@ -786,7 +829,11 @@ async function main() {
   const red = results.filter((r) => r.verdict === 'fail');
   const late = results.filter((r) => r.verdict === 'timeout');
   for (const r of red) {
-    console.error(`\n  ✖ ${r.c.id} failed — push refused. CI runs the same check and would fail the same way:\n`);
+    console.error(
+      r.noDatabase
+        ? `\n  ✖ ${r.c.id} failed — push refused. CI runs the same check with a test database: the failed suites of ${[...new Set(r.noDatabase)].join(', ')} need one (TEST_DATABASE_URL is unset here) and are not counted; the other failures below would fail there the same way:\n`
+        : `\n  ✖ ${r.c.id} failed — push refused. CI runs the same check and would fail the same way:\n`,
+    );
     console.error(
       r.out
         .trimEnd()
@@ -797,6 +844,10 @@ async function main() {
     );
     console.error(`\n    Fix: ${r.c.fix}\n`);
   }
+  for (const r of results.filter((x) => x.verdict === 'no database'))
+    console.log(
+      `changed-file checks: ${r.c.id} NO DATABASE — its only failures were suites that need a test database (TEST_DATABASE_URL is unset here), not a finding; the push goes on and CI's Tests job runs them with one`,
+    );
   for (const r of late)
     console.log(
       r.testLimit
