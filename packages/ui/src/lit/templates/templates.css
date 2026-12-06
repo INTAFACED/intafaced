@@ -816,6 +816,11 @@
   color: var(--lit-text-3);
 }
 
+/* The code inside a reference keeps the reference's own face, not the browser's code font. */
+.lt-ref code {
+  font: inherit;
+}
+
 /* The service-off notice (service-off.tsx): the sentence, then its allowlist code in a quieter face. */
 .lt-service-off-code {
   color: var(--lit-text-3);

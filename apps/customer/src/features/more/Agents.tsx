@@ -1089,7 +1089,9 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
     </div>
   );
 }
-function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
+export function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
+  const preferences = usePreferences();
+  const authored = sessionCopy.forLocale(preferences.language);
   return (
     <ScrollTable
       headers={[
@@ -1103,13 +1105,15 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
     >
       {rows.map((r) => (
         <tr key={r.id}>
-          <td>{r.occurredAt}</td>
+          <td>
+            <time dateTime={r.occurredAt}>{sessionTime(r.occurredAt, preferences)}</time>
+          </td>
           <td>
             {r.agentId}
             <small className="lt-mono lt-muted">{r.sessionId}</small>
           </td>
           <td>
-            {r.sequence}. {r.kind}
+            <span lang={authored.languageFor(r.kind)}>{authored.t(r.kind)}</span>
             <small>{r.tool ?? r.task ?? ''}</small>
           </td>
           <td>
