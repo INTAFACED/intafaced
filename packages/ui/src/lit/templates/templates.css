@@ -816,6 +816,11 @@
   color: var(--lit-text-3);
 }
 
+/* The code inside a reference keeps the reference's own face, not the browser's code font. */
+.lt-ref code {
+  font: inherit;
+}
+
 /* The service-off notice (service-off.tsx): the sentence, then its allowlist code in a quieter face. */
 .lt-service-off-code {
   color: var(--lit-text-3);
@@ -958,7 +963,7 @@
   align-items: flex-end;
 }
 
-.lt-field-row > .lit-field-control {
+.lt-field-row > :is(.lit-field-control, .lt-field) {
   flex: 1 1 16rem;
 }
 
@@ -1572,7 +1577,7 @@ button.lt-tab:focus-visible {
   min-block-size: var(--lit-control-h);
   padding-inline: var(--lit-gap-item);
   border: 1px solid transparent;
-  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
+  border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font: inherit;
@@ -1668,6 +1673,14 @@ button.lt-tab:focus-visible {
   max-block-size: 85vh;
 }
 
+/* A sheet or dialog wraps its own lines wherever it is opened from. It is drawn in the top layer but inherits from the
+   element that holds it, so one opened from a dense table's cell (white-space: nowrap) ran its sentences off its side:
+   the position close review's note on a phone. */
+.lt-sheet,
+.lt-dialog {
+  white-space: normal;
+}
+
 /* An open sheet or dialog taller than its room keeps its head (the title and Close) and its buttons in place, and only
    its body scrolls: when the whole box scrolled, an entry brought into view at the end of a long list took the title
    and the first entries out of the top (J-derivatives-03 #4's picture). Only while open: a closed dialog stays hidden.
@@ -1752,6 +1765,37 @@ button.lt-tab:focus-visible {
   font-size: var(--if-text-md);
   line-height: 1.35;
   font-weight: 600;
+}
+
+/* A dialog that moves (Dialog's moveHint): its title is the handle, as wide and tall as the head leaves it. */
+.lt-dialog-move {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-inline-size: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.lt-dialog-move:active {
+  cursor: grabbing;
+}
+/* The handle may be shorter than its words (a head padded to the redesign's measures): the ring goes round the head. */
+.lt-dialog-move:focus-visible {
+  outline: none;
+}
+.lt-sheet-head:has(> .lt-dialog-move:focus-visible) {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: -2px;
+}
+.lt-dialog-move > .lt-sheet-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The close key in a sheet's or a dialog's head: a quiet square on the head's line, not a pill. */
@@ -2042,6 +2086,39 @@ button.lt-tab:focus-visible {
 .lt-col-edge:hover {
   background: var(--lit-line-strong);
 }
+/* A free column's header is dragged to move the column: its drag area fills the cell under the words and the sort key
+   (the cell isolates, so the area draws over the cell's ground and under its content), the column being moved is marked,
+   and a line shows the side of the header it will drop beside. */
+.lt-table[data-view] th[data-col-free] {
+  isolation: isolate;
+  user-select: none;
+}
+.lt-col-drag {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  cursor: grab;
+}
+.lt-table[data-moving-col],
+.lt-table[data-moving-col] * {
+  cursor: grabbing;
+}
+.lt-table[data-view] th[data-moving] {
+  color: var(--lit-text-1);
+}
+.lt-table[data-view] th[data-drop]::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inline-size: 0.125rem;
+  background: var(--lit-focus);
+}
+.lt-table[data-view] th[data-drop='before']::after {
+  inset-inline-start: 0;
+}
+.lt-table[data-view] th[data-drop='after']::after {
+  inset-inline-end: 0;
+}
 .lt-table-tools {
   display: flex;
   flex-wrap: wrap;
@@ -2198,7 +2275,8 @@ button.lt-tab:focus-visible {
 }
 /* A finger's keys: no hover, no dragged edge (a column is sized from the settings), each key a finger's size. */
 @media (pointer: coarse) {
-  .lt-col-edge {
+  .lt-col-edge,
+  .lt-col-drag {
     display: none;
   }
   .lt-table-key,
@@ -2218,7 +2296,8 @@ button.lt-tab:focus-visible {
   }
 }
 @container room (max-width: 599px) {
-  .lt-col-edge {
+  .lt-col-edge,
+  .lt-col-drag {
     display: none;
   }
 }
@@ -2806,7 +2885,7 @@ button.lt-tab:focus-visible {
   min-block-size: var(--lit-control-h);
   padding-inline: var(--lit-gap-item);
   border: 1px solid transparent;
-  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
+  border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font: inherit;
@@ -2883,6 +2962,84 @@ button.lt-tab:focus-visible {
    never run on into it ('Virtual cardReady to use…' on /bank/cards, issue 11455). */
 .lt-field > span > .lt-hint {
   display: block;
+}
+
+/* A settings row (the desk's settings page, issue 13335): the setting's words and hint at the start, its control at
+   the end, a hairline between rows, so a page of settings reads as a list rather than a stack of full-width boxes. */
+.lt-field[data-layout='row'],
+.lt-field[data-layout='row']:has(> input:is([type='checkbox'], [type='radio'])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--lit-gap-item);
+  row-gap: 0;
+  padding-block: var(--lit-gap-item);
+}
+.lt-field[data-layout='row'] > * {
+  grid-column: 1;
+}
+.lt-field[data-layout='row'] > small {
+  margin-block-start: var(--if-space-1);
+}
+/* Kept apart so the select's rule weighs no more than the phone rule below: in one :is() with a class, the class lifts
+   the select's weight above that rule and it never applies (issue 13335's second review). */
+.lt-field[data-layout='row'] > :is(select, input),
+.lt-field[data-layout='row'] > .lit-segmented {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-self: end;
+}
+/* A row's select sizes to its chosen words, never clipping them (issue 13335's review); on a phone it moves under the
+   setting's words and takes the row's whole width, so a long choice in any language still shows in full. */
+.lt-field[data-layout='row'] > select {
+  inline-size: auto;
+  max-inline-size: none;
+}
+@container room (max-width: 599px) {
+  .lt-field[data-layout='row'] > select {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: stretch;
+    inline-size: 100%;
+    margin-block-start: var(--if-space-1);
+  }
+}
+/* Any later row, not only the next sibling: a status line between two rows (the language save's) keeps the hairline. */
+.lt-field[data-layout='row'] ~ .lt-field[data-layout='row'] {
+  border-block-start: 1px solid var(--lit-line);
+}
+
+/* A row's tick box is drawn as the kit's switch (.lit-switch's track and knob), still a tick box to the reader. */
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox'] {
+  justify-content: start;
+  inline-size: 2rem;
+  block-size: 1.125rem;
+  padding-inline: 0.1875rem;
+  border: 0;
+  border-radius: var(--if-r-pill);
+  background: var(--if-line-stronger);
+  transition: background-color var(--lit-t-quick) var(--lit-ease);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']:hover:not(:disabled) {
+  background: var(--lit-control-rim);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']::before {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: 50%;
+  clip-path: none;
+  transform: none;
+  transition: transform var(--if-dur-200) var(--if-ease-medium);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']:checked {
+  background: var(--lit-text-1);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']:checked::before {
+  background: var(--lit-page);
+  transform: translateX(0.875rem);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']:checked:dir(rtl)::before {
+  transform: translateX(-0.875rem);
 }
 
 /* ---- the browser's own form controls, drawn by the kit (issue 10316) ----
@@ -3590,6 +3747,11 @@ button.lt-tab:focus-visible {
   flex: 1 1 auto;
   min-inline-size: 0;
   text-align: end;
+}
+
+/* A search row's words read from the start: the end alignment above is for amounts. */
+.lt-field-row[role='search'] input {
+  text-align: start;
 }
 
 /* A decimal field's box starts from a readable width, not its full row, so its unit stays beside it; in a column too

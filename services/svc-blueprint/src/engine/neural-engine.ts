@@ -18,7 +18,7 @@ import type { BlueprintProfile, BirthData } from '@intafaced/contracts';
  * an id, declared capabilities, a synchronous `health()` for routing decisions,
  * and async work. An engineer who has read one adapter has read both.
  *
- * ── Branding (Doctrine §0.7) ────────────────────────────────────────────────
+ * ── Branding (Doctrine §0.7)
  * User-facing copy — and, in this service, code, comments, tests and fixtures —
  * says only *Identity Blueprint*, *Sovereign Intelligence*, *Neural Engine*.
  * `tooling/ci/brand-scan.mjs` enforces it repo-wide and this package asserts it

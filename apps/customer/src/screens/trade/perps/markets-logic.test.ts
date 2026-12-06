@@ -65,6 +65,18 @@ describe('rows', () => {
     expect(rowOf('PURR-USDC', LISTING).kind).toBe('spot');
   });
 
+  it('prices a spot pair, which has no mark, at its last price, with its 24h move (#13386)', () => {
+    const read = { symbol: 'PURR-USDC', last: '4.5795', change24h: '0.0453', changePct24h: '0.00999' } as TickerRow;
+    expect(rowOf('PURR-USDC', [market('PURR-USDC', 'spot')], { 'PURR-USDC': read })).toMatchObject({
+      price: '4.5795',
+      mark: '4.5795',
+      dayChange: '0.0453',
+      dayChangePct: '0.00999',
+    });
+    // A market with a mark keeps it.
+    expect(rowOf('BTC-PERP', LISTING, { 'BTC-PERP': { ...read, symbol: 'BTC-PERP' } }).mark).toBe('97000.5');
+  });
+
   it('keeps a saved symbol the venue no longer lists, unlisted, with no figure', () => {
     expect(rowOf('BTC/USDT', LISTING)).toMatchObject({ kind: 'unlisted', market: null, price: null, mark: null, symbol: 'BTC/USDT' });
   });
@@ -213,6 +225,16 @@ describe('search', () => {
     });
     expect(searchGroups(LISTING, 'usdc', 'perpetual', []).matches).toEqual([]);
     expect(searchGroups(LISTING, 'zzz', 'all', []).matches).toEqual([]);
+  });
+
+  it('lists the closest match first, with or without a deployer’s prefix, and finds a coin by its plain name', () => {
+    const listing = [market('BTC-PERP', 'perpetual'), market('POPCAT-PERP', 'perpetual'), market('OP-PERP', 'perpetual')];
+    listing.push(market('PAXGOLD-PERP', 'perpetual'), market('xyz:GOLD-PERP', 'perpetual'), market('OPEN-USDC', 'spot'));
+    const found = (query: string) =>
+      searchGroups(listing, query, 'all', [], (base) => (base === 'BTC' ? 'Bitcoin' : null)).matches.map((h) => h.symbol);
+    expect(found('op')).toEqual(['OP-PERP', 'OPEN-USDC', 'POPCAT-PERP']);
+    expect(found('gold')).toEqual(['xyz:GOLD-PERP', 'PAXGOLD-PERP']);
+    expect(found('Bitcoin')).toEqual(['BTC-PERP']);
   });
 });
 

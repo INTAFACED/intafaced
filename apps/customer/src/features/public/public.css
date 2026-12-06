@@ -151,17 +151,21 @@
 .home-detail-list p {
   color: var(--color-muted);
 }
+/* The footer stands inside the app's main when a signed-in person reads a public page (issue 13990): the kit's roles only.
+   It stands off whatever the room ends with by the kit's section gap: the frame owns that gap, so no
+   room keeps its own list. A room's own bottom margin collapses into it, so a room that already stands off keeps its gap. */
 .public-footer {
+  margin-block-start: var(--lit-gap-section);
   padding: var(--if-space-8) max(var(--if-space-7), calc((100vw - 1224px) / 2));
   display: flex;
   align-items: center;
   gap: var(--if-space-10);
-  border-top: 1px solid var(--color-divider);
-  color: var(--color-muted);
-  font-size: var(--if-text-xs);
+  border-block-start: 1px solid var(--lit-line-strong);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
 }
 .public-footer .brand {
-  color: var(--color-text);
+  color: var(--lit-text-1);
 }
 .public-footer div {
   display: flex;
@@ -331,9 +335,4 @@
   .help-search {
     gap: var(--if-space-3);
   }
-}
-
-/* The everyday reading rooms (issue 13331): the last panel stands off the footer by the kit's section gap. */
-:root .public-shell > main:has([data-room='fees'], [data-room='my-tier'], [data-room='status'], [data-room='notice']) {
-  padding-block-end: var(--lit-gap-section);
 }

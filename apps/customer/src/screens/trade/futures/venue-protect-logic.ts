@@ -104,3 +104,17 @@ export function canonical(value: string): string {
 export function protectionClientId(now: number, counter: number): string {
   return `p-${now.toString(36)}${counter.toString(36)}`;
 }
+
+/**
+ * The size a moved stop or take profit takes: the size it rests on, or the position's size when that is smaller (a part
+ * of the position closed since leaves a reduce-only exit larger than what it can close, which the venue refuses).
+ */
+export function movedSize(quantity: string, positionSize: string | null): string {
+  if (positionSize === null) return quantity;
+  try {
+    const size = parseAmount(positionSize);
+    return size > 0n && size < parseAmount(quantity) ? positionSize : quantity;
+  } catch {
+    return quantity;
+  }
+}

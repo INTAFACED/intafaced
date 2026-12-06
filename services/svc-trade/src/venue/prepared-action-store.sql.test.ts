@@ -119,6 +119,22 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     expect(row?.amount).toBe('0.123456789012345678');
   });
 
+  it("#13295: each order's undiscounted builder fee is kept with the key, read back exactly, and never rewritten", async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const key = `order:${USER}:sql:fee-bases`;
+    const bases = { [`order:${USER}:sql:1`]: parseAmount('0.5') };
+    const stored = await store.insertOnce(USER, key, prepared('250', '61500'), new Date(), bases);
+    expect(stored.builderFeeBases).toEqual(bases);
+    expect((await store.find(USER, key))?.builderFeeBases).toEqual(bases);
+    await expect(
+      db!.sql`UPDATE trade.user_venue_actions SET builder_fee_bases = '{"x":"0.1"}'::jsonb WHERE business_key = ${key}`,
+    ).rejects.toThrow(/only the first signature/);
+    // A row stored without it reads null: a retry reprices it as before.
+    const older = `order:${USER}:sql:fee-bases-older`;
+    await store.insertOnce(USER, older, prepared('251', '61500'), new Date());
+    expect((await store.find(USER, older))?.builderFeeBases).toBeNull();
+  });
+
   it('J-developer-05: one request holds the send of a key at a time, and the signed orders of a person page oldest first, each once', async () => {
     const store = new SqlPreparedActionStore(db!.sql);
     const key = `order:${USER}:sql:claim`;

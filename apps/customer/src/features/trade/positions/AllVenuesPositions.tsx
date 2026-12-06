@@ -1,6 +1,8 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { Button, Select } from '@intafaced/ui/lit';
 import { ScrollTable, Waiting } from '../../more';
+import { useFocusOn } from '../../../shared/focus-on';
+import { useReveal } from '../../../shared/reveal';
 import { TabList, usePolled } from '../../protocol';
 import { closeWorstPrice } from '../../../screens/trade/futures/VenueBlotter';
 import { compareDecimal } from '../../../data/decimal';
@@ -19,9 +21,11 @@ import {
   type VenuePositionMode,
   type VenueUp,
 } from '../venue-api';
+import { isNotOffered } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { AsOfLine, Known, OutcomeLine, TestMark } from '../venue/volt/VoltVenue';
-import { keepsDraft, useTradingAddress, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
+import { keepsDraft, knownText, useTradingAddress, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
+import { venueCopy } from '../venue/venue-copy';
 import {
   breakEven,
   leverageBpsOfTimes,
@@ -458,9 +462,12 @@ function Detail({ row, fills, onClose }: { row: Row; fills: VenueFill[]; onClose
   const fees = openingFees(p, fills);
   const ratio = marginRatio(p);
   const pnl = pnlFormula(p);
+  const bringIntoView = useFocusOn<HTMLHeadingElement>(rowKey(row));
   return (
     <section className="lt-stack" aria-label={t('detailTitle', { symbol: p.symbol, venue: row.venue.name })} data-testid="position-detail">
-      <h3>{t('detailTitle', { symbol: p.symbol, venue: row.venue.name })}</h3>
+      <h3 ref={bringIntoView} tabIndex={-1}>
+        {t('detailTitle', { symbol: p.symbol, venue: row.venue.name })}
+      </h3>
       <dl>
         <dt>{t('detailEntry')}</dt>
         <dd className="lt-mono" data-line="entry">
@@ -544,6 +551,7 @@ function Leverage({
   const [result, setResult] = useState<ActionResult | null>(null);
   const draft = useRef<{ bps: number; id: string } | null>(null);
   const words = { symbol: p.symbol, venue: row.venue.name };
+  const bringIntoView = useFocusOn<HTMLInputElement>(rowKey(row), { block: 'center' });
 
   async function check() {
     setProblem(null);
@@ -581,6 +589,7 @@ function Leverage({
       <label className="lt-field">
         <span>{t('levInput')}</span>
         <input
+          ref={bringIntoView}
           inputMode="numeric"
           aria-label={t('levInput')}
           value={times}
@@ -735,6 +744,11 @@ function IsolatedMargin({
   const [after, setAfter] = useState<VenueIsolatedMargin | null>(null);
   const draft = useRef<{ direction: 'add' | 'remove'; amount: string; id: string } | null>(null);
   const now = read.data && 'value' in read.data ? read.data : null;
+  const bringIntoView = useFocusOn<HTMLInputElement>(rowKey(row), { block: 'center' });
+  const revealAfter = useReveal<HTMLParagraphElement>(
+    after ? `${after.margin}:${after.liquidationPrice.known ? after.liquidationPrice.value : ''}` : '',
+    { onMount: true, block: 'center' },
+  );
 
   async function change(direction: 'add' | 'remove') {
     setProblem(null);
@@ -809,6 +823,7 @@ function IsolatedMargin({
           <label className="lt-field">
             <span>{t('marginAmount', { asset: now.value.asset })}</span>
             <input
+              ref={bringIntoView}
               inputMode="decimal"
               aria-label={t('marginAmount', { asset: now.value.asset })}
               value={amount}
@@ -829,21 +844,27 @@ function IsolatedMargin({
         </p>
       ) : null}
       <OutcomeLine result={result} owner={owner} venueId={row.venue.id} />
-      {after ? (
-        <p data-testid="position-margin-after">
-          {t('marginAfter', {
-            venue: row.venue.name,
-            margin: after.margin,
-            liquidation: after.liquidationPrice.known ? after.liquidationPrice.value : '—',
-          })}
-        </p>
-      ) : null}
+      {after ? <MarginAfter ref={revealAfter} after={after} venueName={row.venue.name} /> : null}
       {now ? <AutoTopUpPanel owner={owner} symbol={p.symbol} venueName={row.venue.name} /> : null}
       {now ? <RiskAlertsPanel owner={owner} symbol={p.symbol} venueName={row.venue.name} /> : null}
       <Button tone="secondary" onClick={onClose}>
         {t('close')}
       </Button>
     </section>
+  );
+}
+
+/**
+ * The margin and liquidation price the venue reads back after a margin change, the liquidation price in `Known`'s words:
+ * "none at this size" where the account's money covers the position, "not known" where the venue gives none.
+ */
+export function MarginAfter({ after, venueName, ref }: { after: VenueIsolatedMargin; venueName: string; ref?: Ref<HTMLParagraphElement> }) {
+  const { t } = positionsCopy.useCopy();
+  const { t: tv } = venueCopy.useCopy();
+  return (
+    <p ref={ref} data-testid="position-margin-after">
+      {t('marginAfter', { venue: venueName, margin: after.margin, liquidation: knownText(tv, after.liquidationPrice) })}
+    </p>
   );
 }
 
@@ -1198,7 +1219,11 @@ function SubAccounts({
     <section className="lt-stack" aria-label={t('subsTitle', words)} data-testid="positions-subs" data-venue={v.id}>
       <h2>{t('subsTitle', words)}</h2>
       <p className="lt-hint">{t('subsLead')}</p>
-      {subs.failure ? (
+      {isNotOffered(subs.failure) ? (
+        <p className="lt-hint" data-line="not-published">
+          {t('subsNotPublished', words)}
+        </p>
+      ) : subs.failure ? (
         <p className="lt-refusal" role="alert" data-refusal={subs.failure.code}>
           {t('subsNotOffered', { ...words, detail: subs.failure.message })}
         </p>

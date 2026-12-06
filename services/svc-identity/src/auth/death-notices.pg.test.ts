@@ -11,7 +11,9 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
+import { HYBRID_ALG, hybridSignedText, type HybridPublicKey, type HybridSignature } from '@intafaced/contracts/device-signature';
 import { recoveryClaimMessage, type RecoveryPublicJwk } from '@intafaced/contracts/identity-recovery';
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
@@ -520,6 +522,68 @@ if (!available) {
         code: 'identity.recovery_signature_invalid',
       });
       expect(owner.userId).toBe(claim.userId);
+    });
+
+    it('a hybrid recovery key counts only when both halves verify, beside a P-256 key that counts as before', async () => {
+      const { owner, sister, noticeId, claim } = await estate();
+      // The friend's key is a hybrid pair: ML-DSA-65 and P-256 over the same claim.
+      const seed = new Uint8Array(randomBytes(32));
+      const pq = ml_dsa65.keygen(seed);
+      const ec = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+      const jwk = ec.publicKey.export({ format: 'jwk' });
+      const hybrid: HybridPublicKey = {
+        alg: HYBRID_ALG,
+        mldsa: Buffer.from(pq.publicKey).toString('base64url'),
+        p256: { kty: 'EC', crv: 'P-256', x: jwk.x!, y: jwk.y! },
+      };
+      const [row] = await db.sql<Array<{ id: string }>>`
+        INSERT INTO recovery_keys (user_id, kind, public_material_hash, label, alg, created_at)
+        VALUES (${owner.userId}, 'key', ${await fingerprintOf(hybrid)}, 'Friend (hybrid)', ${HYBRID_ALG}, now() - interval '1 day') RETURNING id`;
+      // Retire the P-256 friend so the hybrid key is the second signer the threshold needs.
+      await db.sql`UPDATE recovery_keys SET revoked_at = now() - interval '1 day' WHERE user_id = ${owner.userId} AND label = 'Friend'`;
+      const signHybrid = (message: string): HybridSignature => {
+        const text = Buffer.from(hybridSignedText(HYBRID_ALG, message), 'utf8');
+        return {
+          alg: HYBRID_ALG,
+          mldsa: Buffer.from(ml_dsa65.sign(new Uint8Array(text), pq.secretKey)).toString('base64url'),
+          p256: sign('sha256', text, { key: ec.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url'),
+        };
+      };
+      const good = signHybrid(recoveryClaimMessage(claim));
+      const flip = (half: 'mldsa' | 'p256'): HybridSignature => {
+        const bytes = Buffer.from(good[half], 'base64url');
+        bytes[0] = bytes[0]! ^ 0x01;
+        return { ...good, [half]: bytes.toString('base64url') };
+      };
+      const refused = { ok: false, code: 'identity.recovery_signature_invalid' };
+      for (const signature of [
+        flip('mldsa'),
+        flip('p256'),
+        { alg: good.alg, p256: good.p256 },
+        { alg: good.alg, mldsa: good.mldsa },
+        signHybrid(recoveryClaimMessage({ ...claim, claimId: randomUUID() })),
+      ]) {
+        expect(
+          await verifyRecoveryClaim(db.sql, { ...claim, signatures: [signWith(sister, claim), { publicKey: hybrid, signature } as never] }),
+        ).toEqual(refused);
+      }
+      // The P-256 half alone, sent as a plain P-256 key's signature over the bare claim, is not this key's.
+      const bare = sign('sha256', Buffer.from(recoveryClaimMessage(claim)), { key: ec.privateKey, dsaEncoding: 'ieee-p1363' }).toString(
+        'base64url',
+      );
+      const asLegacy = await verifyRecoveryClaim(db.sql, {
+        ...claim,
+        signatures: [signWith(sister, claim), { publicKey: hybrid.p256, signature: bare }],
+      });
+      expect(asLegacy.ok).toBe(false);
+      expect(
+        await verifyRecoveryClaim(db.sql, { ...claim, signatures: [signWith(sister, claim), { publicKey: hybrid, signature: good }] }),
+      ).toEqual({
+        ok: true,
+        noticeId,
+        threshold: 2,
+        signerKeyIds: [sister.id, row!.id].sort(),
+      });
     });
   });
 }

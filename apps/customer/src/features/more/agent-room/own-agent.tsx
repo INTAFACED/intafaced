@@ -24,6 +24,7 @@ import {
 } from '@intafaced/contracts/agents-own';
 import { type OwnAgentUsageLimits } from '@intafaced/contracts/agents-usage-limits';
 import { ServiceOffNotice } from '../../../shared/service-off';
+import { RefusalReference } from '../../../shared/refusal-reference';
 import { PermissionsPage, RulesPage, toolWords, TryTool } from '../AgentGuardrails';
 import { AccessPage } from '../AgentAccess';
 import { AllowancePage } from '../AgentAllowance';
@@ -181,7 +182,7 @@ function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): str
   return null;
 }
 
-/** A refusal as words, with its code beside them so support can find it. */
+/** A refusal as words, with its code only as the labelled support reference. */
 export function Refusal({
   code,
   name = '',
@@ -231,11 +232,11 @@ export function Refusal({
       : {};
   return inline ? (
     <span {...named}>
-      {words} <code lang="zxx">{code}</code>
+      {words} <RefusalReference code={code} />
     </span>
   ) : (
     <p role="alert" {...named}>
-      {words} <code lang="zxx">{code}</code>
+      {words} <RefusalReference code={code} />
     </p>
   );
 }
@@ -471,7 +472,7 @@ function ProtectionCheck({ agent }: { agent: OwnAgent }) {
                 : finding.code === 'agents.own.name_unset'
                   ? t('finding_name')
                   : t('code_other')}{' '}
-              · {finding.blocksPublishing ? t('blocksPublishing') : t('advisory')} <code lang="zxx">{finding.code}</code>
+              · {finding.blocksPublishing ? t('blocksPublishing') : t('advisory')} <RefusalReference code={finding.code} />
             </li>
           ))}
         </ul>

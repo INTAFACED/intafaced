@@ -4,9 +4,7 @@
  * "Insurance fund must exist and be funded before a single real-money position
  * opens. … If it is empty, futures do not list."
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT THIS IS / IS NOT
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * IS: refuse-closed production listing (and enable-to-active) when the named
  * insurance account holds nothing. Any positive balance is "funded" for this

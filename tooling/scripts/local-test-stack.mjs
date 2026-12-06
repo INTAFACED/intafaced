@@ -78,7 +78,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { apiSecurityHeaders, securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
+import { apiSecurityHeaders, securityHeaders, signingSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT } from '../../apps/customer/deployment/host-dispatch.mjs';
 import {
   anvilBin,
@@ -95,7 +95,6 @@ import {
   claimSlot,
   dropClaim,
   SLOTS,
-  FIX_SOCKET_PORTS,
   localStackSlot,
   releaseSlot,
   slotClaims,
@@ -113,7 +112,6 @@ import {
 import { reduceMaps } from './journey-reach.mjs';
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { codeReachDir, nodeServiceReach } from './service-reach.mjs';
-import { runMvnSync } from './mvn-run.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { marketStatus } from './local-test-market.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
@@ -141,7 +139,6 @@ import bank from './local-stack-services/bank.mjs';
 import blueprint from './local-stack-services/blueprint.mjs';
 import edge from './local-stack-services/edge.mjs';
 import execution from './local-stack-services/execution.mjs';
-import fix from './local-stack-services/fix.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
 import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
 import indexer from './local-stack-services/indexer.mjs';
@@ -174,7 +171,6 @@ import {
   writeFounderPinStamp,
 } from './local-test-founders.mjs';
 import { consoleTreasuryToken, makeContext } from './local-test-gates.mjs';
-import { ensureToolchain } from '../../services/svc-fix/scripts/ensure-toolchain.mjs';
 import { RailRecordError, readRail, recordRailMovement } from './local-test-rail-records.mjs';
 import { loadProfile, profileEnvFor } from './owner-settings.mjs';
 import {
@@ -411,7 +407,6 @@ const SECRET_NAMES = [
   'identityApiKeySigning', // identity's sealing key for API-key request-signing secrets (API_KEY_SIGNING_ENC_KEY, 32 bytes as hex)
   'identityKycDoc', // identity's key for the KYC document vault (IDENTITY_KYC_DOC_KEY, 32 bytes as hex); this stack's own, valid nowhere else
   'identityPayQr', // identity's TEST pay QR signing key (IDENTITY_PAY_QR_KEY carries it after `local-test:`); this stack's own, valid nowhere else
-  'fixStatusRead', // the read key svc-edge signs svc-fix's adapter status with (FIX_STATUS_READ_SECRET on both); this stack's own
   'wsStatusRead', // the read key svc-edge signs svc-ws's SBE consumer list with (WS_STATUS_READ_SECRET on both); this stack's own
   'tradeVipProofKey', // trade's key for VIP application proof files (TRADE_VIP_PROOF_KEY, 32 bytes as hex); this stack's own, valid nowhere else
   'tradeAgentKeySeed',
@@ -472,7 +467,6 @@ export const S2S_SERVICES = [
   'svc-campaigns',
   'svc-edge',
   'svc-execution',
-  'svc-fix',
   'svc-identity',
   'svc-ledger',
   'svc-market',
@@ -1282,65 +1276,6 @@ function ensureInvitationBuilt(rebuild) {
   );
 }
 
-// ── svc-fix, the FIX adapter (Java) ─────────────────────────────────────────
-
-const FIX_ROOT = path.join(REPO, 'services', 'svc-fix');
-const FIX_JAR = path.join(FIX_ROOT, 'target', 'svc-fix-0.0.0.jar');
-/** Beside the jar (target/ is ignored by git, so the journeys' shared build carries both): the inputs it was built from. */
-const FIX_JAR_INPUTS = path.join(FIX_ROOT, 'target', 'stack-jar-inputs.sha256');
-/** The pinned JDK and Maven (services/svc-fix/scripts/ensure-toolchain.mjs), in this stack's state, never in the repo. */
-const javaTools = () => path.join(STATE, 'java-tools');
-
-/** A hash of everything the jar is built from: the pom, the QuickFIX/J pin and the main sources. */
-export function fixJarInputs(root = FIX_ROOT) {
-  const walk = (dir) =>
-    fs.existsSync(dir)
-      ? fs
-          .readdirSync(dir, { withFileTypes: true })
-          .flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]))
-      : [];
-  const files = [path.join(root, 'pom.xml'), path.join(root, 'PIN.quickfixj'), ...walk(path.join(root, 'src', 'main'))].sort();
-  const hash = crypto.createHash('sha256');
-  for (const f of files) hash.update(path.relative(root, f)).update('\0').update(fs.readFileSync(f)).update('\0');
-  return hash.digest('hex');
-}
-
-/** Builds svc-fix's shaded jar when its inputs changed since the last build, or on --rebuild. */
-function ensureFixJar(rebuild) {
-  const want = fixJarInputs();
-  const have = fs.existsSync(FIX_JAR_INPUTS) ? fs.readFileSync(FIX_JAR_INPUTS, 'utf8').trim() : '';
-  if (!rebuild && fs.existsSync(FIX_JAR) && have === want) return;
-  say('  build: svc-fix (the FIX adapter, Java)…');
-  const tc = ensureToolchain(javaTools());
-  const logPath = path.join(P.logs, 'build-fix.log');
-  const fd = fs.openSync(logPath, 'a', 0o600);
-  const r = runMvnSync(tc.MVN, ['-q', '-B', `-Dmaven.repo.local=${tc.MAVEN_REPO}`, '-DskipTests', 'package'], {
-    cwd: FIX_ROOT,
-    env: { ...baseEnv(), JAVA_HOME: tc.JAVA_HOME, PATH: `${path.join(tc.JAVA_HOME, 'bin')}:${PNPM_PATH}` },
-    out: (attempt) => fs.writeSync(fd, `${attempt.stdout ?? ''}${attempt.stderr ?? ''}`),
-    log: (line) => (fs.writeSync(fd, `${line}\n`), say(`  ${line}`)),
-  });
-  fs.closeSync(fd);
-  if (r.status !== 0 || !fs.existsSync(FIX_JAR)) fail(`svc-fix did not build (see ${logPath})`);
-  fs.writeFileSync(FIX_JAR_INPUTS, `${want}\n`);
-}
-
-/**
- * The Java that runs svc-fix: the pinned JDK this stack fetched to build it, else a runner's own Java 21 (a CI shard runs
- * the shared build's jar and builds nothing), else the pinned JDK, fetched now.
- */
-function javaBin() {
-  try {
-    const own = JSON.parse(fs.readFileSync(path.join(javaTools(), 'env.json'), 'utf8')).JAVA_HOME;
-    if (own && fs.existsSync(path.join(own, 'bin', 'java'))) return path.join(own, 'bin', 'java');
-  } catch {
-    /* not fetched here */
-  }
-  const runner = process.env.JAVA_HOME_21_X64;
-  if (runner && fs.existsSync(path.join(runner, 'bin', 'java'))) return path.join(runner, 'bin', 'java');
-  return path.join(ensureToolchain(javaTools()).JAVA_HOME, 'bin', 'java');
-}
-
 // ── Rust services (svc-tax, svc-academy, svc-ledger, svc-matching, svc-agents, svc-bank) ───────────────────────────────────
 
 /** The stack's Rust services: each `local-stack-services/<name>.mjs` that says `rust: true` runs `crates/svc-<name>`. */
@@ -1448,7 +1383,6 @@ function ensureRustBinaries(rebuild) {
 function ensureBuilt(rebuild, { admin = true } = {}) {
   const act = activeCustomerDist();
   if (act.error) fail(`customer folder override is unusable: ${act.error}\n  Fix it, or run: pnpm local:stack customer-dist --clear`);
-  ensureFixJar(rebuild);
   ensureRustBinaries(rebuild);
   const { head, edits, stamp, override, missing, backend } = buildPlan(rebuild, act);
   if (override) say(`  build: customer app is ${act.dir} (override); not building it`);
@@ -1779,8 +1713,6 @@ const SERVICES = [
   dex,
   campaigns,
   ws,
-  // After ws and before edge: the edge's adapter status door reads both (startDependencies).
-  fix,
   edge,
 ];
 
@@ -1840,7 +1772,6 @@ function serviceDefs(secrets) {
     dbUrl,
     urlOf,
     PORTS,
-    FIX_SOCKET_PORTS,
     STATE,
     P,
     UNUSED,
@@ -1958,6 +1889,8 @@ function testChain() {
     venue: record.venue ?? null,
     // The P2P escrow (SovereignEscrow) a contract-escrow P2P order opens its deal in (J-p2p-21).
     p2pEscrow: record.p2pEscrow ?? null,
+    // The post-quantum account's factory (J-wallet-27).
+    pqFactory: record.pqFactory ?? null,
     liquidityRouter: record.liquidityRouter ?? null,
     // The smart account factory and implementation (J-dex-protocol-08's session keys).
     accountFactory: record.accountFactory ?? null,
@@ -2214,15 +2147,11 @@ export async function startNodeService(def, { stop = stopForNewBuild } = {}) {
   for (const d of ['matching', 'execution']) fs.mkdirSync(path.join(P.data, d), { recursive: true, mode: 0o700 });
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
   const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
-  // A Java service (svc-fix) runs its shaded jar (ensureFixJar) on a Java runtime (javaBin); a Rust one (svc-tax,
-  // svc-academy, svc-ledger, svc-agents) runs its binary (ensureRustBinaries); every other one is Node.
+  // A Rust service (svc-tax, svc-academy, svc-ledger, svc-agents) runs its binary (ensureRustBinaries); every other one
+  // is Node.
   // A Node service records which of its own files ran, for the touched-journeys map (service-reach.mjs).
-  const node = !def.java && !def.rust ? nodeServiceReach(codeReachDir(STATE), def.name, env) : null;
-  const argv = def.java
-    ? [javaBin(), '-cp', FIX_JAR, def.java.main]
-    : def.rust
-      ? [rustBin(def.name)]
-      : [process.execPath, ...node.flags, entry];
+  const node = !def.rust ? nodeServiceReach(codeReachDir(STATE), def.name, env) : null;
+  const argv = def.rust ? [rustBin(def.name)] : [process.execPath, ...node.flags, entry];
   const cwd = def.rust ? rustCrate(def.name) : path.join(REPO, 'services', `svc-${def.name}`);
   const pid = startProc(def.name, argv, node ? node.env : env, cwd, { build, settings });
   if (def.name === 'ops') {
@@ -3587,8 +3516,7 @@ function cmdPlan(flags) {
     port: Number(d.env().HTTP_PORT),
     url: `http://${HOST}:${d.env().HTTP_PORT}`,
     schema: SCHEMAS.find((s) => serviceOfSchema(s) === d.name) ?? null,
-    // A Java service is built as its jar (ensureFixJar), a Rust one as its binary (ensureRustBinaries), not as a Node package.
-    java: Boolean(d.java),
+    // A Rust service is built as its binary (ensureRustBinaries), not as a Node package.
     rust: Boolean(d.rust),
     running: ownedAlive(procs[d.name]),
     // Started on the build on disk now; false means a start would restart it onto the newer build (verify doctor reads it).
@@ -3738,6 +3666,20 @@ function indexWithBanner(dist, site) {
   return site === SITES.customer ? html : withTestBanner(html, {});
 }
 
+/** The signing page's host: `/` is the page, `/assets/` its files, anything else 404 (apps/customer/nginx.conf). */
+function serveSigningPage(site, req, res) {
+  const { pathname } = new URL(req.url, 'http://sign.localhost');
+  const name = pathname === '/' ? 'sign.html' : /^\/assets\/[\w.-]+$/.test(pathname) ? pathname.slice(1) : null;
+  const { dir, error } = site.dist();
+  const file = name && !error ? path.join(dir, name) : null;
+  if (!['GET', 'HEAD'].includes(req.method) || !file || !fs.existsSync(file)) {
+    res.writeHead(404, signingSecurityHeaders());
+    return void res.end();
+  }
+  res.writeHead(200, { ...signingSecurityHeaders(), 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream' });
+  res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(file));
+}
+
 /** What nginx's /api/ location adds to Edge's answers (security-headers-api.conf). */
 const API_SECURITY = apiSecurityHeaders();
 /** The Hyperliquid test network's API origin (packages/venue-hyperliquid `HL_TESTNET_API_URL`), its public `info` reads. */
@@ -3851,6 +3793,8 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
   };
   const server = http.createServer((req, res) => {
     const host = req.headers.host ?? '';
+    // The separate signing page on its own host, as apps/customer/nginx.conf serves it (J-wallet-27): that page and its files.
+    if (site === SITES.customer && host === `sign.localhost:${port}`) return serveSigningPage(site, req, res);
     if (host !== `${HOST}:${port}` && host !== `localhost:${port}`) {
       // Refuse foreign Host headers (DNS rebinding). Only the two local names are served.
       res.writeHead(403);
@@ -3966,7 +3910,7 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     // (a symlink inside the build pointing elsewhere).
     if (rel.split(path.sep).some((seg) => seg.startsWith('.'))) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
     let target = null;
-    if (insideDir(dist, file) && rel !== '' && rel !== 'index.html') {
+    if (insideDir(dist, file) && rel !== '' && rel !== 'index.html' && rel !== 'sign.html') {
       try {
         const real = fs.realpathSync(file);
         if (!insideDir(dist, real)) return send(res, 404, 'text/plain; charset=utf-8', 'not found');

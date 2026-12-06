@@ -9,7 +9,7 @@
  * Convention: positive rate → longs pay shorts (amount = |rate| * notional).
  * Rate is a decimal string in ABSOLUTE terms for the period (e.g. "0.0001" = 1bp).
  *
- * ── The ledger key is `(period, payer, payee)`, and it must stay that way ────
+ * ── The ledger key is `(period, payer, payee)`, and it must stay that way
  *
  * `runFundingTick` posts these legs BEFORE it writes the settle marker, so a
  * crash in that gap replays the whole plan. The replay is only safe because the

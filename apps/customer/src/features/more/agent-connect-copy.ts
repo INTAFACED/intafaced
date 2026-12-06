@@ -51,6 +51,7 @@ const en = {
   amountBad: 'Enter the cap and the first move as amounts, like 200 or 150.5.',
   walletNeeded: 'Connect the wallet that holds your venue account first.',
   openWallet: 'Connect a wallet',
+  checking: 'Checking the terms with the venue…',
   stepUpWhy: 'Confirm it’s you to create this agent account.',
   stepUpCode: 'Authenticator code',
   stepUpCodeHint: 'The 6-digit code from your authenticator app.',
@@ -100,7 +101,14 @@ const en = {
   'refused.identity.key_expiry_invalid': 'That end date is not allowed.',
   'refused.auth.webauthn_invalid': 'That passkey check didn’t work. Try again.',
   'refused.auth.passkey_missing': 'No passkey is saved on this account. Add one in Security first.',
+  'refused.agents.account_ceiling_unset':
+    'Refused: no ceiling for agent accounts is set yet, so no agent account can be made (agents.account_ceiling_unset). Nothing was made.',
+  'refused.agents.account_venue_no_sub_accounts':
+    'Refused: this venue offers no sub-accounts, so no agent account can be made there (agents.account_venue_no_sub_accounts). Nothing was made.',
   refusedOther: 'Refused: {message}',
+  refusedCoded: 'Refused: {message} ({code})',
+  keyReplayed:
+    'This key was already made by an earlier request, and its secret is shown only once, so it cannot be shown again. Revoke it under API keys and make a new one.',
 
   secretTitle: 'Your assistant’s key',
   secretOnce: 'Shown once. Copy it now: it can’t be shown again.',

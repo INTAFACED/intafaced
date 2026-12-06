@@ -13,7 +13,7 @@ import { refusedWords } from './statement-refusals';
 import { StatementDocuments } from './StatementDocuments';
 import './bank-depth.css';
 import { BANK_STATEMENTS_EXPORT, BANK_STATEMENTS_JOBS_CREATE } from '@intafaced/contracts/bank-statements-procedures';
-import { DateInput } from '@intafaced/ui/lit';
+import { DateInput, Radio, Select } from '@intafaced/ui/lit';
 
 type Said =
   | { kind: 'done'; name: string; count: number; fingerprint: string; totals: readonly LineTotal[] | null }
@@ -123,18 +123,30 @@ export function StatementCentre() {
           <legend>{t('kind')}</legend>
           <div className="bd-choice-row" role="radiogroup" aria-label={t('kind')}>
             {STATEMENT_REPORTS.map((kind) => (
-              <label key={kind} className={`bd-choice ${report === kind ? 'bd-choice--on' : ''}`} data-report={kind}>
-                <input type="radio" name="statement-report" value={kind} checked={report === kind} onChange={() => choose(kind)} />
+              <Radio
+                key={kind}
+                className={`bd-choice ${report === kind ? 'bd-choice--on' : ''}`}
+                data-report={kind}
+                name="statement-report"
+                value={kind}
+                checked={report === kind}
+                onSelect={() => choose(kind)}
+              >
                 <strong>{t(`report_${kind}`)}</strong>
                 <span className="lt-muted">{t(`report_${kind}_hint`)}</span>
-              </label>
+              </Radio>
             ))}
           </div>
         </fieldset>
         {report === 'statement' ? (
           <label className="lt-field">
             <span>{t('month')}</span>
-            <input type="month" value={month} max={lastFullMonth(new Date())} onChange={(event) => changed(setMonth)(event.target.value)} />
+            <DateInput
+              type="month"
+              value={month}
+              max={lastFullMonth(new Date())}
+              onChange={(event) => changed(setMonth)(event.target.value)}
+            />
           </label>
         ) : report === 'balances' ? (
           <label className="lt-field">
@@ -153,13 +165,15 @@ export function StatementCentre() {
             </label>
           </div>
         )}
-        <label className="lt-field">
-          <span>{t('format')}</span>
-          <select value={format} onChange={(event) => changed(setFormat)(event.target.value as 'pdf' | 'csv')}>
-            <option value="pdf">PDF</option>
-            <option value="csv">CSV</option>
-          </select>
-        </label>
+        <Select
+          label={t('format')}
+          value={format}
+          onChange={(value) => changed(setFormat)(value as 'pdf' | 'csv')}
+          options={[
+            { value: 'pdf', label: 'PDF' },
+            { value: 'csv', label: 'CSV' },
+          ]}
+        />
         <p className="lt-muted">
           {t('noBalance')} {t('utcNote')}
         </p>

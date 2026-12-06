@@ -189,9 +189,11 @@ describe('components', () => {
   it('Field draws a mark before and a control after its text inside one box, and is unchanged without them', () => {
     const out = html(<Field label="To" id="to" before="@" after={<button type="button">Paste</button>} error="No one has that handle" />);
     expect(out).toBe(
-      '<div class="lit-field-control"><label for="to">To</label><div data-part="box"><span data-part="before" aria-hidden="true">@</span><input id="to" aria-invalid="true" aria-describedby="to-error"/><button type="button">Paste</button></div><span id="to-error" data-part="error" role="alert">No one has that handle</span></div>',
+      '<div class="lit-field-control"><label for="to">To</label><div data-part="box"><span data-part="before" aria-hidden="true">@</span><input id="to" aria-invalid="true" aria-describedby="to-error" data-slot="input"/><button type="button">Paste</button></div><span id="to-error" data-part="error" role="alert">No one has that handle</span></div>',
     );
-    expect(html(<Field label="To" id="to" />)).toBe('<div class="lit-field-control"><label for="to">To</label><input id="to"/></div>');
+    expect(html(<Field label="To" id="to" />)).toBe(
+      '<div class="lit-field-control"><label for="to">To</label><input id="to" data-slot="input"/></div>',
+    );
   });
 
   it('Select is a labelled native select whose change hands back the value', () => {
@@ -785,7 +787,7 @@ describe('kit parts that take copy keep the language of the words they are given
 });
 
 describe('a price alert handle on a drawn chart', () => {
-  it('is a button mark at its price, by the price axis, drawn by the sheet', () => {
+  it("is a button mark at its price, from the line's inline start and never wrapped, drawn by the sheet", () => {
     const out = html(
       <ChartMark as="button" kind="alert" y={42} aria-label="Move alert">
         Above 100
@@ -794,7 +796,11 @@ describe('a price alert handle on a drawn chart', () => {
     expect(out).toBe(
       '<button type="button" aria-label="Move alert" data-mark="alert" class="lt-chart-mark" style="inset-block-start:42px">Above 100</button>',
     );
-    expect(css).toMatch(/\.lt-chart-mark\[data-mark='alert'\] \{[^}]*inset-inline-end: 4\.5rem;[^}]*pointer-events: auto;/);
+    // Not by the price axis, where the chart draws each line's title: there it ran under them.
+    expect(css).toMatch(
+      /\.lt-chart-mark\[data-mark='alert'\] \{[^}]*inset-inline-start: 8px;[^}]*white-space: nowrap;[^}]*pointer-events: auto;/,
+    );
+    expect(css).not.toMatch(/\.lt-chart-mark\[data-mark='alert'\] \{[^}]*inset-inline-end/);
   });
 
   it('a line a finger drags is at least a 24px target (WCAG 2.5.8), however close the next line sits', () => {

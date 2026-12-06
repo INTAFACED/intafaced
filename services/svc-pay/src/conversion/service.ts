@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
 import {
-  InsufficientFundsError,
+  refusedWith,
   SCALE,
   conversionInventory,
   div,
@@ -944,7 +944,7 @@ export class ConversionService {
       try {
         await this.postLateFill(audit.id, row, economics, funding);
       } catch (error) {
-        if (funding === 'merchant' && error instanceof InsufficientFundsError) {
+        if (funding === 'merchant' && refusedWith(error, ['ledger.insufficient_funds'])) {
           funding = 'inventory';
           await this.deps.sql`
             UPDATE pay.conversion_late_fill_books
@@ -1309,7 +1309,7 @@ export class ConversionService {
       await postPayRecipe(this.deps.ledger, call);
       return null;
     } catch (error) {
-      if (error instanceof InsufficientFundsError) {
+      if (refusedWith(error, ['ledger.insufficient_funds'])) {
         return this.mark(row.id, { status: 'failed', failureCode: 'pay.conversion_unfunded' });
       }
       const posted = await this.deps.ledger.getTxByKey(postRecipeRequest(call).request.idempotencyKey).catch(() => null);
