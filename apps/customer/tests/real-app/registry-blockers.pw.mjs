@@ -23,7 +23,6 @@ import { publishedNotices } from './notices.mjs';
 const SWEEP = {
   deposit: { at: '/uc/recharge', shows: 'Needs a payment partner, which is not connected.' },
   withdraw: { at: '/uc/withdraw', shows: 'no custody signer is set up' },
-  'supported-assets': { proof: 'its reason is that the asset registry is unproven on main' },
   'repeat-buy': { at: '/portfolio/BTC/repeat-buy', waitsFor: true },
   'bank-recovery-claim': { proof: 'its reason is that its journey does not yet prove the claim' },
   'bank-direct-debits': { at: '/bank/direct-debits', shows: 'not a scheme, not a creditor anyone knows' },
