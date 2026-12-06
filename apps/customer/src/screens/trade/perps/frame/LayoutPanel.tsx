@@ -229,6 +229,12 @@ export function LayoutPanel({
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
     items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...syncItems, ...moveItems, removeItem],
     linkItems: onAccount(panel) ? [] : [...linkItems, ...unlinkItem].map((item) => ({ ...item, testId: `${item.testId}-square` })),
+    moves: Object.fromEntries(
+      SIDES.flatMap(([side]) => {
+        const next = neighbour(desk, panel.id, side);
+        return next ? [[side, () => settle(movePanel(desk, panel.id, next.id, 'swap'))]] : [];
+      }),
+    ),
     grip: {
       title: t('Drag panel'),
       onPointerDown: (e) => {
