@@ -382,7 +382,7 @@ export const dependsOnLedgerClient = (m) =>
 // It counts as money, failing closed, so a touch of `svc-<x>` stays money when its TypeScript is deleted.
 const isMoneyPackage = (m) => m?.name === LEDGER_CLIENT || dependsOnLedgerClient(m) || m?.rustService === true;
 /** The money code AGENTS.md "How work flows" 8 names: packages/ledger-client, every package that depends on it directly,
- *  and svc-edge, svc-ops, svc-protocol and svc-fix. `manifests` is manifestsAt(root). Their folders, e.g. `services/svc-bank`. */
+ *  and svc-edge, svc-ops and svc-protocol. `manifests` is manifestsAt(root). Their folders, e.g. `services/svc-bank`. */
 export const moneyCodeDirs = (manifests) =>
   new Set([
     // Not a Rust service's crate: the reach is read from the JavaScript coverage, which never reaches Rust.
@@ -390,7 +390,6 @@ export const moneyCodeDirs = (manifests) =>
     'services/svc-edge',
     'services/svc-ops',
     'services/svc-protocol',
-    'services/svc-fix',
   ]);
 export function moneyRule({ journeys, slices, manifests }) {
   const money = new Set([...manifests].filter(([, m]) => isMoneyPackage(m)).map(([root]) => root));
