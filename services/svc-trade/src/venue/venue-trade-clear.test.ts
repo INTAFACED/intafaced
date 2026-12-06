@@ -43,12 +43,20 @@ const exits = { list: async () => ({ exits: [] }) };
 describe('the venue records admit the trading checks’ clear, as the REST door does', () => {
   it('lists the labels and exits of a person cleared for trading alone', async () => {
     const cleared = as({ tier: 'none', trd: true });
-    expect(await venueOrderLabelsRouter(door).createCaller(cleared).list({ owner: OWNER })).toEqual(labels);
+    // Each answer or refusal is read as a value, so a refusal fails the expect below, naming what it said.
+    const outcome = (call: Promise<unknown>) =>
+      call.then(
+        (answer) => ({ answer }),
+        (e: Error) => ({ refused: e.message }),
+      );
+    expect(await outcome(venueOrderLabelsRouter(door).createCaller(cleared).list({ owner: OWNER }))).toEqual({ answer: labels });
     expect(
-      await entryExitsRouter(exits as never)
-        .createCaller(cleared)
-        .list({ owner: OWNER }),
-    ).toEqual({ exits: [] });
+      await outcome(
+        entryExitsRouter(exits as never)
+          .createCaller(cleared)
+          .list({ owner: OWNER }),
+      ),
+    ).toEqual({ answer: { exits: [] } });
   });
 
   it('still refuses a person neither verified nor cleared, with the verification code', async () => {
