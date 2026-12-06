@@ -168,11 +168,6 @@ vi.mock('./venue-order-reads', async (original) => ({
   ...(await original<typeof import('./venue-order-reads')>()),
   useFilledOrders: () => readBack.filled,
 }));
-// The DOM's queue reads the chart's owner values, not under test here.
-vi.mock('../../charts/owner-values', async (original) => ({
-  ...(await original<typeof import('../../charts/owner-values')>()),
-  useChartOwnerCounts: () => ({ status: 'loading' }),
-}));
 // The chart's own order lines read the chart's owner values, not under test here.
 vi.mock('./VenueChartOrders', () => ({ VenueChartOrders: () => null }));
 // The chart workbench's own reads (the venue's chart listing, the owner's chart counts) are still being read: the
