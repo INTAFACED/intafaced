@@ -173,6 +173,9 @@ describe("the beta's parked rooms", () => {
     // A move in code to the sheet lands on the desk, without the sheet.
     navigate(`${sheet}#funds`);
     expect(at).toBe('/trade/futures');
+    // and keeps the desk's other pairs (CI review note on 17c5b27b31).
+    navigate('/trade/futures?symbol=ETH-PERP&open=account');
+    expect(at).toBe('/trade/futures?symbol=ETH-PERP');
     setBetaAccess({ business: false, venue: true });
     expect(isHiddenPath(sheet)).toBe(false);
     navigate(sheet);
