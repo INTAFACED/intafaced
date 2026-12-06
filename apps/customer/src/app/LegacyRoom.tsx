@@ -14,9 +14,11 @@ export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
 
 /**
  * Rooms in the other areas that draw only with the desk's kit parts (a kit template, kit tables and controls), so they
- * sit outside the old element sheet too. Every `person` room does (the account and rewards rooms).
+ * sit outside the old element sheet too. Every `person` room does (the account and rewards rooms), and every Support
+ * room (`/support` and under it), whose own element defaults are in features/more/support-room.css.
  */
 const DESK_PATHS: ReadonlySet<string> = new Set(['/uc/assets', '/uc/innovation/myorders']);
+const isSupport = (path: string) => path === '/support' || path.startsWith('/support/');
 
 /**
  * Money in and out (ramps, deposit and withdraw): rooms that draw with the desk's kit parts, outside the old
@@ -55,7 +57,7 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
     );
   const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');
   const moneyDesk = MONEY_DESK_PATHS.has(route);
-  const desk = area === 'person' || DESK_PATHS.has(route);
+  const desk = area === 'person' || DESK_PATHS.has(route) || (area === 'more' && isSupport(route));
   return (
     <div className={moneyDesk ? 'money-room' : desk ? 'desk-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
       <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
