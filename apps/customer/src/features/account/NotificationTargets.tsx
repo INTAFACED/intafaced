@@ -6,6 +6,7 @@ import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/proce
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Dialog, Failure, Field, Loading } from '../../shared/ui';
+import { Checkbox } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { notificationTargetsCopy as copy } from './notification-targets-copy';
 import './notification-targets.css';
@@ -343,12 +344,9 @@ function TargetControls({
           <p className="lt-muted">
             <Copy k="consequences" />
           </p>
-          <label className="notification-target-ack">
-            <input type="checkbox" checked={ack} disabled={busy} onChange={(event) => setAck(event.target.checked)} />
-            <span>
-              <Copy k="acknowledge" />
-            </span>
-          </label>
+          <Checkbox className="notification-target-ack" checked={ack} disabled={busy} onCheckedChange={setAck}>
+            <Copy k="acknowledge" />
+          </Checkbox>
           <div className="notification-target-actions">
             <Button type="submit" disabled={busy || !ack}>
               <Copy k="save" />
