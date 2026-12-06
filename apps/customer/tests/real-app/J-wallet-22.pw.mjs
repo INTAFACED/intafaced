@@ -5,7 +5,16 @@ import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { api, journeyState, restartService, signOutBrowser, stackUrl, startService, stopService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
-import { otherTraderKey, otherTraderRun, testDeposit, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
+import {
+  otherTraderKey,
+  otherTraderRun,
+  sameDecimal,
+  testDeposit,
+  venueBalance,
+  venueForThisFile,
+  venueInfo,
+  venueRecord,
+} from './venue.mjs';
 import { device, openRoom, recorded } from './embedded-wallet.mjs';
 import { asBeta } from './as-beta.mjs';
 import { aboutYou, reachAboutYou, sheet } from './way-in.mjs';
@@ -298,6 +307,9 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
       expect(await venueConnections(who)).toEqual([
         { address: wallet.address, chainId, connectedAt: expect.any(String), expiresAt, status: 'live', holdsKey: false },
       ]);
+      // The venue's own record, as J-wallet-09 #2: the one signature gave no agent key for the new wallet, so only its own
+      // key can act for its account there.
+      expect((await onVenue(wallet.address)).agents, 'the venue knows no agent key for the wallet the card connected').toEqual([]);
       if (beta) {
         await expect(done.getByText('25 TEST USDC is on its way to your wallet', { exact: true })).toBeVisible();
         await expect(done).toContainText('This is test money on the venue’s test network.');
@@ -314,6 +326,12 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         await expect(review).toBeEnabled();
         expect(await testDeposit(wallet.address, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
         await expect(free).toHaveAttribute('data-value', '1000', { timeout: 30_000 });
+        // The figure the ticket shows is the venue's own: its record of the wallet's USDC, read on loopback.
+        const held = await venueBalance(wallet.address, 'USDC');
+        expect(
+          sameDecimal(held.free, await free.getAttribute('data-value')),
+          `the ticket shows the venue's own ${held.free} USDC free`,
+        ).toBe(true);
         await expect(review).toBeEnabled();
       } else {
         await expect(done.getByRole('button', { name: 'Add funds', exact: true })).toBeVisible();
