@@ -1106,8 +1106,6 @@ import {
 
 import { EXECUTION_SPINE } from './execution-procedures.js';
 
-import { FIX_ADAPTER_STATUS, FIX_DROP_COPY_FILL } from './fix-procedures.js';
-
 import { IDENTITY_WORK_ITEMS, BANK_WORK_ITEMS, PAY_WORK_ITEMS, TRADE_WORK_ITEMS } from './home-work-items-procedures.js';
 
 import {
@@ -2322,6 +2320,8 @@ import {
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
   PROTOCOL_PQ_ACCOUNT_OF,
+  PROTOCOL_PQ_TRADING_KEY_PREPARE,
+  PROTOCOL_PQ_TRADING_KEY_APPROVE,
 } from './protocol-pq-account-procedures.js';
 
 import {
@@ -2770,6 +2770,8 @@ import {
 
 import { TRADE_BUILDER_ACCOUNT_MODE } from './trade-builder-mode-procedures.js';
 
+import { TRADE_COIN_FACTS } from './trade-coin-facts-procedures.js';
+
 import {
   TRADE_CONVERT_PAIRS,
   TRADE_CONVERT_LIMITS,
@@ -2824,6 +2826,8 @@ import { TRADE_DESK_SNAPSHOT } from './trade-desk-snapshot.js';
 import { ENTRY_EXITS_LIST } from './trade-entry-exits-procedures.js';
 
 import { GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD } from './trade-grid-procedures.js';
+
+import { TRADE_HEADLINES } from './trade-headlines-procedures.js';
 
 import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
 
@@ -4019,8 +4023,6 @@ const part_dex_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_execution_procedures: readonly ProcedureRecord[] = [EXECUTION_SPINE];
-
-const part_fix_procedures: readonly ProcedureRecord[] = [FIX_ADAPTER_STATUS, FIX_DROP_COPY_FILL];
 
 const part_home_work_items_procedures: readonly ProcedureRecord[] = [
   IDENTITY_WORK_ITEMS,
@@ -5311,6 +5313,8 @@ const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
   PROTOCOL_PQ_ACCOUNT_OF,
+  PROTOCOL_PQ_TRADING_KEY_PREPARE,
+  PROTOCOL_PQ_TRADING_KEY_APPROVE,
 ];
 
 const part_protocol_procedures: readonly ProcedureRecord[] = [
@@ -5764,6 +5768,8 @@ const part_trade_bots_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [TRADE_BUILDER_ACCOUNT_MODE];
 
+const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [TRADE_COIN_FACTS];
+
 const part_trade_convert_procedures: readonly ProcedureRecord[] = [
   TRADE_CONVERT_PAIRS,
   TRADE_CONVERT_LIMITS,
@@ -5818,6 +5824,8 @@ const part_trade_desk_snapshot: readonly ProcedureRecord[] = [TRADE_DESK_SNAPSHO
 const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [ENTRY_EXITS_LIST];
 
 const part_trade_grid_procedures: readonly ProcedureRecord[] = [GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD];
+
+const part_trade_headlines_procedures: readonly ProcedureRecord[] = [TRADE_HEADLINES];
 
 const part_trade_journal_procedures: readonly ProcedureRecord[] = [TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY];
 
@@ -6049,7 +6057,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_campaigns_tge_procedures,
   ...part_dex_procedures,
   ...part_execution_procedures,
-  ...part_fix_procedures,
   ...part_home_work_items_procedures,
   ...part_identity_account_appeal_procedures,
   ...part_identity_account_closure_procedures,
@@ -6253,6 +6260,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_auto_top_up_procedures,
   ...part_trade_bots_procedures,
   ...part_trade_builder_mode_procedures,
+  ...part_trade_coin_facts_procedures,
   ...part_trade_convert_procedures,
   ...part_trade_copy_procedures,
   ...part_trade_copy_records,
@@ -6260,6 +6268,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_desk_snapshot,
   ...part_trade_entry_exits_procedures,
   ...part_trade_grid_procedures,
+  ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
   ...part_trade_options_procedures,
   ...part_trade_otc_procedures,

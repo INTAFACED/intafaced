@@ -30,7 +30,6 @@ test('launch-desk leaves off what the launch desk does not use and keeps what it
     'mining-pool',
     'dex',
     'campaigns',
-    'fix',
     'video-store',
     'invitation',
     'apex',

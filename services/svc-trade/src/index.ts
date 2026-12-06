@@ -1,3 +1,5 @@
+import { coinFactsReader } from './market-facts/coin-facts.js';
+import { headlinesReader } from './market-facts/headlines.js';
 import Fastify from 'fastify';
 import { createRiskStopService } from './futures/risk-stop.js';
 import { registerRiskStopRest } from './futures/risk-stop-rest.js';
@@ -31,7 +33,6 @@ import { createTickerStatsReader } from './spot/ticker-stats.js';
 import { createRankPerksClient } from './spot/rank-perks.js';
 import { createAffiliateAccrueClient } from './spot/affiliate-accrue.js';
 import { createAffiliatePayoutClient } from './spot/affiliate-payout.js';
-import { createDropCopyIngestClient } from './spot/drop-copy-ingest.js';
 import { createSubAccountOwnershipClient } from './spot/sub-account-ownership.js';
 import { createEmailProofClient } from './spot/email-proof.js';
 import { createLedgerClient } from './ledger-client.js';
@@ -272,7 +273,6 @@ import { createJobHost } from './futures/job-host.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore, assertNoLocalTestLifecycleRows } from './market-lifecycle.js';
 import { registerBuybackDoor } from './spot/buyback-door.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
-import { registerLifecycleAdmissionProofDoor } from './lifecycle-admission-proof-door.js';
 import { localTestTapeRetimeEnabled } from './spot/local-test-tape.js';
 import { registerLocalTestTapeRoutes } from './spot/local-test-tape-routes.js';
 import { testAgeDoorOpen } from '@intafaced/service-kit';
@@ -391,7 +391,6 @@ const subAccounts = createSubAccountOwnershipClient(env.IDENTITY_URL, env.INTERN
 const emailProof = createEmailProofClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const affiliateAccrue = createAffiliateAccrueClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const affiliatePayout = createAffiliatePayoutClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const dropCopyIngest = createDropCopyIngestClient(env.TRADE_FIX_DROPCOPY_INGEST_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const marketLifecycleStore = new SqlMarketLifecycleEvidenceStore(sql);
 const marketLifecycle = new SqlMarketLifecycleAuthority(sql, matching, {
   spotEnabled: env.TRADE_SPOT_ENABLED,
@@ -477,7 +476,6 @@ const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
   emailProof,
   affiliateAccrue,
   affiliatePayout,
-  dropCopyIngest,
   holdUnknownTakerMaxAgeMs: env.TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS,
   // A spot fee paid in the platform token is discounted by the owner's stake, read from svc-token at placement.
   ifcDiscount: createIfcDiscountSource(env.TOKEN_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
@@ -1248,6 +1246,8 @@ export const appRouter = createTradeRouter(
   venueProfitLocks,
   marginUseWatch,
   venueEntryExits,
+  // Public facts the desk shows beside a market, each read from an outside source and named on the wire.
+  { coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE), headlines: headlinesReader(env.TRADE_HEADLINES_SOURCE) },
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
@@ -2099,12 +2099,6 @@ registerMarketLifecycleRoutes(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
   store: marketLifecycleStore,
-  installRawBody: false,
-});
-registerLifecycleAdmissionProofDoor(app, {
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  admit: (input) => trade.lifecycleProofForSymbol(input.symbol, input.action, input.orderType),
   installRawBody: false,
 });
 registerBuybackDoor(app, {
