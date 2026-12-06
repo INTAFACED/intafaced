@@ -198,7 +198,7 @@ test(`${J} #2 opens a copied position: the follower position and its close actio
     .toMatch(/^(closing|closed)$/);
 });
 
-test(`${J} #3 opens the algo order list from the same view: parents and children with progress`, async ({ page }) => {
+test(`${J} #3 opens the algo order list from the same view: parents and children with progress`, async ({ page, stepPicture }) => {
   test.setTimeout(240_000);
   const trader = state('trader');
   const algoId = state('algoId');
@@ -220,15 +220,59 @@ test(`${J} #3 opens the algo order list from the same view: parents and children
     .filter({ hasText: `Schedule ${algoId}` });
   await expect(parentRow).toContainText('BTC/USDT');
   await expect(parentRow).toContainText('TWAP');
-  await expect(parentRow).toContainText(/\d+(\.\d+)?%/);
-  await expect(parentRow).toContainText(new RegExp(`\\d+ / ${parent.slicesPlanned}`));
+  // Progress is the service's: the filled share of the total, a whole percent, and the slices placed of those planned.
+  let figures = {};
+  await expect
+    .poll(
+      async () => {
+        const [now, progress] = await Promise.all([read(trader, 'algo.get', { algoId }), read(trader, 'algo.progress', { algoId })]);
+        const filled = toUnits(progress.filledQty);
+        const total = toUnits(now.totalQty);
+        const pct = (filled * 200n + total) / (2n * total);
+        const want = {
+          progress: `${pct > 100n ? 100n : pct}%`,
+          slices: `${progress.childrenEmitted ?? now.childrenEmitted} / ${now.slicesPlanned}`,
+        };
+        const shown = {
+          progress: (await parentRow.locator('td[data-label="Progress"]').innerText()).replace(/\s+/g, ''),
+          slices: (await parentRow.locator('td[data-label="Slices"]').innerText()).trim(),
+        };
+        figures = { want, shown };
+        return shown.progress === want.progress.replace(/\s+/g, '') && shown.slices === want.slices;
+      },
+      { timeout: 60_000, message: "the schedule's progress on screen is not the progress the service holds" },
+    )
+    .toBe(true)
+    .catch((err) => {
+      err.message += `\nlast read: ${JSON.stringify(figures)}`;
+      throw err;
+    });
   await parentRow.click();
+  // Children: the table lists exactly the child orders the service holds for this parent, each under it.
   const children = page.getByRole('table', { name: `Child orders and fills of ${algoId}` });
-  const childIds = new Set((await read(trader, 'algo.get', { algoId })).children.map((c) => c.orderId));
   await expect(children.locator('tbody tr').first()).toBeVisible();
-  const shown = await idsIn(children);
-  expect(shown.length, 'no child order listed under its parent').toBeGreaterThan(0);
-  for (const id of shown) expect(childIds, `row ${id} is not a child the service lists for ${algoId}`).toContain(id);
+  let ids = {};
+  await expect
+    .poll(
+      async () => {
+        const service = [...new Set((await read(trader, 'algo.get', { algoId })).children.map((c) => c.orderId))].sort();
+        const shown = [...new Set(await idsIn(children))].sort();
+        ids = { service, shown };
+        return shown.length > 0 && JSON.stringify(shown) === JSON.stringify(service);
+      },
+      { timeout: 60_000, message: 'the child orders on screen are not the children the service lists for the parent' },
+    )
+    .toBe(true)
+    .catch((err) => {
+      err.message += `\nlast read: ${JSON.stringify(ids)}`;
+      throw err;
+    });
+  // The terminal's panel scrolls inside itself, so a window as tall as the panel's content pictures the parent and its
+  // children together.
+  const { width } = page.viewportSize();
+  await page.setViewportSize({ width, height: 2400 });
+  await children.scrollIntoViewIfNeeded();
+  await stepPicture(page);
 });
 
 test(`${J} #4 opens the DOM tab: the preview card names the engine; the sample list is labelled "Preview · sample data" and TEST`, async ({
