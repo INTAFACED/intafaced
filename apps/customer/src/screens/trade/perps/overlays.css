@@ -940,6 +940,15 @@
   padding-inline: 1.1429rem 0.5714rem;
   border-block-end: 1px solid var(--lit-line);
 }
+/* The settings flyover's head is its handle, padded as the redesign's (S05: 36 tall, 16 round, 8 at the end): the handle
+   keeps what the padding leaves, the title's line standing out of it as the reference's does. Its rule is drawn inside
+   the head, so the rule takes none of the handle's room. */
+.pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head:has(> .lt-dialog-move) {
+  box-sizing: border-box;
+  padding-block: 1.1429rem;
+  border-block-end: 0;
+  box-shadow: inset 0 -1px 0 var(--lit-line);
+}
 /* The close key: the kit's "×" word kept for the reader, a 16px cross drawn in its place. */
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button {
   display: inline-flex;

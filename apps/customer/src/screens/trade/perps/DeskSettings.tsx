@@ -188,6 +188,7 @@ function SettingsDialog({
     <Dialog
       title={t('Dialog title')}
       closeLabel={t('Close')}
+      moveHint={t('Move hint')}
       onClose={onClose}
       pressOutside
       returnTo={returnTo}
