@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { claimCoverUnits } from './claim-cover.mjs';
 
@@ -36,5 +39,17 @@ describe('claimCoverUnits', () => {
   it('refuses a negative or malformed amount', () => {
     for (const bad of ['-1', '', '1e3', 'abc', null, undefined]) expect(() => claimCoverUnits(bad)).toThrow();
     expect(() => claimCoverUnits('1', '-2')).toThrow();
+  });
+});
+
+describe('the one claim of our builder fees', () => {
+  // A journey file's own copy of the claim sends a fixed amount, which a retry's claim of two attempts' fees outgrows:
+  // the sweep's withdrawal then waits forever and the reward stays owed. Every file uses reward-funds.mjs's claim.
+  it("sends TEST USD to the TEST venue's deposit address only from reward-funds.mjs, which covers the whole claim", () => {
+    const dir = dirname(fileURLToPath(import.meta.url));
+    const senders = readdirSync(dir)
+      .filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'))
+      .filter((f) => /\bTEST_VENUE_DEPOSIT_ADDRESS\b/.test(readFileSync(join(dir, f), 'utf8')));
+    expect(senders).toEqual(['reward-funds.mjs']);
   });
 });
