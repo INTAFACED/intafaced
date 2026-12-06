@@ -20,6 +20,8 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Go to date on last': 'Go to date (last trade prices only)',
   'Go to date in replay': 'Go to date (not during a bar replay)',
   'Bar replay': 'Bar replay',
+  News: 'News',
+  'Hide news': 'Hide news',
   'Bars back': 'Bars back',
   'Replay speed': 'Speed',
   'Start replay': 'Start',

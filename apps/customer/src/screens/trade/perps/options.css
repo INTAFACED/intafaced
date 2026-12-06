@@ -2,11 +2,16 @@
  * What the desk adds to the redesign's options chain and ticket (redesign-panels.css): the panel's
  * own place for them, and the kit's list and buttons inside their rows.
  */
-.pdo-views {
+/*
+ * In the panel's head the search cell's own divider closes it, and the underlying's price starts 10 after it, as the
+ * chart head's price does (the redesign's options picture, S02: 9.5): no second divider, no inset of its own.
+ */
+.pdo-views.chain-header {
   display: flex;
   align-items: center;
   gap: 0.5714rem;
-  margin-inline-start: 1.1429rem;
+  margin-inline-start: 0;
+  padding-inline-start: 0.714285714rem;
 }
 .pdo .chain-table {
   overflow-y: auto;
@@ -229,10 +234,7 @@
     inline-size: auto;
     max-block-size: calc(85dvh - 6rem);
   }
-  .pdo-views {
-    margin-inline-start: 0;
-  }
-  .pdo-views :is(.head-sep, .chart-price, .chart-change) {
+  .pdo-views :is(.chart-price, .chart-change) {
     display: none;
   }
   .pdo .chain-table,
