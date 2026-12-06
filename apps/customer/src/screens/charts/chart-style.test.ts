@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../../data/types';
 import { DESK_CHART_MODES } from '@intafaced/contracts/desk-settings-preferences';
-import { CHART_STYLES, heikinAshi, isChartStyle, mainPoints, percentBase, rebasePoints, seriesPoints, type DrawnPoint } from './chart-style';
+import {
+  CHART_STYLES,
+  heikinAshi,
+  isChartStyle,
+  mainPoints,
+  percentBase,
+  rebasePoints,
+  seriesPoints,
+  type DrawnPoint,
+} from './chart-style';
 
 // TEST candles, not market data.
 const bar = (t: number, o: string, h: string, l: string, c: string): Candle => ({ t, o, h, l, c, v: '1', filled: false });
