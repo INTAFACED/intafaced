@@ -5,7 +5,6 @@ import type { ApiResult } from '../../shared/api';
 import { Button, Select } from '@intafaced/ui/lit';
 import { DataTable, Dialog, Failure, Field, Panel, Read } from './agent-room/parts';
 import { agentGuardrailsCopy, hasGuardrailWords } from './agent-guardrails-copy';
-import { agentTestRunsCopy, hasTestRunsWords } from './agent-test-runs-copy';
 import {
   OWN_AGENT_RULE_CHOICES,
   type OwnAgent,
@@ -106,10 +105,7 @@ const slug = (tool: string) => tool.replaceAll('.', '_');
 /** A tool in words, or its name when the copy has none. */
 export function toolWords(t: Words, tool: string): string {
   const key = `tool_${slug(tool)}`;
-  if (hasGuardrailWords(key)) return t(key);
-  // A tool that moves value is named by the Test panel's words for it, never by its code.
-  const money = `money_${slug(tool)}`;
-  return hasTestRunsWords(money) ? agentTestRunsCopy.t(money) : tool;
+  return hasGuardrailWords(key) ? t(key) : tool;
 }
 function actionWords(t: Words, tool: string): string {
   const key = `action_${slug(tool)}`;
