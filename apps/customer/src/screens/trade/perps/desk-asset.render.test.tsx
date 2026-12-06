@@ -321,7 +321,7 @@ describe("the asset panel's Recent headlines: the latest headlines naming the co
     };
     await open();
     expect(note()).toEqual([
-      'No recent headline from Cointelegraph, Decrypt names Bitcoin.',
+      'Bitcoin is in no recent headline from Cointelegraph, Decrypt.',
       'Decrypt could not be read just now; its headlines are missing.',
     ]);
     expect(host.querySelector('.news-row')).toBeNull();
