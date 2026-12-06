@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import type { SupportTicket, SupportTicketEvent } from '@intafaced/contracts';
 import { shortId } from '@/lib/desk/desk-model';
 import type { Part } from '@/lib/part';
@@ -33,15 +34,12 @@ export function TicketOwner({
   const [outcome, setOutcome] = useState<ActionReply | null>(null);
   const lock = useRef(false);
 
-  useEffect(() => {
-    const abort = new AbortController();
-    void fetchStaff(abort.signal).then((view) => {
-      if (abort.signal.aborted) return;
-      if (view && view.roster.kind === 'ok') setRoster(view.roster.data);
-      else setRosterWhy(view && view.roster.kind === 'failed' ? view.roster.message : 'The staff list could not be read.');
-    });
-    return () => abort.abort();
-  }, []);
+  useResource(async (signal) => {
+    const view = await fetchStaff(signal);
+    if (signal.aborted) return;
+    if (view && view.roster.kind === 'ok') setRoster(view.roster.data);
+    else setRosterWhy(view && view.roster.kind === 'failed' ? view.roster.message : 'The staff list could not be read.');
+  }, 'support-staff');
 
   const holder = ticket.assigneeId;
   const mine = holder !== null && holder.toLowerCase() === userId.toLowerCase();

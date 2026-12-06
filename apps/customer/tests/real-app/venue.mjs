@@ -3,7 +3,7 @@ import { createPublicClient, erc20Abi, http, keccak256, toHex } from 'viem';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
-import { restartWithSetting, stackUrl, toUnits } from './stack.mjs';
+import { api, fromUnits, ORIGIN, restartWithSetting, stackUrl, toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
@@ -49,9 +49,12 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
   });
   test.afterAll(async () => {
     test.setTimeout(240_000);
-    // A replayed file fails on every request its recording had no answer for, by its key, even one no step checked.
-    // Read before the switch-off and checked after it, so a miss never leaves the door on for the next file.
-    const misses = value === 'hl-recorded' ? (await venueOk(TEST_VENUE, '/replay/misses')).misses : [];
+    // A replayed file fails on every request its recording had no answer for, by its key, even one no step checked,
+    // except a read about an account the stack held before this file did anything (`otherAccount`, recorded.ts
+    // ReplayMiss): the service still reconciles it, and the replay refuses it too. Read before the switch-off and
+    // checked after it, so a miss never leaves the door on for the next file.
+    const all = value === 'hl-recorded' ? (await venueOk(TEST_VENUE, '/replay/misses')).misses : [];
+    const misses = all.filter((miss) => miss.otherAccount !== true);
     restartWithSetting('trade', SWITCH, 'off');
     on = false;
     process.off('exit', offOnExit);
@@ -142,11 +145,29 @@ export async function testVenueInfoAt(base) {
   return { id: body.venue.id, displayName: body.venue.displayName, base };
 }
 
+/**
+ * A journey prices its orders from its own `/best-prices` read, so on Hyperliquid that read is marked as the journey's
+ * (packages/venue-hyperliquid/src/journey-read.ts, `JOURNEY_READ_HEADER`): recorded live as the answer it got, and
+ * answered so again in a replay, not with the last book its epoch recorded. The simulator ignores the mark.
+ */
+const JOURNEY_READS = new Set(['/best-prices']);
+
+/**
+ * The journey's own calls name the test runner as their caller (packages/venue-sim `WEIGHT_CALLER_HEADER`), so the TEST
+ * venue charges their weight to the runner's budget, as Hyperliquid limits another caller on its own: a record read
+ * never meets the minute the app's services spent.
+ */
+const JOURNEY_CALLER = { 'x-test-venue-caller': 'journey' };
+
 /** One call to either TEST venue by its base URL. */
 export async function testVenueAt(base, path, body) {
   const res = await venueFetch(`${base}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    headers: {
+      ...JOURNEY_CALLER,
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(JOURNEY_READS.has(path) ? { 'x-hl-journey-read': '1' } : {}),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
@@ -229,6 +250,23 @@ export async function continueInWallet(page) {
 }
 
 /**
+ * Opens (or refreshes) svc-protocol's signed venue-wallet connection for `who` and `privateKey`, as `/wallet/venue`
+ * does, without visiting that room (whose balance and deposit reads are outside a desk file's Hyperliquid recording).
+ * Required before signed venue actions whenever svc-trade enforces its venue-wallet connection gate (`hl-testnet`).
+ */
+export async function connectVenueWallet(who, privateKey) {
+  const signer = privateKeyToAccount(privateKey);
+  const session = await api(who);
+  const challenged = await session.post('/api/protocol/trpc/venueWallet.challenge', { address: signer.address, origin: ORIGIN });
+  expect(challenged.status, JSON.stringify(challenged.body).slice(0, 400)).toBe(200);
+  const { challenge, message } = challenged.body.result.data;
+  const signature = await signer.signMessage({ message });
+  const opened = await session.post('/api/protocol/trpc/venueWallet.open', { challenge, signature });
+  expect(opened.status, JSON.stringify(opened.body).slice(0, 400)).toBe(200);
+  return opened.body.result.data;
+}
+
+/**
  * Signs in, installs the browser TEST wallet with this run's key on the venue's chain, opens `path` in venue mode and
  * connects the wallet. Returns the wallet (its signature requests are counted).
  */
@@ -241,6 +279,58 @@ export async function openVenueDesk(page, who, path, privateKey) {
   await page.getByRole('button', { name: 'Connect TEST Wallet' }).click();
   await expect(page.getByTestId('venue-wallet-address')).toHaveText(wallet.address);
   return wallet;
+}
+
+/**
+ * Live only, once per worker before any write: the new perp desk opened with the wallet, every watchlist cell brought on
+ * screen, and left until it has asked the venue nothing new for 12 seconds, so the recording holds what every replay of
+ * that desk asks. The account's value and order history are asked for outright: a closed panel reads neither.
+ */
+export function recordPerpDesk(test, venue, run, path) {
+  if (venue.kind !== 'hl-testnet') return;
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(240_000);
+    const { account } = run.read();
+    const me = await api(account);
+    doorOk(await me.get(`/api/v1/venue/account-history?owner=${venue.trader}&range=day`));
+    doorOk(await me.get(`/api/v1/venue/orders/history?owner=${venue.trader}`));
+    const page = await browser.newPage();
+    try {
+      const asked = new Set();
+      let newest = Date.now();
+      page.on('request', (r) => {
+        const { pathname, search } = new URL(r.url());
+        const read = `${pathname}${search.replace(/\d{10,}/g, '')}`;
+        if (!pathname.startsWith('/api/v1/venue/') || asked.has(read)) return;
+        asked.add(read);
+        newest = Date.now();
+      });
+      await openVenueDesk(page, account, path, venue.key);
+      const cells = page.getByTestId('venue-contract-list').locator('tbody tr[data-symbol] td');
+      await expect(cells.first()).toBeVisible({ timeout: 30_000 });
+      for (const cell of await cells.all()) await cell.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => Date.now() - newest, { timeout: 90_000, message: 'the desk has asked the venue everything it asks' })
+        .toBeGreaterThan(12_000);
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+/**
+ * The trading session a session-key venue needs before any order, from the desk's own panel, signed once by the wallet;
+ * nothing when this tab's session is already live. The line is waited for first, so a session not yet read is never
+ * taken for one that needs a start.
+ */
+export async function startVenueSession(page) {
+  const session = page.getByTestId('venue-session');
+  const line = session.getByTestId('venue-session-line');
+  await expect(line, "the desk's session line, read from the venue").toBeVisible({ timeout: 30_000 });
+  if ((await line.getAttribute('data-session')) === 'live') return;
+  await session.getByTestId('venue-session-start').click();
+  await continueInWallet(page);
+  await session.locator('[data-testid="venue-session-line"][data-session="live"]').waitFor({ timeout: 60_000 });
 }
 
 /**
@@ -267,6 +357,37 @@ export async function shownBalance(page, asset) {
 }
 
 /** A decimal string's exact value, so "1000" and "1000.0" compare equal. */
+/** A tick's decimal places, trailing zeros aside. */
+const tickDigits = (tick) => (tick.split('.')[1] ?? '').replace(/0+$/, '').length;
+
+/** `exact` rounded half away from zero to `tick`'s decimal places. */
+function onTick(exact, tick) {
+  const step = 10n ** BigInt(18 - tickDigits(tick));
+  const units = toUnits(exact);
+  const abs = units < 0n ? -units : units;
+  const rounded = ((abs + step / 2n) / step) * step;
+  return fromUnits(units < 0n ? -rounded : rounded);
+}
+
+/** The tick of `symbol` on the venue's own market list, as `owner` reads it. */
+export async function marketTick(owner, symbol, base = TEST_VENUE) {
+  const market = (await venueRecord(owner, '/markets', {}, base)).value.find((m) => m.symbol === symbol);
+  expect(market, `${symbol} is on the venue's own market list`).toBeTruthy();
+  return market.tickSize;
+}
+
+/**
+ * A price on the positions room's row (J-derivatives-01 #9): at its market's own digits, the venue's figure rounded to
+ * the market's tick, with the venue's exact figure on hover.
+ */
+export async function expectVenuePrice(cell, exact, tick, options = {}) {
+  await expect(cell.locator('[title]')).toHaveAttribute('title', exact, options);
+  const shown = (await cell.innerText()).replace(/,/g, '').trim();
+  const digits = tickDigits(tick);
+  expect(shown, `a price at the ${tick} tick's digits`).toMatch(new RegExp(`^-?\\d+${digits ? `\\.\\d{${digits}}` : ''}$`));
+  expect(sameDecimal(shown, onTick(exact, tick)), `${shown} is ${exact} at the market's digits`).toBe(true);
+}
+
 export function sameDecimal(a, b) {
   const units = (x) => toUnits(String(x).replace(/,/g, '').replace('−', '-').trim());
   return units(a) === units(b);
@@ -353,3 +474,11 @@ function canonical(value) {
 }
 /** The payload hash svc-trade binds an operator's two-person change to (`sha256:` over the canonical body). */
 export const tradePayloadHash = (body) => `sha256:${createHash('sha256').update(canonical(body)).digest('hex')}`;
+
+/**
+ * An action signed by what signs it: on the simulator (`sessionVenue` false) the wallet's "Check before you sign" sheet
+ * is passed; on Hyperliquid (live or replayed) the trading session key signed it already, so no sheet opens.
+ */
+export async function signedByWhatSigns(page, sessionVenue) {
+  if (!sessionVenue) await continueInWallet(page);
+}

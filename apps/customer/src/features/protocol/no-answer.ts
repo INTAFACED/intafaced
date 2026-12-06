@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { useTimeout } from '../../shared/outside';
 import type { useResource } from '../../shared/resource';
 
 type Resource<T> = ReturnType<typeof useResource<T>>;
@@ -14,20 +15,10 @@ const NO_ANSWER_RETRY_MS = 4000;
 
 /** True once the retry window has run out of attempts. Any other answer starts the count again. */
 export function useNoAnswerWindow<T>({ resource, reload }: Resource<T>): boolean {
-  const [failures, setFailures] = useState(0);
-  const latest = useRef(reload);
-  latest.current = reload;
   const noAnswer = resource.status === 'failed' && resource.failure.code === NO_ANSWER_CODE;
-  const counted = useRef<unknown>(null);
-  useEffect(() => {
-    if (resource.status === 'loading' || counted.current === resource) return;
-    counted.current = resource;
-    setFailures((count) => (noAnswer ? count + 1 : 0));
-  }, [resource, noAnswer]);
-  useEffect(() => {
-    if (!noAnswer || failures === 0 || failures >= NO_ANSWER_ATTEMPTS) return;
-    const timer = setTimeout(() => latest.current(), NO_ANSWER_RETRY_MS);
-    return () => clearTimeout(timer);
-  }, [noAnswer, failures]);
+  const [count, setCount] = useState<{ seen: unknown; failures: number }>({ seen: null, failures: 0 });
+  if (resource.status !== 'loading' && count.seen !== resource) setCount({ seen: resource, failures: noAnswer ? count.failures + 1 : 0 });
+  const failures = count.failures;
+  useTimeout(reload, noAnswer && failures > 0 && failures < NO_ANSWER_ATTEMPTS ? NO_ANSWER_RETRY_MS : null, failures);
   return failures >= NO_ANSWER_ATTEMPTS;
 }

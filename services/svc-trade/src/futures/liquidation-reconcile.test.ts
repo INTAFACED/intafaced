@@ -14,7 +14,7 @@ function rung(
   o: { state?: RungState; marginTaken?: string; fromInsurance?: string; kind?: 'partial' | 'closing' } = {},
 ): RungRecord {
   const plan: RungPlan = {
-    recipes: [],
+    calls: [],
     sizeClosed: amt('1'),
     marginRemaining: 0n,
     marginTaken: amt(o.marginTaken ?? '0'),

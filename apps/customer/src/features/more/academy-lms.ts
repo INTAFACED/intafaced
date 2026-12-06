@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AcademyCurriculumSummary } from '@intafaced/contracts/academy-catalogue';
 import type { AcademyCertDefinition, AcademyCertProgress } from '@intafaced/contracts/academy-learner-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * Academy learning-management logic. Pure functions only: everything here is derived from what
@@ -126,7 +127,7 @@ export function lessonStatus(slug: string, tracking: Tracking): LessonStatus {
   return 'open';
 }
 
-export const byOrder = (a: LessonSummary, b: LessonSummary) => a.order - b.order || a.slug.localeCompare(b.slug);
+const byOrder = (a: LessonSummary, b: LessonSummary) => a.order - b.order || a.slug.localeCompare(b.slug);
 
 export type PathSummary = {
   path: AcademyPath;
@@ -343,7 +344,7 @@ export function formatDay(iso: string, locale: string): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return iso;
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(date);
+    return dateTimeFormatter({ dateStyle: 'long', timeZone: 'UTC' }, locale).format(date);
   } catch {
     return iso.slice(0, 10);
   }
@@ -354,7 +355,7 @@ export function formatMoment(iso: string, locale: string): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return iso;
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(date) + ' UTC';
+    return dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, locale).format(date) + ' UTC';
   } catch {
     return iso.slice(0, 16).replace('T', ' ') + ' UTC';
   }

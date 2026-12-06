@@ -22,7 +22,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { TRPCError } from '@intafaced/contracts/trpc';
-import { toCcxtError } from '../ccxt-errors.js';
+import { logMappedUpstreamError, toCcxtError } from '../ccxt-errors.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 import { GridError } from './errors.js';
 import type { GridBotView, GridService } from './grid-service.js';
@@ -67,7 +67,10 @@ export function presentGridBot(view: GridBotView) {
 function refuse(reply: FastifyReply, error: unknown) {
   if (!(error instanceof GridError)) {
     const shared = toCcxtError(error);
-    if (shared) return reply.code(shared.status).send(shared.body);
+    if (shared) {
+      logMappedUpstreamError(reply.log, error, shared);
+      return reply.code(shared.status).send(shared.body);
+    }
   }
   const mapped = gridTrpcError(error);
   if (!(mapped instanceof TRPCError)) throw error;

@@ -1,5 +1,5 @@
 import 'server-only';
-import { explainRefusal } from './registry-model';
+import { explainRefusal, OUTCOME_UNKNOWN } from './registry-model';
 import type { PayCallResult } from './pay-call';
 
 /**
@@ -7,13 +7,13 @@ import type { PayCallResult } from './pay-call';
  * refusal is explained in plain English by `explainRefusal`; the browser never receives a status number as
  * its only explanation or a raw service message.
  */
-export const NO_STORE = { 'cache-control': 'no-store' } as const;
+const NO_STORE = { 'cache-control': 'no-store' } as const;
 
 export function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: NO_STORE });
 }
 
-export function refusal(code: string | null, message: string, status: number, requestId: string | null): Response {
+function refusal(code: string | null, message: string, status: number, requestId: string | null): Response {
   const plain = explainRefusal(code, message, status);
   return json({ ok: false, refusal: { ...plain, code, requestId } }, status >= 400 && status < 600 ? status : 502);
 }
@@ -46,7 +46,9 @@ export function fromFailure<T>(
     case 'not_found':
       return refusal(options.notFoundCode ?? 'registries.not_found', '', 404, result.requestId);
     case 'unavailable':
-      return refusal(null, '', 503, result.requestId);
+      return result.uncertain
+        ? json({ ok: false, refusal: { ...OUTCOME_UNKNOWN, code: null, requestId: result.requestId } }, 503)
+        : refusal(null, '', 503, result.requestId);
     default:
       return refusal(null, '', 502, result.requestId);
   }

@@ -178,7 +178,7 @@ export type NoticePublishProposal = {
 /** A bound on the open incident entries the desk carries beyond its page: a storage bound, not an owner value. */
 const OPEN_THREADS_MAX = 500;
 
-export const NOTICE_PUBLISH_ACTION = 'notify.notice.publish';
+const NOTICE_PUBLISH_ACTION = 'notify.notice.publish';
 
 export type NoticeStatusRead = {
   readonly incidents: readonly NoticeWire[];
@@ -253,7 +253,7 @@ export const NOTICES_LIST_LIMIT_MAX = 50;
 /** Where a page of published notices ends: the last notice's publish time and id. */
 export type NoticeCursor = { readonly publishedAt: Date; readonly id: string };
 
-export function clampNoticeLimit(limit: number): number {
+function clampNoticeLimit(limit: number): number {
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
     throw new NoticeError('notify.notices_limit_invalid');
   }
@@ -264,7 +264,7 @@ function isKind(value: string): value is NoticeKind {
   return (NOTICE_KINDS as readonly string[]).includes(value);
 }
 
-export function toNoticeWire(row: NoticeRow): NoticeWire {
+function toNoticeWire(row: NoticeRow): NoticeWire {
   return {
     id: row.id,
     kind: row.kind,
@@ -287,7 +287,7 @@ export function toNoticeWire(row: NoticeRow): NoticeWire {
 /** A notice as a signed-out reader in one language sees it: its text in that language or the source, and which it is. */
 export type LocalizedNotice = NoticeWire & { readonly language: string };
 
-export function toLocalizedNotice(row: NoticeRow, language: string | null | undefined): LocalizedNotice {
+function toLocalizedNotice(row: NoticeRow, language: string | null | undefined): LocalizedNotice {
   const text = inLanguage({ title: row.title, body: row.body }, row.translations, language);
   return { ...toNoticeWire(row), title: text.title, body: text.body, language: text.language };
 }
@@ -308,7 +308,7 @@ export function toOperatorNotice(row: NoticeRow): OperatorNotice {
   };
 }
 
-export function noticeIsOpen(row: NoticeRow, now: Date): boolean {
+function noticeIsOpen(row: NoticeRow, now: Date): boolean {
   if (row.status !== 'published') return false;
   if (row.startsAt && row.startsAt.getTime() > now.getTime()) return false;
   if (row.endsAt && row.endsAt.getTime() <= now.getTime()) return false;
@@ -974,6 +974,7 @@ export class NoticeBoard {
     } catch {
       return fail('notify.notice_approval_spent');
     }
+    if (approval.actionType !== NOTICE_PUBLISH_ACTION) return fail('notify.notice_approval_spent');
     if (fourEyesRefused(approval, publisherId)) {
       await this.store.recordApproval(input.approvalId, row.id, publisherId, 'refused_same_operator');
       return fail('notify.notice_publish_same_operator');

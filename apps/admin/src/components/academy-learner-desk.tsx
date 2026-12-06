@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
+import { useHydrated } from '@/lib/use-hydrated';
 import { fetchLearner, postLearnerChange } from '@/lib/academy/learners-browser';
 import type { AcademyLearnerPage, AcademyLearnerProgress, LearnerDeskReply, LearnerView } from '@/lib/academy/learners-model';
 import { Failed, Outcome } from '@/components/academy-courses-desk';
@@ -373,21 +374,6 @@ function Progress({ view, busy, send }: { view: LearnerView; busy: boolean; send
         ))
       )}
     </section>
-  );
-}
-
-const noSubscribe = () => () => {};
-
-/**
- * False in the served HTML and during hydration, true once React runs the page. Until then every control is disabled:
- * text typed into the served HTML before React attaches is not in the forms' state, so Save would send an empty field
- * while the box still shows what was typed (the race behind J-academy-14 #1's "Write the note.", intafaced#9661).
- */
-function useHydrated(): boolean {
-  return useSyncExternalStore(
-    noSubscribe,
-    () => true,
-    () => false,
   );
 }
 

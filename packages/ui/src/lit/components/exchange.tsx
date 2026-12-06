@@ -19,18 +19,32 @@ export type BookLadderProps = {
   /** A price or a size as the person reads it: fixed to the market's tick or lot, never rounded here. */
   formatPrice: (value: string) => string;
   formatAmount: (value: string) => string;
-  labels: { caption: string; price: string; amount: string; spread: string; pick?: (price: string) => string };
+  labels: {
+    caption: string;
+    price: string;
+    amount: string;
+    spread: string;
+    last?: string;
+    pick?: (price: string) => string;
+    /** The last price's key, when `onPickLast` makes it one. */
+    pickLast?: (price: string) => string;
+  };
+  /** The market's last trade price, drawn highlighted in the ladder's middle above the spread; none drawn when absent. */
+  last?: string;
+  lastMarks?: Marks;
   /** The spread row's figure (absolute and in basis points); the ladder never computes money itself. */
   spread?: React.ReactNode;
   /** A click on a level hands its price to the ticket. */
   onPick?: (price: string, side: BookSide) => void;
+  /** A click on the last price hands it to the ticket, which keeps its side; absent, the last price is only shown. */
+  onPickLast?: (price: string) => void;
   rowMarks?: (level: BookLevel, side: BookSide) => Marks;
   priceMarks?: Marks;
   amountMarks?: Marks;
   className?: string;
 };
 
-/** The order book split around the mid: asks above, the spread, bids below, each level with its depth bar. */
+/** The order book split around the mid: asks above, the last trade and the spread, bids below, each level with its depth bar. */
 export function BookLadder({
   asks,
   bids,
@@ -38,7 +52,10 @@ export function BookLadder({
   formatAmount,
   labels,
   spread,
+  last,
+  lastMarks,
   onPick,
+  onPickLast,
   rowMarks,
   priceMarks,
   amountMarks,
@@ -79,6 +96,28 @@ export function BookLadder({
       </thead>
       <tbody className="lt-book-asks">{[...asks].reverse().map((l) => row(l, 'ask'))}</tbody>
       <tbody className="lt-book-mid">
+        {last !== undefined ? (
+          <tr className="lt-book-last">
+            <td className="lt-book-price lt-num">
+              {onPickLast ? (
+                <button
+                  type="button"
+                  className="lt-book-last-price"
+                  aria-label={labels.pickLast?.(formatPrice(last))}
+                  onClick={() => onPickLast(last)}
+                  {...lastMarks}
+                >
+                  {formatPrice(last)}
+                </button>
+              ) : (
+                <span className="lt-book-last-price" {...lastMarks}>
+                  {formatPrice(last)}
+                </span>
+              )}
+            </td>
+            <td className="lt-book-last-label">{labels.last}</td>
+          </tr>
+        ) : null}
         <tr>
           <th scope="row">{labels.spread}</th>
           <td className="lt-num">{spread ?? '—'}</td>

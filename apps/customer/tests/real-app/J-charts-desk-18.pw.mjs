@@ -325,17 +325,17 @@ test(`${J} #4 opens alert engine and delivery health: evaluation lag, firings, d
       const data = res.body.result.data;
       return (Array.isArray(data) ? data : (data.items ?? [])).filter((n) => String(n.kind).startsWith('alert.'));
     };
-    // The sweep runs every minute: the fire reaches the person's own inbox within two passes.
+    // The sweep runs every 3 s: the fire reaches the person's own inbox well inside this wait.
     await expect.poll(async () => (await inbox()).length, { timeout: 150_000, intervals: [5_000] }).toBeGreaterThan(0);
     await expect.poll(firingsNow, { timeout: 30_000 }).toBeGreaterThanOrEqual(before + 1);
 
-    // Evaluation lag: a number of seconds since the last pass, within two passes of a sweep that runs every minute.
+    // Evaluation lag: a number of seconds since the last pass, the sweep running every 3 s.
     const lag = desk.locator('[data-field=lag]');
     const lagSeconds = Number(await lag.getAttribute('data-seconds'));
     expect(Number.isInteger(lagSeconds)).toBe(true);
     expect(lagSeconds).toBeLessThanOrEqual(120);
     await expect(lag).toContainText(`${lagSeconds} s since the last pass`);
-    await expect(desk.locator('[data-field=interval]')).toHaveText('60 s');
+    await expect(desk.locator('[data-field=interval]')).toHaveText('3 s');
     await expect(desk.locator('[data-field=last-pass]')).toContainText(/UTC, took \d+ ms/);
 
     // The person's own webhook record for this firing, read as the person: every attempt answered 503, and it was given up.

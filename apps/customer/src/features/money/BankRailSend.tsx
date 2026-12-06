@@ -1,9 +1,10 @@
 import { useId, useState } from 'react';
 import { decimalSchema, parseAmount } from '../../shared/money';
 import { Button, Failure, Field, Loading } from '../../shared/ui';
+import { Select } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { date, funds, useSpaces, useBankRecord } from './components';
-import { railSendCheckSchema, railSendSchema, type RailPayee, type RailSend, type RegionNotice } from './contracts';
+import { type RailPayee, type RailSend, type RegionNotice } from './contracts';
 import { DepthPanel } from './DepthParts';
 import { railSendCopy } from './rail-send-copy';
 import { currentSpace } from './space-context';
@@ -16,10 +17,12 @@ import {
   BANK_RAIL_SENDS_REQUIREMENTS,
   BANK_RAIL_SENDS_LIST,
   BANK_RAIL_SENDS_PAYEES,
+  BANK_RAIL_SENDS_CHECK,
 } from '@intafaced/contracts/bank-rail-sends-procedures';
 import { BANK_SAFETY_REGION_NOTICE } from '@intafaced/contracts/bank-safety-procedures';
 import { RefusalCode } from '../../shared/RefusalCode';
 import { withCode } from '../../shared/reference';
+import { BANK_RAIL_SENDS_SEND } from '@intafaced/contracts/bank-rail-sends-2-procedures';
 
 const amountOk = (value: string) => decimalSchema.safeParse(value.trim()).success && parseAmount(value.trim()) > 0n;
 
@@ -179,12 +182,7 @@ export function BankRailSend() {
     if (!target || !from || missing || !amountOk(amount) || checking) return;
     setOutcome(null);
     setChecking(true);
-    const checked = await api.query(
-      'bank',
-      'railSends.check',
-      { fromSpaceId: from.id, amount: amount.trim(), ...target },
-      railSendCheckSchema,
-    );
+    const checked = await api.call(BANK_RAIL_SENDS_CHECK, { fromSpaceId: from.id, amount: amount.trim(), ...target });
     setChecking(false);
     if (!checked.ok) {
       if (checked.code === 'bank.payee_cooling_active' && payee?.cooling.endsAt) {
@@ -215,22 +213,16 @@ export function BankRailSend() {
           <Failure result={spaces.resource.failure} retry={spaces.reload} />
         ) : (
           <div className="lt-stack">
-            <label className="lt-field" htmlFor={toField}>
-              <span id={`${toField}-label`}>{t('sendTo')}</span>
-              <select
-                id={toField}
-                aria-labelledby={`${toField}-label`}
-                value={payee?.payeeId ?? ''}
-                onChange={(event) => choose(event.target.value)}
-              >
-                <option value="">{t('newDetails')}</option>
-                {book.map((row) => (
-                  <option key={row.payeeId} value={row.payeeId}>
-                    {row.nickname} · {row.recipient}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              id={toField}
+              label={t('sendTo')}
+              value={payee?.payeeId ?? ''}
+              onChange={choose}
+              options={[
+                { value: '', label: t('newDetails') },
+                ...book.map((row) => ({ value: row.payeeId, label: `${row.nickname} · ${row.recipient}` })),
+              ]}
+            />
             {payee ? (
               <>
                 <p className="lt-muted" data-testid="rail-send-payee">
@@ -239,17 +231,13 @@ export function BankRailSend() {
                 <ScamWarning payee={payee} onRead={payees.reload} />
               </>
             ) : (
-              <label className="lt-field" htmlFor={railField}>
-                <span>{t('rail')}</span>
-                <select id={railField} value={railId} onChange={(event) => pick(event.target.value)}>
-                  <option value="" />
-                  {rails.map((row) => (
-                    <option key={row.rail} value={row.rail}>
-                      {t(`rail_${row.rail}` as Key)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Select
+                id={railField}
+                label={t('rail')}
+                value={railId}
+                onChange={pick}
+                options={[{ value: '', label: '' }, ...rails.map((row) => ({ value: row.rail, label: t(`rail_${row.rail}` as Key) }))]}
+              />
             )}
             {shown && (
               <>
@@ -274,23 +262,16 @@ export function BankRailSend() {
                 {usable.length === 0 ? (
                   <p className="lt-muted">{t('noSpace')}</p>
                 ) : (
-                  <label className="lt-field" htmlFor={spaceField}>
-                    <span>{t('from')}</span>
-                    <select
-                      id={spaceField}
-                      value={from?.id ?? ''}
-                      onChange={(event) => {
-                        setProblem(null);
-                        setSpaceId(event.target.value);
-                      }}
-                    >
-                      {usable.map((space) => (
-                        <option key={space.id} value={space.id}>
-                          {space.name} · {funds(space.balance, space.assetId)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <Select
+                    id={spaceField}
+                    label={t('from')}
+                    value={from?.id ?? ''}
+                    onChange={(next) => {
+                      setProblem(null);
+                      setSpaceId(next);
+                    }}
+                    options={usable.map((space) => ({ value: space.id, label: `${space.name} · ${funds(space.balance, space.assetId)}` }))}
+                  />
                 )}
                 <Field
                   label={t('amount')}
@@ -332,11 +313,9 @@ export function BankRailSend() {
         <WithdrawStepUp
           why={t('confirmWhy')}
           run={async (token) => {
-            const answer = await api.mutate(
-              'bank',
-              'railSends.send',
+            const answer = await api.call(
+              BANK_RAIL_SENDS_SEND,
               { requestId, fromSpaceId: from.id, amount: amount.trim(), ...target },
-              railSendSchema,
               { bearer: token },
             );
             if (answer.ok) setOutcome(answer.data);

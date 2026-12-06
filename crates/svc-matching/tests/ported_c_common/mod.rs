@@ -329,6 +329,7 @@ pub fn kinds(door: &MatchingDoor) -> Vec<String> {
     door.engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap_or("").to_owned())
         .collect()

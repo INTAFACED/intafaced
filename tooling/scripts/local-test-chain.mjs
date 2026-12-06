@@ -34,6 +34,9 @@
 // partner that delivers a purchase to the buyer's own wallet. svc-bank's pay-in stand-in calls it once the payer
 // approved; it sends TEST USD (the TEST chain's USDC) from the TEST partner's own address, impersonated on this anvil and
 // minted only what it delivers, and answers the mined transfer's hash.
+// `serve` also runs the TEST post-quantum account relayer at /pq-relay (J-wallet-27): it sends two calls only, the seeded
+// PqAccountFactory's turnOn() and approveTradingKey() on an account that factory made, from the same seeded TEST relayer,
+// and pays their gas. The factory checks the person's wallet signature, the account their post-quantum one.
 // `serve` also runs the TEST bridge attester at /bridge-attestation (D-bridge-chain-03, J-dex-protocol-05 #6): a stand-in
 // for a bridge provider's attestation service. For a burn of the TEST bridge token (TestBridgeToken, installed at
 // BRIDGE_TOKEN on both TEST chains by `installTestBridge`) with BRIDGE_CONFIRMATIONS blocks on top, it answers the
@@ -74,15 +77,26 @@ export const ACADEMY_TEST_RECEIVER = '0x7e57ac4d00000000000000000000000000000007
  */
 export const ACADEMY_REFUND_SIGNER_URL = `http://${HOST}:${CHAIN_PORTS.relay}/academy-refund`;
 /** SmartAccount.executeWithSession's selector: the one call a session key can make, and the only call this signer sends. */
-export const EXECUTE_WITH_SESSION_SELECTOR = '0xbd210fed';
-/** The TEST pay-in partner's delivery (svc-bank's BANK_PAYIN_SIM_DELIVER_URL on the stack). */
-export const PAYIN_DELIVER_URL = `http://${HOST}:${CHAIN_PORTS.relay}/payin-deliver`;
+const EXECUTE_WITH_SESSION_SELECTOR = '0xbd210fed';
 /** The TEST pay-in partner's own address on this anvil: impersonated, it sends each delivery. */
-export const PAYIN_PARTNER = '0x0000000000000000000000000000000000ba1d01';
+const PAYIN_PARTNER = '0x0000000000000000000000000000000000ba1d01';
 /** The TEST chain's TEST USD (services/svc-protocol/scripts/seed-test-chain.ts TEST_TOKENS.USD): the USDC it delivers. */
 const PAYIN_TOKENS = { USDC: { address: '0x000000000000000000000000000000000000d011', decimals: 6 } };
+/** The TEST relayer for the post-quantum account (svc-protocol's PROTOCOL_PQ_RELAY_URL on the stack; J-wallet-27). */
+export const PQ_RELAY_URL = `http://${HOST}:${CHAIN_PORTS.relay}/pq-relay`;
+/** PqAccountFactory.turnOn's selector: the one call that relayer sends to the factory. */
+const PQ_TURN_ON_SELECTOR = '0x12dec501';
+/**
+ * The calls that relayer sends to an account, each only under the person's post-quantum signature: approveTradingKey,
+ * addWithdrawalAddress and cancelWithdrawalAddress.
+ */
+const PQ_ACCOUNT_SELECTORS = new Set(['0x08014598', '0x76776c58', '0x36ec6775']);
+/** PqAccountFactory.made(address): true only for an account that factory made. */
+const PQ_MADE_SELECTOR = '0x64909623';
+/** The largest call the relayer takes: an approval carries a 7,856-byte post-quantum signature, hex in JSON. */
+const PQ_RELAY_MAX_CHARS = 24_000;
 /** FeeTokenRelay.swap's selector: the one call the TEST relayer sends. */
-export const RELAY_SWAP_SELECTOR = '0xff292559';
+const RELAY_SWAP_SELECTOR = '0xff292559';
 /**
  * A second LOCAL TEST network (chain id 31337, "Local test chain"), so the explorer's search has two networks to look a
  * hash up on (J-dex-protocol-09 #10). Nothing is seeded on it; it has its own gate, which a journey may shut alone.
@@ -197,18 +211,26 @@ function makeGate(gatePort, anvilPort) {
   };
 }
 
+/**
+ * The flags of one TEST chain's anvil. With LOCAL_STACK_CHAIN_HISTORY unset, anvil keeps every block's state, which a
+ * journey's short-lived stack can afford. svc-protocol's seed mines a block a second (evm_setIntervalMining), so the
+ * long-lived beta's chain held 26 GB after 21 hours (75,709 blocks), nearly all of the box's swap. A whole number keeps
+ * at most that many past states in memory (`--prune-history N`): a read at an older block fails.
+ */
+export function anvilArgs(port, chainId, history = process.env.LOCAL_STACK_CHAIN_HISTORY) {
+  const args = ['--host', HOST, '--port', String(port), '--chain-id', String(chainId), '--accounts', '1', '--silent'];
+  if (history === undefined || history === '') return args;
+  const n = Number(history);
+  if (!Number.isInteger(n) || n < 1) throw new Error(`LOCAL_STACK_CHAIN_HISTORY=${history}: a whole number of blocks, 1 or more`);
+  return [...args, '--prune-history', String(n)];
+}
+
 function serve() {
   const bin = anvilBin();
   if (!bin) throw new Error('no anvil binary (set LOCAL_STACK_ANVIL_BIN or put anvil on PATH)');
   const anvils = [
-    spawn(bin, ['--host', HOST, '--port', String(CHAIN_PORTS.anvil), '--chain-id', String(TEST_CHAIN_ID), '--accounts', '1', '--silent'], {
-      stdio: 'inherit',
-    }),
-    spawn(
-      bin,
-      ['--host', HOST, '--port', String(SECOND_CHAIN_PORTS.anvil), '--chain-id', String(SECOND_CHAIN_ID), '--accounts', '1', '--silent'],
-      { stdio: 'inherit' },
-    ),
+    spawn(bin, anvilArgs(CHAIN_PORTS.anvil, TEST_CHAIN_ID), { stdio: 'inherit' }),
+    spawn(bin, anvilArgs(SECOND_CHAIN_PORTS.anvil, SECOND_CHAIN_ID), { stdio: 'inherit' }),
   ];
   const gate = makeGate(CHAIN_PORTS.gate, CHAIN_PORTS.anvil);
   const second = makeGate(SECOND_CHAIN_PORTS.gate, SECOND_CHAIN_PORTS.anvil);
@@ -241,7 +263,9 @@ function serve() {
             ? academyRefund(req, res)
             : at === '/bridge-attestation'
               ? bridgeAttestation(req, res)
-              : relay(req, res));
+              : at === '/pq-relay'
+                ? pqRelay(req, res)
+                : relay(req, res));
     })
     .listen(CHAIN_PORTS.relay, HOST);
   // A gate that cannot listen (its port taken after the stack's check) stops the chains with its error, never unhandled.
@@ -360,6 +384,55 @@ async function relay(req, res) {
     return answer(200, { hash, relayer: record.feeRelayer });
   } catch (err) {
     return answer(502, { error: `relay.send_failed: ${err.message}` });
+  }
+}
+
+/**
+ * POST /pq-relay {to, data} (hex): sent from the seeded TEST relayer when it is the seeded factory's turnOn(), or
+ * approveTradingKey() on an account the factory says it made. Answers {hash} or {error}.
+ */
+async function pqRelay(req, res) {
+  const answer = (status, body) => {
+    res.statusCode = status;
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify(body));
+  };
+  if (req.method !== 'POST') return answer(404, { error: 'pq_relay.not_found: POST /pq-relay only' });
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > PQ_RELAY_MAX_CHARS) return answer(413, { error: 'pq_relay.too_large' });
+  }
+  let call;
+  try {
+    call = JSON.parse(raw);
+  } catch {
+    return answer(400, { error: 'pq_relay.bad_json' });
+  }
+  const record = fs.existsSync(chainRecordPath()) ? JSON.parse(fs.readFileSync(chainRecordPath(), 'utf8')) : null;
+  if (!record?.pqFactory || !record?.feeRelayer) return answer(503, { error: 'pq_relay.unseeded' });
+  const { to, data } = call ?? {};
+  if (typeof to !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(to)) return answer(400, { error: 'pq_relay.wrong_target: no address' });
+  if (typeof data !== 'string' || !HEX.test(data)) return answer(400, { error: 'pq_relay.wrong_call: no call' });
+  const selector = data.slice(0, 10).toLowerCase();
+  if (to.toLowerCase() === record.pqFactory.toLowerCase()) {
+    if (selector !== PQ_TURN_ON_SELECTOR) return answer(400, { error: 'pq_relay.wrong_call: only turnOn() is sent to the factory' });
+  } else {
+    if (!PQ_ACCOUNT_SELECTORS.has(selector))
+      return answer(400, {
+        error: 'pq_relay.wrong_call: only approveTradingKey(), addWithdrawalAddress() and cancelWithdrawalAddress() are sent to an account',
+      });
+    const made = await anvilRpc('eth_call', [
+      { to: record.pqFactory, data: `${PQ_MADE_SELECTOR}${to.slice(2).toLowerCase().padStart(64, '0')}` },
+      'latest',
+    ]).catch(() => null);
+    if (typeof made !== 'string' || BigInt(made) !== 1n)
+      return answer(400, { error: 'pq_relay.wrong_target: only the seeded factory and the accounts it made are called' });
+  }
+  try {
+    return answer(200, { hash: await anvilRpc('eth_sendTransaction', [{ from: record.feeRelayer, to, data }]) });
+  } catch (err) {
+    return answer(502, { error: `pq_relay.send_failed: ${err.message}` });
   }
 }
 

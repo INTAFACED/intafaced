@@ -1,4 +1,5 @@
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { useBalance, useDeskView } from './desk-view';
 import type { AsOf, VenueBalance, VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import { venueRiskCopy } from './venue-risk-copy';
@@ -68,6 +69,8 @@ export function VenueCollateral({
   test: boolean;
 }) {
   const { t } = venueRiskCopy.useCopy();
+  const shown = useBalance();
+  const { hideBalances } = useDeskView();
   const taken = market.collateral?.known ? market.collateral.value : null;
   const held = balances?.value ?? [];
   const freeOf = (asset: string) => held.find((b) => b.asset === asset)?.free ?? '0';
@@ -105,12 +108,14 @@ export function VenueCollateral({
                         {c.haircut.known ? `${percentOf(c.haircut.value)}%` : t('Haircut not published', { venue: venueName })}
                       </td>
                       <td className="lt-num" data-cell="free">
-                        {displayAmount(free)}
+                        {shown(displayAmount(free))}
                       </td>
                       <td className="lt-num" data-cell="counts">
                         {c.haircut.known
-                          ? displayAmount(
-                              formatAmount((parseAmount(free) * (parseAmount('1') - parseAmount(c.haircut.value))) / parseAmount('1')),
+                          ? shown(
+                              displayAmount(
+                                formatAmount((parseAmount(free) * (parseAmount('1') - parseAmount(c.haircut.value))) / parseAmount('1')),
+                              ),
                             )
                           : t('Haircut not published', { venue: venueName })}
                       </td>
@@ -122,9 +127,13 @@ export function VenueCollateral({
           </div>
           <p data-testid="venue-buying-power">
             {t('Buying power', { symbol: market.symbol })}:{' '}
-            <span className="lt-num" data-testid="venue-buying-power-value" data-value={power?.known ? power.value : undefined}>
+            <span
+              className="lt-num"
+              data-testid="venue-buying-power-value"
+              data-value={power?.known && !hideBalances ? power.value : undefined}
+            >
               {power?.known
-                ? t('Buying power value', { amount: displayAmount(power.value), asset: market.quoteAsset })
+                ? shown(t('Buying power value', { amount: displayAmount(power.value), asset: market.quoteAsset }))
                 : t('Buying power unknown', { venue: venueName, asset: power?.asset ?? '' })}
             </span>
           </p>

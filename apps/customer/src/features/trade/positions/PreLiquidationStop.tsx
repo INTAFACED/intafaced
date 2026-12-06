@@ -2,12 +2,13 @@ import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
 import { usePolled } from '../../protocol';
+import { useFocusOn } from '../../../shared/focus-on';
 import { closingSide, protectionClientId } from '../../../screens/trade/futures/venue-protect-logic';
-import { refusalOf, useSignPrepared } from '../../../screens/trade/futures/VenueProtect';
+import { refusalOf, useExitSigner, useSignPrepared } from '../../../screens/trade/futures/VenueProtect';
 import { compareDecimal } from '../../../data/decimal';
 import { draftId, keys, type ProtectionView, type VenueMarket, type VenuePosition, type VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { outcomeText, useVenueApi, type RunAction } from '../venue/VenueKit';
+import { outcomeText, useVenueApi, useWhenConnected, type RunAction } from '../venue/VenueKit';
 import { venueCopy } from '../venue/venue-copy';
 import { Known } from '../venue/volt/VoltVenue';
 import { marginRatio, preLiquidationStop } from './positions-math';
@@ -67,7 +68,7 @@ export function StopOnRow({ stop }: { stop: PreLiquidationStopView | undefined }
 /**
  * Set a pre-liquidation stop on one isolated position (J-derivatives-06 #5): the person names the margin ratio at which
  * to close; the room turns it into the venue's mark from the venue's own figures (`preLiquidationStop`) and the door
- * prepares one reduce-only stop loss for the whole position, judged on the mark, which the person's wallet signs once
+ * prepares one reduce-only stop loss for the whole position, judged on the mark, which the person's wallet (or, on a venue whose trades a session key signs, the trading session key) signs once
  * and the venue holds. Nothing moves through INTAFACED and the ledger posts nothing. A level the venue's figures can't
  * carry, a venue that judges no stop on its mark, or a stop already resting is refused in words before anything is
  * signed.
@@ -101,11 +102,14 @@ export function PreLiquidationStopPanel({
   const v = venueCopy.useCopy().t;
   const api = useVenueApi();
   const sign = useSignPrepared(owner);
+  const connected = useWhenConnected(owner);
+  const exitSigner = useExitSigner(owner);
   const [level, setLevel] = useState('');
   const [said, setSaid] = useState<{ tone: 'ok' | 'refused'; text: string } | null>(null);
   const busy = useRef(false);
   const press = useRef<{ level: string; id: string } | null>(null);
   const words = { venue: on.name, symbol: position.symbol, desk: desk.name };
+  const bringIntoView = useFocusOn<HTMLHeadingElement>(`${on.id}:${position.symbol}`);
   const ratioNow = marginRatio(position);
   // Whether the venue account has yet to approve our builder fee: the close order carries it, so the venue refuses the
   // order until the person's wallet signs that one-time approval, which Set stop asks for first.
@@ -148,16 +152,23 @@ export function PreLiquidationStopPanel({
         const refusedApproval = refusalOf(approved, (r) => outcomeText(v, r));
         if (refusedApproval) return setSaid({ tone: 'refused', text: refusedApproval.message });
       }
-      const created = await api.createProtection({
-        owner,
-        symbol: position.symbol,
-        kind: 'stop_loss',
-        side: closingSide(position.side),
-        quantity: position.size,
-        triggerPrice: at.trigger,
-        triggerSource: 'mark',
-        clientOrderId: idOf(bpsOf(typed)!, press.current.id),
-      });
+      // The stop is an order resting on the venue: signed by the room's trading session key where the venue needs one.
+      const chosen = exitSigner();
+      if ('refusal' in chosen) return setSaid({ tone: 'refused', text: chosen.refusal.message });
+      const clientOrderId = idOf(bpsOf(typed)!, press.current.id);
+      const created = await connected(() =>
+        api.createProtection({
+          signer: chosen.signer,
+          owner,
+          symbol: position.symbol,
+          kind: 'stop_loss',
+          side: closingSide(position.side),
+          quantity: position.size,
+          triggerPrice: at.trigger,
+          triggerSource: 'mark',
+          clientOrderId,
+        }),
+      );
       if (!created.ok) return setSaid({ tone: 'refused', text: created.message });
       if (created.data.restsOn !== 'venue') return setSaid({ tone: 'refused', text: t('plsWhy_noMark', words) });
       const answer = await sign(created.data);
@@ -191,7 +202,9 @@ export function PreLiquidationStopPanel({
 
   return (
     <section className="lt-stack" aria-label={t('plsTitle', words)} data-testid="pre-liquidation-stop-panel">
-      <h3>{t('plsTitle', words)}</h3>
+      <h3 ref={bringIntoView} tabIndex={-1}>
+        {t('plsTitle', words)}
+      </h3>
       <p className="lt-hint">{t('plsLead', words)}</p>
       <dl>
         <dt>{t('plsRatioNow')}</dt>

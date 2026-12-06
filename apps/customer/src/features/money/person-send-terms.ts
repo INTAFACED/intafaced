@@ -3,7 +3,7 @@ import type { ApiClient, ApiResult } from '../../shared/api';
 import type { StepUpBegin } from '../account';
 import { displayAmount, formatAmount, parseAmount } from '../../shared/money';
 import type { transferQuoteSchema } from './contracts-payments';
-import { termsVerdict } from '../../screens/pay/send-terms';
+import { termsVerdict } from '../pay';
 import { amount } from './components';
 import { transferDepthCopy } from './transfer-depth-copy';
 import { BANK_TRANSFERS_QUOTE } from '@intafaced/contracts/bank-transfers-procedures';

@@ -102,9 +102,9 @@ describe('native mining storage safeguards', () => {
       fee_bps: null,
     });
     expect((await db.sql`SELECT weight FROM mining_pool.shares WHERE share_id = 'blank'`)[0]).toEqual({ weight: null });
-    const ledger = { post: vi.fn() };
+    const ledger = { postRecipe: vi.fn() };
     await expect(payWindow(db.sql, ledger, 'blank')).rejects.toThrow('mining.emission_unpublished');
-    expect(ledger.post).not.toHaveBeenCalled();
+    expect(ledger.postRecipe).not.toHaveBeenCalled();
     await expect(
       db.sql.begin(async (tx) => {
         await tx.unsafe(down);
@@ -131,12 +131,12 @@ describe('native mining storage safeguards', () => {
       const blank = { windowId: 'fresh', assetId: 'IFC', shares: [{ shareId: 'fresh', minerId: ALICE, weight: '2' }] };
       expect((await post(blank, fresh.sql)).body).toMatchObject({ accepted: true, epoch: null, amount: null });
       expect((await fresh.sql`SELECT weight::text AS weight FROM mining_pool.shares`)[0]).toEqual({ weight: '2' });
-      const ledger = { post: vi.fn() };
+      const ledger = { postRecipe: vi.fn() };
       await expect(payWindow(fresh.sql, ledger, 'fresh')).rejects.toThrow('mining.emission_unpublished');
       await fresh.sql`INSERT INTO mining_pool.windows (window_id, epoch, asset_id, reward, fee_bps) VALUES ('weighted', 1, 'IFC', 10, 100)`;
       await fresh.sql`INSERT INTO mining_pool.shares (share_id, window_id, miner_id, weight) VALUES ('weighted', 'weighted', ${ALICE}, null)`;
       await expect(payWindow(fresh.sql, ledger, 'weighted')).rejects.toThrow('mining.emission_unpublished');
-      expect(ledger.post).not.toHaveBeenCalled();
+      expect(ledger.postRecipe).not.toHaveBeenCalled();
       await expect(
         fresh.sql`INSERT INTO mining_pool.windows (window_id, asset_id, reward, fee_bps) VALUES ('zero', 'IFC', 0, null)`,
       ).rejects.toThrow();

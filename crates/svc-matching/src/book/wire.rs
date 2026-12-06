@@ -442,6 +442,9 @@ pub fn from_wire(order: &Json) -> Result<EngineOrder, WireError> {
 /// `toWireAmend(cmd)`: the patch.
 pub fn to_wire_amend(cmd: &EngineAmend) -> Json {
     let mut f: Vec<(String, Json)> = Vec::new();
+    if let Some(r) = cmd.expected_remaining {
+        f.push(("expectedRemaining".into(), amount_json(r)));
+    }
     if let Some(q) = cmd.qty {
         f.push(("qty".into(), amount_json(q)));
     }
@@ -485,6 +488,7 @@ pub fn from_wire_amend(
     Ok(EngineAmend {
         order_id: order_id.to_owned(),
         expected_version,
+        expected_remaining: opt("expectedRemaining")?,
         qty: opt("qty")?,
         price: opt("price")?,
         stop_price: opt("stopPrice")?,

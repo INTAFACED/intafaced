@@ -31,6 +31,7 @@ import { loadHaltAutoTripConfig } from '../halts/config.js';
 import { PayHaltStore } from '../halts/store.js';
 import { createMetricsRuntime, type MetricsRuntime } from '../metrics/index.js';
 import { createPayNamespaces } from './index.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * Merchant tier catalogue, pricing history and limit-increase requests, plus the
@@ -85,7 +86,7 @@ describe('merchant tiers, pricing history, limit requests, founder drill-down', 
     adminStop = admin.stop;
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
-    pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {});
+    pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
     metrics = createMetricsRuntime({ sql, pay, trees: null, rails: { health: () => [] } });
     store = new PayHaltStore(sql, loadHaltAutoTripConfig({}));
     changes = new ChangeService(sql);

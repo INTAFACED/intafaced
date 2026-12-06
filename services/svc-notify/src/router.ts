@@ -11,7 +11,11 @@ import { guestNotificationsRouter } from './guests/router.js';
 import { guestVerificationRouter } from './guests/verification-router.js';
 import { supportChartsRouter } from './alerts/support-charts-router.js';
 import { statusPageRouter, type StatusPageDeps } from './status-page/router.js';
+import { securityPageRouter, type SecurityPageDeps } from './security-page/router.js';
+import { MemorySecurityCheckBook } from './security-page/book.js';
 import { navMetricsRouter } from './nav-metrics/router.js';
+import { telegramRouter } from './telegram/router.js';
+import type { TelegramDesk } from './telegram/desk.js';
 import { reconAlertFeedRouter } from './reconciliation-alert-feed/router.js';
 import { MemoryReconAlertFeedStore, type ReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
 import type { NavMetricStore } from './nav-metrics/counts.js';
@@ -55,6 +59,8 @@ import {
   isSourcedAlertKind,
   isUnpublishedAlertKind,
   type PriceAlert,
+  type AlertMarketKind,
+  alertMarketOf,
 } from './alerts/types.js';
 import { describeChannelsPolicy } from './channels-policy.js';
 import { pushKeyPolicy } from './push-key.js';
@@ -81,7 +87,7 @@ import { CategoryPrefError } from './preferences/categories.js';
 import { QuietHoursError } from './preferences/quiet-hours.js';
 import { RecentDeliveriesError } from './preferences/recent.js';
 import { NoticeError, NOTICES_LIST_LIMIT_MAX } from './notices/board.js';
-import { OpsConfigError } from './ops-config/four-eyes.js';
+import { OPS_CONFIG_ACTION, OpsConfigError } from './ops-config/four-eyes.js';
 import { RecipientHealthError } from './recipient-health.js';
 import { CONTACT_CHANNELS } from './ops-config/contact-policy.js';
 import {
@@ -311,6 +317,7 @@ function priceAlertToWire(row: PriceAlert) {
     id: row.id,
     userId: row.userId,
     marketId: row.marketId,
+    market: alertMarketOf(row),
     kind: row.kind,
     direction: row.direction,
     targetPrice: row.targetPrice,
@@ -347,6 +354,9 @@ function ownerValuesOrRefuse(alerts: AlertService | undefined): AlertOwnerValues
   return values;
 }
 
+/** What a second person approves for an owner-side configuration change, its action type included. */
+const opsConfigProposalOutput = proposalOutput.extend({ actionType: z.literal(OPS_CONFIG_ACTION) });
+
 export function createNotifyRouter(
   notify: NotifyService,
   alerts?: AlertService,
@@ -361,8 +371,13 @@ export function createNotifyRouter(
     store: new MemoryReconAlertFeedStore(),
     attached: () => false,
   },
+  telegram?: TelegramDesk,
+  /** The public Security page; unwired, it is off and keeps no readings past this process. */
+  securityPage: SecurityPageDeps = { book: new MemorySecurityCheckBook(), on: false },
 ) {
   return router({
+    securityPage: securityPageRouter(securityPage),
+    telegram: telegramRouter(telegram),
     reconciliationAlertFeed: reconAlertFeedRouter(reconAlertFeed.store, reconAlertFeed.attached),
     guestNotifications: guestNotificationsRouter(guests),
     guestVerification: guestVerificationRouter(verifications),
@@ -1108,7 +1123,7 @@ export function createNotifyRouter(
       /** The hash, target and version the second person's approval has to carry for this exact change. */
       channelSettingProposal: scopedProcedure('admin:read', { module: 'notify' })
         .input(z.object({ channel: outOfAppChannelSchema, enabled: z.boolean(), adapter: z.string().max(64).nullable().optional() }))
-        .output(proposalOutput)
+        .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.channelSettings) return typedUnavailable('channel_settings');
           try {
@@ -1149,7 +1164,7 @@ export function createNotifyRouter(
 
       contactPolicyProposal: scopedProcedure('admin:read', { module: 'notify' })
         .input(z.object(contactPolicyInput))
-        .output(proposalOutput)
+        .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.contactPolicy) return typedUnavailable('contact_policy');
           try {
@@ -1209,7 +1224,7 @@ export function createNotifyRouter(
 
       templateProposal: scopedProcedure('admin:read', { module: 'notify' })
         .input(z.object(templateCopyInput))
-        .output(proposalOutput)
+        .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.templates) return typedUnavailable('templates');
           try {
@@ -1346,10 +1361,17 @@ export function createNotifyRouter(
               throw err;
             }
           }
+          const named: { marketId: string; marketKind: AlertMarketKind } | undefined =
+            'market' in input && input.market
+              ? input.market.kind === 'venue'
+                ? { marketId: input.market.symbol, marketKind: 'venue' }
+                : { marketId: input.market.marketId, marketKind: 'ours' }
+              : 'marketId' in input && input.marketId !== undefined
+                ? { marketId: input.marketId, marketKind: 'ours' }
+                : undefined;
           const priceAlert =
             (input.kind === undefined || input.kind === 'price') &&
-            'marketId' in input &&
-            input.marketId !== undefined &&
+            named !== undefined &&
             'direction' in input &&
             input.direction !== undefined;
           const refuseUnpublishedPortfolio: () => never = () => {
@@ -1360,11 +1382,11 @@ export function createNotifyRouter(
           };
           if (
             !priceAlert &&
-            (!('marketId' in input) || input.marketId === undefined || input.direction === undefined || input.targetPrice === undefined)
+            (named === undefined || !('direction' in input) || input.direction === undefined || input.targetPrice === undefined)
           ) {
             refuseUnpublishedPortfolio();
           }
-          if (!('marketId' in input) || input.marketId === undefined || input.direction === undefined) {
+          if (named === undefined || !('direction' in input) || input.direction === undefined) {
             refuseUnpublishedPortfolio();
           }
           const kind = priceAlert ? 'price' : input.kind;
@@ -1393,7 +1415,8 @@ export function createNotifyRouter(
             }
             const row = await alerts.create({
               userId: ctx.principal.userId,
-              marketId: input.marketId,
+              marketId: named.marketId,
+              ...(named.marketKind === 'venue' ? { marketKind: 'venue' as const } : {}),
               kind,
               direction: input.direction,
               targetPrice: 'targetPrice' in input ? input.targetPrice : undefined,
@@ -1409,7 +1432,12 @@ export function createNotifyRouter(
             });
             return {
               alert: priceAlertToWire(row),
-              evaluation: kind === 'whale' ? alerts.whaleEvaluationStatus() : alerts.evaluationStatus(),
+              evaluation:
+                kind === 'whale'
+                  ? alerts.whaleEvaluationStatus()
+                  : named.marketKind === 'venue'
+                    ? alerts.venueEvaluationStatus()
+                    : alerts.evaluationStatus(),
             };
           } catch (err) {
             if (err instanceof NotifyPriceUnsetError) {

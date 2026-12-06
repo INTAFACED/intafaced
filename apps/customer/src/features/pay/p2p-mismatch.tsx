@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { displayAmount } from '../../shared/money';
 import { Field, PayFailure } from './volt/parts';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Radio } from '@intafaced/ui/lit';
 import type { PersonalPayApi } from './pay-api';
 import { mismatchCopy } from './p2p-mismatch-copy';
 import type { Trade, TradeMismatch } from './schemas';
@@ -21,7 +21,11 @@ export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: 
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [answered, setAnswered] = useState<TradeMismatch | null>(null);
-  useEffect(() => setAnswered(null), [trade.id, trade.mismatch]);
+  const [order, setOrder] = useState({ id: trade.id, mismatch: trade.mismatch });
+  if (order.id !== trade.id || order.mismatch !== trade.mismatch) {
+    setOrder({ id: trade.id, mismatch: trade.mismatch });
+    setAnswered(null);
+  }
   const report = answered ?? trade.mismatch ?? null;
   if (report) return <MismatchResult report={report} currency={trade.fiatCurrency} />;
   // A decimal comma reads as the point svc-p2p takes; anything else that is not a plain decimal is refused here.
@@ -36,10 +40,9 @@ export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: 
       <fieldset>
         <legend>{t('kind')}</legend>
         {KINDS.map((option) => (
-          <label key={option}>
-            <input type="radio" name={`mismatch-${trade.id}`} checked={kind === option} onChange={() => setKind(option)} />
-            <span>{t(option)}</span>
-          </label>
+          <Radio key={option} name={`mismatch-${trade.id}`} checked={kind === option} onSelect={() => setKind(option)}>
+            {t(option)}
+          </Radio>
         ))}
       </fieldset>
       <Field

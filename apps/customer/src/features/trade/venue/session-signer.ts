@@ -1,5 +1,5 @@
-import { freshKey, keyFor, type HeldKey, type SessionView, type SignResult, type TradingSessionApi } from '../../protocol';
-import type { TypedDataDocument } from '../../protocol';
+import { freshKey, joinLiveSession, keyFor, type HeldKey, type SessionView, type SignResult, type TradingSessionApi } from '../../protocol';
+import type { TypedDataDocument, WalletConnected } from '../../protocol';
 import type { ApiResult } from '../../../shared/api';
 import { preparedAnswerSchema, walletTypedData, type SubmitAnswer, type VenueIntent } from '../venue-api';
 
@@ -55,38 +55,42 @@ export function signerOfSignature(owner: string, signedBy: string): DeskSigner {
   return by === owner.toLowerCase() ? { role: 'owner', address: by } : { role: 'agent', address: by };
 }
 
-// ── The session as the desk shows it ───────────────────────────────────────────────────────────────────────────────
-
 /** The desk's one line about the session, and the one control it offers. */
 export type SessionLine =
   | { readonly line: 'live'; readonly offer: 'end'; readonly validUntil: string | null }
-  | { readonly line: 'none' | 'pending' | 'expired' | 'ended' | 'replaced' | 'refused' | 'elsewhere'; readonly offer: 'start' };
+  | {
+      readonly line: 'none' | 'unsigned' | 'pending' | 'expired' | 'ended' | 'replaced' | 'refused' | 'elsewhere';
+      readonly offer: 'start';
+    };
 
 /**
  * What the desk says about this sign-in's session, from svc-trade's record and the key this tab holds (`keyFor`):
- * live and held here: on, with End; an approval still out for the key held here: the same Start again; a session the
- * venue lists live whose key this tab does not hold: on elsewhere, so this tab starts its own; ended, expired, replaced
- * or refused: says which, and offers a new start.
+ * live and held here: on, with End; an approval the wallet has not signed (its prompt closed or declined, or the page
+ * reloaded while it was open): nothing was sent, and Start asks the wallet again; an approval sent with no answer from
+ * the venue: Start sends the same approval again; a session the venue lists live whose key this tab does not hold (the
+ * key lives in the tab's memory, so a reload loses it): on elsewhere, so this tab starts its own; ended, expired,
+ * replaced or refused: says which, and offers a new start.
  */
 export function sessionLine(current: SessionView | null, held: HeldKey | null): SessionLine {
   const use = keyFor(current, held);
   if (current && use === 'use') return { line: 'live', offer: 'end', validUntil: current.validUntil };
   if (!current) return { line: 'none', offer: 'start' };
-  if (use === 'pending' || current.state === 'awaiting_signature' || current.state === 'approving')
-    return { line: 'pending', offer: 'start' };
+  if (current.state === 'awaiting_signature') return { line: 'unsigned', offer: 'start' };
+  if (use === 'pending' || current.state === 'approving') return { line: 'pending', offer: 'start' };
   if (current.state === 'live') return { line: 'elsewhere', offer: 'start' };
   if (current.state === 'expired' || current.state === 'ended' || current.state === 'replaced' || current.state === 'refused')
     return { line: current.state, offer: 'start' };
   return { line: 'none', offer: 'start' };
 }
 
-// ── Starting a session ──────────────────────────────────────────────────────────────────────────────────────────────
-
 export type SessionStartResult =
+  /** The session is live under a key another of the person's tabs holds: this tab now holds it too, with no approval. */
+  | { readonly kind: 'joined' }
   /** The approval reached the venue: accepted, refused (with the venue's words), or with no definite answer yet. */
   | { readonly kind: 'sent'; readonly answer: 'accepted' | 'refused' | 'unknown'; readonly detail: string | null }
   /** svc-trade refused to prepare or send the approval; nothing was signed, or what was signed was not sent. */
   | { readonly kind: 'refused'; readonly code: string | null; readonly message: string }
+  | { readonly kind: 'unconnected'; readonly detail: string | null }
   | { readonly kind: 'rejected' }
   | { readonly kind: 'wallet_failed'; readonly message: string };
 
@@ -100,6 +104,7 @@ export interface SessionStartDeps {
   ) => Promise<ApiResult<SubmitAnswer>>;
   /** The owner's wallet signs the approval's typed data (a user-signed action, on the network the wallet is on). */
   readonly sign: (typedData: TypedDataDocument) => Promise<SignResult>;
+  readonly connect: (owner: string) => Promise<WalletConnected>;
   readonly userId: string;
   readonly owner: string;
   readonly current: SessionView | null;
@@ -110,21 +115,42 @@ export interface SessionStartDeps {
   readonly forget: () => void;
   readonly store?: Store | null;
   readonly make?: () => `0x${string}`;
+  /** Asks the person's other tabs for the live key at an address (trading-session.ts `keyFromOtherTab`). */
+  readonly join?: (address: string, session: string) => Promise<HeldKey | null>;
+}
+
+const NOT_CONNECTED: ReadonlySet<string | undefined> = new Set(['trade.wallet_connection_none', 'trade.wallet_connection_expired']);
+
+export async function whenConnected<T>(
+  d: Pick<SessionStartDeps, 'connect' | 'owner'>,
+  call: () => Promise<ApiResult<T>>,
+): Promise<ApiResult<T> | Extract<SessionStartResult, { kind: 'unconnected' }>> {
+  const answer = await call();
+  if (answer.ok || !NOT_CONNECTED.has(answer.code)) return answer;
+  const connected = await d.connect(d.owner);
+  return connected.ok ? call() : { kind: 'unconnected', detail: connected.detail };
 }
 
 /**
  * Start (or finish starting) this sign-in's session, as the wallet room's trading session does: the key for an approval
  * still out is the same key, so a retry is the same approval and one prompt; an approval sent with no answer whose key
- * this tab does not hold is read back by sending the stored approval again, with no prompt; otherwise a fresh key. A key
- * svc-trade refuses as used before is forgotten, so the next press makes a new one.
+ * this tab does not hold is read back by sending the stored approval again, with no prompt; a session live under a key
+ * another of the person's tabs holds is joined, since a new key would take that tab's away (one key per sign-in);
+ * otherwise a fresh key. A key svc-trade refuses as used before is forgotten, so the next press makes a new one.
  */
 export async function startSession(d: SessionStartDeps): Promise<SessionStartResult> {
+  const joined = await joinLiveSession(d.userId, d.current, d.held, d.join);
+  if (joined) {
+    d.hold(joined);
+    return { kind: 'joined' };
+  }
   const use = keyFor(d.current, d.held);
   const readBack = use !== 'pending' && d.current?.state === 'approving';
   const key = use === 'pending' && d.held ? d.held : readBack ? null : freshKey(d.userId, d.store, d.make);
   if (key) d.hold(key);
   const address = key?.address ?? d.current?.agentAddress ?? '';
-  const started = await d.sessions.start(d.owner, address);
+  const started = await whenConnected(d, () => d.sessions.start(d.owner, address));
+  if ('kind' in started) return started;
   if (!started.ok) {
     if (started.code === 'trade.venue_session_key_reused') d.forget();
     return { kind: 'refused', code: started.code ?? null, message: started.message };
@@ -143,7 +169,8 @@ export async function startSession(d: SessionStartDeps): Promise<SessionStartRes
     if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };
     signature = { digest: p.digest, signature: signed.signature, signedBy: d.owner.toLowerCase() };
   }
-  const sent = await d.submit(answer.actionKey, signature);
+  const sent = await whenConnected(d, () => d.submit(answer.actionKey, signature));
+  if ('kind' in sent) return sent;
   if (!sent.ok) {
     if (sent.reason === 'uncertain') return { kind: 'sent', answer: 'unknown', detail: null };
     return { kind: 'refused', code: sent.code ?? null, message: sent.message };

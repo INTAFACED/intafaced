@@ -1,8 +1,18 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Address } from 'viem';
 import type { Principal } from '@intafaced/auth';
 import { SANCTIONS_REGIONS_ENV, SANCTIONS_SOURCE_ENV } from '@intafaced/config';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import {
+  createEdgeContext,
+  createServiceSigner,
+  createServiceVerifier,
+  encodePrincipal,
+  signPrincipalHeader,
+  verifyServiceHeaders,
+  verifyServiceRequest,
+  type Keyring,
+} from '@intafaced/contracts';
 import { embeddedWalletKey, type EmbeddedWalletPasskey } from '@intafaced/contracts/protocol-embedded-wallet';
 import { createProtocolRouter, type ProtocolRouterDeps } from '../router.js';
 import { EmbeddedWalletRefusedError, MemoryEmbeddedWalletStore, createEmbeddedWallet, type EmbeddedWalletDeps } from './embedded.js';
@@ -24,6 +34,8 @@ const ADDRESS = '0x1111111111111111111111111111111111111111' as Address;
 const PASSKEY: EmbeddedWalletPasskey = { credentialId: 'Y3JlZC1h', publicKey: 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE', algorithm: -7 };
 const T0 = new Date('2026-11-09T09:00:00.000Z');
 const URL = 'http://127.0.0.1:14561';
+const INTERNAL_SECRET = 'protocol-embedded-wallet-internal-secret';
+const PROVISION_AUTH = { internalSecret: INTERNAL_SECRET };
 
 /** A provider that records each call and answers one wallet per person, as the TEST provider does. */
 function fakeProvider(over: Partial<EmbeddedWalletProviderAdapter> = {}) {
@@ -68,7 +80,24 @@ describe('the owner’s provider setting', () => {
     expect(() => embeddedWalletFromSetting('turnkey', undefined, 'production', fetch, undefined, 'not a url')).toThrow(
       /needs IDENTITY_URL/,
     );
-    const owner = embeddedWalletFromSetting('turnkey', undefined, 'production', fetch, undefined, 'http://svc-identity:4002');
+    expect(() => embeddedWalletFromSetting('turnkey', undefined, 'production', fetch, undefined, 'http://svc-identity:4002')).toThrow(
+      /INTERNAL_SERVICE_SECRET.*Refusing to boot/,
+    );
+    expect(() =>
+      embeddedWalletFromSetting('turnkey', undefined, 'production', fetch, undefined, 'http://svc-identity:4002', {
+        internalSecret: INTERNAL_SECRET,
+        s2sMode: 'keypair',
+      }),
+    ).toThrow(/S2S_SIGNING_KID and S2S_SIGNING_KEY.*Refusing to boot/);
+    const owner = embeddedWalletFromSetting(
+      'turnkey',
+      undefined,
+      'production',
+      fetch,
+      undefined,
+      'http://svc-identity:4002',
+      PROVISION_AUTH,
+    );
     // Named without the vendor (user-facing copy names no partner), and offering no export or recovery in this build yet.
     expect(owner.kind === 'ready' && owner.adapter.info).toEqual({
       id: 'turnkey',
@@ -243,14 +272,14 @@ describe('the owner’s provider, made through svc-identity', () => {
     return { fetcher, sent };
   }
   const make = (fetcher: typeof fetch, forwarded: Record<string, string> | undefined = FORWARDED) =>
-    identityProvisionAdapter(IDENTITY, fetcher).createWallet({
+    identityProvisionAdapter(IDENTITY, fetcher, PROVISION_AUTH).createWallet({
       ownerRef: ALICE,
       idempotencyKey: embeddedWalletKey(ALICE),
       passkey: PASSKEY,
       ...(forwarded ? { forwarded } : {}),
     });
 
-  it('asks svc-identity’s record with the person’s own signed principal and the passkey only, and keeps its answer', async () => {
+  it('asks svc-identity’s record service-to-service as svc-protocol with the person’s own signed principal and the passkey only, and keeps its answer', async () => {
     const { fetcher, sent } = identity(200, { result: { data: { walletId: WALLET_ID, address: ADDRESS.toLowerCase(), ownerRef: ALICE } } });
     expect(await make(fetcher)).toEqual({ walletId: WALLET_ID, address: ADDRESS, ownerRef: ALICE });
     expect(sent).toHaveLength(1);
@@ -258,6 +287,33 @@ describe('the owner’s provider, made through svc-identity', () => {
     expect(sent[0]!.method).toBe('POST');
     expect(JSON.parse(sent[0]!.body)).toEqual({ passkey: PASSKEY });
     for (const [name, value] of Object.entries(FORWARDED)) expect(sent[0]!.headers.get(name)).toBe(value);
+    const receivedHeaders = Object.fromEntries(sent[0]!.headers.entries());
+    const verified = verifyServiceHeaders(receivedHeaders, INTERNAL_SECRET, {
+      mode: 'require',
+      rawBody: { retained: true, bytes: Buffer.from(sent[0]!.body) },
+    });
+    expect(verified).toMatchObject({ service: 'svc-protocol', rejected: null });
+  });
+
+  it('signs embeddedWallet.provision with svc-protocol’s S2S v3 keypair bound to the forwarded principal, and drops the shared secret in keypair mode', async () => {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const pkcs8 = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
+    const x = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
+    const keyring: Keyring = [{ kid: 'svc-protocol.a', svc: 'svc-protocol', use: 's2s', x }];
+    const signer = createServiceSigner({ service: 'svc-protocol', kid: 'svc-protocol.a', privateKey: pkcs8, keyring });
+    const verifier = createServiceVerifier({ self: 'svc-identity', keyring, bootSecond: 0 });
+    const { fetcher, sent } = identity(200, { result: { data: { walletId: WALLET_ID, address: ADDRESS, ownerRef: ALICE } } });
+    const adapter = identityProvisionAdapter(IDENTITY, fetcher, { s2sMode: 'keypair', signer });
+    expect(
+      await adapter.createWallet({ ownerRef: ALICE, idempotencyKey: embeddedWalletKey(ALICE), passkey: PASSKEY, forwarded: FORWARDED }),
+    ).toEqual({ walletId: WALLET_ID, address: ADDRESS, ownerRef: ALICE });
+    const receivedHeaders = Object.fromEntries(sent[0]!.headers.entries());
+    expect(receivedHeaders['x-intafaced-service-sig']).toBeUndefined();
+    const verdict = verifyServiceRequest(
+      { method: 'POST', url: '/trpc/embeddedWallet.provision', headers: receivedHeaders, body: sent[0]!.body },
+      { verifier, mode: 'keypair' },
+    );
+    expect(verdict).toMatchObject({ service: 'svc-protocol', scheme: 'keypair', rejected: null });
   });
 
   it('with no signed-in person on the request nothing is asked, and it is down', async () => {
@@ -267,7 +323,7 @@ describe('the owner’s provider, made through svc-identity', () => {
   });
 
   it('a 409 is the provider refusing the passkey; no answer, any other error, non-JSON or no wallet is down; nothing recorded', async () => {
-    const refused = deps({ kind: 'ready', adapter: identityProvisionAdapter(IDENTITY, identity(409, {}).fetcher) });
+    const refused = deps({ kind: 'ready', adapter: identityProvisionAdapter(IDENTITY, identity(409, {}).fetcher, PROVISION_AUTH) });
     const err = await createEmbeddedWallet(refused, { userId: ALICE, passkey: PASSKEY, forwarded: FORWARDED }).catch((e: unknown) => e);
     expect((err as EmbeddedWalletRefusedError).code).toBe('wallet.embedded_wallet_mismatch');
     expect(refused.store.rows.size).toBe(0);
@@ -277,12 +333,13 @@ describe('the owner’s provider, made through svc-identity', () => {
       },
       identity(503, {}).fetcher,
       identity(412, {}).fetcher,
+      identity(403, {}).fetcher,
       identity(401, {}).fetcher,
       identity(200, '<html>').fetcher,
       identity(200, { result: { data: { walletId: WALLET_ID, address: 'not-an-address', ownerRef: ALICE } } }).fetcher,
     ];
     for (const fetcher of downs) {
-      const d = deps({ kind: 'ready', adapter: identityProvisionAdapter(IDENTITY, fetcher) });
+      const d = deps({ kind: 'ready', adapter: identityProvisionAdapter(IDENTITY, fetcher, PROVISION_AUTH) });
       const down = await createEmbeddedWallet(d, { userId: ALICE, passkey: PASSKEY, forwarded: FORWARDED }).catch((e: unknown) => e);
       expect((down as EmbeddedWalletRefusedError).code).toBe('wallet.embedded_provider_down');
       expect(d.store.rows.size).toBe(0);
@@ -295,6 +352,7 @@ describe('the owner’s provider, made through svc-identity', () => {
       adapter: identityProvisionAdapter(
         IDENTITY,
         identity(200, { result: { data: { walletId: WALLET_ID, address: ADDRESS, ownerRef: BOB } } }).fetcher,
+        PROVISION_AUTH,
       ),
     });
     const err = await createEmbeddedWallet(d, { userId: ALICE, passkey: PASSKEY, forwarded: FORWARDED }).catch((e: unknown) => e);
@@ -381,7 +439,10 @@ describe('embeddedWallet.* mounted', () => {
     const store = new MemoryEmbeddedWalletStore();
     // Alice made hers at the TEST provider; the setting then moved to the owner's provider.
     await createEmbeddedWallet(deps({ kind: 'ready', adapter: fakeProvider().adapter }, store), { userId: ALICE, passkey: PASSKEY }, T0);
-    const owner = deps({ kind: 'ready', adapter: identityProvisionAdapter(URL, async () => new Response('{}', { status: 500 })) }, store);
+    const owner = deps(
+      { kind: 'ready', adapter: identityProvisionAdapter(URL, async () => new Response('{}', { status: 500 }), PROVISION_AUTH) },
+      store,
+    );
     const alice = await caller(owner).embeddedWallet.status();
     expect(alice.provider).toEqual({
       id: 'test',
@@ -427,7 +488,7 @@ describe('embeddedWallet.* mounted', () => {
       return new Response(JSON.stringify({ result: { data: { walletId: 'sub-1/wallet-1', address: ADDRESS, ownerRef: ALICE } } }));
     };
     const ctx = signedIn(ALICE);
-    const d = deps({ kind: 'ready', adapter: identityProvisionAdapter('http://svc-identity:4002', fetcher) });
+    const d = deps({ kind: 'ready', adapter: identityProvisionAdapter('http://svc-identity:4002', fetcher, PROVISION_AUTH) });
     const made = await caller(d, ctx).embeddedWallet.create({ passkey: PASSKEY });
     expect(made.wallet).toMatchObject({
       provider: 'turnkey',
@@ -491,10 +552,60 @@ describe('embeddedWallet.* mounted', () => {
     expect(d.store.rows.size).toBe(0);
   });
 
-  it('a signed-out visitor cannot read or make a wallet', async () => {
+  it('a signed-out visitor cannot read or make a wallet, and a person cannot call outcome', async () => {
     const signedOut = edge({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' });
     const d = deps({ kind: 'ready', adapter: fakeProvider().adapter });
     await expect(caller(d, signedOut).embeddedWallet.status()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     await expect(caller(d, signedOut).embeddedWallet.create({ passkey: PASSKEY })).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    await expect(caller(d, signedOut).embeddedWallet.outcome({ userId: ALICE, outcome: 'quota', status: 429 })).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+    await expect(caller(d, signedIn(ALICE)).embeddedWallet.outcome({ userId: ALICE, outcome: 'quota', status: 429 })).rejects.toMatchObject(
+      {
+        code: 'UNAUTHORIZED',
+      },
+    );
+  });
+
+  it('outcome counts a provider outcome only when called by svc-trade against the person’s own wallet at a provider outside the stack', async () => {
+    const store = new MemoryEmbeddedWalletStore();
+    const lines: unknown[] = [];
+    const d = { ...deps({ kind: 'unset' }, store), outcomes: (line: unknown) => lines.push(line) };
+    const tradeCtx = { principal: null, service: 'svc-trade', region: 'DE', requestId: 'req-trade' };
+    // No wallet: nothing to count.
+    expect(await caller(d, tradeCtx).embeddedWallet.outcome({ userId: ALICE, outcome: 'quota', status: 429 })).toEqual({ recorded: false });
+    // A TEST wallet spends nothing at the owner's provider: not counted.
+    store.rows.set(embeddedWalletKey(ALICE), {
+      userId: ALICE,
+      idempotencyKey: embeddedWalletKey(ALICE),
+      provider: 'test',
+      providerWalletId: 'w-1',
+      address: ADDRESS,
+      test: true,
+      createdAt: T0,
+    });
+    expect(await caller(d, tradeCtx).embeddedWallet.outcome({ userId: ALICE, outcome: 'quota', status: 429 })).toEqual({ recorded: false });
+    expect(lines).toEqual([]);
+    store.rows.set(embeddedWalletKey(BOB), {
+      userId: BOB,
+      idempotencyKey: embeddedWalletKey(BOB),
+      provider: 'turnkey',
+      providerWalletId: 'sub-org/wallet',
+      address: ADDRESS,
+      test: false,
+      createdAt: T0,
+    });
+    expect(await caller(d, tradeCtx).embeddedWallet.outcome({ userId: BOB, outcome: 'quota', status: 429 })).toEqual({ recorded: true });
+    expect(await caller(d, tradeCtx).embeddedWallet.outcome({ userId: BOB, outcome: 'down', status: null })).toEqual({ recorded: true });
+    expect(lines).toEqual([
+      { msg: 'protocol.embedded_provider_outcome', provider: 'turnkey', outcome: 'quota', status: 429, at: expect.any(String) },
+      { msg: 'protocol.embedded_provider_outcome', provider: 'turnkey', outcome: 'down', status: null, at: expect.any(String) },
+    ]);
+    // An outcome the record does not name is refused at the door.
+    await expect(
+      caller(d, tradeCtx).embeddedWallet.outcome({ userId: BOB, outcome: 'busy' as 'quota', status: 429 }),
+    ).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
   });
 });

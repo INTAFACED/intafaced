@@ -82,7 +82,7 @@ function useProductSlots(portal: PortalApi): RecordListSlots {
   const [mode, setMode] = useCatalogMode();
   const status = shown === 'archived' ? 'archived' : 'active';
   const list = useServerList(
-    (f, cursor, signal) => portal.products(f.status, cursor, signal, f.mode),
+    (f, cursor, signal) => portal.products(f.status === 'archived' ? 'archived' : 'active', cursor, signal, f.mode),
     { status, mode },
     (p: MerchantProduct) => p.id,
   );

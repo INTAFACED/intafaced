@@ -7,7 +7,10 @@ import { usePreferences } from '../../../shared/preferences';
 import { StepUpConfirm } from '../../../features/money/StepUpConfirm';
 import { withdrawStepUpCopy } from '../../../features/money/withdraw-step-up-copy';
 import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { WalletAccountLink } from '../../../features/protocol';
+import { isHiddenPath } from './deps';
+import { useBalance } from '../futures/desk-view';
+import { useFreshAsOf, useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   canonicalDecimal,
   draftId,
@@ -43,6 +46,8 @@ import {
   type DepositRoute,
   type ListedPlaces,
 } from './venue-desk';
+import { DeskSessionLine } from '../../../features/trade/venue/VenueSession';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** A note's kit classes: plain, or the refusal tone. */
 const NOTE = { plain: 'lt-note', bad: 'lt-note lt-note-bad' } as const;
@@ -82,7 +87,7 @@ export function useClock(): (iso: string) => string {
   const { timeZone } = usePreferences();
   return (iso: string) => {
     try {
-      const text = new Intl.DateTimeFormat('en-GB', { timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }).format(
+      const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
         new Date(iso),
       );
       return timeZone === 'device' ? text : `${text} ${timeZone}`;
@@ -92,12 +97,21 @@ export function useClock(): (iso: string) => string {
   };
 }
 
-/** All of `free` on the venue's lot, or null when less than one lot is free: what Flatten sells. */
-export function flattenable(free: string, lot: string): string | null {
+export function flattenSplit(free: string, lot: string): { sell: string; left: string } | null {
   const f = parseAmount(free);
   const l = parseAmount(lot);
   if (l <= 0n || f < l) return null;
-  return formatAmount((f / l) * l);
+  const sell = (f / l) * l;
+  return { sell: formatAmount(sell), left: formatAmount(f - sell) };
+}
+
+/** All of `free` on the venue's lot, or null when less than one lot is free: what Flatten sells. */
+export function flattenable(free: string, lot: string): string | null {
+  return flattenSplit(free, lot)?.sell ?? null;
+}
+
+function aboveZero(amount: string): boolean {
+  return parseAmount(amount) > 0n;
 }
 
 /** The person's venue account, the venue's figures only. */
@@ -116,13 +130,15 @@ export function VenueAccountPanel({
   onDeposit: () => void;
   onWithdraw: () => void;
   /** Sell all of the free base asset in one reviewed market sell (J-cex-spot-05 #8), on the lot. */
-  onFlatten: (amount: string) => void;
+  onFlatten: (amount: string, left: string) => void;
   withdrawal: ReactNode;
 }) {
   const { t } = spotVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const owner = useOwner();
   const clock = useClock();
+  const balance = useBalance();
+  const balancesAt = useFreshAsOf(balances);
   const rowOf = (asset: string) => balances?.value.find((b) => b.asset === asset) ?? null;
   return (
     <section className="lt-panel" aria-label={t('Venue account')} data-testid="venue-account">
@@ -131,10 +147,12 @@ export function VenueAccountPanel({
       </h2>
       <p className="lt-note">{t('Venue account note')}</p>
       <VenueWalletRow />
+      {/* The spot desk's trading session (VenueSpotGate's DeskSessionProvider), beside the wallet that approves it. */}
+      <DeskSessionLine />
       {owner && balances
         ? [market.quoteAsset, market.baseAsset].map((asset) => {
             const row = rowOf(asset);
-            const flattenAmount = asset === market.baseAsset ? flattenable(row?.free ?? '0', market.lotSize) : null;
+            const flatten = asset === market.baseAsset ? flattenSplit(row?.free ?? '0', market.lotSize) : null;
             return (
               <Fragment key={asset}>
                 <dl className="lt-kv" data-asset={asset}>
@@ -147,7 +165,7 @@ export function VenueAccountPanel({
                     {/* Only the figure keeps to one line: the asset wraps under it in a narrow column, so the panel never widens the desk. */}
                     <dd data-cell="free">
                       <span>
-                        <span className="lt-num">{displayAmount(row?.free ?? '0')}</span> {asset}
+                        <span className="lt-num">{balance(displayAmount(row?.free ?? '0'))}</span> {asset}
                       </span>
                     </dd>
                   </div>
@@ -155,21 +173,30 @@ export function VenueAccountPanel({
                     <dt>{t('Used')}</dt>
                     <dd data-cell="used">
                       <span>
-                        <span className="lt-num">{displayAmount(row?.locked ?? '0')}</span> {asset}
+                        <span className="lt-num">{balance(displayAmount(row?.locked ?? '0'))}</span> {asset}
                       </span>
                     </dd>
                   </div>
                   <div>
                     <dt>{t('As of')}</dt>
-                    <dd className="lt-num">{clock(balances.asOf)}</dd>
+                    <dd className="lt-num">{clock(balancesAt ?? balances.asOf)}</dd>
                   </div>
                 </dl>
-                {flattenAmount ? (
+                {flatten ? (
                   <>
                     {/* Stacked below the key/value list so the note and button fit the narrow ticket column. */}
-                    <p className="lt-note">{t('Flatten note', { asset })}</p>
+                    <p className="lt-note" data-testid="venue-flatten-note">
+                      {aboveZero(flatten.left)
+                        ? t('Flatten note part', {
+                            asset,
+                            sell: balance(displayAmount(flatten.sell)),
+                            left: balance(displayAmount(flatten.left)),
+                            lot: displayAmount(market.lotSize),
+                          })
+                        : t('Flatten note', { asset })}
+                    </p>
                     <p>
-                      <Button tone="secondary" onClick={() => onFlatten(flattenAmount)}>
+                      <Button tone="secondary" onClick={() => onFlatten(flatten.sell, flatten.left)}>
                         {t('Flatten', { asset })}
                       </Button>
                     </p>
@@ -211,6 +238,7 @@ export function VenueWalletRow() {
               {v('Disconnect')}
             </Button>
           </p>
+          <WalletAccountLink address={wallet.address} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} />
           {wallet.guard && !wallet.guard.ok ? (
             <p role="alert">
               {v('Wrong network', { observed: String(wallet.guard.observed ?? ''), configured: String(wallet.guard.configured) })}{' '}
@@ -266,7 +294,7 @@ export function DepositDialog({ route, test, onClose }: { route: DepositRoute | 
     if (wallet.chainId !== null && wallet.chainId !== route.chainId)
       return setNote({ good: false, text: t('Deposit wrong network', { chainId: String(route.chainId) }) });
     const transfer = depositTransfer(route, amount, places);
-    if (!transfer) return setNote({ good: false, text: t('Deposit amount bad', { asset, places: String(places) }) });
+    if (!transfer) return setNote({ good: false, text: t('Deposit amount bad', { asset, count: String(places) }) });
     setBusy(true);
     const sent = await wallet.sign({ kind: 'transaction', to: transfer.to, data: transfer.data });
     setBusy(false);
@@ -371,7 +399,7 @@ export function WithdrawDialog({
     if (places === null) return;
     const next = withdrawStep(amount, null, places);
     if (next.step === 'refuse' || !canonical)
-      return setProblem(amount.trim() === '' ? t('Withdraw amount bad') : t('Withdraw places bad', { asset, places: String(places) }));
+      return setProblem(amount.trim() === '' ? t('Withdraw amount bad') : t('Withdraw places bad', { asset, count: String(places) }));
     setStepUp(true);
   }
 
@@ -469,7 +497,7 @@ export function WithdrawDialog({
 /** The venue's withdrawal by its nonce: pending, then done, with its fee or "not known", and the venue's as-of time. */
 export function WithdrawalTracker({ owner, nonce }: { owner: string; nonce: string }) {
   const venue = useVenueApi();
-  const tracked = usePolled((signal) => venue.withdrawal(owner, nonce, signal), `w:${owner}:${nonce}`, VENUE_POLL_MS);
+  const tracked = useVenueRead((signal) => venue.withdrawal(owner, nonce, signal), `w:${owner}:${nonce}`, VENUE_POLL_MS);
   const value = tracked.data?.value ?? null;
   if (!value || !tracked.data) return null;
   return <WithdrawalLine withdrawal={value} asOf={tracked.data.asOf} />;
@@ -479,6 +507,7 @@ export function WithdrawalLine({ withdrawal, asOf }: { withdrawal: VenueWithdraw
   const v = venueCopy.useCopy().t;
   const { t } = spotVenueCopy.useCopy();
   const clock = useClock();
+  const balance = useBalance();
   return (
     <dl className="lt-kv" data-testid="venue-withdrawal" data-status={withdrawal.status} data-nonce={withdrawal.nonce}>
       <div>
@@ -488,13 +517,13 @@ export function WithdrawalLine({ withdrawal, asOf }: { withdrawal: VenueWithdraw
       <div>
         <dt>{v('Amount')}</dt>
         <dd className="lt-num">
-          {displayAmount(withdrawal.amount)} {withdrawal.asset}
+          {balance(displayAmount(withdrawal.amount))} {withdrawal.asset}
         </dd>
       </div>
       <div>
         <dt>{v('Withdrawal fee')}</dt>
         <dd className="lt-num" data-cell="fee">
-          <Known value={withdrawal.fee} />
+          <Known value={withdrawal.fee} render={(fee) => balance(displayAmount(fee))} />
         </dd>
       </div>
       <div>

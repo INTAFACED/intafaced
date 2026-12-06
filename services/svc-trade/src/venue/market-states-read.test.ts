@@ -1,3 +1,4 @@
+import { formatAmount } from '@intafaced/ledger-client/money';
 import http from 'node:http';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -135,6 +136,22 @@ describe('/api/v1/venue/market-states (J-cex-spot-14 #1 #2)', () => {
     expect((await read()).status).toBeNull();
   });
 
+  // The read carries each perpetual's facts as the venue publishes them, the ones the desk shows, and none on a spot market.
+  it("carries each perpetual's maximum leverage, hourly funding and open interest as the venue publishes them (#12317)", async () => {
+    const a = await mount();
+    const res = await a.inject({ url: '/api/v1/venue/market-states' });
+    expect(res.statusCode, res.body).toBe(200);
+    const bySymbol = new Map(res.json().value.markets.map((m: { symbol: string }) => [m.symbol, m]));
+    // TEST BTC-PERP: 20x (200 000 bps), funding 0.00125% an hour; the venue publishes no open interest there.
+    expect(bySymbol.get('BTC-PERP')).toMatchObject({ maxLeverage: '20', funding1h: '0.0000125', openInterest: null });
+    // TEST ETH-PERP: 20x, and the venue publishes no funding rate for it: null, never zero.
+    expect(bySymbol.get('ETH-PERP')).toMatchObject({ maxLeverage: '20', funding1h: null, openInterest: null });
+    const spot = bySymbol.get('BTC-USDC') as Record<string, unknown>;
+    expect(spot.maxLeverage ?? null).toBeNull();
+    expect(spot.funding1h ?? null).toBeNull();
+    expect(spot.openInterest ?? null).toBeNull();
+  });
+
   it('refuses trade.user_venue_off where the door is off, so the app keeps its own reads', async () => {
     const a = await mount(false);
     for (const path of [
@@ -183,6 +200,25 @@ describe('/api/v1/venue/market-states (J-cex-spot-14 #1 #2)', () => {
     const tickersRes = await a.inject({ url: '/api/v1/venue/tickers' });
     expect(tickersRes.statusCode, tickersRes.body).toBe(200);
     expect(tickersRes.json().value['BTC-USDC']).toMatchObject({ symbol: 'BTC-USDC' });
+    // Each listed perpetual is priced from the venue's own published prices: its mark, with no last print.
+    const marks = new Map((await sim.perpetualPrices()).value.map((p) => [p.symbol, formatAmount(p.markPrice)]));
+    for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
+      expect(marks.get(symbol), symbol).toMatch(/^\d/);
+      expect(tickersRes.json().value[symbol], symbol).toMatchObject({ symbol, mark: marks.get(symbol), last: null });
+    }
+    // A failed perpetual read leaves the perpetuals out and keeps the spot rows.
+    const read = sim.perpetualPrices.bind(sim);
+    sim.perpetualPrices = async () => {
+      throw new Error('TEST: the perpetual price read failed');
+    };
+    try {
+      const partial = await a.inject({ url: '/api/v1/venue/tickers' });
+      expect(partial.statusCode, partial.body).toBe(200);
+      expect(partial.json().value['BTC-USDC']).toMatchObject({ symbol: 'BTC-USDC' });
+      expect(partial.json().value['BTC-PERP']).toBeUndefined();
+    } finally {
+      sim.perpetualPrices = read;
+    }
 
     const spreadsRes = await a.inject({ url: '/api/v1/venue/spreads' });
     expect(spreadsRes.statusCode, spreadsRes.body).toBe(200);

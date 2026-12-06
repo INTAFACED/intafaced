@@ -483,7 +483,7 @@ export function describeRun(run: ReconciliationControlRunView): string {
  * One asset's evidence (OPS-reconciliation-02): what was observed, what was expected, the difference and the tolerance; on a
  * rail with named open items, also their sum and the residual left, which alone decides the verdict.
  */
-export function describeEvidence(asset: ReconciliationControlRunView['assets'][number]): string {
+function describeEvidence(asset: ReconciliationControlRunView['assets'][number]): string {
   const items =
     asset.reconcilingItems === undefined ? '' : `, reconciling items ${asset.reconcilingItems}, residual ${asset.residual ?? 'unset'}`;
   const missing =

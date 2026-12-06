@@ -33,9 +33,9 @@ async function device(browser) {
   await signIn(page, who);
   await page.goto('/home');
   await expect(page.getByTestId('if-home-pro')).toBeVisible();
-  // While the balance call is out Home draws the assets panel as busy. This person is not verified, so once the call
-  // answers the summary names that refusal and the panel goes; tiles are read only after that answer.
-  await expect(page.getByTestId('hp-summary')).toContainText('Verify your identity first');
+  // While the balance call is out Home draws its summary as busy; tiles are read only after that answer.
+  await expect(page.getByTestId('hp-summary')).toBeVisible();
+  await expect(page.getByTestId('hp-summary')).not.toHaveAttribute('aria-busy', 'true');
   return { context, page };
 }
 

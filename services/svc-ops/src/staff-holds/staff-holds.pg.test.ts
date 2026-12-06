@@ -13,6 +13,7 @@ import {
   userAvailable,
 } from '@intafaced/ledger-client';
 import { staffHoldConfirmFields, staffHoldReleaseFields, staffHoldTargetId, type ActionApproval } from '@intafaced/contracts';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { migrateOutreach } from '../db/migrate.js';
 import { approvalPayloadHash } from '../operator-desks.js';
 import { StaffHoldDesk, type StaffHoldLedger } from './desk.js';
@@ -89,7 +90,7 @@ describe('staff holds on real PostgreSQL', () => {
       const ids = approvals();
       const desk = new StaffHoldDesk({
         store: new SqlStaffHoldStore(sql),
-        ledger: { post: (request) => ledger.post(request), findByKey: (key) => keyOf(ledger, key) },
+        ledger: { postRecipe: (call) => recipePosterOver(ledger).postRecipe(call), findByKey: (key) => keyOf(ledger, key) },
         approvals: ids,
         settings: { confirmAccount: 'held-funds', expiryMaxHours: 24 },
         now: () => new Date(),
@@ -170,12 +171,12 @@ describe('staff holds on real PostgreSQL', () => {
       );
       let refuse = false;
       const ledger: StaffHoldLedger = {
-        post: async (request) => {
+        postRecipe: async (call) => {
           if (refuse) {
             refuse = false;
             throw new LedgerError('refused', 'ledger.invalid_entry');
           }
-          return book.post(request);
+          return recipePosterOver(book).postRecipe(call);
         },
         findByKey: (key) => keyOf(book, key),
       };
@@ -234,12 +235,12 @@ describe('staff holds on real PostgreSQL', () => {
       let timeouts = 2;
       const reads: string[] = [];
       const ledger: StaffHoldLedger = {
-        post: async (request) => {
+        postRecipe: async (call) => {
           if (timeouts > 0) {
             timeouts -= 1;
             throw new Error('svc-ledger timed out');
           }
-          return book.post(request);
+          return recipePosterOver(book).postRecipe(call);
         },
         findByKey: async (key) => {
           reads.push(key);
@@ -302,7 +303,7 @@ describe('staff holds on real PostgreSQL', () => {
       const frozen = new StaffHoldDesk({
         store,
         ledger: {
-          post: async () => {
+          postRecipe: async () => {
             throw new LedgerError('ledger is frozen', 'ledger.frozen');
           },
           findByKey: (key) => keyOf(book, key),

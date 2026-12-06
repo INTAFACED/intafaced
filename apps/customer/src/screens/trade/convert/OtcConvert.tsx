@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleSlash } from 'lucide-react';
 import { Button, Segmented, Tag } from '@intafaced/ui/lit';
-import { DecimalInput, KeyValue, Select, Skeleton } from '@intafaced/ui/lit/templates';
+import { DecimalInput, KeyValue, ListSelect, Skeleton } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice, type Loadable } from '../../../data';
 import { fractionDigits } from '../../../data/decimal';
 import { usePreferences } from '../../../shared/preferences';
@@ -39,13 +39,7 @@ function OtcRefusal({ words, onRetry }: { words: Words; onRetry?: () => void }) 
   const { t } = convertCopy.useCopy();
   if (words.verify) return <VerifyFirstNote />;
   return (
-    <KitState
-      kind="refused"
-      title={words.title}
-      body={words.body}
-      code={words.code ?? undefined}
-      action={onRetry ? { label: t('Retry'), onClick: onRetry } : undefined}
-    />
+    <KitState kind="refused" title={words.title} body={words.body} action={onRetry ? { label: t('Retry'), onClick: onRetry } : undefined} />
   );
 }
 
@@ -264,7 +258,7 @@ export function OtcConvert() {
         <div className="lt-stack">
           <div className="lt-field">
             <span className="lt-hint">{t('OTC pair')}</span>
-            <Select label={t('OTC pair')} options={selectOptions} value={pair} onChange={(v) => setPair(v)} />
+            <ListSelect label={t('OTC pair')} options={selectOptions} value={pair} onChange={(v) => setPair(v)} />
           </div>
           <Segmented
             label={t('OTC side')}

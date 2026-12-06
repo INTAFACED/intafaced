@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { venueListingOf, venueListingStatuses, venueMarketRow, venueModeOf, type VenueMarketState } from './venue-market-states';
-import { pickSource } from './market-catalogue';
+import {
+  venueListingOf,
+  venueListingStatuses,
+  venueMarketRow,
+  venueModeOf,
+  venueTickerRow,
+  type VenueMarketState,
+} from './venue-market-states';
+import { everyMarket, listedCount, openSpot, pickSource, venueSpotMarkets } from './market-catalogue';
 import { modesFrom, type MarketMode } from '../features/public/status';
 import type { Loadable, MarketRow } from './types';
 
@@ -67,6 +74,9 @@ describe('venueMarketRow', () => {
     const row = venueMarketRow(market());
     expect(row).toMatchObject({ symbol: 'BTC-USDC', base: 'BTC', quote: 'USDC', orderable: true, listing: 'open', delistsAt: null });
   });
+  it("marks the row as the venue's, so it opens its spot desk and never the coin page (intafaced issue 13380)", () => {
+    expect(venueMarketRow(market()).venue).toBe(true);
+  });
   it('names an upcoming listing and a dated delisting, and neither trades', () => {
     expect(venueMarketRow(market({}, { open: false }))).toMatchObject({ orderable: false, listing: 'upcoming' });
     const delisting = venueMarketRow(market({}, { delistsAt: '2026-12-01T00:00:00.000Z' }));
@@ -76,6 +86,15 @@ describe('venueMarketRow', () => {
     for (const status of ['halted', 'cancel_only', null] as const)
       expect(venueMarketRow(market({ status }))).toMatchObject({ orderable: false, listing: 'halted' });
     expect(venueListingOf(market({ status: 'delisted' }))).toBe('delisted');
+  });
+  it('carries the asset class the venue publishes, and none where it publishes none (J-cex-spot-14 #10)', () => {
+    expect(venueMarketRow(market({ assetClass: 'equity', quoteAsset: 'USD' }))).toMatchObject({
+      quote: 'USD',
+      assetClass: 'equity',
+      orderable: false,
+    });
+    expect(venueMarketRow(market({ assetClass: 'crypto' })).orderable).toBe(true);
+    expect(venueMarketRow(market()).assetClass).toBeNull();
   });
 });
 
@@ -223,5 +242,126 @@ describe('modesFrom (/status)', () => {
       opensAt: Date.parse('2026-11-24T12:00:00.000Z'),
       maintenance: { status: 'scheduled', endsAt: null },
     });
+  });
+});
+
+// A perpetual's row on the markets list is priced at the venue's mark, with its 24h move from the venue's price 24 hours
+// ago; a spot market keeps its last print. TEST figures.
+describe('venueTickerRow', () => {
+  const row = {
+    symbol: 'BTC-PERP',
+    last: null,
+    high: null,
+    low: null,
+    baseVolume: '12.5',
+    quoteVolume: '780000',
+    bid: null,
+    ask: null,
+    spread: null,
+  };
+  it('prices a perpetual at its mark and moves it from its open', () => {
+    expect(
+      venueTickerRow({ ...row, mark: '62620', index: '61628', open: '61000', change: '1620', changePct: '0.026557377049180327' }),
+    ).toMatchObject({
+      last: '62620',
+      open24h: '61000',
+      change24h: '1620',
+      changePct24h: '0.026557377049180327',
+      baseVolume24h: '12.5',
+      quoteVolume24h: '780000',
+    });
+  });
+  it('keeps a spot print and leaves an unpublished figure null', () => {
+    expect(venueTickerRow({ ...row, symbol: 'PURR-USDC', last: '4.55' })).toMatchObject({
+      last: '4.55',
+      open24h: null,
+      changePct24h: null,
+    });
+    expect(venueTickerRow(row)).toMatchObject({ last: null, change24h: null });
+  });
+});
+
+// Home's "All N markets" and Markets' count are one number, and Buy and sell offers the venue's open spot markets
+// where our own book lists none. TEST figures.
+describe('one count and one list of what can be bought', () => {
+  const ready = (rows: VenueMarketState[]) => ({
+    status: 'ready' as const,
+    asOf: Date.parse(OPENS),
+    data: { venueId: 'v', asOf: OPENS, value: { venue: { id: 'v', displayName: 'TEST venue' }, markets: rows, test: true } },
+  });
+  const empty: Loadable<MarketRow[]> = { status: 'empty' };
+  const venue = ready([
+    market({ symbol: 'PURR-USDC', baseAsset: 'PURR' }),
+    market({ symbol: 'GONE-USDC', baseAsset: 'GONE' }, { delisted: true, delistsAt: OPENS }),
+    market({ symbol: 'SOON-USDC', baseAsset: 'SOON' }, { open: false }),
+    market({ symbol: 'BTC-PERP', kind: 'perpetual', quoteAsset: 'USDC' }),
+    market({ symbol: 'ETH-PERP', kind: 'perpetual', baseAsset: 'ETH', quoteAsset: 'USDC' }),
+  ]);
+  const catalogue = pickSource(venue, empty, { status: 'empty' }, { status: 'empty' });
+
+  it('counts the open and announced spot markets and every perpetual, never a delisted one', () => {
+    // PURR-USDC open, SOON-USDC upcoming (listed with its state), two perpetuals; GONE-USDC delisted is not counted.
+    expect(listedCount(catalogue)).toBe(4);
+  });
+
+  it('offers only the venue spot markets that take an order now', () => {
+    expect(venueSpotMarkets(catalogue).map((m) => m.symbol)).toEqual(['PURR-USDC']);
+    // Where the venue door is off, our own book's markets stand and nothing is offered from the venue.
+    const own = pickSource({ status: 'refused', code: 'trade.user_venue_off' }, empty, { status: 'empty' }, { status: 'empty' });
+    expect(venueSpotMarkets(own)).toEqual([]);
+  });
+});
+
+describe('openSpot: what the Screener’s Spot view screens (intafaced issue 13383)', () => {
+  const read = (rows: VenueMarketState[]) => ({
+    status: 'ready' as const,
+    asOf: Date.parse(OPENS),
+    data: { venueId: 'v', asOf: OPENS, value: { venue: { id: 'v', displayName: 'TEST venue' }, markets: rows, test: true } },
+  });
+  const ownRow: MarketRow = venueMarketRow(market({ symbol: 'BTC-USDT', quoteAsset: 'USDT' }));
+  const own: Loadable<MarketRow[]> = { status: 'ready', data: [ownRow], asOf: 1 };
+  const prices = { status: 'empty' as const };
+
+  it('lists every open venue spot market while the venue door is on, never our own book’s, and no perpetual', () => {
+    const venue = read([
+      market({ symbol: 'PURR-USDC', baseAsset: 'PURR' }),
+      market({ symbol: 'SOON-USDC', baseAsset: 'SOON' }, { open: false }),
+      market({ symbol: 'BTC-PERP', kind: 'perpetual', quoteAsset: 'USDC' }),
+    ]);
+    const spot = openSpot(pickSource(venue, own, { status: 'empty' }, prices));
+    expect(spot.markets.status === 'ready' ? spot.markets.data.map((m) => m.symbol) : spot.markets).toEqual(['PURR-USDC']);
+  });
+  it('is empty where the venue lists no open spot market', () => {
+    const venue = read([market({ symbol: 'SOON-USDC', baseAsset: 'SOON' }, { open: false })]);
+    expect(openSpot(pickSource(venue, own, { status: 'empty' }, prices)).markets).toEqual({ status: 'empty' });
+  });
+  it('keeps our own book’s markets and prices where the door is off', () => {
+    const tickers = { status: 'ready' as const, asOf: 1, data: {} };
+    const spot = openSpot(pickSource({ status: 'refused', code: 'trade.user_venue_off' }, own, tickers, prices));
+    expect(spot).toEqual({ markets: own, tickers });
+  });
+});
+
+describe('everyMarket (intafaced issue 12318)', () => {
+  const ready = (rows: MarketRow[]): Loadable<MarketRow[]> => ({ status: 'ready', data: rows, asOf: 1 });
+  const spot = venueMarketRow(market());
+  const perp = venueMarketRow(market({ symbol: 'BTC-PERP', kind: 'perpetual', quoteAsset: 'USDC' }));
+
+  it('lists spot then perpetual, so a perpetual can be found and kept', () => {
+    expect(everyMarket({ markets: ready([spot]), perpetuals: ready([perp]) })).toMatchObject({
+      status: 'ready',
+      data: [spot, perp],
+    });
+  });
+  it('lists the perpetuals alone where no spot market is listed', () => {
+    expect(everyMarket({ markets: { status: 'empty' }, perpetuals: ready([perp]) })).toMatchObject({ data: [perp] });
+  });
+  it('is loading while either read is', () => {
+    expect(everyMarket({ markets: ready([spot]), perpetuals: { status: 'loading' } })).toEqual({ status: 'loading' });
+  });
+  it("keeps a refusal when nothing else answered, and our own book's list where the venue door is off", () => {
+    const refused: Loadable<MarketRow[]> = { status: 'refused', code: 'trade.x' };
+    expect(everyMarket({ markets: refused, perpetuals: refused })).toBe(refused);
+    expect(everyMarket({ markets: ready([spot]), perpetuals: { status: 'empty' } })).toMatchObject({ data: [spot] });
   });
 });

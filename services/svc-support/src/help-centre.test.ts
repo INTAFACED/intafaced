@@ -8,6 +8,7 @@ import { PLATFORM_KB_SPINE } from './kb-catalog.js';
 import { MemoryStaffBook } from './desk-staff.js';
 import { createSupportRouter } from './router.js';
 import { SupportService } from './support-service.js';
+import { founderApproves, withApprovalIds } from './survey-approval.fixture.js';
 
 /** SP-help-centre-03 — publish switch, languages and translation gaps. A blank field stays null. */
 
@@ -42,9 +43,19 @@ async function ctx(userId: string | null, scopes: string[]): Promise<Context> {
 async function desk() {
   const helpCentre = new MemoryHelpCentreBook();
   const support = new SupportService(undefined, undefined, undefined, new MemoryStaffBook());
-  const router = createSupportRouter(support, undefined, undefined, support, undefined, undefined, undefined, undefined, helpCentre);
+  const router = createSupportRouter(
+    support,
+    undefined,
+    undefined,
+    support,
+    undefined,
+    undefined,
+    undefined,
+    founderApproves(),
+    helpCentre,
+  );
   const as = async (userId: string | null, scopes = ['support:ops', 'support:read', 'support:write']) =>
-    router.createCaller(await ctx(userId, scopes));
+    withApprovalIds(router.createCaller(await ctx(userId, scopes)));
   const lead = await as(LEAD);
   await lead.staffAppoint({ userId: LEAD, role: 'lead', idempotencyKey: 'appoint-lead-1' });
   await lead.staffAppoint({ userId: AGENT, role: 'agent', idempotencyKey: 'appoint-agent-1' });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { StatusChip } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
@@ -131,8 +131,7 @@ function PageUnread({
   rows: Row[];
   onCounts: (merge: (current: Record<string, UnreadCount>) => Record<string, UnreadCount>) => void;
 }) {
-  const counts = useUnreadCounts(pay, rows);
-  useEffect(() => onCounts((current) => ({ ...current, ...counts })), [counts, onCounts]);
+  useUnreadCounts(pay, rows, (tradeId, count) => onCounts((current) => ({ ...current, [tradeId]: count })));
   return null;
 }
 
@@ -240,7 +239,7 @@ function ExportOrders({ pay }: { pay: PersonalPayApi }) {
   return (
     <PaySection title={t('exportTitle')} description={t('exportBody')}>
       <form
-        className="lt-actions"
+        className="lt-field-row p2p-toolbar"
         onSubmit={(event) => {
           event.preventDefault();
           void run();

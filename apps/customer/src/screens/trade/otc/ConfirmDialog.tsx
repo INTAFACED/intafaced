@@ -1,17 +1,7 @@
 import type { RfqQuote } from '../rooms/api';
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Button,
-  KeyValue,
-  fmtAmount,
-  fmtPrice,
-} from '../rooms/ui';
+import { Button } from '@intafaced/ui/lit';
+import { Dialog, KeyValue } from '@intafaced/ui/lit/templates';
+import { UNKNOWN, fmtAmount, fmtPrice } from '../rooms/ui';
 import { otcCopy } from './copy';
 import { costOf, type Countdown } from './model';
 
@@ -59,28 +49,29 @@ export function ConfirmDialog({
     { label: t('Counterparty'), value: `${quote.counterparty} · ${quote.counterpartyId}` },
     ...(action === 'accept' ? [{ label: t('Firm until'), value: `${expiresText} · ${countdown.text}` }] : []),
   ];
+  if (action === null) return null;
+  const close = () => {
+    if (!sending) onClose();
+  };
   return (
-    <AlertDialog open={action !== null} onOpenChange={(open) => !open && !sending && onClose()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{action ? t(`Confirm ${action} title`) : ''}</AlertDialogTitle>
-          <AlertDialogDescription>{action ? t(`Confirm ${action} body`) : ''}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <KeyValue density="dense" items={items} />
+    <Dialog alert title={t(`Confirm ${action} title`)} closeLabel={t('Close')} onClose={close}>
+      <div className="lt-stack">
+        <p className="lt-hint">{t(`Confirm ${action} body`)}</p>
+        <KeyValue rows={items.map((item) => ({ label: item.label, value: item.value ?? UNKNOWN }))} />
         {blockedWhy ? (
-          <p role="alert" className="m-0 text-sm text-warn">
+          <p role="alert" className="lt-note lt-note-warn">
             {blockedWhy}
           </p>
         ) : null}
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="secondary" size={40} />} disabled={sending}>
+        <div className="lt-toolbar">
+          <Button disabled={sending} onClick={close}>
             {t('Keep as is')}
-          </AlertDialogClose>
-          <Button variant="primary" size={40} autoFocus loading={sending} disabled={blockedWhy !== null} onClick={onConfirm}>
-            {action ? t(`Confirm ${action} button`) : ''}
           </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+          <Button tone="primary" autoFocus busy={sending} disabled={blockedWhy !== null} onClick={onConfirm}>
+            {t(`Confirm ${action} button`)}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
   );
 }

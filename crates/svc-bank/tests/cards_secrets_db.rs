@@ -377,7 +377,15 @@ fn s(j: &Json, key: &str) -> String {
 
 /// `bank.cards.issue(...)`: a virtual USDT card with a 100 per-authorisation limit, through the slice's own function.
 fn issue_card(b: &Bank, user: &str) -> String {
-    let card_id = uuid();
+    issue_card_as(b, user, &uuid())
+}
+
+/// `issue_card` with a fixed card id, for a test that searches the stored rows for a short secret: the simulator derives
+/// the card's PAN, CVV and `pan_tail` from the id, so the rows and the secret are the same on every run, and
+/// `assert_not_yet_stored` shows the secret is not already in them by chance (#10718: a random card's CVV of `000`
+/// was found inside its `100.000000000000000000` limit).
+fn issue_card_as(b: &Bank, user: &str, card_id: &str) -> String {
+    let card_id = card_id.to_owned();
     b.door
         .cards_deps(now(), |d| {
             issue(
@@ -488,6 +496,18 @@ fn dump(b: &Bank, table: &str) -> String {
         .get(0)
 }
 
+/// Before any secret is shown or set, none is in the stored rows: a later "not in the dump" check can then fail only
+/// because the secret was stored, never because it matched another value by chance.
+fn assert_not_yet_stored(b: &Bank, secrets: &[&str]) {
+    let stored = dump(b, "cards") + &dump(b, "card_secret_audits");
+    for secret in secrets {
+        assert!(
+            !stored.contains(secret),
+            "{secret} is already in the rows before it was shown: pick another fixed card id"
+        );
+    }
+}
+
 fn audit_kinds(b: &Bank) -> Vec<String> {
     b.db.client()
         .query(
@@ -593,7 +613,9 @@ fn refuses_pan_pin_reveal_and_pin_set_when_step_up_is_not_switched_on() {
 #[test]
 fn returns_a_live_issuer_secret_once_audits_the_reveal_and_does_not_store_the_secret() {
     let Some(b) = bank(&TEST_SECRETS) else { return };
-    let card = issue_card(&b, HOLDER);
+    let card = issue_card_as(&b, HOLDER, "00000000-0000-4000-8000-000000000001");
+    let (pan, expiry, cvv) = b.door.cards().issuer.reveal_credentials(&card).unwrap();
+    assert_not_yet_stored(&b, &[&pan, &cvv, PIN, "TEST-wallet-google-"]);
     let reveal_id = uuid();
     assert_eq!(
         reveal(&b, &card, &reveal_id, None).code(),
@@ -608,7 +630,6 @@ fn returns_a_live_issuer_secret_once_audits_the_reveal_and_does_not_store_the_se
         ],
     );
     let revealed = reveal(&b, &card, &reveal_id, Some(&approval)).ok();
-    let (pan, expiry, cvv) = b.door.cards().issuer.reveal_credentials(&card).unwrap();
     assert_eq!(
         revealed.compact(),
         Json::obj([
@@ -724,7 +745,8 @@ fn shows_the_test_partner_card_details_once_per_step_up_labelled_test_and_keeps_
 #[test]
 fn sets_a_test_pin_and_blocks_it_at_the_owner_count_of_wrong_tries_until_a_new_pin_is_set() {
     let Some(b) = bank(&TEST_SECRETS) else { return };
-    let card = issue_card(&b, HOLDER);
+    let card = issue_card_as(&b, HOLDER, "00000000-0000-4000-8000-000000000002");
+    assert_not_yet_stored(&b, &["4321", "8642"]);
     let issuer = &b.door.cards().issuer;
     let mut n = 0;
     let mut tap = |pin: &str| {

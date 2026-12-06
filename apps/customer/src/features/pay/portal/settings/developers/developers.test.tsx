@@ -235,7 +235,7 @@ describe('signing', () => {
   it('turns "not revoked" into a refusal, and reads "not retried" as the replay of a request already queued', async () => {
     const tools = {
       identityMutateRecord: async () => ({ ok: true, data: { revoked: false } }),
-      mutate: async () => ({ ok: true, data: { retried: false, delivery: {} } }),
+      mutateRecord: async () => ({ ok: true, data: { retried: false, delivery: {} } }),
     } as unknown as Parameters<typeof developersApi>[0];
     const real = developersApi(tools);
     const revoked = await real.keyRevoke('k');

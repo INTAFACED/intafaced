@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { type AcademyPlanner, type AcademyProgressPage } from '@intafaced/contracts/academy-catalogue';
 import {
   ACADEMY_MY_PROGRESS,
@@ -22,12 +22,13 @@ import { pathLabel } from './academy-labels';
 import { AcademyRefusal } from './academy-refusal';
 import { KitGuardedButton as GuardedButton } from './academy-guarded';
 import { EmptyNote as EmptyState, Section as Panel, Waiting as Loading } from './volt-parts';
+import { numberFormatter } from '@intafaced/i18n/display';
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 
 /** A decimal-string percentage with one decimal place, in the reader's number format (33,3 in French). */
 export const localPercent = (value: string, language: string, fixed = true) =>
-  new Intl.NumberFormat(language, { minimumFractionDigits: fixed ? 1 : 0, maximumFractionDigits: fixed ? 1 : 2 }).format(Number(value));
+  numberFormatter({ minimumFractionDigits: fixed ? 1 : 0, maximumFractionDigits: fixed ? 1 : 2 }, language).format(Number(value));
 
 /** A share done, 0 to 100, as the kit's meter with its percent as words. */
 function ProgressMeter({ percent, label }: { percent: number; label: string }) {
@@ -373,9 +374,12 @@ export function AcademyPlanner() {
   const last = useRef<AcademyPlanner | null>(null);
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   if (planner.resource.status === 'ready') last.current = planner.resource.data;
-  useEffect(() => {
-    if (planner.resource.status === 'ready') setTicked({});
-  }, [planner.resource]);
+  const arrived = planner.resource.status === 'ready' ? planner.resource.data : null;
+  const [seenArrived, setSeenArrived] = useState(arrived);
+  if (arrived && arrived !== seenArrived) {
+    setSeenArrived(arrived);
+    setTicked({});
+  }
 
   // An add whose reply was lost: sending the same text again reuses its key, so Academy returns the stored item.
   const unsent = useRef<{ text: string; key: string } | null>(null);

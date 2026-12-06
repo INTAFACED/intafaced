@@ -13,6 +13,7 @@ import { STAKE_TIERS, stakeWeight, unlockDate } from './economics/staking.js';
 import { createTokenRouter } from './router.js';
 import { publishedStakeTiers, stakingAssetPublication } from './terms.js';
 import { TokenService, previewStakeTerms, type TokenError } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * Owner reads: published terms, stake/unstake preview, yield and revenue-share
@@ -143,7 +144,7 @@ describe('token owner reads', () => {
     `;
     ledger = new MemoryLedger();
     const bus = new MemoryEventBus('svc-token');
-    token = new TokenService(sql, ledger, bus, {
+    token = new TokenService(sql, tokenLedgerOver(ledger), bus, {
       assetId: 'IFC',
       loadParamsFromDb: false,
       emission: { initialEpochReward: amt('1'), halvingIntervalEpochs: 2, maxSupply: amt('10') },
@@ -151,7 +152,12 @@ describe('token owner reads', () => {
       feeScheduleTtlMs: 0,
       emissionEpochMs: 0,
     });
-    scheduled = new TokenService(sql, ledger, bus, { assetId: 'IFC', loadParamsFromDb: true, feeScheduleTtlMs: 0, emissionEpochMs: 0 });
+    scheduled = new TokenService(sql, tokenLedgerOver(ledger), bus, {
+      assetId: 'IFC',
+      loadParamsFromDb: true,
+      feeScheduleTtlMs: 0,
+      emissionEpochMs: 0,
+    });
   });
 
   async function fund(userId: string, amount: string) {

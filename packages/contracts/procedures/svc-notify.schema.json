@@ -630,6 +630,43 @@
                 "marketId": {
                   "type": "string"
                 },
+                "market": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "ours"
+                        },
+                        "marketId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        }
+                      },
+                      "required": ["kind", "marketId"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "venue"
+                        },
+                        "symbol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                        }
+                      },
+                      "required": ["kind", "symbol"],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
                 "kind": {
                   "type": "string",
                   "enum": ["price", "funding", "liquidation_proximity", "whale"]
@@ -1111,6 +1148,43 @@
                   "marketId": {
                     "type": "string"
                   },
+                  "market": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "ours"
+                          },
+                          "marketId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          }
+                        },
+                        "required": ["kind", "marketId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "venue"
+                          },
+                          "symbol": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                          }
+                        },
+                        "required": ["kind", "symbol"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "enum": ["price", "funding", "liquidation_proximity", "whale"]
@@ -1498,8 +1572,7 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 60
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                     }
                   },
                   "required": ["id", "name"],
@@ -1628,6 +1701,115 @@
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "price"
+              },
+              "market": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "ours"
+                      },
+                      "marketId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      }
+                    },
+                    "required": ["kind", "marketId"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "venue"
+                      },
+                      "symbol": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                      }
+                    },
+                    "required": ["kind", "symbol"]
+                  }
+                ]
+              },
+              "direction": {
+                "type": "string",
+                "enum": ["above", "below"]
+              },
+              "targetPrice": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "condition": {
+                "type": "string",
+                "enum": ["crossing", "crossing_up", "crossing_down", "greater_than", "less_than"]
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "frequency": {
+                "type": "string",
+                "enum": ["once", "every_crossing"]
+              },
+              "source": {
+                "type": "string",
+                "enum": ["mark", "bid", "ask", "last"]
+              },
+              "extras": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "condition": {
+                      "type": "string",
+                      "enum": ["greater_than", "less_than"]
+                    },
+                    "targetPrice": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "required": ["condition", "targetPrice"]
+                }
+              },
+              "channels": {
+                "maxItems": 2,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["email", "push"]
+                }
+              },
+              "webhookUrl": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            "required": ["market", "direction"]
+          },
           {
             "type": "object",
             "properties": {
@@ -1841,6 +2023,43 @@
               "marketId": {
                 "type": "string"
               },
+              "market": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "ours"
+                      },
+                      "marketId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      }
+                    },
+                    "required": ["kind", "marketId"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "venue"
+                      },
+                      "symbol": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                      }
+                    },
+                    "required": ["kind", "symbol"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
               "kind": {
                 "type": "string",
                 "enum": ["price", "funding", "liquidation_proximity", "whale"]
@@ -2004,6 +2223,17 @@
           }
         },
         {
+          "verdict": "accept",
+          "input": {
+            "market": {
+              "kind": "venue",
+              "symbol": "BTC-PERP"
+            },
+            "direction": "above",
+            "targetPrice": "100000"
+          }
+        },
+        {
           "verdict": "refuse",
           "input": 42
         }
@@ -2122,6 +2352,43 @@
                 },
                 "marketId": {
                   "type": "string"
+                },
+                "market": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "ours"
+                        },
+                        "marketId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        }
+                      },
+                      "required": ["kind", "marketId"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "venue"
+                        },
+                        "symbol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                        }
+                      },
+                      "required": ["kind", "symbol"],
+                      "additionalProperties": false
+                    }
+                  ]
                 },
                 "kind": {
                   "type": "string",
@@ -2397,6 +2664,43 @@
                 },
                 "marketId": {
                   "type": "string"
+                },
+                "market": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "ours"
+                        },
+                        "marketId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        }
+                      },
+                      "required": ["kind", "marketId"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "venue"
+                        },
+                        "symbol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                        }
+                      },
+                      "required": ["kind", "symbol"],
+                      "additionalProperties": false
+                    }
+                  ]
                 },
                 "kind": {
                   "type": "string",
@@ -3067,8 +3371,7 @@
                   },
                   "name": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 60
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                   }
                 },
                 "required": ["id", "name"],
@@ -3186,6 +3489,43 @@
                   },
                   "marketId": {
                     "type": "string"
+                  },
+                  "market": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "ours"
+                          },
+                          "marketId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          }
+                        },
+                        "required": ["kind", "marketId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "venue"
+                          },
+                          "symbol": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64,
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                          }
+                        },
+                        "required": ["kind", "symbol"],
+                        "additionalProperties": false
+                      }
+                    ]
                   },
                   "kind": {
                     "type": "string",
@@ -3613,8 +3953,7 @@
                             },
                             "name": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 60
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                             }
                           },
                           "required": ["id", "name"],
@@ -3804,8 +4143,7 @@
                             },
                             "name": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 60
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                             }
                           },
                           "required": ["id", "name"],
@@ -4002,8 +4340,7 @@
                         },
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 60
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                         }
                       },
                       "required": ["id", "name"],
@@ -4434,8 +4771,7 @@
                   },
                   "name": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 60
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                   }
                 },
                 "required": ["id", "name"],
@@ -4759,8 +5095,7 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 60
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                     }
                   },
                   "required": ["id", "name"],
@@ -4981,8 +5316,7 @@
                         },
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 60
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                         }
                       },
                       "required": ["id", "name"],
@@ -5175,8 +5509,7 @@
                         },
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 60
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                         }
                       },
                       "required": ["id", "name"],
@@ -5497,8 +5830,7 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 60
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                     }
                   },
                   "required": ["id", "name"],
@@ -5967,8 +6299,7 @@
                   },
                   "name": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 60
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                   }
                 },
                 "required": ["id", "name"],
@@ -6066,6 +6397,43 @@
               },
               "marketId": {
                 "type": "string"
+              },
+              "market": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "ours"
+                      },
+                      "marketId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      }
+                    },
+                    "required": ["kind", "marketId"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "venue"
+                      },
+                      "symbol": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                      }
+                    },
+                    "required": ["kind", "symbol"],
+                    "additionalProperties": false
+                  }
+                ]
               },
               "kind": {
                 "type": "string",
@@ -6956,8 +7324,7 @@
                         },
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 60
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                         }
                       },
                       "required": ["id", "name"],
@@ -7155,6 +7522,43 @@
               },
               "marketId": {
                 "type": "string"
+              },
+              "market": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "ours"
+                      },
+                      "marketId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      }
+                    },
+                    "required": ["kind", "marketId"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "venue"
+                      },
+                      "symbol": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$"
+                      }
+                    },
+                    "required": ["kind", "symbol"],
+                    "additionalProperties": false
+                  }
+                ]
               },
               "kind": {
                 "type": "string",
@@ -7704,6 +8108,136 @@
         }
       ]
     },
+    "notify.securityPage.read": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "securityPage.read",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {
+        "notify.security_page_off": "PRECONDITION_FAILED"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "protections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": ["tls-inbound", "tls-outbound", "passkeys-mldsa", "sensitive-actions-hybrid", "pq-account-withdrawal"]
+                },
+                "checkedAt": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "checkedAt"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["protections"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "notify.securityPage.record": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "securityPage.record",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:write",
+        "module": "notify"
+      },
+      "refusals": {
+        "notify.security_reading_conflict": "CONFLICT",
+        "notify.security_reading_future": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "enum": ["tls-inbound", "tls-outbound", "passkeys-mldsa", "sensitive-actions-hybrid", "pq-account-withdrawal"]
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail"]
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+          }
+        },
+        "required": ["check", "observedAt", "result", "source"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "enum": ["tls-inbound", "tls-outbound", "passkeys-mldsa", "sensitive-actions-hybrid", "pq-account-withdrawal"]
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail"]
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+          }
+        },
+        "required": ["check", "observedAt", "result", "source"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "check": "tls-inbound",
+            "observedAt": "2026-01-01T00:00:00.000Z",
+            "result": "pass",
+            "source": "TEST hourly handshake"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "check": "unknown-check",
+            "observedAt": "2026-01-01T00:00:00.000Z",
+            "result": "pass",
+            "source": "x"
+          }
+        }
+      ]
+    },
     "notify.statusPage.configure": {
       "service": "svc-notify",
       "module": "notify",
@@ -7732,15 +8266,13 @@
                 },
                 "name": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 80
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                 },
                 "group": {
                   "anyOf": [
                     {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                     },
                     {
                       "type": "null"
@@ -7751,8 +8283,7 @@
                   "anyOf": [
                     {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                     },
                     {
                       "type": "null"
@@ -7839,8 +8370,7 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 60
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                     }
                   },
                   "required": ["id", "name"],
@@ -7859,8 +8389,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["expectedRevision", "reason"],
@@ -7965,8 +8494,7 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 60
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                     }
                   },
                   "required": ["id", "name"],
@@ -8197,8 +8725,7 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 60
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                     }
                   },
                   "required": ["id", "name"],
@@ -8816,6 +9343,66 @@
         }
       ]
     },
+    "notify.statusPage.postmortems.published": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "statusPage.postmortems.published",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "inputOptional": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 50,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "incidentId": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "publishedAt": {
+              "type": "string"
+            }
+          },
+          "required": ["incidentId", "body", "version", "publishedAt"],
+          "additionalProperties": false
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {}
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "notify.statusPage.postmortems.write": {
       "service": "svc-notify",
       "module": "notify",
@@ -9194,8 +9781,7 @@
           },
           "source": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           }
         },
         "required": ["componentId", "state", "observedAt", "source"],
@@ -9234,6 +9820,41 @@
         {
           "verdict": "refuse",
           "input": 42
+        }
+      ]
+    },
+    "notify.statusPage.subscriptions.challenge": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "statusPage.subscriptions.challenge",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "bits": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["token", "bits"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
         }
       ]
     },
@@ -9298,6 +9919,76 @@
       "samples": [
         {
           "verdict": "accept"
+        }
+      ]
+    },
+    "notify.statusPage.subscriptions.confirm": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "statusPage.subscriptions.confirm",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        },
+        "required": ["token"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["unconfirmed", "active", "unsubscribed"]
+          },
+          "email": {
+            "type": "string"
+          },
+          "componentIds": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhookUrl": {
+            "type": ["string", "null"]
+          },
+          "manageToken": {
+            "type": "string"
+          }
+        },
+        "required": ["state", "email", "componentIds", "webhookUrl", "manageToken"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "token": "placeholder"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
         }
       ]
     },
@@ -9379,6 +10070,73 @@
           "verdict": "accept",
           "input": {
             "noticeId": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "notify.statusPage.subscriptions.get": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "statusPage.subscriptions.get",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        },
+        "required": ["token"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["unconfirmed", "active", "unsubscribed"]
+          },
+          "email": {
+            "type": "string"
+          },
+          "componentIds": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhookUrl": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["state", "email", "componentIds", "webhookUrl"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "token": "placeholder"
           }
         },
         {
@@ -9592,6 +10350,65 @@
         }
       ]
     },
+    "notify.statusPage.subscriptions.policy": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "statusPage.subscriptions.policy",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["vendor.email", "vendor.sms", "vendor.push"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sms": {
+            "type": "string",
+            "const": "vendor.sms"
+          },
+          "push": {
+            "type": "string",
+            "const": "vendor.push"
+          },
+          "challengeBits": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rateLimitSet": {
+            "type": "boolean"
+          }
+        },
+        "required": ["email", "sms", "push", "challengeBits", "rateLimitSet"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "notify.statusPage.subscriptions.resend": {
       "service": "svc-notify",
       "module": "notify",
@@ -9675,6 +10492,300 @@
         {
           "verdict": "refuse",
           "input": 42
+        }
+      ]
+    },
+    "notify.statusPage.subscriptions.subscribe": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "statusPage.subscriptions.subscribe",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,252}\\S)\\s*$"
+              },
+              {
+                "pattern": "^\\s*(?:(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,})\\s*$"
+              }
+            ]
+          },
+          "componentIds": {
+            "anyOf": [
+              {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "challenge": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 400
+              },
+              "nonce": {
+                "type": "string",
+                "pattern": "^[0-9a-z]{1,32}$"
+              }
+            },
+            "required": ["token", "nonce"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["email", "componentIds", "challenge"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "confirmation_sent"
+              },
+              {
+                "type": "string",
+                "const": "confirmation_pending"
+              }
+            ]
+          },
+          "notConnected": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["vendor.email", "vendor.sms", "vendor.push"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["state", "notConnected"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "email": "a@example.com",
+            "componentIds": [],
+            "challenge": {
+              "token": "placeholder",
+              "nonce": "0"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "notify.statusPage.subscriptions.unsubscribe": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "statusPage.subscriptions.unsubscribe",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        },
+        "required": ["token"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["unconfirmed", "active", "unsubscribed"]
+          },
+          "email": {
+            "type": "string"
+          },
+          "componentIds": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhookUrl": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["state", "email", "componentIds", "webhookUrl"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "token": "placeholder"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "notify.statusPage.subscriptions.update": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "statusPage.subscriptions.update",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "componentIds": {
+            "anyOf": [
+              {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhookUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["token", "componentIds", "webhookUrl"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["unconfirmed", "active", "unsubscribed"]
+          },
+          "email": {
+            "type": "string"
+          },
+          "componentIds": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhookUrl": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["state", "email", "componentIds", "webhookUrl"],
+        "additionalProperties": false
+      },
+      "checks": {
+        "webhook_url_holds": {
+          "at": "input.webhookUrl",
+          "says": "trimmed, an address of at most 500 characters, or null"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "token": "placeholder",
+            "componentIds": null,
+            "webhookUrl": null
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "token": "placeholder",
+            "componentIds": null,
+            "webhookUrl": " https://example.com/hook "
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "by": "webhook_url_holds",
+          "input": {
+            "token": "placeholder",
+            "componentIds": null,
+            "webhookUrl": "not an address"
+          }
         }
       ]
     },
@@ -9975,6 +11086,278 @@
       },
       "accept": {
         "atMostThree": "at most one target per out-of-app channel, so at most three"
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "notify.telegram.linkCode": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "telegram.linkCode",
+      "access": {
+        "caller": "scope",
+        "scope": "notify:write",
+        "module": "notify"
+      },
+      "refusals": {
+        "notify.telegram_token_unset": "PRECONDITION_FAILED",
+        "notify.out_of_app_off": "PRECONDITION_FAILED"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 16
+          },
+          "command": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": ["code", "command", "expiresAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "notify.telegram.setProfitTarget": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "telegram.setProfitTarget",
+      "access": {
+        "caller": "scope",
+        "scope": "notify:write",
+        "module": "notify"
+      },
+      "refusals": {
+        "notify.telegram_target_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["target"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "profitTarget": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d+(\\.\\d+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["profitTarget"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "target": "250"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "target": null
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "target": 250
+          }
+        }
+      ]
+    },
+    "notify.telegram.status": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "telegram.status",
+      "access": {
+        "caller": "scope",
+        "scope": "notify:read",
+        "module": "notify"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "const": "off"
+              },
+              "reason": {
+                "type": "string",
+                "enum": ["notify.telegram_token_unset", "notify.out_of_app_off"]
+              }
+            },
+            "required": ["state", "reason"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "const": "unlinked"
+              },
+              "bot": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "test": {
+                "type": "boolean"
+              },
+              "profitTarget": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d+)?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["state", "bot", "test", "profitTarget"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "const": "linked"
+              },
+              "bot": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "test": {
+                "type": "boolean"
+              },
+              "linkedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "handle": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "profitTarget": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d+(\\.\\d+)?$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["state", "bot", "test", "linkedAt", "handle", "profitTarget"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "notify.telegram.unlink": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "telegram.unlink",
+      "access": {
+        "caller": "scope",
+        "scope": "notify:write",
+        "module": "notify"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "unlinked": {
+            "type": "boolean"
+          }
+        },
+        "required": ["unlinked"],
+        "additionalProperties": false
       },
       "samples": [
         {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import postgres, { type Sql } from 'postgres';
 import { assertTestDatabase } from '@intafaced/db';
-import { CLEANUP_CONNECT_S, CLEANUP_DROP_MS, parseOptions } from './safety.js';
+import { CLEANUP_CONNECT_S, CLEANUP_DROP_MS, CREATE_DATABASE_MS, parseOptions } from './safety.js';
 
 /** Owns exactly one randomly named database. Never lists or sweeps other databases. */
 export class SimulationDatabase {
@@ -14,7 +14,9 @@ export class SimulationDatabase {
 
   constructor(private readonly adminUrl: string) {
     parseOptions([], { APP_ENV: process.env.APP_ENV, TEST_DATABASE_URL: adminUrl });
-    this.admin = this.connect(adminUrl);
+    // The admin client runs only the guard and CREATE DATABASE, which has its own budget (safety.ts CREATE_DATABASE_MS):
+    // on a busy shared server it outlasts the work clients' 5 s statement wait.
+    this.admin = this.connect(adminUrl, false, { connect: 3, statement: CREATE_DATABASE_MS, lock: 1000 });
   }
 
   private connect(url: string, work = false, timeouts = { connect: 3, statement: 5000, lock: 1000 }): Sql {

@@ -15,7 +15,19 @@ export const accountControlAudit = pay.table(
     result: jsonb('result').notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index('pay_account_control_history').on(t.merchantId, t.sequence)],
+  (t) => [
+    index('pay_account_control_history').on(t.merchantId, t.sequence),
+    index('pay_account_control_history_authorized')
+      .on(t.merchantId, t.sequence)
+      .where(
+        sql`(${t.result}->>'outcome' = 'refused' AND ${t.result}->>'code' IN ('operator.denied', 'mfa.required', 'authority.unavailable') AND ${t.result}->'current' = 'null'::jsonb) IS NOT TRUE`,
+      ),
+    index('pay_account_control_history_unauthorized')
+      .on(t.merchantId, t.sequence)
+      .where(
+        sql`(${t.result}->>'outcome' = 'refused' AND ${t.result}->>'code' IN ('operator.denied', 'mfa.required', 'authority.unavailable') AND ${t.result}->'current' = 'null'::jsonb) IS TRUE`,
+      ),
+  ],
 );
 export const accountControlRequests = pay.table('account_control_requests', {
   requestId: uuid('request_id').primaryKey(),

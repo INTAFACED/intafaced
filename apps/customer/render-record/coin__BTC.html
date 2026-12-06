@@ -59,15 +59,13 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -91,7 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div data-testid="if-coin">
+<div data-testid="if-coin" class="coin-room" data-lit-empty="inline">
 <div class="lt-room" data-template="monitor" data-state="ready" data-mode="simple">
 <div class="lt-room-bar" data-region="room-bar" data-testid="coin-bar">
 <div class="lt-toolbar">
@@ -109,7 +107,7 @@
 <span data-testid="coin-name">Bitcoin</span>
 <span data-testid="coin-bar__ticker" class="lt-hint">BTC</span>
 </span>
-<button aria-pressed="false" aria-label="Add BTC to watchlist" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">
+<button aria-pressed="false" aria-label="Add BTC to watchlist" type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="sm">
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-star" aria-hidden="true">
 <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z">
 </path>
@@ -157,6 +155,7 @@
 </div>
 </div>
 </div>
+<div class="coin-chart-foot" data-lit-segmented="compact">
 <div data-testid="coin-ranges" class="lit-segmented" role="group" aria-label="Chart range">
 <button type="button" aria-pressed="true" aria-label="Last day" title="Last day">1D</button>
 <button type="button" aria-pressed="false" aria-label="Last week" title="Last week">1W</button>
@@ -167,6 +166,7 @@
 </div>
 <p class="lt-hint" data-testid="updated">
 </p>
+</div>
 </section>
 </section>
 <section class="lt-region" data-region="panels" aria-label="Details">
@@ -228,30 +228,38 @@
 </thead>
 <tbody>
 <tr data-fill="f1">
-<td>14 Oct, 08:02</td>
-<td>
+<td data-label="Time">14 Oct, 08:02</td>
+<td data-label="Trade">
 <span class="lt-lines">
 <span data-testid="dk-trade-what" data-side="buy">Bought 0.00015 BTC</span>
 <span class="lt-hint">BTC/USDT</span>
 </span>
 </td>
-<td data-align="end">65,083.66</td>
-<td data-align="end">9.762549 <span class="lt-hint">USDT</span>
+<td data-align="end" data-label="Price">65,083.66</td>
+<td data-align="end" data-label="Total">
+<span>9.762549 <span class="lt-hint">USDT</span>
+</span>
 </td>
-<td data-align="end">0.00000015 BTC</td>
+<td data-align="end" data-label="Fee">
+<span>0.00000015 BTC</span>
+</td>
 </tr>
 <tr data-fill="f2">
-<td>13 Oct, 10:30</td>
-<td>
+<td data-label="Time">13 Oct, 10:30</td>
+<td data-label="Trade">
 <span class="lt-lines">
 <span data-testid="dk-trade-what" data-side="sell">Sold 0.002 BTC</span>
 <span class="lt-hint">BTC/USDT</span>
 </span>
 </td>
-<td data-align="end">64,000.00</td>
-<td data-align="end">128.000000 <span class="lt-hint">USDT</span>
+<td data-align="end" data-label="Price">64,000.00</td>
+<td data-align="end" data-label="Total">
+<span>128.000000 <span class="lt-hint">USDT</span>
+</span>
 </td>
-<td data-align="end">0.128 USDT</td>
+<td data-align="end" data-label="Fee">
+<span>0.128 USDT</span>
+</td>
 </tr>
 </tbody>
 </table>
@@ -263,10 +271,10 @@
 <div class="lt-col-side">
 <section class="lt-region" data-region="related" aria-label="Related">
 <div class="lt-stack">
-<section data-testid="buy-card" class="lt-region lt-stack" data-compact="true" aria-label="Buy or sell">
+<section data-testid="buy-card" class="lt-region lt-stack" data-compact="true" data-lit-ticket="dense" aria-label="Buy or sell">
 <div class="lt-stack">
 <div data-testid="buy-form__top">
-<div class="lit-segmented" role="group" aria-label="Buy or sell">
+<div data-lit-part="sides" class="lit-segmented" role="group" aria-label="Buy or sell">
 <button type="button" aria-pressed="true">Buy</button>
 <button type="button" aria-pressed="false">Sell</button>
 </div>
@@ -274,7 +282,7 @@
 <div class="lt-stack">
 <div class="lt-field">
 <label for="_r_4_">Amount in USD</label>
-<input inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="0" id="_r_4_" type="text" value="">
+<input inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="0" id="_r_4_" data-slot="input" type="text" value="">
 </div>
 <div class="lt-actions">
 <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Max</button>
@@ -478,5 +486,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

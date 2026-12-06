@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -92,7 +93,7 @@ describe('fraud.enqueueReview cannot read or adopt another case', () => {
     const rails = new RailRegistry([
       new CardSandboxAdapter({ secret: 'svc-pay-test-secret-at-least-32-characters', toleranceSeconds: 300 }),
     ]);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       checkoutRiskBand: 'low',
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -108,7 +109,7 @@ describe('fraud.enqueueReview cannot read or adopt another case', () => {
     router = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
       null,
       undefined,
       approvals,

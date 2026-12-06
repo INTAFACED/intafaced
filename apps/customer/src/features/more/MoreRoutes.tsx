@@ -76,10 +76,13 @@ import { MiningStatusRoom } from './mining-section/MiningStatusRoom';
 import { MiningWorkerRoom } from './mining-section/MiningWorkerRoom';
 import { MiningWorkersRoom } from './mining-section/MiningWorkersRoom';
 import './more.css';
+import './more-density.css';
+import './agent-flow-room.css';
+import './support-room.css';
 export function MoreRoutes({ path }: { path: string }) {
   const { languageFor } = copy.useCopy();
   return (
-    <div lang={languageFor('moreroutes.more')} style={{ display: 'contents' }}>
+    <div lang={languageFor('moreroutes.more')} className="more-density">
       <MoreRooms path={path} />
     </div>
   );
@@ -172,9 +175,18 @@ function MoreRooms({ path }: { path: string }) {
   } else if (p === '/agents') {
     volt = <AgentsRoom paper={paper} />;
   } else if (p === '/agents/connect') {
-    volt = <AgentConnect />;
+    // These two render outside the old wrapper (their rows in app/rooms/more.ts are marked `kit`); agent-flow-room.css holds their element defaults.
+    volt = (
+      <div className="agent-flow-room">
+        <AgentConnect />
+      </div>
+    );
   } else if (p === '/agents/new') {
-    volt = <NewAgent />;
+    volt = (
+      <div className="agent-flow-room">
+        <NewAgent />
+      </div>
+    );
   } else if (agentRunId(p)) {
     const runId = agentRunId(p)!;
     volt = <AgentRunPage key={runId} runId={runId} />;
@@ -227,10 +239,19 @@ function MoreRooms({ path }: { path: string }) {
   } else if (quant) {
     ({ title, description, content } = quant);
   } else if (p === '/support/chat') {
-    volt = <SupportChatRoom />;
+    // Support renders outside the old wrapper (app/LegacyRoom.tsx draws it in .desk-room); support-room.css holds its element defaults.
+    volt = (
+      <div className="support-room">
+        <SupportChatRoom />
+      </div>
+    );
   } else if (p === '/support' || p.startsWith('/support/')) {
     // The support desk is drawn on its reading template, with its own title for each of its addresses.
-    volt = <Support path={p + url.search} />;
+    volt = (
+      <div className="support-room">
+        <Support path={p + url.search} />
+      </div>
+    );
   } else {
     // A section or a record of one of the six rooms: /mining/workers, /market/:listingId and so on.
     const hit = matchMoreRoute(p);

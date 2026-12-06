@@ -148,17 +148,18 @@ pub fn unmetered(asset_id: &str) -> Json {
     ])
 }
 
-/// \`settleAndClose\`: every open window settled, then the session closed; the run's metering as it leaves the
-/// service (\`runMeteringOutput\`). A settlement that fails is the answer, never a zero.
-pub fn settle_and_close(x: &Rt<'_>, session_id: &str, asset_id: &str) -> Result<Json, RunError> {
-    let results = settle::settle_session(x.m, x.pool, session_id, x.now)?;
-    let closed = runtime::close_session(x, session_id)?;
+fn metering_output(
+    session_id: &str,
+    asset_id: &str,
+    results: &[crate::metering::meter::Settlement],
+    session_closed: bool,
+) -> Json {
     let total: Amount = results.iter().map(|r| r.amount).sum();
-    Ok(Json::obj([
+    Json::obj([
         ("sessionId", Json::str(session_id)),
         ("billedAmount", Json::str(format_amount(total))),
         ("assetId", Json::str(asset_id)),
-        ("sessionClosed", Json::Bool(closed.status == "closed")),
+        ("sessionClosed", Json::Bool(session_closed)),
         (
             "settlements",
             Json::Array(
@@ -175,12 +176,23 @@ pub fn settle_and_close(x: &Rt<'_>, session_id: &str, asset_id: &str) -> Result<
                     .collect(),
             ),
         ),
-    ]))
+    ])
+}
+
+/// \`settleAndClose\`: every open window settled, then the session closed; the run's metering as it leaves the
+/// service (\`runMeteringOutput\`). A settlement that fails is the answer, never a zero. Once settlement has
+/// confirmed, a close failure never re-runs settlement or discards the confirmed metering receipt: it returns
+/// the known original settlement with \`sessionClosed: false\`.
+pub fn settle_and_close(x: &Rt<'_>, session_id: &str, asset_id: &str) -> Result<Json, RunError> {
+    let results = settle::settle_session(x.m, x.pool, session_id, x.now)?;
+    let closed = runtime::close_session(x, session_id).is_ok_and(|s| s.status == "closed");
+    Ok(metering_output(session_id, asset_id, &results, closed))
 }
 
 /// A metered run: the session opened for \`agent_id\`, \`run\` over it, and the session settled and closed on every
 /// path. \`run\` answers its outcome without the metering, which is laid on as its last field; on a thrown path the
-/// settle still runs, and its own failure never replaces the run's.
+/// settle still runs once, and its own failure never replaces the run's. If settlement itself fails, the failure
+/// is returned without retrying settlement blindly or hiding the unknown outcome.
 pub fn metered_run(
     x: &Rt<'_>,
     user_id: &str,
@@ -190,15 +202,10 @@ pub fn metered_run(
 ) -> Result<Json, RunError> {
     let session = runtime::open_session(x, user_id, agent_id)?;
     match run(&session.id) {
-        Ok(answer) => match settle_and_close(x, &session.id, asset_id) {
-            Ok(metering) => Ok(with_field(answer, "metering", metering)),
-            // The TypeScript's \`finally\` settles once more when the first settle threw, its own failure ignored;
-            // the first failure is the answer.
-            Err(e) => {
-                let _ = settle_and_close(x, &session.id, asset_id);
-                Err(e)
-            }
-        },
+        Ok(answer) => {
+            let metering = settle_and_close(x, &session.id, asset_id)?;
+            Ok(with_field(answer, "metering", metering))
+        }
         Err(e) => {
             let _ = settle_and_close(x, &session.id, asset_id);
             Err(e)

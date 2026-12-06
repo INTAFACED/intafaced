@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tradeLedgerOver } from '../ledger-client.js';
+import { tradeEnvOf } from '../__tests__/entry.js';
 import { formatAmount, marketMaker, MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import type { EngineCancelResult, EngineDepth, EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -144,7 +146,7 @@ describe('mm seed last-run durability', () => {
 describe('startMmSeedJobs', () => {
   it('unnamed targets or an unset interval schedule zero timers', () => {
     const base = {
-      ledger: new MemoryLedger(),
+      ledger: tradeLedgerOver(new MemoryLedger()),
       matching: new JobStubMatching(),
       midSource: () => AcceptedMmMid.configured('100'),
       marketFor: marketForActive,
@@ -175,14 +177,15 @@ describe('startMmSeedJobs', () => {
   });
 
   it('production env does not manufacture an MM seed interval', () => {
-    const envSource = readFileSync(new URL('../env.ts', import.meta.url), 'utf8');
-    expect(envSource).toMatch(/TRADE_MM_SEED_INTERVAL_MS:\s*z\.coerce\.number\(\)\.int\(\)\.min\(5_000\)\.max\(3_600_000\)\.optional\(\)/);
-    expect(envSource).not.toMatch(/TRADE_MM_SEED_INTERVAL_MS:[^\n]*\.default\(/);
+    expect(tradeEnvOf().TRADE_MM_SEED_INTERVAL_MS).toBeUndefined();
+    expect(tradeEnvOf({ TRADE_MM_SEED_INTERVAL_MS: '5000' }).TRADE_MM_SEED_INTERVAL_MS).toBe(5_000);
+    expect(() => tradeEnvOf({ TRADE_MM_SEED_INTERVAL_MS: '4999' })).toThrow();
+    expect(() => tradeEnvOf({ TRADE_MM_SEED_INTERVAL_MS: '3600001' })).toThrow();
   });
 
   it('unset half-spread or step bps schedule zero timers (never invent 10)', () => {
     const base = {
-      ledger: new MemoryLedger(),
+      ledger: tradeLedgerOver(new MemoryLedger()),
       matching: new JobStubMatching(),
       midSource: () => AcceptedMmMid.configured('100'),
       marketFor: marketForActive,
@@ -214,16 +217,20 @@ describe('startMmSeedJobs', () => {
   });
 
   it('production env does not manufacture MM seed 10 bps', () => {
-    const envSource = readFileSync(new URL('../env.ts', import.meta.url), 'utf8');
-    expect(envSource).toMatch(/TRADE_MM_SEED_HALF_SPREAD_BPS:\s*z\.string\(\)\.default\(''\)\.transform\(parseOwnerIntegerEnv\)/);
-    expect(envSource).toMatch(/TRADE_MM_SEED_STEP_BPS:\s*z\.string\(\)\.default\(''\)\.transform\(parseOwnerIntegerEnv\)/);
-    expect(envSource).not.toMatch(/TRADE_MM_SEED_HALF_SPREAD_BPS:[^\n]*\.default\(10\)/);
-    expect(envSource).not.toMatch(/TRADE_MM_SEED_STEP_BPS:[^\n]*\.default\(10\)/);
+    const unset = tradeEnvOf();
+    expect(unset.TRADE_MM_SEED_HALF_SPREAD_BPS).toBeNull();
+    expect(unset.TRADE_MM_SEED_STEP_BPS).toBeNull();
+    const blank = tradeEnvOf({ TRADE_MM_SEED_HALF_SPREAD_BPS: ' ', TRADE_MM_SEED_STEP_BPS: '10.5' });
+    expect(blank.TRADE_MM_SEED_HALF_SPREAD_BPS).toBeNull();
+    expect(blank.TRADE_MM_SEED_STEP_BPS).toBeNull();
+    const set = tradeEnvOf({ TRADE_MM_SEED_HALF_SPREAD_BPS: '12', TRADE_MM_SEED_STEP_BPS: '3' });
+    expect(set.TRADE_MM_SEED_HALF_SPREAD_BPS).toBe(12);
+    expect(set.TRADE_MM_SEED_STEP_BPS).toBe(3);
   });
 
   it('disabled or empty targets → no scheduled jobs', () => {
     const host1 = startReadyMmSeedJobs({
-      ledger: new MemoryLedger(),
+      ledger: tradeLedgerOver(new MemoryLedger()),
       matching: new JobStubMatching(),
       midSource: () => AcceptedMmMid.configured('100'),
       marketFor: marketForActive,
@@ -241,7 +248,7 @@ describe('startMmSeedJobs', () => {
     host1.stop();
 
     const host2 = startReadyMmSeedJobs({
-      ledger: new MemoryLedger(),
+      ledger: tradeLedgerOver(new MemoryLedger()),
       matching: new JobStubMatching(),
       midSource: () => AcceptedMmMid.configured('100'),
       marketFor: marketForActive,
@@ -261,7 +268,7 @@ describe('startMmSeedJobs', () => {
 
   it('tick seeds empty book with external mid under house:market-maker', async () => {
     const matching = new JobStubMatching();
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'USDT', amount: amt('10000'), seedId: 'k1' }));
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: amt('100'), seedId: 'k2' }));
 
@@ -307,7 +314,7 @@ describe('startMmSeedJobs', () => {
   it('skips when book already has depth (no re-seed race)', async () => {
     const matching = new JobStubMatching();
     matching.depthReply = { bids: [['99', '1']], asks: [['101', '1']], sequence: 1 };
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
 
     vi.useFakeTimers();
     await within(
@@ -346,7 +353,7 @@ describe('startMmSeedJobs', () => {
 
   it('skips missing mid — no submit', async () => {
     const matching = new JobStubMatching();
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
 
     vi.useFakeTimers();
     await within(
@@ -390,7 +397,7 @@ describe('startMmSeedJobs', () => {
     await within(
       new Promise<void>((resolve, reject) => {
         const h = startReadyMmSeedJobs({
-          ledger: new MemoryLedger(),
+          ledger: tradeLedgerOver(new MemoryLedger()),
           matching,
           // Fail-first boundary: a decimal alone says nothing about provenance.
           midSource: (() => '100') as never,
@@ -424,7 +431,7 @@ describe('startMmSeedJobs', () => {
 
   it('skips when marketFor returns null — no invent-active, no submit', async () => {
     const matching = new JobStubMatching();
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
 
     vi.useFakeTimers();
     await within(
@@ -463,7 +470,7 @@ describe('startMmSeedJobs', () => {
 
   it('job refuses halted market — no matching.submit (assertTradable via seedMarket)', async () => {
     const matching = new JobStubMatching();
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'USDT', amount: amt('10000'), seedId: 'jh' }));
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: amt('100'), seedId: 'jh-b' }));
 
@@ -508,7 +515,7 @@ describe('startMmSeedJobs', () => {
   it('cancel+reseed when book empty after levels cleared — new runId, holds redrawn', async () => {
     const matching = new JobStubMatching();
     matching.trackDepthFromLive = true;
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'USDT', amount: amt('10000'), seedId: 'rs1' }));
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: amt('100'), seedId: 'rs2' }));
 

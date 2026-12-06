@@ -99,7 +99,7 @@ describe('venue client', () => {
     expect(sumKnown([{ known: true, value: '1.5' }, { known: false }])).toBeNull();
   });
 
-  it('totals a perpetual review from the venue figures, or not known', () => {
+  it('totals a perpetual review from the venue figures, never below what the venue locks, or not known', () => {
     const preview = venuePreviewSchema.parse({
       symbol: 'BTC-PERP',
       kind: 'perpetual',
@@ -116,6 +116,24 @@ describe('venue client', () => {
     });
     expect(totalToCommit(preview)).toBe('604');
     expect(totalToCommit({ ...preview, venueFee: { known: false } })).toBeNull();
+    // Resting limit long (0.2 XEXB @ 95, 10x isolated): maker fees total 1.9038 with margin, while the venue locks
+    // 1.9095 (including the taker-fee buffer). Total to commit must not understate the venue's lock.
+    const resting = venuePreviewSchema.parse({
+      symbol: 'XEXB-PERP',
+      kind: 'perpetual',
+      lock: { asset: 'USDC', amount: '1.9095' },
+      role: 'maker',
+      venueFee: { known: true, value: { asset: 'USDC', amount: '0.00285' } },
+      builderFee: { known: true, value: { asset: 'USDC', amount: '0.00095' } },
+      perpetual: {
+        leverageBps: 100000,
+        marginMode: 'isolated',
+        initialMargin: { known: true, value: '1.9' },
+        liquidationPrice: { known: true, value: '87.4' },
+      },
+    });
+    expect(totalToCommit(resting)).toBe('1.9095');
+    expect(totalToCommit({ ...resting, builderFee: { known: false } })).toBeNull();
   });
 
   it('puts a close’s worst price the owner’s close tolerance from the mark, against the position, rounded toward the mark', () => {

@@ -17,6 +17,7 @@ import {
   bandEdgeQuote,
   crossingQuote,
   marketStatus,
+  MARKET_OFF_CUSTODY_OFF,
   staleAfterMs,
   startArgs,
   buildLadder,
@@ -113,7 +114,7 @@ try {
   r = run(home, ['hold', 'NOPE/USDT']);
   assert.equal(r.status, 2, r.stderr);
 
-  // 4c. A hold left set by a file that never released it (a worker killed in J-cex-spot-10, a `market` file that holds the
+  // 4c. A hold left set by a file that never released it (a worker killed in J-cex-spot-10-custodial, a `market` file that holds the
   // book; J-cex-spot-03 and J-cex-spot-08 trade on the venue and no longer hold it) does not outlive the
   // file: the journeys' world restore, entering the next file, clears it (world-restore.mjs restoreWorld, `unshift`).
   // Failure it prevents: a frozen BTC/USDT book for every journey file after it.
@@ -126,7 +127,7 @@ try {
       '--input-type=module',
       '-e',
       `const w = await import(${JSON.stringify(join(realApp, 'world-restore.mjs'))});
-       await w.enterFile(${JSON.stringify(join(realApp, 'J-cex-spot-10.pw.mjs'))});
+       await w.enterFile(${JSON.stringify(join(realApp, 'J-cex-spot-10-custodial.pw.mjs'))});
        await w.enterFile(${JSON.stringify(join(realApp, 'J-cex-spot-04.pw.mjs'))});`,
     ],
     { env: { ...process.env, HOME: home, TEST_PARALLEL_INDEX: 'hold-leak' }, encoding: 'utf8' },
@@ -1094,6 +1095,10 @@ assert.equal(shiftedMid(toScaled('1'), undefined, toScaled('0.0001')), toScaled(
     );
     assert.equal(existsSync(join(offState, 'market-accounts.json')), false, 'no maker account was made or funded');
     assert.equal(existsSync(join(offState, 'logs', 'market.log')), false, 'nothing ran to log');
+    // The stack's status table says why it is off, not "not started", which reads as a fault to start.
+    assert.deepEqual(marketStatus({ home: offHome }), { state: 'off', pid: null, ageMs: null, text: MARKET_OFF_CUSTODY_OFF });
+    writeFileSync(join(offState, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1, custodyLayer: 'on' } }));
+    assert.equal(marketStatus({ home: offHome }).text, 'not started (pnpm local:market)');
   } finally {
     rmSync(offHome, { recursive: true, force: true });
   }

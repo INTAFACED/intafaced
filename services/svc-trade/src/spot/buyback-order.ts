@@ -7,17 +7,12 @@
  * user's: the hold is `buybackOrderHold`, each fill `buybackTakerFill`, the remainder `buybackOrderHoldRelease`.
  *
  * Everything that reads an order's hold account goes through `holdAccountOf` here, and `finalize` posts a buyback
- * row's release with `buybackReleasePost`, so a buyback row can never be read or released as a customer's order.
+ * row's release with `buybackReleaseCall`, so a buyback row can never be read or released as a customer's order.
  */
-import {
-  buybackOrderHoldAccount,
-  orderHoldAccount,
-  recipes,
-  type AccountRef,
-  type Amount,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { buybackOrderHoldAccount, formatAmount, orderHoldAccount, type AccountRef, type Amount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { stampAuthAttribution, requireAuthAttribution, type AuthAttribution } from './auth-attribution.js';
+import { orderHoldIdempotencyKey } from './hold-outcome.js';
 import { HOUSE_BUYBACK_USER_UUID } from './ids.js';
 
 export { HOUSE_BUYBACK_USER_UUID };
@@ -52,7 +47,14 @@ export function holdAccountOf(order: { readonly id: string; readonly userId: str
     : orderHoldAccount(order.userId, order.holdAsset, order.id);
 }
 
-/** The one terminal release (sequence 0) of a buyback order. A customer order's stays `recipes.orderHoldRelease`. */
-export function buybackReleasePost(order: { readonly id: string; readonly holdAsset: string }, amount: Amount): PostRequest {
-  return recipes.buybackOrderHoldRelease({ orderId: order.id, quoteAsset: order.holdAsset, amount, sequence: 0 });
+export function holdIdempotencyKeyOf(order: { readonly id: string; readonly userId: string }): string {
+  return isBuybackUser(order.userId) ? `order.hold.buyback:${order.id}` : orderHoldIdempotencyKey(order.id);
+}
+
+/** The one terminal release (sequence 0) of a buyback order, on the ledger's `postRecipe` door. A customer order's is `orderHoldRelease`. */
+export function buybackReleaseCall(order: { readonly id: string; readonly holdAsset: string }, amount: Amount): PostRecipeCall {
+  return {
+    recipe: 'buybackOrderHoldRelease',
+    input: { orderId: order.id, quoteAsset: order.holdAsset, amount: formatAmount(amount), sequence: 0 },
+  };
 }

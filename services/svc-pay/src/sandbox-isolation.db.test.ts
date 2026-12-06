@@ -1,3 +1,4 @@
+import { payLedgerOver } from './ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +20,7 @@ import {
   userAvailable,
   parseAmount as amt,
   type AccountRef,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import { PayService } from './payment-service.js';
 import { createPayRouter } from './router.js';
@@ -98,7 +99,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
       new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
       new BankPayoutAbsentAdapter(),
     ]);
-    pay = new PayService(sql, ledger as LedgerClient, rails, {});
+    pay = new PayService(sql, payLedgerOver(ledger as MemoryLedgerBook), rails, {});
   }, 30_000);
 
   afterAll(async () => {
@@ -317,7 +318,7 @@ describe('sandbox payments cannot reach the live book', { timeout: 30_000 }, () 
     const api = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger as LedgerClient, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger as MemoryLedgerBook), rails, { operatorCreditRails: [] }),
     ).createCaller({
       principal,
       service: null,

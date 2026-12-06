@@ -4,7 +4,7 @@
  * Compliance publishes the posting thresholds per fiat currency in
  * `P2P_POSTING_THRESHOLDS`, a JSON object:
  *
- *   { "EUR": { "minKycTier": "basic", "minCompletedOrders": "5", "minCompletionRatePct": "90" }, "USD": "none" }
+ *   { "EUR": { "minKycTier": "basic", "minCompletedOrders": "5", "minCompletionRatePct": "90", "maxOnlineAds": "20" }, "USD": "none" }
  *
  *   · a fiat with thresholds: every one must be met to post an ad in it;
  *   · "none": compliance says there is no posting threshold for that fiat, so
@@ -17,7 +17,9 @@
  *
  * Every threshold is a string: the tier a name from `KYC_TIERS`, the order
  * count a whole number, the completion rate a percent with at most two places.
- * The rate is compared in hundredths of a percent, never as a float.
+ * The rate is compared in hundredths of a percent, never as a float; a 0% target is met by anyone, with or without
+ * finished orders. `maxOnlineAds` is the fiat market's quota: how many open ads one person may hold in that fiat, so
+ * a new one is posted only while fewer are open.
  *
  * `postingChecks` is the one place a check is judged, so the checklist the form
  * shows and the refusal at post can never disagree.
@@ -46,6 +48,8 @@ export interface FiatPostingThreshold {
   readonly minKycTier?: KycTier;
   readonly minCompletedOrders?: string;
   readonly minCompletionRatePct?: string;
+  /** The fiat market's quota of open (active or paused) ads per person, a whole number. */
+  readonly maxOnlineAds?: string;
 }
 
 export type PostingThresholds =
@@ -59,7 +63,7 @@ export type FiatPostingPolicy = (typeof POSTING_POLICIES)[number];
 const FIAT = /^[A-Z]{3}$/;
 const COUNT = /^\d{1,9}$/;
 const PERCENT = /^\d{1,3}(?:\.\d{1,2})?$/;
-const THRESHOLD_KEYS = new Set(['minKycTier', 'minCompletedOrders', 'minCompletionRatePct']);
+const THRESHOLD_KEYS = new Set(['minKycTier', 'minCompletedOrders', 'minCompletionRatePct', 'maxOnlineAds']);
 
 /** A percent string ("90", "95.24") in hundredths of a percent, or null when it is not one. */
 export function percentHundredths(value: string): number | null {
@@ -73,15 +77,17 @@ function parseThreshold(value: unknown): FiatPostingThreshold | 'none' | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const entries = Object.entries(value);
   if (entries.length === 0 || entries.some(([key]) => !THRESHOLD_KEYS.has(key))) return null;
-  const { minKycTier, minCompletedOrders, minCompletionRatePct } = value as Record<string, unknown>;
+  const { minKycTier, minCompletedOrders, minCompletionRatePct, maxOnlineAds } = value as Record<string, unknown>;
   if (minKycTier !== undefined && !(typeof minKycTier === 'string' && (KYC_TIERS as readonly string[]).includes(minKycTier))) return null;
   if (minCompletedOrders !== undefined && !(typeof minCompletedOrders === 'string' && COUNT.test(minCompletedOrders))) return null;
   if (minCompletionRatePct !== undefined && !(typeof minCompletionRatePct === 'string' && percentHundredths(minCompletionRatePct) !== null))
     return null;
+  if (maxOnlineAds !== undefined && !(typeof maxOnlineAds === 'string' && COUNT.test(maxOnlineAds))) return null;
   return {
     ...(minKycTier === undefined ? {} : { minKycTier: minKycTier as KycTier }),
     ...(minCompletedOrders === undefined ? {} : { minCompletedOrders }),
     ...(minCompletionRatePct === undefined ? {} : { minCompletionRatePct }),
+    ...(maxOnlineAds === undefined ? {} : { maxOnlineAds }),
   };
 }
 
@@ -127,6 +133,8 @@ export interface PostingFacts {
   readonly countedOrders: number;
   /** Lifetime completion rate as a percent string, shown to the person, or null when no order has an outcome. */
   readonly completionRatePct: string | null;
+  /** The person's open ads in the fiat, read only when the fiat publishes a quota. */
+  readonly openAds: number;
 }
 
 function judge(id: PostingCheckId, met: boolean, current: string, required: string): PostingCheck {
@@ -152,12 +160,19 @@ export function postingChecks(threshold: FiatPostingThreshold, facts: PostingFac
     const required = threshold.minCompletionRatePct;
     // completed / counted >= required%, as completed * 10000 >= required in hundredths * counted: exact, so a rate that
     // rounds up to the target (89.995% shown as 90.00) does not meet a 90% threshold.
-    const met = BigInt(facts.completedOrders) * 10_000n >= BigInt(percentHundredths(required)!) * BigInt(facts.countedOrders);
+    const target = BigInt(percentHundredths(required)!);
+    const met = BigInt(facts.completedOrders) * 10_000n >= target * BigInt(facts.countedOrders);
     checks.push(
-      facts.countedOrders === 0 || facts.completionRatePct === null
-        ? { id: 'completion_rate', state: 'unknown', current: null, required, reason: 'p2p.completion_rate_none' }
-        : judge('completion_rate', met, facts.completionRatePct, required),
+      target === 0n
+        ? { id: 'completion_rate', state: 'met', current: facts.completionRatePct, required, reason: 'posting.met' }
+        : facts.countedOrders === 0 || facts.completionRatePct === null
+          ? { id: 'completion_rate', state: 'unknown', current: null, required, reason: 'p2p.completion_rate_none' }
+          : judge('completion_rate', met, facts.completionRatePct, required),
     );
+  }
+  if (threshold.maxOnlineAds !== undefined) {
+    const required = threshold.maxOnlineAds;
+    checks.push(judge('online_ads', facts.openAds < Number(required), String(facts.openAds), required));
   }
   return checks;
 }

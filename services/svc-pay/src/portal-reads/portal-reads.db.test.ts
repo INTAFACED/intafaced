@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -6,7 +7,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger, parseAmount, recipes, type LedgerClient } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount, recipes, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { maskDestination } from '../control/mask-destination.js';
 import { teamReadFromSql } from '../merchant-team-read.js';
@@ -96,7 +97,7 @@ describe('merchant portal reads', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
   let sql!: TestDatabase['sql'];
-  let ledger!: LedgerClient;
+  let ledger!: MemoryLedgerBook;
   let pay!: PayService;
   let router!: ReturnType<typeof createPayRouter>;
 
@@ -113,7 +114,7 @@ describe('merchant portal reads', () => {
     const rails = new RailRegistry([
       new CardSandboxAdapter({ secret: 'svc-pay-test-secret-at-least-32-characters', toleranceSeconds: 300 }),
     ]);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       checkoutRiskBand: 'low',
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
@@ -124,7 +125,7 @@ describe('merchant portal reads', () => {
     router = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
       null,
       undefined,
       undefined,

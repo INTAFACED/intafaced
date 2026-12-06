@@ -45,6 +45,22 @@ function rememberConnected(walletId: string): void {
     /* blocked storage: the page keeps it */
   }
 }
+const chainKey = (walletId: string) => `if.embedded-wallet.chain.${walletId}`;
+function keptChain(walletId: string): number | undefined {
+  try {
+    const kept = Number(sessionStorage.getItem(chainKey(walletId)));
+    return Number.isSafeInteger(kept) && kept > 0 ? kept : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function rememberChain(walletId: string, chainId: number): void {
+  try {
+    sessionStorage.setItem(chainKey(walletId), String(chainId));
+  } catch {
+    return;
+  }
+}
 
 /** The announcement for this wallet, or null when the page has no client that can reach its provider. */
 export function announcedWallet(
@@ -67,8 +83,10 @@ export function announcedWallet(
       client,
       walletId,
       address: wallet.address,
+      chainId: keptChain(walletId),
       authorised: wasConnected(walletId),
       onAuthorised: () => rememberConnected(walletId),
+      onChain: (chainId) => rememberChain(walletId, chainId),
     }),
   };
   providers.set(key, made);
@@ -88,7 +106,7 @@ export function EmbeddedWalletAnnouncer() {
   const provider = read?.provider ?? null;
   const wallet = read?.wallet ?? null;
   const name = provider?.test || wallet?.test ? t('announceNameTest') : t('announceName');
-  const announced = provider && wallet ? announcedWallet(provider, wallet, name) : null;
+  const announced = provider && wallet ? announcedWallet(provider, wallet, name, embeddedWalletClient) : null;
   const target = typeof window === 'undefined' ? null : window;
   useEventListener(target, 'eip6963:requestProvider', () => {
     if (announced && target) announce(target, announced);

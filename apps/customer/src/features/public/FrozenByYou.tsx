@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useTimeout } from '../../shared/outside';
 import type { AccountRestriction } from '@intafaced/contracts/identity-account-status';
 import { Button } from '@intafaced/ui/lit';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { accountStatusCopy, selfFreezeCopy } from '../account';
 import { frozenByYouCopy } from './frozen-by-you-copy';
 
@@ -31,11 +32,7 @@ export function FrozenByYou({
   const liftAt = lift === null ? NaN : Date.parse(lift);
   const [now, setNow] = useState(() => Date.now());
   // The page turns to "reactivate now" when the wait ends while it is open.
-  useEffect(() => {
-    if (!(liftAt > now)) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(liftAt - now + 50, 2 ** 31 - 1));
-    return () => clearTimeout(timer);
-  }, [liftAt, now]);
+  useTimeout(() => setNow(Date.now()), liftAt > now ? Math.min(liftAt - now + 50, 2 ** 31 - 1) : null, now);
   // An owner wait identity could not state reads as unset, never as open.
   const liftKey = Number.isNaN(liftAt) ? 'liftUnset' : liftAt > now ? 'liftAt' : 'liftNow';
   return (

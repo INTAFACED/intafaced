@@ -23,12 +23,14 @@
  * 5. Reads the funder's mainnet USDC again; a drop over `MAX_MAINNET_SPEND_USDC` exits 1 and says so.
  * Prints only addresses, amounts and the venue's answers.
  */
-import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { compare, formatAmount, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   HL_TESTNET_API_URL,
   HyperliquidTestnetUserVenue,
+  InMemoryNonceSource,
   USER_SIGNED_TYPES,
   recoverTypedDataSigner,
   spotSendAction,
@@ -51,6 +53,10 @@ export const MAX_MAINNET_SEND_USDC = parseAmount('0.01');
 export const MAX_MAINNET_SPEND_USDC = parseAmount('1.02');
 /** Runs ever, this one included: the owner allowed about 2 USDC in all. More need his yes again. */
 export const MAX_RUNS_EVER = 2;
+/** Hand-back retries on transient 429/5xx/network errors (each retry re-reads the fresh balance first). */
+const MAX_HANDBACK_ATTEMPTS = 5;
+/** Durable committed activation record next to this script (prevents Actions run expiry/deletion from resetting the cap). */
+const DEFAULT_ACTIVATIONS_FILE = fileURLToPath(new URL('./faucet-activations.json', import.meta.url));
 /** Arbitrum One: the chain id the venue's own front signs mainnet user actions under. */
 const MAINNET_SIGNATURE_CHAIN_ID = '0xa4b1';
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -72,6 +78,27 @@ export type ActivateExit = 0 | 1 | 2;
 
 export class ActivationRefusal extends Error {}
 
+/** Read the durable committed activation record; fails closed if missing or malformed. */
+function readCommittedActivationCount(env: Readonly<Record<string, string | undefined>>): number {
+  const filePath = (env.HL_ACTIVATIONS_FILE ?? '').trim() || DEFAULT_ACTIVATIONS_FILE;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(filePath, 'utf8'));
+  } catch (error) {
+    throw new ActivationRefusal(`could not read durable activation record (${(error as Error).message}).`);
+  }
+  const activations = (parsed as { activations?: unknown })?.activations;
+  if (!Array.isArray(activations)) throw new ActivationRefusal('durable activation record has no activations array.');
+  const ids = new Set<number>();
+  for (const entry of activations) {
+    const runId = (entry as { runId?: unknown })?.runId;
+    if (!Number.isInteger(runId) || (runId as number) <= 0)
+      throw new ActivationRefusal('durable activation record contains an entry without a positive integer runId.');
+    ids.add(runId as number);
+  }
+  return ids.size;
+}
+
 /** The run's inputs, checked. Throws `ActivationRefusal` naming the one input that is wrong; never echoes the key. */
 export function readActivateInputs(env: Readonly<Record<string, string | undefined>>): { key: `0x${string}`; amountText: string } {
   const raw = (env.HL_TESTNET_FUNDER_KEY ?? '').trim();
@@ -80,9 +107,11 @@ export function readActivateInputs(env: Readonly<Record<string, string | undefin
   if (!isHexKey(key)) throw new ActivationRefusal('HL_TESTNET_FUNDER_KEY is not a 32-byte hex key (its value is not shown).');
   const soFar = (env.HL_ACTIVATIONS_SO_FAR ?? '').trim();
   if (!/^\d+$/.test(soFar)) throw new ActivationRefusal(`HL_ACTIVATIONS_SO_FAR must be the count of earlier runs (got "${soFar}").`);
-  if (Number(soFar) >= MAX_RUNS_EVER)
+  const committed = readCommittedActivationCount(env);
+  const effectiveRuns = Math.max(Number(soFar), committed);
+  if (effectiveRuns >= MAX_RUNS_EVER)
     throw new ActivationRefusal(
-      `${soFar} runs already; at most ${MAX_RUNS_EVER} ever spend mainnet USDC, and more need the owner's yes again.`,
+      `${effectiveRuns} runs already; at most ${MAX_RUNS_EVER} ever spend mainnet USDC, and more need the owner's yes again.`,
     );
   const amountText = (env.HL_ACTIVATE_AMOUNT ?? '0.01').trim();
   if (!/^\d+(\.\d{1,2})?$/.test(amountText) || /^0+(\.0+)?$/.test(amountText))
@@ -174,13 +203,13 @@ async function info(fetchImpl: FetchLike, url: string, body: Record<string, unkn
   }
 }
 
-async function mainnetUsdcToken(fetchImpl: FetchLike): Promise<string> {
-  const meta = (await info(fetchImpl, `${HL_MAINNET_API_URL}/info`, { type: 'spotMeta' })) as {
+async function usdcToken(fetchImpl: FetchLike, baseUrl: string, network: string): Promise<string> {
+  const meta = (await info(fetchImpl, `${baseUrl}/info`, { type: 'spotMeta' })) as {
     tokens?: { name?: unknown; tokenId?: unknown }[];
   };
   const usdc = meta.tokens?.find((t) => t.name === 'USDC');
   if (!usdc || typeof usdc.tokenId !== 'string' || !/^0x[0-9a-fA-F]{32}$/.test(usdc.tokenId))
-    throw new Error("mainnet's spotMeta lists no tokenId for USDC");
+    throw new Error(`${network}'s spotMeta lists no tokenId for USDC`);
   return `USDC:${usdc.tokenId}`;
 }
 
@@ -213,14 +242,16 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
   const freshAddr = fresh.address.toLowerCase();
   out(`faucet activate: funder ${funderAddr}, fresh address ${freshAddr} (its key lives only in this run)`);
 
-  // Reads first; nothing has moved if any of them fails.
+  // Reads first; nothing has moved if any of them fails (including testnet's USDC spot tokenId).
   let mainBefore: Amount;
   let token: string;
+  let testToken: string;
   let funderTestPerps: boolean;
   let funderTestBefore: Amount;
   try {
     mainBefore = await mainnetUsdc(fetchImpl, funderAddr);
-    token = await mainnetUsdcToken(fetchImpl);
+    token = await usdcToken(fetchImpl, HL_MAINNET_API_URL, 'mainnet');
+    testToken = await usdcToken(fetchImpl, testnet, 'testnet');
     funderTestPerps = await wantsPerps(fetchImpl, testnet, funderAddr);
     funderTestBefore = await (funderTestPerps ? perpUsdcFree : spotUsdcFree)(fetchImpl, testnet, funderAddr);
   } catch (error) {
@@ -277,11 +308,15 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
     return 1;
   }
 
-  // The faucet claim, retried while the testnet has not yet seen the mainnet account.
+  const readFreshBalance = async (): Promise<{ perps: boolean; balance: Amount }> => {
+    const perps = await perpUsdcFree(fetchImpl, testnet, freshAddr);
+    const spot = await spotUsdcFree(fetchImpl, testnet, freshAddr);
+    return compare(perps, spot) >= 0 ? { perps: true, balance: perps } : { perps: false, balance: spot };
+  };
   let claimed: Amount = ZERO;
   let freshPerps = true;
-  for (let i = 0; i < 20 && compare(claimed, ZERO) === 0; i += 1) {
-    if (i % 4 === 0) {
+  for (let i = 0; i < 40 && compare(claimed, ZERO) === 0; i += 1) {
+    if (i < 20 && i % 4 === 0) {
       try {
         const answer = await info(fetchImpl, HL_TESTNET_DRIP_URL, { type: 'claimDrip', user: freshAddr });
         out(`claimDrip ${freshAddr}: ${typeof answer === 'string' ? answer : JSON.stringify(answer)}`);
@@ -290,10 +325,9 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
       }
     }
     try {
-      const perps = await perpUsdcFree(fetchImpl, testnet, freshAddr);
-      const spot = await spotUsdcFree(fetchImpl, testnet, freshAddr);
-      freshPerps = compare(perps, spot) >= 0;
-      claimed = freshPerps ? perps : spot;
+      const b = await readFreshBalance();
+      freshPerps = b.perps;
+      claimed = b.balance;
     } catch {
       // read again
     }
@@ -306,30 +340,76 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
   }
   const where = freshPerps ? 'perps' : 'spot';
   const amount = floorCents(claimed);
-  out(`testnet: ${freshAddr} holds ${formatAmount(claimed)} TEST USDC (${where}); sending ${formatAmount(amount)} to the funder`);
-
-  // The fresh key sends it all to the funder, on the testnet only (the builders refuse any other chain).
-  const nonce = BigInt(clock().getTime());
   const amountText = formatAmount(amount);
-  let testToken = '';
-  if (!freshPerps) {
-    const meta = (await info(fetchImpl, `${testnet}/info`, { type: 'spotMeta' })) as { tokens?: { name?: unknown; tokenId?: unknown }[] };
-    const usdc = meta.tokens?.find((t) => t.name === 'USDC');
-    testToken = `USDC:${String(usdc?.tokenId ?? '')}`;
+  out(`testnet: ${freshAddr} holds ${formatAmount(claimed)} TEST USDC (${where}); sending ${amountText} to the funder`);
+
+  const nonceSource = new InMemoryNonceSource();
+  let sendAmount = amount;
+  let sendPerps = freshPerps;
+  let handedBack = false;
+  let lastSent: Awaited<ReturnType<typeof postExchange>> | null = null;
+  for (let attempt = 0; attempt < MAX_HANDBACK_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) {
+      await sleep(2_000 * 2 ** (attempt - 1));
+      let reread: { perps: boolean; balance: Amount } | null = null;
+      for (let r = 0; r < 3 && !reread; r += 1) {
+        try {
+          reread = await readFreshBalance();
+        } catch {
+          if (r < 2) await sleep(1_000);
+        }
+      }
+      if (!reread) {
+        out(`testnet hand-back retry ${attempt + 1}: could not re-read ${freshAddr}; waiting before sending again`);
+        continue;
+      }
+      const left = floorCents(reread.balance);
+      if (compare(left, ZERO) === 0) {
+        out(`testnet hand-back: ${freshAddr} now holds ${formatAmount(reread.balance)} TEST USDC; earlier send landed`);
+        handedBack = true;
+        break;
+      }
+      sendPerps = reread.perps;
+      sendAmount = left;
+    }
+    const nonce = await nonceSource.next(freshAddr, clock().getTime());
+    const tryAmountText = formatAmount(sendAmount);
+    const { action, typedData } = sendPerps
+      ? usdSendAction(funderAddr, tryAmountText, BigInt(nonce))
+      : spotSendAction(funderAddr, testToken, tryAmountText, BigInt(nonce));
+    const signature = await fresh.sign({ hash: typedDataDigest(typedData) });
+    lastSent = await postExchange(
+      fetchImpl,
+      testnet,
+      JSON.stringify({ action, nonce: Number(nonce), signature: splitSignature(signature), vaultAddress: null, expiresAfter: null }),
+    );
+    out(`testnet ${String(action.type)} ${tryAmountText} TEST USDC ${freshAddr} -> ${funderAddr}: ${lastSent.text}`);
+    if (lastSent.ok) {
+      handedBack = true;
+      break;
+    }
+    if (lastSent.text.startsWith('refused')) {
+      try {
+        const check = await readFreshBalance();
+        if (compare(floorCents(check.balance), ZERO) === 0) handedBack = true;
+      } catch {
+        handedBack = false;
+      }
+      break;
+    }
   }
-  const { action, typedData } = freshPerps
-    ? usdSendAction(funderAddr, amountText, nonce)
-    : spotSendAction(funderAddr, testToken, amountText, nonce);
-  const signature = await fresh.sign({ hash: typedDataDigest(typedData) });
-  const sent = await postExchange(
-    fetchImpl,
-    testnet,
-    JSON.stringify({ action, nonce: Number(nonce), signature: splitSignature(signature), vaultAddress: null, expiresAfter: null }),
-  );
-  out(`testnet ${String(action.type)} ${amountText} TEST USDC ${freshAddr} -> ${funderAddr}: ${sent.text}`);
+  if (!handedBack && lastSent !== null && !lastSent.text.startsWith('refused')) {
+    await sleep(2_000);
+    try {
+      const check = await readFreshBalance();
+      if (compare(floorCents(check.balance), ZERO) === 0) handedBack = true;
+    } catch {
+      handedBack = false;
+    }
+  }
 
   let funderTestAfter = funderTestBefore;
-  for (let i = 0; i < 10 && sent.ok; i += 1) {
+  for (let i = 0; i < 10 && handedBack; i += 1) {
     try {
       funderTestAfter = await (funderTestPerps ? perpUsdcFree : spotUsdcFree)(fetchImpl, testnet, funderAddr);
     } catch {
@@ -340,7 +420,7 @@ export async function runActivate(deps: ActivateDeps): Promise<ActivateExit> {
   }
   out(`after: funder ${formatAmount(funderTestAfter)} TEST USDC on the testnet (was ${formatAmount(funderTestBefore)})`);
   const withinCap = await spentCheck();
-  if (!sent.ok || compare(sub(funderTestAfter, funderTestBefore), amount) < 0) {
+  if (!handedBack || compare(sub(funderTestAfter, funderTestBefore), amount) < 0) {
     err(`faucet activate: the funder was not seen credited ${amountText}; the TEST USDC may stay at ${freshAddr}.`);
     return 1;
   }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { PayFailure } from './volt/parts';
@@ -34,11 +34,13 @@ export function ValidatePayment({ trade, pay, onChecked }: { trade: Trade; pay: 
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   // undefined: not confirmed yet; null: no factor on the account, so the check goes without one and svc-p2p decides.
   const [approval, setApproval] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
+  const [order, setOrder] = useState({ id: trade.id, status: trade.status });
+  if (order.id !== trade.id || order.status !== trade.status) {
+    setOrder({ id: trade.id, status: trade.status });
     setPending(false);
     setFailure(null);
     setApproval(undefined);
-  }, [trade.id, trade.status]);
+  }
   const validation = trade.paymentValidation;
   const blocker = validation === undefined ? 'unread' : validation.blocker;
   const covered = useResource((signal) => pay.releaseStepUpWindow(signal), `pay:release-step-up:${trade.sellerId}`);

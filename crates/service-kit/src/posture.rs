@@ -9,6 +9,10 @@ use crate::money::js_trim;
 
 pub const PRODUCTION_POSTURE_REFUSE_CODE: &str = "config.dev_material_in_production_posture";
 pub const S2S_BODY_BIND_REFUSE_CODE: &str = "config.s2s_body_bind_not_required";
+pub const LOCAL_TEST_FIXTURE_REFUSE_CODE: &str = "config.local_test_fixture_outside_dev_test";
+
+const BETA_POSTURE_ENV: &str = "INTAFACED_BETA_POSTURE";
+const BETA_POSTURE_VALUE: &str = "test-networks";
 
 const KNOWN_DEV_PRIVATE_KEYS: [&str; 20] = [
     "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
@@ -444,6 +448,68 @@ pub fn assert_production_posture(env: &BTreeMap<String, String>) -> Result<(), E
     Err(EnvError { message, issues })
 }
 
+fn is_beta_posture(env: &BTreeMap<String, String>) -> bool {
+    env.get("APP_ENV").map(String::as_str) == Some("staging")
+        && env.get(BETA_POSTURE_ENV).map(String::as_str) == Some(BETA_POSTURE_VALUE)
+}
+
+/// `localTestFixtureIssues(env)` (`packages/config/src/local-test-guard.ts`).
+pub fn local_test_fixture_issues(env: &BTreeMap<String, String>) -> Result<Vec<String>, EnvError> {
+    if explicit_dev_or_test(env.get("APP_ENV").map(String::as_str)) {
+        return Ok(Vec::new());
+    }
+    let mut issues = Vec::new();
+    if crate::access::screening_fail_closed_is_explicitly_off(env) {
+        issues.push(format!(
+            "{} is set to an explicit off value (screening would let unscreened regions through)",
+            crate::access::SCREENING_FAIL_CLOSED_ENV
+        ));
+    }
+    if !is_beta_posture(env) {
+        let screening_issues =
+            crate::access::screening_list_stand_in_issues(env).map_err(|message| EnvError {
+                issues: vec![message.clone()],
+                message,
+            })?;
+        issues.extend(screening_issues);
+    }
+    if env
+        .get(crate::access::TEST_BUSINESS_BLOCKS_ENV)
+        .is_some_and(|v| !js_trim(v).is_empty())
+    {
+        issues.push(format!(
+            "{} is set (a TEST business block)",
+            crate::access::TEST_BUSINESS_BLOCKS_ENV
+        ));
+    }
+    if env
+        .get("LOCAL_TEST_KMS")
+        .is_some_and(|v| !js_trim(v).is_empty())
+    {
+        issues.push("LOCAL_TEST_KMS is set".to_owned());
+    }
+    Ok(issues)
+}
+
+/// `assertNoLocalTestFixtures(env)` (`packages/config/src/local-test-guard.ts`): local-test stand-ins refuse outside
+/// explicit `APP_ENV` `dev` or `test`. Unset or empty `APP_ENV` counts as NOT dev.
+pub fn assert_no_local_test_fixtures(env: &BTreeMap<String, String>) -> Result<(), EnvError> {
+    let issues = local_test_fixture_issues(env)?;
+    if issues.is_empty() {
+        return Ok(());
+    }
+    let shown = match env.get("APP_ENV").map(String::as_str) {
+        None | Some("") => "<unset>",
+        Some(a) => a,
+    };
+    let message = format!(
+        "LOCAL-TEST STAND-INS ARE NOT ALLOWED HERE (APP_ENV={shown}, {LOCAL_TEST_FIXTURE_REFUSE_CODE}). Refusing to start.\n\
+         Stand-ins are only allowed when APP_ENV is exactly \"dev\" or \"test\". An unset APP_ENV counts as NOT dev.\n  - {}",
+        issues.join("\n  - ")
+    );
+    Err(EnvError { message, issues })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -516,5 +582,94 @@ mod tests {
             ]))
             .is_ok()
         );
+    }
+
+    #[test]
+    fn local_test_fixtures_refuse_outside_explicit_dev_or_test() {
+        let stand_ins: [&[(&str, &str)]; 6] = [
+            &[("INTAFACED_SCREENING_FAIL_CLOSED", "off")],
+            &[
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+                ("INTAFACED_SANCTIONS_LIST_SOURCE", "counsel-memo"),
+            ],
+            &[
+                ("INTAFACED_SANCTIONS_REGIONS", "KP:reason"),
+                ("INTAFACED_SANCTIONS_LIST_SOURCE", "test-fixture-list"),
+            ],
+            &[
+                ("INTAFACED_SANCTIONS_REGIONS", "KP:reason"),
+                ("INTAFACED_SANCTIONS_LIST_SOURCE", "local-test:sanctions"),
+            ],
+            &[("INTAFACED_TEST_BUSINESS_BLOCKS", "TEST:AA")],
+            &[("LOCAL_TEST_KMS", "1")],
+        ];
+
+        for app_env in [Some("staging"), Some("prod"), None, Some("")] {
+            for stand_in in stand_ins {
+                let mut m = env(stand_in);
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                let err = assert_no_local_test_fixtures(&m).unwrap_err();
+                assert!(
+                    err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE),
+                    "APP_ENV={app_env:?} stand_in={stand_in:?}: {}",
+                    err.message
+                );
+            }
+        }
+
+        for app_env in ["dev", "test"] {
+            for stand_in in stand_ins {
+                let mut m = env(stand_in);
+                m.insert("APP_ENV".to_owned(), app_env.to_owned());
+                assert!(assert_no_local_test_fixtures(&m).is_ok());
+            }
+        }
+
+        // Real list and XK-only list are allowed everywhere; unset screening list is not this guard's job.
+        for app_env in [Some("staging"), Some("prod"), None] {
+            for ok in [
+                &[][..],
+                &[
+                    ("INTAFACED_SANCTIONS_REGIONS", "KP:UN ref,XK:counsel ref"),
+                    ("INTAFACED_SANCTIONS_LIST_SOURCE", "counsel-memo-2026-10"),
+                ],
+                &[
+                    ("INTAFACED_SANCTIONS_REGIONS", "XK:counsel ref"),
+                    ("INTAFACED_SANCTIONS_LIST_SOURCE", "counsel-memo-2026-10"),
+                ],
+            ] {
+                let mut m = env(ok);
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                assert!(assert_no_local_test_fixtures(&m).is_ok());
+            }
+        }
+
+        // Beta posture allows the ZZ screening list while still refusing fail-closed=off, LOCAL_TEST_KMS and TEST business blocks.
+        assert!(
+            assert_no_local_test_fixtures(&env(&[
+                ("APP_ENV", "staging"),
+                ("INTAFACED_BETA_POSTURE", "test-networks"),
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+                ("INTAFACED_SANCTIONS_LIST_SOURCE", "test-fixture"),
+            ]))
+            .is_ok()
+        );
+        for forbidden in [
+            ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+            ("LOCAL_TEST_KMS", "1"),
+            ("INTAFACED_TEST_BUSINESS_BLOCKS", "TEST:AA"),
+        ] {
+            let err = assert_no_local_test_fixtures(&env(&[
+                ("APP_ENV", "staging"),
+                ("INTAFACED_BETA_POSTURE", "test-networks"),
+                forbidden,
+            ]))
+            .unwrap_err();
+            assert!(err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE));
+        }
     }
 }

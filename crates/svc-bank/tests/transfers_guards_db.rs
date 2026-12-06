@@ -375,6 +375,25 @@ impl Bank {
         })
     }
 
+    /// [`Self::with`] under another partner wiring: `LEDGER_CUSTODY_LAYER` switched.
+    fn with_partner<T>(
+        &self,
+        partner: &PartnerWiring,
+        now: i64,
+        f: impl FnOnce(&Deps<'_>) -> T,
+    ) -> T {
+        let custody = partner.custody(&self.store);
+        f(&Deps {
+            store: &self.store,
+            ledger: &self.book,
+            custody: &custody,
+            partner,
+            spaces: &self.spaces,
+            w: &self.wiring,
+            now: Instant(now),
+        })
+    }
+
     fn sweep(&self, at: i64) -> Vec<Result<(), String>> {
         self.with(at, |d| holds::sweep(d, 10))
     }
@@ -1200,4 +1219,36 @@ fn the_region_notice_names_a_blocked_region_its_authority_and_the_owners_wording
     );
     let anon = send(&b, "safety.regionNotice", None, Vec::new()).ok();
     assert_eq!(text(&anon, "blocked"), "false");
+}
+
+#[test]
+fn with_the_custody_layer_off_a_hold_is_never_set_aside_on_svc_ledger_it_refuses_no_partner_bank_and_stays_owed()
+ {
+    let Some(db) = db() else { return };
+    let b = setup(&db, Some(30));
+    set_hold(&b, BOB);
+    b.book.fail_next("pay.recv.hold:");
+    b.pay(CY, BOB, "recv-off-1", "5", None);
+    assert_eq!(state_of(&b, "recv-off-1"), "placing");
+    let posts = b.book.posts("pay.recv.");
+    let off = PartnerWiring {
+        custody_layer: "off".to_owned(),
+        ..partner()
+    };
+    // The sweep reports each step's refusal by its words: `bank.no_partner_bank`'s.
+    let swept = b.with_partner(&off, now(), |d| holds::sweep(d, 10));
+    assert_eq!(
+        swept,
+        vec![Err(
+            "No banking partner holds this money, and INTAFACED holds no customer money, so nothing was moved."
+                .to_owned()
+        )]
+    );
+    assert_eq!(
+        b.book.posts("pay.recv."),
+        posts,
+        "nothing may reach svc-ledger"
+    );
+    assert_eq!(b.book.held(BOB, "recv-off-1"), "0");
+    assert_eq!(state_of(&b, "recv-off-1"), "placing");
 }

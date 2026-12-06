@@ -23,6 +23,7 @@ import {
   type VenueSignature,
 } from '@intafaced/venue-contracts';
 import { agentAddressFor } from './agent-key.js';
+import { agentValidUntil } from './server-agent-keys.js';
 import {
   netFunding,
   NO_LIMITS,
@@ -92,6 +93,7 @@ export type AgentAccountCode =
   | 'agents.order_size_cap_exceeded'
   | 'agents.leverage_cap_exceeded'
   | 'agents.daily_loss_cap_reached'
+  | 'agents.daily_loss_uncounted'
   // The assistant's connection and orders (agent-orders.ts, J-agents-21 #6 #7 #10).
   | 'agents.key_unknown'
   | 'agents.key_revoked'
@@ -542,12 +544,16 @@ export class AgentAccounts {
             refusal = o.refusal;
             a = await this.abandoned(a);
           } else {
+            const validUntil =
+              stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
+                ? stored.prepared.intent.validUntil
+                : agentValidUntil(a.createdAt, venue.venue.agentValidityMaxMs);
             next = await this.nextFor(
               principal,
               a,
               'approve_agent',
               this.subOf(a),
-              { kind: 'approve_agent', agentAddress: a.agentAddress, agentName: a.name, validUntil: null },
+              { kind: 'approve_agent', agentAddress: a.agentAddress, agentName: a.name, validUntil },
               approveKey(a.accountId),
             );
           }

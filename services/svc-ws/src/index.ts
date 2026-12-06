@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { urlForLog } from '@intafaced/config';
 import { JetStreamEventBus, type Subscription } from '@intafaced/events';
 import { JAVA_ENV } from '@intafaced/sbe-codec';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
@@ -10,6 +11,7 @@ import { NativeL3Hub } from './depth/l3-hub.js';
 import { DepthPoller } from './depth/poller.js';
 import { HttpMarketRegistry, UnionMarketRegistry } from './depth/registry.js';
 import { HttpDepthSource } from './depth/source.js';
+import { VenueBookPush } from './depth/venue-push.js';
 import {
   VenueMarketRegistry,
   VenueOrEngineCandleSource,
@@ -19,6 +21,7 @@ import {
 } from './venue-source.js';
 import { registerRoutes } from './routes.js';
 import { TradeHub } from './trade/hub.js';
+import { VenueTradesPush } from './trade/venue-push.js';
 import { subscribeTradeTape } from './trade/source.js';
 import { PrivateOrderHub } from './private/hub.js';
 import { PositionsStream } from './private/positions-stream.js';
@@ -67,7 +70,7 @@ registerProcessHooks(
 /**
  * svc-ws — live public market data (§5.2 ws.gateway).
  *
- * ── Why this is its own service ─────────────────────────────────────────
+ * ── Why this is its own service
  *
  * The two other candidates both fail the same test.
  *
@@ -210,8 +213,19 @@ const tradeHub = new TradeHub(
     muxMaxConnections: env.WS_MUX_MAX_SEATS,
     recentLimit: env.WS_TRADE_RECENT_LIMIT,
     ensureKnownMarket: (marketId) => hub.ensureKnownMarket(marketId),
+    onWatched: (markets) => venueTrades.want(markets),
   },
   app.log,
+);
+
+const venueTrades = new VenueTradesPush(
+  { tradeUrl: env.TRADE_URL, log: app.log },
+  {
+    prints: (_marketId, prints) => {
+      for (const print of prints) tradeHub.ingestVenue(print);
+    },
+    status: (marketId, code) => tradeHub.status(marketId, code),
+  },
 );
 
 /**
@@ -457,10 +471,19 @@ const busLifecycle = createBusLifecycle({
   },
 });
 
+const venueBooks = new VenueBookPush(
+  { tradeUrl: env.TRADE_URL, log: app.log },
+  {
+    book: (snapshot) => poller.pushed(snapshot),
+    down: (marketId, err) => poller.pushDown(marketId, err),
+  },
+);
+
 const poller = new DepthPoller(
   source,
   hub,
   {
+    push: { books: venueBooks, engine: engineSource },
     intervalMs: env.WS_POLL_INTERVAL_MS,
     depthLimit: env.WS_DEPTH_LIMIT,
     marketsRefreshMs: env.WS_MARKETS_REFRESH_MS,
@@ -493,7 +516,8 @@ registerRoutes(app, {
   source,
   depthLimit: env.WS_DEPTH_LIMIT,
   serviceName: env.SERVICE_NAME,
-  upstream: env.MATCHING_URL,
+  // GET /ready shows the engine as scheme and host only, the way the boot log does.
+  upstream: urlForLog(env.MATCHING_URL) ?? '',
   enabled: isEnabled,
   // Mutable getters: lifecycle flips these when reconnect lands.
   tradesBus: busLifecycle.tradesBus,
@@ -526,7 +550,7 @@ registerSbeStatusDoor(app, {
  */
 await hub.refreshMarkets().catch((err: unknown) => {
   app.log.warn(
-    { err: String(err), listing: env.TRADE_URL, engine: env.MATCHING_URL },
+    { err: String(err), listing: urlForLog(env.TRADE_URL), engine: urlForLog(env.MATCHING_URL) },
     'svc-ws: could not read the market list at boot — will retry on the timer',
   );
 });
@@ -594,8 +618,9 @@ muxPoller.start();
 app.log.info(
   {
     port: env.HTTP_PORT,
-    upstream: env.MATCHING_URL,
-    listing: env.TRADE_URL,
+    // Scheme and host only: a credential in either URL never reaches the log.
+    upstream: urlForLog(env.MATCHING_URL),
+    listing: urlForLog(env.TRADE_URL),
     markets: hub.knownMarkets.length,
     depthLimit: env.WS_DEPTH_LIMIT,
     pollMs: env.WS_POLL_INTERVAL_MS,
@@ -623,6 +648,7 @@ registerSignalShutdown(
     stopPoller() {
       poller.stop();
       muxPoller.stop();
+      venueTrades.stop();
     },
     stopBus() {
       return busLifecycle.stop();

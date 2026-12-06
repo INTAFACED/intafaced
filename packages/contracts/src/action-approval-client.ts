@@ -50,8 +50,11 @@ export interface IdentityApprovalClientOptions {
   /** Builds the calling service's own error type. */
   readonly fail: (message: string, code: typeof ACTION_APPROVAL_CONSUME_FAILED) => Error;
   readonly timeoutMs?: number;
-  /** Present once the service has a signing key and S2S is on; absent keeps the call on the shared secret alone. */
-  readonly s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
+  /**
+   * Present once the service has a signing key and S2S is on; undefined keeps the call on the shared secret alone.
+   * Required so every caller passes its key: a client built without it is refused by identity's keypair door.
+   */
+  readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
 }
 
 /**

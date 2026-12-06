@@ -14,6 +14,7 @@ import { CLASS_RULE, CLASS_WORDS, categoryHandoff, postCategory } from '@/lib/me
 import { CopyButton } from './copy-button';
 import { RefusalBlock } from './registry-form';
 import { StateBlock } from './ui';
+import { endSentence } from '@/lib/sentence';
 
 interface FormValues {
   key: string;
@@ -63,13 +64,13 @@ function changeOf(values: FormValues, expectedVersion: number | null): { change:
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const where = issue?.path.join('.') ?? '';
-    return { problem: `Check ${where ? `"${where}"` : 'the form'}: ${issue?.message ?? 'it does not read as a category'}.` };
+    return { problem: endSentence(`Check ${where ? `"${where}"` : 'the form'}: ${issue?.message ?? 'it does not read as a category'}`) };
   }
   return { change: parsed.data };
 }
 
 /** One change summarised the same way on both founders' screens. */
-export function CategorySummary({ change }: { change: CategoryPolicyPreviewInput }) {
+function CategorySummary({ change }: { change: CategoryPolicyPreviewInput }) {
   return (
     <dl className="mp-kv mp-kv--summary" data-testid="category-summary">
       <div>

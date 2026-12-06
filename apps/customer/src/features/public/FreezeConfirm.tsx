@@ -1,5 +1,7 @@
 // volt-room: /freeze/confirm
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { useMounted } from '../../shared/outside';
+import { useLinkToken } from '../../shared/link-token';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
@@ -21,19 +23,11 @@ type Done = { since: string; firstUse: boolean; frozenNow: boolean };
 export function FreezeConfirm() {
   const { t } = freezeConfirmCopy.useCopy();
   const { api } = useSession();
-  const token = useRef(new URLSearchParams(location.hash.slice(1)).get('token')?.trim() ?? '').current;
+  const token = useLinkToken('hash');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    mounted.current = true;
-    if (location.hash || location.search) history.replaceState(history.state, '', location.pathname);
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   async function freeze() {
     if (busy) return;

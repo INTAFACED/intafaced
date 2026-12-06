@@ -99,3 +99,44 @@ describe('admin boot refuses an invalid HSTS setting', () => {
     expect(exit).not.toHaveBeenCalled();
   });
 });
+
+describe('admin boot refuses local-test stand-ins outside explicit dev/test (#4611)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ['staging', 'staging'],
+    ['prod', 'prod'],
+    ['unset', undefined],
+    ['empty', ''],
+  ] as const)('exits 1 under APP_ENV=%s on INTAFACED_SCREENING_FAIL_CLOSED=off and ZZ list', async (_label, appEnv) => {
+    const base: Record<string, unknown> = { NEXT_RUNTIME: 'nodejs', ADMIN_SESSION_SECRET: REAL };
+    if (appEnv !== undefined) base.APP_ENV = appEnv;
+
+    for (const standIn of [
+      { INTAFACED_SCREENING_FAIL_CLOSED: 'off' },
+      { INTAFACED_SANCTIONS_REGIONS: 'ZZ:local-test-stand-in', INTAFACED_SANCTIONS_LIST_SOURCE: 'counsel-memo' },
+    ]) {
+      const exit = vi.fn();
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await register({ ...base, ...standIn }, exit);
+      expect(exit).toHaveBeenCalledExactlyOnceWith(1);
+      expect(String(error.mock.calls[0]?.[0])).toContain('config.local_test_fixture_outside_dev_test');
+      error.mockRestore();
+    }
+  });
+
+  it.each(['dev', 'test'])('starts under APP_ENV=%s with local-test stand-ins', async (appEnv) => {
+    const exit = vi.fn();
+    await register(
+      {
+        NEXT_RUNTIME: 'nodejs',
+        APP_ENV: appEnv,
+        ADMIN_SESSION_SECRET: REAL,
+        INTAFACED_SCREENING_FAIL_CLOSED: 'off',
+        INTAFACED_SANCTIONS_REGIONS: 'ZZ:local-test-stand-in',
+      },
+      exit,
+    );
+    expect(exit).not.toHaveBeenCalled();
+  });
+});

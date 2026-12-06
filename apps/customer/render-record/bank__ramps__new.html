@@ -59,15 +59,13 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -100,11 +98,7 @@
 <p class="lt-description">Choose how to pay in. Each way shows its fee and when the money arrives, as the bank quoted it.</p>
 </div>
 </header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
-<div class="lt-stack">
+<div class="lt-room-section">
 <div data-testid="money-bank-nav">
 <p class="lt-hint">
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.money.bank">Money / Bank</span>
@@ -121,6 +115,11 @@
 <a href="/bank/business" class="lt-tab">Business</a>
 </nav>
 </div>
+</div>
+<div class="lt-body">
+<div class="lt-grid lt-grid-flow">
+<div class="lt-col-main">
+<section class="lt-region" data-region="step" aria-label="This step">
 <div class="lt-stack" data-testid="add-money">
 <section aria-labelledby="_r_3_">
 <h2 id="_r_3_">What to add</h2>
@@ -130,35 +129,41 @@
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 </section>
+</div>
+</section>
+</div>
+<div class="lt-col-side">
+<section class="lt-region" data-region="summary" aria-label="Summary">
+<div class="lt-stack">
 <section aria-labelledby="_r_4_">
 <h2 id="_r_4_">Money that came in</h2>
 <p class="lt-hint">Your latest payments in, newest first, with when each arrived and when you can use it.</p>
 <div class="lt-stack">
 <div data-testid="incoming-payments">
 <div class="lt-rows">
-<div class="lt-row lt-row-between" data-testid="incoming-line">
-<div class="lt-stack-tight">
+<div class="lt-row lt-row-between lt-row-nowrap" data-testid="incoming-line">
+<div class="lt-stack-tight lt-grow">
 <strong>From maya</strong>
 <small class="lt-muted">Arrived 14 Oct, 09:15. Available to use since then.</small>
 </div>
 <span class="lt-num" dir="ltr">50 USDT</span>
 </div>
-<div class="lt-row lt-row-between" data-testid="incoming-line">
-<div class="lt-stack-tight">
+<div class="lt-row lt-row-between lt-row-nowrap" data-testid="incoming-line">
+<div class="lt-stack-tight lt-grow">
 <strong>Transfer from another person</strong>
 <small class="lt-muted">Arrived 13 Oct, 12:00. Available to use since then.</small>
 </div>
 <span class="lt-num" dir="ltr">15 USDT</span>
 </div>
-<div class="lt-row lt-row-between" data-testid="incoming-line">
-<div class="lt-stack-tight">
+<div class="lt-row lt-row-between lt-row-nowrap" data-testid="incoming-line">
+<div class="lt-stack-tight lt-grow">
 <strong>Deposit</strong>
 <small class="lt-muted">Arrived 12 Oct, 10:00. Available to use since then.</small>
 </div>
 <span class="lt-num" dir="ltr">1,000 USDT</span>
 </div>
-<div class="lt-row lt-row-between" data-testid="incoming-line">
-<div class="lt-stack-tight">
+<div class="lt-row lt-row-between lt-row-nowrap" data-testid="incoming-line">
+<div class="lt-stack-tight lt-grow">
 <strong>TEST funds</strong>
 <small class="lt-muted">Arrived 10 Oct, 06:00. Available to use since then.</small>
 </div>
@@ -192,10 +197,7 @@
 </div>
 </section>
 </div>
-</div>
 </section>
-</div>
-<div class="lt-col-side">
 </div>
 </div>
 </div>
@@ -248,5 +250,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

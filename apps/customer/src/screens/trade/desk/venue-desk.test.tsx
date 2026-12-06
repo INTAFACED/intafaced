@@ -1,11 +1,25 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+
+// The venue header's email notice reads the session; a static render runs no effect, so identity is never asked.
+vi.mock('../../../features/session', async (actual) => ({
+  ...(await actual<typeof import('../../../features/session')>()),
+  useSession: () => ({ api: {}, userId: 'u1' }),
+}));
+// The trading access identity's kyc.status gives; a static render reads none, so each test sets the one it draws.
+const access = vi.hoisted(() => ({ now: 'loading' as 'loading' | 'unread' | 'verified' | 'verify' | 'review' }));
+vi.mock('./venue-access', async (actual) => ({
+  ...(await actual<typeof import('./venue-access')>()),
+  useTradeAccess: () => access.now,
+}));
 import { OrdersTable } from '../../../features/trade/venue/VenueKit';
 import { builderApproved, requiredBuilderFeeBps } from '../../../features/trade/venue/VenueReview';
 import type { AsOf, OrderIntent, VenueMarket, VenueOrder, VenuePreview, VenueUp } from '../../../features/trade/venue-api';
+import { finishedSpotOrders } from './venue-order-reads';
 import { VenueReviewRows } from './VenueReviewRows';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
 import { WithdrawalLine } from './VenueAccountPanel';
+import { onVenuePriceRule } from '@intafaced/contracts/venue-price';
 import {
   deskTif,
   gtdClientId,
@@ -17,6 +31,7 @@ import {
   listedPlaces,
   offeredTif,
   tagProblem,
+  ownClientIdProblem,
   valueOf,
   venueSelfTrade,
   intentOf,
@@ -147,6 +162,26 @@ describe('the client id held for retry', () => {
     expect(draft.keyFor({ ...limitBuy, price: '60000.2' })).not.toBe(changed);
   });
 
+  it('the person’s own client order id is the key, whatever the order: a changed order under it goes to the door to refuse (J-cex-spot-02 #5)', () => {
+    let now = 1_500;
+    const draft = new HeldDraft(OWNER, MARKET.symbol, () => now++);
+    const own = draft.keyFor({ ...limitBuy });
+    const first = draft.hold(limitBuy, null, 'my-bot-7').key;
+    expect(first).toBe('order:0x1234567890abcdef1234567890abcdef1234abcd:btc-usdc:own-my-bot-7');
+    expect(first).not.toBe(own);
+    // Another price under the same id is the same key: the desk never mints its way past the door's conflict.
+    expect(draft.hold({ ...limitBuy, price: '60000.2' }, null, 'my-bot-7').key).toBe(first);
+    draft.settle(first);
+    expect(draft.hold(limitBuy, null, ' my-bot-7 ').key).toBe(first);
+    // Blank is the desk's own minted id, never the own one.
+    expect(draft.hold(limitBuy, null, '').key).not.toBe(first);
+    expect(ownClientIdProblem('')).toBe(false);
+    expect(ownClientIdProblem('my-bot-7')).toBe(false);
+    expect(ownClientIdProblem('my bot')).toBe(true);
+    expect(ownClientIdProblem('a:b')).toBe(true);
+    expect(ownClientIdProblem('x'.repeat(33))).toBe(true);
+  });
+
   it('a market order’s worst price is held with its key: polled best prices never change the intent sent for a key', () => {
     let now = 2_000;
     const draft = new HeldDraft(OWNER, MARKET.symbol, () => now++);
@@ -211,7 +246,10 @@ describe('the review’s lines are the venue’s', () => {
     expect(shown).toMatch(/Our builder fee None: the venue charges no builder fee on a spot buy/);
     expect(shown).toContain('Fee role Maker');
     expect(shown).toContain('Time in force Good till cancelled');
-    expect(html).toContain('data-testid="client-order-id">order:0xowner:btc-usdc:abc1<');
+    // The key carries the wallet address: held on the line for the order it sends, never drawn.
+    expect(html).toContain('data-order-key="order:0xowner:btc-usdc:abc1"');
+    expect(shown).not.toContain('order:0xowner');
+    expect(shown).toContain('Sent once Held under one order id: a retry can’t place it twice');
     expect(shown).toMatch(/As of \S+ \S+ 2026, \d{1,2}:\d{2}/);
     expect(shown).toContain('TEST');
   });
@@ -477,6 +515,29 @@ describe('a person not verified for trading', () => {
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Deposit<\/button>/);
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Withdraw<\/button>/);
   });
+
+  it('held by the checks (J-cex-spot-01 #2 and #3): each order button off with "under review", never the way to Verify or why', () => {
+    access.now = 'review';
+    try {
+      const status = { available: true, venue: { id: 'test-venue', displayName: 'TEST venue' }, test: true, builder: null } as VenueUp;
+      const html = renderToStaticMarkup(<VenueVerifyDesk status={status} symbol="BTC-USDC" />);
+      const shown = text(html);
+      expect(html).toContain('data-testid="if-desk" data-market="BTC-USDC" data-venue="on" data-access="review"');
+      expect(html).toMatch(
+        /<button[^>]*disabled[^>]*aria-describedby="dk-reason-buy"[^>]*>|<button[^>]*aria-describedby="dk-reason-buy"[^>]*disabled/,
+      );
+      expect(shown.match(/Your account is under review/g)).toHaveLength(2);
+      expect(shown).toContain('Orders wait until the review is done. Nothing was sent.');
+      expect(shown).not.toContain('Verify your identity first');
+      expect(shown).not.toContain('Verify now');
+      expect(html).not.toContain('href="/verification"');
+      expect(shown).not.toMatch(/screen|sanction|watch ?list/i);
+      expect(html).toMatch(/<section[^>]*aria-label="Your venue account"[^>]*data-access="review"/);
+      expect(shown).toContain('open once the review is done');
+    } finally {
+      access.now = 'loading';
+    }
+  });
 });
 
 describe('an order the desk placed that filled (J-cex-spot-01 #8)', () => {
@@ -498,23 +559,52 @@ describe('an order the desk placed that filled (J-cex-spot-01 #8)', () => {
     reduceOnly: false,
   });
 
-  it('stays listed as the venue reads it, Filled, with nothing to cancel; an open one keeps Cancel', () => {
+  const rowsOf = (html: string) =>
+    [...html.matchAll(/<tr[^>]*data-client-order-id="(0x\w+)"[^>]*>(.*?)<\/tr>/g)].map((m) => ({ id: m[1], body: m[2]! }));
+  const open = (value: VenueOrder[]) => ({ value, asOf: '2026-11-12T00:00:00.000Z' }) as AsOf<VenueOrder[]>;
+
+  it('is listed as a finished order, Filled, with nothing to cancel; a cancelled one keeps Cancel again', () => {
     const html = renderToStaticMarkup(
       <OrdersTable
-        orders={{ value: [order('0xopen', 'open', '0', '60')], asOf: '2026-11-12T00:00:00.000Z' } as AsOf<VenueOrder[]>}
+        orders={null}
         test
         onCancel={() => undefined}
-        cancelled={[]}
-        filled={[order('0xdone', 'filled', '0.001', '0'), order('0xopen', 'filled', '0.001', '0'), order('0xpart', 'open', '0', '60')]}
+        finished={[order('0xdone', 'filled', '0.001', '0'), order('0xgone', 'canceled', '0', '0')]}
       />,
     );
-    const row = (id: string) => /<tr[^>]*data-client-order-id="(0x\w+)"[^>]*>(.*?)<\/tr>/g;
-    const rows = [...html.matchAll(row(''))].map((m) => ({ id: m[1], body: m[2] }));
-    // The open order once (its open record wins), the filled one once; a non-filled read-back is never listed here.
-    expect(rows.map((r) => r.id)).toEqual(['0xopen', '0xdone']);
-    expect(rows[1]!.body).toMatch(/data-cell="status"[^>]*><bdi>Filled<\/bdi>/);
-    expect(rows[1]!.body).not.toContain('<button');
-    expect(rows[0]!.body).toContain('Cancel');
+    expect(html).toContain('data-testid="venue-finished-orders"');
+    const rows = rowsOf(html);
+    expect(rows.map((r) => r.id)).toEqual(['0xdone', '0xgone']);
+    expect(rows[0]!.body).toMatch(/data-cell="status"[^>]*><bdi>Filled<\/bdi>/);
+    expect(rows[0]!.body).not.toContain('<button');
+    expect(rows[1]!.body).toContain('Cancel again');
+  });
+
+  it('only finished spot orders are kept, each once: no working order and no perpetual one (#13538)', () => {
+    const markets = [
+      { symbol: 'BTC-USDC', kind: 'spot' },
+      { symbol: 'BTC-PERP', kind: 'perpetual' },
+    ] as VenueMarket[];
+    const read = [
+      order('0xgone', 'canceled', '0', '0'),
+      order('0xdone', 'filled', '0.001', '0'),
+      order('0xdone', 'filled', '0.001', '0'),
+      order('0xpart', 'partially_filled', '0.0005', '30'),
+      { ...order('0xperp', 'filled', '0.001', '0'), symbol: 'BTC-PERP' },
+    ];
+    expect(finishedSpotOrders(read, markets).map((o) => o.venueClientOrderId)).toEqual(['0xgone', '0xdone']);
+  });
+
+  it('Open orders names an open perpetual order as one (#13538)', () => {
+    const html = renderToStaticMarkup(
+      <OrdersTable
+        orders={open([order('0xspot', 'open', '0', '60'), { ...order('0xperp', 'open', '0', '60'), symbol: 'BTC-PERP' }])}
+        test
+        onCancel={() => undefined}
+        isPerpetual={(symbol) => symbol === 'BTC-PERP'}
+      />,
+    );
+    expect(rowsOf(html).map((r) => r.body.includes('Perpetual'))).toEqual([false, true]);
   });
 });
 
@@ -578,5 +668,25 @@ describe('J-cex-spot-02: placing safely on the venue desk', () => {
     } finally {
       Object.defineProperty(globalThis, 'sessionStorage', { value: before, configurable: true });
     }
+  });
+});
+
+describe('a price the venue refuses for its significant figures is refused on the ticket', () => {
+  const CAPPED = { ...MARKET, tickSize: '0.001', priceSignificantFigures: 5 } as VenueMarket;
+  const buy = (price: string): TicketFields => ({ side: 'buy', type: 'limit', price, amount: '0.1' });
+  const venueTakes = (price: string) => onVenuePriceRule(price, CAPPED.tickSize, 'down') === price;
+
+  it('95000.001 is off the step at that price, as the venue says; 95001 and 9500.1 are on it', () => {
+    expect(venueTakes('95000.001')).toBe(false);
+    expect(ticketProblem(buy('95000.001'), CAPPED, null)).toBe('price_step');
+    expect(ticketProblem(buy('95001'), CAPPED, null)).toBeNull();
+    expect(ticketProblem(buy('95001.000'), CAPPED, null)).toBeNull();
+    expect(ticketProblem(buy('9500.1'), CAPPED, null)).toBeNull();
+    expect(ticketProblem(buy('9500.12'), CAPPED, null)).toBe('price_step');
+    expect(ticketProblem(buy('123456'), CAPPED, null)).toBeNull();
+  });
+
+  it('a market that publishes no cap keeps its tick alone', () => {
+    expect(ticketProblem(limitBuy, MARKET, null)).toBeNull();
   });
 });

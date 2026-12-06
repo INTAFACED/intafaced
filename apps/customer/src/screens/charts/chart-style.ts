@@ -7,7 +7,8 @@
  */
 import type { Candle } from '../../data/types';
 import { chartValue } from '../../shared/chart-value';
-import { toSeconds } from '../trade/chart/chart-data';
+import type { DeskChartMode } from './chart-look';
+import { toBar, toLinePoint, toSeconds } from '../trade/chart/chart-data';
 
 export const CHART_STYLES = ['candles', 'bars', 'line', 'area', 'columns', 'heikin-ashi'] as const;
 export type ChartStyle = (typeof CHART_STYLES)[number];
@@ -134,4 +135,29 @@ export function rebasePoints(points: readonly DrawnPoint[], base: number): Drawn
     }
     return out;
   });
+}
+
+/** The library's MismatchDirection.NearestRight: when no point sits at the asked index, the next one after it. */
+const NEAREST_RIGHT = 1;
+
+/**
+ * The value the library holds for a series' own first point (a bar's close, a line's value). Logical index 0 is the
+ * chart's shared time scale, not the series': with a compared market whose bars start at another time, one of the two
+ * has no point there, so the read takes the series' first point at or after it.
+ */
+export function firstHeldValue(series: { dataByIndex(index: number, mismatchDirection?: number): unknown }): number | undefined {
+  const at = series.dataByIndex(0, NEAREST_RIGHT) as Partial<Record<'close' | 'value', number>> | null | undefined;
+  const value = at ? (at.close ?? at.value) : undefined;
+  return typeof value === 'number' ? value : undefined;
+}
+
+/**
+ * The main series' points for the candles from index `from` on. Heikin Ashi bars are worked from every bar before them, so
+ * the whole run is worked and its tail taken; a column takes the up colour when it closed at or above its open.
+ */
+export function mainPoints(mode: DeskChartMode, candles: readonly Candle[], from: number, c: { up: string; down: string }): unknown[] {
+  if (mode === 'heikin-ashi') return heikinAshi(candles).slice(from);
+  const tail = candles.slice(from);
+  if (mode === 'columns') return tail.map((x) => ({ ...toLinePoint(x), color: chartValue(x.c) >= chartValue(x.o) ? c.up : c.down }));
+  return mode === 'line' || mode === 'area' ? tail.map(toLinePoint) : tail.map(toBar);
 }

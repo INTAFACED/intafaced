@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueGatedContract, VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
+import { flatFrame } from './flat-frame.test-util';
 import { deskCopy } from './desk-copy';
 import { ticketCopy } from './ticket-copy';
 import { tabsCopy } from './tabs-copy';
@@ -23,8 +24,14 @@ const mockState: {
   owner: '0x1111111111111111111111111111111111111111',
 };
 
-vi.mock('../../../features/protocol/wallet/use-polled', () => ({
-  usePolled: (_fn: unknown, key: string) => {
+// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
+vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
+  useDailyLoss: () => ({ status: 'empty' }),
+}));
+vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
+  useVenueRead: (_fn: unknown, key: string) => {
     if (key === 'venue-markets')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list')
@@ -144,7 +151,7 @@ function render(node: React.ReactElement) {
 
 describe('/trade/futures compact gating layout and plain copy (#6177)', () => {
   it('omits the empty Contracts panel when perpetuals exist and renders the gated list as one compact strip above the desk', () => {
-    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />);
+    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />);
 
     expect(host.querySelector('[data-testid="venue-contracts"]')).toBeNull();
 
@@ -168,7 +175,7 @@ describe('/trade/futures compact gating layout and plain copy (#6177)', () => {
 
   it('keeps the Contracts empty notice and gated list when no perpetuals are listed', () => {
     mockState.markets = [];
-    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={null} />);
+    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={null} frame={flatFrame} />);
 
     expect(host.querySelector('[data-testid="venue-contracts"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="venue-no-contract"]')?.textContent).toContain('No futures contract is listed');
@@ -210,5 +217,72 @@ describe('/trade/futures compact gating layout and plain copy (#6177)', () => {
       expect(line, line).not.toMatch(/\b(the|this|futures|trading) service\b/i);
     }
     expect(futuresRefusal({ code: 'trade.futures_disabled' }).code).toBe('trade.futures_disabled');
+  });
+});
+
+describe('the desk’s Long and Short bring the ticket into view and keep it there while the desk loads (#12137)', () => {
+  // happy-dom lays nothing out: the ticket's place on the page is `ticketTop`, and the page's scroll is the root's.
+  let ticketTop = 0;
+  const scrolls: Element[] = [];
+  const realScroll = Element.prototype.scrollIntoView;
+  const realRect = Element.prototype.getBoundingClientRect;
+  let ticketEl: Element | null = null;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'Date'] });
+    ticketTop = 1500;
+    scrolls.length = 0;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolls.push(this);
+    };
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const top = this === ticketEl ? ticketTop : 0;
+      return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    };
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    Element.prototype.scrollIntoView = realScroll;
+    Element.prototype.getBoundingClientRect = realRect;
+    ticketEl = null;
+  });
+
+  function tapShort() {
+    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="ETH-PERP" frame={flatFrame} />);
+    const bar = host.querySelector('[data-testid="flat-sides"]');
+    expect(bar).not.toBeNull();
+    ticketEl = host.querySelector('[data-testid="venue-wallet"]')!.parentElement;
+    const short = [...bar!.querySelectorAll('button')].find((b) => b.textContent === 'Short')!;
+    scrolls.length = 0;
+    act(() => short.click());
+    expect(scrolls).toEqual([ticketEl]);
+  }
+
+  it('follows the ticket when panels above it finish loading after the tap and push it down', () => {
+    tapShort();
+    // The chart, book and tape load after the tap: the ticket moves 2,000 px further down the page.
+    ticketTop += 2000;
+    act(() => vi.advanceTimersByTime(200));
+    expect(scrolls.length).toBe(2);
+    expect(scrolls[1]).toBe(ticketEl);
+    // Nothing moves again: no further scroll.
+    act(() => vi.advanceTimersByTime(500));
+    expect(scrolls.length).toBe(2);
+  });
+
+  it('lets go once the person scrolls the page themselves', () => {
+    tapShort();
+    act(() => window.dispatchEvent(new Event('wheel')));
+    ticketTop += 2000;
+    act(() => vi.advanceTimersByTime(500));
+    expect(scrolls.length).toBe(1);
+  });
+
+  it('lets go once the desk has had time to load', () => {
+    tapShort();
+    act(() => vi.advanceTimersByTime(10_000));
+    ticketTop += 2000;
+    act(() => vi.advanceTimersByTime(500));
+    expect(scrolls.length).toBe(1);
   });
 });

@@ -25,6 +25,7 @@ import {
   StaffForm,
   ThreeDsForm,
 } from './actions';
+import { PartFailed } from '../part-failed';
 import '../desk.css';
 
 /**
@@ -32,16 +33,6 @@ import '../desk.css';
  * rows. The programme is the TEST card simulator on every stack today, and every surface here says so.
  */
 
-export function Failed({ part, testId }: { part: Extract<Part<unknown>, { kind: 'failed' }>; testId: string }) {
-  return (
-    <div className="adm-callout" data-tone={part.forbidden || part.notBuilt ? 'warn' : 'danger'} role="status" data-testid={testId}>
-      <strong>{part.forbidden ? 'Access refused' : 'This part could not be read'}</strong>
-      <p>{part.message}</p>
-      {part.code && <p className="dk-muted">Code: {part.code}</p>}
-      <p className="dk-muted">Nothing is shown here rather than a guess.</p>
-    </div>
-  );
-}
 const TestMark = ({ test }: { test: boolean }) => (test ? <span className="dk-badge">TEST</span> : null);
 
 function Section({ id, title, intro, children }: { id: string; title: string; intro: string; children: ReactNode }) {
@@ -141,7 +132,13 @@ export function CardProgrammeDesk({
   query: string;
   search: Part<Cardholder[]> | null;
 }) {
-  if (desk.kind === 'failed') return <Failed part={desk} testId="cp-failed" />;
+  if (desk.kind === 'failed')
+    return (
+      <div className="dk-stack">
+        <h2>Card programme</h2>
+        <PartFailed part={desk} testId="cp-failed" />
+      </div>
+    );
   const d = desk.data;
   const s = d.settings;
   return (
@@ -265,7 +262,7 @@ export function CardProgrammeDesk({
         {search === null ? (
           <CardholderRows rows={d.cardholders} />
         ) : search.kind === 'failed' ? (
-          <Failed part={search} testId="cp-search-failed" />
+          <PartFailed part={search} testId="cp-search-failed" />
         ) : (
           <CardholderRows rows={search.data} />
         )}
@@ -367,7 +364,7 @@ export function CardProgrammeDesk({
 }
 
 export function AuthorizationDetail({ asOf, part }: { asOf: string; part: Part<Authorization> }) {
-  if (part.kind === 'failed') return <Failed part={part} testId="cp-authorization-failed" />;
+  if (part.kind === 'failed') return <PartFailed part={part} testId="cp-authorization-failed" />;
   const a = part.data;
   return (
     <div className="dk-stack" data-testid="cp-authorization">
@@ -431,7 +428,7 @@ export function AuthorizationDetail({ asOf, part }: { asOf: string; part: Part<A
 }
 
 export function CardholderPage({ asOf, part, figures }: { asOf: string; part: Part<CardholderDetail>; figures: Part<ProgrammeFigures> }) {
-  if (part.kind === 'failed') return <Failed part={part} testId="cp-cardholder-failed" />;
+  if (part.kind === 'failed') return <PartFailed part={part} testId="cp-cardholder-failed" />;
   const h = part.data;
   return (
     <div className="dk-stack" data-testid="cp-cardholder">
@@ -489,7 +486,7 @@ export function CardholderPage({ asOf, part, figures }: { asOf: string; part: Pa
       />
       <h3>The programme’s figures as the partner reports them</h3>
       {figures.kind === 'failed' ? (
-        <Failed part={figures} testId="cp-programme-figures-failed" />
+        <PartFailed part={figures} testId="cp-programme-figures-failed" />
       ) : (
         <Table
           testId="cp-programme-figures"

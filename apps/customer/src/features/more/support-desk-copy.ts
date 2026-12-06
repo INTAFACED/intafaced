@@ -2,7 +2,6 @@ import { defineCopy } from '../../shared/i18n';
 
 // English source only (the other languages fall back to it and say so). Plain words, one idea per sentence.
 export const deskCopy = defineCopy('support-desk', {
-  // Tabs
   tabsLabel: 'Support sections',
   tabHelp: 'Help articles',
   tabRequests: 'Your requests',
@@ -205,6 +204,7 @@ export const deskCopy = defineCopy('support-desk', {
     'This request already holds as many of your replies as it can take, so this one was not sent. Start a new request instead.',
   refuseCommentSecret:
     'That message looks like it holds a card number or a recovery phrase, so it was not sent. Never share those with anyone, including us. Take them out and send again.',
+  refuseReplyClosed: 'This request is closed, so it takes no replies. Your reply was not sent. Start a new request if you need more help.',
   refuseReplyChanged:
     'The request changed while you were writing, so this reply was not sent. Refresh the page, then send it again. Your words are still in the box.',
   refuseFeedbackRate: 'You have rated many answers in a short time, so this vote was not kept. Try again later.',

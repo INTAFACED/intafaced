@@ -1,5 +1,6 @@
 import {
   embeddedWalletKey,
+  type EmbeddedProviderOutcome,
   type EmbeddedWalletPasskey,
   type EmbeddedWalletProviderId,
   type ProtocolEmbeddedWalletProvider,
@@ -111,6 +112,52 @@ export async function embeddedWalletStatus(deps: EmbeddedWalletDeps, userId: str
   return { provider: wallet ? keptAt(wallet, setting) : providerInfo(setting), wallet };
 }
 
+/** One provider outcome the person's page reported, against the provider that keeps their recorded wallet. */
+export interface EmbeddedProviderOutcomeLine {
+  readonly msg: 'protocol.embedded_provider_outcome';
+  readonly provider: EmbeddedWalletProviderId;
+  readonly outcome: EmbeddedProviderOutcome;
+  readonly status: number | null;
+  readonly at: string;
+}
+
+/**
+ * Counts one signature outcome the person's page saw at their wallet's provider. Only a person with a recorded
+ * wallet at a provider outside the stack is counted, and the provider is the one their record names, never the page's
+ * word, so a page cannot report on a provider it does not sign at. Answers whether it was counted.
+ */
+export async function recordProviderOutcome(
+  deps: Pick<EmbeddedWalletDeps, 'store'> & { outcomes?: (line: EmbeddedProviderOutcomeLine) => void },
+  input: { userId: string; outcome: EmbeddedProviderOutcome; status: number | null; now: Date },
+): Promise<boolean> {
+  const wallet = await deps.store.find(input.userId);
+  if (!wallet || wallet.test || !deps.outcomes) return false;
+  deps.outcomes({
+    msg: 'protocol.embedded_provider_outcome',
+    provider: wallet.provider,
+    outcome: input.outcome,
+    status: input.status,
+    at: input.now.toISOString(),
+  });
+  return true;
+}
+
+/** The adapter that makes this person's wallet: the TEST provider when svc-identity routes them there, else the setting's. */
+async function adapterFor(setting: EmbeddedWalletSetting, forwarded: Record<string, string> | undefined) {
+  const adapter = readyAdapter(setting);
+  if (setting.kind !== 'ready' || !setting.testRoute) return adapter;
+  try {
+    return (await setting.testRoute.route(forwarded)) === 'test' ? setting.testRoute.adapter : adapter;
+  } catch (err) {
+    if (err instanceof ProviderUnavailableError)
+      throw new EmbeddedWalletRefusedError(
+        EMBEDDED_PROVIDER_DOWN,
+        `Your wallet provider (${err.providerName}) ${err.detail}, so no wallet was made. Nothing was made or recorded.`,
+      );
+    throw err;
+  }
+}
+
 function readyAdapter(setting: EmbeddedWalletSetting) {
   if (setting.kind === 'unset')
     throw new EmbeddedWalletRefusedError(
@@ -130,10 +177,11 @@ export async function createEmbeddedWallet(
   input: { userId: string; passkey: EmbeddedWalletPasskey; forwarded?: Record<string, string> },
   now: Date = new Date(),
 ): Promise<{ row: EmbeddedWalletRow; created: boolean }> {
-  const adapter = readyAdapter(deps.setting());
+  readyAdapter(deps.setting());
   // One wallet per person: the one already recorded comes back, and the provider is not asked again.
   const existing = await deps.store.find(input.userId);
   if (existing) return { row: existing, created: false };
+  const adapter = await adapterFor(deps.setting(), input.forwarded);
   const idempotencyKey = embeddedWalletKey(input.userId);
   let wallet;
   try {

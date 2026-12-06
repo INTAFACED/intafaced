@@ -20,7 +20,9 @@
  *    A destination in the venue's default account mode keeps perps margin apart from spot, and only perps USDC margins
  *    an order or qualifies a builder; so to such a destination the USDC goes to its perps balance (`usdSend`, then
  *    `sendAsset` spot to perps), and to a unified one (one balance for both) to spot, as above.
- * 4. Reads the destination's USDC there again until it has risen by the amount, or a short wait runs out.
+ * 4. Reads the destination's USDC there again until it has risen by the amount, or a short wait runs out, for logging.
+ *    Once the venue has accepted the send (`status: "ok"`), the run exits 0 even if the recipient's free balance moved
+ *    during read-back, so callers never re-send an accepted transfer.
  * Prints only addresses, amounts and the venue's answers. The key is never printed, logged or written.
  */
 import { pathToFileURL } from 'node:url';
@@ -56,7 +58,7 @@ export interface SendDeps {
   readonly err: (line: string) => void;
 }
 
-/** Exit codes: 0 sent and seen, 1 the venue refused, the funder is short, or the credit was not seen, 2 refused before anything was sent. */
+/** Exit codes: 0 accepted by the venue, 1 the venue refused or the funder is short, 2 refused before anything was sent. */
 export type SendExit = 0 | 1 | 2;
 
 class Refusal extends Error {}
@@ -255,8 +257,9 @@ export async function runSend(deps: SendDeps): Promise<SendExit> {
   }
   out(`after: funder ${fromAfter} spot USDC free, destination ${formatAmount(toAfter)} ${where}`);
   if (compare(toAfter, want) < 0) {
-    err(`testnet send: the venue said ok but the destination shows ${formatAmount(toAfter)}, not ${formatAmount(want)}, after 10 reads.`);
-    return 1;
+    out(
+      `testnet send: the venue accepted the transfer, though the destination shows ${formatAmount(toAfter)} free (expected at least ${formatAmount(want)}; the recipient may have moved or locked funds during read-back).`,
+    );
   }
   return 0;
 }

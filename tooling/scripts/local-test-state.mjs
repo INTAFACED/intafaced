@@ -34,6 +34,7 @@ export function localPgOsUser(env = process.env, uid = process.getuid?.()) {
 
 // The state folder rule lives in local-test-facts.mjs, so the journeys read it without this script.
 import { localStackState } from './local-test-facts.mjs';
+import { profileOff } from './local-stack-profile.mjs';
 
 export { localStackState };
 
@@ -77,7 +78,7 @@ export function stackCustodyOff(stateDir = localStackState()) {
 /**
  * The custody switch this stack starts its services with (OWNER 226, OWNER 288): `LOCAL_STACK_CUSTODY_LAYER` on a start,
  * `on` when unset, for the journeys marked Later: custody. Every service that carries `LEDGER_CUSTODY_LAYER` (svc-ledger,
- * svc-bank, svc-pay, svc-trade, svc-matching: local-stack-services/) takes this one value, so the stack never runs a
+ * svc-bank, svc-pay, svc-trade, svc-matching, svc-p2p, svc-support: local-stack-services/) takes this one value, so the stack never runs a
  * ledger and a book on different switches. `off` runs them as the launch build does (the beta, #11019).
  */
 export function startCustodyLayer(env = process.env) {
@@ -96,7 +97,7 @@ export function custodyLayerOf(records) {
 }
 
 /** The typed refusal the TEST tools give for a person's money on a custody-off stack (`local:fund`, the seed, the world). */
-export const CUSTODY_OFF_CODE = 'local_test.custody_layer_off';
+const CUSTODY_OFF_CODE = 'local_test.custody_layer_off';
 export function custodyOffRefusal(what) {
   return (
     `${CUSTODY_OFF_CODE}: ${what} refused. This stack runs LEDGER_CUSTODY_LAYER off, as the launch build will, so ` +
@@ -131,7 +132,7 @@ export function readKernelStart(pid, { platform = process.platform, read = fs.re
  * kernel's birth mark (readKernelStart, taken at spawn) is held to that mark exactly wherever the kernel reports one,
  * which is stricter than the 2-second allowance and immune to clock drift.
  */
-export function processStartMatches(startedAt, actual, kernelStart) {
+function processStartMatches(startedAt, actual, kernelStart) {
   if (typeof kernelStart === 'string' && kernelStart && typeof actual?.kernelStart === 'string') return actual.kernelStart === kernelStart;
   const recorded = typeof startedAt === 'number' ? startedAt : Date.parse(startedAt);
   return Number.isFinite(recorded) && Number.isFinite(actual?.startedAt) && Math.abs(actual.startedAt - recorded) <= 2000;
@@ -162,22 +163,64 @@ export function readProcessIdentity(pid) {
   return match ? { startedAt: Date.parse(match[1]), command: match[2], kernelStart: readKernelStart(pid) } : null;
 }
 
-/** Match the whole -D value, so a sibling directory with the same prefix cannot pass. */
-export function postgresProcessMatches(pgdata, startedAt, actual) {
+/**
+ * Match the whole -D value, so a sibling directory with the same prefix cannot pass. `kernelStart` is Postgres's own
+ * birth mark from readPostgresMark: with it the start is held to the mark exactly, as a service's is (#7488).
+ */
+export function postgresProcessMatches(pgdata, startedAt, actual, kernelStart) {
   return Boolean(
     actual?.command &&
     /^(?:\S*\/)?postgres\s/.test(actual.command) &&
     `${actual.command} `.includes(` -D ${pgdata} `) &&
-    processStartMatches(startedAt, actual),
+    processStartMatches(startedAt, actual, kernelStart),
   );
 }
+
+/**
+ * Postgres's kernel birth mark, kept beside the process records (#6418). pg_ctl starts Postgres, so no spawn of ours
+ * records it; the stack writes it right after its own `pg_ctl start -w`, or when the 2-second allowance has just found
+ * the running Postgres its own. Failure it prevents: on WSL ps's lstart reads 1 to 2 s off (one case 2.06 s) from the
+ * start time in postmaster.pid, so the gates refused the stack's own database with "postgres process was replaced".
+ * A mark is read only for the PID it names, so a stale file never vouches for another process.
+ */
+const postgresMarkFile = (stateDir) => path.join(stateDir, 'run', 'postgres-mark.json');
+export function readPostgresMark(stateDir) {
+  try {
+    const mark = JSON.parse(fs.readFileSync(postgresMarkFile(stateDir), 'utf8'));
+    return Number.isSafeInteger(mark?.pid) && mark.pid > 0 && typeof mark.kernelStart === 'string' && /^\d+$/.test(mark.kernelStart)
+      ? { pid: mark.pid, kernelStart: mark.kernelStart }
+      : null;
+  } catch {
+    return null;
+  }
+}
+/** Writes the mark through a rename (null removes it). */
+export function writePostgresMark(stateDir, mark) {
+  const file = postgresMarkFile(stateDir);
+  if (!mark) return fs.rmSync(file, { force: true });
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ pid: mark.pid, kernelStart: mark.kernelStart }), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+/** The mark's kernelStart when it names this PID, else undefined (the allowance decides). */
+export const postgresMarkFor = (mark, pid) => (mark && mark.pid === pid ? mark.kernelStart : undefined);
 
 const refuse = (reason) => {
   throw new Error(`refusing: selected local stack is not active (${reason})`);
 };
 
 /** Pure ownership check: stale files alone never authorize requests to fixed loopback ports. */
-export function assertStackOwnership({ stateDir, marker, records, postgres, processes, listeners, services = DEFAULT_SERVICES }) {
+export function assertStackOwnership({
+  stateDir,
+  marker,
+  records,
+  postgres,
+  postgresMark,
+  processes,
+  listeners,
+  services = DEFAULT_SERVICES,
+}) {
   if (marker?.kind !== 'intafaced-local-test-stack' || !path.isAbsolute(marker.repo ?? '')) refuse('invalid marker or checkout');
   const pgdata = path.join(stateDir, 'data', 'postgres');
   const [pgPid, pgDirectory, pgStarted, pgPort] = postgres;
@@ -188,7 +231,8 @@ export function assertStackOwnership({ stateDir, marker, records, postgres, proc
       pid: Number(pgPid),
       port: marker.ports.postgres,
       startedAt: Number(pgStarted) * 1000,
-      matches: (actual) => postgresProcessMatches(pgdata, Number(pgStarted) * 1000, actual),
+      kernelStart: postgresMarkFor(postgresMark, Number(pgPid)),
+      matches: (actual) => postgresProcessMatches(pgdata, Number(pgStarted) * 1000, actual, postgresMarkFor(postgresMark, Number(pgPid))),
     },
   ];
   for (const name of services) {
@@ -331,7 +375,7 @@ export function assertComposeOwnership({ marker, services, read = readComposeSta
 }
 
 /** Check selected Postgres and service PID/argv/start time/listeners without exposing their environment. */
-export function assertActiveLocalStack({ stateDir = localStackState(), services = DEFAULT_SERVICES } = {}) {
+export function assertActiveLocalStack({ stateDir = localStackState(), services = DEFAULT_SERVICES.filter((n) => !profileOff(n)) } = {}) {
   let marker, records, postgres;
   try {
     marker = JSON.parse(fs.readFileSync(path.join(stateDir, 'LOCAL-TEST-STACK.json'), 'utf8'));
@@ -379,7 +423,16 @@ export function assertActiveLocalStack({ stateDir = localStackState(), services 
       listeners.set(pid, new Set());
     } else if (line.startsWith('n') && listeners.has(pid)) listeners.get(pid).add(line.slice(1));
   }
-  return assertStackOwnership({ stateDir, marker, records, postgres, processes, listeners, services });
+  return assertStackOwnership({
+    stateDir,
+    marker,
+    records,
+    postgres,
+    postgresMark: readPostgresMark(stateDir),
+    processes,
+    listeners,
+    services,
+  });
 }
 
 /** Same file the local stack's identity process writes. */

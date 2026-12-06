@@ -9,20 +9,22 @@ import { hyperliquidForThisFile, openVenueDesk, sameDecimal, venueBalance, venue
 // smallest order value) the test network publishes to any wallet. The daily run on main
 // (.github/workflows/hl-venue-daily.yml) runs this file live and writes its recording; every other run replays that
 // recording strictly, and until the first one lands the file runs on the TEST venue simulator (hyperliquidForThisFile).
-// The step reads BTC-USDC's rules from the venue's own record and checks the desk against them, so the same words hold on
-// either venue: BTC-USDC is listed on both (the stack's TEST listing seed, tooling/scripts/local-stack-services/trade.mjs).
+// The step reads the pair's rules from the venue's own record and checks the desk against them, so the same words hold on
+// either venue. The pair is PURR-USDC on Hyperliquid, the one spot pair its test network trades every day, and BTC-USDC on
+// the simulator, which lists no PURR-USDC: the stack's TEST listing seed (tooling/scripts/local-stack-services/trade.mjs)
+// lists no BTC-USDC on the test network.
 //
 // Simulator-only, in J-cex-spot-04-venue.pw.mjs: #2 (the test network publishes no price band and no largest order:
 // packages/venue-hyperliquid/src/market-terms.ts), #5 (the test network's cap is 1000 open orders), #6 (its owner branch
 // blanks the stack's own settings, and its pairs are the simulator's TEST markets) and #7 (it rests a TEST order, which
 // needs a funded venue account). Every figure is TEST.
 const J = 'J-cex-spot-04';
-const SYMBOL = 'BTC-USDC';
-const BASE = 'BTC';
 const run = journeyState(`${J}-hl-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 test.describe.configure({ mode: 'default' });
 const venue = hyperliquidForThisFile(test, 'J-cex-spot-04-hl-venue');
+const SYMBOL = venue.kind === 'on' ? 'BTC-USDC' : 'PURR-USDC';
+const BASE = SYMBOL.split('-')[0];
 
 /**
  * TEST setup, not a journey step: a verified account and the wallet it signs with, the trader's own key on Hyperliquid
@@ -34,7 +36,8 @@ test.beforeAll(async ({ browser }) => {
   test.setTimeout(300_000);
   const page = await browser.newPage();
   try {
-    const account = await signUp(page, 'h04');
+    // Home reads the venue's prices, which this file's recording does not hold.
+    const account = await signUp(page, 'h04', { landing: '/verification' });
     await verify(page, account);
     run.reset({ account, walletKey: venue.key ? null : testWalletKey() });
   } finally {
@@ -83,9 +86,16 @@ test(`${J} #3 types an amount below the smallest order, or finer than the lot or
   await amountBox.pressSequentially(finer(own.lotSize, own.lotSize));
   await expect(amountBox).toHaveValue(own.lotSize);
 
+  // A fractional price past the venue's significant figures is off its step there, so "Too small" is read at a price
+  // the venue takes: the tick's figure cut to the market's significant figures.
+  const figures = own.priceSignificantFigures ?? null;
+  const priceTaken = figures && tickPlaces >= figures ? `1.${'1'.repeat(figures - 1)}` : priceOnTick;
+  await priceBox.fill(priceTaken);
+  await expect(priceBox).toHaveValue(priceTaken);
+
   // One lot at that price is below the venue's smallest order value: "Too small" in words, Buy disabled.
   const one = toUnits('1');
-  expect((toUnits(priceOnTick) * toUnits(own.lotSize)) / one).toBeLessThan(toUnits(own.minOrderNotional));
+  expect((toUnits(priceTaken) * toUnits(own.lotSize)) / one).toBeLessThan(toUnits(own.minOrderNotional));
   const note = buyForm(page).getByTestId('venue-ticket-below-min');
   await expect(note).toHaveText(`Too small: the smallest order is ${own.minOrderNotional} USDC. Nothing was previewed or sent.`);
   await expect(buyForm(page).getByRole('button', { name: `Buy ${BASE}`, exact: true })).toBeDisabled();

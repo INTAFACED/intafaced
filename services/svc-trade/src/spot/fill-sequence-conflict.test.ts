@@ -12,6 +12,7 @@ import { fillLegIdFor } from './ids.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 
 import { TradeError, type Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * ONE SEQUENCE, ONE MATCH — AND WHAT HAPPENS WHEN THAT STOPS BEING TRUE.
@@ -132,7 +133,7 @@ describe('svc-trade fill-sequence-conflict (H8a PG-hard)', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     perks = new StubPerks();
-    trade = new TradeService(sql, ledger, matching, perks, bus, {
+    trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -260,7 +261,7 @@ describe('svc-trade fill-sequence-conflict (H8a PG-hard)', () => {
   });
 
   it('the SAME match whose stored maker rebate differs from the one its placement now gives is refused by name, and pays nothing more', async () => {
-    trade = new TradeService(sql, ledger, matching, perks, bus, {
+    trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       feeSchedule: parseFeeScheduleJson(
         JSON.stringify({
           published: true,

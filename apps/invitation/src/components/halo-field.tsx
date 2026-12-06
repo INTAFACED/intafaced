@@ -8,7 +8,7 @@
 import type { ComponentProps } from 'react';
 
 import { cn } from '../lib/utils';
-import { Field, FieldContent, FieldDescription, FieldError, FieldLabel, FieldTitle } from './field';
+import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from './field';
 
 export type HaloFieldProps = ComponentProps<typeof Field>;
 
@@ -21,4 +21,3 @@ export const HaloFieldContent = FieldContent;
 export const HaloFieldDescription = FieldDescription;
 export const HaloFieldError = FieldError;
 export const HaloFieldLabel = FieldLabel;
-export const HaloFieldTitle = FieldTitle;

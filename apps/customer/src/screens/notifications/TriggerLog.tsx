@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { ServiceOffNotice } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../money/time';
+import { stamp } from '../../shared/time';
 import { alertsCopy } from './alerts-copy';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { LoadFailed, Loading } from './parts';

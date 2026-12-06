@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,7 +85,7 @@ describe('internal withdrawal settlement (real Postgres)', () => {
     beforeUserMoneyWithdrawal: async (ctx) => void seen.push({ rail: ctx.rail, replay: ctx.replay.kind }),
   };
   const service = (options: { guards?: PartialPayGuards; port?: BankInternalWithdrawalPort | null } = {}) =>
-    new UserMoneyService(db.sql, new MemoryLedger(), rails, {
+    new UserMoneyService(db.sql, payLedgerOver(new MemoryLedger()), rails, {
       operatorCreditRails: [],
       claimGuards: options.guards ? composeGuards(recorder, options.guards) : recorder,
       internalSettlement: options.port === null ? undefined : (options.port ?? bank.port),

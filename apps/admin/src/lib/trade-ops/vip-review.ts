@@ -90,7 +90,7 @@ function parseEvent(v: unknown): VipEvent | undefined {
   return { status: v.status, actorId: v.actorId, actorRole: v.actorRole, approverId: v.approverId, reason: v.reason, at: v.at };
 }
 
-export function parseVipApplication(v: unknown): VipApplication | null {
+function parseVipApplication(v: unknown): VipApplication | null {
   if (!isObj(v) || !str(v.id) || !str(v.userId) || !isStatus(v.status) || !strOrNull(v.note) || !str(v.createdAt)) return null;
   const p = v.proof;
   if (!isObj(p) || !str(p.fileName) || !str(p.contentType) || typeof p.byteLength !== 'number' || !str(p.sha256)) return null;

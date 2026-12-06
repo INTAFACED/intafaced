@@ -112,12 +112,12 @@ const CAMEL_CASE_PII_FOLDS: Readonly<Record<string, string>> = {
   dateofbirth: 'birthdate',
 };
 
-export function normalizeSurfaceKey(key: string): string {
+function normalizeSurfaceKey(key: string): string {
   const flat = key.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
   return CAMEL_CASE_PII_FOLDS[flat] ?? flat;
 }
 
-export function piiCategoryForKey(key: string): PiiCategory | null {
+function piiCategoryForKey(key: string): PiiCategory | null {
   return FORBIDDEN_NORMALIZED[normalizeSurfaceKey(key)] ?? null;
 }
 
@@ -194,7 +194,7 @@ function walkKeys(value: unknown, into: string[]): void {
   }
 }
 
-export function collectKeys(value: unknown): string[] {
+function collectKeys(value: unknown): string[] {
   const keys: string[] = [];
   walkKeys(value, keys);
   return keys;

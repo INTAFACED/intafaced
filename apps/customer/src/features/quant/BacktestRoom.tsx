@@ -18,9 +18,10 @@ import { QUANT_STUDIO_LIST } from '@intafaced/contracts/quant-studio-procedures'
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { parsesAs, type ApiResult } from '../../shared/api';
-import { useResource } from '../../shared/resource';
+import { useResource, type Resource } from '../../shared/resource';
 import { Button, DataTable, Field, Loading, Panel, Tabs } from '../../shared/ui';
 import { QuotaAwareFailure } from './quota-refusal';
+import { Checkbox } from '@intafaced/ui/lit';
 import { FirstState } from '@intafaced/ui/lit/templates';
 import { FlaskConical } from 'lucide-react';
 import { downloadCsv, utcInput, Read, Select } from '../more';
@@ -259,27 +260,15 @@ export function BacktestRoom() {
                     <SplitPreview from={from} to={to} preset={split} oosFrom={oosFrom} barSize={strategy.modules.barSize} />
                   )}
                   {selectError('split')}
-                  <label className="quant-check-line">
-                    <input
-                      type="checkbox"
-                      className="quant-run-check"
-                      checked={enforceHoldout}
-                      onChange={(e) => edited(setEnforceHoldout)(e.target.checked)}
-                    />
+                  <Checkbox checked={enforceHoldout} onCheckedChange={edited(setEnforceHoldout)}>
                     {t('holdout')}
-                  </label>
+                  </Checkbox>
                   {selectError('holdout')}
                   <fieldset className="quant-account" data-testid="quant-account">
                     <legend>{t('accountTitle')}</legend>
-                    <label className="quant-check-line">
-                      <input
-                        type="checkbox"
-                        className="quant-run-check"
-                        checked={onMargin}
-                        onChange={(e) => edited(setOnMargin)(e.target.checked)}
-                      />
+                    <Checkbox checked={onMargin} onCheckedChange={edited(setOnMargin)}>
                       {t('onMargin')}
-                    </label>
+                    </Checkbox>
                     {onMargin ? (
                       <>
                         <Field
@@ -336,7 +325,7 @@ export function BacktestRoom() {
               );
             }}
           </Read>
-          {result && <BacktestResult key={result.runId} result={result} />}
+          {result && <BacktestResult key={result.runId} result={result} strategyName={nameOf(list.resource, result.strategyId)} />}
         </div>
       </Panel>
       {/* A new result refreshes the list, so the run just stored is at the top. */}
@@ -346,6 +335,10 @@ export function BacktestRoom() {
 }
 
 /** An ISO instant as its UTC minute, "2026-10-23 03:40". */
+/** The person's own name for the strategy a run used, as the library lists it; blank while it loads or once it is gone. */
+const nameOf = (strategies: Resource<z.infer<typeof page>>, id: string) =>
+  strategies.status === 'ready' ? (strategies.data.strategies.find((row) => row.id === id)?.name ?? '') : '';
+
 const utcText = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
 const SPLIT_WORDS = { '1/2': 'split_half', '1/3': 'split_third', '1/4': 'split_quarter', custom: 'split_custom' } as const;
@@ -431,7 +424,7 @@ const CHART_W = 1000;
 const CHART_H = 300;
 type ResultTab = (typeof RESULT_TABS)[number];
 
-function BacktestResult({ result }: { result: QuantBacktestResult }) {
+function BacktestResult({ result, strategyName }: { result: QuantBacktestResult; strategyName: string }) {
   const { t } = backtestCopy.useCopy();
   const [tab, setTab] = useState<ResultTab>('summary');
   // A share link's address is shown once; held here, it survives a look at another tab.
@@ -462,7 +455,7 @@ function BacktestResult({ result }: { result: QuantBacktestResult }) {
       {tab === 'metrics' && <MetricsTab metrics={result.metrics} />}
       {tab === 'checks' && <ChecksTab checks={result.checks} />}
       {tab === 'charts' && <ResultCharts result={result} />}
-      {tab === 'trades' && <ResultTrades result={result} />}
+      {tab === 'trades' && <ResultTrades result={result} strategyName={strategyName} />}
       {tab === 'montecarlo' && <MonteCarloPanel runId={result.runId} />}
       {tab === 'log' && <ResultLog result={result} />}
       {tab === 'report' && <ReportTab runId={result.runId} />}
@@ -639,7 +632,7 @@ function ResultSummary({ result }: { result: QuantBacktestResult }) {
 }
 
 /** The run's fills with their side, and the orders that did not fill (AL-report-02), with a CSV of the fills. */
-function ResultTrades({ result }: { result: QuantBacktestResult }) {
+function ResultTrades({ result, strategyName }: { result: QuantBacktestResult; strategyName: string }) {
   const { t } = backtestCopy.useCopy();
   const [saved, setSaved] = useState<boolean | null>(null);
   return (
@@ -648,7 +641,7 @@ function ResultTrades({ result }: { result: QuantBacktestResult }) {
         type="button"
         data-testid="quant-bar-csv"
         disabled={!result.trades.length}
-        onClick={() => setSaved(downloadCsv(tradesCsvName(result.runId), tradesCsv(result)))}
+        onClick={() => setSaved(downloadCsv(tradesCsvName(result.runId), tradesCsv(result, strategyName)))}
       >
         {t('downloadCsv')}
       </Button>

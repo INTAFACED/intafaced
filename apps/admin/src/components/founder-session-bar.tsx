@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useHydrated, useInterval } from '@/lib/hooks/use-outside';
 import { crmTime } from '@/lib/crm-browser';
 import { browserDraftStorage, clearAllDrafts, keptEnquiryId } from '@/lib/crm-drafts';
 import { enquiryIdFromSearch, signInHref } from '@/lib/crm-return';
@@ -19,13 +20,12 @@ export function sessionStatus(expiresAt: string, now: number | null): { text: st
 export function FounderSessionBar({ csrf, userId, expiresAt }: { csrf: string; userId: string; expiresAt: string }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [now, setNow] = useState<number | null>(null);
+  const hydrated = useHydrated();
+  const [openedAt] = useState(() => Date.now());
+  const [tick, setTick] = useState<number | null>(null);
+  const now = hydrated ? (tick ?? openedAt) : null;
   const owners = useFounderOwners();
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 20_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  useInterval(() => setTick(Date.now()), 20_000);
   const status = sessionStatus(expiresAt, now);
   return (
     <div className="adm-session">

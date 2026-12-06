@@ -170,7 +170,7 @@ function modeOf(m) {
   return 'OPEN';
 }
 /** Only an open market with no delisting set, in mode Open, is a tradeable row. */
-const tradeable = (m) => modeOf(m) === 'OPEN' && m.listing.delistsAt === null;
+const tradeable = (m) => modeOf(m) === 'OPEN' && m.listing.delistsAt === null && m.assetClass !== 'equity';
 
 /** Hold a TEST venue market in `status` while `body` runs, then always restore `'trading'`. */
 async function inVenueStatus(symbol, status, body) {
@@ -226,7 +226,7 @@ test(`${J} #1 the markets list shows open, upcoming and delisting markets with l
   await page.goto('/trade');
   const grid = page.getByRole('grid', { name: 'Markets', exact: true });
   await expect(grid).toBeVisible();
-  const more = page.getByRole('button', { name: /^Show \d+ more markets$/ });
+  const more = page.getByRole('button', { name: /^Show \d+ more markets?$/ });
   const pair = (x) => new RegExp(`^${x.base}/${x.quote}$`);
   const rowOf = (x) => grid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker').filter({ hasText: pair(x) }) });
   const action = (row) => row.getByRole('button', { name: /^(Trade|Buy) / });
@@ -491,7 +491,19 @@ test(`${J} #3 a market order on a limit-only market is refused as limit-only, an
     const resting = (await venueRecord(owner, '/open-orders')).value.find((o) => o.symbol === lim.symbol && o.side === 'buy');
     expect(resting).toBeTruthy();
     expect(toUnits((await venueBalance(owner, 'USDC')).locked) - lockedBefore).toBe(toUnits('47.5'));
-    // Carry the browser's kept venue order keys (sessionStorage) into #4 so the same trader can cancel from its row.
+    // Carry the browser's kept venue order keys (sessionStorage) into #4 so the same trader can cancel from its row. The
+    // desk keeps the key only once its submit answer is back, which can land after the venue already lists the order:
+    // wait for this order's key before taking the copy, or #4's Cancel finds no key and asks no signature.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            (id) => Object.entries(sessionStorage).some(([k, v]) => k.startsWith('if.venue.keys.') && Object.hasOwn(JSON.parse(v), id)),
+            resting.venueClientOrderId,
+          ),
+        { timeout: 20_000, message: 'the desk keeps the resting order key' },
+      )
+      .toBe(true);
     const venueStorage = await page.evaluate(() => Object.fromEntries(Object.entries(sessionStorage).filter(([k]) => k.includes('venue'))));
     run.write({ ...run.read(), limitedMarket: lim, restingOrderId: resting.venueClientOrderId, venueStorage });
   });
@@ -1305,32 +1317,87 @@ test(`${J} #9 /trade/analytics/:pair shows the aggressor differential and window
 
 test(`${J} #10 a USD-quoted pair and an equity-class market: the quote label reads USD`, async ({ page, stepPicture }) => {
   const { who, walletKey, owner } = await trader(page);
+  const client = await api(who);
+  // Two fresh TEST markets quoted in USD: a token pair, and one the TEST venue publishes as a tokenized equity (the
+  // stand-in for an equity listing; the venue's own class, never ours from the symbol). No equity licence is named, so the
+  // equity market is shown and never orderable.
   const usd = await freshMarket('USD', { quoteAsset: 'USD' });
+  const eq = await freshMarket('EQ', { quoteAsset: 'USD', assetClass: 'equity' });
   await list(usd.symbol, minuteAgoIso());
-  const ownMkt = (await venueRecord(owner, '/markets')).value.find((m) => m.symbol === usd.symbol);
-  expect(ownMkt?.quoteAsset).toBe('USD');
+  await list(eq.symbol, minuteAgoIso());
 
-  // The equity class is parked until an equity licence is named (AGENTS.md floor 8: never fake an unlicensed equity
-  // listing): neither svc-trade's markets catalogue nor the venue read lists any equity-class row, and /trade surfaces
-  // `mkt-not-offered-equity` naming the real licence blocker.
+  // The venue's own record: both quote USD, and the equity market is the class it publishes.
+  const venueMarkets = (await venueRecord(owner, '/markets')).value;
+  expect(venueMarkets.find((m) => m.symbol === usd.symbol)).toMatchObject({ quoteAsset: 'USD', assetClass: null });
+  expect(venueMarkets.find((m) => m.symbol === eq.symbol)).toMatchObject({ quoteAsset: 'USD', assetClass: 'equity' });
+  // svc-trade's public market states carry the same quote and class, exactly as the venue publishes them.
+  const states = (await marketStates()).value.markets;
+  expect(states.find((m) => m.symbol === usd.symbol)).toMatchObject({ kind: 'spot', quoteAsset: 'USD', assetClass: null });
+  expect(states.find((m) => m.symbol === eq.symbol)).toMatchObject({ kind: 'spot', quoteAsset: 'USD', assetClass: 'equity' });
+  // Our own markets catalogue lists no equity-class market.
   const ownMarkets = await (await fetch(`${EDGE}/api/v1/markets?limit=500`)).json();
   expect(ownMarkets.filter((m) => m.assetClass === 'equity')).toHaveLength(0);
-  const venueListed = (await marketStates()).value.markets;
-  expect(venueListed.filter((m) => m.assetClass === 'equity')).toHaveLength(0);
 
-  // The venue desk names the quote USD from the venue listing.
+  // No equity-class market takes an order: each one svc-trade shows is refused by name at preview and prepare, with
+  // nothing held and nothing resting on the venue.
+  const locked = async () => (await venueRecord(owner, '/balances')).value.map((b) => [b.asset, toUnits(b.locked)]);
+  const lockedBefore = await locked();
+  const openBefore = (await venueRecord(owner, '/open-orders')).value.length;
+  const equities = states.filter((m) => m.assetClass === 'equity');
+  expect(equities.map((m) => m.symbol)).toContain(eq.symbol);
+  for (const m of equities) {
+    const intent = {
+      kind: 'place_order',
+      symbol: m.symbol,
+      side: 'buy',
+      type: 'limit',
+      amount: '1',
+      price: '10',
+      timeInForce: 'GTC',
+      reduceOnly: false,
+      clientOrderKey: orderKey(owner, `j14-10-eq-${m.baseAsset}`),
+    };
+    const previewRes = await client.post('/api/v1/venue/preview', { owner, intent });
+    expect(previewRes.status, JSON.stringify(previewRes.body).slice(0, 300)).toBe(422);
+    expect(JSON.stringify(previewRes.body)).toContain('trade.equity_licence_unset');
+    const prepareRes = await client.post('/api/v1/venue/prepare', { owner, signer: { role: 'owner', address: owner }, intent });
+    expect(prepareRes.status, JSON.stringify(prepareRes.body).slice(0, 300)).toBe(422);
+    expect(JSON.stringify(prepareRes.body)).toContain('trade.equity_licence_unset');
+  }
+  expect(await locked()).toEqual(lockedBefore);
+  expect((await venueRecord(owner, '/open-orders')).value).toHaveLength(openBefore);
+
+  // Each desk names its quote USD.
   await openVenueDesk(page, who, `/trade/spot/${usd.symbol}`, walletKey);
   await expect(page.getByTestId('dk-pair')).toHaveText(`${usd.base}/USD`);
+  // A second tab of the same browser, with its own TEST wallet (a page holds one wallet).
+  const eqTab = await page.context().newPage();
+  await openVenueDesk(eqTab, who, `/trade/spot/${eq.symbol}`, walletKey);
+  await expect(eqTab.getByTestId('dk-pair')).toHaveText(`${eq.base}/USD`);
+  await eqTab.close();
 
-  // The markets list labels that pair's quote /USD and names tokenized equities with their licence blocker.
+  // The markets list labels each pair's quote /USD. The equity market's row names its class and its licence blocker,
+  // links to no desk, and its trade button is refused; the token pair has no class tag and trades.
   await page.goto('/trade');
-  await page.getByRole('textbox', { name: 'Search markets', exact: true }).fill(usd.base);
+  const search = page.getByRole('textbox', { name: 'Search markets', exact: true });
   const listGrid = page.getByRole('grid', { name: 'Markets', exact: true });
-  const usdRow = listGrid
-    .getByRole('row')
-    .filter({ hasText: usd.base })
-    .filter({ has: page.getByTestId('mkt-name__quote').getByText('/USD', { exact: true }) });
-  await expect(usdRow.first()).toBeVisible();
+  const rowOf = (x) => listGrid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker').filter({ hasText: x.base }) });
+  await search.fill(usd.base);
+  await expect(rowOf(usd)).toHaveCount(1);
+  await expect(rowOf(usd).getByTestId('mkt-name__quote')).toHaveText('/USD');
+  await expect(rowOf(usd).getByTestId('mkt-class')).toHaveCount(0);
+  await search.fill(eq.base);
+  await expect(rowOf(eq)).toHaveCount(1);
+  await expect(rowOf(eq).getByTestId('mkt-name__quote')).toHaveText('/USD');
+  await expect(rowOf(eq).getByTestId('mkt-class')).toHaveText('Equity');
+  await expect(rowOf(eq).getByTestId('mkt-listing')).toHaveText('Not available: licence not named');
+  await expect(rowOf(eq).locator('a[data-row-link]')).toHaveCount(0);
+  await expect(
+    rowOf(eq)
+      .getByRole('button', { name: `Trade ${eq.base}/USD`, exact: true })
+      .or(rowOf(eq).getByRole('button', { name: `Buy ${eq.base}`, exact: true })),
+  ).toHaveAttribute('aria-disabled', 'true');
+  // The page still names tokenized equities with their licence blocker.
   await expect(page.getByTestId('mkt-not-offered-equity')).toContainText('Tokenized equities');
   await expect(page.getByTestId('mkt-not-offered-equity')).toContainText('Not available: licence not named');
   await stepPicture();

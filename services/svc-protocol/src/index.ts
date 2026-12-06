@@ -2,9 +2,10 @@ import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createDb } from '@intafaced/db';
 import { createEdgeContext } from '@intafaced/contracts/edge';
+import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';
 import { checkAccess, edgeTrustFromEnv } from '@intafaced/config';
-import type { Address } from 'viem';
+import { getAddress, type Address } from 'viem';
 import { env } from './env.js';
 import { protocolGasPosture, venueVaultFromKek } from './chain/policy-surface.js';
 import * as schema from './db/schema.js';
@@ -32,6 +33,10 @@ import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting } from './embedded-wallet/provider.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
 import { PostgresEmbeddedWalletStore } from './embedded-wallet/embedded.pg.js';
+import { PostgresPaidSignatureStore } from './embedded-wallet/paid-signatures.pg.js';
+import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
+import { relayCapFromSetting } from './pq-account/relay-cap.js';
+import { PostgresRelaySendStore } from './pq-account/relay-cap.pg.js';
 import { challengeTtlFromSetting } from './listing/ownership.js';
 import { PostgresListingStore } from './listing/ownership.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
@@ -153,7 +158,8 @@ const walletSessionSetting = walletSessionFromSetting(
 const venueConnectionTtl = venueConnectionTtlFromSetting(env.PROTOCOL_VENUE_CONNECTION_TTL_SECONDS, process.env.APP_ENV);
 const walletSanctions = walletSanctionsFromSetting(env.PROTOCOL_WALLET_SANCTIONS, process.env.APP_ENV);
 // The embedded-wallet provider (J-wallet-22): blank is unset; a TEST provider refuses to boot outside the local test stack;
-// `turnkey` is made through svc-identity, which holds its key, and refuses to boot without IDENTITY_URL.
+// `turnkey` is made through svc-identity service-to-service, which holds its key, and refuses to boot without IDENTITY_URL or S2S auth.
+const s2s = s2sFromEnv(env, 'svc-protocol');
 const embeddedWalletSetting = embeddedWalletFromSetting(
   env.PROTOCOL_EMBEDDED_WALLET_PROVIDER,
   env.PROTOCOL_EMBEDDED_WALLET_TEST_URL,
@@ -161,7 +167,22 @@ const embeddedWalletSetting = embeddedWalletFromSetting(
   fetch,
   process.env.INTAFACED_BETA_POSTURE,
   env.IDENTITY_URL,
+  { internalSecret: env.INTERNAL_SERVICE_SECRET, s2sMode: s2s.s2sMode, signer: s2s.signer },
 );
+const paidSignatureCeiling = paidSignatureCeilingFromSetting(env.PROTOCOL_PAID_SIGNATURES_PER_MONTH);
+const paidSignatureStore = new PostgresPaidSignatureStore(db.sql);
+// The day's cap on the post-quantum account's relayer sends: blank leaves the account not set up.
+const pqRelaySendsPerDay = relayCapFromSetting(env.PROTOCOL_PQ_RELAY_SENDS_PER_DAY);
+const writeLine = (line: object) => process.stdout.write(`${JSON.stringify(line)}\n`);
+if (paidSignatureCeiling !== null) {
+  const month = monthOf(new Date());
+  void paidSignatureStore
+    .count(month)
+    .then((count) =>
+      writeLine({ msg: 'protocol.paid_signatures', month, count, ceiling: paidSignatureCeiling, at: new Date().toISOString() }),
+    )
+    .catch(() => undefined);
+}
 // The gas-sponsor setting (J-wallet-24 #2): blank is unset, so no sponsored deposit; any value refuses to boot.
 const gasSponsor = gasSponsorFromSetting(env.PROTOCOL_GAS_SPONSOR);
 // The network registry networks.list serves: the owner's file, or on the local test stack a TEST one (refuses to boot elsewhere).
@@ -192,6 +213,14 @@ export const appRouter = createProtocolRouter({
           gasLimit: env.PROTOCOL_FEE_RELAY_GAS_LIMIT,
         }
       : null,
+  pqAccount: () =>
+    !isZeroAddress(env.PROTOCOL_PQ_FACTORY_ADDRESS) &&
+    env.PROTOCOL_PQ_RELAY_URL &&
+    pqRelaySendsPerDay !== null &&
+    !chainIsMainnet(env.PROTOCOL_CHAIN_ID, loadNetworks())
+      ? { factory: getAddress(env.PROTOCOL_PQ_FACTORY_ADDRESS), relayUrl: env.PROTOCOL_PQ_RELAY_URL, relaySendsPerDay: pqRelaySendsPerDay }
+      : null,
+  pqRelaySends: new PostgresRelaySendStore(db.sql),
   claimEscrow: () => env.PROTOCOL_CLAIM_ESCROW_ADDRESS as `0x${string}`,
   p2pEscrow: () => ({
     escrow: env.PROTOCOL_P2P_ESCROW_ADDRESS as `0x${string}`,
@@ -245,6 +274,11 @@ export const appRouter = createProtocolRouter({
     store: new PostgresEmbeddedWalletStore(db.sql),
     setting: () => embeddedWalletSetting,
     gasSponsor,
+    // One line a signature outcome at the person's wallet provider, which the beta's status counts.
+    outcomes: (line) => process.stdout.write(`${JSON.stringify(line)}\n`),
+    paid: paidSignatureStore,
+    paidCeiling: () => paidSignatureCeiling,
+    paidLog: writeLine,
   },
   peers: createPeers({
     indexer: { url: env.INDEXER_URL, timeoutMs: env.PROTOCOL_PEER_TIMEOUT_MS },
@@ -255,7 +289,13 @@ export type AppRouter = typeof appRouter;
 
 // Built before the listener opens: a service that cannot authenticate the edge
 // must fail to start, not start and serve every request as anonymous.
-const edgeContext = createEdgeContext({ secret: env.EDGE_PRINCIPAL_SECRET, ...edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
+const edgeContext = createEdgeContext({
+  secret: env.EDGE_PRINCIPAL_SECRET,
+  ...edgeTrustFromEnv(env),
+  ...(env.INTERNAL_SERVICE_SECRET ? { internalSecret: env.INTERNAL_SERVICE_SECRET } : {}),
+  ...(s2s.serviceVerifier ? { serviceVerifier: s2s.serviceVerifier, s2sMode: s2s.s2sMode } : {}),
+  serviceName: env.SERVICE_NAME,
+});
 
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
 

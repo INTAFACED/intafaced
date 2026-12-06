@@ -1,12 +1,15 @@
 // volt-room: /dex/orders
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { DexOrderCap } from '@intafaced/contracts/protocol-dex-orders';
 import { Button } from '@intafaced/ui/lit';
 import { DataTable, EmptyState, Panel } from '../volt/parts';
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { currentPreferences, usePreferences } from '../../../shared/preferences';
 import type { ApiResult } from '../../../shared/api';
-import { stamp } from '../../../screens/money/time';
+import { useKept } from '../../../shared/kept';
+import { useWhenSet } from '../../../shared/outside';
+import { useResource } from '../../../shared/resource';
+import { stamp } from '../../../shared/time';
 import { useApi } from '../../session';
 import { APP_CHAIN_ID } from '../wallet/eip1193';
 import { useWallet } from '../wallet/WalletProvider';
@@ -35,7 +38,7 @@ const KNOWN = new Set([
 ]);
 
 /** The words for a refusal, with its code as support text, so a person can quote it. */
-export function refusalWords(t: OrdersTranslate, refusal: Refusal): string {
+function refusalWords(t: OrdersTranslate, refusal: Refusal): string {
   if (!refusal.code) return refusal.reason === 'unreachable' || refusal.reason === 'uncertain' ? t('unreachable') : t('refusedOther');
   const key = KNOWN.has(refusal.code) ? (`refused_${refusal.code.replace(/\./g, '_')}` as Parameters<OrdersTranslate>[0]) : null;
   return t('refused', { words: key ? t(key as 'refusedOther') : t('refusedOther'), code: refusal.code });
@@ -57,7 +60,11 @@ export function OrdersRoom() {
   const address = wallet.status === 'connected' && wallet.connected ? wallet.address : null;
   const api = useOrdersApi();
   const [session, setSession] = useState<OrderSession | null>(() => (address ? (rememberedSession(address) ?? null) : null));
-  useEffect(() => setSession(address ? (rememberedSession(address) ?? null) : null), [address]);
+  const [sessionFor, setSessionFor] = useState(address);
+  if (sessionFor !== address) {
+    setSessionFor(address);
+    setSession(address ? (rememberedSession(address) ?? null) : null);
+  }
 
   return (
     <RecordListTemplate
@@ -111,6 +118,7 @@ function SessionPanel({
   onSession: (session: OrderSession | null) => void;
   t: OrdersTranslate;
 }) {
+  const { language } = usePreferences();
   const wallet = useWallet();
   const sign = useRef(wallet.sign);
   sign.current = wallet.sign;
@@ -128,9 +136,7 @@ function SessionPanel({
     else setProblem(refusalWords(t, written));
   }, [api, address, t]);
 
-  useEffect(() => {
-    if (!session) void write();
-  }, [session, write]);
+  useWhenSet(session ? null : JSON.stringify([address, language]), () => void write());
 
   const signSession = async () => {
     if (!challenge) return;
@@ -220,19 +226,9 @@ function SessionPanel({
 }
 
 function OrderList({ api, address, session, t }: { api: OrdersApi; address: string; session: OrderSession | null; t: OrdersTranslate }) {
-  const [count, setCount] = useState<number | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    void api.count(address).then((result) => {
-      if (!live) return;
-      if (result.ok) setCount(result.data.count);
-      else setProblem(refusalWords(t, result));
-    });
-    return () => {
-      live = false;
-    };
-  }, [api, address, session, t]);
+  const counted = useResource(() => api.count(address), `orders:count:${address}:${JSON.stringify(session)}`);
+  const count = useKept(counted.resource.status === 'ready' ? counted.resource.data.count : null);
+  const problem = useKept(counted.resource.status === 'failed' ? refusalWords(t, counted.resource.failure) : null);
   const headers = [t('hdrId'), t('hdrType'), t('hdrSide'), t('hdrAmount'), t('hdrTrigger'), t('hdrState'), t('hdrActions')];
   return (
     <Panel title={t('listTitle')}>

@@ -100,7 +100,11 @@ export function importClosure(entries, { read, exists }) {
 
 /** The tracked files the globs name, by git (so build outputs and node_modules never count). */
 export function gitListed(root, globs) {
-  const r = spawnSync('git', ['ls-files', '-z', '--', ...globs.map((g) => `:(glob)${g}`)], { cwd: root, encoding: 'utf8' });
+  const r = spawnSync('git', ['ls-files', '-z', '--', ...globs.map((g) => `:(glob)${g}`)], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  });
   if (r.status !== 0) throw new Error(`git ls-files failed in ${root}: ${r.stderr.trim()}`);
   return r.stdout.split('\0').filter(Boolean);
 }

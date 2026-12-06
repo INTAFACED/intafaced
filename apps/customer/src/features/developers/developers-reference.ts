@@ -34,11 +34,11 @@ export type SignedOut = { status: 401; field: 'intafacedCode' | 'error' | 'code'
 /** The private REST refusal (`requirePrincipal` in services/svc-trade/src/private-rest.ts). */
 export const AUTH_REQUIRED: SignedOut = { status: 401, field: 'intafacedCode', code: 'auth.required' };
 /** The doors that answer `{ error, message }`: conditional orders, previews, outcomes and others. */
-export const TRADE_UNAUTHENTICATED: SignedOut = { status: 401, field: 'error', code: 'trade.unauthenticated' };
+const TRADE_UNAUTHENTICATED: SignedOut = { status: 401, field: 'error', code: 'trade.unauthenticated' };
 /** The same code in a `code` field: the fee tier and VIP applications. */
-export const TRADE_UNAUTHENTICATED_CODE: SignedOut = { status: 401, field: 'code', code: 'trade.unauthenticated' };
+const TRADE_UNAUTHENTICATED_CODE: SignedOut = { status: 401, field: 'code', code: 'trade.unauthenticated' };
 /** A service-to-service route asked without a service signature. */
-export const SERVICE_CREDENTIALS_REQUIRED: SignedOut = TRADE_UNAUTHENTICATED;
+const SERVICE_CREDENTIALS_REQUIRED: SignedOut = TRADE_UNAUTHENTICATED;
 
 /** A route's words: what the portal says about a route svc-trade serves. */
 export type RouteWords = {
@@ -924,6 +924,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Whether the venue your own wallet trades on is switched on here, which venue it is, and whether it is TEST',
   },
   {
+    name: 'venueDemo',
+    method: 'GET',
+    path: '/api/v1/venue/demo',
+    product: 'accounts',
+
+    summary:
+      'The demo environment: the TEST venue a bot trades in with the same doors and its venueId, TEST assets only, nothing in our ledger; refused where there is none',
+  },
+  {
     name: 'venueMarkets',
     method: 'GET',
     path: '/api/v1/venue/markets',
@@ -1006,7 +1015,7 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary:
-      "Candles of the venue's own prints on one listed market, oldest first, up to 720 bars with an optional start time, signed in or out",
+      "Candles of the venue's own prints on one listed market, oldest first, up to 720 bars with an optional start or end time, signed in or out",
   },
   {
     name: 'venueFundingHistory',
@@ -1153,6 +1162,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary: 'Your equity, free collateral, used margin, maintenance and margin ratio as the venue reports them',
+  },
+  {
+    name: 'venueAccountHistory',
+    method: 'GET',
+    path: '/api/v1/venue/account-history',
+    product: 'accounts',
+
+    summary: 'Your venue account’s value and P&L over a day, week, month or all time, as the venue reports them',
   },
   {
     name: 'venueAccountMode',
@@ -1391,6 +1408,22 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Public order book and sequence for a listed venue market, signed in or out',
   },
   {
+    name: 'venuePublicBookStream',
+    method: 'GET',
+    path: '/api/v1/venue/public-book/stream',
+    product: 'accounts',
+
+    summary: 'The same public order book pushed as it moves, as server-sent events, signed in or out',
+  },
+  {
+    name: 'venuePublicTradesStream',
+    method: 'GET',
+    path: '/api/v1/venue/public-trades/stream',
+    product: 'accounts',
+
+    summary: 'The venue’s public trades on a listed market pushed as they happen, as server-sent events, signed in or out',
+  },
+  {
     name: 'venueTickers',
     method: 'GET',
     path: '/api/v1/venue/tickers',
@@ -1429,6 +1462,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'accounts',
 
     summary: 'Which venue your order goes to, its expected fill and fees, and why that venue',
+  },
+  {
+    name: 'venueWithdrawals',
+    method: 'GET',
+    path: '/api/v1/venue/withdrawals',
+    product: 'accounts',
+
+    summary:
+      'Every withdrawal you signed from your venue account, as the venue reports it now: pending, done or failed, with its hash and fees or "not known"',
   },
   {
     name: 'venueWithdrawal',
@@ -1721,6 +1763,24 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
       'Protect a position: a take profit, stop loss, stop market or stop limit the venue takes answers its unsigned trigger order for your wallet; a trailing stop or an index stop is armed on our engine (201) under your agent permission',
   },
   {
+    name: 'venueProtectionBreakeven',
+    method: 'POST',
+    path: '/api/v1/venue/protections/breakeven',
+    product: 'accounts',
+
+    summary:
+      'Move your stop to breakeven: the price at which closing the whole perp position nets zero after the venue’s fees and ours, and the unsigned actions, in order, that leave exactly one reduce-only stop resting there on the venue',
+  },
+  {
+    name: 'venueProtectionMove',
+    method: 'POST',
+    path: '/api/v1/venue/protections/move',
+    product: 'accounts',
+
+    summary:
+      'Move a resting stop or take profit to a new trigger in place, on a venue that moves trigger orders in place: the one unsigned action for your wallet, the same order and client id, never a second one',
+  },
+  {
     name: 'venueProtectionCancel',
     method: 'DELETE',
     path: '/api/v1/venue/protections/:id',
@@ -1743,7 +1803,16 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/venue/protection-agent/prepare',
     product: 'accounts',
 
-    summary: 'The unsigned approval of that agent key, for your wallet to sign and send through /api/v1/venue/submit',
+    summary: 'The unsigned approval (or renewal) of that agent key, for your wallet to sign and send through /api/v1/venue/submit',
+  },
+  {
+    name: 'venueProtectionAgentRevoke',
+    method: 'POST',
+    path: '/api/v1/venue/protection-agent/revoke',
+    product: 'accounts',
+
+    summary:
+      'Stops our engine from signing with the protection agent key, cancels armed engine stops, and prepares the venue revoke for your wallet',
   },
   {
     name: 'venueSpotOrders',
@@ -1802,7 +1871,17 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/venue/spot-agent/prepare',
     product: 'accounts',
 
-    summary: 'The unsigned approval of the spot-order agent key, for your wallet to sign and send through /api/v1/venue/submit',
+    summary:
+      'The unsigned approval (or renewal) of the spot-order agent key, for your wallet to sign and send through /api/v1/venue/submit',
+  },
+  {
+    name: 'venueSpotAgentRevoke',
+    method: 'POST',
+    path: '/api/v1/venue/spot-agent/revoke',
+    product: 'accounts',
+
+    summary:
+      'Stops our engine from signing with the spot-order agent key, cancels live spot conditionals and TWAPs, and prepares the venue revoke for your wallet',
   },
   {
     name: 'liveRuns',
@@ -2137,6 +2216,64 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
       'Refused for every key (403 trade.api_withdraw_not_allowed): no API key or bot can withdraw; you withdraw from the venue with your own wallet, and nothing moves',
   },
   {
+    name: 'fetchRecurringBuys',
+    method: 'GET',
+    path: '/api/v1/recurring',
+    product: 'spot',
+
+    summary: 'This account’s recurring buys, newest first',
+  },
+  {
+    name: 'fetchRecurringBuy',
+    method: 'GET',
+    path: '/api/v1/recurring/:id',
+    product: 'spot',
+
+    summary: 'One recurring buy, with its basket, runs and result',
+  },
+  {
+    name: 'fetchRecurringBuyRuns',
+    method: 'GET',
+    path: '/api/v1/recurring/:id/runs',
+    product: 'spot',
+
+    summary: 'A recurring buy’s runs in order, each with its status and venue orders',
+  },
+  {
+    name: 'createRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring',
+    product: 'spot',
+
+    summary:
+      'Save a recurring buy of a basket on your own venue account; the same clientId returns the same rule. It buys once you approve its agent permission in your own signed-in session',
+  },
+  {
+    name: 'amendRecurringBuy',
+    method: 'PATCH',
+    path: '/api/v1/recurring/:id',
+    product: 'spot',
+
+    summary: 'Change what the next runs spend and the most to invest; runs already made keep their amount',
+  },
+  {
+    name: 'topUpRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring/:id/top-up',
+    product: 'spot',
+
+    summary:
+      'Raise what a recurring buy may invest in all, once per clientId; past the cap refused (trade.recurring_topup_cap), and nothing moves',
+  },
+  {
+    name: 'stopRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring/:id/stop',
+    product: 'spot',
+
+    summary: 'End a recurring buy; what it bought is sold back to the quote once',
+  },
+  {
     name: 'fetchAlgoOrders',
     method: 'GET',
     path: '/api/v1/algo',
@@ -2255,7 +2392,7 @@ export const REST_REFERENCE: readonly RestRoute[] = ROUTE_WORDS.flatMap((words) 
 });
 
 /** svc-ws's four doors: one market per socket, many channels on one socket, the account's own lifecycle, and the drop copy. */
-export const STREAM_DOORS = ['market', 'mux', 'private', 'drop-copy'] as const;
+const STREAM_DOORS = ['market', 'mux', 'private', 'drop-copy'] as const;
 export type StreamDoor = (typeof STREAM_DOORS)[number];
 export const STREAM_DOOR_PATH: Readonly<Record<StreamDoor, string>> = {
   market: '/stream',

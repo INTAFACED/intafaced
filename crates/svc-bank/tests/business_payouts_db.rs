@@ -806,3 +806,67 @@ fn contractor_self_onboarding_once_and_each_crypto_payroll_run_signed_by_the_bus
     assert_eq!(held(&b, &account_id), amt("1000"));
     ledger_untouched(&b);
 }
+
+#[test]
+fn concurrent_identical_batches_both_return_the_paid_batch() {
+    use std::time::{Duration, Instant as Clock};
+
+    let Some(b) = bank() else { return };
+    let account = business(&b, "1000", true);
+    let contractor = uuid();
+    add_contractor(&b, &account, &contractor, IBANS[0]);
+    let invoice = add_invoice(&b, &contractor, "TEST-CONCURRENT", "50");
+    let invoice_id = s(&items(invoice.get("invoices").unwrap())[0], "id");
+    let batch_id = uuid();
+    let body = pay_batch(&account, &batch_id, &invoice_id);
+
+    let mut blocker = b.sql();
+    let mut lock = blocker.transaction().unwrap();
+    lock.query_one(
+        "SELECT 1 FROM bank.business_contractor_invoices WHERE id = $1::text::uuid FOR UPDATE",
+        &[&invoice_id],
+    )
+    .unwrap();
+    let mut observer = b.sql();
+
+    let (first, second) = std::thread::scope(|scope| {
+        let ask = || call(&b, OWNER, WRITE, "businessPayouts.payBatch", &body);
+        let first = scope.spawn(ask);
+        let second = scope.spawn(ask);
+        let deadline = Clock::now() + Duration::from_secs(5);
+        let both_waiting = loop {
+            let waiting: i64 = observer
+                .query_one(
+                    "SELECT count(*) FROM pg_stat_activity
+                 WHERE datname = current_database() AND pid <> pg_backend_pid()
+                   AND wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE OF i%'",
+                    &[],
+                )
+                .unwrap()
+                .get(0);
+            if waiting == 2 {
+                break true;
+            }
+            if Clock::now() >= deadline {
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        lock.commit().unwrap();
+        assert!(
+            both_waiting,
+            "both requests must be past the existing-batch lookup"
+        );
+        (first.join().unwrap(), second.join().unwrap())
+    });
+
+    assert_eq!(
+        moves_under(&b, &account, &contractor_batch_key(&batch_id)).len(),
+        1
+    );
+    for answer in [first, second] {
+        let row = answer.ok();
+        assert_eq!(s(&row, "id"), batch_id);
+        assert_eq!(s(&row, "status"), "sent");
+    }
+}

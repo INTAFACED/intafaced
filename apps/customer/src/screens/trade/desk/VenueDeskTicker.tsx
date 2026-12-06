@@ -12,7 +12,7 @@ export function venueMaintenanceLine(
   if (!maintenance) return null;
   const when = maintenanceWhen(maintenance, Date.now());
   if (when.kind === 'now') return t('Maintenance now');
-  if (when.kind === 'hours') return when.n === 1 ? t('Maintenance in one hour') : t('Maintenance in hours', { n: when.n });
+  if (when.kind === 'hours') return when.n === 1 ? t('Maintenance in one hour') : t('Maintenance in hours', { count: when.n });
   return t('Maintenance in minutes', { n: when.n });
 }
 

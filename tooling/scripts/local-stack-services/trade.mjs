@@ -1,7 +1,16 @@
 import { startCustodyLayer } from '../local-test-state.mjs';
 import path from 'node:path';
-import { userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
+import { testVenuePerpetuals, userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
+import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
+
+/**
+ * A public outside source the desk reads (market data, news): only on the beta's stack, the one stack that sets
+ * `LOCAL_STACK_DESK_OUTSIDE_SOURCES=on` (beta-host.mjs); blank on every other, a CI run on the live test network included.
+ */
+function liveOutsideSource(name) {
+  return process.env.LOCAL_STACK_DESK_OUTSIDE_SOURCES === 'on' ? name : '';
+}
 
 /** One labelled TEST value from this service's profile file; a missing one names the file instead of a bare TypeError. */
 function testValue(name) {
@@ -60,7 +69,26 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     ...c('svc-trade', PORTS.trade),
     DATABASE_URL: dbUrl('svc_trade', secrets),
     LEDGER_URL: urlOf('ledger'),
+    TRADE_OPTIONS_TEST_QUOTES: testOptionQuotes(), // the paper option contracts' TEST figures
+    // The paper options book: a TEST starting amount and the TEST underlying marks expiry settles against.
+    TRADE_PAPER_OPTIONS_START_BALANCE: testValue('TRADE_PAPER_OPTIONS_START_BALANCE'),
+    TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: testUnderlyingMarks(),
+    // The asset panel's market cap, supply and description: CoinGecko's public API, no key and no sign-up, on the beta's
+    // stack alone; a journeys' or builder's stack leaves it blank, so the read refuses by name and no
+    // journey depends on an outside site.
+    TRADE_COIN_FACTS_SOURCE: liveOutsideSource('coingecko'),
+    // The asset panel's Recent headlines: two news sites' public RSS feeds, no key and no sign-up, on the beta alone.
+    TRADE_HEADLINES_SOURCE: liveOutsideSource('rss'),
+    // The options chain's quotes: Deribit's public market data for the same contracts, no key and no sign-up, on the beta
+    // alone; elsewhere the chain keeps its TEST figures with the reason.
+    TRADE_OPTIONS_QUOTE_SOURCE: liveOutsideSource('deribit'),
     IDENTITY_URL: urlOf('identity'),
+    // With the owner's paid wallet provider or Hyperliquid testnet on (the beta stack), point svc-trade at
+    // svc-protocol for the venue-wallet connection + sanctions gate and monthly paid-signature cap.
+    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' || userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet'
+      ? { PROTOCOL_URL: urlOf('protocol') }
+      : {}),
+    PROTOCOL_PQ_ACCOUNT_URL: urlOf('protocol'), // which post-quantum account a wallet owns, the one place a send goes (J-wallet-27 #3)
     BANK_URL: urlOf('bank'), // the partner's cash leg of a cash convert, asked as the person (J-cex-spot-11 #11)
     AGENTS_URL: urlOf('agents'), // the own agent's gate before its allowance or order (J-agents-08 #4 #6)
     CAMPAIGNS_URL: urlOf('campaigns'), // a person's fee-saver coupon on our builder fee (J-campaigns-09 #2 #3)
@@ -94,6 +122,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     // env.ts TRADE_MARKET_SPREAD_LIMIT_BPS): 100 bps, wide of the TEST venue's ladder. `LOCAL_STACK_TRADE_SPREAD_LIMIT=off`
     // on a restart leaves it blank, so J-cex-spot-03 #2 sees a market order refused "protection not set".
     TRADE_MARKET_SPREAD_LIMIT_BPS: process.env.LOCAL_STACK_TRADE_SPREAD_LIMIT === 'off' ? '' : '100',
+    // LOCAL TEST, not an owner decision: the largest order the desk sends without its review (services/svc-trade/src/env.ts
+    // TRADE_INSTANT_ORDER_MAX_QUOTE), 10,000 in the quote asset, above the desk's instant journeys' orders.
+    TRADE_INSTANT_ORDER_MAX_QUOTE: '10000',
     // LOCAL TEST: the close tolerance a stop's market exit and a reduce-only close cross by (services/svc-trade/src/env.ts
     // TRADE_CLOSE_SLIPPAGE_BPS): 1000 bps, 10%. `LOCAL_STACK_TRADE_CLOSE_SLIPPAGE=off` on a restart leaves it blank, so every
     // such close is refused by name (trade.close_slippage_unset).
@@ -129,6 +160,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     // seconds, as retail exchanges publish them (OKX accepts 10 to 120). Without them arming refuses
     // trade.cancel_all_after_unset. The sweep runs every second here so a journey does not wait on the 5 s default.
     TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC: '10,30,60,120',
+    // TEST margin-use levels (tooling/profiles/test-owner-values/trade.json): every linked venue account's in-app warning.
+    TRADE_MARGIN_USE_WARN_LEVELS: testValue('TRADE_MARGIN_USE_WARN_LEVELS'),
     TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS: '1000',
     // LOCAL TEST, not an owner decision: how often the fee tier snapshot job looks for a due snapshot. It runs a
     // snapshot only when the schedule in force has a tier programme with a snapshot time (spot/fee-tier-jobs.ts), so
@@ -141,6 +174,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
       process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL === 'off' ? '' : testValue('TRADE_HISTORY_BOOK_INTERVAL_MS'),
     TRADE_HISTORY_JOBS_INTERVAL_MS: '2000',
     TRADE_VIP_PROOF_KEY: secrets.tradeVipProofKey,
+    TRADE_AGENT_KEY_SEED: secrets.tradeAgentKeySeed,
     // LOCAL TEST, not an owner decision (option B, 2026-10-13). Fee schedule reference: OKX's public
     // regular-user spot tier, maker 8 bps, taker 10 bps, no maker rebate (makerRebateBps omitted).
     // Without it trade refuses every order with 400 trade.fee_schedule_blank
@@ -242,6 +276,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     // blank, so J-copy-bots-otc-14 #7 sees that refusal.
     TRADE_BOTS_WITHDRAW_DAILY_CAP:
       process.env.LOCAL_STACK_TRADE_BOTS_WITHDRAW_CAP === 'blank' ? '' : testValue('TRADE_BOTS_WITHDRAW_DAILY_CAP'),
+    // LOCAL TEST, not an owner decision: the cap on what one recurring buy may invest in all once topped up by API (owner
+    // setting trade.recurring_topup_cap). Blank refuses every top-up (trade.recurring_topup_cap_unset, recurring/policy.ts);
+    // production stays blank until the owner sets it.
+    TRADE_RECURRING_TOPUP_CAP: testValue('TRADE_RECURRING_TOPUP_CAP'),
     // LOCAL TEST, not an owner decision: the window the operator module counts quotes in. Blank refuses the metrics read
     // (trade.ops_metrics_window_not_set, admin/copy-bots-otc.ts), which a unit test keeps proving.
     // `LOCAL_STACK_TRADE_OPS_METRICS_WINDOW=off` on a start or restart leaves it blank, so J-copy-bots-otc-13 #1 sees
@@ -303,23 +341,22 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
           // J-derivatives-28: LOCAL_STACK_USER_VENUE=two adds the second TEST venue; the ticket then routes over both.
           ...(userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2 ? { TRADE_USER_VENUE_URLS: urlOf('test-venue-b') } : {}),
           // J-cex-spot-16: the TEST markets the other venue journeys trade, listed as a LOCAL TEST seed (svc-trade
-          // venue/venue-listing.ts): the two BTC markets, J-derivatives-03's TEST perpetual ETH-PERP (its trigger orders),
-          // J-derivatives-21's TEST gold perpetual XAU-PERP and J-derivatives-27's TEST stock perpetuals XSTK-PERP and
-          // XSTD-PERP, J-derivatives-02's TEST perpetual XRSK-PERP (its margin tiers, collateral and open-interest cap), and
-          // J-derivatives-07's TEST perpetual XLIQ-PERP (the one the TEST venue liquidates on), and J-derivatives-08's TEST
-          // perpetual XFND-PERP (the one whose funding the TEST venue builds and settles).
-          // ETH-USDC is left unlisted, for two operators to review.
-          // J-derivatives-12's TEST perpetual XBIL-PERP (the one its bills come from: funding, a close and a liquidation).
-          // J-derivatives-26's TEST perpetual XCRS-PERP (cross margin, liquidated at the account's cross level).
-          // J-derivatives-14's TEST perpetual XDEV-PERP (the one a developer reads and trades through our API).
-          // PURR-USDC: the one spot pair Hyperliquid's test network trades every day (its BTC-USDC has no bids and no
-          // print since 10 Nov 2026), so the beta's spot desk shows a live book, tape and chart; the TEST venue lists no
+          // venue/venue-listing.ts): BTC-USDC and every TEST perpetual the venue lists, one file each in
+          // packages/venue-sim/src/instruments/ (each file names the journey that trades it). ETH-USDC is left unlisted,
+          // for two operators to review.
+          // PURR-USDC: the one spot pair Hyperliquid's test network trades every day, so the beta's spot desk shows a live book, tape and chart; the TEST venue lists no
           // PURR-USDC, so the seed skips it there.
           // On Hyperliquid's test network, the live stock, index and gold perpetuals of its `xyz` HIP-3 DEX
           // (local-test-venue.mjs HL_TESTNET_PERP_DEXS); the TEST venue lists none of them, so the seed skips them there.
-          TRADE_USER_VENUE_TEST_LISTINGS:
-            'BTC-USDC,PURR-USDC,BTC-PERP,ETH-PERP,XAU-PERP,XSTK-PERP,XSTD-PERP,XRSK-PERP,XLIQ-PERP,XFND-PERP,XBIL-PERP,XCRS-PERP,XDEV-PERP,' +
+          // Hyperliquid's test network gets no BTC-USDC: that pair has no bids, one stray ask far below BTC and no print since
+          // 10 Nov 2026, so it showed a BTC price ten times below the venue's BTC perpetual. The seed delists it on a kept
+          // database (svc-trade seedTestListings). A replay of the test network (`hl-recorded`) lists what the live run did.
+          TRADE_USER_VENUE_TEST_LISTINGS: [
+            ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE)?.startsWith('hl-') ? [] : ['BTC-USDC']),
+            'PURR-USDC',
+            ...testVenuePerpetuals(),
             'xyz:TSLA-PERP,xyz:NVDA-PERP,xyz:AAPL-PERP,xyz:XYZ100-PERP,xyz:GOLD-PERP,xyz:SILVER-PERP',
+          ].join(','),
           // J-derivatives-12 #5: the labelled TEST eligibility level for the venue's perpetuals;
           // `LOCAL_STACK_USER_VENUE_ELIGIBILITY=off` leaves it blank, so the eligible list is empty with its reason.
           TRADE_USER_VENUE_ELIGIBILITY_LEVEL:
@@ -327,20 +364,24 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
           TRADE_USER_VENUE_BUILDER_ADDRESS: testValue('TRADE_USER_VENUE_BUILDER_ADDRESS'),
           TRADE_USER_VENUE_BUILDER_FEE_BPS:
             process.env.LOCAL_STACK_USER_VENUE_BUILDER_FEE === 'off' ? '' : testValue('TRADE_USER_VENUE_BUILDER_FEE_BPS'),
-          // J-agents-21's agent account on the TEST venue: the labelled LOCAL TEST ceiling, funding asset, agent key seed
-          // and drain bounds. `LOCAL_STACK_AGENT_ACCOUNT_CEILING=off` leaves the ceiling blank for one restart, so a create
-          // refuses agents.account_ceiling_unset (J-agents-21 #1).
+          // J-agents-21's agent account on the TEST venue: the labelled LOCAL TEST ceiling, funding asset and drain bounds
+          // (TRADE_AGENT_KEY_SEED is minted per host above, never the public TEST phrase). `LOCAL_STACK_AGENT_ACCOUNT_CEILING=off`
+          // leaves the ceiling blank for one restart, so a create refuses agents.account_ceiling_unset (J-agents-21 #1).
           TRADE_AGENT_ACCOUNT_CEILING:
             process.env.LOCAL_STACK_AGENT_ACCOUNT_CEILING === 'off' ? '' : testValue('TRADE_AGENT_ACCOUNT_CEILING'),
           TRADE_AGENT_ACCOUNT_ASSET: testValue('TRADE_AGENT_ACCOUNT_ASSET'),
-          TRADE_AGENT_KEY_SEED: testValue('TRADE_AGENT_KEY_SEED'),
           // J-derivatives-03: our engine judges the venue-lacking protections (a trailing stop, a stop on the index) each second.
           TRADE_PROTECTION_ENGINE_INTERVAL_MS: '1000',
           // J-cex-spot-15 #9's balance watch reads two balances per watched account on each pass. Hyperliquid's test network
           // allows 1200 weight a minute per IP, shared by everything on the box, and each balance read weighs 2: at the
           // engine's second, seven testers' accounts alone spent it (25 Nov 2026, every funding read answered 429). On the
           // test network the watch reads each account every 15 s; the TEST venue keeps the engine's second.
-          ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet' ? { TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: '15000' } : {}),
+          // Read every 15 s, every account still grew the box's weight with the account count (about ten accounts,
+          // no desk open, spent 160 a minute on balances alone): there the watch reads 24 accounts a minute in turn, at most
+          // 96 weight a minute however many accounts there are (each account is read less often as they grow).
+          ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet'
+            ? { TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: '15000', TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: '24' }
+            : {}),
           TRADE_AGENT_MAX_ORDER_NOTIONAL: testValue('TRADE_AGENT_MAX_ORDER_NOTIONAL'),
           TRADE_AGENT_WORST_PRICE_BPS: testValue('TRADE_AGENT_WORST_PRICE_BPS'),
           // `LOCAL_STACK_AGENT_MARKETS_ADD=<symbols>` adds a journey's own TEST markets to the list for one restart, so an
@@ -364,6 +405,16 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
           // account's fills at 20 weight or more, against the box's one 1200 a minute: every 30 s there.
           TRADE_BUILDER_FEE_POSTER: process.env.LOCAL_STACK_BUILDER_FEE_POSTER === 'off' ? 'off' : 'on',
           TRADE_BUILDER_FEE_POSTER_INTERVAL_MS: userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet' ? '30000' : '2000',
+          // There it reads 3 accounts' fills a minute in turn, 20 weight or more each, whatever the account count. The recon
+          // over the last day runs hourly there, at 2 accounts a minute: run every 5 minutes at 6 a minute, it was reading
+          // all the time, and the two were 240 of the 460 weight a minute the box spent with no desk open.
+          ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet'
+            ? {
+                TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE: '3',
+                TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: '2',
+                TRADE_BUILDER_FEE_RECON_INTERVAL_MS: '3600000',
+              }
+            : {}),
           // Collect (J-derivatives-17, J-campaigns-03): every 2 seconds the TEST venue's own claim record is read and each
           // claim posts once; a claim exists only once a journey asks the TEST venue for one (`/test/builder-claim`).
           TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS: '2000',
@@ -377,6 +428,22 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
           TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: testValue('TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS'),
           TRADE_OWN_FUNDS_WALLET: testValue('TRADE_OWN_FUNDS_WALLET'),
           TRADE_BUILDER_KEY_SEED: testValue('TRADE_BUILDER_KEY_SEED'),
+          // On the test network those seconds were the box's weight with no desk open (#11041): the sweep's one balance read
+          // 20 times a minute, the mode check 30 and the claim read 60. History capture and dataset builds also run once a
+          // minute there instead of the journey stack's 5 s / 2 s cadence (#12448). The TEST venue keeps its seconds, so a
+          // journey sees a sweep, a mode alert, a claim and history files inside its run. A replay of the test network
+          // (`hl-recorded`) runs on the live run's minute too: at the TEST venue's seconds it read our builder account's
+          // balance (#11238) and PURR/USDC book/trades (#12626), which the live run never asked within its files, so replayed
+          // files failed on those unrecorded reads.
+          ...(['hl-testnet', 'hl-recorded'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
+            ? {
+                TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: '60000',
+                TRADE_BUILDER_MODE_CHECK_INTERVAL_MS: '60000',
+                TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS: '60000',
+                TRADE_HISTORY_JOBS_INTERVAL_MS: '60000',
+                ...(process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL === 'off' ? {} : { TRADE_HISTORY_BOOK_INTERVAL_MS: '60000' }),
+              }
+            : {}),
         }
       : {}),
   }),

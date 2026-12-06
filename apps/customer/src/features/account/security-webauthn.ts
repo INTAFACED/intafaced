@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { extensionResults } from '../../shared/passkey-extensions';
 import { credentialBytes, credentialId, credentialReference } from './security-guards';
 
 const descriptor = z.object({ id: credentialId, type: z.literal('public-key'), transports: z.array(z.string()).optional() });
@@ -58,6 +59,6 @@ export function registrationPayload(credential: Credential | null) {
       attestationObject: credentialReference(credential.response.attestationObject),
       transports: credential.response.getTransports(),
     },
-    clientExtensionResults: credential.getClientExtensionResults(),
+    clientExtensionResults: extensionResults(credential),
   };
 }

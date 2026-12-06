@@ -226,39 +226,6 @@
     flex: 1;
     background: var(--if-bg);
   }
-  /*
-   * The venue futures desk (VenueFuturesDesk): each of its columns is titles, text, lists and forms, so every panel keeps
-   * the desk's inner margin, a title is its words with its TEST mark beside them, a fact list starts at that margin, and
-   * a column that ends first ends in the desk's own ground. The same class holds the band above the columns and the
-   * band of wide tables under them.
-   */
-  .dk-venue-col--inset > * {
-    padding-block-end: var(--if-space-3);
-    padding-inline: var(--if-space-4);
-  }
-  .dk-venue-col--inset .dk-tab-title {
-    align-items: center;
-    gap: var(--if-space-2);
-    padding-inline: 0;
-  }
-  .dk-venue-col--inset .dk-tab-title span {
-    border-block-end: 0;
-  }
-  .if-desk .dk-venue-col--inset .protocol-facts {
-    padding-inline: 0;
-  }
-  /* A review opened from the desk reads down its one column, label over value, in the dialog's own type. */
-  .dk-venue-col--inset dialog .protocol-facts {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .dk-venue-col--inset dialog .protocol-facts :is(dt, dd) {
-    font: inherit;
-  }
-  .dk-venue-col--inset::after {
-    content: '';
-    flex: 1;
-    background: var(--if-bg);
-  }
   /* The venue chart holds its bar and Buy/Sell too, so it takes more of the window than today's chart panel. */
   .if-desk .dk-chart--venue {
     height: clamp(20rem, calc(100vh - 24rem), 34rem);
@@ -1054,7 +1021,7 @@
   .dk-order-link {
     color: inherit;
     text-decoration: underline;
-    text-decoration-color: var(--if-text-secondary);
+    text-decoration-color: var(--if-fg-2);
     text-underline-offset: 2px;
   }
   .dk-order-link:focus-visible {
@@ -1065,7 +1032,7 @@
     border: 0;
     background: none;
     padding: 0 var(--if-space-1);
-    color: var(--if-text-secondary);
+    color: var(--if-fg-2);
     font: 400 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
     text-decoration: underline;
     cursor: pointer;
@@ -1088,7 +1055,7 @@
     padding: 0;
     list-style: none;
     font: 400 var(--if-text-xs)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-text-secondary);
+    color: var(--if-fg-2);
   }
   .dk-hfilter-trigger {
     min-width: 112px;
@@ -1710,7 +1677,7 @@
     cursor: pointer;
   }
   .dk-layouts-btn[aria-expanded='true'] {
-    border-color: var(--if-accent);
+    border-color: var(--lit-accent);
   }
   .dk-layouts-pop {
     display: grid;
@@ -1739,7 +1706,7 @@
     inline-size: 1rem;
     block-size: 1rem;
     margin: 0;
-    accent-color: var(--if-accent);
+    accent-color: var(--lit-accent);
   }
   .dk-layouts-actions {
     display: flex;
@@ -1865,7 +1832,7 @@
   }
   .if-desk[data-arranging='true'] [data-widget] {
     position: relative;
-    outline: 1px dashed var(--if-accent);
+    outline: 1px dashed var(--lit-accent);
     outline-offset: -1px;
   }
   .dk-arrange-move {
@@ -1883,7 +1850,7 @@
     inset-inline-end: 0;
     z-index: 20;
     inline-size: 0.5rem;
-    background: var(--if-accent);
+    background: var(--lit-accent);
     opacity: 0.6;
     cursor: col-resize;
     touch-action: none;

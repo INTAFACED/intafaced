@@ -17,6 +17,10 @@
  *                                    it waits; a larger quantity refuses trade.amend_qty_up)
  *   DELETE /api/v1/algo/orders/:id   scope: trade:write + jurisdiction  (cancel)
  *
+ * A create whose body names the person's venue account (`owner`) is a TWAP our engine runs on that account
+ * (venue/venue-algo.ts; J-cex-spot-15 #6): each slice an immediate-or-cancel order signed under the person's spot-order
+ * agent permission, nothing on our ledger. Its id is read, amended and cancelled on the same doors, with the same states.
+ *
  * The kinds an engine runs are twap, vwap, pov and chase. Trigger, OCO, conditional and trailing refuse
  * `trade.algo_kind_not_built` before anything is asked. Amend refuses `trade.algo_params_immutable` for the caller's own
  * parent on this door (amend is the algo order API's PATCH); another person's parent is not found. A create whose answer was lost is sent
@@ -28,7 +32,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client';
-import { invalidOrder, toCcxtError } from '../ccxt-errors.js';
+import { invalidOrder, logMappedUpstreamError, toCcxtError } from '../ccxt-errors.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 import { TradeError } from '../spot/types.js';
 import type { TradeService } from '../spot/trade-service.js';
@@ -36,12 +40,23 @@ import { algoApiState, presentAlgo } from './present.js';
 import type { TwapParent } from './types.js';
 import { DeskError } from '../desk/errors.js';
 import { ALGO_KINDS, algoCreateInputSchema } from './create-input.js';
+import { SpotConditionalError } from '../venue/spot-conditionals.js';
+import { UserVenueDoorError } from '../venue/user-venue-door.js';
+import { venueRefusalReply } from '../venue/user-venue-rest.js';
+import type { VenueAlgoOrders } from '../venue/venue-algo.js';
 
 export type AlgoRestPort = Pick<TradeService, 'createTwap' | 'getAlgo' | 'algoProgress' | 'algoList' | 'cancelAlgo' | 'amendAlgo'>;
 
 export interface AlgoRestDeps {
   requirePrincipal: (req: FastifyRequest, reply: FastifyReply) => Principal | null;
   requireTradeJurisdiction: (req: FastifyRequest, reply: FastifyReply, principal: Principal) => boolean;
+  /**
+   * A TWAP on the person's own venue account, run by our engine (J-cex-spot-15 #6; venue/venue-algo.ts): a create whose
+   * body names the venue account (`owner`) goes there, and an id it holds is read, amended and cancelled there. Null with
+   * the user-venue door off: such a create refuses `trade.user_venue_off`.
+   */
+  venueAlgo?: VenueAlgoOrders | null;
+  regionOf?: (req: FastifyRequest) => string;
 }
 
 /** The reference's algo kinds no engine runs yet: each refuses by name. */
@@ -56,6 +71,9 @@ const listQuery = z.object({
 });
 
 function refuse(reply: FastifyReply, error: unknown) {
+  if (error instanceof SpotConditionalError) {
+    return reply.code(error.status).send({ code: 'BadRequest', error: error.code, intafacedCode: error.code, message: error.message });
+  }
   if (error instanceof DeskError) {
     const status = error.code.endsWith('_not_found') ? 404 : 400;
     return reply
@@ -63,7 +81,9 @@ function refuse(reply: FastifyReply, error: unknown) {
       .send({ code: status === 404 ? 'OrderNotFound' : 'BadRequest', message: error.message, intafacedCode: error.code });
   }
   const mapped = toCcxtError(error);
-  if (!mapped) throw error;
+  // The venue's own refusals (a venue down, a door error) answer as every venue route answers them.
+  if (!mapped) return venueRefusalReply(reply, error);
+  logMappedUpstreamError(reply.log, error, mapped);
   const data = error instanceof TradeError ? error.data : undefined;
   return reply.code(mapped.status).send({ ...mapped.body, ...(data ? { data } : {}) });
 }
@@ -117,6 +137,26 @@ export function attachAlgoRestRoutes(app: FastifyInstance, algo: AlgoRestPort | 
     }
   }
 
+  async function answerVenue(reply: FastifyReply, run: (v: VenueAlgoOrders) => Promise<unknown>) {
+    try {
+      if (!deps.venueAlgo) {
+        throw new UserVenueDoorError(
+          'the user-venue door is off on this deployment (TRADE_USER_VENUE_URL unset), so no algo order runs on a venue account',
+          'trade.user_venue_off',
+          404,
+        );
+      }
+      return reply.code(200).send(await run(deps.venueAlgo));
+    } catch (error) {
+      return refuse(reply, error);
+    }
+  }
+
+  /** The caller's venue TWAP under this id, or null when the id is not one (an order on our own book, or none). */
+  async function venueHeld(principal: Principal, id: string) {
+    return deps.venueAlgo ? deps.venueAlgo.find(principal, id) : null;
+  }
+
   async function create(
     req: FastifyRequest,
     reply: FastifyReply,
@@ -124,7 +164,11 @@ export function attachAlgoRestRoutes(app: FastifyInstance, algo: AlgoRestPort | 
   ) {
     const principal = admit(req, reply, 'trade:write');
     if (!principal) return;
-    const raw = (req.body ?? {}) as { kind?: unknown };
+    const raw = (req.body ?? {}) as { kind?: unknown; owner?: unknown };
+    // A body that names the person's venue account is a TWAP our engine runs there (J-cex-spot-15 #6).
+    if (raw.owner !== undefined) {
+      return answerVenue(reply, (v) => v.create(principal, raw, deps.regionOf?.(req) ?? ''));
+    }
     // Left out means twap, as in the web; any other non-string kind is malformed, never quietly a twap.
     if (raw.kind !== undefined && typeof raw.kind !== 'string') {
       const res = invalidOrder('The algo request is malformed: kind: a string, one of the algo kinds');
@@ -185,6 +229,7 @@ export function attachAlgoRestRoutes(app: FastifyInstance, algo: AlgoRestPort | 
   app.get<{ Params: { id: string } }>('/api/v1/algo/:id', privateRead, async (req, reply) => {
     const principal = admit(req, reply, 'trade:read');
     if (!principal) return;
+    if (await venueHeld(principal, req.params.id)) return answerVenue(reply, (v) => v.get(principal, req.params.id));
     return answer(reply, async (a) => {
       const [parent, progress] = await Promise.all([a.getAlgo(principal, req.params.id), a.algoProgress(principal, req.params.id)]);
       return { ...presentAlgo(parent), filledQty: progress.filledQty };
@@ -196,7 +241,7 @@ export function attachAlgoRestRoutes(app: FastifyInstance, algo: AlgoRestPort | 
     if (!principal) return;
     return answer(reply, async (a) => {
       // Not found for anyone else's id; the caller's own parent is refused by name.
-      await a.getAlgo(principal, req.params.id);
+      if (!(await venueHeld(principal, req.params.id))) await a.getAlgo(principal, req.params.id);
       throw new TradeError(
         'This door does not amend an algo order. Amend a TWAP’s quantity down or its trigger with PATCH /api/v1/algo/orders/:id.',
         'trade.algo_params_immutable',
@@ -208,6 +253,7 @@ export function attachAlgoRestRoutes(app: FastifyInstance, algo: AlgoRestPort | 
   app.post<{ Params: { id: string } }>('/api/v1/algo/:id/cancel', privateWrite, async (req, reply) => {
     const principal = admit(req, reply, 'trade:write');
     if (!principal) return;
+    if (await venueHeld(principal, req.params.id)) return answerVenue(reply, (v) => v.cancel(principal, req.params.id));
     return answer(reply, async (a) => presentAlgo(await a.cancelAlgo(principal, req.params.id)));
   });
 
@@ -226,6 +272,7 @@ export function attachAlgoRestRoutes(app: FastifyInstance, algo: AlgoRestPort | 
   app.get<{ Params: { id: string } }>('/api/v1/algo/orders/:id', privateRead, async (req, reply) => {
     const principal = admit(req, reply, 'trade:read');
     if (!principal) return;
+    if (await venueHeld(principal, req.params.id)) return answerVenue(reply, (v) => v.get(principal, req.params.id));
     return answer(reply, async (a) => withState(a, await a.getAlgo(principal, req.params.id), principal));
   });
 
@@ -238,12 +285,14 @@ export function attachAlgoRestRoutes(app: FastifyInstance, algo: AlgoRestPort | 
       ...(body.data.totalQty === undefined ? {} : { totalQty: parseAmount(body.data.totalQty) }),
       ...(body.data.triggerPrice === undefined ? {} : { triggerPrice: parseAmount(body.data.triggerPrice) }),
     };
+    if (await venueHeld(principal, req.params.id)) return answerVenue(reply, (v) => v.amend(principal, req.params.id, change));
     return answer(reply, async (a) => withState(a, await a.amendAlgo(principal, req.params.id, change), principal));
   });
 
   app.delete<{ Params: { id: string } }>('/api/v1/algo/orders/:id', privateWrite, async (req, reply) => {
     const principal = admit(req, reply, 'trade:write');
     if (!principal) return;
+    if (await venueHeld(principal, req.params.id)) return answerVenue(reply, (v) => v.cancel(principal, req.params.id));
     return answer(reply, async (a) => withState(a, await a.cancelAlgo(principal, req.params.id), principal));
   });
 }

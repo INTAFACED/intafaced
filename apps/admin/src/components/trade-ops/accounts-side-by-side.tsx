@@ -140,10 +140,21 @@ export function AccountsSideBySide({ asked, invalid, view }: { asked: string; in
   return (
     <div className="dk-stack" data-testid="accounts-room">
       <form method="get" action="/trade-ops/accounts" className="dk-row">
-        <label>
-          Person (user id) <input name="userId" defaultValue={asked} required autoComplete="off" spellCheck={false} />
-        </label>
-        <button type="submit">Look up</button>
+        <div className="adm-field">
+          <label htmlFor="ac-person-user-id">Person (user id)</label>
+          <input
+            id="ac-person-user-id"
+            className="adm-input"
+            name="userId"
+            defaultValue={asked}
+            required
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </div>
+        <button type="submit" className="adm-btn">
+          Look up
+        </button>
       </form>
       {invalid ? (
         <p role="alert" data-testid="accounts-invalid">

@@ -1,6 +1,6 @@
-import type { Part } from '@/lib/part';
 import type { SalaryRails } from '@/lib/bank-rails/model';
 import type { RailsDesk } from '@/lib/bank-rails/read';
+import { PartFailed } from '../part-failed';
 
 /**
  * The founders' bank rails desk (J-bank-30 #8): for each currency salary is paid in, the payroll network's own credits
@@ -9,16 +9,6 @@ import type { RailsDesk } from '@/lib/bank-rails/read';
  */
 const when = (at: string) => new Date(at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
 const net = (f: { credits: string; reversals: string }) => `${f.credits} credited, ${f.reversals} reversed`;
-
-function Failed({ part }: { part: Extract<Part<unknown>, { kind: 'failed' }> }) {
-  return (
-    <div className="adm-callout" data-tone={part.forbidden || part.notBuilt ? 'warn' : 'danger'} role="status" data-testid="rails-failed">
-      <p>{part.message}</p>
-      {part.code && <p className="dk-muted">Code: {part.code}</p>}
-      <p className="dk-muted">Nothing is shown here rather than a guess.</p>
-    </div>
-  );
-}
 
 function Salary({ rails }: { rails: SalaryRails }) {
   return (
@@ -72,7 +62,7 @@ export function RailsDeskView({ desk }: { desk: RailsDesk }) {
       <p className="dk-muted dk-asof">Read {when(desk.asOf)}. The money is the partner bank&apos;s; this page compares records.</p>
       <h3>Salary by direct deposit</h3>
       {desk.salary.kind === 'failed' ? (
-        <Failed part={desk.salary} />
+        <PartFailed part={desk.salary} testId="rails-failed" />
       ) : desk.salary.data === null ? (
         <p className="adm-callout" data-tone="warn" role="status" data-testid="salary-rails-no-data">
           No data: no payroll network is connected, so there is nothing to reconcile. This is not zero.
