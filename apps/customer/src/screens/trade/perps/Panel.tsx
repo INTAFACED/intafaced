@@ -162,7 +162,8 @@ export function Panel({
 /**
  * The header's search key: pressing the magnifier opens its field. It shows the market; a symbol or coin typed into it
  * (any case) and Enter moves the desk to that market, or, in a list panel (`narrow`), narrows that panel alone to it. A
- * name no market has is marked and changes nothing, and Escape or leaving the field puts the market back.
+ * name no market has is marked and changes nothing, and Escape or leaving the field puts the market back. Its list of
+ * markets is drawn only while a name is typed, so the desk's page holds one market list (the chart's), not one per panel.
  */
 function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: VenueMarket) => void }) {
   const { t } = perpsCopy.useCopy();
@@ -200,11 +201,13 @@ function MarketSearch({ head, narrow }: { head: PanelHead; narrow?: (market: Ven
           e.currentTarget.blur();
         }}
       />
-      <datalist id={list}>
-        {head.perps.map((m) => (
-          <option key={m.symbol} value={m.symbol} />
-        ))}
-      </datalist>
+      {draft === null ? null : (
+        <datalist id={list}>
+          {head.perps.map((m) => (
+            <option key={m.symbol} value={m.symbol} />
+          ))}
+        </datalist>
+      )}
     </>
   );
 }
