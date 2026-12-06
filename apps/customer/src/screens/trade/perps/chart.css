@@ -33,10 +33,10 @@
     gap: 1.142857143rem;
     padding-inline: 0.857142857rem 0.571428571rem;
   }
-  .pdc-main .chart-footer > .autoscale {
+  .pdc-main .chart-footer > .autoscale-cell {
     flex: none;
   }
-  .pdc-main .chart-footer :is(.tf, .interval, .interval-btn, .autoscale) {
+  .pdc-main .chart-footer :is(.tf, .interval, .interval-btn, .autoscale, .autoscale-name) {
     font-size: 0.857142857rem;
     font-weight: 600;
   }
@@ -205,7 +205,7 @@
 
 /* The redesign's own keys on the chart, as its code draws them (issue 13769), in our colours: Long and Short 24 tall in 13px
    bold with 8px ends; the footer's ranges and interval key 32 tall with 4px ends, the interval key square beside the
-   chosen interval; Auto-scale a 36-wide lock key; every key's corners 4px. */
+   chosen interval; Auto-scale a 36-wide lock key with its word beside it; every key's corners 4px. */
 .order-bar > :is(.buy-btn, .short-btn) {
   block-size: 1.714285714rem;
   padding-inline: 0.571428571rem;
@@ -228,10 +228,31 @@
 .chart-footer .interval-now {
   color: var(--text);
 }
-.chart-footer > .autoscale {
+.chart-footer .autoscale {
   justify-content: center;
   inline-size: 2.571428571rem;
   border-radius: var(--lit-radius-chip);
+}
+/* The word Auto-scale is the lock key's label, as the redesign's workspace and scanner pictures (S01, S03) show it: 13px
+   bold, starting 13 after the lock's middle, so it reaches 5 back over the key's end; it dims with the lock when off and a
+   press on it presses the key. */
+.chart-footer > .autoscale-cell {
+  display: flex;
+  align-items: center;
+}
+.chart-footer .autoscale-name {
+  margin-inline-start: -0.357142857rem;
+  color: var(--text);
+  font-size: 0.928571429rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chart-footer .autoscale[aria-pressed='false'] + .autoscale-name {
+  color: var(--muted);
+}
+.chart-footer .autoscale:disabled + .autoscale-name {
+  cursor: default;
 }
 
 /* The range buttons, or on a chart too narrow for their row (a phone) one Range menu in their place (S13): exactly one
