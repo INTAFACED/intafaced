@@ -522,8 +522,19 @@ export const moreRooms = areaRooms('more', moreCopy, [
     door: 'More',
     area: 'more',
     hidden: true,
+    // Drawn only with the desk's kit parts; its element defaults are in features/more/agent-flow-room.css.
+    kit: true,
   },
-  { path: '/agents/new', title: 'New agent', description: 'Build an agent of your own', door: 'More', area: 'more', hidden: true },
+  {
+    path: '/agents/new',
+    title: 'New agent',
+    description: 'Build an agent of your own',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+    // Drawn only with the desk's kit parts; its element defaults are in features/more/agent-flow-room.css.
+    kit: true,
+  },
   {
     path: '/agents/runs/:runId',
     title: 'Agent run',
