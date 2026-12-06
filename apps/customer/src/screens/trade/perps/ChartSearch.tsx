@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type CSSProperties } from 'react';
-import { Button, SearchField } from '@intafaced/ui/lit';
+import { Button, DateOrInput } from '@intafaced/ui/lit';
 import { navigate } from '../../../app/location';
 import { perpsChartCopy } from './chart-copy';
 import { assetName, marketsCopy } from '../markets/copy';
@@ -78,17 +78,15 @@ export function ChartSearch({ head }: { head: PanelHead }) {
         if (!box.current?.contains(e.relatedTarget)) close();
       }}
     >
-      <SearchField
-        className="chart-search-field"
-        inputClassName="chart-symbol"
-        label={t('Search markets')}
+      <label className="chart-search" data-part="before" htmlFor={`${list}-field`}>
+        <RdIcon name="search" />
+        <span className="sr-only">{t('Search markets')}</span>
+      </label>
+      <DateOrInput
         id={`${list}-field`}
-        icon={
-          <label className="chart-search" htmlFor={`${list}-field`}>
-            <RdIcon name="search" />
-          </label>
-        }
+        type="text"
         role="combobox"
+        className="chart-symbol"
         autoComplete="off"
         spellCheck={false}
         aria-expanded={at !== null}

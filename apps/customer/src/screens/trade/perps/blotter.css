@@ -83,7 +83,7 @@
   display: inline-block;
   padding: 0 0.4286rem;
   border: 1px solid var(--lit-line);
-  border-radius: var(--lit-radius-chip);
+  border-radius: 0.2857rem;
   color: var(--lit-text-2);
   font-size: 0.9286rem;
   line-height: 1.7143rem;
@@ -314,7 +314,7 @@
    sideways scroll. */
 @container room (min-width: 600px) {
   @container blotter (max-width: 65rem) {
-    .pd-blotter [data-testid='venue-history'] > .lt-table-view > .lt-table-scroll .lt-table th {
+    .pd-blotter [data-testid='venue-history'] > .lt-table-scroll .lt-table th {
       white-space: normal;
     }
     .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table,
@@ -416,7 +416,7 @@
   max-inline-size: 16rem;
   margin: 0;
   color: var(--lit-text-3);
-  font-size: var(--lit-type-body-size);
+  font-size: var(--lit-type-notice-size);
 }
 /* A narrow panel at a computer (a 1440 window's quarter): the tables take the smaller type and closer columns, so a
    recent order's market, status, side, type, amount and filled lie whole in the panel; wider, the redesign's 13px. */

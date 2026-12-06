@@ -189,9 +189,11 @@ describe('components', () => {
   it('Field draws a mark before and a control after its text inside one box, and is unchanged without them', () => {
     const out = html(<Field label="To" id="to" before="@" after={<button type="button">Paste</button>} error="No one has that handle" />);
     expect(out).toBe(
-      '<div class="lit-field-control"><label for="to">To</label><div data-part="box"><span data-part="before" aria-hidden="true">@</span><input id="to" aria-invalid="true" aria-describedby="to-error"/><button type="button">Paste</button></div><span id="to-error" data-part="error" role="alert">No one has that handle</span></div>',
+      '<div class="lit-field-control"><label for="to">To</label><div data-part="box"><span data-part="before" aria-hidden="true">@</span><input id="to" aria-invalid="true" aria-describedby="to-error" data-slot="input"/><button type="button">Paste</button></div><span id="to-error" data-part="error" role="alert">No one has that handle</span></div>',
     );
-    expect(html(<Field label="To" id="to" />)).toBe('<div class="lit-field-control"><label for="to">To</label><input id="to"/></div>');
+    expect(html(<Field label="To" id="to" />)).toBe(
+      '<div class="lit-field-control"><label for="to">To</label><input id="to" data-slot="input"/></div>',
+    );
   });
 
   it('Select is a labelled native select whose change hands back the value', () => {
@@ -792,7 +794,7 @@ describe('a price alert handle on a drawn chart', () => {
       </ChartMark>,
     );
     expect(out).toBe(
-      '<button type="button" aria-label="Move alert" data-mark="alert" data-slot="chart-mark" class="lt-chart-mark" style="inset-block-start:42px">Above 100</button>',
+      '<button type="button" aria-label="Move alert" data-mark="alert" class="lt-chart-mark" style="inset-block-start:42px">Above 100</button>',
     );
     // Not by the price axis, where the chart draws each line's title: there it ran under them.
     expect(css).toMatch(

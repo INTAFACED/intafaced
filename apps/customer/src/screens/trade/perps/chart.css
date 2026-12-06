@@ -125,35 +125,12 @@
   min-inline-size: 4.428571429rem;
   max-inline-size: 10.428571429rem;
   block-size: 3.071428571rem;
-  border: 0;
-  font-family: inherit;
-}
-/* The name key is the kit's search field (SearchField). Its wrapper, box and mark draw nothing of their own here, so the
-   magnifier and the name stay the row's own parts and wrap as above; the box's own fill, padding, width and corners give
-   way to the key's. Its ring is the key's own, since the box that would draw it is not drawn. */
-.chart-header .chart-search-field,
-.chart-header .chart-search-field [data-part='box'],
-.chart-header .chart-search-field [data-part='before'] {
-  display: contents;
-}
-.chart-header .chart-search-field [data-part='box'] .chart-symbol {
-  flex: 0 1 auto;
-  inline-size: auto;
-  min-block-size: 0;
   padding-block: 0;
   padding-inline: 0.571428571rem 0.857142857rem;
+  border: 0;
   border-radius: var(--lit-radius-chip);
   background: none;
-  box-shadow: none;
-  /* The kit's box sets its own type (font: inherit); the name keeps the redesign's 13px bold. */
-  color: var(--text);
-  font-size: var(--lit-type-body-size);
-  font-weight: 700;
-  letter-spacing: 0.007142857rem;
-}
-.chart-header .chart-search-field [data-part='box'] .chart-symbol:focus-visible {
-  outline: 2px solid var(--lit-focus);
-  outline-offset: -2px;
+  font-family: inherit;
 }
 .chart-header .search-item[aria-selected='true'] {
   background: var(--hover);

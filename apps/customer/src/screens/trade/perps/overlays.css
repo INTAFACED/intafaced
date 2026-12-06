@@ -1119,6 +1119,10 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* One chevron, the desk's own at the list's end as the redesign draws it: the kit's in-flow mark gave each list a second (issue 13828). */
+.pd .lo-select-wrap .lt-select-mark {
+  display: none;
+}
 .pd .lo-select-wrap::after {
   content: '';
   position: absolute;

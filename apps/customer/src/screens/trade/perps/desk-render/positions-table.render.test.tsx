@@ -78,7 +78,7 @@ describe('/trade/perps, the positions table', () => {
   // Every order's status is the redesign's outlined pill with corners of 4 (S21); a cancelled one is drawn in the down colour.
   it('draws every order status as the redesign’s pill, a cancelled one in the down colour', () => {
     const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/blotter.css'), 'utf8');
-    expect(css).toMatch(/\.pd-blotter td\[data-cell='status'\] > bdi \{[^}]*border-radius: var\(--lit-radius-chip\);/);
+    expect(css).toMatch(/\.pd-blotter td\[data-cell='status'\] > bdi \{[^}]*border-radius: 0\.2857rem;/);
     expect(css).toMatch(/\.pd-blotter td\[data-status='canceled'\] > bdi,[^{]*\{[^}]*color: var\(--lit-down-text\);/);
   });
 });

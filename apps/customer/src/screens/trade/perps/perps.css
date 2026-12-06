@@ -257,7 +257,7 @@
   block-size: 100%;
   min-block-size: 0;
   overflow: hidden;
-  border-radius: var(--lit-radius-pane);
+  border-radius: var(--lit-radius-mark);
   background: var(--panel);
 }
 /* The panel in use is ringed along its tile's edge (its cell clips anything outside it). */

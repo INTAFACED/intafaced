@@ -410,6 +410,12 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
     // Today's text styles follow, so a room not yet on a template reads at the same sizes.
     expect(css).toContain('--if-text-base: 13px;');
   });
+  it("names the desk's own corners and type steps, in rem as the desk draws them: 2px and 4px corners, 21, 10.5, 11.5 and 15px type", () => {
+    const shape = Object.fromEntries(Object.entries(lit));
+    expect([shape['radius-mark'], shape['radius-chip']]).toEqual(['0.142857143rem', '4px']);
+    const type = Object.fromEntries(Object.entries(litType).map(([k, t]) => [k, t.size]));
+    expect(['pane', 'caption', 'readout', 'notice'].map((r) => type[r])).toEqual(['1.5rem', '0.75rem', '0.821428571rem', '1.071428571rem']);
+  });
   it("draws every big figure at the figure weight (the owner's pick: Manrope 300), never a fixed bold", () => {
     const css = readFileSync(join(here, 'components/components.css'), 'utf8');
     for (const sel of ['.lt-mover-price', '.lt-featured-price', ".lit-stack__card[data-card='front'] [data-part='figure']"]) {

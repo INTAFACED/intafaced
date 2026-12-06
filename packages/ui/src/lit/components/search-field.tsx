@@ -13,11 +13,9 @@ export type SearchFieldProps = Omit<React.InputHTMLAttributes<HTMLInputElement>,
   icon?: React.ReactNode;
   /** A key inside the box after the text (one that clears it). */
   after?: React.ReactNode;
-  /** A class on the text box itself (the desk's chart draws its market's name as the box). */
-  inputClassName?: string;
 };
 
-export function SearchField({ label, icon, after, id, className, inputClassName, ...rest }: SearchFieldProps) {
+export function SearchField({ label, icon, after, id, className, ...rest }: SearchFieldProps) {
   const auto = React.useId();
   const inputId = id ?? auto;
   return (
@@ -31,7 +29,7 @@ export function SearchField({ label, icon, after, id, className, inputClassName,
             {icon}
           </span>
         ) : null}
-        <input {...rest} id={inputId} type="text" className={inputClassName} />
+        <input {...rest} id={inputId} type="text" />
         {after}
       </div>
     </div>
