@@ -1037,15 +1037,6 @@ jobs:
             !packages/sbe-codec/.tools/m2/**/*.lastUpdated
             !packages/sbe-codec/.tools/m2/**/resolver-status.properties
           key: maven-repo-sbe-codec-${{ runner.os }}-${{ hashFiles('packages/sbe-codec/pom.xml') }}
-      - name: Save svc-fix's Maven repository
-        if: success() && steps.test.outcome == 'success' && hashFiles('services/svc-fix/target/surefire-reports/TEST-*.xml') != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            services/svc-fix/.tools/m2
-            !services/svc-fix/.tools/m2/**/*.lastUpdated
-            !services/svc-fix/.tools/m2/**/resolver-status.properties
-          key: maven-repo-svc-fix-${{ runner.os }}-${{ hashFiles('services/svc-fix/pom.xml') }}
 
   # The look gate on the rooms a pull request changes (#9325; look-pr.yml): before and after pictures for the CI review,
   # and red when the head adds a finding on a new-look page. Only when the change draws a Customer room or the kit
@@ -1216,6 +1207,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Require needed jobs
         id: needed
+        # On a pull request this only repeats a red job of this run, which is the builder's wake already, and merge-seal.yml
+        # judges the same jobs (ci-jobs-seal.mjs), so it never turns `CI jobs` red (project-state#4480). A merge queue's
+        # commit is judged here alone.
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         env:
           FULL: ${{ needs.changes.outputs.full }}
           AFFECTED: ${{ needs.changes.outputs.affected }}

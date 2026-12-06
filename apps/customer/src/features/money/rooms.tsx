@@ -19,7 +19,9 @@ import { BusinessBooksRoom } from './business-books/BusinessBooksRoom';
 import { CardOrderRoom } from './CardOrder';
 import { useRef, useState } from 'react';
 import { useWhenSet } from '../../shared/outside';
-import { Button, EmptyState, Page } from '../../shared/ui';
+import { Button, EmptyState, Field, Page } from '../../shared/ui';
+import { Checkbox } from '@intafaced/ui/lit';
+import { SelectField } from '@intafaced/ui/lit/templates';
 import { decimalSchema } from '../../shared/money';
 import { useSession } from '../session';
 import { validateTransfer, type Space } from './client';
@@ -500,36 +502,26 @@ function Transfers({ open, search }: { open: (spec: ActionSpec) => void; search:
                   </p>
                 )}
                 <div className="money-transfer-setup">
-                  <label className="lt-field">
-                    <span id="bank-transfer-source-label">
-                      <Text k="rooms.from.your.space" />
-                    </span>
-                    <select
-                      aria-labelledby="bank-transfer-source-label"
-                      value={from?.id ?? ''}
-                      onChange={(event) => setFrom(event.target.value)}
-                    >
-                      <option value="">
-                        <Text k="rooms.choose.source" />
-                      </option>
-                      {spaces
+                  <SelectField
+                    label={<Text k="rooms.from.your.space" />}
+                    value={from?.id ?? ''}
+                    onChange={setFrom}
+                    options={[
+                      { value: '', label: copyText('rooms.choose.source') },
+                      ...spaces
                         .filter((space) => currentSpace(spaces, space.id, userId ?? ''))
-                        .map((space) => (
-                          <option key={space.id} value={space.id}>
-                            {spaceName(space)}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <label className="lt-field">
-                    <span>
-                      <Text k="rooms.destination" />
-                    </span>
-                    <select value={destination} onChange={(event) => setDestination(event.target.value as 'space' | 'user')}>
-                      <option value="space">{depth.t('toYourSpace')}</option>
-                      <option value="user">{depth.t('toPerson')}</option>
-                    </select>
-                  </label>
+                        .map((space) => ({ value: space.id, label: spaceName(space) })),
+                    ]}
+                  />
+                  <SelectField
+                    label={<Text k="rooms.destination" />}
+                    value={destination}
+                    onChange={(next) => setDestination(next as 'space' | 'user')}
+                    options={[
+                      { value: 'space', label: depth.t('toYourSpace') },
+                      { value: 'user', label: depth.t('toPerson') },
+                    ]}
+                  />
                   {destination === 'user' && (
                     <>
                       <RecipientPicker value={recipient} onChange={setRecipient} />
@@ -541,42 +533,33 @@ function Transfers({ open, search }: { open: (spec: ActionSpec) => void; search:
                       {from && ownSpaces(spaces, from, userId ?? '').length === 0 ? depth.t('noOtherSpace') : depth.t('spaceNote')}
                     </p>
                   )}
-                  <label className="lt-field">
-                    <span>{depth.t('noteField')}</span>
-                    <input
-                      name="note"
-                      value={note}
-                      disabled={scheduled}
-                      autoComplete="off"
-                      onChange={(event) => setNote(event.target.value)}
-                      aria-invalid={Boolean(noteWords)}
-                      aria-describedby="transfer-note-help"
-                    />
-                    <small id="transfer-note-help" className={noteWords ? 'error-text' : ''}>
-                      {scheduled ? depth.t('messageScheduledReason') : (noteWords ?? depth.t('noteHint'))}
-                    </small>
-                  </label>
-                  <label className="lt-field">
-                    <span>{depth.t('referenceField')}</span>
-                    <input
-                      name="reference"
-                      value={reference}
-                      disabled={scheduled}
-                      autoComplete="off"
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      onChange={(event) => setReference(event.target.value)}
-                      aria-invalid={Boolean(referenceWords)}
-                      aria-describedby="transfer-reference-help"
-                    />
-                    <small id="transfer-reference-help" className={referenceWords ? 'error-text' : ''}>
-                      {scheduled ? depth.t('messageScheduledReason') : (referenceWords ?? depth.t('referenceHint'))}
-                    </small>
-                  </label>
-                  <label className="money-check">
-                    <input type="checkbox" checked={scheduled} onChange={(event) => setScheduled(event.target.checked)} />
+                  <Field
+                    id="transfer-note"
+                    label={depth.t('noteField')}
+                    name="note"
+                    value={note}
+                    disabled={scheduled}
+                    autoComplete="off"
+                    onChange={(event) => setNote(event.target.value)}
+                    hint={scheduled ? depth.t('messageScheduledReason') : depth.t('noteHint')}
+                    error={scheduled ? undefined : (noteWords ?? undefined)}
+                  />
+                  <Field
+                    id="transfer-reference"
+                    label={depth.t('referenceField')}
+                    name="reference"
+                    value={reference}
+                    disabled={scheduled}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    onChange={(event) => setReference(event.target.value)}
+                    hint={scheduled ? depth.t('messageScheduledReason') : depth.t('referenceHint')}
+                    error={scheduled ? undefined : (referenceWords ?? undefined)}
+                  />
+                  <Checkbox className="money-check" checked={scheduled} onCheckedChange={setScheduled}>
                     <Text k="rooms.repeat.on.a.schedule" />
-                  </label>
+                  </Checkbox>
                   <Button
                     disabled={
                       !from ||

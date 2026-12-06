@@ -6,7 +6,7 @@ import type { VenueArrivals } from '@intafaced/contracts/protocol-venue-account'
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { createEmbeddedWalletApi } from '../embedded-wallet/embedded-wallet-api';
-import { clientRefusal } from '../embedded-wallet/EmbeddedWalletRoom';
+import { clientRefusal } from '../embedded-wallet/use-embedded-wallet';
 import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
 import { embeddedWalletClient } from '../embedded-wallet/provider-client';
 import { createTradingSessionApi } from '../embedded-wallet/trading-session';

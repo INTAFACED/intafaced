@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { Button, Select } from '@intafaced/ui/lit';
 import { ScrollTable, Waiting } from '../../more';
 import { useFocusOn } from '../../../shared/focus-on';
@@ -21,9 +21,11 @@ import {
   type VenuePositionMode,
   type VenueUp,
 } from '../venue-api';
+import { isNotOffered } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { AsOfLine, Known, OutcomeLine, TestMark } from '../venue/volt/VoltVenue';
-import { keepsDraft, useTradingAddress, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
+import { keepsDraft, knownText, useTradingAddress, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
+import { venueCopy } from '../venue/venue-copy';
 import {
   breakEven,
   leverageBpsOfTimes,
@@ -842,21 +844,27 @@ function IsolatedMargin({
         </p>
       ) : null}
       <OutcomeLine result={result} owner={owner} venueId={row.venue.id} />
-      {after ? (
-        <p ref={revealAfter} data-testid="position-margin-after">
-          {t('marginAfter', {
-            venue: row.venue.name,
-            margin: after.margin,
-            liquidation: after.liquidationPrice.known ? after.liquidationPrice.value : '—',
-          })}
-        </p>
-      ) : null}
+      {after ? <MarginAfter ref={revealAfter} after={after} venueName={row.venue.name} /> : null}
       {now ? <AutoTopUpPanel owner={owner} symbol={p.symbol} venueName={row.venue.name} /> : null}
       {now ? <RiskAlertsPanel owner={owner} symbol={p.symbol} venueName={row.venue.name} /> : null}
       <Button tone="secondary" onClick={onClose}>
         {t('close')}
       </Button>
     </section>
+  );
+}
+
+/**
+ * The margin and liquidation price the venue reads back after a margin change, the liquidation price in `Known`'s words:
+ * "none at this size" where the account's money covers the position, "not known" where the venue gives none.
+ */
+export function MarginAfter({ after, venueName, ref }: { after: VenueIsolatedMargin; venueName: string; ref?: Ref<HTMLParagraphElement> }) {
+  const { t } = positionsCopy.useCopy();
+  const { t: tv } = venueCopy.useCopy();
+  return (
+    <p ref={ref} data-testid="position-margin-after">
+      {t('marginAfter', { venue: venueName, margin: after.margin, liquidation: knownText(tv, after.liquidationPrice) })}
+    </p>
   );
 }
 
@@ -1211,7 +1219,11 @@ function SubAccounts({
     <section className="lt-stack" aria-label={t('subsTitle', words)} data-testid="positions-subs" data-venue={v.id}>
       <h2>{t('subsTitle', words)}</h2>
       <p className="lt-hint">{t('subsLead')}</p>
-      {subs.failure ? (
+      {isNotOffered(subs.failure) ? (
+        <p className="lt-hint" data-line="not-published">
+          {t('subsNotPublished', words)}
+        </p>
+      ) : subs.failure ? (
         <p className="lt-refusal" role="alert" data-refusal={subs.failure.code}>
           {t('subsNotOffered', { ...words, detail: subs.failure.message })}
         </p>

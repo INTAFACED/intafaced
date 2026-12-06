@@ -13,7 +13,7 @@ import {
   tokenVoteChoiceSchema as voteChoice,
   tokenVotingTypeSchema as votingType,
 } from '@intafaced/contracts/token-governance';
-import { InsufficientFundsError, LedgerError, formatAmount, parseAmount } from '@intafaced/ledger-client';
+import { LedgerError, formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { AuthError, hasScope, requireScope, type Principal, type Scope } from '@intafaced/auth';
 import {
   ActionApprovalConsumeError,
@@ -200,7 +200,8 @@ function toTrpcError(err: unknown): TRPCError {
   if (err instanceof DualControlError || err instanceof ActionApprovalConsumeError) {
     return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
   }
-  if (err instanceof InsufficientFundsError || err instanceof LedgerError) {
+  // Words only: `userCopy` is a table keyed by the ledger's code, and its words never say whether anything booked.
+  if (err instanceof LedgerError) {
     return new TRPCError({ code: 'BAD_REQUEST', message: userCopy(err.code), cause: err });
   }
   if (err instanceof TokenError) {

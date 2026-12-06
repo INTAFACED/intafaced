@@ -64,7 +64,15 @@ import type { Sql, TransactionSql } from 'postgres';
 import { claimRow } from '@intafaced/db';
 import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, MoneyError, parseAmount, positionCollateralAccount, userAvailable, type Amount } from '@intafaced/ledger-client';
+import {
+  formatAmount,
+  MoneyError,
+  parseAmount,
+  positionCollateralAccount,
+  refusedWith,
+  userAvailable,
+  type Amount,
+} from '@intafaced/ledger-client';
 import type { TradeLedger } from '../trade-ledger.js';
 import type { EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
@@ -78,7 +86,7 @@ import { assertDatedFuturesTradable, DATED_FUTURES_EXPIRED } from './dated-futur
 import type { DatedSettlementRestingOrderFailure, DatedSettlementRestingOrdersCancelResult } from './dated-futures-settlement.js';
 import { callKey, futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import { futuresOrderApplyCall, futuresOrderHoldCall, futuresOrderReleaseCall } from './margin-recipe-calls.js';
-import { CLEARING_POT_SHORT, isInsufficientFunds, payOrOweProfit } from './futures-payouts.js';
+import { CLEARING_POT_SHORT, payOrOweProfit } from './futures-payouts.js';
 import type { DerivativesAccessGate } from './derivatives-access.js';
 import { unconfirmedTierRefusal, type RiskTierCrossing } from './risk-tier-confirm.js';
 import { OI_LIMIT_UNSET, openInterestRefusal, type OpenInterestRoom } from './open-interest-limits.js';
@@ -1788,7 +1796,7 @@ export class MatchedFuturesOrders {
           }),
         );
       } catch (err) {
-        if (isInsufficientFunds(err)) {
+        if (refusedWith(err, ['ledger.insufficient_funds'])) {
           await this.refusePendingOrder(row.id, 'trade.futures_margin_insufficient');
           refuse(
             'trade.futures_margin_insufficient',
@@ -2899,7 +2907,7 @@ export class MatchedFuturesOrders {
       try {
         await this.deps.ledger.postRecipe(releaseCall);
       } catch (err) {
-        if (!isInsufficientFunds(err)) throw err;
+        if (!refusedWith(err, ['ledger.insufficient_funds'])) throw err;
         if (await this.deps.ledger.getTxByKey(callKey(releaseCall))) throw err;
         const { amount: pot } = await this.deps.ledger.balance(
           positionCollateralAccount(position.user_id, position.margin_asset, position.id),
