@@ -24,7 +24,8 @@ const PATH = '/api/v1/account/balance';
 /** A room that is not built yet fails at once rather than spending the shard's time limit. */
 const UNBUILT_MS = 15_000;
 
-test.describe.configure({ mode: 'serial' });
+// Not serial: each step makes what it needs (the customer and their key on first use), so a step that fails (#1 and #2
+// until the founders' limits view is built) leaves the steps after it to run and be judged on their own.
 
 /** Founder `key`'s console page (signed in once per file by the `founders` fixture), opened on `path`. */
 async function founderOn(founders, path, key = 'a') {
@@ -242,10 +243,18 @@ test(`${J} #4 publishes a breaking changelog entry with a release date: it shows
       });
       return { status: res.status, body: await res.json().catch(() => null) };
     }, noticeId);
-    expect([401, 403], JSON.stringify(tried.body)).toContain(tried.status);
-    expect(tried.body?.ok).not.toBe(true);
+    // The console lets the staff member's session through; svc-notify refuses the publish for want of `admin:write`
+    // (support holds `admin:read`), and the console passes that refusal on as it is.
+    expect(tried.status, JSON.stringify(tried.body)).toBe(403);
+    expect(tried.body).toMatchObject({ ok: false, code: 'scope.denied' });
+    // Nothing was published: still a draft on the desk, and on no public read.
     await readAgain(a);
     await expect(card(a)).toHaveAttribute('data-status', 'draft');
+    const publicRead = await signedOutVisitor(browser);
+    await publicRead.goto('/developers/changelog');
+    await expect(publicRead.getByRole('heading', { name: 'Changelog', level: 1, exact: true })).toBeVisible();
+    await expect(publicRead.getByRole('heading', { name: ENTRY.title, exact: true })).toHaveCount(0);
+    await publicRead.context().close();
 
     // A asks, B approves, A publishes.
     await card(a).getByRole('button', { name: 'Ask for approval', exact: true }).click();
