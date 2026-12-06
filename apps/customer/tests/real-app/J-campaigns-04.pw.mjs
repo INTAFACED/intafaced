@@ -15,6 +15,7 @@ import { TEST_VENUE_DEPOSIT_ADDRESS } from '../../../../tooling/scripts/local-te
 import { data, operatorPair, potFunding } from './campaign-desk.mjs';
 import { chainTransfers, chainUsd, mineBlocks, tokenUsdUnits as usdUnits } from './chain-node.mjs';
 import { sumDecimal } from './reward-funds.mjs';
+import { ledgerRead } from './ledger-door.mjs';
 import { connectAndSign, connectedNow, connections, ownerDoor, sheet, userVenue, venueDoor } from './venue-room.mjs';
 
 // J-campaigns-04, in the running app (docs/roadmap/journeys.json): finish the welcome checklist. One test per step, titled
@@ -702,6 +703,28 @@ test(`${J} #3 deposits only the rewards INTAFACED paid to the wallet: the deposi
   await endCampaign(back.id);
 });
 
+/**
+ * A ledger transaction's two legs as svc-ledger holds them: one source and one destination, each `amount` of the reward
+ * asset exactly. Answers their account ids.
+ */
+function ledgerLegs(tx, amount) {
+  expect(tx.postings, JSON.stringify(tx).slice(0, 400)).toHaveLength(2);
+  for (const p of tx.postings) expect(p).toMatchObject({ assetId: ASSET, amount });
+  const source = tx.postings.filter((p) => p.side === 'source');
+  const destination = tx.postings.filter((p) => p.side === 'destination');
+  expect(source).toHaveLength(1);
+  expect(destination).toHaveLength(1);
+  return { source: source[0].accountId, destination: destination[0].accountId };
+}
+
+/** The id of the one ledger account at `address` (svc-ledger's account read), with its balance. */
+async function ledgerAccount(address) {
+  const page = await ledgerRead(`/operator/accounts?prefix=${encodeURIComponent(address)}`);
+  const rows = page.accounts.filter((r) => r.address === address && r.assetId === ASSET && r.kind === 'available');
+  expect(rows, `the ledger has one ${ASSET} account at ${address}`).toHaveLength(1);
+  return rows[0];
+}
+
 test(`${J} #4 claims after all tasks are done: one reward per task, each recorded owed once and paid once to the connected wallet`, async ({
   browser,
   stepPicture,
@@ -737,6 +760,7 @@ test(`${J} #4 claims after all tasks are done: one reward per task, each recorde
   const claimed = await checklistOf(me);
   const chainTxs = new Set();
   const owedTxs = new Set();
+  const owedKeys = new Set();
   for (const t of claimed.tasks) {
     expect(t.record.rewardKey).toBe(`task:${fullId}:${client.userId.toLowerCase()}:welcome:${t.event}`);
     expect(t.record).toMatchObject({ asset: ASSET, amount: REWARDS[t.event], form: 'paid' });
@@ -749,6 +773,20 @@ test(`${J} #4 claims after all tasks are done: one reward per task, each recorde
     expect(await chainTransfers(t.record.payout.chainTx)).toEqual([
       { token: TOKEN_USD.address, to: address, value: usdUnits(REWARDS[t.event]) },
     ]);
+    // svc-ledger's own record (read on its operator door, not through svc-campaigns): owed once from this campaign's
+    // budget, then paid once from what is owed, each to the reward's exact amount, so what is owed comes back to nothing.
+    const owe = await ledgerRead(`/operator/transactions/${encodeURIComponent(t.record.owed.txId)}`);
+    expect(owe).toMatchObject({ txId: t.record.owed.txId, module: 'campaigns', reason: 'campaigns.reward.owed', reversedBy: null });
+    const rewardId = owe.businessKey.replace(/^campaigns:owe:/, '');
+    expect(rewardId.startsWith(`campaign:${fullId}:`), owe.businessKey).toBe(true);
+    const budget = await ledgerAccount(`module:campaigns:budget:${fullId}`);
+    const owedAccount = await ledgerAccount(`module:campaigns:owed:${rewardId.replaceAll(':', '.')}`);
+    expect(ledgerLegs(owe, t.record.amount)).toEqual({ source: budget.accountId, destination: owedAccount.accountId });
+    const paid = await ledgerRead(`/operator/trace?businessKey=${encodeURIComponent(`campaigns:reward-paid:${t.record.payout.chainTx}`)}`);
+    expect(paid).toMatchObject({ found: true, module: 'campaigns', reason: 'campaigns.reward.paid_out' });
+    expect(ledgerLegs(paid, t.record.amount).source).toBe(owedAccount.accountId);
+    expect(owedAccount.balance).toMatch(/^0(\.0+)?$/);
+    owedKeys.add(owe.businessKey);
     // A second claim returns the first: nothing new is owed, sent or paid.
     const again = await client.post('/api/campaigns/trpc/tasks.welcome.claim', { event: t.event });
     expect(again.body?.result?.data, JSON.stringify(again.body).slice(0, 300)).toMatchObject({
@@ -758,6 +796,7 @@ test(`${J} #4 claims after all tasks are done: one reward per task, each recorde
   }
   // One owed record and one chain payment per task, and the wallet received exactly the three rewards.
   expect(owedTxs.size).toBe(3);
+  expect(owedKeys.size).toBe(3);
   expect(chainTxs.size).toBe(3);
   const total = sumDecimal(Object.values(REWARDS));
   expect(await chainUsd(address)).toBe(walletBefore + usdUnits(total));
