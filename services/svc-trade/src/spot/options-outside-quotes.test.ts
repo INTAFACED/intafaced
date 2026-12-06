@@ -52,7 +52,13 @@ describe("The options chain's quotes from Deribit's public market data (#13946)"
         openInterest: '1579.4',
         volume: '1647.2',
         delta: '0.24465',
-        source: { name: 'Deribit', instrument: 'BTC-29JAN27-55000-C', url: 'https://www.deribit.com/', at: '2026-12-06T01:12:43.273Z' },
+        source: {
+          name: 'Deribit',
+          instrument: 'BTC-29JAN27-55000-C',
+          url: 'https://www.deribit.com/',
+          at: '2026-12-06T01:12:43.273Z',
+          stale: false,
+        },
       },
     });
   });
@@ -105,7 +111,12 @@ describe("The options chain's quotes from Deribit's public market data (#13946)"
     expect(first.kind).toBe('quoted');
     down = true;
     now += 60_000;
-    expect(await source.quote(terms)).toEqual(first);
+    // The last good quote stands in, marked stale, so the chain and the ticket say its time beside it.
+    const standIn = await source.quote(terms);
+    expect(standIn.kind === 'quoted' && standIn.quote).toEqual(
+      first.kind === 'quoted' && { ...first.quote, source: { ...first.quote.source, stale: true } },
+    );
+    expect(first.kind === 'quoted' && first.quote.source.stale).toBe(false);
     now += 4 * 60_000;
     expect(await source.quote(terms)).toEqual({ kind: 'unread' });
   });
