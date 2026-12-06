@@ -137,7 +137,6 @@ export function OptionChain({
       {bar
         ? createPortal(
             <span className="pdo-views chain-header" role="group" aria-label={t('Chain view')}>
-              <span className="head-sep" aria-hidden="true" />
               <span className="chart-price lt-num">{fmtPrice(under.mark.known ? under.mark.value : null, under.tickSize)}</span>
               {change ? (
                 <span className="chart-change lt-num" data-sign={direction(change) ?? undefined}>
