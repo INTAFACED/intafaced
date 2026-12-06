@@ -158,8 +158,8 @@ export function ScaledForm({
 
   return (
     <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
-      <section aria-label={t('New ladder')} className="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
-        <h3 className="m-0 text-md font-medium text-fg">{t('New ladder')}</h3>
+      <section aria-label={t('New ladder')} className="lt-panel">
+        <h3 className="lt-panel-title">{t('New ladder')}</h3>
         <PickField
           label={t('Market')}
           value={symbol}
@@ -249,7 +249,7 @@ export function ScaledForm({
           columns={columns}
           rows={ladder?.rows ?? []}
           rowKey={(r) => String(r.index)}
-          empty={<p className="m-0 p-3 text-sm text-fg-2">{t('Fill the form to see the ladder')}</p>}
+          empty={<p className="lt-note p-3">{t('Fill the form to see the ladder')}</p>}
         />
         {ladder ? <KeyValue label={t('Cost')} rows={kvRows(summary)} /> : null}
       </section>

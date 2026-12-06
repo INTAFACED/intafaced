@@ -73,7 +73,7 @@ export function ChainTab({
       label: t('Contract'),
       ltr: true,
       sortType: 'text',
-      cell: (m) => <span className="font-mono">{m.symbol}</span>,
+      cell: (m) => <span className="lt-mono">{m.symbol}</span>,
     },
     {
       key: 'right',
