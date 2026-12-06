@@ -693,7 +693,7 @@ test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: 
   stepPicture,
 }) => {
   test.setTimeout(300_000);
-  const { result, strategy } = await storedVariant(page);
+  const { result, strategy, runId } = await storedVariant(page);
   await result.getByRole('button', { name: 'Share' }).click();
   const share = result.getByTestId('quant-share');
   const state = share.getByTestId('quant-share-state');
