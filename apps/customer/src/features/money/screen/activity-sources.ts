@@ -8,7 +8,7 @@ import { ADDRESS_MIN, inRange, type ActivityFilters, type LineType } from './act
 type Zone = Preferences['timeZone'];
 
 /**
- * ACTIVITY BY SOURCE (J-portfolio-03 #1, the launch model, OWNER 226).
+ * ACTIVITY BY SOURCE (J-portfolio-03 #1, the launch model).
  *
  * With svc-trade's user-venue door on, INTAFACED holds none of the person's money, so their history is not a ledger
  * feed: it is what each place that holds their money reports, in one list, each line named with the place it came from.
@@ -227,6 +227,14 @@ function sides(symbol: string, feeAsset: string): { base: string; quote: string 
   return { base, quote: !quote || quote === 'PERP' ? feeAsset : quote };
 }
 
+/**
+ * What an order sets aside for `size`, in the asset it sets aside: the size itself when the hold is the base (a spot sell),
+ * else its value at the limit price (a buy, and any perp order, whose hold is USDC collateral on either side).
+ */
+function heldFor(holdIsBase: boolean, price: string, size: string): string {
+  return holdIsBase ? size : product(price, size);
+}
+
 /** A conversion as the venue's convert history records it: the order it placed, and what it converted from and to. */
 export interface VenueConversionRead {
   venueClientOrderId: string | null;
@@ -370,7 +378,7 @@ export function venueLines(
       const buy = order.side === 'buy';
       const holdAsset = order.lockedAsset || (buy ? quote : base);
       if (order.status === 'open') {
-        const holdAmount = parseAmount(order.locked) > 0n ? order.locked : buy ? product(order.price, order.amount) : order.amount;
+        const holdAmount = parseAmount(order.locked) > 0n ? order.locked : heldFor(holdAsset === base, order.price, order.amount);
         out.push({
           id: `venue:order-open:${ref}`,
           source: 'venue',
@@ -394,7 +402,7 @@ export function venueLines(
           },
         });
       } else if (order.status === 'canceled') {
-        const heldAmount = buy ? product(order.price, order.amount) : order.amount;
+        const heldAmount = heldFor(holdAsset === base, order.price, order.amount);
         out.push({
           id: `venue:order-cancelled:${ref}`,
           source: 'venue',
@@ -611,6 +619,10 @@ const restedOnBook = (status: string): boolean => isVenueOrderStatus(status) && 
  */
 export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | null): FillPart[] {
   const rested = order !== null && restedOnBook(order.status);
+  const orderBuy = order?.side === 'buy';
+  const asset = order?.lockedAsset || (fills[0]?.detail?.kind === 'trade' ? (orderBuy ? fills[0].detail.quote.asset : fills[0].asset) : '');
+  // A spot sell holds its base; a buy, and any perp order (USDC collateral on either side), holds the quote.
+  const holdIsBase = fills[0] ? asset === fills[0].asset : !orderBuy;
   const out: FillPart[] = [];
   for (const line of fills) {
     if (line.detail?.kind !== 'trade') continue;
@@ -618,18 +630,25 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
     const legs: readonly VenueFillLeg[] = line.detail.fills ?? [
       { fillId: line.ref, amount: line.amount, quoteAmount: line.detail.quote.amount, fee: line.detail.fee },
     ];
-    // Both legs of every fill. On a rested order the leg in the held asset (a buy's quote, a sell's base) is spent from the
-    // hold listed below, and says so.
+    // Both legs of every fill. On a rested order the leg in the held asset (a spot sell's base, else the quote a buy pays) is
+    // spent from the hold listed below, and says so.
     for (const leg of legs) {
       out.push(
-        { part: buy ? 'received' : 'sold', up: buy, asset: line.asset, amount: leg.amount, fill: leg.fillId, fromHold: rested && !buy },
+        {
+          part: buy ? 'received' : 'sold',
+          up: buy,
+          asset: line.asset,
+          amount: leg.amount,
+          fill: leg.fillId,
+          fromHold: rested && !buy && holdIsBase,
+        },
         {
           part: buy ? 'paid' : 'got',
           up: !buy,
           asset: line.detail.quote.asset,
           amount: leg.quoteAmount,
           fill: leg.fillId,
-          fromHold: rested && buy,
+          fromHold: rested && buy && !holdIsBase,
         },
       );
       if (leg.fee)
@@ -644,13 +663,11 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
     }
   }
   if (rested && order) {
-    const buy = order.side === 'buy';
-    const asset = order.lockedAsset || (fills[0]?.detail?.kind === 'trade' ? (buy ? fills[0].detail.quote.asset : fills[0].asset) : '');
     out.push({
       part: 'held',
       up: false,
       asset,
-      amount: buy ? product(order.price, order.amount) : order.amount,
+      amount: heldFor(holdIsBase, order.price, order.amount),
       fill: null,
       fromHold: false,
     });
@@ -659,7 +676,7 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
         part: 'released',
         up: true,
         asset,
-        amount: buy ? product(order.price, order.remaining) : order.remaining,
+        amount: heldFor(holdIsBase, order.price, order.remaining),
         fill: null,
         fromHold: false,
       });
