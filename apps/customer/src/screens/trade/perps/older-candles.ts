@@ -20,7 +20,7 @@ export const OLDER_PAGE = 720;
 /** Older candles are read once fewer than this many are left before the view. */
 const READ_AHEAD = 50;
 /** The most pages one "go to date" reads before it says the date is further back than the chart reaches. */
-export const REACH_PAGES = 10;
+const REACH_PAGES = 10;
 
 /** Where a "go to date" read back ended. `oldest` is the oldest candle on the chart after it (epoch ms). */
 export type Reach =

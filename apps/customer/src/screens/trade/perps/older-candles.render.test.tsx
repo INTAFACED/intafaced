@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Candle } from '../../../data/types';
-import { REACH_PAGES, useOlderCandles, type DraggedChart, type Reach } from './older-candles';
+import { useOlderCandles, type DraggedChart } from './older-candles';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -138,10 +138,15 @@ describe('older candles on the desk chart', () => {
   });
 
   describe('J-charts-desk-01 #5 go to date: reads back until the date is on the chart', () => {
+    /** How many pages one go to date reads at most (REACH_PAGES). */
+    const REACH_PAGES = 10;
+    type Reach = { kind: string; bars?: readonly Candle[]; oldest?: number };
     const reach = async (minute: number) => {
-      let out = { kind: 'none' } as Reach;
-      await act(async () => void (out = await seen.reach(minute * M)));
-      return out;
+      const go = (seen as { reach?: (at: number) => Promise<Reach> }).reach;
+      expect(typeof go, 'the desk chart reads back to a date').toBe('function');
+      let out: Reach = { kind: 'none' };
+      await act(async () => void (out = await go!(minute * M)));
+      return out as Reach;
     };
 
     it('a date already on the chart reads nothing', async () => {
@@ -155,7 +160,7 @@ describe('older candles on the desk chart', () => {
       const out = await reach(500);
       expect(asked.map((iso) => Date.parse(iso) / M)).toEqual([1760, 1040]);
       expect(out.kind).toBe('reached');
-      expect(out.kind === 'reached' && out.bars.map((b) => b.t / M)).toEqual(bars(320, 2000).map((b) => b.t / M));
+      expect(out.bars?.map((b) => b.t / M)).toEqual(bars(320, 2000).map((b) => b.t / M));
       whole(320, 2000);
       expect(seen.state).toBe('idle');
     });
