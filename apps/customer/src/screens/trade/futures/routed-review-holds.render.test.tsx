@@ -284,6 +284,45 @@ describe('the routed review waits for the daily loss limit like the single and s
     expect(run.mock.calls[0]![1]).toMatchObject({ venueId: 'hyperliquid' });
   });
 
+  it('a tier the routed preview names without a leverage still shows its tick, so Confirm is never held with nothing to press', async () => {
+    const tiered = route('hyperliquid', 'TEST Venue');
+    const riskTier = { current: 1, projected: 2, maxLeverageBps: 50000, maintenanceRate: '0.02', confirmRequired: true };
+    tiered.chosen.preview = { ...tiered.chosen.preview, value: { ...PREVIEW.value, perpetual: { riskTier } } } as never;
+    routePreview.mockResolvedValue({ ok: true, data: tiered });
+    run.mockResolvedValue(RESTING);
+    render();
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    const tick = routedReview()!.querySelector<HTMLElement>('[data-testid="venue-tier-confirm"]');
+    expect(tick).not.toBeNull();
+    expect(button(routedReview()!, 'Open long').disabled).toBe(true);
+    await act(async () => tick!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await press(button(routedReview()!, 'Open long'));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("the desk's own tier estimate holds an order routed to the primary venue, never one routed to another", async () => {
+    // TEST tiers on the primary venue's BTC-PERP: 0.01 at 58000 is 580 notional, past tier 1's 500.
+    const tiers = [
+      { fromNotional: '0', maxLeverageBps: 100000, maintenanceRate: '0.01' },
+      { fromNotional: '500', maxLeverageBps: 50000, maintenanceRate: '0.02' },
+    ];
+    mockState.markets = [{ ...BTC, triggerSources: ['mark'], marginTiers: { known: true, value: tiers } }];
+    render();
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    expect(routedReview()!.querySelector('[data-testid="venue-tier-confirm"]')).not.toBeNull();
+    expect(button(routedReview()!, 'Open long').disabled).toBe(true);
+    act(() => root!.unmount());
+    root = null;
+    routePreview.mockResolvedValue({ ok: true, data: route('other-venue', 'TEST Other Venue') });
+    render();
+    await limitLong();
+    await press(button(ticket(), 'Review long'));
+    expect(routedReview()!.querySelector('[data-testid="venue-tier-confirm"]')).toBeNull();
+    expect(button(routedReview()!, 'Open long').disabled).toBe(false);
+  });
+
   it('a reduce-only routed order is never held', async () => {
     loss.view = REACHED;
     render();

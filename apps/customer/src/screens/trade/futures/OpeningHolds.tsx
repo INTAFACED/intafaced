@@ -30,11 +30,11 @@ export function useOpeningHolds({
   const needsLoss = !reduceOnly && advisoryReached(dailyLoss) !== null;
   const ticks = (
     <>
-      {needsTier && tier && leverageBps !== null ? (
+      {needsTier && tier ? (
         <VenueTierConfirm
           symbol={symbol}
           tier={tier}
-          leverageTimes={leverageTimes(leverageBps)}
+          leverageTimes={leverageBps === null ? null : leverageTimes(leverageBps)}
           accepted={tierAccepted}
           onAccept={setTierAccepted}
         />

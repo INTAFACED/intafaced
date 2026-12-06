@@ -885,16 +885,20 @@ export function Ticket({
         )
       : null);
   const needsTierConfirm = reviewTier?.confirmRequired === true;
+  // The tier the chosen venue's preview names; only on the primary venue is it estimated from the desk's own market and
+  // positions, which are the primary venue's and say nothing of another venue's tiers.
   const routedTier = routed
     ? (routed.route.chosen?.preview.value.perpetual?.riskTier ??
-      projectedVenueTier(
-        market,
-        account.positions.data?.value ?? [],
-        routed.intent.side,
-        routed.intent.amount,
-        routed.intent.price,
-        routed.intent.reduceOnly,
-      ))
+      (routed.route.chosen && routed.route.chosen.venueId !== status.venue.id
+        ? null
+        : projectedVenueTier(
+            market,
+            account.positions.data?.value ?? [],
+            routed.intent.side,
+            routed.intent.amount,
+            routed.intent.price,
+            routed.intent.reduceOnly,
+          )))
     : null;
   const routedExitsElsewhere =
     routed?.route.chosen && routed.route.chosen.venueId !== status.venue.id ? routed.route.chosen.displayName : null;
