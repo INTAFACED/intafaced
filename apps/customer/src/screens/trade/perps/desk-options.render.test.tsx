@@ -271,7 +271,8 @@ describe("the perp desk's Options layout", () => {
     // The fresh row shows its price alone; the held one says how old its price is, in its own words and to a reader.
     expect(asOf(fresh)).toBeNull();
     expect(asOf(held)?.getAttribute('datetime')).toBe('2026-12-02T23:56:10.000Z');
-    expect(asOf(held)?.textContent).toMatch(/^as of \d\d:\d\d:\d\d$/);
+    // Its time, with its date in front when that isn't today where the reader is.
+    expect(asOf(held)?.textContent).toMatch(/^as of (.+ )?\d\d:\d\d:\d\d$/);
     expect(row(held)!.querySelector('.chain-ask')?.getAttribute('aria-label')).toMatch(/Deribit’s last good read, as of /);
     expect(part('perps-options-quote-source').textContent).toContain('the latest read failed');
     // Its ticket says the same beside the price a paper order fills at.
