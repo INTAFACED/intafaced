@@ -26,7 +26,7 @@ import {
 } from '@intafaced/venue-contracts';
 import type { TestVenueTypedData } from './signing.js';
 import { loadTestInstruments } from './instruments.js';
-import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketConfig } from './simulator.js';
+import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketConfig, type WeightCaller } from './simulator.js';
 
 /**
  * THE TEST VENUE SIMULATOR OVER LOOPBACK HTTP — one `TestVenueSimulator` as an outside process, so "venue down" is a
@@ -744,6 +744,17 @@ export function requestWeightOf(path: string): number {
   return LIGHT_WEIGHT_PATHS.has(path) ? 2 : 20;
 }
 
+/**
+ * The header a journey's own request carries (`journey`), so its weight is charged to the test runner's budget and
+ * never to the app's: on Hyperliquid the test runner is another caller with its own limit.
+ */
+export const WEIGHT_CALLER_HEADER = 'x-test-venue-caller';
+
+/** The weight caller a request's `WEIGHT_CALLER_HEADER` names: `journey`, or the app for anything else. */
+export function weightCallerOf(header: string | readonly string[] | undefined): WeightCaller {
+  return header === 'journey' ? 'journey' : 'app';
+}
+
 /** One request's answer. Exported so a test can drive it without a socket. */
 export async function answerTestVenue(
   sim: TestVenueSimulator,
@@ -751,6 +762,7 @@ export async function answerTestVenue(
   path: string,
   rawBody: string,
   deposit: UserVenueDepositRoute | null = null,
+  caller: WeightCaller = 'app',
 ): Promise<Answer> {
   if (!path.startsWith('/test/')) recordRequest(sim, path, null);
   if (method === 'GET' && path === '/health')
@@ -762,7 +774,7 @@ export async function answerTestVenue(
     ];
   if (method !== 'POST') return [405, { error: 'POST only' }];
   if (!path.startsWith('/test/')) {
-    const budget = sim.spendWeight(requestWeightOf(path));
+    const budget = sim.spendWeight(requestWeightOf(path), caller);
     if (!budget.allowed) {
       return [
         429,
@@ -1730,20 +1742,23 @@ export function testVenueHandler(
     });
     req.on('end', () => {
       const path = url.pathname;
-      void answerTestVenue(sim, req.method ?? 'GET', path, Buffer.concat(chunks).toString('utf8'), deposit).then(([status, body]) => {
-        const retryAfter =
-          status === 429 && body !== null && typeof body === 'object' && 'retryAfterSec' in body && typeof body.retryAfterSec === 'number'
-            ? String(body.retryAfterSec)
-            : null;
-        res.writeHead(status, {
-          'content-type': 'application/json',
-          'cache-control': 'no-store',
-          ...(retryAfter ? { 'retry-after': retryAfter } : {}),
-        });
-        res.end(JSON.stringify(body));
-        if (books.open > 0) void books.check();
-        if (trades.open > 0) void trades.check();
-      });
+      const caller = weightCallerOf(req.headers[WEIGHT_CALLER_HEADER]);
+      void answerTestVenue(sim, req.method ?? 'GET', path, Buffer.concat(chunks).toString('utf8'), deposit, caller).then(
+        ([status, body]) => {
+          const retryAfter =
+            status === 429 && body !== null && typeof body === 'object' && 'retryAfterSec' in body && typeof body.retryAfterSec === 'number'
+              ? String(body.retryAfterSec)
+              : null;
+          res.writeHead(status, {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+            ...(retryAfter ? { 'retry-after': retryAfter } : {}),
+          });
+          res.end(JSON.stringify(body));
+          if (books.open > 0) void books.check();
+          if (trades.open > 0) void trades.check();
+        },
+      );
     });
   };
 }
