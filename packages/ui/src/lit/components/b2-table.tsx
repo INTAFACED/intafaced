@@ -325,7 +325,14 @@ export function Table<Row>({
   // that never moves that far stays a press (its sort key sorts). Fixed columns neither move nor take a drop.
   const dragFrom = (event: React.PointerEvent<HTMLElement>, key: string) => {
     const table = tableRef.current;
-    if (!view || !table || event.button !== 0 || event.pointerType === 'touch' || (event.target as Element).closest('.lt-col-edge')) return;
+    if (
+      !view ||
+      !table ||
+      event.button !== 0 ||
+      event.pointerType === 'touch' ||
+      (event.target instanceof Element && event.target.closest('.lt-col-edge'))
+    )
+      return;
     const head = event.currentTarget;
     const free = arrangeColumns(
       inMode.filter((c) => !c.fixed),
@@ -379,7 +386,7 @@ export function Table<Row>({
       };
       window.addEventListener('click', swallow, { capture: true, once: true });
       window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
-      if (keep && to) view.onChange({ ...view.value, order: placeColumn(free, key, to.key, to.after) });
+      if (keep && to) view.onChange({ ...view.value, order: placeColumn(free, { key, target: to.key, after: to.after }) });
     };
     const up = () => end(true);
     const cancel = () => end(false);
