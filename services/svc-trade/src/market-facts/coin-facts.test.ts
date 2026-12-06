@@ -22,7 +22,7 @@ function recorded(answers: Record<string, () => Response>) {
 
 const ok = (body: string) => () => new Response(body, { status: 200 });
 
-describe("J-charts-desk asset panel Fundamentals: a coin's market cap, supply and description (intafaced#13947)", () => {
+describe("The asset panel Fundamentals: a coin's market cap, supply and description (intafaced#13947)", () => {
   it('answers Bitcoin with its market cap, supply and description from the source, naming the source and the read time', async () => {
     const now = Date.parse('2026-12-06T00:40:00Z');
     const { fetch } = recorded({ '/api/v3/coins/markets': ok(MARKETS), '/api/v3/coins/bitcoin': ok(BITCOIN) });
