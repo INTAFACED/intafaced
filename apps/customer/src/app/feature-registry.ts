@@ -1,4 +1,4 @@
-import { betaAccess, betaHides, betaRooms, type BetaNeed } from './beta-volt';
+import { betaAccess, betaHides, betaRooms, betaRow, betaShownHref, type BetaAccess, type BetaNeed } from './beta-volt';
 import { hasPattern, matchPath } from './path-match';
 import { bankFeatures } from './rooms/money';
 
@@ -10,11 +10,13 @@ import { bankFeatures } from './rooms/money';
  * the local stack with no refusal; whoever flips it writes the evidence in the pull request.
  *
  * `hidden` stays as a mechanism (the lookups below, and every `isHiddenPath` consumer, still honour it) but no row uses
- * it, and no build redirects a hidden path any more: a Docker build behaves exactly like `vite dev`.
+ * it, and no build but the beta's redirects a hidden path: a Docker build behaves exactly like `vite dev`.
  *
  * The beta's build alone (owner decision, 23 Nov 2026: "Hide unfinished screens from the beta's menus") also drops from
  * its menus, lists and links each `blocked` row's rooms and each row whose `needs` the signed-in account lacks
- * (`betaOffFeatureFor`); the rooms keep their routes, and every other build shows them all.
+ * (`betaOffFeatureFor`), and sends the address of a `blocked` row's customer room to the nearest room it shows (a page
+ * that can't do anything yet is hidden until it works; `betaAddressRedirect`). A row's
+ * `status` is its switch. The rooms keep their routes, and every other build shows them all.
  */
 export type FeatureStatus = 'live' | 'blocked' | 'hidden';
 export type FeatureTab = 'home' | 'money' | 'trade' | 'pay' | 'more' | 'person' | 'public';
@@ -29,6 +31,8 @@ export interface Feature {
   status: FeatureStatus;
   /** Shown in the dev ribbon, so it names the cause in plain words. */
   reason: string;
+  /** What a blocked room waits for, in a customer's words, shown above the room; a row without it shows nothing there. */
+  waitsFor?: string;
   unlock: string;
   /** The tab the feature belongs to (`tabHome` gives that tab's landing page). */
   tab: FeatureTab;
@@ -132,6 +136,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Custody withdrawal is not connected',
     unlock: 'custody contract',
+    waitsFor: 'custody withdrawals to be connected',
     tab: 'money',
   },
   {
@@ -162,6 +167,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Contracts or flags not live',
     unlock: 'per contract',
+    waitsFor: 'published settlement rules for live option orders',
     tab: 'trade',
   },
   {
@@ -172,6 +178,7 @@ export const features: readonly Feature[] = [
     reason:
       'The leader fee share and the list of countries where copy trading is allowed are not approved, so the service refuses every new follow',
     unlock: 'Approval of the leader fee share and of the country list',
+    waitsFor: 'approval of the leader fee share and of the countries where copy trading is allowed',
     tab: 'trade',
   },
   {
@@ -192,6 +199,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Not a first-release customer path',
     unlock: 'per contract',
+    waitsFor: 'a later release: scheduled execution and the quote desk are not part of the first one',
     tab: 'trade',
   },
   {
@@ -476,22 +484,9 @@ export const features: readonly Feature[] = [
       '2026-11-24, Real-app journeys run 11600 (J-agents-08 #1 to #7) and run 11739 (J-agents-21 #1 to #19 passed on the real stack with proof v2 FAITHFUL and SHOWN pictures).',
   },
   {
-    id: 'more-rooms',
-    label: 'Academy, Agents extras, Quant, Launch, Market, Prediction, Mining, Token, Blueprint, Campaigns',
+    id: 'quant',
+    label: 'Algo dev',
     paths: [
-      '/academy',
-      '/academy/learning',
-      '/academy/certificates',
-      '/academy/rooms',
-      '/academy/videos',
-      '/academy/programmes',
-      '/academy/progress',
-      '/academy/learning/course/:slug',
-      '/academy/learning/course/:slug/assignment/:itemId',
-      '/academy/:slug',
-      '/agents/team',
-      '/agents/approvals',
-      '/agents/runs/:runId',
       '/quant',
       '/quant/sandbox',
       '/quant/strategies',
@@ -509,6 +504,30 @@ export const features: readonly Feature[] = [
       '/quant/editor',
       '/quant/tester',
       '/quant/optimise',
+    ],
+    status: 'blocked',
+    reason: 'Not a first-release customer path, or service/data not ready',
+    unlock: 'per feature',
+    waitsFor: 'a later release: algo trading is not part of the first one',
+    tab: 'more',
+  },
+  {
+    id: 'more-rooms',
+    label: 'Academy, Agents extras, Launch, Market, Prediction, Token, Blueprint, Campaigns',
+    paths: [
+      '/academy',
+      '/academy/learning',
+      '/academy/certificates',
+      '/academy/rooms',
+      '/academy/videos',
+      '/academy/programmes',
+      '/academy/progress',
+      '/academy/learning/course/:slug',
+      '/academy/learning/course/:slug/assignment/:itemId',
+      '/academy/:slug',
+      '/agents/team',
+      '/agents/approvals',
+      '/agents/runs/:runId',
       '/launch',
       '/market',
       '/market/mine',
@@ -524,12 +543,6 @@ export const features: readonly Feature[] = [
       '/launch/requirements',
       '/launch/mine',
       '/launch/:projectId',
-      '/mining',
-      '/mining/workers',
-      '/mining/shares',
-      '/mining/rewards',
-      '/mining/status',
-      '/mining/workers/:workerId',
       '/token',
       '/token/governance',
       '/token/economy',
@@ -542,7 +555,6 @@ export const features: readonly Feature[] = [
       '/market/*',
       '/launch/*',
       '/token/*',
-      '/mining/*',
       '/blueprint/*',
       '/campaigns',
       '/campaigns/drops',
@@ -553,6 +565,15 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Not a first-release customer path, or service/data not ready',
     unlock: 'per feature',
+    tab: 'more',
+  },
+  {
+    id: 'mining',
+    label: 'Mining',
+    paths: ['/mining', '/mining/workers', '/mining/shares', '/mining/rewards', '/mining/status', '/mining/workers/:workerId', '/mining/*'],
+    status: 'blocked',
+    reason: "Its main action, connecting a rig to the pool, can't finish: the beta does not run the mining pool service",
+    unlock: 'the beta runs the mining pool service and a rig connects there',
     tab: 'more',
   },
   {
@@ -757,12 +778,33 @@ export function betaOffFeatureFor(path: string, access = betaAccess()): Feature 
       feature.paths.some((pattern) => patternMatches(pattern, path)),
   );
 }
+export function blockedFeatureFor(path: string): Feature | undefined {
+  if (features.some((feature) => feature.status === 'live' && feature.paths.includes(path))) return undefined;
+  return features.find((feature) => feature.status === 'blocked' && feature.paths.some((pattern) => patternMatches(pattern, path)));
+}
 /**
  * In the beta's build only, whether the beta leaves `path` out: a room not yet in Volt, switched off, or not the account's.
  * The one test for the menus (isHiddenPath), every drawn link (beta-links.ts) and every move in code (location.ts).
  */
 export function betaHidden(path: string): boolean {
   return betaHides(path) || betaOffFeatureFor(path) !== undefined;
+}
+/** Every need met: what an address may open whatever the account turns out to hold (its answer can come after the first render). */
+const EVERY_NEED: BetaAccess = { business: true, venue: true, staking: true, vaults: true };
+/**
+ * In the beta's build only, whether the beta keeps `path` off for everyone: a customer room not yet in Volt, or one whose
+ * row is switched off (`blocked`). A row the account may lack (`needs`) is not counted, so a deep link never leaves before
+ * the account's answer comes; nor are the rooms the beta never hides (sign-in, the public pages, the team's).
+ */
+function betaSwitchedOff(path: string): boolean {
+  return betaRow(path) !== undefined && (betaHides(path) || betaOffFeatureFor(path, EVERY_NEED) !== undefined);
+}
+/**
+ * In the beta's build only, where the address of a room the beta keeps off sends the person (App.tsx): the nearest parent
+ * room it shows, else Home (betaShownHref), never a dead end. Undefined when the room opens, and in every other build.
+ */
+export function betaAddressRedirect(path: string): string | undefined {
+  return betaSwitchedOff(path) ? betaShownHref(path, undefined, betaSwitchedOff) : undefined;
 }
 /** Hidden by a feature row, or, in the beta's build only, by betaHidden. */
 export function isHiddenPath(path: string): boolean {

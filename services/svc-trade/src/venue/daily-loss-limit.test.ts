@@ -7,6 +7,7 @@ import type { StepUpCheck } from '@intafaced/contracts';
 import { compare, parseAmount } from '@intafaced/ledger-client/money';
 import { type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import { partial } from '@intafaced/service-kit/testing';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -344,6 +345,45 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
       }),
     ).toEqual([]);
   });
+  it('a fill today whose fee is in a third asset leaves the loss uncounted: blocking refuses an opening order, advisory warns, the view shows no figure', async () => {
+    const own = new InMemoryDailyLossLimitStore();
+    const mine = new VenueDailyLossLimits({ door: d, store: own, now });
+    await mine.set(principal, { owner, limit: '50', mode: 'blocking' });
+    const guard = new DailyLossGuard({ store: own, now });
+    const v = await d.venue();
+    // The venue's own fills today, plus a copy of one that paid its fee in USDT on a USDT market: USDT has no USDC price
+    // here, and the fill's price is the base asset's, not USDT's.
+    const third = {
+      ...v,
+      fills: async (acc: Parameters<typeof v.fills>[0], since: Date) => {
+        const read = await v.fills(acc, since);
+        const [first] = read.value;
+        if (!first) throw new Error('TEST: the venue holds no fill today');
+        return { ...read, value: [...read.value, { ...first, fillId: `${first.fillId}:usdt`, symbol: 'BTC-USDT', feeAsset: 'USDT' }] };
+      },
+    } as typeof v;
+    const refused = await refusalOf(
+      guard.admit({ principal, venue: third, account: account(), intent: order(), kindOf: async () => 'perpetual' }),
+    );
+    expect(refused).toMatchObject({ code: 'trade.daily_loss_unreadable', status: 422 });
+    expect(refused?.message).toContain("can't be counted in USDC");
+    // An advisory limit (its own store: turning one on applies at once) prepares it with the warning, naming no loss.
+    const soft = new InMemoryDailyLossLimitStore();
+    await new VenueDailyLossLimits({ door: d, store: soft, now }).set(principal, { owner, limit: '50' });
+    const warned = await new DailyLossGuard({ store: soft, now }).admit({
+      principal,
+      venue: third,
+      account: account(),
+      intent: order(),
+      kindOf: async () => 'perpetual',
+    });
+    expect(warned).toEqual([expect.objectContaining({ code: 'trade.daily_loss_unreadable', loss: null, limit: '50' })]);
+    // The person's own view of today shows no loss figure, never one counted at the wrong price.
+    const thirdDoor = partial<UserVenueDoor>({ account: (o: string) => d.account(o), venue: async () => third });
+    const view = await new VenueDailyLossLimits({ door: thirdDoor, store: soft, now }).get(principal, owner);
+    expect(todayOf(view).loss).toBeNull();
+  });
+
   it('an opening order prepared before the limit is reached is refused at its send and at its prepare again once it is; a close still goes through (#12955)', async () => {
     // The next UTC day: today's loss starts at zero. Each door here reads its own limit, so nothing set above applies.
     at(DAY1 + 2 * 86_400_000);

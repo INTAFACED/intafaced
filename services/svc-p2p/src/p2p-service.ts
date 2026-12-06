@@ -11,7 +11,6 @@ import type { MerchantStatus } from './merchant-programme.js';
 import { isSupportedFiat } from '@intafaced/config';
 import type { EventBus } from '@intafaced/events';
 import {
-  InsufficientFundsError,
   POST_IN_FLIGHT_BOUND_SECONDS,
   compare,
   formatAmount,
@@ -23,6 +22,7 @@ import {
   tradeEscrowAccount,
   userAvailable,
   type Amount,
+  refusedWith,
 } from '@intafaced/ledger-client';
 import type { P2pLedger } from './ledger-client.js';
 import {
@@ -206,7 +206,6 @@ import { MAX_EVIDENCE_PER_CALL } from '@intafaced/contracts/p2p-call-schemas';
 /**
  * svc-p2p — PEER-TO-PEER TRADING WITH ESCROW (§6.2).
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE ONE THING THIS FILE IS FOR
  *
  * Locked funds must always reach exactly one terminal state. Not usually. Not
@@ -238,7 +237,6 @@ import { MAX_EVIDENCE_PER_CALL } from '@intafaced/contracts/p2p-call-schemas';
  * quantity that was locked, recorded once and never mutated. The value itself
  * is in the ledger's `escrow` account kind, and `escrowIntegrity()` proves the
  * two agree.
- * ─────────────────────────────────────────────────────────────────────────────
  */
 
 export type P2pErrorCode =
@@ -462,9 +460,13 @@ export const NATURAL_PERSON_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export const isNaturalPersonId = (id: string | null | undefined): boolean => typeof id === 'string' && NATURAL_PERSON_ID.test(id);
 
+/** The figures a ledger funds refusal carries (`InsufficientFundsError`), parsed off the error rather than assumed. */
+const FundsRefusalFigures = z.object({ availableBalance: z.string(), requested: z.string() });
+
 /** The seller's own figures on a refused lock: what is free now and how much more the order needs. */
-function shortBalance(err: InsufficientFundsError, asset: string): P2pError {
-  return shortOf(parseAmount(err.availableBalance), parseAmount(err.requested), asset, 'this order; nothing was held');
+function shortBalance(err: unknown, asset: string): P2pError {
+  const figures = FundsRefusalFigures.parse(err);
+  return shortOf(parseAmount(figures.availableBalance), parseAmount(figures.requested), asset, 'this order; nothing was held');
 }
 
 /** `p2p.insufficient_balance` with the free amount and the shortfall, the figures the room shows. */
@@ -2253,8 +2255,6 @@ export class P2pService {
     return input.makerTier ?? undefined;
   }
 
-  // ── Offers (§6.2) ──────────────────────────────────────────────────────────
-
   /**
    * P-ads-merchant-01. What a new ad needs from its maker that the offer itself cannot show: the published advertiser
    * terms accepted (and, from the form, the version it showed), and for a sell ad a free balance of the coin that
@@ -3592,8 +3592,6 @@ export class P2pService {
     return { sent, failures };
   }
 
-  // ── Taking an offer → escrowLock (§6.2) ────────────────────────────────────
-
   /**
    * Take an offer.
    *
@@ -3672,9 +3670,10 @@ export class P2pService {
         try {
           return await this.ensureEscrowed(reserved.id);
         } catch (err) {
-          // ensureEscrowed throws a funds refusal only after the lock's first and only attempt was refused and the order
-          // voided, so both codes below mean nothing is held (the customer app counts them as definite).
-          if (err instanceof InsufficientFundsError) {
+          // ensureEscrowed throws a funds refusal that `refusedWith` reads as proof only after it voided the order on it,
+          // so both codes below mean nothing is held (the customer app counts them as definite). Anything else, a
+          // retried call's refusal included, is an unknown outcome and goes up as it is.
+          if (refusedWith(err, ['ledger.insufficient_funds'])) {
             // P-trade-orders-06: the taker sells into a buy ad from a balance that falls short; they hear by how much.
             if (reserved.sellerId === input.takerId) throw shortBalance(err, reserved.asset);
             // The maker of a sell ad holds less than it offers: the buyer is told the ad cannot fill, never its figures.
@@ -3988,7 +3987,7 @@ export class P2pService {
     let outcome:
       | { kind: 'already_moved'; trade: TradeRecord }
       | { kind: 'locked'; trade: TradeRecord }
-      | { kind: 'voided_funds'; trade: TradeRecord; failure: InsufficientFundsError }
+      | { kind: 'voided_funds'; trade: TradeRecord; failure: unknown }
       | { kind: 'uncertain'; trade: TradeRecord; failure: P2pError }
       | { kind: 'refresh_needed' } = { kind: 'refresh_needed' };
 
@@ -4037,9 +4036,11 @@ export class P2pService {
               },
             });
           } catch (err) {
-            if (!(err instanceof InsufficientFundsError)) {
+            if (!refusedWith(err, ['ledger.insufficient_funds'])) {
               // An ambiguous outcome rolls back the status write. The original
               // immutable claim remains, so a sweep can replay the same recipe.
+              // A funds refusal from a retried call is ambiguous too: an earlier
+              // attempt of it may still book the lock.
               throw err;
             }
             const [history] = z
@@ -4326,8 +4327,6 @@ export class P2pService {
     return toTrade(next[0]);
   }
 
-  // ── RC-p2p-02: the contract escrow ─────────────────────────────────────────
-
   /**
    * The seller attaches the deal they opened and funded from their own wallet. `deal` is the chain's own answer
    * (svc-protocol `escrow.deal`, read by the router for this request), never the caller's word: it must carry exactly the
@@ -4466,8 +4465,6 @@ export class P2pService {
     );
   }
 
-  // ── Buyer marks the fiat sent ──────────────────────────────────────────────
-
   async markFiatSent(tradeId: string, actorId: string): Promise<TradeRecord> {
     const marked = await withSpan('p2p.markFiatSent', async () =>
       transaction(
@@ -4594,8 +4591,6 @@ export class P2pService {
     }
     return { sent: handed.length, handed, failures };
   }
-
-  // ── Seller reminders (P-trade-orders-15) ─────────────────────────────────────
 
   /**
    * J-p2p-02 #2: the buyer of a paid order reminds the seller to check the payment and release. The owner's wait runs
@@ -4745,8 +4740,6 @@ export class P2pService {
     return { sent, failures };
   }
 
-  // ── Amount mismatch (P-trade-orders-20) ──────────────────────────────────────
-
   /**
    * J-p2p-02 #3: the seller of a paid order reports that the money in their own bank is not the order's amount. One
    * report per order, written under the order's lock and classified by the owner's band then. The same report again
@@ -4805,8 +4798,6 @@ export class P2pService {
   async mismatchReport(tradeId: string): Promise<MismatchReport | null> {
     return readMismatch(this.sql, tradeId);
   }
-
-  // ── Sensitive remarks in a payment note (P-ads-merchant-19) ───────────────────
 
   /**
    * J-p2p-04 #5: a party to an order reports a sensitive remark the other party wrote in the payment note (a coin name,
@@ -4958,8 +4949,6 @@ export class P2pService {
     return { sent, failures };
   }
 
-  // ── Payment validation through a bank rail (P-trade-orders-11) ──────────────
-
   /**
    * What stands between this order and an automatic check: `rail.bank` while no rail is wired, or
    * `p2p.method_not_rail_validated` when the rail does not cover the order's method. Null when it can be checked.
@@ -5046,8 +5035,6 @@ export class P2pService {
       ON CONFLICT (trade_id, confirmation_id) DO NOTHING
     `;
   }
-
-  // ── Release · refund · dispute ─────────────────────────────────────────────
 
   /** Seller confirms the fiat landed → `escrowRelease`. The happy path. */
   async confirmFiatReceived(tradeId: string, actorId: string): Promise<TradeRecord> {
@@ -5191,7 +5178,7 @@ export class P2pService {
       try {
         trade = await this.ensureEscrowed(tradeId, voidReason);
       } catch (err) {
-        if (err instanceof InsufficientFundsError) {
+        if (refusedWith(err, ['ledger.insufficient_funds'])) {
           // ensureEscrowed already voided it — nothing was ever locked.
           return this.getTrade(tradeId);
         }
@@ -5374,8 +5361,6 @@ export class P2pService {
       ),
     );
   }
-
-  // ── The moderator queue ────────────────────────────────────────────────────
 
   /**
    * THE QUEUE. Open disputes, most overdue first.
@@ -5655,8 +5640,6 @@ export class P2pService {
       },
     );
   }
-
-  // ── The two phases, in detail ──────────────────────────────────────────────
 
   /**
    * PHASE 1 — record the decision. Committed before anything moves.
@@ -6102,8 +6085,6 @@ export class P2pService {
     );
   }
 
-  // ── The sweeps — why a trade cannot sit in escrow forever ──────────────────
-
   /**
    * TIMEOUT SWEEP.
    *
@@ -6510,8 +6491,6 @@ export class P2pService {
       };
     });
   }
-
-  // ── Reads ──────────────────────────────────────────────────────────────────
 
   async getTrade(tradeId: string): Promise<TradeRecord> {
     const rows = TradeRow.array().parse(await this.sql`SELECT * FROM p2p.p2p_trades WHERE id = ${tradeId}`);
@@ -7660,8 +7639,6 @@ export class P2pService {
     throw unknownTrade(tradeId);
   }
 
-  // ── internals ──────────────────────────────────────────────────────────────
-
   /** With the custody switch off the ledger escrow is offered nowhere: refused by name, before anything is locked. */
   assertLedgerEscrowOffered(): void {
     if (!this.ledgerEscrowOffered)
@@ -7750,8 +7727,6 @@ export class P2pService {
     `;
   }
 }
-
-// ── Row mapping ──────────────────────────────────────────────────────────────
 
 function toOffer(row: OfferRow): OfferRecord {
   return {
@@ -7879,8 +7854,6 @@ function toDispute(row: DisputeRow): DisputeRecord {
   };
 }
 
-// ── Evidence ─────────────────────────────────────────────────────────────────
-
 interface EvidenceEnvelope {
   seq: number;
   submittedBy: string;
@@ -7972,8 +7945,6 @@ function normaliseEvidence(raw: unknown): readonly EvidenceEntry[] {
 function evidenceVisibleTo(dispute: DisputeRecord, viewerId: string): readonly EvidenceEntry[] {
   return dispute.evidence.filter((e) => e.submittedBy !== null && e.submittedBy === viewerId);
 }
-
-// ── The moderator queue cursor ───────────────────────────────────────────────
 
 /**
  * THE QUEUE CURSOR IS A DISPUTE ID, AND NOTHING ELSE.

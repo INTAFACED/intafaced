@@ -9,6 +9,8 @@ import {
   DESK_PERP_PRESET_IDS,
   DESK_PERP_PRESETS,
   DESK_PERP_ROWS,
+  DESK_SPOT_PRESET_IDS,
+  deskLayoutCount,
   deskLayoutSchema,
   deskWorkspaceV1Schema,
   DESK_PANELS_HARD_MAX,
@@ -19,6 +21,7 @@ import {
   legacyDeskOf,
   readDeskWorkspace,
   type DeskLayoutsValue,
+  type DeskPerpPresetId,
   type DeskWorkspaceV1,
   type DeskWorkspaceV2,
 } from './desk-layouts-preferences.js';
@@ -60,6 +63,16 @@ const V1_ADVANCED_MOVED: DeskWorkspaceV1 = {
   order: ['trades', 'chart', 'markets', 'book'],
   widths: { markets: 10, book: 22.25, trades: 18 },
 };
+
+const perpLayout = (id: string, desk: DeskWorkspaceV2, name = id) => ({ id, name, desk, savedAt: SAVED_AT });
+/** A new desk's list: these presets as they ship, then `made` layouts of the person's own. */
+const listOf = (presets: readonly DeskPerpPresetId[], made: number) => ({
+  layouts: [
+    ...presets.map((preset) => perpLayout(`preset-${preset}`, structuredClone(DESK_PERP_PRESETS[preset]))),
+    ...Array.from({ length: made }, (_, i) => perpLayout(`own-${i}`, TEN_PANELS)),
+  ],
+  active: null,
+});
 
 const layout = (id: string, desk: unknown, name = id) => ({ id, name, symbol: 'BTC/USDT', interval: '15m', desk, savedAt: SAVED_AT });
 
@@ -110,6 +123,71 @@ describe('the free-form layout contract', () => {
     expect(parse([perp('a', 'Trade'), perp('a', 'Scalp')])).toBe(false);
     expect(parse([perp('a', 'Trade'), perp('b', 'trade')])).toBe(false);
     expect(parse([perp('a', 'Trade')], 'b')).toBe(false);
+  });
+
+  it("keeps the venue Spot desk's layouts as a list of their own, beside the perp desk's, by the same rules (#12916)", () => {
+    const perp = (id: string, name: string) => ({ id, name, desk: DESK_PERP_PRESETS.trade, savedAt: SAVED_AT });
+    const perps = { layouts: [perp('a', 'Trade'), perp('b', 'Scalp')], active: 'b' };
+    // A record stored before the Spot list existed reads exactly as it was stored, with no `spot` added.
+    const before = { layouts: [], active: null, deleted: [], perps };
+    expect(deskLayoutsValueSchema.parse(structuredClone(before))).toEqual(before);
+    expect('spot' in deskLayoutsValueSchema.parse(structuredClone(before))).toBe(false);
+    // Both lists: each its own, so one name and one id may be on both desks.
+    const both = { ...before, spot: { layouts: [perp('a', 'Trade'), perp('c', 'Scalp')], active: 'c' } };
+    expect(deskLayoutsValueSchema.parse(structuredClone(both))).toEqual(both);
+    const spot = (layouts: unknown[], active: string | null = null) =>
+      deskLayoutsValueSchema.safeParse({ ...before, spot: { layouts, active } }).success;
+    expect(spot([perp('a', 'Trade'), perp('a', 'Scalp')])).toBe(false);
+    expect(spot([perp('a', 'Trade'), perp('b', 'trade')])).toBe(false);
+    expect(spot([perp('a', 'Trade')], 'b')).toBe(false);
+    expect(deskLayoutsValueSchema.safeParse({ ...before, spot: { layouts: [perp('a', 'Trade')], active: null, extra: 1 } }).success).toBe(
+      false,
+    );
+  });
+
+  it("counts a Spot layout a person made, never the Spot desk's own presets (#12916)", () => {
+    const empty = { layouts: [], active: null, deleted: [] };
+    expect(DESK_SPOT_PRESET_IDS).toEqual(['trade', 'chart-focus']);
+    expect(deskLayoutCount(deskLayoutsValueSchema.parse({ ...empty, spot: listOf(DESK_SPOT_PRESET_IDS, 0) }))).toBe(0);
+    expect(deskLayoutCount(deskLayoutsValueSchema.parse({ ...empty, spot: listOf(DESK_SPOT_PRESET_IDS, 1) }))).toBe(1);
+    const both = { ...empty, perps: listOf(DESK_PERP_PRESET_IDS, 2), spot: listOf(DESK_SPOT_PRESET_IDS, 1) };
+    expect(deskLayoutCount(deskLayoutsValueSchema.parse(both))).toBe(3);
+  });
+
+  it("counts every layout but a desk's untouched presets, whatever deleted presets the list is short of (#13169)", () => {
+    const empty = { layouts: [], active: null, deleted: [] };
+    const count = (over: object) => deskLayoutCount(deskLayoutsValueSchema.parse({ ...empty, ...over }));
+    for (const [field, presets] of [
+      ['perps', DESK_PERP_PRESET_IDS],
+      ['spot', DESK_SPOT_PRESET_IDS],
+    ] as const) {
+      // Every preset deleted, as many of the person's own made: each counts.
+      expect(count({ [field]: listOf([], presets.length) })).toBe(presets.length);
+      // One preset deleted and one made in its place: the one made counts, the presets kept don't.
+      expect(count({ [field]: listOf(presets.slice(1), 1) })).toBe(1);
+      // A preset arranged since counts; its markets and intervals are no arrangement.
+      const [first, ...rest] = listOf(presets, 0).layouts;
+      const moved = {
+        ...first!,
+        desk: { ...first!.desk, panels: first!.desk.panels.map((p, i) => (i === 0 ? { ...p, id: 'moved' } : p)), links: undefined },
+      };
+      expect(count({ [field]: { layouts: [moved, ...rest], active: null } })).toBe(1);
+      const elsewhere = {
+        ...first!,
+        desk: {
+          ...first!.desk,
+          panels: first!.desk.panels.map((p) => (p.type === 'chart' ? { ...p, settings: { interval: '1h' } } : p)),
+          links: { ...first!.desk.links!, groups: { green: { symbol: 'ETH-PERP', venue: 'venue', kind: 'perpetual' as const } } },
+        },
+      };
+      expect(count({ [field]: { layouts: [elsewhere, ...rest], active: null } })).toBe(0);
+      // A second copy of an untouched preset counts.
+      expect(count({ [field]: { layouts: [...listOf(presets, 0).layouts, { ...first!, id: 'copy', name: 'Copy' }], active: null } })).toBe(
+        1,
+      );
+    }
+    // A preset of the perp desk alone is no preset on the Spot desk.
+    expect(count({ spot: { layouts: [perpLayout('scanner', DESK_PERP_PRESETS.scanner)], active: null } })).toBe(1);
   });
 
   it('keeps a default layout per desk; a default naming no layout reads as none', () => {
@@ -208,7 +286,8 @@ describe("the perp desk's presets", () => {
       for (const panel of desk.panels)
         for (let x = panel.grid.x; x < panel.grid.x + panel.grid.w; x += 1)
           for (let y = panel.grid.y; y < panel.grid.y + panel.grid.h; y += 1) cells.set(`${x}:${y}`, panel.id);
-      // Trade's, Scanner's and Options' order ticket waits below the window, a window high, in the last column.
+      // Trade's, Scanner's and Options' order ticket waits below the window, a window high, in the last column: an order
+      // opens it over the desk (issues 13097, 13830).
       const below = [...cells.keys()].filter((cell) => Number(cell.split(':')[1]) >= DESK_PERP_ROWS);
       expect(below.length, id).toBe((BELOW[id] ?? 0) * DESK_PERP_ROWS);
       expect(cells.size - below.length, id).toBe(DESK_GRID_COLUMNS * DESK_PERP_ROWS);
@@ -218,6 +297,16 @@ describe("the perp desk's presets", () => {
         id,
       ).toHaveLength(1);
     }
+    // Trade is the redesign's S01 (issue 13830): the account over the markets, the chart the whole height, the recent orders
+    // over the positions in the last column, each half of it.
+    expect(Object.fromEntries(DESK_PERP_PRESETS.trade.panels.map((p) => [p.id, p.grid]))).toEqual({
+      account: { x: 0, y: 0, w: 6, h: 10 },
+      markets: { x: 0, y: 10, w: 6, h: 14 },
+      chart: { x: 6, y: 0, w: 12, h: 24 },
+      orders: { x: 18, y: 0, w: 6, h: 12 },
+      positions: { x: 18, y: 12, w: 6, h: 12 },
+      order: { x: 18, y: 24, w: 6, h: 24 },
+    });
   });
 
   it("a v1 desk may still name only the spot desk's two presets", () => {

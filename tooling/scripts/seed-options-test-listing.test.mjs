@@ -4,7 +4,8 @@
 // fails here. Run: node --test tooling/scripts/seed-options-test-listing.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TEST_OPTION_LISTINGS, testOptionQuotes } from './seed-options-test-listing.mjs';
+import { SeedRefusal } from './seed-futures-test-listing.mjs';
+import { TEST_OPTION_LISTINGS, insertLiveOptionTestListing, testOptionQuotes } from './seed-options-test-listing.mjs';
 
 const UNDERLYING = { BTC: 60_000, ETH: 2_000 };
 
@@ -62,4 +63,33 @@ test('a call and a put on the same strike and expiry differ in delta by exactly 
 test('svc-trade is handed every contract’s delta with its figures', () => {
   const handed = JSON.parse(testOptionQuotes());
   for (const listing of TEST_OPTION_LISTINGS) assert.equal(handed[listing.symbol].delta, listing.quote.delta);
+});
+
+/** A stand-in for the postgres tag: records the query's text and values, answers with `rows`. */
+function fakeSql(rows) {
+  const calls = [];
+  const sql = async (strings, ...values) => {
+    calls.push({ text: strings.join('$'), values });
+    return rows;
+  };
+  return { sql, calls };
+}
+
+test('the TEST live contract is listed live (paper false), TEST in its symbol and its name, with no quote', async () => {
+  const { sql, calls } = fakeSql([{ id: 'm1', symbol: 'TESTBTC75000C/USDC' }]);
+  assert.deepEqual(await insertLiveOptionTestListing(sql), { id: 'm1', symbol: 'TESTBTC75000C/USDC' });
+  assert.equal(calls.length, 1, 'one insert, no quote written');
+  const [{ text, values }] = calls;
+  assert.match(text, /now\(\), false, '1'::numeric/, 'listed live, not paper');
+  assert.match(text, /WHERE trade\.markets\.kind = 'options' AND trade\.markets\.paper = false AND trade\.markets\.display_name = \$/);
+  assert.match(values[0], /^TEST/);
+  assert.match(values[3], /^TEST live /);
+});
+
+test('planted: a row of that symbol that is not the TEST live contract is refused, never overwritten', async () => {
+  const { sql } = fakeSql([]);
+  await assert.rejects(
+    insertLiveOptionTestListing(sql),
+    (err) => err instanceof SeedRefusal && /not the TEST live option/.test(err.message),
+  );
 });

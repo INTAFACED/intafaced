@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
+import { flatFrame } from './flat-frame.test-util';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,6 +18,8 @@ const world = vi.hoisted(() => ({
   connect: vi.fn(),
   switchNetwork: vi.fn(),
   wrongNetwork: false,
+  run: vi.fn(),
+  leverageChange: null as unknown,
 }));
 
 // The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
@@ -34,6 +37,8 @@ vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
         failure: null,
         reload: vi.fn(),
       };
+    if (key.startsWith('levchg:') && world.leverageChange)
+      return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageChange }, failure: null, reload: vi.fn() };
     return { data: null, failure: null, reload: vi.fn() };
   },
 }));
@@ -71,7 +76,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
       openOrders: { data: null, failure: null, reload: vi.fn() },
       fills: { data: null, failure: null, reload: vi.fn() },
     }),
-    useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
+    useVenueActions: () => ({ run: world.run, resend: vi.fn() }),
     useVenueApi: () => ({}),
   };
 });
@@ -134,6 +139,8 @@ beforeEach(() => {
   world.connect.mockReset();
   world.switchNetwork.mockReset();
   world.wrongNetwork = false;
+  world.run.mockReset();
+  world.leverageChange = null;
 });
 
 afterEach(() => {
@@ -148,7 +155,9 @@ afterEach(() => {
 function render() {
   root = createRoot(host);
   const mounted = root;
-  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />));
+  act(() =>
+    mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />),
+  );
 }
 
 function type(label: string, value: string) {
@@ -328,6 +337,13 @@ describe('the futures order form before any wallet or session', () => {
     expect(session!.compareDocumentPosition(ticket!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const review = [...ticket!.querySelectorAll('button')].find((b) => b.textContent === 'Review long');
     expect(review?.disabled).toBe(true);
+    // The ticket says why beside it, and its key brings the session panel into view.
+    const waits = ticket!.querySelector('[data-testid="venue-ticket-waits-session"]');
+    expect(waits?.textContent).toBe('Review opens once your trading session has started. Go to the trading session');
+    const scrolled = vi.fn();
+    (session as HTMLElement).scrollIntoView = scrolled;
+    act(() => waits!.querySelector('button')!.click());
+    expect(scrolled).toHaveBeenCalledTimes(1);
   });
 
   it('with no account the venue names no rate of its own: the fee waits for review, never a guessed one', () => {
@@ -339,5 +355,85 @@ describe('the futures order form before any wallet or session', () => {
     const summary = form.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
     expect(summary).toContain('626.2');
     expect(summary).toMatch(/Opening fee\s*At review/);
+  });
+});
+
+// J-derivatives-05 #4, J-derivatives-21 #3, J-derivatives-27 #3: the Order panel's leverage setting shows the
+// venue's cap beside the box, refuses a leverage above it naming the cap before anything else is asked, and states the
+// margin difference on an open position before the setting is signed.
+describe('the leverage setting beside the order form', () => {
+  const margin = () => host.querySelector<HTMLElement>('[data-testid="venue-margin"]')!;
+  function typeLeverage(value: string) {
+    const input = margin().querySelector<HTMLInputElement>('input[aria-label="Leverage (times)"]');
+    expect(input).not.toBeNull();
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(input, value);
+      input!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  async function sign() {
+    const button = [...margin().querySelectorAll('button')].find((b) => b.textContent === 'Sign this leverage setting')!;
+    await act(async () => button.click());
+  }
+
+  it('shows the cap the venue publishes beside the box', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    render();
+    expect(margin().querySelector('[data-testid="venue-leverage-cap"]')?.textContent).toBe(
+      'Up to 40x: the cap the venue publishes for BTC-PERP.',
+    );
+  });
+
+  it('above the cap, with no trading session, is refused naming the cap before anything is asked', async () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    render();
+    typeLeverage('50');
+    await sign();
+    expect(margin().querySelector('[role="alert"]')?.textContent).toBe(
+      '50x is above the venue’s cap: BTC-PERP allows at most 40x. Nothing was signed or sent.',
+    );
+    expect(world.run).not.toHaveBeenCalled();
+    expect(margin().querySelector('[data-testid="venue-outcome"]')).toBeNull();
+  });
+
+  it('within the cap with no trading session, the refusal is ours, never called the venue’s', async () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.run.mockResolvedValue({
+      kind: 'refused',
+      code: 'trade.venue_session_needed',
+      message: 'Start a trading session first: your wallet cannot sign orders on this venue’s network. Nothing was signed or sent.',
+      beforeWallet: true,
+    });
+    render();
+    typeLeverage('40');
+    await sign();
+    expect(world.run).toHaveBeenCalledTimes(1);
+    const outcome = margin().querySelector('[data-testid="venue-outcome"]')?.textContent ?? '';
+    expect(outcome).toBe(
+      'Start a trading session first: your wallet cannot sign orders on this venue’s network. Nothing was signed or sent.',
+    );
+    expect(outcome).not.toContain('The venue refused it');
+  });
+
+  it('on an open position, states the venue’s margin difference before the setting is signed', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageChange = {
+      symbol: 'BTC-PERP',
+      leverageBps: 50_000,
+      marginMode: 'isolated',
+      maxLeverageBps: 400_000,
+      positionSize: '0.01',
+      marginNow: '62.62',
+      marginAfter: '125.24',
+      difference: '62.62',
+    };
+    render();
+    typeLeverage('5');
+    const diff = margin().querySelector('[data-testid="venue-leverage-difference"]')!;
+    expect(diff.querySelector('[data-line="margin-now"]')?.textContent).toBe('62.62');
+    expect(diff.querySelector('[data-line="margin-after"]')?.textContent).toBe('125.24');
+    expect(diff.querySelector('[data-line="difference"]')?.textContent).toBe('Posted from your free balance when you sign: 62.62');
+    expect(world.run).not.toHaveBeenCalled();
   });
 });

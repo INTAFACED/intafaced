@@ -59,3 +59,20 @@ describe('the paused note on the markets list', () => {
     expect(html).toContain(`<span id="${id}" class="lt-sr">Orders are paused on this market</span>`);
   });
 });
+
+// A market past its delisting date is still listed (its desk takes cancels), and its row says it takes no new order.
+describe('J-cex-spot-14 #1', () => {
+  it('a market past its delisting date names it, with the date, and its button says it is being delisted', () => {
+    const delisted: Entry = {
+      ...entry('BTC', false),
+      market: { ...entry('BTC', false).market, listing: 'delisted', delistsAt: '2026-12-05T10:00:00.000Z' },
+    };
+    const html = list([entry('PURR', true), delisted]);
+    const row = html.slice(html.indexOf('data-symbol="BTC-USDC"'));
+    expect(row).toContain('data-listing="delisted"');
+    expect(row).toContain('Delisting');
+    expect(row).toContain('No new orders since 5 Dec 2026; open orders can still be cancelled');
+    expect(row).toContain('title="This market is being delisted"');
+    expect(html).not.toContain('Orders are paused on this market');
+  });
+});

@@ -7,6 +7,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
+import { flatFrame } from './flat-frame.test-util';
+import { chooseType, ticketField } from './ticket.test-util';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -215,14 +217,12 @@ afterEach(() => {
 function render(status: VenueUp = STATUS) {
   root = createRoot(host);
   const mounted = root;
-  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" />));
+  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />));
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
-const field = (label: string) => ticket().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
 const button = (scope: HTMLElement, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
-const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 const routedReview = () => document.querySelector<HTMLElement>('[data-testid="venue-route-review"]');
 const row = (scope: HTMLElement, line: string) => scope.querySelector<HTMLElement>(`[data-line="${line}"]`);
 
@@ -241,9 +241,9 @@ async function press(b: HTMLButtonElement) {
 
 /** Limit, 58000, 0.01 under a mark of 90000: one order on BTC-PERP, or two on a market capped at 0.005 an order. */
 async function limitLong(size = '0.01') {
-  await press(button(typesGroup(), 'Limit'));
-  type(field('Price'), '58000');
-  type(field('Size (BTC)'), size);
+  await chooseType('Limit');
+  type(ticketField('Price'), '58000');
+  type(ticketField('Size (BTC)'), size);
 }
 
 /** An advisory limit of 100 USDC, already reached today. */
@@ -309,8 +309,8 @@ describe('the routed review names the whole order it sends, and Confirm attaches
   it("a limit's routed review says its side, its price, and the stop and target it attaches", async () => {
     render();
     await limitLong();
-    type(field('Stop loss (optional)'), '56000');
-    type(field('Take profit (optional)'), '95000');
+    type(ticketField('Stop loss (optional)'), '56000');
+    type(ticketField('Take profit (optional)'), '95000');
     await press(button(ticket(), 'Review long'));
     const sheet = routedReview()!;
     expect(row(sheet, 'side')?.textContent).toBe('Long');
@@ -323,11 +323,11 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     run.mockResolvedValue(RESTING);
     render();
     await limitLong();
-    type(field('Stop loss (optional)'), '56000');
-    type(field('Take profit (optional)'), '95000');
+    type(ticketField('Stop loss (optional)'), '56000');
+    type(ticketField('Take profit (optional)'), '95000');
     await press(button(ticket(), 'Review long'));
     // Typed on the ticket after the review opened: not what the review named, so not what is attached.
-    type(field('Stop loss (optional)'), '50000');
+    type(ticketField('Stop loss (optional)'), '50000');
     await press(button(routedReview()!, 'Open long'));
     await act(async () => {});
     expect(createProtection.mock.calls.map(([req]) => [req.kind, req.triggerPrice, req.side, req.quantity])).toEqual([
@@ -342,7 +342,7 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     run.mockResolvedValue(RESTING);
     render();
     await limitLong();
-    type(field('Stop loss (optional)'), '56000');
+    type(ticketField('Stop loss (optional)'), '56000');
     await press(button(ticket(), 'Review long'));
     const sheet = routedReview()!;
     expect(row(sheet, 'stop_loss')?.dataset.sent).toBe('no');

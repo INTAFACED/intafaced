@@ -3,6 +3,7 @@
 // touched files gain a finding, in CI and before a push; tooling/lint/ratchet.json names the few rules that only print.
 import { copyRules } from './copy-rules.js';
 import { absentRules } from './absent-rule.js';
+import { boxOwnReadRules } from './box-own-read-rule.js';
 import { assetIdRules } from './asset-id-rule.js';
 import { moneyRules } from './money-rules.js';
 import { sharedMarketRules } from './shared-market-rule.js';
@@ -16,7 +17,7 @@ import { retryActionRules } from './retry-action-rule.js';
 import { signInRetryRules } from './sign-in-retry-rule.js';
 import { signInInStepRules } from './sign-in-in-step-rule.js';
 import { historyCommentRules } from './history-comment-rule.js';
-import { newCommentRules } from './new-comment-rule.js';
+import { lowValueCommentRules } from './low-value-comment-rule.js';
 import { journeyCopyRules } from './journey-copy-rule.js';
 import { repeatRules } from './repeat-rules.js';
 import { staleReadRules } from './stale-read-rule.js';
@@ -226,6 +227,7 @@ export default {
     'no-wait-for-timeout': noWaitForTimeout,
     ...copyRules,
     ...absentRules,
+    ...boxOwnReadRules,
     ...assetIdRules,
     ...moneyRules,
     ...sharedMarketRules,
@@ -238,7 +240,7 @@ export default {
     ...signInRetryRules,
     ...signInInStepRules,
     ...historyCommentRules,
-    ...newCommentRules,
+    ...lowValueCommentRules,
     ...journeyCopyRules,
     ...repeatRules,
     ...staleReadRules,

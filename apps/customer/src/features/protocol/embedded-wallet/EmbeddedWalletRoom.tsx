@@ -60,7 +60,7 @@ export function embeddedRefusal(failure: Failed, provider: ProtocolEmbeddedWalle
     case 'wallet.embedded_provider_unwired':
       return said('unwiredTitle', 'unwiredBody');
     case 'wallet.embedded_provider_down':
-      return { ...said('downTitle', 'downBody'), variant: 'unreachable' };
+      return { ...said('downTitle', 'downNothingBody'), variant: 'unreachable' };
     case 'wallet.embedded_wallet_mismatch':
       return said('mismatchTitle', 'mismatchBody');
     case 'denied.region_blocked':
@@ -75,15 +75,18 @@ export function embeddedRefusal(failure: Failed, provider: ProtocolEmbeddedWalle
   }
 }
 
-/** A failure at the provider or the passkey, on this device, in the room's words. The provider is named. */
-export function clientRefusal(failure: ClientFailure, provider: ProtocolEmbeddedWalletProvider | null, t: T): Refusal {
+/**
+ * A failure at the provider or the passkey, on this device, in the room's words. The provider is named. A provider that
+ * stopped answering is said to have done nothing only when that is known (`nothingSent`).
+ */
+export function clientRefusal(failure: ClientFailure, provider: ProtocolEmbeddedWalletProvider | null, t: T, nothingSent = false): Refusal {
   const name = providerName(provider, t);
   switch (failure) {
     case 'down':
       return {
         variant: 'unreachable',
         title: t('downTitle'),
-        body: t('downBody', { provider: name }),
+        body: t(nothingSent ? 'downNothingBody' : 'downBody', { provider: name }),
         reference: 'wallet.embedded_provider_down',
       };
     case 'busy':
@@ -99,6 +102,8 @@ export function clientRefusal(failure: ClientFailure, provider: ProtocolEmbedded
       return { variant: 'refused', title: t('unsupportedTitle'), body: t('unsupportedBody'), reference: 'passkey_unsupported' };
     case 'chain':
       return { variant: 'refused', title: t('chainTitle'), body: t('chainBody'), reference: 'chain_refused' };
+    case 'in_doubt':
+      return { variant: 'refused', title: t('inDoubtTitle'), body: t('inDoubtBody'), reference: 'wallet.send_in_doubt' };
     case 'spent':
       return { variant: 'refused', title: t('spentTitle'), body: t('spentBody', { provider: name }), reference: 'wallet.export_spent' };
     default:
@@ -123,10 +128,12 @@ export function EmbeddedWalletRoom() {
     `embedded-wallet:${userId ?? 'out'}`,
   );
   const connections = useResource(
-    (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [] } })),
+    (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } })),
     `embedded-wallet-venue:${userId ?? 'out'}`,
   );
-  const [made, setMade] = useState<ProtocolEmbeddedWalletRecord | null>(null);
+  // The wallet made or found on a press, with the provider svc-protocol names as keeping it: the status read before the
+  // wallet existed names the setting's provider, which need not be the one that made it.
+  const [made, setMade] = useState<{ wallet: ProtocolEmbeddedWalletRecord; provider: ProtocolEmbeddedWalletProvider | null } | null>(null);
   const [opened, setOpened] = useState<VenueConnection | null>(null);
   const [exported, setExported] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -138,9 +145,10 @@ export function EmbeddedWalletRoom() {
   const pendingPasskey = useRef<EmbeddedWalletPasskey | null>(null);
 
   const read = status.resource.status === 'ready' ? status.resource.data : null;
-  const provider = read?.provider ?? null;
-  const wallet = made ?? read?.wallet ?? null;
-  const client = embeddedWalletClient(provider, wallet);
+  const provider = made?.provider ?? read?.provider ?? null;
+  const wallet = made?.wallet ?? read?.wallet ?? null;
+  // Never a signing client at a provider that does not keep the wallet: it holds no key for it and refuses every press.
+  const client = wallet && provider?.id !== wallet.provider ? null : embeddedWalletClient(provider, wallet);
   const name = providerName(provider, t);
   const listed = connections.resource.status === 'ready' ? connections.resource.data.connections : [];
   const fromServer = wallet ? listed.find((c) => c.address.toLowerCase() === wallet.address.toLowerCase()) : undefined;
@@ -175,7 +183,7 @@ export function EmbeddedWalletRoom() {
       // The wallet this person already has comes back first, before any passkey is made.
       const latest = await embedded.status();
       if (!latest.ok) return setRefusal(embeddedRefusal(latest, provider, t));
-      if (latest.data.wallet) return setMade(latest.data.wallet);
+      if (latest.data.wallet) return setMade({ wallet: latest.data.wallet, provider: latest.data.provider });
       if (!latest.data.provider)
         return setRefusal(
           embeddedRefusal(
@@ -196,7 +204,7 @@ export function EmbeddedWalletRoom() {
       let passkey = pendingPasskey.current;
       if (!passkey) {
         const made = await latestClient.createPasskey();
-        if (!made.ok) return setRefusal(clientRefusal(made.failure, latest.data.provider, t));
+        if (!made.ok) return setRefusal(clientRefusal(made.failure, latest.data.provider, t, made.nothingSent));
         passkey = pendingPasskey.current = made.data;
       }
       const result = await embedded.create(passkey);
@@ -206,7 +214,11 @@ export function EmbeddedWalletRoom() {
         return setRefusal(embeddedRefusal(result, latest.data.provider, t));
       }
       pendingPasskey.current = null;
-      setMade(result.data.wallet);
+      // svc-identity may route this person to the TEST provider whatever the setting names: read back where it is kept.
+      const kept = await embedded.status();
+      const keptAt = kept.ok && kept.data.wallet?.address === result.data.wallet.address ? kept.data.provider : null;
+      setMade({ wallet: result.data.wallet, provider: keptAt });
+      if (!keptAt) status.reload();
       noteEmbeddedWalletMade();
     });
 
@@ -216,7 +228,7 @@ export function EmbeddedWalletRoom() {
       const challenge = await venue.challenge({ address: wallet.address, origin: window.location.origin });
       if (!challenge.ok) return setRefusal(venueRefusal(challenge, venueCopy.t));
       const signed = await client.signMessage(wallet.providerWalletId, challenge.data.message);
-      if (!signed.ok) return setRefusal(clientRefusal(signed.failure, provider, t));
+      if (!signed.ok) return setRefusal(clientRefusal(signed.failure, provider, t, signed.nothingSent));
       const result = await venue.open({ challenge: challenge.data.challenge, signature: signed.data.signature });
       if (!result.ok) return setRefusal(venueRefusal(result, venueCopy.t));
       setOpened(result.data);
@@ -229,7 +241,7 @@ export function EmbeddedWalletRoom() {
       const result = await client.exportKey(wallet.providerWalletId);
       if (!result.ok) {
         setExported(null);
-        return setRefusal(clientRefusal(result.failure, provider, t));
+        return setRefusal(clientRefusal(result.failure, provider, t, result.nothingSent));
       }
       setExported(result.data.privateKey);
     });
@@ -238,7 +250,7 @@ export function EmbeddedWalletRoom() {
     once(async () => {
       if (!wallet || !client) return;
       const result = await client.addRecoveryPasskey(wallet.providerWalletId);
-      if (!result.ok) return setRefusal(clientRefusal(result.failure, provider, t));
+      if (!result.ok) return setRefusal(clientRefusal(result.failure, provider, t, result.nothingSent));
       setNotice(t('recoveryAdded', { provider: name, count: String(result.data.passkeys) }));
     });
 
@@ -265,14 +277,14 @@ export function EmbeddedWalletRoom() {
           variant: 'unreachable',
           title: t('readFailedTitle'),
           body: t('readFailedBody'),
-          reference: codeOf(failure) ?? failure.reason,
-          action: { label: t('tryAgain'), href: '/wallet/embedded' },
+          reference: codeOf(failure),
+          action: { label: t('tryAgain'), href: '/wallet/embedded', onPress: status.reload },
         },
       };
     }
     if (refusal) return { kind: 'ready', partial: { missing: refusal } };
     return { kind: 'ready' };
-  }, [userId, status.resource, refusal, t]);
+  }, [userId, status.resource, status.reload, refusal, t]);
 
   const time = (iso: string) => localeDateTime(new Date(iso));
   const current = wallet ? 2 : busy ? 1 : 0;
@@ -339,7 +351,7 @@ export function EmbeddedWalletRoom() {
                     userId={userId}
                     wallet={wallet}
                     client={client}
-                    providerFailure={(failure) => clientRefusal(failure, provider, t).body}
+                    providerFailure={(failure, nothingSent) => clientRefusal(failure, provider, t, nothingSent).body}
                     t={t}
                   />
                 ) : null}
@@ -385,7 +397,7 @@ export function EmbeddedWalletRoom() {
               wallet={wallet}
               client={client}
               gasSponsorCode={read?.gasSponsor.code ?? GAS_SPONSOR_UNSET}
-              providerFailure={(failure) => clientRefusal(failure, provider, t).body}
+              providerFailure={(failure, nothingSent) => clientRefusal(failure, provider, t, nothingSent).body}
             />
           ) : null}
         </>

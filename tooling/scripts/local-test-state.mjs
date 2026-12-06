@@ -97,7 +97,7 @@ export function custodyLayerOf(records) {
 }
 
 /** The typed refusal the TEST tools give for a person's money on a custody-off stack (`local:fund`, the seed, the world). */
-export const CUSTODY_OFF_CODE = 'local_test.custody_layer_off';
+const CUSTODY_OFF_CODE = 'local_test.custody_layer_off';
 export function custodyOffRefusal(what) {
   return (
     `${CUSTODY_OFF_CODE}: ${what} refused. This stack runs LEDGER_CUSTODY_LAYER off, as the launch build will, so ` +
@@ -132,7 +132,7 @@ export function readKernelStart(pid, { platform = process.platform, read = fs.re
  * kernel's birth mark (readKernelStart, taken at spawn) is held to that mark exactly wherever the kernel reports one,
  * which is stricter than the 2-second allowance and immune to clock drift.
  */
-export function processStartMatches(startedAt, actual, kernelStart) {
+function processStartMatches(startedAt, actual, kernelStart) {
   if (typeof kernelStart === 'string' && kernelStart && typeof actual?.kernelStart === 'string') return actual.kernelStart === kernelStart;
   const recorded = typeof startedAt === 'number' ? startedAt : Date.parse(startedAt);
   return Number.isFinite(recorded) && Number.isFinite(actual?.startedAt) && Math.abs(actual.startedAt - recorded) <= 2000;

@@ -2,8 +2,7 @@
  * Volt: the frozen contracts every lane builds against.
  *
  * This file names things; it holds no values and no styling. Values live in `./tokens.ts`, components in
- * `./components/`, templates in `./templates/`. A name added here goes through the
- * kit's owner (the lit lead); removing or renaming one is a breaking change for every room built on it.
+ * `./components/`, templates in `./templates/`. Removing or renaming a name is a breaking change for every room built on it.
  *
  * Volt is the customer app's only look (the owner's pick, 2026-11-21): the app's page carries `data-look="lit"` on its
  * root from its first byte (apps/customer/index.html), and only the customer app loads `@intafaced/ui/lit/lit.css`.
@@ -233,7 +232,7 @@ export interface Refusal {
   /** The typed code, shown small. */
   reference?: string;
   /** One next step, when there is one ("Try again" for unreachable). */
-  action?: { label: string; href: string };
+  action?: { label: string; href: string; onPress?: () => void };
 }
 
 /** Jurisdictions a legal slot can serve. Which ones the product serves is an open owner question. */

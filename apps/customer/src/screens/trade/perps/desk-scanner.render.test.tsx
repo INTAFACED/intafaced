@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 // The perp desk's market scanner, driven as a person does: no scan until a start is picked in one press, a filter added, the screen saved with its
 // market kind and order, and reopened as it was. Every row is worked from the one bulk read and the desk's listing.
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SavedScreen } from '@intafaced/contracts/watchlists-preferences';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
-import { DeskScanner } from './DeskScanner';
+import { DeskScanner, type ScanKept } from './DeskScanner';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -105,9 +105,9 @@ const fill = (name: string, value: string) => {
 it('orders every perpetual by one press, a market with no figure last', async () => {
   expect(host.textContent).toContain('Start a scan from the filter menu');
   expect(rows()).toEqual([]);
-  await press('Top gainers');
+  await press('Biggest gainers');
   expect(rows()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
-  await press('Top losers');
+  await press('Biggest losers');
   expect(rows()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
   await press('Top volume');
   expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
@@ -152,4 +152,69 @@ it('a second press on a start clears the scan', async () => {
   expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
   await press('Top volume');
   expect(rows()).toEqual([]);
+});
+
+// ---- The scan kept in the panel's own layout settings: the frame unmounts a panel on a layout switch and a reload.
+
+/** The panel's layout settings, as the frame holds them: kept across a remount. */
+let settings: Record<string, unknown>;
+function Kept({ id }: { id: string }) {
+  const [held, setHeld] = useState(() => settings[id]);
+  const keep = (scan: ScanKept) => {
+    settings[id] = JSON.parse(JSON.stringify(scan));
+    setHeld(settings[id]);
+  };
+  return <DeskScanner status={STATUS} perps={PERPS} market={PERPS[1]!} choose={(s) => chosen.push(s)} kept={held} keep={keep} />;
+}
+const mountKept = (id = 'scanner') => {
+  act(() => root.unmount());
+  root = createRoot(host);
+  act(() => root.render(<Kept id={id} />));
+};
+const remount = mountKept;
+
+it('a scan, its filter and its order come back as they were when the panel is drawn again from its settings', async () => {
+  settings = {};
+  mountKept();
+  await press('Top funding');
+  await press('Add filter');
+  fill('Volume 24h above', '2000000');
+  await press('Apply');
+  expect(rows()).toEqual(['ETH', 'BTC']);
+  remount();
+  expect(rows()).toEqual(['ETH', 'BTC']);
+  expect(button('Top funding')?.getAttribute('aria-pressed')).toBe('true');
+  expect(host.querySelector('[data-testid="perps-scan-applied"]')?.textContent).toContain('2000000');
+  // Cleared and unsorted is kept as well.
+  await press('Clear filters');
+  await press('Top funding');
+  remount();
+  expect(rows()).toEqual([]);
+  expect(host.textContent).toContain('Start a scan from the filter menu');
+});
+
+it('the saved screen open comes back by name, and a second panel keeps its own scan', async () => {
+  settings = {};
+  mountKept();
+  await press('Biggest gainers');
+  await press('Untitled scan');
+  fill('Screen name', 'Movers');
+  await press('Save screen');
+  expect(settings.scanner).toMatchObject({ sort: { by: 'change', direction: 'desc' }, screen: (state.screens as SavedScreen[])[0]!.id });
+  mountKept('scanner-2');
+  expect(rows()).toEqual([]);
+  await press('Top volume');
+  remount('scanner');
+  expect(rows()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
+  expect(button('Movers')).toBeDefined();
+  remount('scanner-2');
+  expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
+  expect(button('Untitled scan')).toBeDefined();
+});
+
+it('settings that do not read as a scan start the panel with none', () => {
+  settings = { scanner: { filters: { kind: 'perpetual' }, sort: 'up', screen: 7 } };
+  mountKept();
+  expect(rows()).toEqual([]);
+  expect(host.textContent).toContain('Start a scan from the filter menu');
 });

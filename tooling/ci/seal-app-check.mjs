@@ -16,6 +16,10 @@
  *            unfinished and blocks, as a missing Actions seal does.
  *   --close  the `publish` job, once the seal job has finished: its result (JOB_STATUS: success, failure or cancelled;
  *            anything else fails).
+ *   --prior  the `now` job, before it decides: whether the App has ever posted a seal check on the head, written to
+ *            GITHUB_OUTPUT as `prior=true|false`. Only a head with none may wait for a spent budget's reset before
+ *            deciding: on one sealed before (the same commit pushed again), that verdict would stand while it waited
+ *            (project-state#4332). Any error writes nothing, so the step's caller reads it as not known: no wait.
  * Each writes the App's newest check on the head (write): this run's unfinished check when that is the newest, else a
  * new one. A run that appears while one writes makes the written check `cancelled` (write).
  *
@@ -23,10 +27,15 @@
  * Actions seal still says the current verdict, so the ruleset should keep requiring it beside the App's (#12570).
  * Neither changes the Actions verdict (continue-on-error in merge-seal.yml). A refusal or a limit is never retried.
  *
- *   APP_TOKEN=<installation token> GH_TOKEN=<workflow token, actions: read> REPO=owner/name HEAD_SHA=<sha> RUN_ID=<id>
+ * Every call is the App's, with its own hourly budget, the run list too: this repository is public, so it needs no actions
+ * permission (probe run 47319446155). Read with the workflow token, a spent budget left the old verdict standing (#13213).
+ *
+ *   APP_TOKEN=<installation token> REPO=owner/name HEAD_SHA=<sha> RUN_ID=<id>
  *   RUN_URL=<url> [JOB_STATUS] node tooling/ci/seal-app-check.mjs --open | --close
  */
+import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { runJobs } from './run-jobs.mjs';
 
 export const SEAL = 'CI merge seal';
 export const APP_ID = 6023382;
@@ -106,12 +115,43 @@ export function caller(token, { fetchFn = fetch, wait = (ms) => new Promise((r) 
   };
 }
 
-/** The newer run that stops this one from writing, read with the workflow token, or null. */
+export const PUBLISH = "The seal's verdict from its App";
+
+export const NOW = 'Does the seal wait for its inputs';
+
+/**
+ * Whether a finished run only waited, so it wrote no verdict and never will unless re-run: the run succeeded, its `now`
+ * job succeeded, and its `publish` job was skipped. Anything else (a failed or cancelled run, a publisher queued or
+ * running, jobs missing) may write or should decide, so it still stops an older run (review of #13941).
+ */
+export function onlyWaited(run, jobs) {
+  if (run?.status !== 'completed' || run?.conclusion !== 'success' || !Array.isArray(jobs)) return false;
+  const job = (name) => jobs.find((j) => j?.name === name);
+  return job(NOW)?.conclusion === 'success' && job(PUBLISH)?.conclusion === 'skipped';
+}
+
+/**
+ * The newer run that stops this one from writing, or null. A newer run that has only waited (onlyWaited: its seal decided
+ * to wait, so `seal` and `publish` were skipped) wrote no verdict and never will
+ * unless re-run, and a re-run starts later than this one, so it decides then: it stops nothing (intafaced #13884 and
+ * #13843, 5 Dec 2026: run 47569949681's verdict deferred to waiting run 47570076655, already finished, and the App's
+ * seal never closed, so two green armed PRs stayed blocked).
+ */
 async function superseded({ read, repo, sha, runId }) {
   const q = new URLSearchParams({ head_sha: sha, event: 'pull_request_target', per_page: '100' });
-  const runs = (await read('GET', `/repos/${repo}/actions/workflows/${WORKFLOW}/runs?${q}`))?.workflow_runs;
+  let runs = (await read('GET', `/repos/${repo}/actions/workflows/${WORKFLOW}/runs?${q}`))?.workflow_runs;
   if (!Array.isArray(runs)) throw new Error(`${WORKFLOW} runs on ${sha}: not a list`);
-  return newerRun(runs, runId);
+  for (;;) {
+    const newer = newerRun(runs, runId);
+    if (!newer || newer.status !== 'completed' || newer.conclusion !== 'success') return newer;
+    // The attempt the run list names, so a re-run started since can't lend its jobs; an unread list decides as before.
+    const attempt = Number(newer.run_attempt) || 1;
+    const jobs = await runJobs(`/repos/${repo}/actions/runs/${newer.id}/attempts/${attempt}/jobs`, (page) => read('GET', page)).catch(
+      () => null,
+    );
+    if (!onlyWaited(newer, jobs)) return newer;
+    runs = runs.filter((r) => r !== newer);
+  }
 }
 
 async function listed({ call, repo, sha }) {
@@ -158,8 +198,14 @@ export async function open(ctx) {
 }
 
 /** --close: the seal job's result as the App's newest check on the head. Returns the conclusion, or a reason it wrote nothing. */
-export async function close({ jobStatus, ...ctx }) {
-  const newer = await superseded(ctx);
+export async function close({ jobStatus, wait = (ms) => new Promise((r) => setTimeout(r, ms)), ...ctx }) {
+  // A newer run still running may be one that only waits (its `now` job takes seconds): give it a minute to finish,
+  // so a waiting run that ends meanwhile stops nothing (superseded) and this verdict is written.
+  let newer = await superseded(ctx);
+  for (let i = 0; ['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(newer?.status) && i < 4; i++) {
+    await wait(15_000);
+    newer = await superseded(ctx);
+  }
   if (newer) return { skipped: `run ${newer.id} is newer on this head and writes the App's check` };
   const conclusion = conclusionOf(jobStatus);
   const { id, newer: late } = await write(ctx, {
@@ -171,20 +217,25 @@ export async function close({ jobStatus, ...ctx }) {
   return late ? { skipped: `run ${late.id} started while this one wrote; check ${id} set to cancelled` } : { conclusion };
 }
 
+/** --prior: whether the App has posted any seal check on the head (its own budget, never the workflow token's). */
+export async function prior({ call, repo, sha }) {
+  return (await listed({ call, repo, sha })).length > 0;
+}
+
 async function main() {
   const mode = process.argv[2];
-  const { APP_TOKEN, GH_TOKEN, REPO, HEAD_SHA, RUN_ID, RUN_URL, JOB_STATUS } = process.env;
-  if (
-    !['--open', '--close'].includes(mode) ||
-    !APP_TOKEN ||
-    !GH_TOKEN ||
-    !REPO ||
-    !/^[0-9a-f]{40}$/.test(HEAD_SHA ?? '') ||
-    !RUN_ID ||
-    !RUN_URL
-  )
-    throw new Error('seal-app-check needs --open or --close, and APP_TOKEN, GH_TOKEN, REPO, HEAD_SHA, RUN_ID and RUN_URL');
-  const ctx = { call: caller(APP_TOKEN), read: caller(GH_TOKEN), repo: REPO, sha: HEAD_SHA, runId: RUN_ID, runUrl: RUN_URL };
+  if (mode === '--prior') {
+    const { APP_TOKEN, REPO, HEAD_SHA, GITHUB_OUTPUT } = process.env;
+    if (!APP_TOKEN || !REPO || !/^[0-9a-f]{40}$/.test(HEAD_SHA ?? '') || !GITHUB_OUTPUT)
+      throw new Error('seal-app-check --prior needs APP_TOKEN, REPO, HEAD_SHA and GITHUB_OUTPUT');
+    const was = await prior({ call: caller(APP_TOKEN), repo: REPO, sha: HEAD_SHA });
+    console.log(`${SEAL} from the App: ${was ? 'a check already stands on' : 'none yet on'} ${HEAD_SHA}`);
+    return appendFileSync(GITHUB_OUTPUT, `prior=${was}\n`);
+  }
+  const { APP_TOKEN, REPO, HEAD_SHA, RUN_ID, RUN_URL, JOB_STATUS } = process.env;
+  if (!['--open', '--close'].includes(mode) || !APP_TOKEN || !REPO || !/^[0-9a-f]{40}$/.test(HEAD_SHA ?? '') || !RUN_ID || !RUN_URL)
+    throw new Error('seal-app-check needs --open or --close, and APP_TOKEN, REPO, HEAD_SHA, RUN_ID and RUN_URL');
+  const ctx = { call: caller(APP_TOKEN), read: caller(APP_TOKEN), repo: REPO, sha: HEAD_SHA, runId: RUN_ID, runUrl: RUN_URL };
   const r = mode === '--open' ? await open(ctx) : await close({ ...ctx, jobStatus: JOB_STATUS });
   if (r.skipped) console.log(`${SEAL} from the App: nothing written, ${r.skipped}`);
   else if (r.id) console.log(`${SEAL} from the App: check run ${r.id} is in progress on ${HEAD_SHA}`);

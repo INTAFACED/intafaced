@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
-import type { Amount } from '@intafaced/ledger-client/money';
+import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import {
   venueClientOrderId,
   decodeVenueWire,
@@ -24,12 +24,25 @@ export interface StoredVenueAction {
   readonly prepared: PreparedVenueAction;
   readonly signature: VenueSignature | null;
   readonly lastOutcome: VenueSubmitOutcome | null;
+  /**
+   * Our builder fee on each order of the action before any discount (its rank's or a coupon's), by the order's
+   * `clientOrderKey`, as it stood when the action was prepared. A retry of the key compares this, not a discount read
+   * again, to tell "our builder fee changed" from a rank that moved or could not be read. Read by `find`;
+   * `null` on a row stored before it was kept, and on the lists.
+   */
+  readonly builderFeeBases?: Readonly<Record<string, Amount>> | null;
 }
 
 export interface PreparedActionStore {
   find(userId: string, businessKey: string): Promise<StoredVenueAction | null>;
   /** Store `prepared` under the key unless one is there; returns the row that is stored (the first one wins). */
-  insertOnce(userId: string, businessKey: string, prepared: PreparedVenueAction, at: Date): Promise<StoredVenueAction>;
+  insertOnce(
+    userId: string,
+    businessKey: string,
+    prepared: PreparedVenueAction,
+    at: Date,
+    builderFeeBases?: Readonly<Record<string, Amount>> | null,
+  ): Promise<StoredVenueAction>;
   /** Record the first signature; a later call keeps the first. Returns the stored row. */
   signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date): Promise<StoredVenueAction>;
   /**
@@ -120,6 +133,15 @@ export interface PreparedActionStore {
    * process restart never drops an unsettled signed order or leverage change from the cap check.
    */
   unsettledAgentCapActions(
+    userId: string,
+    account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
+  ): Promise<readonly StoredVenueAction[]>;
+
+  /**
+   * The signed scheduled cancels (`schedule_cancel`) this person stored on `account`, oldest first, with the venue's
+   * answers: the record of the schedule for a venue that publishes no read of it.
+   */
+  signedScheduledCancels(
     userId: string,
     account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
   ): Promise<readonly StoredVenueAction[]>;
@@ -355,7 +377,13 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return this.rows.get(this.id(userId, businessKey)) ?? null;
   }
 
-  async insertOnce(userId: string, businessKey: string, prepared: PreparedVenueAction, at: Date) {
+  async insertOnce(
+    userId: string,
+    businessKey: string,
+    prepared: PreparedVenueAction,
+    at: Date,
+    builderFeeBases: Readonly<Record<string, Amount>> | null = null,
+  ) {
     const id = this.id(userId, businessKey);
     const existing = this.rows.get(id);
     if (existing) return existing;
@@ -366,6 +394,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
       prepared: wire(prepared),
       signature: null,
       lastOutcome: null,
+      builderFeeBases: builderFeeBases ? { ...builderFeeBases } : null,
     };
     this.rows.set(id, row);
     return row;
@@ -500,6 +529,22 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
       })
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
   }
+
+  async signedScheduledCancels(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+    return [...this.rows.values()]
+      .filter((r) => {
+        const p = r.prepared;
+        return (
+          r.userId === userId &&
+          r.signature !== null &&
+          p.intent.kind === 'schedule_cancel' &&
+          p.venueId === account.venueId &&
+          sameAddress(p.account.owner, account.owner) &&
+          sameAddress(p.account.subAccount ?? null, account.subAccount)
+        );
+      })
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
+  }
 }
 
 interface Row {
@@ -509,6 +554,7 @@ interface Row {
   prepared: unknown;
   signature: unknown;
   last_outcome: unknown;
+  builder_fee_bases?: unknown;
 }
 
 function fromRow(row: Row): StoredVenueAction {
@@ -519,7 +565,14 @@ function fromRow(row: Row): StoredVenueAction {
     prepared: decodeVenueWire<PreparedVenueAction>(row.prepared),
     signature: row.signature ? decodeVenueWire<VenueSignature>(row.signature) : null,
     lastOutcome: row.last_outcome ? decodeVenueWire<VenueSubmitOutcome>(row.last_outcome) : null,
+    builderFeeBases: row.builder_fee_bases ? builderFeeBasesOf(row.builder_fee_bases) : null,
   };
+}
+
+/** The stored map of decimal strings back to amounts; anything else is a row this code did not write. */
+function builderFeeBasesOf(value: unknown): Readonly<Record<string, Amount>> {
+  const parsed = z.record(z.string(), z.string()).parse(value);
+  return Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, parseAmount(v)]));
 }
 
 const signedAccountRow = z.object({
@@ -557,16 +610,24 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async find(userId: string, businessKey: string) {
     const rows = await this.sql<Row[]>`
-      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      SELECT user_id, business_key, created_at, prepared, signature, last_outcome, builder_fee_bases
+      FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND business_key = ${businessKey}`;
     return rows[0] ? fromRow(rows[0]) : null;
   }
 
-  async insertOnce(userId: string, businessKey: string, prepared: PreparedVenueAction, at: Date) {
+  async insertOnce(
+    userId: string,
+    businessKey: string,
+    prepared: PreparedVenueAction,
+    at: Date,
+    builderFeeBases: Readonly<Record<string, Amount>> | null = null,
+  ) {
     const json = encodeVenueWire(prepared) as Parameters<Sql['json']>[0];
+    const bases = builderFeeBases ? Object.fromEntries(Object.entries(builderFeeBases).map(([k, v]) => [k, formatAmount(v)])) : null;
     await this.sql`
-      INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at)
-      VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at})
+      INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at, builder_fee_bases)
+      VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at}, ${bases && this.sql.json(bases)}::jsonb)
       ON CONFLICT (user_id, business_key) DO NOTHING`;
     const stored = await this.find(userId, businessKey);
     if (!stored) throw new Error(`the prepared venue action under ${businessKey} was not stored`);
@@ -757,6 +818,30 @@ export class SqlPreparedActionStore implements PreparedActionStore {
       WHERE user_id = ${userId} AND venue_id = ${account.venueId} AND signature IS NOT NULL
         AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true')
         AND kind IN ('place_order', 'amend_order', 'update_leverage')
+        AND lower(prepared #>> '{account,owner}') = lower(${account.owner})
+        AND ${subMatch}
+      ORDER BY created_at, business_key`,
+    );
+    return rows.map(fromRow);
+  }
+
+  async signedScheduledCancels(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+    const subMatch =
+      account.subAccount === null
+        ? this.sql`(prepared #>> '{account,subAccount}') IS NULL`
+        : this.sql`lower(prepared #>> '{account,subAccount}') = lower(${account.subAccount})`;
+    const StoredRow = z.object({
+      user_id: z.string(),
+      business_key: z.string(),
+      created_at: z.date(),
+      prepared: z.unknown(),
+      signature: z.unknown(),
+      last_outcome: z.unknown(),
+    });
+    const rows = StoredRow.array().parse(
+      await this.sql`
+      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND venue_id = ${account.venueId} AND signature IS NOT NULL AND kind = 'schedule_cancel'
         AND lower(prepared #>> '{account,owner}') = lower(${account.owner})
         AND ${subMatch}
       ORDER BY created_at, business_key`,

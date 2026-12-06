@@ -31,7 +31,7 @@ function RateCell({ rate, t }: { rate: Rate; t: T }) {
 }
 
 /** The venue's published tiers: each from its volume, with its spot and perpetual maker and taker rates. */
-export function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current?: string | null; t: T }) {
+function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current?: string | null; t: T }) {
   if (!schedule.tiers) return <p data-fees="venue-tiers-blank">{t('tiersNotSet')}</p>;
   return (
     <table className="lt-table" data-fees="venue-tiers">

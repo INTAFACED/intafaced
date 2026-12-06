@@ -58,13 +58,15 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
   const cancelsAt = record?.cancelsAt ? Date.parse(record.cancelsAt) : null;
   const label = !offered
     ? t('Dead man not offered label')
-    : !owner || (!read.data && !read.failure)
-      ? t('Dead man checking')
-      : !read.data
-        ? t('Dead man unknown')
-        : cancelsAt !== null
-          ? t('Dead man on', { time: clockSeconds(cancelsAt, timeZone) })
-          : t('Dead man off');
+    : !owner
+      ? t('Dead man no wallet label')
+      : !read.data && !read.failure
+        ? t('Dead man checking')
+        : !read.data
+          ? t('Dead man unknown')
+          : cancelsAt !== null
+            ? t('Dead man on', { time: clockSeconds(cancelsAt, timeZone) })
+            : t('Dead man off');
   const picked = choice === 'other' ? otherSeconds(other) : (choice ?? choices[0] ?? null);
 
   async function send(timeoutSec: number) {
@@ -121,7 +123,7 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
                   {t('Dead man disarm')}
                 </Button>
               ) : null}
-              {offered && choices.length > 0 ? (
+              {offered && owner && choices.length > 0 ? (
                 <Button
                   busy={busy}
                   tone="secondary"
@@ -138,6 +140,10 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
           {!offered ? (
             <p className="lt-note lt-note-bad" role="status" data-testid="venue-dead-man-not-offered">
               {t('Dead man not offered', { venue: status.venue.displayName })}
+            </p>
+          ) : !owner ? (
+            <p className="lt-note" role="status" data-testid="venue-dead-man-no-wallet">
+              {t('Dead man no wallet', { venue: status.venue.displayName })}
             </p>
           ) : choices.length === 0 ? (
             <p className="lt-note lt-note-bad" role="status">
@@ -165,6 +171,11 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
               ) : null}
             </fieldset>
           )}
+          {offered?.firesPerDay !== undefined ? (
+            <p className="lt-note" data-testid="venue-dead-man-fires-per-day">
+              {t('Dead man fires per day', { venue: status.venue.displayName, count: offered.firesPerDay })}
+            </p>
+          ) : null}
           {armed && !shown ? (
             <p className="lt-note" role="status">
               {t('Dead man armed', { time: clockSeconds(cancelsAt, timeZone) })}

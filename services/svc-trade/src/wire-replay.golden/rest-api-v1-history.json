@@ -19,7 +19,6 @@
       "absent svc-token": [500, 0],
       "absent svc-support": [500, 0],
       "absent svc-market": [500, 0],
-      "absent svc-fix": [500, 0],
       "absent svc-agents": [500, 0],
       "absent svc-tax": [500, 0]
     },
@@ -37,7 +36,6 @@
       "absent svc-token": [500, 0],
       "absent svc-support": [500, 0],
       "absent svc-market": [500, 0],
-      "absent svc-fix": [500, 0],
       "absent svc-agents": [500, 0],
       "absent svc-tax": [500, 0]
     },
@@ -55,7 +53,6 @@
       "absent svc-token": [200, 1],
       "absent svc-support": [200, 1],
       "absent svc-market": [200, 1],
-      "absent svc-fix": [200, 1],
       "absent svc-agents": [200, 1],
       "absent svc-tax": [200, 1]
     }
