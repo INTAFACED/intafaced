@@ -595,6 +595,50 @@ test('#14166: a red run file with no journey steps opens one regression issue, a
   );
 });
 
+test("#14211: a journey file's blocked or never-passed test opens no run-file issue, and one filed in error closes", () => {
+  // The shape of main's report on run 47651024274 (85651657bf): J-pay-03's `part of #1 … (blocked: …)` test is red by
+  // name on every stack, and Main trust filed it as a red run file with "no journey steps".
+  const spec = (title, file, ok) => ({
+    title,
+    file,
+    tests: [
+      ok
+        ? { status: 'expected', results: [{ status: 'passed' }] }
+        : {
+            status: 'unexpected',
+            results: [{ status: 'failed', error: { message: 'Error: blocked: handles are live, so Receive shows the handle' } }],
+          },
+    ],
+  });
+  const states = trust.runFileStates({
+    suites: [
+      {
+        file: 'J-pay-03.pw.mjs',
+        specs: [
+          spec('J-pay-03 #1 picks a handle', 'J-pay-03.pw.mjs', true),
+          spec(
+            'J-pay-03 part of #1 with no handles live, the Account ID in mono (blocked: handles are live on every stack; identity always serves me)',
+            'J-pay-03.pw.mjs',
+            false,
+          ),
+        ],
+      },
+      { file: 'registry-blockers.pw.mjs', specs: [spec('registry blocker: card-pin', 'registry-blockers.pw.mjs', true)] },
+    ],
+  });
+  eq(states.red, [], "a journey file's red test with no step title is the verdict's, not a run file's");
+  eq(states.green, ['registry-blockers.pw.mjs'], 'a journey file is neither red nor green here');
+
+  const misfiled = { number: 14211, title: trust.runFileIssueTitle('J-pay-03.pw.mjs') };
+  const kept = { number: 14196, title: trust.runFileIssueTitle('registry-blockers.pw.mjs') };
+  const acts = trust.runFileIssueActions({ red: [], green: [] }, [misfiled, kept]);
+  eq(
+    acts.close.map((c) => [c.file, c.issue.number, c.journey]),
+    [['J-pay-03.pw.mjs', 14211, true]],
+    'the issue filed on a journey file closes; a run file the run did not hold keeps its issue',
+  );
+});
+
 test('#11160: 27 Nov replayed, #11149 becomes a regression after the second full red since it was filed', async () => {
   const hit = await replay(() => 'failed');
   // The first full red on a newer commit than the settle's is 46010928139 (30d1f5d); the second is 46021278410 (2738089).
