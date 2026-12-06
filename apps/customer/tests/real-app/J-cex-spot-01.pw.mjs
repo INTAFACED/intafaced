@@ -765,7 +765,7 @@ test(`${J} #6 types a limit buy of TEST 0.1 BTC and reviews: the venue's lock, t
   const id = await review.getByTestId('client-order-id').getAttribute('data-order-key');
   expect(id).toMatch(/^\S+$/);
   expect(sent.intent.clientOrderKey.endsWith(id), `${sent.intent.clientOrderKey} names ${id}`).toBe(true);
-  // The review says it in plain words; the key, with the wallet address in it, is never on screen (#14084).
+  // The review says it in plain words; the key, with the wallet address in it, is never on screen.
   await expect(review.getByTestId('client-order-id')).toHaveText('Held under one order id: a retry can’t place it twice');
   await expect(review).not.toContainText(sent.intent.clientOrderKey);
   await review.getByRole('button', { name: 'Cancel', exact: true }).click();
