@@ -54,6 +54,16 @@ describe('the venue perp and futures desks draw on the desk kit only (#14014)', 
     expect(rule(css('../perps/blotter.css'), '.pd-empty-text')).toContain('font-size: var(--lit-type-body-size);');
   });
 
+  it("the chart's market name keeps the redesign's 13px bold inside the kit's field", () => {
+    const key = rule(css('../perps/chart.css'), ".chart-header .chart-search-field [data-part='box'] .chart-symbol");
+    expect(key).toContain('font-size: var(--lit-type-body-size);');
+    expect(key).toContain('font-weight: 700;');
+  });
+
+  it("the kit's field box takes its corner from --lit-radius-control, never the old radius names", () => {
+    expect(rule(css(`${KIT}components/components.css`), '.lit-field-control input')).toContain('border-radius: var(--lit-radius-control);');
+  });
+
   it("the kit names the redesign's 2px pane and 4px key corners as roles", () => {
     const lit = read(`${KIT}lit.css`);
     expect(lit).toContain('--lit-radius-pane: 2px;');

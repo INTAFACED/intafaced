@@ -145,6 +145,11 @@
   border-radius: var(--lit-radius-chip);
   background: none;
   box-shadow: none;
+  /* The kit's box sets its own type (font: inherit); the name keeps the redesign's 13px bold. */
+  color: var(--text);
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
+  letter-spacing: 0.007142857rem;
 }
 .chart-header .chart-search-field [data-part='box'] .chart-symbol:focus-visible {
   outline: 2px solid var(--lit-focus);
