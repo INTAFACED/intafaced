@@ -674,6 +674,22 @@
   border-radius: 0.2857rem;
   font-weight: 700;
 }
+/* The desk book's last price is the redesign ladder's last-price key (issue 13829): a round pill 24 tall, its figure 13px
+   bold with 16px ends, its fill alone changing under the pointer and while pressed, at once. A press puts the price on
+   the ticket. */
+.pdc-book button.lt-book-last-price {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  block-size: 1.7143rem;
+  padding-inline: 1.1429rem;
+  border-radius: 999rem;
+  font-size: 0.9286rem;
+  font-weight: 700;
+  line-height: 1;
+  transition: none;
+}
 
 /* The spot desk's strip under the order bar: the venue's figures, the interval keys and the chart's market and DOM. */
 .pdc-spot {
