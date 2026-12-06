@@ -52,7 +52,7 @@
   .plo-tabs {
     display: flex;
     gap: var(--if-space-7);
-    border-bottom: 1px solid var(--lit-line-strong);
+    border-block-end: 1px solid var(--lit-line-strong);
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -225,7 +225,7 @@
     list-style: none;
   }
   .plo-payment-feed li + li {
-    border-top: 1px solid var(--lit-line-strong);
+    border-block-start: 1px solid var(--lit-line-strong);
   }
   .plo-payment-feed a {
     display: flex;
@@ -297,7 +297,7 @@
     align-items: end;
     padding-top: var(--if-space-6);
     margin-top: var(--if-space-2);
-    border-bottom: 1px solid var(--lit-line-strong);
+    border-block-end: 1px solid var(--lit-line-strong);
     background: repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 1px), var(--lit-line-strong) 25%);
   }
   .plo-chart-slot {
@@ -352,8 +352,8 @@
   .pay-room .plo .pp-kpis {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--if-space-5);
-    border-top: 1px solid var(--lit-line-strong);
-    border-bottom: 1px solid var(--lit-line-strong);
+    border-block-start: 1px solid var(--lit-line-strong);
+    border-block-end: 1px solid var(--lit-line-strong);
     padding: var(--if-space-5) 0;
   }
   .pay-room .plo .pp-kpi {

@@ -19,7 +19,7 @@
   height: 56px;
   padding: 0 var(--if-space-6);
   background: var(--lit-page);
-  border-bottom: 1px solid var(--lit-line-strong);
+  border-block-end: 1px solid var(--lit-line-strong);
   color: var(--lit-text-1);
   font-family: var(--lit-font-ui);
 }
@@ -49,7 +49,7 @@
   border-radius: var(--lit-radius-key);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-2);
-  font: 13px var(--lit-font-ui);
+  font: var(--lit-type-body-size) var(--lit-font-ui);
   cursor: pointer;
 }
 .pfo-search-button span {
@@ -57,7 +57,7 @@
   text-align: left;
 }
 .pfo-search-button kbd {
-  font: 11px var(--lit-font-mono);
+  font: var(--lit-type-micro-size) var(--lit-font-mono);
   color: var(--lit-text-3);
 }
 .pfo-searchbox form {
@@ -132,7 +132,7 @@
   border: 0;
   background: none;
   color: var(--lit-text-1);
-  font: 500 14px var(--lit-font-ui);
+  font: 500 var(--lit-type-notice-size) var(--lit-font-ui);
   text-align: left;
   cursor: pointer;
 }
