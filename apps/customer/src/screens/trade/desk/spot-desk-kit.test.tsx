@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 /**
- * The spot desk without the venue on the desk's kit (#14012). The look gate's kit check found raw browser controls in
- * /trade/spot and /trade/spot/BTC-USDT (the chart's Open DOM key, the ticket's links, the markets list's search and
- * sorts). Drawn here as the render record draws them, every button, field and select in the room is a kit part: the
- * gate's own test (kit-set.mjs `measureKit`): a kit part's class on it or on one of its four nearest parents, or the
- * kit's `data-slot` mark on it.
+ * The spot desk without the venue on the desk's kit: drawn as the render record draws them, /trade/spot and
+ * /trade/spot/BTC-USDT hold no raw browser control (the chart's Open DOM key, the ticket's links, the markets list's
+ * search and sorts included). Each button, field and select passes the look gate's own test (kit-set.mjs `measureKit`):
+ * a kit part's class on it or on one of its four nearest parents, or the kit's `data-slot` mark on it.
  */
 import { expect, it, vi } from 'vitest';
 import { renderPart } from '../../../app/render-record/harness';
