@@ -545,6 +545,10 @@ export type TradeErrorCode =
   | 'trade.paper_option_no_position'
   /** A paper option contract without complete terms (strike, expiry, contract size) takes no paper order. */
   | 'trade.paper_option_terms_incomplete'
+  | 'trade.paper_option_expired'
+  | 'trade.paper_option_not_marketable'
+  | 'trade.paper_option_post_only'
+  | 'trade.paper_option_asset_mismatch'
   | 'trade.hold_uncovered'
   /**
    * An engine cancel event says part of the order filled, and that fill is not

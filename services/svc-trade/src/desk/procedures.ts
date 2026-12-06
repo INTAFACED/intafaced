@@ -30,6 +30,10 @@ async function asTrpc<T>(fn: () => Promise<T>): Promise<T> {
     ) {
       throw new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
     }
+    // A blank owner value is a precondition, as the paper reads' records declare it.
+    if (err instanceof TradeError && err.code === 'trade.paper_options_balance_unset') {
+      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
+    }
     if (err instanceof TradeError || err instanceof InsufficientFundsError) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
     }

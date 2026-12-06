@@ -4,7 +4,7 @@ import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import { CLOSE_EVENT, spotOrderMove } from './order-status.js';
 import type { OptionTestQuotes } from './options-test-quotes.js';
-import { TradeError, type Market } from './types.js';
+import { TradeError, type Market, type TimeInForce } from './types.js';
 
 /**
  * The paper options book: a paper balance per account, the hold each open paper option order takes from it, fills
@@ -22,6 +22,12 @@ const PAPER_OPTIONS_BALANCE_UNSET = 'trade.paper_options_balance_unset' as const
 const PAPER_OPTIONS_BUYING_POWER = 'trade.paper_options_buying_power' as const;
 const PAPER_OPTION_NO_POSITION = 'trade.paper_option_no_position' as const;
 const PAPER_OPTION_TERMS_INCOMPLETE = 'trade.paper_option_terms_incomplete' as const;
+const PAPER_OPTION_EXPIRED = 'trade.paper_option_expired' as const;
+const PAPER_OPTION_NOT_MARKETABLE = 'trade.paper_option_not_marketable' as const;
+const PAPER_OPTION_POST_ONLY = 'trade.paper_option_post_only' as const;
+const PAPER_OPTION_ASSET_MISMATCH = 'trade.paper_option_asset_mismatch' as const;
+/** The time-in-force a paper option order takes: rest (GTC), fill now or refuse (IOC, FOK: no depth, so the same), rest only (PO). */
+const PAPER_OPTION_TIFS: readonly TimeInForce[] = ['GTC', 'IOC', 'FOK', 'PO'];
 
 /** Where the underlying's mark at an expiry comes from. Null: not known (yet); the position waits, nothing is invented. */
 export interface PaperOptionMarkSource {
@@ -104,6 +110,8 @@ export type PaperOptionOutcome =
   { readonly kind: 'filled'; readonly price: Amount } | { readonly kind: 'resting'; readonly reason: 'no_quote' | 'not_marketable' };
 
 const AccountRow = z.object({ asset: z.string(), start_balance: z.string(), cash: z.string() });
+const AccountViewRow = AccountRow.extend({ held: z.string() });
+const ExistsRow = z.object({ id: z.string() });
 const SumRow = z.object({ total: z.string() });
 const HeldRow = z.object({ qty: z.string(), offered: z.string() });
 const PositionRow = z.object({ qty: z.string(), cost: z.string(), realized: z.string() });
@@ -143,6 +151,9 @@ export interface PaperOptionPlace {
   readonly side: 'buy' | 'sell';
   readonly price: Amount;
   readonly qty: Amount;
+  readonly tif: TimeInForce;
+  /** The service's clock: a contract at or past its expiry takes no new paper order. */
+  readonly now: Date;
   /** Writes the order's `trade.orders` row in the place's transaction; false when it was already there. */
   readonly insertOrder: (tx: TransactionSql) => Promise<boolean>;
 }
@@ -232,14 +243,18 @@ export class PaperOptionsBook {
   /** The account's paper figures. The paper contracts all settle in one quote asset (USDC on the test stacks). */
   async account(userId: string, asset = 'USDC'): Promise<PaperOptionsAccount> {
     await this.ensureAccount(this.sql, userId, asset);
-    const [row] = AccountRow.array().parse(
+    // Cash and the open orders' holds in one statement, so one snapshot: a fill and a cancel between two reads never
+    // show buying power that never existed.
+    const [row] = AccountViewRow.array().parse(
       await this.sql`
-        SELECT asset, start_balance::text AS start_balance, cash::text AS cash
-          FROM trade.paper_option_accounts WHERE user_id = ${userId}
+        SELECT a.asset, a.start_balance::text AS start_balance, a.cash::text AS cash,
+               (SELECT COALESCE(SUM(p.hold), 0) FROM trade.paper_option_orders p JOIN trade.orders o ON o.id = p.order_id
+                 WHERE p.user_id = a.user_id AND p.filled_at IS NULL AND o.status::text = ANY(${OPEN_STATUSES}))::text AS held
+          FROM trade.paper_option_accounts a WHERE a.user_id = ${userId}
       `,
     );
     if (!row) throw new TradeError('paper options account vanished', PAPER_OPTIONS_BALANCE_UNSET);
-    const held = await this.heldBy(this.sql, userId);
+    const held = parseAmount(row.held);
     const cash = parseAmount(row.cash);
     return {
       asset: row.asset,
@@ -258,6 +273,9 @@ export class PaperOptionsBook {
    */
   async place(input: PaperOptionPlace): Promise<PaperOptionOutcome | null> {
     const terms = paperOptionTerms(input.market);
+    if (!PAPER_OPTION_TIFS.includes(input.tif)) {
+      throw new TradeError(`a paper option order takes GTC, IOC, FOK or post-only, not ${input.tif}`, 'trade.invalid_tif');
+    }
     await this.ensureAccount(this.sql, input.userId, terms.asset);
     const cost = paperOptionCost(input.price, input.qty, terms.contractSize);
     const match = paperOptionMatch(input.side, input.price, this.config.quotes.get(input.market.symbol));
@@ -269,6 +287,9 @@ export class PaperOptionsBook {
       decide: async (rows, tx) => {
         const [account] = AccountRow.array().parse(rows);
         if (!account) throw new TradeError('paper options account vanished', PAPER_OPTIONS_BALANCE_UNSET);
+        // The order's identity first, under the lock: a retry of a placed order is that order, whatever cash is left.
+        if (ExistsRow.array().parse(await tx`SELECT id::text AS id FROM trade.orders WHERE id = ${input.orderId}`).length > 0) return null;
+        this.assertOrderable(input, terms, account.asset, match);
         const cash = parseAmount(account.cash);
         if (input.side === 'buy') await this.assertBuyingPower(tx, input, { cost, cash, asset: terms.asset });
         else await this.assertHeldToSell(tx, input);
@@ -283,6 +304,32 @@ export class PaperOptionsBook {
         return match;
       },
     });
+  }
+
+  /** Refusals that need no figures: a contract past expiry, another quote asset, a time-in-force the quote can't meet. */
+  private assertOrderable(input: PaperOptionPlace, terms: Terms, accountAsset: string, match: PaperOptionOutcome): void {
+    if (terms.expiryAt.getTime() <= input.now.getTime()) {
+      throw new TradeError(
+        `${input.market.symbol} expired at ${terms.expiryAt.toISOString()} and takes no new paper order`,
+        PAPER_OPTION_EXPIRED,
+      );
+    }
+    if (terms.asset !== accountAsset) {
+      throw new TradeError(
+        `${input.market.symbol} is priced in ${terms.asset}; the paper options balance is in ${accountAsset}`,
+        PAPER_OPTION_ASSET_MISMATCH,
+      );
+    }
+    if (match.kind === 'resting' && (input.tif === 'IOC' || input.tif === 'FOK')) {
+      throw new TradeError(
+        `this ${input.tif} paper order would not fill now (${match.reason === 'no_quote' ? 'the contract has no quote' : 'its price does not reach the quote'}); nothing was placed`,
+        PAPER_OPTION_NOT_MARKETABLE,
+        { reason: match.reason },
+      );
+    }
+    if (match.kind === 'filled' && input.tif === 'PO') {
+      throw new TradeError('this post-only paper order would fill at once against the quote; nothing was placed', PAPER_OPTION_POST_ONLY);
+    }
   }
 
   private async assertBuyingPower(
@@ -351,7 +398,11 @@ export class PaperOptionsBook {
       VALUES (${f.userId}, ${f.market.id}, ${formatAmount(next.qty)}::numeric, ${formatAmount(next.cost)}::numeric,
               ${formatAmount(next.realized)}::numeric)
       ON CONFLICT (user_id, market_id) DO UPDATE
-         SET qty = EXCLUDED.qty, cost = EXCLUDED.cost, realized = EXCLUDED.realized, updated_at = now()
+         SET qty = EXCLUDED.qty, cost = EXCLUDED.cost, realized = EXCLUDED.realized,
+             -- A buy reopens a settled row, so its expiry settles it again; a settled row has nothing to sell.
+             settled_at = CASE WHEN EXCLUDED.qty > 0 THEN NULL ELSE trade.paper_option_positions.settled_at END,
+             settle_mark = CASE WHEN EXCLUDED.qty > 0 THEN NULL ELSE trade.paper_option_positions.settle_mark END,
+             updated_at = now()
     `;
     await tx`UPDATE trade.paper_option_accounts SET cash = ${formatAmount(next.cash)}::numeric, updated_at = now() WHERE user_id = ${f.userId}`;
   }

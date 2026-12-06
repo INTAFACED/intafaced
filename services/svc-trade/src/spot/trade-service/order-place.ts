@@ -654,6 +654,8 @@ export async function placePaperOrderIsolated(
       side: input.side,
       price: input.price,
       qty: input.qty,
+      tif,
+      now: svc.now(),
       insertOrder: async (tx) => (wrote = (await insertOrder(tx)).length === 1),
     });
     const placed = await svc.findOrder(orderId);

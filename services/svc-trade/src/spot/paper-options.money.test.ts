@@ -68,7 +68,7 @@ describe('the paper options book (PG-hard)', () => {
       paperOptionsStartBalance: startBalance === null ? null : amt(startBalance),
       paperOptionMarks: markSource,
     });
-  const place = (trade: TradeService, symbol: string, side: 'buy' | 'sell', price: string, qty: string, key: string) =>
+  const place = (trade: TradeService, symbol: string, side: 'buy' | 'sell', price: string, qty: string, key: string, tif?: string) =>
     trade.placeOrder(alice, {
       marketId: ids[symbol]!,
       side,
@@ -76,6 +76,7 @@ describe('the paper options book (PG-hard)', () => {
       qty: amt(qty),
       price: amt(price),
       clientOrderId: key,
+      ...(tif ? { tif } : {}),
     } as never);
   const realBalance = async () => (await ledger.balance(userAvailable(ALICE, 'USDC'))).amount;
 
@@ -220,6 +221,52 @@ describe('the paper options book (PG-hard)', () => {
     // Never settled twice.
     expect(await trade.settlePaperOptions(new Date())).toMatchObject({ settled: 0 });
     expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: '98880' });
+  });
+
+  it('a contract at or past expiry takes no new paper order, so a settled position is never bought into again', async () => {
+    const trade = service('100000');
+    await place(trade, CALL, 'buy', '1890', '1', 'pre-exp');
+    await db.sql`UPDATE trade.markets SET option_expiry_at = now() - interval '1 minute' WHERE kind = 'options'`;
+    marks.set('BTC', '67500');
+    expect(await trade.settlePaperOptions(new Date())).toMatchObject({ settled: 1 });
+    await expect(place(trade, CALL, 'buy', '1890', '1', 'post-exp')).rejects.toMatchObject({ code: 'trade.paper_option_expired' });
+    // A retry of the order placed before expiry is still that order.
+    expect((await place(trade, CALL, 'buy', '1890', '1', 'pre-exp')).status).toBe('filled');
+    expect(await db.sql`SELECT order_id FROM trade.paper_option_orders`).toHaveLength(1);
+    expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: String(100000 - 1890 + 2500), held: '0' });
+  });
+
+  it('IOC and FOK fill now or are refused with nothing held; post-only rests or is refused', async () => {
+    const trade = service('100000');
+    for (const tif of ['IOC', 'FOK']) {
+      await expect(place(trade, CALL, 'buy', '1000', '1', `rest-${tif}`, tif)).rejects.toMatchObject({
+        code: 'trade.paper_option_not_marketable',
+      });
+      await expect(place(trade, NO_QUOTE, 'buy', '1000', '1', `noq-${tif}`, tif)).rejects.toMatchObject({
+        code: 'trade.paper_option_not_marketable',
+      });
+    }
+    expect((await place(trade, CALL, 'buy', '1890', '1', 'ioc-fill', 'IOC')).status).toBe('filled');
+    await expect(place(trade, CALL, 'buy', '1890', '1', 'po-take', 'PO')).rejects.toMatchObject({ code: 'trade.paper_option_post_only' });
+    expect((await place(trade, CALL, 'buy', '1000', '1', 'po-rest', 'PO')).status).toBe('open');
+    await expect(place(trade, CALL, 'buy', '1890', '1', 'gtd', 'GTD')).rejects.toMatchObject({ code: 'trade.invalid_tif' });
+    expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: '98110', held: '1000' });
+    expect(await db.sql`SELECT order_id FROM trade.paper_option_orders`).toHaveLength(2);
+  });
+
+  it('a contract in another quote asset than the paper balance is refused, never mixed', async () => {
+    const trade = service('100000');
+    await trade.paperOptionsAccount(alice); // opens the balance in USDC
+    await db.sql`UPDATE trade.markets SET quote_asset = 'USDT' WHERE id = ${ids[CALL]!}`;
+    await expect(place(trade, CALL, 'buy', '1890', '1', 'usdt')).rejects.toMatchObject({ code: 'trade.paper_option_asset_mismatch' });
+    expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: '100000', held: '0' });
+  });
+
+  it('two identical submissions at once are one order, even when it spends the whole balance', async () => {
+    const trade = service('1890');
+    const [a, b] = await Promise.all([place(trade, CALL, 'buy', '1890', '1', 'twin'), place(trade, CALL, 'buy', '1890', '1', 'twin')]);
+    expect(a.id).toBe(b.id);
+    expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: '0', held: '0' });
   });
 
   it('a retry under the same client id is the same order, not a second hold or fill', async () => {

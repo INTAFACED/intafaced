@@ -428,6 +428,14 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.paper_options_buying_power': { ccxt: 'InsufficientFunds', status: 400 },
   'trade.paper_option_no_position': { ccxt: 'InvalidOrder', status: 422 },
   'trade.paper_option_terms_incomplete': { ccxt: 'BadSymbol', status: 400 },
+  /** The contract is at or past its expiry: it takes no new paper order. */
+  'trade.paper_option_expired': { ccxt: 'InvalidOrder', status: 400 },
+  /** An IOC or FOK paper order the contract's quote can't fill now: refused, nothing placed or held. */
+  'trade.paper_option_not_marketable': { ccxt: 'InvalidOrder', status: 400 },
+  /** A post-only paper order that would fill at once against the quote: refused, nothing placed. */
+  'trade.paper_option_post_only': { ccxt: 'InvalidOrder', status: 400 },
+  /** The contract's quote asset is not the paper options balance's: the two are never mixed. */
+  'trade.paper_option_asset_mismatch': { ccxt: 'BadSymbol', status: 400 },
   'trade.hold_uncovered': { ccxt: 'ExchangeError', status: 500 },
   /** Raised on the bus cancel path only, never on a request: the fill settles first, then the cancel is redelivered. */
   'trade.cancel_ahead_of_fill': { ccxt: 'ExchangeNotAvailable', status: 503 },
