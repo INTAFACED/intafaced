@@ -89,9 +89,10 @@ describe('the merchant portal renders on the kit, outside the older wrapper', ()
     }, 90_000);
   }
 
-  it('person-to-person keeps its own wrapper, never .pay-room', async () => {
-    const main = await open('/p2p', '.if-business');
-    expect(main.querySelector('.pay-room')).toBeNull();
+  // Person-to-person is on the desk's kit: its own frame, never the portal's.
+  it('person-to-person draws in .desk-room, never .pay-room', async () => {
+    const main = await open('/p2p', '.desk-room');
+    expect(main.querySelector('.pay-room, .if-business')).toBeNull();
   }, 90_000);
 
   for (const sheet of SHEETS)

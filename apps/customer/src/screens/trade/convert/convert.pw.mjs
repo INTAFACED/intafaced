@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mock, trpcRefusal } from '../buy/trade.mock.mjs';
+import { doorOff, mock, trpcRefusal } from '../buy/trade.mock.mjs';
 import { fillFor, quoteFor } from '../buy/trade.fixtures.mjs';
 
 const shots = process.env.TRADE_SHOTS ?? join(tmpdir(), 'intafaced-trade-shots');
@@ -22,6 +22,15 @@ const amount = (page) => page.getByLabel('Amount to convert');
 const preview = (page) => page.getByRole('button', { name: 'Preview conversion' });
 const dialog = (page) => page.getByRole('alertdialog');
 const box = async (locator) => await locator.first().boundingBox();
+const card = (page) => page.getByTestId('cvt-card');
+// A row of the review's price details (the kit's key-value list): "You pay", "You get", "Rate".
+const reviewRow = (page, label) =>
+  dialog(page)
+    .getByTestId('dlg-breakdown')
+    .locator('[data-slot="key-value-row"]', { has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) })
+    .locator('dd');
+// The field's own words for a problem with the amount, under the From box.
+const amountHint = (page) => page.getByTestId('from-field').getByRole('alert');
 const note = (page) => page.evaluate(() => localStorage.getItem('trade-pending:00000000-0000-4000-8000-000000000001'));
 
 test.beforeEach(async ({ page }) => {
@@ -31,34 +40,32 @@ test.beforeEach(async ({ page }) => {
 test('convert 10 USDT to ETH: quote, countdown, review, convert, receipt, new balance (1440x900)', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('console', (message) => message.type() === 'error' && !doorOff(message) && errors.push(message.text()));
   const api = await mock(page);
   await open(page);
 
-  // Layout (UI-SPEC 5.8): container 1224, two columns, card 520, headline "Convert / USDT to ETH" at 48/58.
-  expect(Math.round((await box(page.getByTestId('if-convert'))).width)).toBe(1224);
-  expect(
-    Math.round(
-      (await box(page.locator(':is([data-testid="cvt-card"], [data-testid="cvt-card--skeleton"], [data-testid="cvt-receipt"])'))).width,
-    ),
-  ).toBe(520);
-  await expect(page.getByTestId('cvt-hero').locator('h1')).toContainText('Convert');
+  // Layout: the flow template puts the ticket first and the questions in the side column beside it at 1440,
+  // both starting on the same line; the headline names the pair above them.
+  const ticket = await box(card(page));
+  const side = await box(page.getByTestId('cvt-faq'));
+  expect(side.x).toBeGreaterThanOrEqual(ticket.x + ticket.width);
+  await expect(page.getByTestId('cvt-hero').locator('h1')).toHaveText('Convert');
   await expect(page.getByTestId('headline-pair')).toHaveText('USDT to ETH');
-  await expect(page.getByTestId('cvt-hero').locator('p')).toHaveText('Quoted price · No order book needed · Instant');
-  expect(
-    await page
-      .getByTestId('cvt-hero')
-      .locator('h1')
-      .evaluate((node) => getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight),
-  ).toBe('48px/58px');
-  expect(Math.round((await box(page.getByTestId('from-field'))).height)).toBe(132);
-  expect(Math.round((await box(page.getByTestId('cvt-swap'))).width)).toBe(40);
-  // Order inside the card: head, From, swap overlapping both, To, then the button.
-  const ys = await page.evaluate(() =>
-    ['[data-testid="cvt-card__head"]', '[data-testid=from-field]', '[data-testid=to-field]', '[data-slot=button]'].map(
-      (s) => document.querySelector(s).getBoundingClientRect().top,
-    ),
-  );
+  await expect(page.getByTestId('cvt-hero')).toContainText('Quoted price · No order book needed · Instant');
+  // From and To share one grid: the asset keys are one width and the amount boxes start on the same line.
+  const fromBox = await box(page.getByTestId('from-field').locator('.lt-field'));
+  const toBox = await box(page.getByTestId('to-field').locator('.lt-field'));
+  expect(Math.round(fromBox.x)).toBe(Math.round(toBox.x));
+  expect(Math.round(fromBox.width)).toBe(Math.round(toBox.width));
+  // Order inside the card: head, From, To, then the button.
+  const ys = [];
+  for (const part of [
+    page.getByTestId('cvt-card__head'),
+    page.getByTestId('from-field'),
+    page.getByTestId('to-field'),
+    card(page).getByRole('button', { name: 'Enter an amount' }),
+  ])
+    ys.push((await box(part)).y);
   expect([...ys].sort((a, b) => a - b)).toEqual(ys);
   await expect(page.getByTestId('cvt-available')).toHaveText('Available 9,993 USDT');
   await expect(page.getByRole('button', { name: 'Enter an amount' })).toBeDisabled();
@@ -77,22 +84,20 @@ test('convert 10 USDT to ETH: quote, countdown, review, convert, receipt, new ba
   await expect(preview(page)).toBeEnabled();
   await shot(page, 'convert-1440x900-quote');
 
-  // Review (critic M7): the figures are rounded to the asset's decimals, pay UP and get DOWN, and the exact strings
-  // from the quote response stay in the title (and in the request).
+  // Review (critic M7): the figures are rounded to the asset's decimals, pay UP and get DOWN, from the exact strings of
+  // the quote response (which the request carries, and the receipt shows whole).
   await preview(page).click();
   await expect(dialog(page)).toBeVisible();
   const quoted = [...api.world.quotes.values()].at(-1);
-  await expect(page.getByTestId('dlg-pay')).toHaveAttribute('title', `${quoted.inAmount} USDT`);
-  const pay = await page.getByTestId('dlg-pay').innerText();
+  const pay = await reviewRow(page, 'You pay').innerText();
   expect(pay).toMatch(/^[\d,]+(\.\d{1,6})? USDT$/); // USDT has 6 decimals, never 10
   const shownPay = Number(pay.replace(/,/g, '').split(' ')[0]);
   expect(shownPay).toBeGreaterThanOrEqual(Number(quoted.inAmount)); // rounded up: never less than leaves the account
   expect(shownPay - Number(quoted.inAmount)).toBeLessThan(0.000001);
-  const get = await page.getByTestId('dlg-get').innerText();
-  await expect(page.getByTestId('dlg-get')).toHaveAttribute('title', `${quoted.outAmount} ETH`);
+  const get = await reviewRow(page, 'You get').innerText();
   expect(get).toMatch(/^\d+(\.\d{1,4})? ETH$/); // ETH's lot is 4 decimals: never more digits than the asset has
   expect(Number(get.split(' ')[0])).toBeLessThanOrEqual(Number(quoted.outAmount));
-  await expect(page.getByTestId('dlg-rate')).toContainText('1 ETH ≈ $2,608.05');
+  await expect(reviewRow(page, 'Rate')).toContainText('1 ETH ≈ $2,608.05');
   await expect(page.getByTestId('dlg-hold')).toContainText('Price held for');
   expect(await dialog(page).innerText()).not.toMatch(forbidden);
   await shot(page, 'convert-1440x900-review');
@@ -118,6 +123,8 @@ test('convert 10 USDT to ETH: quote, countdown, review, convert, receipt, new ba
   await expect(page.getByTestId('cvt-available')).toHaveText('Available 9,983.08942641 USDT'); // the whole balance, as Money shows it (critic M5)
   await shot(page, 'convert-1440x900-after-balance');
   expect(errors).toEqual([]);
+  // Every call the screen made is one the mock answers: a new call shows here, not as a silent 404.
+  expect(api.calls.filter((call) => call.name.startsWith('/')).map((call) => call.name)).toEqual([]);
 });
 
 test('Recent conversions lists the conversion just made, not the quotes that were never taken up', async ({ page }) => {
@@ -191,7 +198,10 @@ test('buying with the typed spend: the quote costs at most what was typed', asyn
   expect(Number(quoted.inAmount)).toBeLessThanOrEqual(10);
   expect(Number(quoted.inAmount)).toBeGreaterThan(9.7);
   await preview(page).click();
-  await expect(page.getByTestId('dlg-pay')).toHaveAttribute('title', `${quoted.inAmount} USDT`);
+  // The review shows what the quote costs, rounded up to USDT's decimals: never an estimate, never above what was typed.
+  const pay = (await reviewRow(page, 'You pay').innerText()).replace(/,/g, '');
+  expect(Number(pay.split(' ')[0])).toBeGreaterThanOrEqual(Number(quoted.inAmount));
+  expect(Number(pay.split(' ')[0])).toBeLessThanOrEqual(10);
   await expect(dialog(page)).not.toContainText(/about/i);
 });
 
@@ -262,10 +272,12 @@ test('too small, and not enough: said before any price is asked for', async ({ p
   const api = await mock(page);
   await open(page);
   await amount(page).fill('3');
-  await expect(page.locator('[data-slot="amount-input"]').first()).toContainText('Minimum is about 5.21 USDT.');
+  await expect(amountHint(page)).toHaveText('Too small: the minimum is about 5.21 USDT.');
   await shot(page, 'convert-1440x900-minimum');
   await amount(page).fill('20000');
-  await expect(page.locator('[data-slot="amount-input"]').first()).toContainText('Not enough USDT. You have 9,993 USDT available.');
+  // Not enough is its own card under the field, with the way to deposit.
+  await expect(page.getByTestId('cvt-short')).toContainText('Not enough USDT. You have 9,993 USDT available.');
+  await expect(page.getByTestId('cvt-short').locator('a', { hasText: 'Deposit USDT' })).toHaveAttribute('href', '/uc/recharge?asset=USDT');
   await expect(page.getByRole('button', { name: 'Preview conversion' })).toBeDisabled();
   await shot(page, 'convert-1440x900-insufficient');
   await page.waitForTimeout(900);
@@ -328,7 +340,7 @@ test('refused: not verified shows the way to Verify; instant buys paused shows U
   const api = await mock(page, { quote: () => trpcRefusal('tier.insufficient', 'tier insufficient', 403) });
   await open(page);
   await amount(page).fill('10');
-  const state = page.locator('[data-slot="state-block"][data-kind="refused"]');
+  const state = card(page).locator('[data-kind="refused"]');
   await expect(state).toContainText('Verify your identity first');
   await expect(state.locator('a', { hasText: 'Verify now' })).toHaveAttribute('href', '/verification');
   expect(await state.innerText()).not.toMatch(/tier|insufficient/i);
@@ -367,7 +379,7 @@ test('the quote call fails: the card says so and "Get a new price" asks again', 
   const api = await mock(page, { quote: 'error' });
   await open(page);
   await amount(page).fill('10');
-  const state = page.locator('[data-slot="state-block"][data-kind="error"]');
+  const state = card(page).locator('[data-kind="error"]');
   await expect(state).toContainText('Couldn’t get a price');
   await shot(page, 'convert-1440x900-quote-error');
   api.set('quote', undefined);
@@ -499,7 +511,7 @@ test('on an older service, Max still never quotes more than the balance: the spr
   // 9,993 USDT / 2602.84 = 3.8392 ETH is dearer than 9,993 once the spread is added, so a smaller quantity was asked.
   expect(quotes.length).toBeGreaterThanOrEqual(2);
   await preview(page).click();
-  const paid = (await page.getByTestId('dlg-pay').innerText()).replace(/,/g, '');
+  const paid = (await reviewRow(page, 'You pay').innerText()).replace(/,/g, '');
   expect(BigInt(paid.replace(' USDT', '').split('.')[0]) <= 9993n).toBe(true);
   expect(paid).not.toMatch(/^1\d{4}/);
   const sent = [...api.world.quotes.values()].at(-1);
@@ -557,7 +569,7 @@ test('loading: skeletons of the final size while markets arrive', async ({ page 
 test('empty: no open market', async ({ page }) => {
   await mock(page, { markets: () => [] });
   await open(page);
-  const state = page.locator('[data-slot="state-block"][data-kind="empty"]');
+  const state = card(page).locator('[data-kind="empty"]');
   await expect(state).toContainText('Nothing to convert right now');
   await expect(state.locator('a', { hasText: 'Go to Markets' })).toHaveAttribute('href', '/trade');
   await shot(page, 'convert-1440x900-empty-markets');
@@ -566,7 +578,7 @@ test('empty: no open market', async ({ page }) => {
 test('error: markets fail inside the card', async ({ page }) => {
   await mock(page, { markets: 'error' });
   await open(page);
-  await expect(page.locator('[data-slot="state-block"][data-kind="error"]')).toContainText('Couldn’t load assets.');
+  await expect(card(page).locator('[data-kind="error"]')).toContainText('Couldn’t load assets.');
   await shot(page, 'convert-1440x900-error');
 });
 
@@ -582,13 +594,15 @@ test('plain words, the questions, and a keyboard path', async ({ page }) => {
   await open(page);
   expect(await page.getByTestId('if-convert').innerText()).not.toMatch(forbidden);
   await expect(page.getByTestId('cvt-faq').locator('h2')).toHaveText('Questions');
-  await expect(page.locator('[data-slot="accordion-trigger"]')).toHaveText([
+  const faq = page.getByTestId('cvt-faq');
+  await expect(faq.getByRole('button')).toHaveText([
     'How is the price set?',
     'Why does the price expire?',
     'Where do I see my conversion?',
   ]);
-  await page.locator('[data-slot="accordion-trigger"]').first().click();
-  await expect(page.locator('[data-slot="accordion-panel"]').first()).toContainText('The price you review is the price you get.');
+  await faq.getByRole('button', { name: 'How is the price set?' }).click();
+  await expect(faq.getByRole('button', { name: 'How is the price set?' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(faq.getByRole('region')).toContainText('The price you review is the price you get.');
   await shot(page, 'convert-1440x900-questions');
   await amount(page).fill('10');
   await expect(preview(page)).toBeEnabled();
