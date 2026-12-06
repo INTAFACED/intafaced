@@ -1641,7 +1641,8 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
     async function listPaperOption(): Promise<Market> {
       const listed = await trade.listMarket({
         ...grid,
-        symbol: 'BTC/USDT-OPT-PAPER',
+        symbol: 'BTC/USDC-OPT-PAPER',
+        quoteAsset: 'USDC',
         kind: 'options',
         optionType: 'call',
         optionStrike: amt('100'),
@@ -1675,8 +1676,8 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(postsWithReason('order.hold')).toHaveLength(0);
       expect(postsWithReason('trade.fill')).toHaveLength(0);
       expect(ledger.journal()).toEqual([]);
-      expect(await heldFor(BOB, 'USDT', maker.id)).toBe('0');
-      expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('0');
+      expect(await heldFor(BOB, 'USDC', maker.id)).toBe('0');
+      expect(await heldFor(ALICE, 'USDC', taker.id)).toBe('0');
       // The paper insert path stores the lifecycle proof as a JSON object too, not the text of one.
       const stored = await sql<Array<{ kind: string; action: string | null }>>`
         SELECT jsonb_typeof(lifecycle_proof) AS kind, lifecycle_proof->>'action' AS action FROM trade.orders WHERE id = ${maker.id}
