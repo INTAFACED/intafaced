@@ -245,11 +245,9 @@ export default async function HealthPage() {
         <HealthRooms />
         <p className="mt-2 text-sm">
           <Link href="/trade-ops/adapters" className="font-medium underline-offset-2 hover:underline">
-            Open FIX and SBE
+            Open SBE
           </Link>{' '}
-          <span className="text-xs text-fg-2">
-            The FIX sessions, the CompID mapping and the SBE consumers, from each adapter’s own status.
-          </span>
+          <span className="text-xs text-fg-2">The SBE consumers, from the adapter’s own status.</span>
         </p>
         <p className="mt-2 text-sm">
           <Link href="/more-ops/venue-economics" className="font-medium underline-offset-2 hover:underline">

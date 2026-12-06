@@ -3,6 +3,7 @@ import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/ap
 import { walletReader, type WalletRead, type WalletReader } from './venue/wallet-reads';
 import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
+import { venueAgentsSchema } from '@intafaced/contracts/protocol-venue-account';
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
 import type { TypedDataDocument } from '../protocol';
 import {
@@ -402,6 +403,14 @@ function historyArgs(query: Record<string, string | undefined>): Record<string, 
 }
 
 /**
+ * Whether a venue read was refused because the venue publishes none of it (`trade.venue.not_offered`): a room reads
+ * that as "not published by this venue", never as a read that failed, and never shows the venue's own code name.
+ */
+export function isNotOffered(failure: { readonly code?: string } | null | undefined): boolean {
+  return failure?.code === 'trade.venue.not_offered';
+}
+
+/**
  * The whole seconds a refused call waits for, when the door refused it only because the venue's request limit holds its
  * reads (`trade.venue.venue_down` with `retryAfterSeconds`): a wait with a known end, nothing sent. Null for anything else.
  */
@@ -419,6 +428,8 @@ export type HoldWait = {
   /** Told the whole seconds of each wait as it starts, and null once an answer that is not a hold has come. */
   readonly onWait?: (seconds: number | null) => void;
   readonly signal?: AbortSignal;
+  /** The most it waits in all, in ms, before it answers with the hold; `PREVIEW_HOLD_WAIT_MAX_MS` when absent. */
+  readonly maxMs?: number;
 };
 
 /** Resolves after `ms`, or at once when `signal` is aborted (the shared `sleep` cannot be stopped). */
@@ -437,7 +448,7 @@ function pauseUnlessStopped(ms: number, signal?: AbortSignal): Promise<void> {
 
 /**
  * One call asked again by itself each time the venue's request limit holds its reads, after the hold the door names,
- * until it answers otherwise, `signal` stops it, or `PREVIEW_HOLD_WAIT_MAX_MS` has passed. Only for a call that a
+ * until it answers otherwise, `signal` stops it, or `wait.maxMs` (else `PREVIEW_HOLD_WAIT_MAX_MS`) has passed. Only for a call that a
  * held read leaves undone and that is asked again under the same business key: a preview, a prepare (stored under its
  * `actionKey`), and a protection create (svc-trade reads every market, position and agent before it stores anything,
  * and stores once per `clientOrderId`). A hold is never a reason to send a submit twice.
@@ -446,7 +457,7 @@ export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wai
   let answer = await call();
   let waitedMs = 0;
   for (let seconds = heldReadSeconds(answer); seconds !== null; seconds = heldReadSeconds(answer)) {
-    if (wait.signal?.aborted || waitedMs + seconds * 1000 > PREVIEW_HOLD_WAIT_MAX_MS) return answer;
+    if (wait.signal?.aborted || waitedMs + seconds * 1000 > (wait.maxMs ?? PREVIEW_HOLD_WAIT_MAX_MS)) return answer;
     wait.onWait?.(seconds);
     await pauseUnlessStopped(seconds * 1000, wait.signal);
     if (wait.signal?.aborted) return answer;
@@ -514,6 +525,8 @@ export function venueApi(api: ApiClient) {
     gatedList: (signal?: AbortSignal) => read('/gated-list', asOf(z.array(venueGatedContractSchema)), {}, signal),
     balances: (owner: string, signal?: AbortSignal, subAccount?: string, venueId?: string) =>
       ownRead('balances', '/balances', asOf(z.array(venueBalanceSchema)), { owner, subAccount, venueId }, signal),
+    /** The keys the venue lists as trading for the account, each with when it ends (J-wallet-27 #4). */
+    agents: (owner: string, signal?: AbortSignal) => ownRead('agents', '/agents', venueAgentsSchema, { owner }, signal),
     openOrders: (owner: string, signal?: AbortSignal) =>
       ownRead('openOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal),
     /** The orders this person's door kept on the owner's accounts, oldest first, a page at a time (J-agents-21 #7). */

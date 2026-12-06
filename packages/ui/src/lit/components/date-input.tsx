@@ -1,5 +1,5 @@
 /**
- * A day, or a day and a time, written in the person's own language. The browser's own `<input type="date">`
+ * A day, a day and a time, or a month, written in the person's own language. The browser's own `<input type="date">`
  * writes its digits in the browser's language, whatever the page's `lang` says (an en-US browser shows mm/dd/yyyy on
  * a page in en-GB or German). This keeps that native control, so its keyboard, its picker, its form value
  * (`2026-11-23`), its screen-reader reading and `fill()` in tests all stay, and at rest draws the chosen day over it
@@ -14,18 +14,27 @@ import { clsx } from 'clsx';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export type DateInputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> & {
-  /** A day (`2026-11-23`) or a day and a time (`2026-11-23T14:05`). */
-  type?: 'date' | 'datetime-local';
+  /** A day (`2026-11-23`), a day and a time (`2026-11-23T14:05`) or a month (`2026-11`). */
+  type?: DateKind;
   /** The language the day is written in. Unset: the page's own (`<html lang>`), which follows the person's choice. */
   locale?: string;
   ref?: React.Ref<HTMLInputElement>;
 };
 
+export type DateKind = 'date' | 'datetime-local' | 'month';
+
+const MONTH = /^(\d{4})-(\d{2})$/;
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DAY_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/;
 
-const dayOptions = (type: 'date' | 'datetime-local'): Intl.DateTimeFormatOptions =>
-  type === 'date' ? { day: 'numeric', month: 'short', year: 'numeric' } : { dateStyle: 'medium', timeStyle: 'short' };
+const dayOptions = (type: DateKind): Intl.DateTimeFormatOptions =>
+  type === 'date'
+    ? { day: 'numeric', month: 'short', year: 'numeric' }
+    : type === 'month'
+      ? { month: 'short', year: 'numeric' }
+      : { dateStyle: 'medium', timeStyle: 'short' };
+
+const pattern = (type: DateKind): RegExp => (type === 'date' ? DAY : type === 'month' ? MONTH : DAY_TIME);
 
 function formatter(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   try {
@@ -40,10 +49,11 @@ function formatter(locale: string | undefined, options: Intl.DateTimeFormatOptio
  * value is a wall-clock day and time with no zone, so it is read and written as UTC and never shifts a day. Empty or
  * not a valid value: ''.
  */
-export function formatDateValue(value: string, type: 'date' | 'datetime-local', locale?: string): string {
-  const parts = type === 'date' ? DAY.exec(value) : DAY_TIME.exec(value);
+export function formatDateValue(value: string, type: DateKind, locale?: string): string {
+  const parts = pattern(type).exec(value);
   if (!parts) return '';
-  const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0] = parts.slice(1).map((part) => parseInt(part ?? '0', 10));
+  // A month is written from its first day, which every month has.
+  const [year = 0, month = 0, day = 1, hour = 0, minute = 0, second = 0] = parts.slice(1).map((part) => parseInt(part ?? '0', 10));
   const at = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
   if (at.getUTCFullYear() !== year || at.getUTCMonth() !== month - 1 || at.getUTCDate() !== day) return '';
   return formatter(locale, dayOptions(type)).format(at);
@@ -53,7 +63,7 @@ export function formatDateValue(value: string, type: 'date' | 'datetime-local', 
  * What an empty box shows: the names of its parts in the same order and form a chosen day is written in ("day mo yr" in
  * en-GB, "mo day, yr" in en), never the browser's own digits.
  */
-export function emptyDateValue(type: 'date' | 'datetime-local', locale?: string): string {
+export function emptyDateValue(type: DateKind, locale?: string): string {
   try {
     const names = new Intl.DisplayNames(locale || undefined, { type: 'dateTimeField', style: 'narrow' });
     let last = '';
@@ -84,7 +94,10 @@ function matchBox(shown: HTMLSpanElement | null) {
   if (box.font) shown.style.font = box.font;
 }
 
-/** A native day (or day-and-time) box that shows its day in the person's language. Use it in place of `<input type="date">`. */
+/**
+ * A native day, day-and-time or month box that shows its value in the person's language. Use it in place of
+ * `<input type="date">` or `<input type="month">`.
+ */
 export function DateInput({ type = 'date', locale, className, value, defaultValue, onChange, ref, ...rest }: DateInputProps) {
   const [own, setOwn] = React.useState(() => String(defaultValue ?? ''));
   const current = value === undefined ? own : String(value);
@@ -109,14 +122,14 @@ export function DateInput({ type = 'date', locale, className, value, defaultValu
   );
 }
 
-const isDayType = (type: string | undefined): type is 'date' | 'datetime-local' => type === 'date' || type === 'datetime-local';
+const isDayType = (type: string | undefined): type is DateKind => type === 'date' || type === 'datetime-local' || type === 'month';
 
 /**
- * The one box a field draws: a `DateInput` for a day or a day and a time, the plain native box for anything else. Every
- * field (the kit's `Field` and `TextField`, and the app's own field wrappers) draws through this, so no field writes a
- * day in the browser's language.
+ * The one box a field draws: a `DateInput` for a day, a day and a time, or a month, the plain native box for anything
+ * else. Every field (the kit's `Field` and `TextField`, and the app's own field wrappers) draws through this, so no field
+ * writes a day or a month in the browser's language.
  */
 export function DateOrInput({ ref, type, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> }) {
   if (isDayType(type)) return <DateInput {...props} type={type} ref={ref} />;
-  return <input {...props} type={type} ref={ref} />;
+  return <input {...props} data-slot="input" type={type} ref={ref} />;
 }

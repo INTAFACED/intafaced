@@ -8,6 +8,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import {
   InsufficientFundsError,
+  stampPostAttempts,
   MemoryLedger,
   formatAmount,
   houseFees,
@@ -45,6 +46,12 @@ import { MerchantAccountControls } from './merchant-account-controls.js';
 import { drainPendingPaymentIdentityIntents } from './payment-admission.js';
 import { createLedgerClient } from './ledger-client.js';
 import { fakeLedgerDoor, type DoorCall } from './ledger-door-fake.js';
+
+/** A refusal from the ledger on a first, single attempt, stamped as the HTTP client and the memory ledger stamp it. */
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
 
 /** Who moves KYB in these tests; `merchant_kyb_events` records it. */
 const KYB_ACTOR = { id: 'kyb-test-actor', scope: 'pay:onboard' };
@@ -1235,8 +1242,11 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
      * `after-post` books it and then runs `during` (a concurrent writer landing between the ledger commit and the caller).
      * `during` also runs before an `insufficient` refusal, so a test can let another delivery book the same plan meanwhile.
      */
+    /** Opening posts a `retried-refusal` left on their way to the ledger: a test lands them when it chooses. */
+    const inFlight: Array<Parameters<MemoryLedger['post']>[0]> = [];
+
     function flakyPay(
-      mode: 'insufficient' | 'down' | 'lost-reply' | 'after-post',
+      mode: 'insufficient' | 'down' | 'lost-reply' | 'after-post' | 'retried-refusal',
       during?: () => Promise<void>,
       opts: { productionLookup?: boolean } = {},
     ) {
@@ -1262,9 +1272,16 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
               armed = false;
               if (mode === 'insufficient') {
                 await during?.();
-                throw new InsufficientFundsError('acct', 'USDT', '100', '0');
+                throw firstAttempt(new InsufficientFundsError('acct', 'USDT', '100', '0'));
               }
               if (mode === 'down') throw new Error('svc-ledger /post failed (503): upstream unavailable');
+              if (mode === 'retried-refusal') {
+                // The client retried: this attempt is refused for funds while the earlier one is still on its way.
+                inFlight.push(request);
+                const refusal = new InsufficientFundsError('acct', 'USDT', '100', '0');
+                stampPostAttempts(refusal, 2);
+                throw refusal;
+              }
               const posted = await target.post(request); // committed
               if (mode === 'after-post') {
                 await during?.();
@@ -1349,6 +1366,31 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(c?.ledgerRefuse?.code).toBe('pay.chargeback_uncovered');
       expect(await count(payment.id, 'chargeback.opening_planned')).toBe(1);
       expect(await count(payment.id, 'chargeback.opening_plan_voided')).toBe(1);
+    });
+
+    it('webhook: a funds refusal of a retried post proves nothing: the plan stays, no case is recorded, and the earlier attempt that lands is replayed', async () => {
+      const m = await merchant(0);
+      const payment = await cardPayment(m.id, '100');
+      await pay.capture(payment.id);
+      const flaky = flakyPay('retried-refusal');
+      const disputeId = `dsp-retried-${payment.id}`;
+      const delivery = disputeWebhook(payment, disputeId, 'evt_retried');
+
+      await expect(flaky.handleWebhook('card-sandbox', delivery)).rejects.toBeInstanceOf(InsufficientFundsError);
+      expect(await count(payment.id, 'chargeback.opening_plan_voided')).toBe(0);
+      expect(defaultDisputeCaseStore.get(disputeId)).toBeNull();
+
+      // The earlier attempt lands after the refusal: the opening is booked under the plan's key.
+      await ledger.post(inFlight.pop()!);
+      const outcome = await flaky.handleWebhook('card-sandbox', delivery);
+      expect(outcome.applied).toBe(true);
+      const c = defaultDisputeCaseStore.get(disputeId);
+      expect(c?.ledgerWire).toBe('posted');
+      expect(c?.ledgerTxId).toBe(openedTxs()[0]!.id);
+      expect(openedTxs()).toHaveLength(1);
+      expect(await count(payment.id, 'chargeback.opening_planned')).toBe(1);
+      expect(await count(payment.id, 'chargeback.opening_plan_voided')).toBe(0);
+      expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
     it('does NOT void when the outcome is unknown: the post may have committed, so the redelivery replays the same plan', async () => {
@@ -1688,7 +1730,7 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
           bodies.push(request);
           if (refuse) {
             refuse = false;
-            throw new InsufficientFundsError('acct', 'USDT', '30', '0');
+            throw firstAttempt(new InsufficientFundsError('acct', 'USDT', '30', '0'));
           }
         }
         return realPost(request);

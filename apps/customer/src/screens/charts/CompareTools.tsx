@@ -23,6 +23,7 @@ import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts, useChartOwnerValues
 import { useChartSource } from '../trade/chart/chart-source';
 import { boxColours } from '../../shared/box-colours';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
+import { Button, Checkbox, Select } from './deps';
 
 const COMPARE_TOKENS = ['--if-ma-1', '--if-ma-2', '--if-ma-3'] as const;
 const PUBLISH_UNAVAILABLE = 'trade.chart.publish_unavailable' as const;
@@ -309,16 +310,17 @@ export function CompareTools({
     : null;
   const share = (
     <span className="cw-compare-actions">
-      <button type="button" className="cw-option" onClick={snapshot} disabled={!host}>
+      <Button tone="bare" type="button" className="cw-option" onClick={snapshot} disabled={!host}>
         {t('Snapshot')}
-      </button>
-      <button type="button" className="cw-option" onClick={() => void copyLink()}>
+      </Button>
+      <Button tone="bare" type="button" className="cw-option" onClick={() => void copyLink()}>
         {t('Copy link')}
-      </button>
-      <button type="button" className="cw-option" onClick={() => window.print()}>
+      </Button>
+      <Button tone="bare" type="button" className="cw-option" onClick={() => window.print()}>
         {t('Print')}
-      </button>
-      <button
+      </Button>
+      <Button
+        tone="bare"
         type="button"
         className="cw-option"
         onClick={exportBars}
@@ -326,10 +328,15 @@ export function CompareTools({
         title={bars.length === 0 ? t('Export no bars') : undefined}
       >
         {t('Export bars')}
-      </button>
-      <button type="button" className="cw-option" onClick={() => setNote({ code: PUBLISH_UNAVAILABLE, text: t('Publish refused') })}>
+      </Button>
+      <Button
+        tone="bare"
+        type="button"
+        className="cw-option"
+        onClick={() => setNote({ code: PUBLISH_UNAVAILABLE, text: t('Publish refused') })}
+      >
         {t('Public page')}
-      </button>
+      </Button>
     </span>
   );
   const refusal = note && (
@@ -361,24 +368,20 @@ export function CompareTools({
 
   return (
     <div className="cw-bar cw-bar--options cw-compare" role="group" aria-label={t('Compare and share')}>
-      <label className="cw-select cw-select--inline">
-        <span>{t('Compare with')}</span>
-        <select value={pick || others[0]?.symbol || ''} onChange={(event) => setPick(event.target.value)}>
-          {others.map((m) => (
-            <option key={m.symbol} value={m.symbol}>
-              {m.symbol}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="button" className="cw-option" onClick={() => add(pick || others[0]?.symbol)} disabled={others.length === 0}>
+      <Select
+        className="cw-select cw-select--inline"
+        label={t('Compare with')}
+        value={pick || others[0]?.symbol || ''}
+        onChange={setPick}
+        options={others.map((m) => m.symbol)}
+      />
+      <Button tone="bare" type="button" className="cw-option" onClick={() => add(pick || others[0]?.symbol)} disabled={others.length === 0}>
         {t('Add to chart')}
-      </button>
+      </Button>
       {onPercent && (
-        <label className="cw-check">
-          <input type="checkbox" checked={percent} onChange={(event) => onPercent(event.target.checked)} />
-          <span>{t('Percent')}</span>
-        </label>
+        <Checkbox className="cw-check" checked={percent} onCheckedChange={onPercent}>
+          {t('Percent')}
+        </Checkbox>
       )}
       {added.length > 0 && (
         <ul className="cw-compare-list" aria-label={t('Compared markets')}>
@@ -392,9 +395,9 @@ export function CompareTools({
               <span>{symbol}</span>
               {states[symbol]?.state === 'empty' && <span>{t('Compare no candles')}</span>}
               {states[symbol]?.state === 'error' && <span>{t('Compare error')}</span>}
-              <button type="button" onClick={() => remove(symbol)} aria-label={t('Remove {symbol}', { symbol })}>
+              <Button tone="bare" type="button" onClick={() => remove(symbol)} aria-label={t('Remove {symbol}', { symbol })}>
                 {t('Remove')}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
