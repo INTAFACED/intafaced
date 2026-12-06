@@ -792,7 +792,7 @@ describe('a price alert handle on a drawn chart', () => {
       </ChartMark>,
     );
     expect(out).toBe(
-      '<button type="button" aria-label="Move alert" data-mark="alert" class="lt-chart-mark" style="inset-block-start:42px">Above 100</button>',
+      '<button type="button" aria-label="Move alert" data-mark="alert" data-slot="chart-mark" class="lt-chart-mark" style="inset-block-start:42px">Above 100</button>',
     );
     // Not by the price axis, where the chart draws each line's title: there it ran under them.
     expect(css).toMatch(

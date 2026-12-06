@@ -125,12 +125,30 @@
   min-inline-size: 4.428571429rem;
   max-inline-size: 10.428571429rem;
   block-size: 3.071428571rem;
+  border: 0;
+  font-family: inherit;
+}
+/* The name key is the kit's search field (SearchField). Its wrapper, box and mark draw nothing of their own here, so the
+   magnifier and the name stay the row's own parts and wrap as above; the box's own fill, padding, width and corners give
+   way to the key's. Its ring is the key's own, since the box that would draw it is not drawn. */
+.chart-header .chart-search-field,
+.chart-header .chart-search-field [data-part='box'],
+.chart-header .chart-search-field [data-part='before'] {
+  display: contents;
+}
+.chart-header .chart-search-field [data-part='box'] .chart-symbol {
+  flex: 0 1 auto;
+  inline-size: auto;
+  min-block-size: 0;
   padding-block: 0;
   padding-inline: 0.571428571rem 0.857142857rem;
-  border: 0;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   background: none;
-  font-family: inherit;
+  box-shadow: none;
+}
+.chart-header .chart-search-field [data-part='box'] .chart-symbol:focus-visible {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: -2px;
 }
 .chart-header .search-item[aria-selected='true'] {
   background: var(--hover);
@@ -209,17 +227,17 @@
 .order-bar > :is(.buy-btn, .short-btn) {
   block-size: 1.714285714rem;
   padding-inline: 0.571428571rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   font-size: 0.928571429rem;
   font-weight: 700;
 }
 .pdc :is(.order-bar, .chart-footer) > .position-pill {
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 .chart-footer :is(.tf, .interval-btn) {
   block-size: 2.285714286rem;
   padding-inline: 0.285714286rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 .chart-footer .interval .interval-btn {
   justify-content: center;
@@ -231,7 +249,7 @@
 .chart-footer > .autoscale {
   justify-content: center;
   inline-size: 2.571428571rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 
 /* The range buttons, or on a chart too narrow for their row (a phone) one Range menu in their place (S13): exactly one
@@ -318,7 +336,7 @@
   place-items: center;
   inline-size: 1.571428571rem;
   block-size: 1.571428571rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   background: var(--lit-solid-bg-raised);
   color: var(--muted);
   pointer-events: auto;

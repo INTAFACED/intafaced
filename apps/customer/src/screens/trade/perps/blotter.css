@@ -61,7 +61,7 @@
   .pd-blotter .lt-table thead .lt-sort {
     min-block-size: 2.75rem;
     padding-inline: 0.75rem;
-    border-radius: var(--if-r-xs);
+    border-radius: var(--lit-radius-chip);
     box-shadow: inset 0 0 0 1px var(--lit-line-strong);
   }
 }
@@ -83,7 +83,7 @@
   display: inline-block;
   padding: 0 0.4286rem;
   border: 1px solid var(--lit-line);
-  border-radius: 0.2857rem;
+  border-radius: var(--lit-radius-chip);
   color: var(--lit-text-2);
   font-size: 0.9286rem;
   line-height: 1.7143rem;
@@ -416,7 +416,7 @@
   max-inline-size: 16rem;
   margin: 0;
   color: var(--lit-text-3);
-  font-size: 1.0714rem;
+  font-size: var(--lit-type-body-size);
 }
 /* A narrow panel at a computer (a 1440 window's quarter): the tables take the smaller type and closer columns, so a
    recent order's market, status, side, type, amount and filled lie whole in the panel; wider, the redesign's 13px. */

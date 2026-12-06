@@ -155,6 +155,8 @@ export const roles = {
   'radius-tile': 'Tiles and rows inside panels',
   'radius-key': 'Action keys',
   'radius-control': 'Inputs and segmented controls',
+  'radius-pane': "The trading desk's panes: the redesign's hairline corner",
+  'radius-chip': "The trading desk's small keys, pills and in-row fields: the redesign's tight corner",
 
   // Motion
   ease: 'Default easing',

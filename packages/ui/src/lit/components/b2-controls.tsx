@@ -137,6 +137,7 @@ export function ChartMark({ kind, y, x, as = 'div', disabled, className, ref, ..
         ref={ref}
         disabled={disabled}
         data-mark={kind}
+        data-slot="chart-mark"
         className={clsx('lt-chart-mark', className)}
         style={style}
       />
