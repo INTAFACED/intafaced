@@ -332,9 +332,11 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
       );
       expect(buy).toHaveLength(1);
       expect(document.querySelectorAll('[role="group"][aria-label="Chart intervals"]')).toHaveLength(1);
-      const select = [...document.querySelectorAll('label')].filter((l) => l.textContent?.startsWith('Chart market'));
+      const select = [...document.querySelectorAll('select')].filter((s) =>
+        [...(s.labels ?? [])].some((l) => l.textContent?.startsWith('Chart market')),
+      );
       expect(select).toHaveLength(1);
-      expect(select[0]!.querySelector('select')?.value).toBe(market.symbol);
+      expect(select[0]!.value).toBe(market.symbol);
     });
 
   it('B and Shift+B with instant placement on only fill the ticket and open its review: nothing is sent', async () => {

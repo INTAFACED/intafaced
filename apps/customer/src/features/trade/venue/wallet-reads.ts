@@ -51,7 +51,8 @@ export type WalletRead =
   | 'leverage'
   | 'isolatedMargin'
   | 'fundingPayments'
-  | 'feeTier';
+  | 'feeTier'
+  | 'agents';
 
 /** An order-history read's filters and page marker, as the door's `/orders/history` takes them (`parseHistoryQuery`). */
 export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
@@ -156,6 +157,8 @@ export function walletReader(
             if (!shown.ok) return shown;
             value = { ...one, value: shown.data[0] };
           }
+        } else if (read === 'agents') {
+          value = await reads.agents(account);
         } else if (read === 'feeTier') {
           value = { ...(await reads.feeStatus(account)), test: isTestVenue(reads.venue) };
         } else value = await reads.positions(account);
