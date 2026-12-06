@@ -110,7 +110,7 @@
 </li>
 </ul>
 </nav>
-<div data-testid="acct-body" class="acct-body legacy-room">
+<div data-testid="acct-body" class="acct-body">
 <div lang="en" style="display: contents;">
 <div lang="en" dir="ltr">
 <div class="lt-room" data-template="settings" data-state="ready" data-mode="simple">
@@ -207,10 +207,10 @@
 </label>
 <small id="trading-reset-note">Off keeps the amount, so the next order starts from the same size.</small>
 <form>
-<label class="lt-field">
-<span>Quick sizes</span>
-<input inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="trading-sizes-note" aria-invalid="false" value="">
-</label>
+<div class="lit-field-control">
+<label for="_r_7_">Quick sizes</label>
+<input inputmode="decimal" autocomplete="off" spellcheck="false" aria-describedby="trading-sizes-note" aria-invalid="false" id="_r_7_" value="">
+</div>
 <small id="trading-sizes-note">Amounts in the asset you trade, separated by commas, up to 6. They fill the Amount field and never send an order. Blank shows no quick sizes.</small>
 <button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Save quick sizes</button>
 </form>
