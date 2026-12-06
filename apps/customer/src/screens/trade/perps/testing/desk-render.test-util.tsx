@@ -267,9 +267,9 @@ vi.mock('../../../../features/trade/use-venue-mode', async () => {
 });
 
 // One session for every render, as the app's is: a new api object per render would re-run every store's first read.
-// A read the desk's chart parts start (a study's venue funding) is asked and never answered.
+// A read the desk's chart parts or asset panel start (a study's venue funding, a coin's facts) is asked and never answered.
 const { session, plainApi } = vi.hoisted(() => ({
-  session: { api: { rest: () => new Promise(() => undefined) }, userId: null },
+  session: { api: { rest: () => new Promise(() => undefined), call: () => new Promise(() => undefined) }, userId: null },
   plainApi: {},
 }));
 

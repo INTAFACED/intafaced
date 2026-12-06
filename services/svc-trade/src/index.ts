@@ -116,6 +116,7 @@ import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
+import { createCoinFacts } from './coin-facts/coin-facts.js';
 import { UserVenueDoorError, parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
@@ -1242,6 +1243,8 @@ export const appRouter = createTradeRouter(
   venueProfitLocks,
   marginUseWatch,
   venueEntryExits,
+  // The asset panel's market cap, supply and description, read from CoinPaprika's free public API.
+  createCoinFacts({ fetch: globalThis.fetch, now: () => new Date() }),
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

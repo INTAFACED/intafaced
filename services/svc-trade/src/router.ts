@@ -164,6 +164,8 @@ import {
 } from '@intafaced/contracts/trade-otc-procedures';
 import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE, TRADE_RFQ_QUOTE } from '@intafaced/contracts/trade-rfq-procedures';
 import { TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
+import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
+import { CoinFactsError, type CoinFactsReader } from './coin-facts/coin-facts.js';
 import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 
 /**
@@ -821,6 +823,7 @@ export function createTradeRouter(
   profitLocks?: VenueProfitLocks | null,
   marginUse?: MarginUseWatch | null,
   entryExits?: VenueEntryExits | null,
+  coinFacts?: CoinFactsReader | null,
 ) {
   const placeAttempts = new PlaceAttemptBook();
   /** The lead desk's refusals carry their code at the end of the message, where the console reads it. */
@@ -1565,6 +1568,23 @@ export function createTradeRouter(
      * Options product policy (trade.options / SOCKET §13).
      * Settlement asset law stamp required before listing — no invented live set.
      */
+    /** A coin's public facts for the desk's asset panel, from a free public coin-data source. */
+    coins: router({
+      facts: mountRecord(
+        TRADE_COIN_FACTS,
+        async ({ input }) => {
+          try {
+            if (!coinFacts) throw new CoinFactsError('no coin-data source is wired');
+            return await coinFacts.facts(input.asset);
+          } catch (err) {
+            if (err instanceof CoinFactsError) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: err.message, cause: err });
+            throw err;
+          }
+        },
+        tradeRefusal,
+      ),
+    }),
+
     options: router({
       policy: mountRecord(TRADE_OPTIONS_POLICY, () => describeOptionsPolicy(), tradeRefusal),
       ...optionsDeskProcedures(trade),

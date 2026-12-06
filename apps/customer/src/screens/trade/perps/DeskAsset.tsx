@@ -1,13 +1,26 @@
 import { useMemo, useState } from 'react';
+import { localeDateTime } from '@intafaced/i18n/display';
 import { useWhenSet } from '../../../shared/outside';
 import { Button } from '@intafaced/ui/lit';
-import { direction, fmtAmount, fmtPct, fmtPrice, UNKNOWN, useVenueDays, useVenueTickers, useVenueYear, venuePrices } from '../../../data';
+import {
+  direction,
+  fmtAmount,
+  fmtPct,
+  fmtPrice,
+  fmtUsd,
+  UNKNOWN,
+  useVenueDays,
+  useVenueTickers,
+  useVenueYear,
+  venuePrices,
+} from '../../../data';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { ChartLayers } from '../futures/VenueFuturesDesk';
 import { assetName, marketsCopy } from '../markets/copy';
 import { assetCopy } from './asset-copy';
+import { useCoinFacts } from './coin-facts-source';
 import { averageSwing, averageVolume, largestMoves, missingOf, rangeOf, spanOf, type Missing, type PriceRange } from './asset-figures';
 import { DeskIcon } from './desk-icons';
 import { hourlyFunding } from './markets-logic';
@@ -122,6 +135,8 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
                 [t('Open interest'), inBaseAsset(market.openInterest?.known ? market.openInterest.value.size : null)],
               ]}
             />
+            <div className="scan-divider" />
+            <CoinAbout asset={market.baseAsset} />
           </>
         ) : tab === 'Volatility' ? (
           <>
@@ -163,6 +178,53 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The coin itself, from a public coin-data source svc-trade reads: its market cap, circulating, total
+ * and maximum supply and a short description, with the source named and when it was read. A coin the source doesn't
+ * know says so; a figure it doesn't publish shows a dash.
+ */
+function CoinAbout({ asset }: { asset: string }) {
+  const { t } = assetCopy.useCopy();
+  const read = useCoinFacts(asset);
+  const supply = (value: string | null) =>
+    value === null ? UNKNOWN : t('In base', { amount: fmtAmount(value, { compact: true, places: 2 }), base: asset });
+  return (
+    <section className="scan-section" data-testid="perps-asset-about">
+      <h3 className="scan-section-head">{t('About coin', { asset })}</h3>
+      {read.status !== 'ready' ? (
+        <p className="scan-about-note">{t(`Facts ${missingOf(read.status)}`)}</p>
+      ) : read.data.status === 'unknown' ? (
+        <p className="scan-about-note">{t('Facts unknown', { source: read.data.source.name })}</p>
+      ) : (
+        <>
+          <Figures
+            title={t('Supply')}
+            rows={[
+              [t('Market cap'), read.data.marketCapUsd === null ? UNKNOWN : fmtUsd(read.data.marketCapUsd, { compact: true })],
+              [t('Circulating'), supply(read.data.circulatingSupply)],
+              [t('Total supply'), supply(read.data.totalSupply)],
+              [t('Max supply'), read.data.maxSupply === null ? t('No max') : supply(read.data.maxSupply)],
+            ]}
+          />
+          {read.data.description === null ? null : (
+            <p className="scan-about-note" data-testid="perps-asset-description">
+              {read.data.description}
+            </p>
+          )}
+        </>
+      )}
+      {read.status === 'ready' ? (
+        <p className="scan-about-note" data-testid="perps-asset-source">
+          <a href={read.data.source.url} target="_blank" rel="noopener noreferrer">
+            {t('From source', { source: read.data.source.name })}
+          </a>{' '}
+          {t('Read at', { at: localeDateTime(read.data.source.readAt) })}
+        </p>
+      ) : null}
+    </section>
   );
 }
 

@@ -78,6 +78,16 @@
   color: var(--lit-text-2);
   font-size: 0.857rem;
 }
+/* The asset panel's coin facts: the source's description, its name and when it was read. */
+.scan-about-note {
+  margin: 0;
+  padding-block: 0.4rem;
+  color: var(--lit-text-2);
+  font-size: 0.857rem;
+}
+.scan-about-note a {
+  color: var(--lit-accent-text);
+}
 .pds > .pds-note {
   padding-inline: 1.1429rem;
 }

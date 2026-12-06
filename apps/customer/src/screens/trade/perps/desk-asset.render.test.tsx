@@ -32,6 +32,14 @@ vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
       : { data: null, failure: null, reload: vi.fn() };
   },
 }));
+// The coin's facts as svc-trade answers `trade.coins.facts` (intafaced#13947): still out unless a test sets them.
+const facts = vi.hoisted(() => ({ read: { status: 'loading' } as unknown, asked: [] as string[] }));
+vi.mock('./coin-facts-source', () => ({
+  useCoinFacts: (asset: string) => {
+    facts.asked.push(asset);
+    return facts.read;
+  },
+}));
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../../features/trade/venue/VenueKit')>()),
   useVenueApi: () => ({}),
@@ -142,5 +150,91 @@ describe("the asset panel's figures say what they are (#12978)", () => {
     render();
     expect(notes()[0]).toBe('The venue publishes no prices for this range.');
     expect(host.querySelector('.scan-change')?.textContent).toBe('Change not read from the venue');
+  });
+});
+
+describe('the asset panel shows the coin: market cap, supply and a description, with their source (#13947)', () => {
+  const render = () => act(() => root.render(<DeskAsset test={false} market={BTC} toTicket={vi.fn()} />));
+  const about = () => host.querySelector('[data-testid="perps-asset-about"]');
+  const row = (label: string) =>
+    [...(about()?.querySelectorAll('.vol-pair') ?? [])].find((p) => p.querySelector('dt')?.textContent === label)?.querySelector('dd')
+      ?.textContent;
+  const source = { name: 'CoinPaprika', url: 'https://coinpaprika.com/coin/btc-bitcoin/', readAt: '2026-12-06T10:00:00.000Z' };
+  afterEach(() => {
+    facts.read = { status: 'loading' };
+    facts.asked = [];
+  });
+
+  it("asks for the market's base coin and shows its market cap, circulating, total and maximum supply and description", () => {
+    facts.read = {
+      status: 'ready',
+      asOf: 1,
+      data: {
+        status: 'known',
+        asset: 'BTC',
+        name: 'TEST Bitcoin',
+        description: 'TEST description of the coin.',
+        marketCapUsd: '1192592587407',
+        circulatingSupply: '19876543.12',
+        totalSupply: '19876543.12',
+        maxSupply: '21000000',
+        updatedAt: '2026-12-06T09:58:00.000Z',
+        source,
+      },
+    };
+    render();
+    expect(facts.asked).toContain('BTC');
+    expect(about()?.querySelector('h3')?.textContent).toBe('About BTC');
+    expect(row('Market cap')).toBe('$1.2T');
+    expect(row('Circulating')).toBe('19.9M BTC');
+    expect(row('Total supply')).toBe('19.9M BTC');
+    expect(row('Max supply')).toBe('21.0M BTC');
+    expect(host.querySelector('[data-testid="perps-asset-description"]')?.textContent).toBe('TEST description of the coin.');
+    const from = host.querySelector('[data-testid="perps-asset-source"]');
+    expect(from?.querySelector('a')?.getAttribute('href')).toBe(source.url);
+    expect(from?.textContent).toMatch(/^From CoinPaprika read /);
+  });
+
+  it('shows a dash for a figure the source leaves out, and says when a coin has no maximum published', () => {
+    facts.read = {
+      status: 'ready',
+      asOf: 1,
+      data: {
+        status: 'known',
+        asset: 'BTC',
+        name: 'TEST Bitcoin',
+        description: null,
+        marketCapUsd: null,
+        circulatingSupply: null,
+        totalSupply: '100',
+        maxSupply: null,
+        updatedAt: null,
+        source,
+      },
+    };
+    render();
+    expect(row('Market cap')).toBe('—');
+    expect(row('Circulating')).toBe('—');
+    expect(row('Max supply')).toBe('No maximum published');
+    expect(host.querySelector('[data-testid="perps-asset-description"]')).toBeNull();
+  });
+
+  it("says so for a coin the source doesn't know, showing no figure", () => {
+    facts.read = {
+      status: 'ready',
+      asOf: 1,
+      data: { status: 'unknown', asset: 'BTC', source: { ...source, url: 'https://coinpaprika.com/' } },
+    };
+    render();
+    expect(about()?.textContent).toContain('CoinPaprika does not know this coin, so no market cap, supply or description is shown.');
+    expect(about()?.querySelectorAll('.vol-pair')).toHaveLength(0);
+  });
+
+  it('a read still out or failed never says the coin has no figures', () => {
+    render();
+    expect(about()?.textContent).toContain('Reading this coin’s market cap and supply…');
+    facts.read = { status: 'error', retry: vi.fn() };
+    render();
+    expect(about()?.textContent).toContain('This coin’s market cap and supply were not read.');
   });
 });
