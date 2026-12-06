@@ -137,7 +137,13 @@ export function ToastProvider({ children, closeLabel, timeout = 5000, limit = 3,
       add: (options) => {
         next.current += 1;
         const id = `toast-${next.current}`;
-        setToasts((now) => [...now.filter((t) => !t.leaving), { timeout, ...options, id }].slice(-limit));
+        // A toast on its way out stays until its own way out takes it (onGone, or WAY_OUT_BOUND_MS); the limit counts
+        // only the ones staying, the oldest of them going first.
+        setToasts((now) => {
+          const added: Shown = { timeout, ...options, id };
+          const staying = [...now.filter((t) => !t.leaving), added].slice(-limit);
+          return [...now, added].filter((t) => t.leaving || staying.includes(t));
+        });
         return id;
       },
       close,
