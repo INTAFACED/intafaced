@@ -1,6 +1,6 @@
 /*
  * The agent flow rooms (/agents/connect, /agents/new) draw on the desk's kit and render outside the old wrapper
- * (#13984). Their own element defaults, on the kit's roles, keep their headings, links, controls and table cells as the
+ * Their own element defaults, on the kit's roles, keep their headings, links, controls and table cells as the
  * wrapper drew them; the kit's own parts and the global focus ring (components.css) do the rest. Each rule is wrapped
  * in :where() as the old wrapper's were, so a kit part's own class still wins.
  */

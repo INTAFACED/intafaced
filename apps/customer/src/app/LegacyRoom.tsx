@@ -16,7 +16,7 @@ export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
  * The rooms of an old area that already draw wholly on the desk's kit (lit parts, `--lit-*` roles): they render straight
  * into the shell, outside `.legacy-room`, so none of its element styles reaches them. Today: connecting an outside
  * assistant (/agents/connect) and building a new agent (/agents/new), whose own element defaults are in
- * features/more/agent-flow-room.css (#13984).
+ * features/more/agent-flow-room.css.
  */
 const onDeskKit = (area: LegacyArea, path: string) => area === 'more' && /^\/agents\/(?:connect|new)(?:[?#]|$)/.test(path);
 
