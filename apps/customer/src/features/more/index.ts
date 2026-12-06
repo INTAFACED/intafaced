@@ -12,5 +12,4 @@ export { chatCopy } from './support-chat-copy';
 export { useSupportContact, type SupportContact } from './support-contact';
 export { supportMailto, supportNewHref, supportRequestHref } from './support-desk';
 export { preservePaperHref } from './trade-context';
-export { moreRoomOnKit } from './kit-rooms';
 export { EmptyNote, FailureNote, KitRead, ScrollTable, Section, Waiting } from './volt-parts';

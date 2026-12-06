@@ -372,10 +372,20 @@
     color: var(--lit-text-2);
   }
 
-  /* Old screens inside the new shell, and rooms that left the old element sheet */
+  /* Old screens inside the new shell, rooms that left the old element sheet, and the public frame */
   .legacy-room,
-  .desk-room {
+  .desk-room,
+  .public-shell {
     min-inline-size: 0;
+  }
+  /* A room on the desk's kit (LegacyRoom): the kit's parts space its words by their gaps, so a bare heading or paragraph
+     takes no browser margin. Nothing else: its colour, type and controls come from the kit. */
+  :where(.desk-room),
+  :where(.desk-room) * {
+    box-sizing: border-box;
+  }
+  :where(.desk-room) :where(h1, h2, h3, h4, p) {
+    margin: 0;
   }
 
   /* Dev builds: why a hidden screen is open */

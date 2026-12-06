@@ -1352,3 +1352,23 @@
     max-block-size: calc(100dvh - 12rem);
   }
 }
+
+/* A key a person can change (DeskShortcuts.tsx): its keys, as drawn, are one key that takes the next press. */
+:where(.pd) .lo-key-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3571rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.2857rem;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+:where(.pd) .lo-key-edit:hover .lo-key,
+:where(.pd) .lo-key-edit[aria-pressed='true'] .lo-key {
+  border-color: var(--lo-text);
+}
+:where(.pd) .lo-key-edit:disabled {
+  cursor: default;
+}

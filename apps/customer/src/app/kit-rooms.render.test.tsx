@@ -3,57 +3,126 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Issue 13988: the look gate's kit check found the trading tools (bots, copy, calendar, news, orders, risk, screener,
-// staking, vaults, downloads, lead apply) and the Blueprint crew rendered in the older wrapper (`.legacy-room`), the
-// Bots room's sheet reading old token names, and raw controls in the news, calendar and order history rooms.
-vi.mock('../features/trade/TradeRoutes', () => ({ TradeRoutes: ({ path }: { path: string }) => <p data-room={path} /> }));
-vi.mock('../features/more/MoreRoutes', () => ({ MoreRoutes: ({ path }: { path: string }) => <p data-room={path} /> }));
-
-import { LegacyRoom, type LegacyArea } from './LegacyRoom';
-
-const ON_KIT: ReadonlyArray<[LegacyArea, string]> = [
-  ['more', '/blueprint/crew'],
-  ['trade', '/trade/bots'],
-  ['trade', '/trade/bots/signals/publish'],
-  ['trade', '/copy/lead/apply'],
-  ['trade', '/trade/calendar'],
-  ['trade', '/trade/copy'],
-  ['trade', '/trade/markets/downloads'],
-  ['trade', '/trade/news'],
-  ['trade', '/trade/orders'],
-  ['trade', '/trade/orders?product=futures'],
-  ['trade', '/trade/risk'],
-  ['trade', '/trade/screener'],
-  ['trade', '/trade/staking'],
-  ['trade', '/trade/vaults'],
-];
-
-let root: Root | undefined;
-let host: HTMLDivElement | undefined;
-afterEach(() => {
-  act(() => root?.unmount());
-  host?.remove();
+// Signed in, with the boot refresh answered; no call ever answers, so each room stays in its first state.
+vi.mock('../features/session/session', async (original) => {
+  const real = await original<typeof import('../features/session/session')>();
+  const api = {
+    query: () => new Promise(() => undefined),
+    mutate: () => new Promise(() => undefined),
+    call: () => new Promise(() => undefined),
+    canWrite: () => false,
+  };
+  const value = () => ({
+    session: { accessToken: 'TEST', userId: 'u-test' },
+    userId: 'u-test',
+    api,
+    restoring: false,
+    restoreFailed: false,
+    retryRestore: () => undefined,
+    commit: () => undefined,
+    clear: () => undefined,
+    logout: async () => ({ ok: true, data: { ok: true } }),
+    retryLogout: async () => ({ ok: true, data: { ok: true } }),
+    notice: null,
+    subAccountWaiting: false,
+    mode: 'Business',
+    profiles: { list: [], business: null, select: () => undefined },
+    enterSubAccount: async () => ({ ok: false }),
+    leaveSubAccount: async () => ({ ok: false }),
+  });
+  return { ...real, useSession: () => value() as never, useApi: () => api as never };
 });
+// Each area's routes are a stub that names the path it was given: this test is about the wrapper a room is drawn in.
+vi.mock('../shared/lazy-room', () => ({
+  lazyRoom: () =>
+    function StubRoutes({ path }: { path?: string }) {
+      return <p data-testid="room">{path}</p>;
+    },
+}));
 
-async function draw(area: LegacyArea, path: string) {
+import { App } from './App';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<LegacyRoom area={area} path={path} />));
-  return host;
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+async function open(path: string) {
+  history.replaceState(null, '', path);
+  await act(async () => root.render(<App />));
+  const room = host.querySelector('main [data-testid="room"]');
+  expect(room?.textContent).toBe(path);
+  return room!;
 }
 
-describe('#13988: the trading tools render on the kit, with no older wrapper', () => {
-  it.each(ON_KIT)('%s %s has no .legacy-room around it', async (area, path) => {
-    const page = await draw(area, path);
-    expect(page.querySelector('.legacy-room, .if-business')).toBeNull();
+// Issue 13986: Business banking draws only the kit's parts and templates, so the look gate's kit check must find none
+// of its rooms inside the older wrapper (`.legacy-room`, or `.if-business`), whose element styles would reach it.
+describe('Business banking renders outside the older wrapper', () => {
+  it.each([
+    '/bank/business',
+    '/bank/business/bill',
+    '/bank/business/bills',
+    '/bank/business/books',
+    '/bank/business/cards',
+    '/bank/business/contractor-join',
+    '/bank/business/join',
+    '/bank/business/loan',
+    '/bank/business/payment',
+    '/bank/business/payouts',
+    '/bank/business/spend',
+    '/bank/business/team',
+    '/identbusiness',
+  ])('%s', async (path) => {
+    const room = await open(path);
+    expect(room.closest('.legacy-room, .if-business')).toBeNull();
+    expect(host.querySelector('main .legacy-room, main .if-business')).toBeNull();
   });
 
-  it('a trade room not yet on the kit keeps the wrapper', async () => {
-    const page = await draw('trade', '/trade/margin');
-    expect(page.querySelector('.legacy-room')).not.toBeNull();
+  it('a room not yet on the kit keeps the older wrapper', async () => {
+    const room = await open('/bank/statements');
+    expect(room.closest('.legacy-room')).not.toBeNull();
+  });
+});
+
+// Issue 13988: the trading tools (bots, copy, calendar, news, orders, risk, screener, staking, vaults, downloads, lead
+// apply) and the Blueprint crew draw only the kit's parts and templates; the Bots room's sheet read old token names, and
+// the news, calendar and order history rooms drew raw controls.
+describe('the trading tools and the Blueprint crew render outside the older wrapper', () => {
+  it.each([
+    '/blueprint/crew',
+    '/trade/bots',
+    '/trade/bots/signals/publish',
+    '/copy/lead/apply',
+    '/trade/calendar',
+    '/trade/copy',
+    '/trade/markets/downloads',
+    '/trade/news',
+    '/trade/orders',
+    '/trade/orders?product=futures',
+    '/trade/risk',
+    '/trade/screener',
+    '/trade/staking',
+    '/trade/vaults',
+  ])('%s', async (path) => {
+    const room = await open(path);
+    expect(room.closest('.legacy-room, .if-business')).toBeNull();
+    expect(host.querySelector('main .legacy-room, main .if-business')).toBeNull();
+  });
+
+  it('a trade room not yet on the kit keeps the older wrapper', async () => {
+    const room = await open('/trade/analytics/BTC-USDT');
+    expect(room.closest('.legacy-room')).not.toBeNull();
   });
 
   it("the Copy and Bots rooms' sheet reads no old token name", () => {

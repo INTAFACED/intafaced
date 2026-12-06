@@ -2280,6 +2280,12 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly agentValidityMaxMs?: number;
   /**
+   * How many named agents the venue keeps on an owner's main account at once: approving a key under a new name
+   * when that many live named agents already hold the places is refused by the venue. A key under a name already in use
+   * replaces that one and takes no new place. A venue that declares none is never refused in advance by us, only by itself.
+   */
+  readonly namedAgentsOnMain?: number;
+  /**
    * How far an agent permission approved on one of the owner's sub-accounts reaches (J-agents-21 #3 and its money line):
    * `own_account_only` when the venue lets that agent trade the sub-account it was approved on and nothing else, so the
    * venue itself holds the agent account's cap; `owner_accounts` when the venue lets it act for the owner's other
