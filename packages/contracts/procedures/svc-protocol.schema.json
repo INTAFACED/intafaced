@@ -12367,6 +12367,7 @@
         "protocol.pq_signature": "FORBIDDEN",
         "protocol.pq_account_expired": "PRECONDITION_FAILED",
         "protocol.pq_account_relay_down": "SERVICE_UNAVAILABLE",
+        "protocol.pq_relay_spent": "TOO_MANY_REQUESTS",
         "protocol.pq_account_pending": "CONFLICT"
       },
       "input": {
@@ -12553,6 +12554,7 @@
         "protocol.pq_account_signature": "FORBIDDEN",
         "protocol.pq_account_expired": "PRECONDITION_FAILED",
         "protocol.pq_account_relay_down": "SERVICE_UNAVAILABLE",
+        "protocol.pq_relay_spent": "TOO_MANY_REQUESTS",
         "protocol.pq_account_pending": "CONFLICT"
       },
       "input": {
@@ -12797,6 +12799,7 @@
         "protocol.pq_signature": "FORBIDDEN",
         "protocol.pq_account_expired": "PRECONDITION_FAILED",
         "protocol.pq_account_relay_down": "SERVICE_UNAVAILABLE",
+        "protocol.pq_relay_spent": "TOO_MANY_REQUESTS",
         "protocol.pq_account_pending": "CONFLICT"
       },
       "input": {

@@ -14,6 +14,9 @@ import {
   type PqAccountSetting,
 } from './pq-account.js';
 
+/** The day's cap on relayer sends is its own test (relay-cap.router.test.ts); here every send is allowed. */
+const uncapped = async () => undefined;
+
 // A trading key's approval (J-wallet-27 #4) against the real contracts and the real SLH-DSA verifier: only a post-quantum
 // signature from one of the account's two keys, over this key, its name, this chain, this account, the next nonce and an
 // unexpired deadline, makes the account tell the venue (CoreWriter action 9); a signature is good once.
@@ -70,7 +73,7 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
       now: await chainNow(),
     });
   const approve = (input: Parameters<typeof approvePqTradingKey>[2]) =>
-    approvePqTradingKey({ chain, setting, post: relayer }, account, input);
+    approvePqTradingKey({ chain, setting, take: uncapped, post: relayer }, account, input);
 
   beforeAll(async () => {
     clients = await devSuiteClients(import.meta.url, rpcUrl);
@@ -79,13 +82,13 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
     const writer = loadArtifact('TestCoreWriter');
     await clients.publicClient.request({ method: 'anvil_setCode', params: [CORE_WRITER, writer.deployedBytecode] } as never);
     const verifier = await deploy('PqSignatureVerifier', []);
-    setting = { factory: await deploy('PqAccountFactory', [verifier, 60n]), relayUrl: 'http://relayer.invalid' };
+    setting = { factory: await deploy('PqAccountFactory', [verifier, 60n]), relayUrl: 'http://relayer.invalid', relaySendsPerDay: 1000 };
     sent = [];
     const owner = privateKeyToAccount(generatePrivateKey());
     const keys = { mainKey: bytesToHex(MAIN.publicKey), backupKey: bytesToHex(BACKUP.publicKey) };
     const { typedData, deadline } = turnOnTypedData({ setting, chainId, owner: owner.address, keys, now: await chainNow() });
     const signature = await owner.signTypedData<Record<string, unknown>, string>(typedData);
-    await turnOnPqAccount({ chain, setting, post: relayer }, owner.address, { ...keys, deadline, signature });
+    await turnOnPqAccount({ chain, setting, take: uncapped, post: relayer }, owner.address, { ...keys, deadline, signature });
     account = getAddress((await readPqAccount(chain, setting.factory, owner.address))!.address);
   }, 120_000);
 
