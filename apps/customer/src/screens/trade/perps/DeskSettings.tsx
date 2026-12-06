@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useWhenSet } from '../../../shared/outside';
 import { Button, Menu } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
@@ -22,8 +23,8 @@ import {
   type DeskSettingsValue,
 } from './desk-settings';
 import { perpsSettingsCopy } from './settings-copy';
-import { ALL_CHART_KEYS, ChartSettingsPage, type ChartPage } from './DeskChartSettings';
-import { useDeskChartSwitches } from './desk-chart-switches';
+import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
+import { withDeskReset } from './desk-reset';
 import { ShortcutsDialog } from './DeskShortcuts';
 import { CheckRow, OverlayIcon, OverlaySelect, ResetKey, SwitchRow } from './overlay-parts';
 import { useSettingsKey, useShortcutsKey } from './trading-keys';
@@ -74,6 +75,11 @@ export function DeskSettingsKey({
   useShortcutsKey(shortcuts, setShortcuts);
   const key = useRef<HTMLButtonElement | null>(null);
   const keyBack = useCallback(() => key.current, []);
+  /**
+   * The dialogs are drawn in the desk's layer, not beside the key: on a phone the key sits in the top bar's folded menu,
+   * which is hidden while folded, so the comma and Ctrl or ⌘ with / opened a dialog nobody could see.
+   */
+  const inLayer = (dialog: ReactNode) => (container?.current ? createPortal(dialog, container.current) : dialog);
   return (
     <>
       <Menu
@@ -117,8 +123,10 @@ export function DeskSettingsKey({
           },
         ]}
       />
-      {open ? <SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} /> : null}
-      {shortcuts ? <ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} returnTo={keyBack} /> : null}
+      {open
+        ? inLayer(<SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} />)
+        : null}
+      {shortcuts ? inLayer(<ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} returnTo={keyBack} />) : null}
     </>
   );
 }
@@ -314,21 +322,21 @@ function DisplayPage() {
 const DISPLAY_DEFAULTS = { accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false, deskKeys: true };
 
 /**
- * Reset settings: what it puts back and what it keeps, then a confirm. Confirmed, Display, Orders and every Chart page
- * go back to their defaults at once, and the dialog goes back to the page Reset settings was opened from; a refused
- * write changes none of them. Cancel changes nothing and goes back to that page too. The daily loss limit (the venue account's own rule), the layouts and the chart's interval,
- * indicators, comparisons and drawings are kept.
+ * Reset settings, for the whole desk: what it puts back and what it keeps, then a confirm. Confirmed, the desk settings go back first
+ * (`withDeskReset`: the order defaults, the chart's settings, each chart's indicators and comparisons, the favourite
+ * intervals and the keys), then Display; a refused first write stops there, changes nothing and says why. Cancel changes
+ * nothing. Either way the dialog goes back to the page Reset was opened from. Kept: the layouts (with each chart's
+ * interval) and the drawings, the person's own work, and the daily loss limit, the venue account's own rule.
  */
 function ResetPage({ record, back }: { record: DeskSettingsRecord; back: () => void }) {
   const { t } = perpsSettingsCopy.useCopy();
-  const chart = useDeskChartSwitches();
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const loading = record.record.status === 'loading';
   const confirm = async () => {
     setProblem(null);
     setBusy(true);
-    const done = await chart.resetSettings(ALL_CHART_KEYS.switches, ALL_CHART_KEYS.look);
+    const done = await record.change(withDeskReset);
     setBusy(false);
     if (done.ok) {
       savePreferences(DISPLAY_DEFAULTS);

@@ -699,26 +699,39 @@ const script = resolve(here, 'local-test-stack.mjs');
   console.log('local-test-stack: the copy country list blank switch blanks only TRADE_COPY_JURISDICTION_LAW');
 }
 
-// The desk's outside sources (coin facts, headlines, option quotes) are read on the beta's stack alone, the one with the
-// live switch on: a journeys' or builder's stack leaves each blank, so its read refuses by name and reaches no outside site.
+// The desk's outside sources (coin facts, headlines, option quotes) are read on the beta's stack alone: a journeys' or
+// builder's stack, and a CI run on the live test network (hl-venue-daily.yml), leave each blank, so its read refuses by
+// name and reaches no outside site.
 {
   const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const before = process.env.LOCAL_STACK_LIVE_TEST_NETWORK;
+  const { betaPaths, stackEnv } = await import('../beta/beta-host.mjs');
+  const keys = ['LOCAL_STACK_LIVE_TEST_NETWORK', 'LOCAL_STACK_DESK_OUTSIDE_SOURCES'];
+  const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   const outside = (env) =>
     Object.fromEntries(
       ['TRADE_COIN_FACTS_SOURCE', 'TRADE_HEADLINES_SOURCE', 'TRADE_OPTIONS_QUOTE_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]),
     );
+  const tradeEnvWith = (switches) => {
+    for (const k of keys) delete process.env[k];
+    Object.assign(process.env, switches);
+    return localTestServiceEnvs().find((service) => service.name === 'trade').env;
+  };
   try {
-    delete process.env.LOCAL_STACK_LIVE_TEST_NETWORK;
-    const journeys = localTestServiceEnvs().find((service) => service.name === 'trade').env;
+    const journeys = tradeEnvWith({});
     assert.ok(Object.keys(outside(journeys)).length > 0, 'the stack names the outside sources');
-    for (const [key, value] of Object.entries(outside(journeys))) assert.equal(value, '', `${key} must be blank off the beta`);
-    process.env.LOCAL_STACK_LIVE_TEST_NETWORK = 'on';
-    const beta = localTestServiceEnvs().find((service) => service.name === 'trade').env;
-    for (const [key, value] of Object.entries(outside(beta))) assert.notEqual(value, '', `${key} must be set on the beta`);
+    for (const [key, value] of Object.entries(outside(journeys))) assert.equal(value, '', `${key} must be blank on a journeys' stack`);
+    // The daily venue run sets the live test network switch alone (hl-venue-daily.yml).
+    for (const [key, value] of Object.entries(outside(tradeEnvWith({ LOCAL_STACK_LIVE_TEST_NETWORK: 'on' })))) {
+      assert.equal(value, '', `${key} must be blank on the daily live test network run`);
+    }
+    const betaSwitches = Object.fromEntries(keys.map((k) => [k, stackEnv(betaPaths('/home/x'), {})[k]]));
+    for (const [key, value] of Object.entries(outside(tradeEnvWith(betaSwitches))))
+      assert.notEqual(value, '', `${key} must be set on the beta`);
   } finally {
-    if (before === undefined) delete process.env.LOCAL_STACK_LIVE_TEST_NETWORK;
-    else process.env.LOCAL_STACK_LIVE_TEST_NETWORK = before;
+    for (const k of keys) {
+      if (before[k] === undefined) delete process.env[k];
+      else process.env[k] = before[k];
+    }
   }
   console.log('local-test-stack: the desk reads its outside sources on the beta stack alone');
 }
@@ -2833,8 +2846,8 @@ console.log('local-test-stack: customer folder override checks passed');
       return [entry];
     }
     const at = (...rels) => rels.map((rel) => join(custSrc, rel));
-    if (routePath === '/') return at('features/public/HomePage.tsx');
-    if (routePath === '/register') return at('features/public/SignUp.tsx');
+    if (routePath === '/') return at('screens/trade/futures/index.tsx');
+    if (routePath === '/register') return at('features/public/way-in/WayInSheet.tsx');
     if (routePath === '/confirm-email') return at('features/public/ConfirmEmail.tsx');
     if (routePath === '/login') return at('features/public/AuthForm.tsx');
     if (routePath === '/findPwd' || routePath === '/completePasswordReset') return at('features/public/PasswordRecovery.tsx');

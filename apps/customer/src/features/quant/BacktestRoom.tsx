@@ -21,6 +21,7 @@ import { parsesAs, type ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, DataTable, Field, Loading, Panel, Tabs } from '../../shared/ui';
 import { QuotaAwareFailure } from './quota-refusal';
+import { Checkbox } from '@intafaced/ui/lit';
 import { FirstState } from '@intafaced/ui/lit/templates';
 import { FlaskConical } from 'lucide-react';
 import { downloadCsv, utcInput, Read, Select } from '../more';
@@ -259,27 +260,15 @@ export function BacktestRoom() {
                     <SplitPreview from={from} to={to} preset={split} oosFrom={oosFrom} barSize={strategy.modules.barSize} />
                   )}
                   {selectError('split')}
-                  <label className="quant-check-line">
-                    <input
-                      type="checkbox"
-                      className="quant-run-check"
-                      checked={enforceHoldout}
-                      onChange={(e) => edited(setEnforceHoldout)(e.target.checked)}
-                    />
+                  <Checkbox checked={enforceHoldout} onCheckedChange={edited(setEnforceHoldout)}>
                     {t('holdout')}
-                  </label>
+                  </Checkbox>
                   {selectError('holdout')}
                   <fieldset className="quant-account" data-testid="quant-account">
                     <legend>{t('accountTitle')}</legend>
-                    <label className="quant-check-line">
-                      <input
-                        type="checkbox"
-                        className="quant-run-check"
-                        checked={onMargin}
-                        onChange={(e) => edited(setOnMargin)(e.target.checked)}
-                      />
+                    <Checkbox checked={onMargin} onCheckedChange={edited(setOnMargin)}>
                       {t('onMargin')}
-                    </label>
+                    </Checkbox>
                     {onMargin ? (
                       <>
                         <Field

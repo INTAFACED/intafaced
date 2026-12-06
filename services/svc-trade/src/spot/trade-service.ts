@@ -40,6 +40,7 @@ import { listAlgoParents, type AlgoListQuery } from '../algo/algo-list.js';
 import { type AlgoResult } from '../algo/algo-result.js';
 import { type AlgoSchedulerView } from '../algo/scheduler-heartbeat.js';
 import { describeAlgoPolicy, type AlgoPolicySummary } from '../algo/algo-policy.js';
+import type { OptionQuoteSource } from './options-outside-quotes.js';
 import { listOptionsCatalogue, type OptionsCatalogueQuery } from './options-catalogue.js';
 import type { OptionTestQuotes } from './options-test-quotes.js';
 import {
@@ -202,6 +203,8 @@ export interface TradeServiceOptions {
   optionsSettlementAssetLaw?: string;
   /** TEST figures for the paper option contracts (`TRADE_OPTIONS_TEST_QUOTES`). Absent: no figures. */
   optionsTestQuotes?: OptionTestQuotes;
+  /** An outside options market's quotes for the listed contracts (`TRADE_OPTIONS_QUOTE_SOURCE`). Absent: none. */
+  optionsQuoteSource?: OptionQuoteSource | null;
   /**
    * The paper options starting amount (`TRADE_PAPER_OPTIONS_START_BALANCE`, paper-options.ts). Absent or null: unset, so
    * every paper option order and read refuses `trade.paper_options_balance_unset`.
@@ -692,6 +695,7 @@ export class TradeService {
   /** Opaque P0-05 ADR stamp; empty refuses options listing (SOCKET §13). */
   private readonly optionsSettlementAssetLaw: string;
   private readonly optionsTestQuotes: OptionTestQuotes | undefined;
+  private readonly optionsQuoteSource: OptionQuoteSource | null;
   /** Paper option balances, holds, fills and positions: svc-trade's own practice figures, never posted. */
   private readonly paperOptions: PaperOptionsBook;
   /** Opaque D7 fixing stamp; empty refuses options listing (after P0-05). */
@@ -757,9 +761,11 @@ export class TradeService {
     // Empty defaults — P0-05 / D7 unset means refuse options listing, never invent law.
     this.optionsSettlementAssetLaw = options.optionsSettlementAssetLaw ?? '';
     this.optionsTestQuotes = options.optionsTestQuotes;
+    this.optionsQuoteSource = options.optionsQuoteSource ?? null;
     this.paperOptions = new PaperOptionsBook(sql, {
       startBalance: options.paperOptionsStartBalance ?? null,
       quotes: options.optionsTestQuotes ?? new Map(),
+      outside: options.optionsQuoteSource ?? null,
       marks: options.paperOptionMarks ?? NO_PAPER_OPTION_MARKS,
     });
     this.optionsSettlementFixing = options.optionsSettlementFixing ?? '';
@@ -1163,7 +1169,14 @@ export class TradeService {
   }
 
   optionsCatalogue(principal: Principal, query: OptionsCatalogueQuery) {
-    return listOptionsCatalogue(this.sql, principal, query, this.optionsSettlementAssetLaw, this.optionsTestQuotes);
+    return listOptionsCatalogue(
+      this.sql,
+      principal,
+      query,
+      this.optionsSettlementAssetLaw,
+      this.optionsTestQuotes,
+      this.optionsQuoteSource,
+    );
   }
 
   optionsPositions(principal: Principal) {

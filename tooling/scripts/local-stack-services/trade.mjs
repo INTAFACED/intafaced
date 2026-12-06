@@ -5,11 +5,11 @@ import { loadProfile } from '../owner-settings.mjs';
 import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
 
 /**
- * A public outside source the desk reads (market data, news): only on the stack with the live switch on, the beta's
- * (`LOCAL_STACK_LIVE_TEST_NETWORK=on`, beta-host.mjs); blank on every other stack.
+ * A public outside source the desk reads (market data, news): only on the beta's stack, the one stack that sets
+ * `LOCAL_STACK_DESK_OUTSIDE_SOURCES=on` (beta-host.mjs); blank on every other, a CI run on the live test network included.
  */
 function liveOutsideSource(name) {
-  return process.env.LOCAL_STACK_LIVE_TEST_NETWORK === 'on' ? name : '';
+  return process.env.LOCAL_STACK_DESK_OUTSIDE_SOURCES === 'on' ? name : '';
 }
 
 /** One labelled TEST value from this service's profile file; a missing one names the file instead of a bare TypeError. */
@@ -74,9 +74,14 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     TRADE_PAPER_OPTIONS_START_BALANCE: testValue('TRADE_PAPER_OPTIONS_START_BALANCE'),
     TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: testUnderlyingMarks(),
     // The asset panel's market cap, supply and description: CoinGecko's public API, no key and no sign-up, on the beta's
-    // stack alone (its live switch); a journeys' or builder's stack leaves it blank, so the read refuses by name and no
+    // stack alone; a journeys' or builder's stack leaves it blank, so the read refuses by name and no
     // journey depends on an outside site.
     TRADE_COIN_FACTS_SOURCE: liveOutsideSource('coingecko'),
+    // The asset panel's Recent headlines: two news sites' public RSS feeds, no key and no sign-up, on the beta alone.
+    TRADE_HEADLINES_SOURCE: liveOutsideSource('rss'),
+    // The options chain's quotes: Deribit's public market data for the same contracts, no key and no sign-up, on the beta
+    // alone; elsewhere the chain keeps its TEST figures with the reason.
+    TRADE_OPTIONS_QUOTE_SOURCE: liveOutsideSource('deribit'),
     IDENTITY_URL: urlOf('identity'),
     // With the owner's paid wallet provider or Hyperliquid testnet on (the beta stack), point svc-trade at
     // svc-protocol for the venue-wallet connection + sanctions gate and monthly paid-signature cap.

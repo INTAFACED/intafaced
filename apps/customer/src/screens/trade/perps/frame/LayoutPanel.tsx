@@ -152,8 +152,7 @@ export function LayoutPanel({
     onSelect: () => applyLink(joinColour(desk, panel.id, each, deskMarket)),
     testId: `${testId}-link-${each}`,
   }));
-  const bound = isChart && parts.chartPanel !== undefined;
-  const free = (isChart && !bound) || panel.type === 'depth' || panel.type === 'tape';
+  const free = isChart || panel.type === 'depth' || panel.type === 'tape';
   const unlinkItem =
     free && colour !== undefined
       ? [
@@ -197,8 +196,8 @@ export function LayoutPanel({
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
-    items: [...(onAccount(panel) || bound ? [] : [...linkItems, ...unlinkItem]), ...moveItems, removeItem],
-    linkItems: onAccount(panel) || bound ? [] : [...linkItems, ...unlinkItem].map((item) => ({ ...item, testId: `${item.testId}-square` })),
+    items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...moveItems, removeItem],
+    linkItems: onAccount(panel) ? [] : [...linkItems, ...unlinkItem].map((item) => ({ ...item, testId: `${item.testId}-square` })),
     grip: {
       title: t('Drag panel'),
       onPointerDown: (e) => {
@@ -225,12 +224,6 @@ export function LayoutPanel({
         <ContractChart options={options} base={shown.baseAsset} />
       </Panel>
     );
-  if (bound)
-    return (
-      <Panel name={name} head={head} testId={testId} type={panel.type}>
-        {parts.chartPanel}
-      </Panel>
-    );
   if (isChart)
     return (
       <WhenNear always={false} tall>
@@ -247,7 +240,8 @@ export function LayoutPanel({
               head={head}
               name={name}
               testId={testId}
-              bookStartsOpen={roomForBook && same.length === 1 && !leavesBookShut(desk)}
+              bookStartsOpen={parts.kind === 'spot' || (roomForBook && same.length === 1 && !leavesBookShut(desk))}
+              spot={parts.kind === 'spot' ? (shown.symbol === parts.market.symbol ? parts.spotChart : {}) : undefined}
               onAlertAt={(price) => openAlert(shown.symbol, price)}
               alertItems={[
                 {

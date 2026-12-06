@@ -1229,8 +1229,7 @@ import {
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
   IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
-  IDENTITY_AUTH_SIGN_UP_START,
-  IDENTITY_AUTH_SIGN_UP_RESEND,
+  IDENTITY_AUTH_SIGN_UP_FINISH,
   IDENTITY_AUTH_OAUTH_START,
   IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
   IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
@@ -1247,7 +1246,6 @@ import {
   IDENTITY_AUTH_STEP_UP,
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
   IDENTITY_AUTH_STEP_UP_PAY,
-  IDENTITY_AUTH_SIGN_UP_CONFIRM,
 } from './identity-auth-procedures.js';
 
 import { IDENTITY_BIND_API_KEY_IP_ALLOWLIST } from './identity-bind-api-key-ip-allowlist-procedures.js';
@@ -2320,6 +2318,11 @@ import {
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
   PROTOCOL_PQ_ACCOUNT_OF,
+  PROTOCOL_PQ_TRADING_KEY_PREPARE,
+  PROTOCOL_PQ_TRADING_KEY_APPROVE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
 } from './protocol-pq-account-procedures.js';
 
 import {
@@ -2825,6 +2828,8 @@ import { ENTRY_EXITS_LIST } from './trade-entry-exits-procedures.js';
 
 import { GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD } from './trade-grid-procedures.js';
 
+import { TRADE_HEADLINES } from './trade-headlines-procedures.js';
+
 import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
 
 import {
@@ -2833,6 +2838,8 @@ import {
   TRADE_OPTIONS_PAPER_ACCOUNT,
   TRADE_OPTIONS_PAPER_POSITIONS,
 } from './trade-options-procedures.js';
+
+import { TRADE_OPTIONS_DAY_VOLUME } from './trade-options-volume-procedures.js';
 
 import {
   TRADE_OTC_MAKERS_LIST,
@@ -4162,8 +4169,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
   IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
-  IDENTITY_AUTH_SIGN_UP_START,
-  IDENTITY_AUTH_SIGN_UP_RESEND,
+  IDENTITY_AUTH_SIGN_UP_FINISH,
   IDENTITY_AUTH_OAUTH_START,
   IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
   IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
@@ -4180,7 +4186,6 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_STEP_UP,
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
   IDENTITY_AUTH_STEP_UP_PAY,
-  IDENTITY_AUTH_SIGN_UP_CONFIRM,
 ];
 
 const part_identity_bind_api_key_ip_allowlist_procedures: readonly ProcedureRecord[] = [IDENTITY_BIND_API_KEY_IP_ALLOWLIST];
@@ -5309,6 +5314,11 @@ const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
   PROTOCOL_PQ_ACCOUNT_OF,
+  PROTOCOL_PQ_TRADING_KEY_PREPARE,
+  PROTOCOL_PQ_TRADING_KEY_APPROVE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
 ];
 
 const part_protocol_procedures: readonly ProcedureRecord[] = [
@@ -5819,6 +5829,8 @@ const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [ENTRY_EXI
 
 const part_trade_grid_procedures: readonly ProcedureRecord[] = [GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD];
 
+const part_trade_headlines_procedures: readonly ProcedureRecord[] = [TRADE_HEADLINES];
+
 const part_trade_journal_procedures: readonly ProcedureRecord[] = [TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY];
 
 const part_trade_options_procedures: readonly ProcedureRecord[] = [
@@ -5827,6 +5839,8 @@ const part_trade_options_procedures: readonly ProcedureRecord[] = [
   TRADE_OPTIONS_PAPER_ACCOUNT,
   TRADE_OPTIONS_PAPER_POSITIONS,
 ];
+
+const part_trade_options_volume_procedures: readonly ProcedureRecord[] = [TRADE_OPTIONS_DAY_VOLUME];
 
 const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   TRADE_OTC_MAKERS_LIST,
@@ -6260,8 +6274,10 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_desk_snapshot,
   ...part_trade_entry_exits_procedures,
   ...part_trade_grid_procedures,
+  ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
   ...part_trade_options_procedures,
+  ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,
   ...part_trade_profit_lock_procedures,
   ...part_trade_recurring_procedures,

@@ -102,6 +102,43 @@
 .pds-table .lt-table-dense :is(th, td) {
   padding-inline: 0.25rem;
 }
+/* The scan's own keys under its starts (its columns and change timeframe, table or charts), and its count beside Export. */
+.pds-tools,
+.pds-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5714rem;
+  padding-inline: 1.1429rem;
+  padding-block-end: 0.2857rem;
+}
+.pds-summary {
+  justify-content: space-between;
+}
+/* The chart view: one small chart a market, as many to a row as the panel holds. */
+.pds-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.5714rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pds-charts > li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2857rem;
+  padding: 0.5714rem;
+  border: 0.0625rem solid var(--lit-line);
+  border-radius: var(--lit-radius-tile);
+}
+.pds-charts > li[data-selected] {
+  background: var(--lit-solid-bg-raised);
+}
+.pds-charts h3 {
+  margin: 0;
+  font-size: inherit;
+}
 /* The filter and saved-screen forms: on the panel's own ground, so their fields, which are raised, show on it. */
 .lt-pop.pds-form {
   inline-size: min(22.86rem, calc(100vw - 1rem));
@@ -146,4 +183,52 @@
 }
 .pd-own .scan-facts-source a {
   color: inherit;
+}
+/* The asset panel's Recent headlines: an age badge, the headline over its site, and an arrow to the article. */
+.pd-own .news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.142857143rem;
+  margin: 0;
+  margin-block-start: 1.142857143rem;
+  padding: 0;
+  list-style: none;
+}
+.pd-own .news-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  column-gap: 0.857142857rem;
+  color: var(--muted);
+}
+.pd-own .news-age {
+  padding-block: 0.142857143rem;
+  padding-inline: 0.428571429rem;
+  border-radius: 0.285714286rem;
+  background: var(--lit-solid-bg-raised);
+  color: var(--muted);
+  font-size: 0.857142857rem;
+}
+.pd-own .news-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.428571429rem;
+  min-inline-size: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.pd-own .news-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text);
+  line-height: 1.43;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.pd-own .news-link:hover .news-title {
+  text-decoration: underline;
+}
+.pd-own .news-source {
+  color: var(--muted);
+  font-size: 0.857142857rem;
 }

@@ -33,12 +33,22 @@ vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
   },
 }));
 // The coin's facts as svc-trade's `facts.coin` answers them (CoinGecko's figures for Bitcoin, read 6 Dec 2026).
-const facts = vi.hoisted(() => ({ answer: null as unknown, asked: [] as unknown[] }));
+const facts = vi.hoisted(() => ({
+  answer: null as unknown,
+  headlines: null as unknown,
+  optionsVolume: null as unknown,
+  asked: [] as unknown[],
+}));
 vi.mock('../../../features/session', async (original) => ({
   ...(await original<typeof import('../../../features/session')>()),
   useApi: () => ({
     call: (record: { name: string }, input: unknown) => {
       facts.asked.push([record.name, input]);
+      // The Summary's Recent headlines read on every render; a test that doesn't set them gets a read still out.
+      if (record.name === 'trade.facts.headlines')
+        return facts.headlines === null ? new Promise(() => {}) : Promise.resolve(facts.headlines);
+      if (record.name === 'trade.facts.optionsVolume')
+        return facts.optionsVolume === null ? new Promise(() => {}) : Promise.resolve(facts.optionsVolume);
       return Promise.resolve(facts.answer);
     },
   }),
@@ -145,7 +155,7 @@ describe("the asset panel's figures say what they are (#12978)", () => {
     reads.days = { status: 'loading' };
     reads.year = { status: 'error', retry: vi.fn() };
     render();
-    const notes = () => [...host.querySelectorAll('.pds-note')].map((n) => n.textContent);
+    const notes = () => [...host.querySelectorAll('.scan-section .pds-note')].map((n) => n.textContent);
     expect(notes()).toEqual(['Reading this range from the venue…', 'This range was not read from the venue.']);
     expect(host.querySelector('.scan-change')?.textContent).toBe('Reading the change…');
     reads.tickers = { status: 'error', retry: vi.fn() };
@@ -238,5 +248,145 @@ describe("the asset panel's Fundamentals: the coin's market cap, supply and desc
     expect(host.querySelector('[data-testid="perps-asset-facts-refusal"]')?.textContent).toBe(
       'The coin’s figures could not be read from the source just now.',
     );
+  });
+});
+
+describe("the asset panel's Recent headlines: the latest headlines naming the coin, from public news feeds (#13945)", () => {
+  const open = async () => {
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => root.render(<DeskAsset test={false} market={BTC} toTicket={vi.fn()} />));
+    await act(async () => {
+      await Promise.resolve();
+    });
+  };
+  const sources = [
+    { name: 'Cointelegraph', url: 'https://cointelegraph.com/', unread: false },
+    { name: 'Decrypt', url: 'https://decrypt.co/', unread: false },
+  ];
+  afterEach(() => {
+    facts.headlines = null;
+  });
+
+  it("lists each headline under the Summary's volume: its age, its words linking to the article, and its site", async () => {
+    facts.headlines = {
+      ok: true,
+      data: {
+        asset: 'BTC',
+        headlines: [
+          {
+            title: 'Bitcoin defends $50K as stocks ignore US jobs miss over Nvidia woes',
+            url: 'https://cointelegraph.com/news/bitcoin-defends-50k',
+            source: 'Cointelegraph',
+            publishedAt: '2026-12-06T00:02:00.000Z',
+          },
+          {
+            title: 'Metaplanet Could Sell 15% of Its Bitcoin, Ditches 100,000 BTC Target',
+            url: 'https://decrypt.co/384600/metaplanet-could-sell-bitcoin',
+            source: 'Decrypt',
+            publishedAt: '2026-12-05T21:50:00.000Z',
+          },
+        ],
+        sources,
+        readAt: '2026-12-06T00:50:00.000Z',
+      },
+    };
+    await open();
+    expect(facts.asked).toContainEqual(['trade.facts.headlines', { asset: 'BTC', name: 'Bitcoin' }]);
+    const section = host.querySelector('[data-testid="perps-asset-headlines"]')!;
+    expect(section.querySelector('h3')?.textContent).toBe('Recent headlines');
+    const rows = [...section.querySelectorAll('.news-row')].map((row) => ({
+      age: row.querySelector('.news-age')?.textContent,
+      title: row.querySelector('.news-title')?.textContent,
+      source: row.querySelector('.news-source')?.textContent,
+      href: row.querySelector('a')?.getAttribute('href'),
+      target: row.querySelector('a')?.getAttribute('target'),
+    }));
+    expect(rows).toEqual([
+      {
+        age: '48m',
+        title: 'Bitcoin defends $50K as stocks ignore US jobs miss over Nvidia woes',
+        source: 'Cointelegraph',
+        href: 'https://cointelegraph.com/news/bitcoin-defends-50k',
+        target: '_blank',
+      },
+      {
+        age: '3h',
+        title: 'Metaplanet Could Sell 15% of Its Bitcoin, Ditches 100,000 BTC Target',
+        source: 'Decrypt',
+        href: 'https://decrypt.co/384600/metaplanet-could-sell-bitcoin',
+        target: '_blank',
+      },
+    ]);
+  });
+
+  it('no headline naming the coin, a site not read, no source set and no feed read each say so, with nothing else filled in', async () => {
+    const note = () => [...host.querySelectorAll('[data-testid="perps-asset-headlines"] .pds-note')].map((n) => n.textContent);
+    facts.headlines = {
+      ok: true,
+      data: { asset: 'BTC', headlines: [], sources: [sources[0], { ...sources[1], unread: true }], readAt: '2026-12-06T00:50:00.000Z' },
+    };
+    await open();
+    expect(note()).toEqual([
+      'Bitcoin is in no recent headline from Cointelegraph, Decrypt.',
+      'Decrypt could not be read just now; its headlines are missing.',
+    ]);
+    expect(host.querySelector('.news-row')).toBeNull();
+    facts.headlines = { ok: false, reason: 'error', message: 'unset', code: 'trade.headlines_source_unset' };
+    await open();
+    expect(note()).toEqual(['No news source is set here, so no headlines are shown.']);
+    facts.headlines = { ok: false, reason: 'error', message: 'down', code: 'trade.headlines_unavailable' };
+    await open();
+    expect(note()).toEqual(['The news feeds could not be read just now.']);
+  });
+});
+
+describe("the asset panel's Options today: the coin's option contracts traded in 24 hours on the outside options market (#13946)", () => {
+  const open = async () => {
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => root.render(<DeskAsset test={false} market={BTC} toTicket={vi.fn()} />));
+    await act(async () => {
+      await Promise.resolve();
+    });
+  };
+  const optionsToday = () =>
+    [...host.querySelectorAll('.vol-pair')].find((pair) => pair.querySelector('dt')?.textContent === 'Options today')?.querySelector('dd')
+      ?.textContent;
+  afterEach(() => {
+    facts.optionsVolume = null;
+  });
+
+  it('shows the volume in the coin beside the venue volume, read for this coin', async () => {
+    facts.optionsVolume = {
+      ok: true,
+      data: {
+        status: 'known',
+        asset: 'BTC',
+        volume: '759.4',
+        readAt: '2026-12-06T01:15:00.000Z',
+        source: { name: 'Deribit', url: 'https://www.deribit.com/' },
+      },
+    };
+    await open();
+    expect(facts.asked).toContainEqual(['trade.facts.optionsVolume', { asset: 'BTC' }]);
+    expect(optionsToday()).toMatch(/^759\.4\d* BTC$/);
+  });
+
+  it('a coin with no options listed says so; a refused read shows unknown, never zero', async () => {
+    facts.optionsVolume = {
+      ok: true,
+      data: {
+        status: 'none',
+        asset: 'BTC',
+        readAt: '2026-12-06T01:15:00.000Z',
+        source: { name: 'Deribit', url: 'https://www.deribit.com/' },
+      },
+    };
+    await open();
+    expect(optionsToday()).toBe('No options listed');
+    facts.optionsVolume = { ok: false, reason: 'error', message: 'unset', code: 'trade.options_volume_source_unset' };
+    await open();
+    expect(optionsToday()).not.toMatch(/\d/);
   });
 });

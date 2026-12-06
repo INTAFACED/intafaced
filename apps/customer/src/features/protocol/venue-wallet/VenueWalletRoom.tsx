@@ -11,8 +11,7 @@ import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
 import type { StepUpBegin } from '../../account';
 import { useWallet } from '../wallet/WalletProvider';
-import { APP_CHAIN_ID, type ChainGuard, type TypedDataDocument } from '../wallet/eip1193';
-import { networkLabel } from '../blockers';
+import { APP_CHAIN_ID, type TypedDataDocument } from '../wallet/eip1193';
 import { transferCalldata } from '../wallet/transfer';
 import { codeOf, connectWallet, venueRefusal, type Failed } from './connect-wallet';
 import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
@@ -31,6 +30,7 @@ import {
   type VenueWithdrawal,
 } from './venue-account-api';
 import { venueWalletCopy } from './venue-wallet-copy';
+import { NetworkSwitch } from './NetworkSwitch';
 import { ProfitLock, type ProfitLockSign } from './ProfitLock';
 import { venueApi } from '../../trade';
 import { sleep as pause } from '@intafaced/contracts/sleep';
@@ -237,33 +237,6 @@ export function readFailedState(failure: Failed, refusal: Refusal | null, t: T, 
       action: { label: t('tryAgain'), href: '/wallet/venue', onPress: retry },
     },
   };
-}
-
-/**
- * The connection is signed on the app's network. A wallet on another one (a venue desk's) gets the switch here, as the
- * wallet panels and the desk give it, so nobody has to change network inside the wallet and back. Nothing when it is right.
- */
-export function NetworkSwitch({
-  guard,
-  problem,
-  onSwitch,
-  t,
-}: {
-  guard: ChainGuard | null;
-  problem: string | null;
-  onSwitch: () => void;
-  t: T;
-}) {
-  if (!guard || guard.ok) return null;
-  return (
-    <div role="alert" data-venue-network="chain_mismatch">
-      <p>{t('networkWrong', { name: networkLabel(guard.configured).name })}</p>
-      <Button tone="primary" onClick={onSwitch}>
-        {t('switchNetwork')}
-      </Button>
-      {problem ? <p>{problem}</p> : null}
-    </div>
-  );
 }
 
 export function VenueWalletRoom() {

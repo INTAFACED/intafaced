@@ -1,11 +1,11 @@
 /*
- * The new perp desk (/trade/perps): Desk 1's docked columns with the redesign's flat panels. Every colour is a role
+ * The new desk (/trade/futures, /trade/perps, and Spot with the venue on; DeskShell.tsx): Desk 1's docked columns with the redesign's flat panels. Every colour is a role
  * token; the root's data-palette='lime-a' re-values them to Lime A for everything inside, dialogs included (the kit's
  * dialogs are native <dialog> elements drawn in place, so they keep the scope).
  */
 
 /* The desk is the whole page, edge to edge: the room's own gutters and gaps go. */
-:root :is(.if-app, .public-shell) > main [data-screen='perps'] .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
+:root :is(.if-app, .public-shell) > main .pd .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
   max-inline-size: none;
   padding: 0;
   gap: 0;
@@ -257,7 +257,7 @@
   block-size: 100%;
   min-block-size: 0;
   overflow: hidden;
-  border-radius: 0.142857143rem;
+  border-radius: var(--lit-radius-mark);
   background: var(--panel);
 }
 /* The panel in use is ringed along its tile's edge (its cell clips anything outside it). */

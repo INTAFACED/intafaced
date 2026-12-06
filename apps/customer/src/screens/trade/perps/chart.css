@@ -128,7 +128,7 @@
   padding-block: 0;
   padding-inline: 0.571428571rem 0.857142857rem;
   border: 0;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   background: none;
   font-family: inherit;
 }
@@ -209,17 +209,17 @@
 .order-bar > :is(.buy-btn, .short-btn) {
   block-size: 1.714285714rem;
   padding-inline: 0.571428571rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   font-size: 0.928571429rem;
   font-weight: 700;
 }
 .pdc :is(.order-bar, .chart-footer) > .position-pill {
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 .chart-footer :is(.tf, .interval-btn) {
   block-size: 2.285714286rem;
   padding-inline: 0.285714286rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 .chart-footer .interval .interval-btn {
   justify-content: center;
@@ -231,7 +231,7 @@
 .chart-footer > .autoscale {
   justify-content: center;
   inline-size: 2.571428571rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
 }
 
 /* The range buttons, or on a chart too narrow for their row (a phone) one Range menu in their place (S13): exactly one
@@ -318,7 +318,7 @@
   place-items: center;
   inline-size: 1.571428571rem;
   block-size: 1.571428571rem;
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   background: var(--lit-solid-bg-raised);
   color: var(--muted);
   pointer-events: auto;
@@ -350,7 +350,7 @@
     padding: 0;
     pointer-events: none;
   }
-  .pdc-main > [data-testid='venue-read-problem'] {
+  .pdc-main > :is([data-testid='venue-read-problem'], .pdc-spot) {
     margin-block-start: 2.8571rem;
   }
   .order-bar > :not(.ohlc) {
@@ -450,6 +450,17 @@
 .lo-flyover .cw-compare-actions {
   margin: 0;
   padding: 0.5rem 1.142857143rem;
+}
+.pdc-price-lines {
+  border-block-start: 1px solid var(--lit-line);
+}
+.pdc-price-lines form {
+  display: grid;
+  gap: 0.5rem;
+}
+.pdc-price-lines ul {
+  list-style: none;
+  padding-inline: 0;
 }
 .lo-drawing-menu .dw-layer {
   block-size: auto;
@@ -666,13 +677,88 @@
 .pdc-book[data-only='book'] .lt-book-pick {
   line-height: 2rem;
 }
-.pdc-book[data-only='book'] .lt-book-last-price {
+/* Where the last price is only shown (the spot desk's book), the ladder panel's 21px pill. */
+.pdc-book[data-only='book'] span.lt-book-last-price {
   display: inline-flex;
   align-items: center;
   block-size: 1.5rem;
   padding-inline: 0.5714rem;
   border-radius: 0.2857rem;
   font-weight: 700;
+}
+/* The desk book's last price is the redesign ladder's last-price key (issue 13829): a round pill 24 tall, its figure 13px
+   bold with 16px ends, its fill alone changing under the pointer and while pressed, at once. A press puts the price on
+   the ticket. The order book panel's ladder draws the same key. */
+.pdc-book button.lt-book-last-price {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  block-size: 1.7143rem;
+  padding-inline: 1.1429rem;
+  border-radius: 999rem;
+  font-size: 0.9286rem;
+  font-weight: 700;
+  line-height: 1;
+  transition: none;
+}
+
+/* The spot desk's strip under the order bar: the venue's figures, the interval keys and the chart's market and DOM. */
+.pdc-spot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding-block: 0.25rem;
+  padding-inline: 1rem 0.857142857rem;
+  border-block-start: 1px solid var(--lit-grid-line);
+}
+.pdc-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.857142857rem;
+  margin: 0;
+  font-size: var(--lit-type-label-size);
+}
+.pdc-figures > div {
+  display: flex;
+  gap: 0.357142857rem;
+}
+.pdc-figures dt {
+  color: var(--lit-text-2);
+}
+.pdc-figures dd {
+  margin: 0;
+  color: var(--lit-text-1);
+}
+.pdc-intervals {
+  flex-wrap: wrap;
+  gap: 0.142857143rem;
+}
+.pdc-spot-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+/*
+ * Under the chart: "Trade from the chart" and the DOM. The panel scrolls as one, the candles keeping most of its height
+ * and the DOM drawn whole under them, so none of it is boxed into a strip of its own.
+ */
+.chart-panel:has(> .pdc-below) {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.chart-panel:has(> .pdc-below) > .pdc {
+  flex: none;
+  block-size: max(20rem, 75%);
+}
+.pdc-below {
+  flex: none;
+  padding: 0.5rem;
+  border-block-start: 1px solid var(--lit-grid-line);
 }
 
 /* A phone, or a narrow window: the book column goes under the chart, and the plot keeps a readable height. */
@@ -746,6 +832,11 @@
     border-block-start: 1px solid var(--lit-grid-line);
     overflow: visible;
   }
+  /* The book is drawn whole here, so its foot stays under it: in a panel that scrolls (the spot desk's), a sticky foot
+     would float at the panel's edge over the keys above it. */
+  .chart-panel:has(> .pdc-below) .pdc-book-foot {
+    position: static;
+  }
   /* The drawing menu docks under the plot, so it covers none of it. */
   .chart-panel .lo-root {
     position: static;
@@ -756,4 +847,18 @@
     max-block-size: 16rem;
     margin: 0.25rem;
   }
+}
+
+/* The favourite intervals: the chosen ones as keys beside the interval, in the ranges' look, and the star key that
+   picks them. The row may wrap on a narrow chart rather than run past its end. */
+.chart-footer > .interval-favourites {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.285714286rem;
+  min-inline-size: 0;
+}
+.chart-footer > .interval-favourites > .interval-btn {
+  justify-content: center;
+  inline-size: 2.285714286rem;
 }

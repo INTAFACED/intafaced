@@ -20,6 +20,7 @@ import { TradeService } from '../controls/test-admission.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 import { intrinsicValue, paperOptionMatch, PaperOptionsBook, type PaperOptionMarkSource } from './paper-options.js';
+import type { OptionContractTerms, OptionQuoteSource } from './options-outside-quotes.js';
 import type { OptionTestQuotes } from './options-test-quotes.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -59,12 +60,13 @@ describe('the paper options book (PG-hard)', () => {
   const alice = principalFor(ALICE, ['trade:read', 'trade:write']);
   const markSource: PaperOptionMarkSource = { markAt: async (u) => (marks.has(u) ? amt(marks.get(u)!) : null) };
 
-  const service = (startBalance: string | null) =>
+  const service = (startBalance: string | null, optionsQuoteSource: OptionQuoteSource | null = null) =>
     new TradeService(db.sql, tradeLedgerOver(ledger), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       optionsTestQuotes: QUOTES,
+      optionsQuoteSource,
       paperOptionsStartBalance: startBalance === null ? null : amt(startBalance),
       paperOptionMarks: markSource,
     });
@@ -163,6 +165,44 @@ describe('the paper options book (PG-hard)', () => {
     expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: '100000', held: '5000', buyingPower: '95000' });
     await trade.cancelOrder(alice, quoteless.id);
     expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: '100000', held: '0', buyingPower: '100000' });
+  });
+
+  it('with an outside market quoting the contract, a paper buy fills at the ask the chain shows and marks at its bid', async () => {
+    const asked: OptionContractTerms[] = [];
+    const outside: OptionQuoteSource = {
+      quote: (terms) => {
+        asked.push(terms);
+        if (terms.strike !== '65000') return Promise.resolve({ kind: 'no_contract' });
+        return Promise.resolve({
+          kind: 'quoted',
+          quote: {
+            bid: '181.79',
+            ask: '216.41',
+            iv: '0.7587',
+            openInterest: '440.5',
+            volume: '11.3',
+            delta: '0.04',
+            source: {
+              name: 'Deribit',
+              instrument: 'BTC-TEST-65000-C',
+              url: 'https://www.deribit.com/',
+              at: new Date(0).toISOString(),
+              stale: false,
+            },
+          },
+        });
+      },
+    };
+    const trade = service('100000', outside);
+    // The TEST ask is 1,890: priced at or above the outside ask, the buy fills at that ask, not at the TEST figure.
+    const bought = await place(trade, CALL, 'buy', '216.5', '1', 'outside-1');
+    expect(bought.status).toBe('filled');
+    expect(asked[0]).toMatchObject({ underlying: 'BTC', strike: '65000', type: 'call' });
+    expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: '99783.59', held: '0' });
+    expect((await trade.paperOptionsPositions(alice))[0]).toMatchObject({ qty: '1', cost: '216.41', mark: '181.79' });
+    // A contract the outside market doesn't list keeps its TEST figure, as the chain shows it.
+    const put = await place(trade, PUT, 'buy', '1730', '1', 'outside-2');
+    expect(put.status).toBe('filled');
   });
 
   it('a paper buy above the paper buying power is refused by name, and nothing is written', async () => {

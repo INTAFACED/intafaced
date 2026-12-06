@@ -40,7 +40,7 @@
   height: 1.714285714rem;
   padding: 0 0.571428571rem;
   border: 1px solid color-mix(in srgb, var(--lit-line-strong) 44%, var(--lit-line));
-  border-radius: var(--if-r-xs);
+  border-radius: var(--lit-radius-chip);
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
   color: var(--text);
   font-size: 0.928571429rem;

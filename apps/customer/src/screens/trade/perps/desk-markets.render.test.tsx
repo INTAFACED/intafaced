@@ -15,6 +15,8 @@ import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { AccountInfo, todayChange } from './DeskAccount';
+import { panelKey } from './frame/frame-keys';
+import { savePreferences } from '../../../shared/preferences';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -948,5 +950,111 @@ describe('the account panel', () => {
     expect(of(at('12:00', '5'))).toBeNull();
     expect(todayChange({ known: false })).toBeNull();
     expect(todayChange(null)).toBeNull();
+  });
+});
+
+describe('J-12921 Select row: ↑ and ↓ pick the row before or after the picked one (S08)', () => {
+  /** The column in its panel on the desk, the desk's market following each pick as the frame's does. */
+  function Desk({ from = BTC }: { from?: VenueMarket }) {
+    const [picked, setPicked] = useState(from);
+    const [list, setList] = useState<string | undefined>(state.layoutList);
+    return (
+      <div data-panel="markets">
+        <section aria-label="Markets panel" tabIndex={-1} data-testid="markets-panel">
+          <DeskMarkets
+            status={STATUS}
+            listing={LISTING}
+            perps={PERPS}
+            market={picked}
+            choose={(s) => {
+              chosen.push(s);
+              setPicked(LISTING.find((m) => m.symbol === s)!);
+            }}
+            list={list}
+            showList={setList}
+          />
+        </section>
+      </div>
+    );
+  }
+  /** A key pressed where the focus is, then handed to the frame's widget keys as the window's listener does. */
+  const press = (init: KeyboardEventInit) => {
+    const at = document.activeElement as HTMLElement;
+    const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    act(() => {
+      at.dispatchEvent(e);
+      panelKey(e, host);
+    });
+    return e;
+  };
+  const panelFocused = () => act(() => $('[data-testid="markets-panel"]')!.focus());
+  const pickedRow = () => $('tr[aria-selected="true"]')?.dataset.symbol;
+
+  it('from the panel, ↓ picks the next market as a press on it does, the focus on its key; ↑ goes back; the ends stop', () => {
+    render(<Desk />);
+    panelFocused();
+    const down = press({ key: 'ArrowDown' });
+    expect(down.defaultPrevented).toBe(true);
+    expect(chosen).toEqual(['ETH-PERP']);
+    expect(pickedRow()).toBe('ETH-PERP');
+    expect(document.activeElement).toBe(button('ETH-PERP · TEST Venue'));
+    expect(JSON.parse(localStorage.getItem('intafaced.customer.perps.recent.v1')!)).toEqual(['ETH-PERP']);
+    press({ key: 'ArrowDown' });
+    expect(chosen).toEqual(['ETH-PERP']);
+    press({ key: 'ArrowUp' });
+    expect(chosen).toEqual(['ETH-PERP', 'BTC-PERP']);
+    expect(pickedRow()).toBe('BTC-PERP');
+    press({ key: 'ArrowUp' });
+    expect(chosen).toEqual(['ETH-PERP', 'BTC-PERP']);
+  });
+
+  it('walks only the rows of the picked market’s kind: a spot pair or an unlisted symbol is stepped over, never opened', () => {
+    state.lists = [
+      {
+        id: 'mine',
+        name: 'Majors',
+        flag: null,
+        sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['BTC-PERP', 'PURR-USDC', 'BTC/USDT', 'ETH-PERP'] }],
+      },
+    ] satisfies WatchlistsValue;
+    state.layoutList = 'mine';
+    render(<Desk />);
+    expect(rowIds()).toEqual(['BTC-PERP', 'PURR-USDC', 'BTC/USDT', 'ETH-PERP']);
+    panelFocused();
+    press({ key: 'ArrowDown' });
+    expect(chosen).toEqual(['ETH-PERP']);
+    expect(state.navigated).toEqual([]);
+    expect($('[data-testid="perps-watchlist-notice"]')).toBeNull();
+  });
+
+  it('does nothing with Shift (the panel keys), Alt (the layouts), Ctrl or ⌘ held, nor in the tabs, which walk their own', () => {
+    render(<Desk />);
+    panelFocused();
+    for (const init of [{ shiftKey: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true }]) {
+      press({ key: 'ArrowDown', ...init });
+    }
+    expect(chosen).toEqual([]);
+    act(() =>
+      $<HTMLElement>('[data-testid="perps-markets-tabs"] [aria-checked="true"], [data-testid="perps-markets-tabs"] button')!.focus(),
+    );
+    press({ key: 'ArrowDown' });
+    expect(chosen).toEqual([]);
+  });
+
+  it('does nothing outside a panel, nor with the desk’s keys switched off', () => {
+    render(<Desk />);
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    act(() => outside.focus());
+    expect(press({ key: 'ArrowDown' }).defaultPrevented).toBe(false);
+    outside.remove();
+    panelFocused();
+    savePreferences({ deskKeys: false });
+    try {
+      expect(press({ key: 'ArrowDown' }).defaultPrevented).toBe(false);
+      expect(chosen).toEqual([]);
+    } finally {
+      savePreferences({ deskKeys: true });
+    }
   });
 });

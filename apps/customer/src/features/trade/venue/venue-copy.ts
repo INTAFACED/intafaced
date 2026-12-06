@@ -121,7 +121,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Venue locks': 'The venue locks',
   'Fee role': 'Fee role',
   'Time in force': 'Time in force',
-  'Client id held': 'Client id held for retry',
+  'Sent once': 'Sent once',
+  'Sent once line': 'A retry can’t place it twice',
   'Builder approval': 'Builder fee approval',
   'Builder approved': 'Signed, up to {bps} bps',
   'Builder approval not needed': 'Not needed: this order carries no builder fee',
@@ -132,6 +133,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Builder discount rank': 'Your rank: {pct}% off our builder fee, never the venue’s',
   'Builder not approved': 'Not signed: your wallet signs an approval of up to {bps} bps before the order',
   'Approve in wallet': 'Approve our builder fee in your wallet',
+  'Approve our fee': 'Approve our fee',
+  'Order placed': 'Order placed.',
   'Confirm and sign': 'Confirm and sign',
   'Close review': 'Back',
   'Waiting wallet': 'Waiting for your wallet…',
@@ -204,6 +207,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Choose sub-account': 'Choose a sub-account.',
 
   // The trading session, on a venue whose orders a session key signs (session-signer.ts)
+  'Session ask': 'Let the desk place your orders',
   'Session title': 'Trading session',
   'Session why':
     'On {venue}, your wallet cannot sign orders on its network. A trading session key made on this device signs your orders, cancels and closes, with no wallet prompt. Your wallet signs one approval for it; the key can trade and can never withdraw or approve.',
@@ -223,6 +227,10 @@ export const venueCopy = defineCopy('trade.venue', {
   'Session line expired': 'Your trading session ended at its expiry. Start a new one to trade.',
   'Session line ended': 'Your trading session was ended. Start a new one to trade.',
   'Session line replaced': 'A newer trading session, started in another tab or device, replaced this one. Start a new one here to trade.',
+  'Session start replaces other':
+    'Your venue account already holds as many trading sessions as it allows. Starting one here ends the session started {time} on another device or browser, which then has to start again to trade.',
+  'Session start replaces here':
+    'Your venue account already holds as many trading sessions as it allows. Starting one here ends your earlier session in this browser, started {time}.',
   'Session line refused': 'The venue refused the trading session: {detail}',
   'Session refused no detail': 'The venue refused the trading session.',
   'Session rejected': 'You declined the approval in your wallet. No session was started.',
