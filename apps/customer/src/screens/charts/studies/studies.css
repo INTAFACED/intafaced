@@ -1,5 +1,5 @@
 /*
- * Studies bar and dialogs (/charts/:symbol). Only --if-* tokens: no colour values live here. In `@layer components`, with
+ * Studies bar and dialogs (/charts/:symbol). Only --lit-* roles (and the --if-space-* steps): no colour values live here. In `@layer components`, with
  * the layer order declared again so it holds in any bundle order (the same pattern as charts.css).
  */
 @layer theme, base, components, utilities;
@@ -19,11 +19,11 @@
     gap: var(--if-space-2);
     margin: 0;
     padding-block-start: var(--if-space-1);
-    font: 500 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
-    color: var(--if-fg-2);
+    font: 500 var(--lit-type-micro-size)/var(--lit-type-micro-line) var(--lit-font-ui);
+    color: var(--lit-text-2);
   }
   .st-pane-label-name {
-    color: var(--if-fg);
+    color: var(--lit-text-1);
   }
   /* The indicators drawn over the price, one a line, beside the chart's own Volume label and clear of the price scale. */
   .st-price-labels {
@@ -43,10 +43,10 @@
     flex-direction: column;
     gap: var(--if-space-2);
     padding: var(--if-space-1-5) var(--if-space-3);
-    border-top: 1px solid var(--if-line);
+    border-top: 1px solid var(--lit-line-strong);
     min-width: 0;
-    font: 500 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-fg-2);
+    font: 500 var(--lit-type-label-size)/var(--lit-type-label-line) var(--lit-font-ui);
+    color: var(--lit-text-2);
   }
   .st-bar {
     display: flex;
@@ -63,20 +63,20 @@
   .st-toggle {
     height: 26px;
     padding: 0 var(--if-space-2);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-pill);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-key);
     background: transparent;
-    color: var(--if-fg);
-    font: 500 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
+    color: var(--lit-text-1);
+    font: 500 var(--lit-type-micro-size)/var(--lit-type-micro-line) var(--lit-font-ui);
     cursor: pointer;
     white-space: nowrap;
   }
   .st-chip[data-hidden-here] {
-    color: var(--if-fg-2);
+    color: var(--lit-text-2);
     border-style: dashed;
   }
   .st-toggle[aria-pressed='true'] {
-    background: var(--if-field);
+    background: var(--lit-solid-bg-raised);
   }
   /* An indicator pane's controls, beside its legend row. */
   .st-pane {
@@ -87,16 +87,16 @@
   }
   .st-pane-button {
     padding: 0 var(--if-space-2);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-pill);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-key);
     background: transparent;
-    color: var(--if-fg);
-    font: 500 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
+    color: var(--lit-text-1);
+    font: 500 var(--lit-type-micro-size)/var(--lit-type-micro-line) var(--lit-font-ui);
     cursor: pointer;
     white-space: nowrap;
   }
   .st-pane-button:disabled {
-    color: var(--if-fg-3);
+    color: var(--lit-text-3);
     cursor: default;
   }
   .st-check {
@@ -128,11 +128,11 @@
     gap: var(--if-space-1) var(--if-space-2-5);
   }
   .st-row-name {
-    color: var(--if-fg);
+    color: var(--lit-text-1);
     font-weight: 600;
   }
   .st-row-formula {
-    color: var(--if-fg-2);
+    color: var(--lit-text-2);
   }
   .st-row-values,
   .st-value {
@@ -141,15 +141,15 @@
     flex-wrap: wrap;
   }
   .st-value-text {
-    color: var(--if-fg);
+    color: var(--lit-text-1);
     font-variant-numeric: tabular-nums;
   }
   .st-row-note,
   .st-note {
-    color: var(--if-fg-2);
+    color: var(--lit-text-2);
   }
   .st-fact {
-    color: var(--if-fg-2);
+    color: var(--lit-text-2);
   }
   .st-table {
     width: 100%;
@@ -160,10 +160,10 @@
   .st-table td {
     padding: var(--if-space-0-5) var(--if-space-1-5);
     text-align: right;
-    border-bottom: 1px solid var(--if-line);
+    border-bottom: 1px solid var(--lit-line-strong);
   }
   .st-table tr[data-poc] td {
-    color: var(--if-fg);
+    color: var(--lit-text-1);
     font-weight: 600;
   }
   .st-window {
@@ -171,8 +171,8 @@
     flex-direction: column;
     gap: var(--if-space-1-5);
     padding: var(--if-space-2);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-sm);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-control);
   }
   .st-ohlc {
     display: grid;
@@ -182,11 +182,11 @@
     font-variant-numeric: tabular-nums;
   }
   .st-ohlc dt {
-    color: var(--if-fg-2);
+    color: var(--lit-text-2);
   }
   .st-ohlc dd {
     margin: 0;
-    color: var(--if-fg);
+    color: var(--lit-text-1);
   }
   .st-window-list {
     margin: 0;
@@ -203,56 +203,55 @@
     max-height: 80vh;
     overflow-y: auto;
   }
-  .st-search,
   .st-field input,
   .st-field select {
     min-height: 32px;
     padding: 0 var(--if-space-2);
-    border: 1px solid var(--if-line);
-    border-radius: var(--if-r-sm);
-    background: var(--if-field);
-    color: var(--if-fg);
-    font: 500 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-control);
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-1);
+    font: 500 var(--lit-type-body-size)/var(--lit-type-body-line) var(--lit-font-ui);
   }
   /*
    * The colour list: each name in its colour. Where the browser lets a page draw the list, a square of the colour stands
    * beside each name, and beside the one picked.
    */
-  .st-colours option {
-    background: var(--if-field);
+  .st-colours select option {
+    background: var(--lit-solid-bg-raised);
   }
   @supports (appearance: base-select) {
-    .st-colours,
-    .st-colours::picker(select) {
+    .st-colours select,
+    .st-colours select::picker(select) {
       appearance: base-select;
     }
-    .st-colours {
+    .st-colours select {
       align-items: center;
     }
-    .st-colours::picker(select) {
-      border: 1px solid var(--if-line);
-      border-radius: var(--if-r-sm);
-      background: var(--if-field);
+    .st-colours select::picker(select) {
+      border: 1px solid var(--lit-line-strong);
+      border-radius: var(--lit-radius-control);
+      background: var(--lit-solid-bg-raised);
     }
-    .st-colours option {
+    .st-colours select option {
       min-block-size: 2rem;
     }
-    .st-colours::before,
-    .st-colours option::before {
+    .st-colours select::before,
+    .st-colours select option::before {
       content: '';
       inline-size: 1rem;
       block-size: 1rem;
-      border-radius: var(--if-r-xs);
+      border-radius: var(--lit-radius-control);
       background: currentColor;
     }
   }
   .st-field input[aria-invalid='true'] {
-    border-color: var(--if-down);
+    border-color: var(--cw-down);
   }
   .st-group h3 {
     margin: var(--if-space-2) 0 var(--if-space-1);
-    font: 600 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
-    color: var(--if-fg-2);
+    font: 600 var(--lit-type-micro-size)/var(--lit-type-micro-line) var(--lit-font-ui);
+    color: var(--lit-text-2);
   }
   .st-group ul {
     margin: 0;
@@ -267,7 +266,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--if-space-2);
-    color: var(--if-fg);
+    color: var(--lit-text-1);
   }
   .st-settings {
     display: flex;
@@ -278,8 +277,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--if-space-0-5);
-    font: 500 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
-    color: var(--if-fg-2);
+    font: 500 var(--lit-type-micro-size)/var(--lit-type-micro-line) var(--lit-font-ui);
+    color: var(--lit-text-2);
   }
   .st-shown {
     display: flex;

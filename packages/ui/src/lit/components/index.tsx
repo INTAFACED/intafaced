@@ -202,6 +202,8 @@ export type FieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
   before?: React.ReactNode;
   /** A control inside the box after the text (a Paste key). */
   after?: React.ReactNode;
+  /** The box itself, so the room can move focus to it. */
+  ref?: React.Ref<HTMLInputElement>;
 };
 
 export function Field({ label, hint, error, before, after, id, className, ...rest }: FieldProps) {
@@ -241,7 +243,8 @@ export function Field({ label, hint, error, before, after, id, className, ...res
   );
 }
 
-export type SelectOption = string | { value: string; label: string; lang?: string; dir?: 'ltr' | 'rtl' };
+/** `style`: the option's own look where the option is a value to see (a line colour drawn in its colour). */
+export type SelectOption = string | { value: string; label: string; lang?: string; dir?: 'ltr' | 'rtl'; style?: React.CSSProperties };
 
 export type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'children'> & {
   /** The words over the select (or, in a row, at its start); words a room marks with their language stay marked. */
@@ -272,7 +275,7 @@ export function Select({ label, options, onChange, hint, layout, className, ...r
               {o}
             </option>
           ) : (
-            <option key={value} value={value} lang={o.lang} dir={o.dir}>
+            <option key={value} value={value} lang={o.lang} dir={o.dir} style={o.style}>
               {o.label}
             </option>
           );

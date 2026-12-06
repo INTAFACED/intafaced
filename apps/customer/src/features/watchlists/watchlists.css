@@ -1,15 +1,24 @@
 /* The watchlist panel beside the chart. Colours and type come from the shared tokens; nothing here is a money value. */
+/* A quote's gain and loss: the desk's roles, swapped by the red-for-up preference (account/View.tsx sets data-up-color). */
+:root {
+  --wl-up: var(--lit-up);
+  --wl-down: var(--lit-down);
+}
+:root[data-up-color='red'] {
+  --wl-up: var(--lit-down);
+  --wl-down: var(--lit-up);
+}
 .wl {
   display: flex;
   flex-direction: column;
   gap: var(--if-space-2-5);
   min-width: 0;
   padding: var(--if-space-3);
-  background: var(--if-bg);
-  border: 1px solid var(--if-line);
-  border-radius: var(--if-r-md);
-  font-family: var(--if-font-ui);
-  color: var(--if-fg);
+  background: var(--lit-page);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-tile);
+  font-family: var(--lit-font-ui);
+  color: var(--lit-text-1);
 }
 .wl-head {
   display: flex;
@@ -20,7 +29,7 @@
 }
 .wl-head h2 {
   margin: 0;
-  font-size: var(--if-text-lg, var(--if-text-md));
+  font-size: var(--lit-type-heading-size);
 }
 .wl-head-actions,
 .wl-add,
@@ -34,8 +43,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--if-space-1);
-  color: var(--if-fg-2);
-  font-size: var(--if-text-xs);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
 }
 .wl-field select,
 .wl-field input,
@@ -43,10 +52,10 @@
 .wl-inline input {
   min-width: 0;
   padding: 5px var(--if-space-2);
-  background: var(--if-field);
-  color: var(--if-fg);
-  border: 1px solid var(--if-line);
-  border-radius: var(--if-r-sm, 6px);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-control);
   font: inherit;
 }
 .wl-search input {
@@ -58,15 +67,15 @@
   align-items: center;
   padding: 5px var(--if-space-2-5);
   background: transparent;
-  color: var(--if-fg);
-  border: 1px solid var(--if-line);
-  border-radius: var(--if-r-sm, 6px);
+  color: var(--lit-text-1);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-control);
   font: inherit;
-  font-size: var(--if-text-xs);
+  font-size: var(--lit-type-micro-size);
   cursor: pointer;
 }
 .wl-btn:hover:not(:disabled) {
-  background: var(--if-hover);
+  background: var(--lit-solid-bg-raised);
 }
 .wl-btn:disabled,
 .wl-btn[aria-disabled='true'] {
@@ -93,18 +102,18 @@
 }
 .wl-note {
   margin: 0;
-  color: var(--if-fg-2);
-  font-size: var(--if-text-xs);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
 }
 .wl-notice {
   margin: 0;
   padding: var(--if-space-1-5) var(--if-space-2);
-  border-radius: var(--if-r-sm, 6px);
-  border: 1px solid var(--if-line);
-  font-size: var(--if-text-xs);
+  border-radius: var(--lit-radius-control);
+  border: 1px solid var(--lit-line-strong);
+  font-size: var(--lit-type-micro-size);
 }
 .wl-notice[data-tone='warn'] {
-  color: var(--if-down);
+  color: var(--wl-down);
 }
 .wl-body {
   overflow-x: auto;
@@ -113,13 +122,13 @@
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: var(--if-text-xs);
+  font-size: var(--lit-type-micro-size);
   font-variant-numeric: tabular-nums;
 }
 .wl-table th,
 .wl-table td {
   padding: 5px var(--if-space-1-5);
-  border-bottom: 1px solid var(--if-line);
+  border-bottom: 1px solid var(--lit-line-strong);
   text-align: right;
   white-space: nowrap;
   overflow: hidden;
@@ -127,7 +136,7 @@
 }
 .wl-table thead th {
   position: relative;
-  color: var(--if-fg-2);
+  color: var(--lit-text-2);
   font-weight: 500;
 }
 .wl-table th[scope='row'],
@@ -152,12 +161,12 @@
   z-index: 1;
 }
 .wl-grip:hover {
-  background: var(--if-line);
+  background: var(--lit-line-strong);
 }
 .wl-section th {
   text-align: left;
-  background: var(--if-field);
-  color: var(--if-fg);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
 }
 .wl-collapse {
   padding: 0;
@@ -170,11 +179,11 @@
 }
 .wl-count {
   margin-left: var(--if-space-2);
-  color: var(--if-fg-2);
+  color: var(--lit-text-2);
   font-weight: 400;
 }
 .wl-symbol {
-  color: var(--if-fg);
+  color: var(--lit-text-1);
   text-decoration: none;
   font-weight: 600;
 }
@@ -185,15 +194,15 @@
   cursor: grab;
 }
 .wl-quote[data-tick='up'] {
-  color: var(--if-up);
+  color: var(--wl-up);
   transition: color var(--if-t-fast, 120ms) var(--if-ease, ease);
 }
 .wl-quote[data-tick='down'] {
-  color: var(--if-down);
+  color: var(--wl-down);
   transition: color var(--if-t-fast, 120ms) var(--if-ease, ease);
 }
 .wl-nodata {
-  color: var(--if-fg-2);
+  color: var(--lit-text-2);
   font-style: italic;
 }
 .wl-actions {
@@ -205,7 +214,7 @@
 }
 .wl-empty td {
   text-align: left;
-  color: var(--if-fg-2);
+  color: var(--lit-text-2);
 }
 .wl-sr {
   position: absolute;
@@ -224,10 +233,10 @@
   display: flex;
   justify-content: space-between;
   gap: var(--if-space-2);
-  font-size: var(--if-text-sm);
+  font-size: var(--lit-type-label-size);
 }
 .wl-stat dt {
-  color: var(--if-fg-2);
+  color: var(--lit-text-2);
 }
 .wl-stat dd {
   margin: 0;
@@ -235,5 +244,5 @@
 }
 .wl-sub {
   margin: var(--if-space-2) 0 var(--if-space-1);
-  font-size: var(--if-text-sm);
+  font-size: var(--lit-type-label-size);
 }
