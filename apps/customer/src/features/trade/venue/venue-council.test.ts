@@ -112,6 +112,23 @@ describe('the spot page in venue mode', () => {
     expect(pickVenueSpotMarket(markets, 'DOGE-USDT', true)).toBeUndefined();
   });
 
+  it('a spot address in capitals opens the venue market it names in the venue’s own case, and the address stays put (#13503)', () => {
+    // The router writes `/trade/spot/kHYPE-USDC` as KHYPE-USDC; the venue keeps the token's own case.
+    const markets = [
+      { kind: 'perpetual', symbol: 'kPEPE-PERP', baseAsset: 'kPEPE' },
+      { kind: 'spot', symbol: 'HYPE-USDC', baseAsset: 'HYPE' },
+      { kind: 'spot', symbol: 'kHYPE-USDC', baseAsset: 'kHYPE' },
+    ] as const;
+    const opened = pickVenueSpotMarket(markets, 'KHYPE-USDC', false);
+    expect(opened?.symbol).toBe('kHYPE-USDC');
+    expect(settledAddress(opened, 'KHYPE-USDC', '')).toBeNull();
+    // Never a perpetual for a spot address, and never another market when two read the same in capitals.
+    expect(pickVenueSpotMarket(markets, 'KPEPE-PERP', false)).toBeUndefined();
+    expect(
+      pickVenueSpotMarket([...markets, { kind: 'spot', symbol: 'Khype-USDC', baseAsset: 'Khype' }], 'KHYPE-USDC', false),
+    ).toBeUndefined();
+  });
+
   it('a menu click never opens a delisted, stopped, close-only or halted spot market while the venue lists an open one, and the address names the pair it opens (#11750)', () => {
     // The beta walk: the venue lists BTC-USDC, delisted on INTAFACED, and PURR-USDC open.
     const markets = [

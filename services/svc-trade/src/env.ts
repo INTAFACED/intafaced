@@ -210,6 +210,12 @@ const schema = serviceEnvSchema
        */
       PROTOCOL_URL: z.string().default(''),
       /**
+       * svc-protocol's address for one question only: which post-quantum account a wallet owns (`pqAccount.of`), the one
+       * place a send goes (J-wallet-27 #3). Blank: PROTOCOL_URL's; both blank, every send refuses
+       * trade.pq_account_check_unavailable and nothing is sent.
+       */
+      PROTOCOL_PQ_ACCOUNT_URL: z.string().default(''),
+      /**
        * svc-agents' address, for its gate on a person's own agent's order (J-agents-08 #4 #6: the person's rules and the
        * sub-accounts they gave the agent access to). Blank: every grant and agent order refuses agents.policy_unavailable.
        */

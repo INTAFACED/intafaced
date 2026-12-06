@@ -7,6 +7,8 @@ export class MemoryWalletConnectionGate {
   readonly expired = new Set<string>();
   sanctionsUnset = false;
   down = false;
+  /** Each owner's post-quantum account, by lowercase owner (J-wallet-27 #3). */
+  readonly pqAccounts = new Map<string, string>();
 
   connect(userId: string, owner: string) {
     const addr = owner.toLowerCase();
@@ -77,5 +79,16 @@ export class MemoryWalletConnectionGate {
         403,
       );
     }
+  }
+
+  async ownPqAccount(owner: string): Promise<string | null> {
+    if (this.down) {
+      throw new UserVenueDoorError(
+        'the wallet connection and sanctions check could not be completed just now, so nothing was prepared or sent',
+        'trade.wallet_connection_unavailable',
+        503,
+      );
+    }
+    return this.pqAccounts.get(owner.toLowerCase()) ?? null;
   }
 }
