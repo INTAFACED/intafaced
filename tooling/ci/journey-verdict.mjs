@@ -104,6 +104,40 @@ export const LEDGER_CLIENT = '@intafaced/ledger-client';
 export const HISTORY_MAX = 150;
 /** How long the machine sets a flaky step aside, from the first run on main where it was flaky. */
 export const SET_ASIDE_DAYS = 7;
+
+/**
+ * The verdict's summary line, its red count last, the red rows (`- ` lines) after it; `own`: a pull request's run judged
+ * alone (project-state #4385). RED_SUMMARY reads the count from either wording: the held pass reads a run's red rows
+ * by it (journeys-revive.mjs verdictReds). Planted: from #13711 (5 Dec 2026, 10:51 UTC) a pull request's run said
+ * "red: **N**." where the held pass looked only for main's wording, and read every pull request as "no verdict summary"
+ * (#13417, #14063 on 6 Dec, held by J-agents-08#7 after main had lost it: project-state#2548).
+ */
+export const redSummary = (verdict, { own }) =>
+  own
+    ? `Failing steps, and proven steps missing: ${verdict.failing}; red: **${verdict.red.length}**.`
+    : `Failing or missing steps: ${verdict.failing}; tests with no step title failing after a pass on main: ${verdict.testsFailing ?? 0}; outside the list or against its rules: **${verdict.red.length}**.`;
+/**
+ * The verdict's section naming each test with no step title that failed or was skipped in this run, by its run file, with
+ * its error's first line. It turns no verdict red (a test with no step title is judged as judge() and judgeOwn say); it
+ * is there so a red one reads as failed in the run's own summary, never as passed by a green verdict (#14160: run
+ * 47640052394 was green while J-wallet-01-custodial.pw.mjs failed). The merge seal holds a pull request that changes
+ * such a file on the same reds (journey-seal.mjs judgeTouchedRun). `runTests` is readReport()'s.
+ */
+export function stepLessLines(runTests) {
+  const rows = [];
+  for (const [f, byTitle] of Object.entries(runTests ?? {}).sort(([a], [b]) => a.localeCompare(b)))
+    for (const [title, x] of Object.entries(byTitle))
+      if (x !== 'passed') rows.push(`- ${f} › ${title}: ${x.status}: ${stripVTControlCharacters(String(x.first ?? '')).slice(0, 200)}`);
+  return [
+    `### Tests with no step title that failed or were skipped in this run: ${rows.length}`,
+    '',
+    "They don't turn this verdict red on their own; the merge seal holds a pull request that changes their file until each passes or fails the same way on main.",
+    '',
+    ...(rows.length ? rows : ['None.']),
+    '',
+  ];
+}
+export const RED_SUMMARY = /(?:; red|outside the list or against its rules): \*\*(\d+)\*\*\.$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STEP_TITLE = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)\b/;
 /** A test title's journey step (`J-tax-01#3`), or null for a test that is not a numbered step (setup, `starts:`). */
@@ -178,8 +212,8 @@ export function failureOf(tests) {
 }
 export function readReport(report) {
   const states = {};
-  // Each run file with no journey steps: { file: { title: failureOf(tests) ?? 'passed' } }. Two tests of one title in a file
-  // keep both failures, in the order the report lists them, so main's run and a head's read the same way.
+  // Each test with no step title, by its run file (a look sweep's, or a journey file's `part of #n`, `starts:` and the
+  // like): { file: { title: failureOf(tests) ?? 'passed' } }. Two tests of one title in a file keep both failures, in the order the report lists them, so main's run and a head's read the same way.
   const runTests = {};
   const files = {};
   // Tests with no step title in journey files: { key: "passed"|"flaky"|"failed"|"skipped" } by the steps' rule, and
@@ -207,19 +241,21 @@ export function readReport(report) {
         const f = String(spec.file ?? here ?? '')
           .split('/')
           .pop();
+        // Each test with no step title, in a journey file or another run file, keeps how it failed (runTests), so a
+        // file with no steps that ran red is named failed with its error, never "not run" (#14160).
+        if (RUN_FILE_NAME.test(f)) {
+          const byTitle = (runTests[f] ??= {});
+          const was = byTitle[spec.title];
+          const now = failureOf(tests) ?? 'passed';
+          byTitle[spec.title] =
+            was === undefined || was === 'passed'
+              ? now
+              : now === 'passed'
+                ? was
+                : { status: `${was.status} | ${now.status}`, first: `${was.first} | ${now.first}`, diff: [...was.diff, ...now.diff] };
+        }
         if (!PARTIAL_JOURNEY_FILE.test(f)) {
-          if (RUN_FILE_NAME.test(f)) {
-            (tests.length && tests.every(testPassed) ? partial : partialFailed).add(f);
-            const byTitle = (runTests[f] ??= {});
-            const was = byTitle[spec.title];
-            const now = failureOf(tests) ?? 'passed';
-            byTitle[spec.title] =
-              was === undefined || was === 'passed'
-                ? now
-                : now === 'passed'
-                  ? was
-                  : { status: `${was.status} | ${now.status}`, first: `${was.first} | ${now.first}`, diff: [...was.diff, ...now.diff] };
-          }
+          if (RUN_FILE_NAME.test(f)) (tests.length && tests.every(testPassed) ? partial : partialFailed).add(f);
           continue;
         }
         if (tests.length && tests.every(testPassed)) partial.add(f);
@@ -369,7 +405,7 @@ export const dependsOnLedgerClient = (m) =>
 // It counts as money, failing closed, so a touch of `svc-<x>` stays money when its TypeScript is deleted.
 const isMoneyPackage = (m) => m?.name === LEDGER_CLIENT || dependsOnLedgerClient(m) || m?.rustService === true;
 /** The money code AGENTS.md "How work flows" 8 names: packages/ledger-client, every package that depends on it directly,
- *  and svc-edge, svc-ops, svc-protocol and svc-fix. `manifests` is manifestsAt(root). Their folders, e.g. `services/svc-bank`. */
+ *  and svc-edge, svc-ops and svc-protocol. `manifests` is manifestsAt(root). Their folders, e.g. `services/svc-bank`. */
 export const moneyCodeDirs = (manifests) =>
   new Set([
     // Not a Rust service's crate: the reach is read from the JavaScript coverage, which never reaches Rust.
@@ -377,7 +413,6 @@ export const moneyCodeDirs = (manifests) =>
     'services/svc-edge',
     'services/svc-ops',
     'services/svc-protocol',
-    'services/svc-fix',
   ]);
 export function moneyRule({ journeys, slices, manifests }) {
   const money = new Set([...manifests].filter(([, m]) => isMoneyPackage(m)).map(([root]) => root));
@@ -1564,9 +1599,7 @@ function main() {
           `Pass history: left out main run ${leftOut.join(', run ')}, on commits this head does not contain. A step built on main after this branch was cut is not held against it; main's own runs still judge it.`,
         ]
       : []),
-    own
-      ? `Failing steps, and proven steps missing: ${verdict.failing}; red: **${verdict.red.length}**.`
-      : `Failing or missing steps: ${verdict.failing}; tests with no step title failing after a pass on main: ${verdict.testsFailing ?? 0}; outside the list or against its rules: **${verdict.red.length}**.`,
+    redSummary(verdict, { own }),
     '',
     ...(verdict.red.length
       ? verdict.red.map((r) => `- ${r.step}${r.money ? ' (money)' : ''}: ${r.why}`)
@@ -1582,6 +1615,7 @@ function main() {
     '',
     ...(verdict.retired.length ? verdict.retired.map((step) => `- ${step}: retired, missing now`) : ['None.']),
     '',
+    ...stepLessLines(newest?.runTests),
     `### Set aside by the machine: ${asideRows.filter((r) => r.active).length}`,
     '',
     `A step that failed, then passed on its retry, on main, is set aside for ${SET_ASIDE_DAYS} days from the first such run. It still runs and its result is below; it doesn't count as proven; its failure doesn't turn this verdict red. A money step is never set aside.`,

@@ -158,7 +158,6 @@ export function firstHeldValue(series: { dataByIndex(index: number, mismatchDire
 export function mainPoints(mode: DeskChartMode, candles: readonly Candle[], from: number, c: { up: string; down: string }): unknown[] {
   if (mode === 'heikin-ashi') return heikinAshi(candles).slice(from);
   const tail = candles.slice(from);
-  if (mode === 'columns')
-    return tail.map((x) => ({ ...toLinePoint(x), color: chartValue(x.c) >= chartValue(x.o) ? c.up : c.down }));
+  if (mode === 'columns') return tail.map((x) => ({ ...toLinePoint(x), color: chartValue(x.c) >= chartValue(x.o) ? c.up : c.down }));
   return mode === 'line' || mode === 'area' ? tail.map(toLinePoint) : tail.map(toBar);
 }

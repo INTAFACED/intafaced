@@ -18,6 +18,7 @@ import { useVenueApi } from '../../trade';
 import type { VenueStakingAccount, VenueVaultHoldings } from '../../trade';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import { isTestBuild } from '../../../shared/test-build';
+import { partnerReadOf, type PartnerRead } from './partner-read';
 import { readWallet, venueRows, walletTokens, type NodeRead, type VenueRow, type WalletRead } from './where-it-sits';
 import { PAR_ASSETS, quoteFromCandles, standing, type PartRead, type VenueMarketQuotes, type VenueQuote } from './standing';
 
@@ -96,31 +97,12 @@ function useVenueRead(owner: string) {
   );
 }
 
-/** What the partner holds for the person: every space it holds, by asset, with the partner's oldest time among them. */
-export type PartnerRead =
-  { state: 'reading' } | { state: 'unread' } | { state: 'none' } | (Extract<PartRead, { state: 'read' }> & { label: string });
+export type { PartnerRead } from './partner-read';
 
 export function usePartnerRead(): PartnerRead {
   const { api, userId } = useSession();
   const read = usePolled((signal) => api.call(BANK_SPACES_LIST, { limit: 200 }, { signal }), `standing:partner:${userId}`, READ_EVERY_MS);
-  // As Assets shows every source: the last answer stays until a newer one, and with none a failed read is unread.
-  if (!read.data) return read.failure ? { state: 'unread' } : { state: 'reading' };
-  const held = read.data.filter((space) => space.heldAt && /[1-9]/.test(space.balance));
-  const anyHeld = read.data.some((space) => space.heldAt);
-  if (!anyHeld) return { state: 'none' };
-  if (held.length === 0) {
-    const first = read.data.find((space) => space.heldAt)!.heldAt!;
-    return { state: 'read', label: first.label, asOf: first.asOf, rows: [] };
-  }
-  const byAsset = new Map<string, bigint>();
-  for (const space of held) byAsset.set(space.assetId, (byAsset.get(space.assetId) ?? 0n) + parseAmount(space.balance));
-  const asOf = held.map((space) => space.heldAt!.asOf).sort()[0]!;
-  return {
-    state: 'read',
-    label: held[0]!.heldAt!.label,
-    asOf,
-    rows: [...byAsset].map(([asset, amount]) => ({ asset, amount: formatAmount(amount) })),
-  };
+  return partnerReadOf(read.data, read.failure);
 }
 
 /** The published prices, or `failed` when svc-ops did not answer (then nothing is valued, and the room says so). */
