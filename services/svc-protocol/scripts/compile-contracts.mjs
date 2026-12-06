@@ -51,13 +51,22 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { collectSources, computeSourceHash, EXPECTED_SOLC, OUT_DIR, SETTINGS, SUITES, suiteSources } from './contract-sources.mjs';
+import {
+  collectSources,
+  computeSourceHash,
+  EXPECTED_SOLC,
+  OUT_DIR,
+  SETTINGS,
+  SUITES,
+  suiteSettings,
+  suiteSources,
+} from './contract-sources.mjs';
 
 const require = createRequire(import.meta.url);
 const solc = require('solc');
 
-function compile(sources) {
-  const output = JSON.parse(solc.compile(JSON.stringify({ language: 'Solidity', sources, settings: SETTINGS })));
+function compile(sources, settings) {
+  const output = JSON.parse(solc.compile(JSON.stringify({ language: 'Solidity', sources, settings })));
   return {
     output,
     errors: (output.errors ?? []).filter((e) => e.severity === 'error'),
@@ -77,8 +86,10 @@ let written = 0;
 
 for (const suite of SUITES) {
   const sources = suiteSources(suite, all);
-  const sourceHash = computeSourceHash(sources);
-  const { output, errors, warnings } = compile(sources);
+  const settings = suiteSettings(suite);
+  const { evmVersion } = settings;
+  const sourceHash = computeSourceHash(sources, EXPECTED_SOLC, suite.settings ?? {});
+  const { output, errors, warnings } = compile(sources, settings);
 
   if (suite.expect === 'fails') {
     const signature = errors.map((e) => e.formattedMessage ?? e.message).join('\n');
@@ -117,6 +128,8 @@ for (const suite of SUITES) {
       // Interfaces and internal-only libraries compile to empty bytecode.
       // Writing them would be an artefact nobody can deploy.
       if (bytecode === '0x') continue;
+      // Through the IR, an internal-only library still compiles, to a stub with no functions: not written either.
+      if (artefact.abi.length === 0 && new RegExp(`^library ${contractName}\\b`, 'm').test(sources[sourceName].content)) continue;
       // MemeLaunch compiles LaunchLpLock to `new` it; vaults owns the artefact.
       if (suite.name === 'meme' && contractName === 'LaunchLpLock') continue;
 
@@ -129,7 +142,7 @@ for (const suite of SUITES) {
             sourceName,
             suite: suite.name,
             solcVersion: EXPECTED_SOLC,
-            evmVersion: SETTINGS.evmVersion,
+            evmVersion,
             optimizer: SETTINGS.optimizer,
             sourceHash,
             abi: artefact.abi,

@@ -55,16 +55,18 @@ describe.skipIf(!reachable)('PqAccountFactory on chain (J-wallet-27)', () => {
     clients = await devSuiteClients(import.meta.url, rpcUrl);
     chain = clients.publicClient;
     chainId = await clients.publicClient.getChainId();
-    const { abi, bytecode } = loadArtifact('PqAccountFactory');
-    const hash = await clients.walletClient.deployContract({
-      abi,
-      bytecode,
-      args: [],
-      account: clients.walletClient.account!,
-      chain: clients.walletClient.chain,
-    });
-    const receipt = await clients.publicClient.waitForTransactionReceipt({ hash });
-    setting = { factory: receipt.contractAddress!, relayUrl: 'http://relayer.invalid' };
+    const deploy = async (name: 'PqSignatureVerifier' | 'PqAccountFactory', args: unknown[]) => {
+      const { abi, bytecode } = loadArtifact(name);
+      const hash = await clients.walletClient.deployContract({
+        abi,
+        bytecode,
+        args,
+        account: clients.walletClient.account!,
+        chain: clients.walletClient.chain,
+      });
+      return (await clients.publicClient.waitForTransactionReceipt({ hash })).contractAddress!;
+    };
+    setting = { factory: await deploy('PqAccountFactory', [await deploy('PqSignatureVerifier', [])]), relayUrl: 'http://relayer.invalid' };
     sent = [];
   });
 
