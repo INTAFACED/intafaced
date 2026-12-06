@@ -451,6 +451,7 @@ test(`${J} #6 a second person approves; the new parent applies from then; approv
 
 test(`${J} #7 my relationship screen shows the referrer and the date; with no fee for the period it ends and stops earning`, async ({
   page,
+  stepPicture,
 }) => {
   const { referrer, friend } = state('referrer', 'friend');
   const referrerId = (await identity(referrer, 'affiliates.createShare')).data.referrerId;
@@ -519,6 +520,8 @@ test(`${J} #7 my relationship screen shows the referrer and the date; with no fe
   await expect(ended.locator('[title]').first()).toHaveAttribute('title', referrerId);
   await expect(ended.locator('time').last()).toHaveAttribute('datetime', lapse.ended.lapsedAt);
   await expect(ended.getByText('It ended after 1 hour with no fee from you.')).toBeVisible();
+  // The step's picture is this relationship screen, taken before the re-attach below leaves it for the invitation page.
+  await stepPicture();
 
   // The window runs again from the lapse, so the friend can be attached through a link again.
   const window = (await (await api(friend)).get('/api/identity/trpc/affiliates.attachWindow')).body.result.data;
