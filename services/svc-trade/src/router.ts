@@ -43,7 +43,7 @@ import {
 } from '@intafaced/contracts/trpc';
 import { AuthError, requireTier, TIER_ORDER, type Principal } from '@intafaced/auth';
 import { checkAccess } from '@intafaced/config';
-import { formatAmount, parseAmount, InsufficientFundsError, LedgerError } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, LedgerError } from '@intafaced/ledger-client';
 import { publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
 import { orderSideSchema, timeInForceSchema } from '@intafaced/contracts/order-enums';
 import { TradeError, type FillRecord, type Market, type OrderRecord, type TimeInForce } from './spot/types.js';
@@ -428,10 +428,6 @@ export function toTrpcError(err: unknown): TRPCError {
       cause: err,
     });
   }
-  if (err instanceof InsufficientFundsError) {
-    return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-  }
-
   if (
     err instanceof FillsMineLimitUnsetError ||
     err instanceof OrderHistoryLimitUnsetError ||

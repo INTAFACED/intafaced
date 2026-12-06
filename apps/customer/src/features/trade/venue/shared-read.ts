@@ -1,6 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 import type { ApiResult } from '../../../shared/api';
-import { READ_STALE } from './poll';
+import { READ_STALE, READS_HELD } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
 import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
 
@@ -16,7 +16,8 @@ import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from '
  * read's refusal (cleared by a good one), a load that answers null clears the data, and `reload` reads again now (for
  * every panel on that key). The last good answer stays only as long as `data/poll.ts` keeps one: past
  * max(30 s, 3 intervals) with no good answer, the data goes and the failure stays (READ_STALE when no read has failed
- * yet: a read that hangs, or a laptop that slept), so a figure on screen is never older than that. A key names one read: two call sites that pass the same key must load the same thing. A
+ * yet: a read that hangs, or a laptop that slept), so a figure on screen is never older than that. A read the venue's rate
+ * limit holds (READS_HELD) is no answer at all: nothing is published, and the next tick reads again. A key names one read: two call sites that pass the same key must load the same thing. A
  * load only reads: only one subscriber's load runs, so a load that sets its caller's state or calls back its caller acts for
  * one panel alone, and such a read keeps `usePolled`.
  *
@@ -202,6 +203,8 @@ async function read(entry: Entry, signal: AbortSignal) {
         entry.live.early = null;
         takeLive(entry, entry.live, early);
       }
+    } else if (result.code === READS_HELD) {
+      return;
     } else publish(entry, fresh(entry) ? entry.snapshot.data : null, result);
   } catch {
     return;
