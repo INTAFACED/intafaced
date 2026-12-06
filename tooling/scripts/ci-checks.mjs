@@ -456,7 +456,7 @@ export async function runCiChecks({ base = 'origin/main', list = false, log = co
     notChecked.push(gates.notChecked);
     log(`  ~ gates: ${gates.notChecked}`);
   } else step('gates', gates.ok, 'a doctrine gate (above)');
-  // CI's gates job also runs Look drift with main's rules (ci.yml "Look drift (rules from main)"), which needs only git.
+  // CI's Rules from main job also runs Look drift (ci.yml "Look drift (rules from main)"), which needs only git.
   // Its other guards (test-diff, journey baseline, journey list, the reach map) read the pull request or a token: CI's.
   let drift = null;
   try {

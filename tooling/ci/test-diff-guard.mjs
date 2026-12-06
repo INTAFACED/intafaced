@@ -98,7 +98,7 @@ const TOLERANCE = /\b(maxDiffPixels|maxDiffPixelRatio)\s*:\s*([\d.]+)/g;
 const BROWSER_TOLERANCE = /\b(maxDiffPixels|maxDiffPixelRatio|threshold)\s*:\s*([\d.]+)/g;
 /** What an undeclared finding tells the builder: the CI step reads the live description, but only on a run. */
 export const UNDECLARED_HINT =
-  'If a change is intended, say why in the PR description on a line starting "Test-change:", then re-run the Doctrine gates job: an edit to the description starts no CI run.';
+  'If a change is intended, say why in the PR description on a line starting "Test-change:", then re-run the Rules from main job: an edit to the description starts no CI run.';
 export const DECLARED = /^\s*Test-change:\s*\S.{7,}$/m;
 
 const count = (lines) => lines.reduce((n, l) => n + (l.match(ASSERT)?.length ?? 0), 0);
