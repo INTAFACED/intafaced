@@ -11,7 +11,7 @@ import { api } from './stack.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { TEST_VENUE_DEPOSIT_ADDRESS } from '../../../../tooling/scripts/local-test-venue.mjs';
-import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueRecord } from './venue.mjs';
+import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueBalance, venueRecord } from './venue.mjs';
 import { claimCoverUnits } from './claim-cover.mjs';
 
 const ASSET = 'USDC';
@@ -222,8 +222,9 @@ export function rewardFunds({ J, RUN, operators }) {
 
   /**
    * Pays INTAFACED's TEST rewards wallet from our own TEST builder fees: the file's TEST trader sends the TEST venue's
-   * deposit address on the chain as much TEST USD as our unclaimed builder fees (so the venue holds tokens to pay the
-   * sweep's withdrawal of them, a retry's claim of an earlier attempt's fees included: claim-cover.mjs), then the TEST
+   * deposit address on the chain as much TEST USD as our unclaimed builder fees and what our builder account already
+   * holds free there (so the venue holds tokens to pay the sweep's withdrawal, a retry's claim of an earlier attempt's
+   * fees included: claim-cover.mjs), then the TEST
    * venue records a claim of those fees (its TEST claim control). svc-trade books the claim collected and sweeps what
    * our builder account holds above the TEST float to the rewards wallet.
    */
@@ -240,8 +241,11 @@ export function rewardFunds({ J, RUN, operators }) {
     const totals = await venueRecord(traderOwner, '/builder-totals', { builder });
     expect(totals.value, 'the TEST venue reports its builder totals').toMatchObject({ known: true });
     const unclaimed = totals.value.value.assets.find((a) => a.asset === ASSET)?.unclaimed ?? '0';
-    const cover = claimCoverUnits(unclaimed);
-    expect(cover, `our ${ASSET} builder fees unclaimed at the TEST venue: ${unclaimed}`).toBeGreaterThan(0n);
+    expect(claimCoverUnits(unclaimed), `our ${ASSET} builder fees unclaimed at the TEST venue: ${unclaimed}`).toBeGreaterThan(0n);
+    // The sweep withdraws what our builder account holds above the float once the claim lands, so what it already holds
+    // free (a float, or anything an earlier sweep left) is covered too.
+    const free = (await venueBalance(builder, ASSET)).free;
+    const cover = claimCoverUnits(unclaimed, free);
     // Each TEST funding gives the trader 100 TEST USD (and its gas): as many as the cover needs, at most MAX_FUNDINGS.
     for (let i = 0; i === 0 || (await chainUsd(traderOwner)) < cover; i += 1) {
       expect(i, `the TEST trader holds less than the ${cover} TEST USD units to cover after ${MAX_FUNDINGS} fundings`).toBeLessThan(

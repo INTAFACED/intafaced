@@ -24,11 +24,17 @@ describe('claimCoverUnits', () => {
     expect(claimCoverUnits('3')).toBe(3_000_000n);
   });
 
+  it('covers what our builder account already holds free too: the float, or anything an earlier sweep left', () => {
+    expect(claimCoverUnits('8.9985', '2')).toBe(10_998_500n);
+    expect(claimCoverUnits('8.9985', '0.0000001')).toBe(8_998_501n);
+  });
+
   it('is zero when nothing is unclaimed', () => {
     expect(claimCoverUnits('0')).toBe(0n);
   });
 
   it('refuses a negative or malformed amount', () => {
     for (const bad of ['-1', '', '1e3', 'abc', null, undefined]) expect(() => claimCoverUnits(bad)).toThrow();
+    expect(() => claimCoverUnits('1', '-2')).toThrow();
   });
 });

@@ -9,16 +9,21 @@
 /** TEST USD's decimals on the stack's TEST chain. */
 const TOKEN_DECIMALS = 6;
 
-/**
- * The TEST USD units (6 decimals) to put behind a claim of `unclaimed`, the TEST venue's own unclaimed builder fee in
- * USDC (a decimal string, from its `/builder-totals`): every unclaimed fee, whichever attempt or file earned it, rounded
- * up to a whole unit, so whatever the sweep withdraws of the claim can be paid on the chain. Zero when nothing is
- * unclaimed; a negative or malformed amount throws.
- */
-export function claimCoverUnits(unclaimed) {
-  const text = String(unclaimed ?? '').trim();
-  if (!/^\d+(\.\d+)?$/.test(text)) throw new Error(`claimCoverUnits: ${JSON.stringify(unclaimed)} is not a non-negative decimal`);
+/** `amount`, a non-negative decimal string, in TEST USD units, rounded up to a whole unit. */
+function unitsUp(amount) {
+  const text = String(amount ?? '').trim();
+  if (!/^\d+(\.\d+)?$/.test(text)) throw new Error(`claimCoverUnits: ${JSON.stringify(amount)} is not a non-negative decimal`);
   const [whole, frac = ''] = text.split('.');
   const kept = BigInt(whole + frac.slice(0, TOKEN_DECIMALS).padEnd(TOKEN_DECIMALS, '0'));
   return /[1-9]/.test(frac.slice(TOKEN_DECIMALS)) ? kept + 1n : kept;
+}
+
+/**
+ * The TEST USD units (6 decimals) to put behind a claim of `unclaimed`, the TEST venue's own unclaimed builder fee in
+ * USDC (a decimal string, from its `/builder-totals`), when our builder account already holds `free` USDC there: the
+ * sweep withdraws at most both less the float, so both are covered, each rounded up to a whole unit, whichever attempt
+ * or file earned them. Zero when both are zero; a negative or malformed amount throws.
+ */
+export function claimCoverUnits(unclaimed, free = '0') {
+  return unitsUp(unclaimed) + unitsUp(free);
 }
