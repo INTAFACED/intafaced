@@ -536,6 +536,8 @@ function heldIo({ main, prs, update = 202, message, changed = new Set(), mergeab
       updateBranch: async (pr) => (calls.updated.push(pr.number), { ok: update >= 200 && update < 300, status: update, message }),
       rebaseBranch: async (pr) => (calls.rebased.push(pr.number), { ok: update >= 200 && update < 300, status: update, message }),
       pull: async (n) => ({ number: n, mergeable }),
+      // A green head's seal: passed, so no carry is walked (carriedCase sets it red).
+      sealRed: async () => false,
       testsChangedSince: async (head, mainSha, ids) => {
         calls.changedReads.push([head, mainSha, ids]);
         if (changed instanceof Error) throw changed;
@@ -598,6 +600,9 @@ test("verdictReds reads the verdict's red rows in either wording it writes, a pu
     .replaceAll('x ', '2026-12-06T08:43:46.0000000Z ');
   assert.deepEqual(verdictReds(mainLog), rows);
   assert.equal(verdictReds(ownVerdictLog([]).replace('red: **0**', 'red: **1**')), null, 'a count the rows do not match is no summary');
+  // An earlier line in the same wording (a test's output before the verdict) never stands for the verdict below it.
+  const own = ['J-academy-16#5 (money): proven on main, failing in this run'];
+  assert.deepEqual(verdictReds(`${ownVerdictLog(rows)}\n${ownVerdictLog(own)}`), own);
 });
 
 test("a pull request's own red run, held only by a step main has lost, gets a fresh head", async () => {
@@ -614,15 +619,14 @@ test("a pull request's own red run, held only by a step main has lost, gets a fr
 // for the run on c7faa70af2 it carries and went green in 42 s; the seal read that carried run, red only on J-agents-08#7,
 // a step main had red until its revert. The held pass read the head's green run alone and skipped it.
 const CARRIED_SHA = 'c7faa70af2'.padEnd(40, 'a');
-const carryWaitJobs = [
+const greenJobs = [
   { id: 1, name: 'Journeys (shard 1 of 32)', conclusion: 'skipped', steps: [] },
-  { id: 3, name: 'Wait for the runs this head carries', conclusion: 'success', steps: [] },
   { id: 2, name: 'Real-app journeys', conclusion: 'success', steps: [] },
 ];
-function carriedCase({ compare, wait = 'success' } = {}) {
+function carriedCase({ compare, sealRed = true } = {}) {
   const headRun = heldPrRun({ id: 43400000200, run_number: 4612, conclusion: 'success', created_at: '2026-11-13T00:40:00Z' });
   const carriedRun = heldPrRun({ id: 43332027271, run_number: 4495, head_sha: CARRIED_SHA });
-  const jobs = carryWaitJobs.map((j) => (j.id === 3 ? { ...j, conclusion: wait } : j));
+  const jobs = greenJobs;
   const { io, calls } = heldIo({
     main: [RED_MAIN, GREEN_MAIN],
     prs: [
@@ -640,6 +644,7 @@ function carriedCase({ compare, wait = 'success' } = {}) {
       return { status: 'ahead', files: [{ filename: 'apps/customer/src/app/kit-rooms.test.ts', status: 'modified' }] };
     });
   io.blobText = async () => null;
+  io.sealRed = async (sha) => (assert.equal(sha, PR_SHA), sealRed);
   return { io, calls };
 }
 
@@ -650,10 +655,11 @@ test("a green head that carries an earlier commit's run red only on main's lost 
   assert.match(lines[0], /#14018: run 4495 red only on J-campaigns-01#2, .* 4600 is no longer red on; branch updated from main/);
 });
 
-test("a carried run is read only when the head's run waited for it, and a carry that can't be read leaves it as it is", async () => {
-  const notWaited = carriedCase({ wait: 'skipped' });
-  assert.deepEqual(await heldTick({ repo: REPO, now: H_NOW, io: notWaited.io }), []);
-  assert.deepEqual(notWaited.calls.updated, []);
+test("a carried run is read only when the head's seal is red, and a carry that can't be read leaves it as it is", async () => {
+  const sealGreen = carriedCase({ sealRed: false });
+  sealGreen.io.prCommits = async () => assert.fail('a head its seal passes is not walked');
+  assert.deepEqual(await heldTick({ repo: REPO, now: H_NOW, io: sealGreen.io }), []);
+  assert.deepEqual(sealGreen.calls.updated, []);
   const unread = carriedCase({
     compare: async () => {
       throw new Error('GitHub 502 on GET /compare');

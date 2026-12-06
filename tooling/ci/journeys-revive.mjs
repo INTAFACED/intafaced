@@ -172,7 +172,8 @@ export function verdictReds(log) {
   const lines = String(log)
     .split('\n')
     .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, '').replace(/\r$/, ''));
-  const at = lines.findIndex((l) => RED_SUMMARY.test(l));
+  // The last one: the verdict prints its summary after its own tests' output.
+  const at = lines.findLastIndex((l) => RED_SUMMARY.test(l));
   if (at < 0) return null;
   const n = Number(lines[at].match(RED_SUMMARY)[1]);
   const rows = [];
@@ -408,8 +409,8 @@ export async function heldTick({ repo, now, io }) {
     const runs = [...(listed.get(pr.head.sha) ?? (await io.headRuns(pr.head.sha)))].sort((a, b) => b.run_number - a.run_number);
     let run = runs[0];
     let carried = [];
-    // A green head whose run waited for the runs it carries is sealed on those runs too (carriedRed).
-    if (run?.status === 'completed' && GREEN.includes(run.conclusion) && (await io.jobs(run)).some(waitedForCarried))
+    // A green head the seal holds red may be sealed on an earlier commit's run it carries (carriedRed).
+    if (run?.status === 'completed' && GREEN.includes(run.conclusion) && (await io.sealRed(pr.head.sha)))
       ({ run, carried } = await carriedRed(pr, io));
     if (!run || run.status !== 'completed' || run.conclusion !== 'failure') continue;
     const jobs = await io.jobs(run);
@@ -439,14 +440,10 @@ export async function heldTick({ repo, now, io }) {
   return out;
 }
 
-/** The journeys run's job that runs only when the head left out journeys an earlier commit's run it carries runs
- *  (real-app-journeys.yml `carry-wait`): the one sign, from the run alone, that the seal reads another run for the head. */
-export const CARRY_WAIT_JOB = 'Wait for the runs this head carries';
-const waitedForCarried = (j) => j.name === CARRY_WAIT_JOB && j.conclusion === 'success';
-
 /**
  * A head whose own journeys run is green may still be sealed red by an earlier commit's run it carries (journey-carry.mjs
- * carriedHeads, read as the seal reads it: journey-seal.mjs sealPull): its own run then only waits for that one. Returns
+ * carriedHeads, read as the seal reads it: journey-seal.mjs sealPull), finished before the push or after it. Read only for
+ * a head whose seal is red (io.sealRed), so an armed head that is green costs one read. Returns
  * the newest red finished run on the carried commits, newest commit first, with the carried shas ({ run: null } when
  * none, or when the carry can't be read: the pull request is left as it is, as before). Planted: #14018 on 6 Dec 2026,
  * head 67fd4fc270 green in 42 s, sealed red by run 47627958229 on c7faa70af2, red only on J-agents-08#7, which main had
@@ -952,12 +949,21 @@ export function githubIo(repo, { writeToken } = {}) {
       }
       return out;
     },
+    // Whether the head's newest CI merge seal check (its workflow's or its App's) ended red.
+    sealRed: async (sha) =>
+      (
+        (await gh('GET', `/repos/${repo}/commits/${sha}/check-runs?check_name=${encodeURIComponent(SEAL_WORKFLOW)}&filter=latest`)).json
+          ?.check_runs ?? []
+      ).some((c) => c.status === 'completed' && c.conclusion === 'failure'),
     compare: async (base, head) => (await gh('GET', `/repos/${repo}/compare/${base}...${head}?per_page=250`)).json,
     blobText: async (path, ref) => {
       const [owner, name] = repo.split('/');
       const query =
         'query($o: String!, $n: String!, $e: String!) { repository(owner: $o, name: $n) { object(expression: $e) { ... on Blob { text isTruncated isBinary } } } }';
       const got = (await gh('POST', '/graphql', { query, variables: { o: owner, n: name, e: `${ref}:${path}` } })).json;
+      // GraphQL answers a spent budget with 200 and RATE_LIMITED: a refusal, which stops the pass (isRefusal).
+      if (got?.errors?.some((e) => e?.type === 'RATE_LIMITED'))
+        throw new Error('GitHub 403 on POST /graphql: RATE_LIMITED, stopping, not retrying');
       if (got?.errors?.length) throw new Error('GraphQL: the file could not be read');
       const b = got?.data?.repository?.object;
       return typeof b?.text === 'string' && !b.isTruncated && !b.isBinary ? b.text : null;
