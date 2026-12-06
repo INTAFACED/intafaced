@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Bar replay on the desk chart (#13043, J-charts-desk-08 #5: "Starts bar replay 100 bars back at 4x → The chart moves
+// Bar replay on the desk chart (J-charts-desk-08 #5: "Starts bar replay 100 bars back at 4x → The chart moves
 // forward one bar at a time; the real data is untouched"): from the panel menu the chart is cut a number of bars back and
 // moves forward one bar at a time; the venue's bars are drawn again, unchanged, on exit; a start deeper than the bars held
 // is refused in words; and the chart's order entry is off while past bars are shown. The harness is
@@ -242,8 +242,6 @@ const draw = (testId = 'perps-chart') =>
   );
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
 const press = (el: Element) => act(() => (el as HTMLElement).click());
-
-const plot = () => document.querySelector('[data-testid="perps-chart"] [data-testid="pc-host"]');
 
 const pickFromMenu = (item: string) => {
   press(document.querySelector('[data-testid="perps-chart"] button[aria-label="Panel menu"]')!);
