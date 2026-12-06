@@ -206,6 +206,7 @@
   { "path": "dailyLoss.off", "type": "mutation", "caller": "scope" },
   { "path": "dailyLoss.set", "type": "mutation", "caller": "scope" },
   { "path": "entryExits.list", "type": "query", "caller": "scope" },
+  { "path": "facts.coin", "type": "query", "caller": "public" },
   { "path": "fills.forOrder", "type": "query", "caller": "scope" },
   { "path": "fills.mine", "type": "query", "caller": "scope" },
   { "path": "forex.assertProductionListing", "type": "mutation", "caller": "scope" },
