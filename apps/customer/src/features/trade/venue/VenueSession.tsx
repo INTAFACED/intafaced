@@ -1,5 +1,7 @@
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
+import { Sheet } from '@intafaced/ui/lit/templates';
+import { uiCopy } from '../../../shared/ui-copy';
 import {
   bindLiveKey,
   createTradingSessionApi,
@@ -223,6 +225,17 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** "Let the desk place your orders": the session's one approval, asked over the ticket at the person's first order. */
+export function ApproveDeskSheet({ onClose, ...panel }: { session: DeskSession; owner: string; status: VenueUp; onClose: () => void }) {
+  const { t } = venueCopy.useCopy();
+  const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
+  return (
+    <Sheet open title={t('Session ask')} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
+      <VenueSessionPanel {...panel} />
+    </Sheet>
   );
 }
 

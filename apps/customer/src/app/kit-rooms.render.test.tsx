@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,5 +92,48 @@ describe('Business banking renders outside the older wrapper', () => {
   it('a room not yet on the kit keeps the older wrapper', async () => {
     const room = await open('/bank/statements');
     expect(room.closest('.legacy-room')).not.toBeNull();
+  });
+});
+
+// Issue 13988: the trading tools (bots, copy, calendar, news, orders, risk, screener, staking, vaults, downloads, lead
+// apply) and the Blueprint crew draw only the kit's parts and templates; the Bots room's sheet read old token names, and
+// the news, calendar and order history rooms drew raw controls.
+describe('the trading tools and the Blueprint crew render outside the older wrapper', () => {
+  it.each([
+    '/blueprint/crew',
+    '/trade/bots',
+    '/trade/bots/signals/publish',
+    '/copy/lead/apply',
+    '/trade/calendar',
+    '/trade/copy',
+    '/trade/markets/downloads',
+    '/trade/news',
+    '/trade/orders',
+    '/trade/orders?product=futures',
+    '/trade/risk',
+    '/trade/screener',
+    '/trade/staking',
+    '/trade/vaults',
+  ])('%s', async (path) => {
+    const room = await open(path);
+    expect(room.closest('.legacy-room, .if-business')).toBeNull();
+    expect(host.querySelector('main .legacy-room, main .if-business')).toBeNull();
+  });
+
+  it('a trade room not yet on the kit keeps the older wrapper', async () => {
+    const room = await open('/trade/analytics/BTC-USDT');
+    expect(room.closest('.legacy-room')).not.toBeNull();
+  });
+
+  it("the Copy and Bots rooms' sheet reads no old token name", () => {
+    const css = readFileSync(join(import.meta.dirname, '../screens/trade/copybots/copybots.css'), 'utf8');
+    expect(css.match(/--if-(?:fg|line|r|text|leading|font|lime|panel|warn|error)[a-z0-9-]*/g) ?? []).toEqual([]);
+  });
+
+  it('the news, calendar and order history rooms draw no raw control', () => {
+    for (const file of ['../features/trade/news/NewsRooms.tsx', '../features/trade/orders/OrderHistoryRoom.tsx']) {
+      const source = readFileSync(join(import.meta.dirname, file), 'utf8');
+      expect(source.match(/<(?:select|input|textarea|button)\b/g) ?? [], file).toEqual([]);
+    }
   });
 });
