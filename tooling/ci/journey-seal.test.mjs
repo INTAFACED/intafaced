@@ -4895,8 +4895,12 @@ test("touched journeys: a step-less run file whose every red fails the same way 
     );
     assert.doesNotMatch(w.lines.join('\n'), /run them by hand|no finished Real-app journeys run on this exact head ran/);
   }
-  // The same red on main's run is inherited; the file run clean is covered as before.
-  assert.equal((await wTouched(wRed, async () => ({ at: '9 on dddddddddd', runTests: wRed.runTests }))).ok, true);
+  // The same red on main's run is never passed over for a journey file (only a look sweep's is, decision PR #3859); the
+  // file run clean is covered as before.
+  const wSame = await wTouched(wRed, async () => ({ at: '9 on dddddddddd', runTests: wRed.runTests }));
+  assert.equal(wSame.ok, false, wSame.lines.join('\n'));
+  assert.deepEqual(wSame.kinds, ['yours']);
+  assert.match(wSame.lines[0], /a journey file's test, never passed over as main's/);
   const wClean = await wTouched(custodial('expected'), async () => assert.fail('main is read only for a red step-less file'));
   assert.equal(wClean.ok, true, wClean.lines.join('\n'));
   // A file no run on the head ran is still sent to a hand run.

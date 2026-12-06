@@ -516,7 +516,7 @@ export async function countJobs(runs, jobsOf) {
  * (the pull request's head branch) that run just those and each start (dispatchCommands). A run still going holds it, a
  * cancelled or skipped run says nothing, and a report or verdict that can't be read fails closed.
  * A touched run file with no journey steps (a look sweep, `registry-blockers.pw.mjs`, or a journey file of `part of #n`
- * tests, `J-wallet-01-custodial.pw.mjs`) is covered only by a run that ran it clean, or by runs whose every red test in it fails the same way on main's newest finished full run that this head
+ * tests, `J-wallet-01-custodial.pw.mjs`) is covered only by a run that ran it clean, or, for a look sweep alone, by runs whose every red test in it fails the same way on main's newest finished full run that this head
  * contains (`mainRunTests()`: sameFailure, sealPull): a test main's own run already fails the same way holds no pull request
  * (project-state decision PR #3859).
  * A test that passes there, isn't there (new), or fails another way (changed) still holds the file. (#13228's seal run
@@ -672,7 +672,7 @@ export async function judgeTouchedRun({
     if (covered.length) read.push(`${where} ran ${covered.join(', ')} clean`);
   }
   // A run file with no journey steps (a look sweep, or a journey file of `part of #n` tests) that a run here ran: covered
-  // only when its every red fails the same way on main's run (judgeTouchedRun's doc). Otherwise it ran and failed, and is
+  // only when it ran clean or, for a look sweep alone, its every red fails the same way on main's run (judgeTouchedRun's doc). Otherwise it ran and failed, and is
   // named failed with its errors, never sent to a hand run (#14160: run 47640052394 failed J-wallet-01-custodial.pw.mjs,
   // and the seal asked for it to be run by hand).
   const own = [];
@@ -686,15 +686,18 @@ export async function judgeTouchedRun({
     }
     for (const f of stepLess) {
       const onMain = ref.runTests?.[f];
+      // A journey file's red is never main's to pass over: decision PR #3859 covers look sweeps alone, and a red journey
+      // or custody test holds the pull request that changes its file, as a red step does (AGENTS.md floor 5).
+      const journeyFile = JOURNEY_TEST.test(`apps/customer/tests/real-app/${f}`);
       const mine = [];
       const inherited = new Set();
       for (const { rep, where } of reps)
         for (const [title, x] of Object.entries(rep.runTests?.[f] ?? {}))
           if (x === 'passed') continue;
-          else if (onMain && sameFailure(onMain[title], x)) inherited.add(title);
+          else if (onMain && !journeyFile && sameFailure(onMain[title], x)) inherited.add(title);
           else
             mine.push(
-              `${title} (${where}: ${printable(x.first).slice(0, 160)}; ${!onMain ? 'not compared with main' : onMain[title] === undefined ? 'not on main' : onMain[title] === 'passed' ? 'passes on main' : 'fails another way on main'})`,
+              `${title} (${where}: ${printable(x.first).slice(0, 160)}; ${journeyFile ? "a journey file's test, never passed over as main's" : !onMain ? 'not compared with main' : onMain[title] === undefined ? 'not on main' : onMain[title] === 'passed' ? 'passes on main' : 'fails another way on main'})`,
             );
       if (mine.length) {
         if (!onMain) read.push(`${f}'s red tests count: ${ref.none ?? `main's run ${ref.at} didn't run ${f}`}`);
