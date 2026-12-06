@@ -393,6 +393,9 @@ test(`${J} #6 on our own ledger: a brand-new account's Get started list has regi
     expect(open.deposit.href).toBe('/uc/recharge');
     expect(open.trade.href).toBe('/trade/buy');
     expect(open.alert.href).toBe('/notifications?view=alerts');
+    // Identity verification is not among them: no step of the tile is it, and none leads to Verification.
+    expect(Object.keys(open)).not.toContain('verify');
+    await expect(page.locator('section[aria-labelledby="home-started-title"] a[href^="/verification"]')).toHaveCount(0);
     await expect(page.getByTestId('home-started__count')).toHaveText('1 of 5 done');
 
     // Nothing is kept in the browser: with its storage cleared, the same steps come back from the account.

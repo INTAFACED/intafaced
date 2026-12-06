@@ -8,7 +8,7 @@ import { memo, useMemo, useState, type PointerEvent as ReactPointerEvent, type R
 import type { OrderBook } from '@intafaced/exchange-contract/schemas';
 import type { Order } from '../../../features/trade/trade-api';
 import type { Preferences } from '../../../shared/preferences';
-import { Bone, Button, HIDDEN_MASK, StateBlock } from '@intafaced/ui/lit';
+import { Bone, Button, Checkbox, HIDDEN_MASK, Select, StateBlock } from '@intafaced/ui/lit';
 import { fmtAmount, fmtPct, fmtPrice, refusalCopy, type Loadable } from '../../../data';
 import { useQueuePosition, useTape } from './data';
 import { useNow } from './hooks';
@@ -36,6 +36,7 @@ import { placesOf } from './text';
 import { depthGeometry } from '../chart/depth-geometry';
 import { clockSeconds } from './time';
 import { useDeskView } from '../futures/desk-view';
+import { TextField } from '@intafaced/ui/lit/templates';
 
 export interface LadderPick {
   side: 'buy' | 'sell';
@@ -148,7 +149,8 @@ function Ladder<O extends WorkingOrder>({
                 </span>
               ) : null}
               <span role="gridcell" className="lt-grow">
-                <button
+                <Button
+                  tone="bare"
                   type="button"
                   className="lt-level lt-up"
                   data-testid="of-bid-cell"
@@ -156,13 +158,14 @@ function Ladder<O extends WorkingOrder>({
                   onClick={() => onPick({ side: 'sell', price: row.price })}
                 >
                   {size(row.bid)}
-                </button>
+                </Button>
               </span>
               <span role="gridcell" className="lt-grow lt-num" data-testid="of-price">
                 {price}
               </span>
               <span role="gridcell" className="lt-grow">
-                <button
+                <Button
+                  tone="bare"
                   type="button"
                   className="lt-level lt-down"
                   data-testid="of-ask-cell"
@@ -170,7 +173,7 @@ function Ladder<O extends WorkingOrder>({
                   onClick={() => onPick({ side: 'buy', price: row.price })}
                 >
                   {size(row.ask)}
-                </button>
+                </Button>
               </span>
               <span role="gridcell" className="lt-grow lt-num" data-testid={double ? 'of-my-ask' : 'of-mine'}>
                 {double
@@ -363,38 +366,32 @@ function TimeAndSales({
     <section className="lt-stack" aria-label={t('Time and sales')} data-testid="of-tape">
       <h3 className="lt-panel-title">{t('Time and sales')}</h3>
       <div className="lt-row lt-row-baseline">
-        <label className="lt-field">
-          <span>{t('Minimum amount')}</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            value={typed}
-            aria-invalid={invalid}
-            aria-describedby={invalid ? 'of-min-invalid' : undefined}
-            onChange={(event) => {
-              const next = event.target.value;
-              setTyped(next);
-              const valid = next.trim() === '' || ((scaled(next.trim()) ?? -1n) >= 0n && scaled(next.trim()) !== null);
-              if (valid) onSetting({ ...setting, minAmount: next.trim() });
-            }}
-          />
-        </label>
-        <label className="lt-field">
-          <span>{t('Units')}</span>
-          <select value={setting.units} onChange={(event) => onSetting({ ...setting, units: event.target.value as TapeUnits })}>
-            <option value="base">{market.base}</option>
-            <option value="quote">{market.quote}</option>
-          </select>
-        </label>
-        <label className="lt-field">
-          <input
-            type="checkbox"
-            checked={setting.accumulate}
-            onChange={(event) => onSetting({ ...setting, accumulate: event.target.checked })}
-          />
-          <span>{t('Accumulate at price')}</span>
-        </label>
+        <TextField
+          label={t('Minimum amount')}
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          value={typed}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? 'of-min-invalid' : undefined}
+          onChange={(next) => {
+            setTyped(next);
+            const valid = next.trim() === '' || ((scaled(next.trim()) ?? -1n) >= 0n && scaled(next.trim()) !== null);
+            if (valid) onSetting({ ...setting, minAmount: next.trim() });
+          }}
+        />
+        <Select
+          label={t('Units')}
+          value={setting.units}
+          options={[
+            { value: 'base', label: market.base },
+            { value: 'quote', label: market.quote },
+          ]}
+          onChange={(value) => onSetting({ ...setting, units: value as TapeUnits })}
+        />
+        <Checkbox checked={setting.accumulate} onCheckedChange={(checked) => onSetting({ ...setting, accumulate: checked })}>
+          {t('Accumulate at price')}
+        </Checkbox>
       </div>
       {invalid ? (
         <p id="of-min-invalid" className="lt-note lt-note-bad">
@@ -445,13 +442,15 @@ function DepthChart({ market, data }: { market: FlowMarket; data: OrderBook }) {
     <section className="lt-stack" aria-label={t('Depth chart')} data-testid="of-depth">
       <div className="lt-panel-head">
         <h3 className="lt-panel-title">{t('Depth chart')}</h3>
-        <label className="lt-field">
-          <span>{t('Depth units')}</span>
-          <select value={units} onChange={(event) => setUnits(event.target.value as TapeUnits)}>
-            <option value="base">{market.base}</option>
-            <option value="quote">{market.quote}</option>
-          </select>
-        </label>
+        <Select
+          label={t('Depth units')}
+          value={units}
+          options={[
+            { value: 'base', label: market.base },
+            { value: 'quote', label: market.quote },
+          ]}
+          onChange={(value) => setUnits(value as TapeUnits)}
+        />
       </div>
       {empty ? (
         <p className="lt-note" data-testid="of-depth-empty">
@@ -578,28 +577,21 @@ export function OrderFlowView<O extends WorkingOrder>({
           {badge ? <> {badge}</> : null}
         </h2>
         <div className="lt-row lt-row-baseline">
-          <label className="lt-field">
-            <span>{t('Columns')}</span>
-            <select value={setting.columns} onChange={(event) => onSetting({ ...setting, columns: event.target.value as LadderColumns })}>
-              <option value="single">{t('Columns single')}</option>
-              <option value="double">{t('Columns double')}</option>
-            </select>
-          </label>
-          <label className="lt-field">
-            <span>{t('Price step')}</span>
-            <select
-              value={String(setting.stepTicks)}
-              onChange={(event) =>
-                onSetting({ ...setting, stepTicks: LADDER_STEPS.find((n) => String(n) === event.target.value) ?? setting.stepTicks })
-              }
-            >
-              {LADDER_STEPS.map((n) => (
-                <option key={n} value={String(n)}>
-                  {n === 1 ? t('Step tick') : t('Step ticks', { count: n })}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label={t('Columns')}
+            value={setting.columns}
+            options={[
+              { value: 'single', label: t('Columns single') },
+              { value: 'double', label: t('Columns double') },
+            ]}
+            onChange={(value) => onSetting({ ...setting, columns: value as LadderColumns })}
+          />
+          <Select
+            label={t('Price step')}
+            value={String(setting.stepTicks)}
+            options={LADDER_STEPS.map((n) => ({ value: String(n), label: n === 1 ? t('Step tick') : t('Step ticks', { count: n }) }))}
+            onChange={(value) => onSetting({ ...setting, stepTicks: LADDER_STEPS.find((n) => String(n) === value) ?? setting.stepTicks })}
+          />
           <Button tone="secondary" size="sm" onClick={onClose}>
             {t('Close DOM')}
           </Button>

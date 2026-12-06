@@ -192,7 +192,48 @@ test(`${J} #1 "About you" makes the account, signs in and opens "Your wallet"; a
   await backOnDesk(page, desk);
   await page.goto('/home');
   await expect(page.getByRole('banner').getByRole('button', { name: 'Account menu', exact: true })).toBeVisible();
+
+  // An account the trading checks hold (a name, date of birth and country on the stack's TEST sanctions list) is made and
+  // signed in, but ends back on the desk, never on the wallet card.
+  await signOutBrowser(page.context());
+  const listed = person();
+  await reachAboutYou(page, listed);
+  expect(await finishedAs(page, listed, LISTED)).toEqual({ state: 'held' });
+  await endsOnDesk(page);
+
+  // With the owner's sanctions list blank the checks cannot clear the account: made, signed in, back on the desk.
+  await signOutBrowser(page.context());
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off' });
+  try {
+    const unchecked = person();
+    await reachAboutYou(page, unchecked);
+    expect(await finishedAs(page, unchecked)).toEqual({ state: 'not_run', code: 'kyc.screening_list_unset' });
+    await endsOnDesk(page);
+  } finally {
+    await restartService('identity', { LOCAL_STACK_IDENTITY_SANCTIONS_LIST: undefined });
+  }
 });
+
+/** The stack's TEST sanctions list entry the trading checks hold (a TEST name only; never a real person). */
+const LISTED = { legalName: 'TEST Listed Person', dateOfBirth: '1970-01-01', country: 'DE' };
+
+/** "About you" sent with `fields` and accepted: the account is made; returns the trading checks' answer. */
+async function finishedAs(page, who, fields) {
+  const finished = page.waitForResponse((r) => r.url().includes('auth.signUpFinish'));
+  await aboutYou(page, who, fields);
+  const res = await finished;
+  expect(res.status()).toBe(200);
+  return (await res.json()).result.data.trading;
+}
+
+/** The sheet ends on the desk, signed in, with no wallet card. */
+async function endsOnDesk(page) {
+  await expect(sheet(page)).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole('dialog', { name: 'Your wallet', exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/trade\/futures/);
+  await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toBeVisible();
+  expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(true);
+}
 
 test.describe('a device in Germany', () => {
   test.use({ timezoneId: 'Europe/Berlin' });
@@ -277,6 +318,13 @@ test.describe('a passkey or a wallet', () => {
     const bare = await (await browser.newContext({ baseURL: PASSKEY_ORIGIN })).newPage();
     await openSheet(bare);
     await expect(sheet(bare).getByRole('button', { name: /social|google|apple/i })).toHaveCount(0);
+    // The ways in on the sheet are these four and no other: no social sign-in of any name.
+    await expect(sheet(bare).getByRole('form', { name: 'Sign in or create your account', exact: true }).getByRole('button')).toHaveText([
+      'Continue',
+      'Use a passkey',
+      'Connect a wallet',
+      'Use a password',
+    ]);
     await sheet(bare).getByRole('button', { name: 'Connect a wallet', exact: true }).click();
     await expect(sheetRefusal(bare)).toContainText('No wallet answered in this browser. Nothing was signed in.');
     await expect(sheetRefusal(bare).locator('small')).toHaveText('Reference · wallet.none_in_browser');
@@ -287,11 +335,30 @@ test.describe('a passkey or a wallet', () => {
     await virtualAuthenticator(page);
     const nobody = person();
     await openSheet(page);
+    const walletAnswered = page.waitForResponse((r) => r.url().includes('auth.walletSignIn'));
     await sheet(page).getByRole('button', { name: 'Connect a wallet', exact: true }).click();
+    const { error: walletError } = await (await walletAnswered).json();
+    expect(walletError?.data?.intafacedCode ?? walletError?.data?.cause?.code ?? walletError?.data?.code).toBe('auth.invalid_credentials');
     await expect(sheetRefusal(page)).toContainText('That wallet does not sign in to any account.');
+    await expect(sheetRefusal(page).locator('small')).toHaveText('Reference · auth.invalid_credentials');
+    // Refused, nothing made: no session in this browser and no account menu.
+    expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(false);
+    await expect(page.getByRole('button', { name: 'Account menu', exact: true, includeHidden: true })).toHaveCount(0);
+    // And no account was made for it: the same wallet, asked again, still signs in to none.
+    const again = page.waitForResponse((r) => r.url().includes('auth.walletSignIn'));
+    await sheet(page).getByRole('button', { name: 'Connect a wallet', exact: true }).click();
+    const { error: againError } = await (await again).json();
+    expect(againError?.data?.intafacedCode ?? againError?.data?.cause?.code ?? againError?.data?.code).toBe('auth.invalid_credentials');
+    expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(false);
     await sheet(page).getByLabel('Email or phone number', { exact: true }).fill(nobody.email);
+    // A passkey of no account: identity answers a name it does not know as it answers any other (decoy keys), so no key
+    // in this browser answers, nothing is sent to be verified, and the sheet says so in words.
+    const verified = [];
+    page.on('request', (r) => r.url().includes('webauthn.authVerify') && verified.push(r.url()));
     await sheet(page).getByRole('button', { name: 'Use a passkey', exact: true }).click();
-    await expect(sheet(page).getByTestId('failure').or(sheetRefusal(page)).first()).toBeVisible();
+    await expect(sheet(page).getByTestId('failure')).toContainText('Passkey sign-in was cancelled or timed out.');
+    expect(verified).toEqual([]);
+    expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(false);
     await expect(page.getByRole('button', { name: 'Account menu', exact: true, includeHidden: true })).toHaveCount(0);
     await noAccount(nobody);
 
@@ -354,10 +421,18 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
     await expect(sheet(page).getByRole('button', { name, exact: true })).toBeVisible();
 
   // A known address and a new one get the same screen and the same words.
+  // Identity's own answer gives nothing away either: the same fields, the same wait, a flow either way.
   const fresh = person();
   const said = [];
+  const replies = [];
   for (const { email } of [known, fresh]) {
+    const asked = page.waitForResponse((r) => r.url().includes('auth.loginCodeRequest'));
     await askCode(page, email);
+    const res = await asked;
+    expect(res.status()).toBe(200);
+    const reply = (await res.json()).result.data;
+    expect(reply.flowId).toMatch(/^[0-9a-f-]{36}$/);
+    replies.push({ ...reply, flowId: 'X' });
     await expect(page.getByRole('dialog', { name: 'Enter the code', exact: true })).toBeVisible();
     await expect(sheet(page).getByRole('status').first()).toHaveText(`We sent 6 digits to ${email}`);
     await expect(sheet(page).getByRole('button', { name: 'Send a new code', exact: true })).toBeDisabled();
@@ -366,6 +441,7 @@ test(`${J} #4 "Sign in to trade" opens a sheet over the desk; "We sent 6 digits 
     await sheet(page).getByRole('button', { name: 'Use a different email or handle', exact: true }).click();
   }
   expect(said[1]).toBe(said[0]);
+  expect(replies[1]).toEqual(replies[0]);
 
   // A phone number needs a text-message provider, which is off: named, nothing sent by any channel, the number still typed.
   // The person then types an email themself, and only then is a code mailed. The outbox is the whole stack's, so only the
@@ -413,14 +489,28 @@ test(`${J} #5 the code of a new address goes on to "About you" with no account m
   await askCode(page, locked.email);
   const right = await nextMailedCode(locked.email);
   const wrong = right === '000000' ? '111111' : '000000';
-  for (let i = 0; i < 5; i++) {
+  // Each answer is identity's typed refusal, and the sheet shows its code: four wrong codes, then the lockout with its wait.
+  const refusedAs = async (code, typed) => {
     const answered = page.waitForResponse((r) => r.url().includes('auth.loginWithCode'));
-    await typeCode(page, wrong);
-    await answered;
-    await expect(sheetRefusal(page)).toContainText(i < 4 ? 'That code is not right' : /Too many tries\. Try again in \d+ min\./);
+    await typeCode(page, code);
+    const { error } = await (await answered).json();
+    expect(error?.data?.intafacedCode ?? error?.data?.cause?.code ?? error?.data?.code).toBe(typed);
+    await expect(sheetRefusal(page).locator('small')).toHaveText(`Reference · ${typed}`);
+    return error;
+  };
+  /** The lockout's time is identity's own wait, shown in whole minutes, never a stand-in. */
+  const lockedFor = async (error) => {
+    const seconds = error?.data?.retryAfterSeconds;
+    expect(seconds).toBeGreaterThan(0);
+    await expect(sheetRefusal(page)).toContainText(`Too many tries. Try again in ${Math.max(1, Math.ceil(seconds / 60))} min.`);
+  };
+  for (let i = 0; i < 4; i++) {
+    await refusedAs(wrong, 'auth.code_invalid');
+    await expect(sheetRefusal(page)).toContainText('That code is not right');
   }
-  await typeCode(page, right);
-  await expect(sheetRefusal(page)).toContainText('Too many tries');
+  await lockedFor(await refusedAs(wrong, 'auth.too_many_attempts'));
+  // Locked: even the right code is refused the same way, with the time still named.
+  await lockedFor(await refusedAs(right, 'auth.too_many_attempts'));
   await noAccount(locked);
 
   // A new address: its code opens "About you", and no account is made yet. The same code again is refused.
@@ -455,18 +545,34 @@ test(`${J} #5 the code of a new address goes on to "About you" with no account m
   await typeCode(page, `${digits.slice(0, 3)} ${digits.slice(3)}`);
   await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
 
-  // An address with an account: after its code the person is signed in, on the desk they were on. On a browser this account
-  // never used, the device check comes first.
+  // An address with an account and an authenticator: after its code the person answers the second step, then, on a browser
+  // this account never used, the device check (J-identity-02 #5 and #6), and is signed in on the desk they were on.
   await signUpInBrowser(page, who);
+  const { totp } = await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
+  let { secret, step } = await addAuthenticator(page, totp);
   await signOutBrowser(page.context());
   await page.context().clearCookies();
   await openSheet(page);
   const desk = page.url();
   await askCode(page, who.email);
-  await typeCode(page, await nextMailedCode(who.email, 0, 20_000, 'login-code'));
+  const signInCode = await nextMailedCode(who.email, 0, 20_000, 'login-code');
+  // The right code alone is answered with the second step, not a session.
+  const first = page.waitForResponse((r) => r.url().includes('auth.loginWithCode'));
+  await typeCode(page, signInCode);
+  const { error: secondAsked } = await (await first).json();
+  expect(secondAsked?.data?.intafacedCode ?? secondAsked?.data?.cause?.code ?? secondAsked?.data?.code).toBe('auth.mfa_required');
+  expect((await page.context().cookies()).some((cookie) => cookie.name === 'ifc_rt')).toBe(false);
+  await expect(sheet(page).getByRole('form', { name: 'One more step', exact: true })).toContainText(
+    'This account also asks for its second step.',
+  );
+  let second;
+  ({ code: second, step } = await nextCode(totp, secret, step));
+  const seenDevice = mailedCodes(who.email, 'new-device-code').length;
+  await sheet(page).getByLabel('Authenticator or recovery code', { exact: true }).fill(second);
+  await sheet(page).getByRole('button', { name: 'Continue', exact: true }).click();
   await sheet(page)
     .getByLabel('Device code from the email', { exact: true })
-    .fill(await nextMailedCode(who.email, 0, 20_000, 'new-device-code'));
+    .fill(await nextMailedCode(who.email, seenDevice, 20_000, 'new-device-code'));
   await sheet(page).getByRole('button', { name: 'Approve this device', exact: true }).click();
   await backOnDesk(page, desk);
 });

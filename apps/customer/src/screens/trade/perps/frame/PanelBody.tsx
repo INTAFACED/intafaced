@@ -10,7 +10,6 @@ import { AccountPnl, ClosedTrades } from '../DeskPnl';
 import { DeskAsset } from '../DeskAsset';
 import { OptionChain, OptionPayoff, type DeskOptions } from '../DeskOptions';
 import { DeskScanner } from '../DeskScanner';
-import { PaperOptionPositions } from '../PaperOptionPositions';
 import { BookColumn } from '../PerpsChart';
 import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
@@ -87,7 +86,6 @@ export function PanelBody({
   ) : panel.type === 'positions' ? (
     <PanelKeysProvider value={keys}>
       {parts.blotter}
-      {parts.kind === 'spot' ? null : <PaperOptionPositions />}
       {totalsHere}
       {parts.header}
       {wide ? parts.ticker : null}

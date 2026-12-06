@@ -240,7 +240,10 @@ describe('the review’s lines are the venue’s', () => {
     expect(shown).toMatch(/Our builder fee None: the venue charges no builder fee on a spot buy/);
     expect(shown).toContain('Fee role Maker');
     expect(shown).toContain('Time in force Good till cancelled');
-    expect(html).toContain('data-testid="client-order-id">order:0xowner:btc-usdc:abc1<');
+    // The key carries the wallet address: held on the line for the order it sends, never drawn.
+    expect(html).toContain('data-order-key="order:0xowner:btc-usdc:abc1"');
+    expect(shown).not.toContain('order:0xowner');
+    expect(shown).toContain('Sent once Held under one order id: a retry can’t place it twice');
     expect(shown).toMatch(/As of \S+ \S+ 2026, \d{1,2}:\d{2}/);
     expect(shown).toContain('TEST');
   });

@@ -15,11 +15,7 @@ import { OptionChain, OptionPayoff, useDeskOptions, type ChainKept } from './Des
 const ready = vi.hoisted(() => <T,>(data: T) => ({ status: 'ready' as const, asOf: 1_797_000_000_000, data }));
 const quotes = vi.hoisted(() => new Map<string, unknown>());
 const api = vi.hoisted(() => ({ preview: vi.fn(), place: vi.fn(), cancel: vi.fn(), order: vi.fn(), reconcile: vi.fn() }));
-/** The paper options balance as svc-trade answers `options.paperAccount` (a TEST starting amount of 100,000 USDC). */
-const PAPER_ACCOUNT = { asset: 'USDC', startBalance: '100000', cash: '100000', held: '0', buyingPower: '100000', paper: true as const };
-const paperAccount = vi.hoisted(() => ({ read: null as unknown }));
 vi.mock('../options/data', () => ({
-  usePaperOptionsAccount: () => paperAccount.read,
   useOptionsPolicy: () => ready(testPolicyLive),
   useOptionMarkets: () => ready(testChain),
   useOptionQuotes: () => quotes,
@@ -84,7 +80,6 @@ beforeEach(() => {
     data: { orderable: true, refusals: [], estimatedFee: '0', feeAsset: 'USDT', holdAmount: '0', holdAsset: 'USDT' },
   });
   api.place.mockReset().mockResolvedValue({ ok: true, data: {} });
-  paperAccount.read = ready(PAPER_ACCOUNT);
   choose.mockReset();
   quotes.clear();
   host = document.createElement('div');
@@ -176,59 +171,6 @@ describe("the perp desk's Options layout", () => {
     expect(api.place.mock.calls[0]![0]).toMatchObject({ symbol: 'TEST-BTC-25DEC26-60000-C', side: 'buy', amount: '1', price: '500' });
   });
 
-  it('a paper ticket shows its buying power, what the order uses of it and the total, before and in its review (#13806)', async () => {
-    paperAccount.read = ready({ ...PAPER_ACCOUNT, cash: '1000', held: '200', buyingPower: '800' });
-    await trade('TEST-BTC-25DEC26-60000-C');
-    await type('Size in contracts', '2');
-    await type('Limit price', '500');
-    // Two calls of 0.1 BTC at 500: a cost of 100, held from 800 of paper buying power.
-    const rows = () =>
-      Object.fromEntries(
-        [...part('perps-option-buying-power').querySelectorAll('dl > div')].map((r) => [
-          r.querySelector('dt')!.textContent,
-          r.querySelector('dd')!.textContent,
-        ]),
-      );
-    expect(rows()).toEqual({
-      'Paper buying power': '800 USDC TEST',
-      'This order uses': '100 USDC TEST',
-      'Buying power after': '700 USDC TEST',
-      'Total cost': '100 USDC TEST',
-    });
-    await click(button('Review order'));
-    expect(part(TICKET).textContent).toContain('This order uses100 USDC TEST');
-    expect(part(TICKET).textContent).not.toContain('nothing is held');
-    await click(button('Place order'));
-    const confirm = host.querySelector('[role="alertdialog"]')!;
-    expect(confirm.textContent).toContain('It uses 100 USDC TEST of your paper buying power.');
-    // The ticket's layer takes no pointer, and a dialog inside it would inherit that: its keys could never be pressed.
-    expect(confirm.closest('.pdo-layer'), 'the confirm dialog is outside the pointer-less ticket layer').toBeNull();
-  });
-
-  it('a paper buy above its buying power is refused by name, with nothing reviewed or sent (#13806)', async () => {
-    paperAccount.read = ready({ ...PAPER_ACCOUNT, cash: '100', held: '60', buyingPower: '40' });
-    await trade('TEST-BTC-25DEC26-60000-C');
-    await type('Size in contracts', '1');
-    await type('Limit price', '500');
-    expect(part(TICKET).textContent).toContain('You don’t have enough paper buying power to place this order.');
-    expect(button('Review order')!.disabled).toBe(true);
-    await click(button('Review order'));
-    expect(api.preview).not.toHaveBeenCalled();
-    // A sell uses none of it: it closes contracts held.
-    await click(button('Sell'));
-    expect(part(TICKET).textContent).not.toContain('enough paper buying power');
-  });
-
-  it('a blank paper starting amount refuses every paper order by name (#13806)', async () => {
-    paperAccount.read = { status: 'refused', code: 'trade.paper_options_balance_unset' };
-    await trade('TEST-BTC-25DEC26-60000-C');
-    await type('Size in contracts', '1');
-    await type('Limit price', '500');
-    expect(part(TICKET).textContent).toContain('the paper starting balance is not set');
-    expect(button('Review order')!.disabled).toBe(true);
-    expect(host.querySelector('[data-testid="perps-option-buying-power"]')).toBeNull();
-  });
-
   it("lists the market's contracts by strike around its price, for the type and expiry picked", async () => {
     expect(strikes()).toEqual(['80,000 TEST', '70,000 TEST', '65,000', '61,000', '60,000 TEST', 'TEST-BTC-NOTERMS-C']);
     await click(host.querySelector('[aria-label="Sort by strike"]'));
@@ -244,14 +186,14 @@ describe("the perp desk's Options layout", () => {
     expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
   });
 
-  it('names each expiry by its date with its days left in brackets, and Today on the day itself', () => {
+  it('J-12921 names each expiry as the redesign\'s list does (S02, "Exp Dec 4 (5D)"): its date, the year only when it isn\'t this one, its days left, and Today on the day itself', () => {
     const labels = () => [...part('chain').querySelector('select')!.options].map((one) => one.textContent);
-    expect(labels()).toEqual(['Dec 25, 2026 (22d)', 'Mar 26, 2027 (113d)']);
+    expect(labels()).toEqual(['Exp Dec 25 (22D)', 'Exp Mar 26, 2027 (113D)']);
     vi.setSystemTime(new Date('2026-12-25T01:00:00Z'));
     act(() => root.unmount());
     root = createRoot(host);
     act(() => root.render(<Desk />));
-    expect(labels()).toEqual(['Dec 25, 2026 (Today)', 'Mar 26, 2027 (91d)']);
+    expect(labels()).toEqual(['Exp Dec 25 (Today)', 'Exp Mar 26, 2027 (91D)']);
   });
 
   it('a contract with TEST figures shows each one labelled, for the side picked; without them it shows dashes', async () => {
@@ -290,7 +232,13 @@ describe("the perp desk's Options layout", () => {
       chanceOfProfit: null,
       delta: '0.24465',
       test: false,
-      quoteSource: { name: 'Deribit', instrument: 'BTC-25DEC26-60000-C', url: 'https://www.deribit.com/', at: '2026-12-06T01:12:43.273Z' },
+      quoteSource: {
+        name: 'Deribit',
+        instrument: 'BTC-25DEC26-60000-C',
+        url: 'https://www.deribit.com/',
+        at: '2026-12-06T01:12:43.273Z',
+        stale: false,
+      },
       quoteReason: null,
     });
     act(() => root.render(<Desk />));
@@ -301,6 +249,45 @@ describe("the perp desk's Options layout", () => {
     expect(note).not.toContain('TEST');
   });
 
+  it("a row whose latest read failed shows its last good quote's own time, and the ticket shows it beside the price it fills at (#14064)", async () => {
+    const fresh = 'TEST-BTC-25DEC26-60000-C';
+    const held = 'TEST-BTC-25DEC26-70000-C';
+    const quote = (instrument: string, at: string, stale: boolean) => ({
+      bid: '1571.95',
+      ask: '1615.02',
+      iv: '0.7573',
+      openInterest: '1579.4',
+      volume: '1647.2',
+      chanceOfProfit: null,
+      delta: '0.24465',
+      test: false,
+      quoteSource: { name: 'Deribit', instrument, url: 'https://www.deribit.com/', at, stale },
+      quoteReason: null,
+    });
+    quotes.set(fresh, quote('BTC-25DEC26-60000-C', '2026-12-03T00:00:00.000Z', false));
+    quotes.set(held, quote('BTC-25DEC26-70000-C', '2026-12-02T23:56:10.000Z', true));
+    act(() => root.render(<Desk />));
+    const asOf = (symbol: string) => row(symbol)!.querySelector('[data-testid="perps-option-row-as-of"]');
+    // The fresh row shows its price alone; the held one says how old its price is, in its own words and to a reader.
+    expect(asOf(fresh)).toBeNull();
+    expect(asOf(held)?.getAttribute('datetime')).toBe('2026-12-02T23:56:10.000Z');
+    // Its time, with its date in front when that isn't today where the reader is.
+    expect(asOf(held)?.textContent).toMatch(/^as of (.+ )?\d\d:\d\d:\d\d$/);
+    expect(row(held)!.querySelector('.chain-ask')?.getAttribute('aria-label')).toMatch(/Deribit’s last good read, as of /);
+    expect(part('perps-options-quote-source').textContent).toContain('the latest read failed');
+    // Its ticket says the same beside the price a paper order fills at.
+    await click(row(held)!.querySelector('.chain-strike'));
+    const age = part('perps-option-quote-age');
+    expect(age.dataset.stale).toBe('true');
+    expect(age.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-02T23:56:10.000Z');
+    expect(age.textContent).toMatch(/^Deribit’s last good quote, as of .+: the latest read failed, and a paper order fills at it\.$/);
+    await click(host.querySelector('[aria-label="Close the option ticket"]'));
+    // A fresh quote's ticket names its read time too, and nothing stale.
+    await click(row(fresh)!.querySelector('.chain-strike'));
+    expect(part('perps-option-quote-age').dataset.stale).toBeUndefined();
+    expect(part('perps-option-quote-age').textContent).toMatch(/^Deribit’s quote, read /);
+  });
+
   it('shows Buy or Sell, Call or Put and the expiry above the chain, with no key to press first', () => {
     const controls = part('chain').querySelector('.lo-chain-controls')!;
     expect([...controls.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'))).toEqual([
@@ -309,8 +296,16 @@ describe("the perp desk's Options layout", () => {
     ]);
     expect(controls.querySelector('select')).not.toBeNull();
     expect(host.querySelector('[aria-label="Side, type and expiry"]')).toBeNull();
-    const heads = [...part('chain').querySelectorAll('[role="columnheader"]')].map((h) => h.textContent);
-    expect(heads).toEqual(['', 'Strike ', 'Vol', 'OI', 'COP', 'Delta', 'Ask']);
+  });
+
+  it('J-12921 names each figure column in full, as the redesign does, its short name drawn for a narrow chain only', () => {
+    const heads = [...part('chain').querySelectorAll('[role="columnheader"]')];
+    const full = heads.map((h) => h.querySelector('.pdo-head-full')?.textContent ?? h.textContent);
+    expect(full).toEqual(['', 'Strike ', 'Volume', 'Open interest', 'Chance of profit', 'Delta', 'Ask']);
+    const short = heads.map((h) => h.querySelector('.pdo-head-short'));
+    expect(short.map((s) => s?.textContent ?? null)).toEqual([null, null, 'Vol', 'OI', 'COP', 'Delta', null]);
+    // The short name is for the eye alone: a screen reader reads each column by its full name.
+    expect(short.filter(Boolean).every((s) => s!.getAttribute('aria-hidden') === 'true')).toBe(true);
   });
 
   it("pressing a row anywhere, or Enter or Space on it, opens its ticket on one contract at the ask; its chevron doesn't", async () => {

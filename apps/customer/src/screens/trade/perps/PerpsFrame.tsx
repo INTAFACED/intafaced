@@ -5,6 +5,7 @@ import { RoomFrame } from '@intafaced/ui/lit/templates';
 import type { DeskLinkContext, DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { useUnverified } from '../../../features/trade/venue/public-reads';
 import { useRunning } from '../../../shared/running';
+import { useSyncedCharts, type SyncChartHost } from '../../../shared/chart-sync';
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { navigate, useLocation } from '../../../app/location';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
@@ -28,6 +29,7 @@ import {
   activeLayout,
   addPanel,
   belowOf,
+  chartSyncOf,
   createLayout,
   firstLayouts,
   firstTab,
@@ -143,6 +145,11 @@ export function PerpsFrame(parts: DeskParts) {
     ),
   );
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
+  const [chartHosts, setChartHosts] = useState<Readonly<Record<string, SyncChartHost | null>>>({});
+  const onChartHost = useCallback(
+    (panelId: string, host: SyncChartHost | null) => setChartHosts((now) => (now[panelId] === host ? now : { ...now, [panelId]: host })),
+    [],
+  );
   const updateDesk = (change: (now: DeskWorkspaceV2) => DeskWorkspaceV2) =>
     setState((held) => withDesk(held, change(activeLayout(held).desk)));
   const applyLink = (change: LinkChange) => {
@@ -208,8 +215,7 @@ export function PerpsFrame(parts: DeskParts) {
   const chartPair = !(options.contract !== null && holdsOptions(desk));
   const ownPair =
     tab === 'order' || (tab === 'chart' && chartPair) || (tab === 'book' && desk.panels.some((panel) => panel.type === 'depth'));
-  // An open ticket (the perp ticket or the option ticket) takes the foot: the bar would cover its keys.
-  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open && !options.ticket;
+  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open;
   const ticketBox = boxOf('order-entry');
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;
@@ -280,7 +286,17 @@ export function PerpsFrame(parts: DeskParts) {
     ordersAt: ordersPlace ? path : null,
     orderShown: ordersPlace?.order ?? null,
     liveCharts: () => liveChartIds(state),
+    onChartHost,
   };
+  // A link group's charts follow each other's crosshair and dates in view, each where its menu switches it on.
+  useSyncedCharts(
+    desk.panels
+      .filter((panel) => panel.type === 'chart')
+      .map((panel) => {
+        const sync = chartSyncOf(panel);
+        return { id: panel.id, host: chartHosts[panel.id] ?? null, group: desk.links?.members[panel.id] ?? null, ...sync };
+      }),
+  );
   return (
     <RoomFrame
       template="desk"

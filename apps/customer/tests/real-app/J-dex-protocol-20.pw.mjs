@@ -42,12 +42,11 @@ async function placeVenueOrder(page, { side, price, amount }) {
   await panel.getByRole('button', { name: `Place ${side.toLowerCase()}` }).click();
 }
 
+// The start only sets up the run's TEST wallet, as every dex journey's does; what the venue shows of it is read by the
+// step that trades there (#3), so an unbuilt room fails a counted step, never this setup.
 test(`${J} starts: a TEST wallet holding TEST base and quote on the trading venue`, async ({ page }) => {
   dex.start();
-  await openBook(page);
-  const balances = venue(page).getByRole('region', { name: 'Venue balances' }).getByRole('table');
-  await expect(balances).toContainText('TEST Base', UNBUILT);
-  await expect(balances).toContainText('TEST Quote');
+  await connectWallet(page, dex, { tokens: [BASE, QUOTE] });
 });
 
 test(`${J} #1 opens the pro book view on /dex: levels with the finalized height and as-of time; a halted indexer shows its reason and no levels, never stale ones`, async ({
@@ -79,6 +78,10 @@ test(`${J} #3 places an ask, then a crossing bid: the fill comes from matching a
 }) => {
   await openBook(page);
   await expect(venue(page)).toBeVisible(UNBUILT);
+  // The run's TEST base and quote are on the venue before it trades (the journey's start).
+  const balances = venue(page).getByRole('region', { name: 'Venue balances' }).getByRole('table');
+  await expect(balances).toContainText('TEST Base');
+  await expect(balances).toContainText('TEST Quote');
   await placeVenueOrder(page, { side: 'Sell', price: '2.00', amount: '1' });
   const level = book(page).getByRole('region', { name: 'Levels' }).getByRole('table').getByRole('row').filter({ hasText: '2.00' });
   await expect(level).toContainText('1');

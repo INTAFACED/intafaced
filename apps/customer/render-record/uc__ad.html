@@ -89,7 +89,8 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="if-business">
+<p class="room-blocker" role="note" data-room-blocker="p2p">Waits for: a provider that encrypts your payment details</p>
+<div class="desk-room">
 <div lang="en" style="display: contents;">
 <div class="pay-p2p">
 <div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
@@ -140,28 +141,36 @@
 <input maxlength="16" id="_r_3_" data-slot="input" value="">
 </div>
 <label class="lt-field">
+<span id="_r_4_-label">
 <span lang="en" dir="ltr" data-i18n="pay.surface.fiatCurrency">Fiat currency</span>
-<select>
+</span>
+<select aria-labelledby="_r_4_-label">
 <option value="">All currencies</option>
 </select>
 </label>
 <label class="lt-field">
+<span id="_r_5_-label">
 <span lang="en" dir="ltr" data-i18n="pay.surface.makerSide">Maker side</span>
-<select>
+</span>
+<select aria-labelledby="_r_5_-label">
 <option value="">Buy and sell</option>
 <option value="sell">Selling asset</option>
 <option value="buy">Buying asset</option>
 </select>
 </label>
-<label class="lt-field">Payment method<select>
+<label class="lt-field">
+<span id="_r_6_-label">Payment method</span>
+<select aria-labelledby="_r_6_-label">
 <option value="">Any method</option>
 </select>
 </label>
 <div class="lit-field-control">
-<label for="_r_4_">Amount in fiat</label>
-<input inputmode="decimal" maxlength="40" id="_r_4_" data-slot="input" value="">
+<label for="_r_7_">Amount in fiat</label>
+<input inputmode="decimal" maxlength="40" id="_r_7_" data-slot="input" value="">
 </div>
-<label class="lt-field">Sort<select>
+<label class="lt-field">
+<span id="_r_8_-label">Sort</span>
+<select aria-labelledby="_r_8_-label">
 <option value="price_asc">Price: lowest first</option>
 <option value="price_desc">Price: highest first</option>
 </select>
@@ -288,8 +297,8 @@
 <div data-part="body">
 <form class="lt-stack">
 <div class="lit-field-control">
-<label for="_r_5_">Offer ID</label>
-<input maxlength="36" id="_r_5_" data-slot="input" value="">
+<label for="_r_9_">Offer ID</label>
+<input maxlength="36" id="_r_9_" data-slot="input" value="">
 </div>
 <button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
 <span lang="en" dir="ltr" data-i18n="pay.p2p.offer.inspect">Inspect current offer</span>

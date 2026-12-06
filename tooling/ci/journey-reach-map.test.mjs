@@ -21,6 +21,7 @@ import {
   harnessImports,
   customerImporters,
   importTargets,
+  isTest,
   moduleKeys,
   pathReach,
   headWanted,
@@ -934,6 +935,33 @@ test('customerImporters: a screen loaded the ordinary way too, or one that only 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('planted (#13162): a .testkit. set-up file that imports a screen is a test and changes no file’s reach', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'reach-testkit-'));
+  const put = (f, text) => {
+    mkdirSync(join(dir, SRC, posix.dirname(f)), { recursive: true });
+    writeFileSync(join(dir, SRC, f), text);
+  };
+  try {
+    put('app/screens.ts', "const loaders = {\n  a: () => import('../screens/a'),\n};\n");
+    put('screens/a/index.tsx', "import { a } from './copy';\nexport default function Screen() { return a; }\n");
+    put('screens/a/copy.ts', "export const a = 'A';\n");
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    const before = customerImporters(dir);
+    // As #13114's desk.testkit.tsx did: a set-up file beside the screen imports it.
+    put('screens/a/a.testkit.tsx', "import Screen from './index';\nimport { a } from './copy';\nexport const kit = [Screen, a];\n");
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    const after = customerImporters(dir);
+    assert.deepEqual(after, before, 'the planted .testkit. file loads nothing and is no target');
+    assert.ok(!Object.hasOwn(after.importers, `${SRC}/screens/a/a.testkit.tsx`));
+    assert.deepEqual(after.screens, [`${SRC}/screens/a/index.tsx`]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  for (const f of [`${SRC}/shared/record.testkit.ts`, 'services/svc-identity/src/boot.testkit.ts', `${SRC}/x/desk.testkit.tsx`])
+    assert.ok(isTest(f), f);
 });
 
 test('headWanted, the seal and the touch job: the head is read only for a customer file the map has no record of', async () => {

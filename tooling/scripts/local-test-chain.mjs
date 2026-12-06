@@ -84,9 +84,13 @@ const PAYIN_PARTNER = '0x0000000000000000000000000000000000ba1d01';
 const PAYIN_TOKENS = { USDC: { address: '0x000000000000000000000000000000000000d011', decimals: 6 } };
 /** The TEST relayer for the post-quantum account (svc-protocol's PROTOCOL_PQ_RELAY_URL on the stack; J-wallet-27). */
 export const PQ_RELAY_URL = `http://${HOST}:${CHAIN_PORTS.relay}/pq-relay`;
-/** PqAccountFactory.turnOn's selector, and PqAccount.approveTradingKey's: the two calls that relayer sends. */
+/** PqAccountFactory.turnOn's selector: the one call that relayer sends to the factory. */
 const PQ_TURN_ON_SELECTOR = '0x12dec501';
-const PQ_APPROVE_TRADING_KEY_SELECTOR = '0x08014598';
+/**
+ * The calls that relayer sends to an account, each only under the person's post-quantum signature: approveTradingKey,
+ * addWithdrawalAddress and cancelWithdrawalAddress.
+ */
+const PQ_ACCOUNT_SELECTORS = new Set(['0x08014598', '0x76776c58', '0x36ec6775']);
 /** PqAccountFactory.made(address): true only for an account that factory made. */
 const PQ_MADE_SELECTOR = '0x64909623';
 /** The largest call the relayer takes: an approval carries a 7,856-byte post-quantum signature, hex in JSON. */
@@ -414,8 +418,10 @@ async function pqRelay(req, res) {
   if (to.toLowerCase() === record.pqFactory.toLowerCase()) {
     if (selector !== PQ_TURN_ON_SELECTOR) return answer(400, { error: 'pq_relay.wrong_call: only turnOn() is sent to the factory' });
   } else {
-    if (selector !== PQ_APPROVE_TRADING_KEY_SELECTOR)
-      return answer(400, { error: 'pq_relay.wrong_call: only approveTradingKey() is sent to an account' });
+    if (!PQ_ACCOUNT_SELECTORS.has(selector))
+      return answer(400, {
+        error: 'pq_relay.wrong_call: only approveTradingKey(), addWithdrawalAddress() and cancelWithdrawalAddress() are sent to an account',
+      });
     const made = await anvilRpc('eth_call', [
       { to: record.pqFactory, data: `${PQ_MADE_SELECTOR}${to.slice(2).toLowerCase().padStart(64, '0')}` },
       'latest',

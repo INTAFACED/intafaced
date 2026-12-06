@@ -733,7 +733,10 @@ describe('options builders', () => {
       'chal',
     );
     expect(opts.excludeCredentials).toEqual([{ type: 'public-key', id: 'abc', transports: ['usb'] }]);
-    expect(opts.pubKeyCredParams).toEqual([{ type: 'public-key', alg: -7 }]);
+    expect(opts.pubKeyCredParams).toEqual([
+      { type: 'public-key', alg: -49 },
+      { type: 'public-key', alg: -7 },
+    ]);
     expect(opts.attestation).toBe('none');
   });
 

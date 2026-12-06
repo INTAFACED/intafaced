@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { Button, ButtonLink } from '@intafaced/ui/lit';
 import { FlowTemplate, type Refusal } from '@intafaced/ui/lit/templates';
 import { approvalDigest, approvalOf, expiryOf, signedReturnLink, signerOf, type PqApproval, type PqSigner } from '../pq-approval';
-import { postQuantumCopy } from '../post-quantum-copy';
+import { addressApprovalDigest, addressApprovalOf, type PqAddressApproval } from '../pq-address-approval';
+import { postQuantumCopy, waitText } from '../post-quantum-copy';
 import { returnLink, visitOf } from '../signing-link';
 import { makePqPasskey, signWithPqPasskey, type PasskeyFailure } from './pq-passkey';
 
@@ -21,25 +22,32 @@ function passkeyRefusal(failure: PasskeyFailure, t: T): Refusal {
 const hexBytes = (hex: string) => new Uint8Array((hex.slice(2).match(/../g) ?? []).map((b) => Number.parseInt(b, 16)));
 
 /**
- * The signing page approving a trading key for the post-quantum account (J-wallet-27 #4). It shows what is approved,
- * decoded from the address it was opened with, works out the 32 bytes the account will check from those fields alone,
- * and has one of the person's passkeys sign them: one passkey prompt. Only the signature and which passkey made it go
- * back to the app.
+ * One post-quantum approval on the signing page (J-wallet-27 #4, #5): it shows what is approved, decoded from the address
+ * it was opened with, has one of the person's passkeys sign the 32 bytes the account will check (worked out by the caller
+ * from those same fields alone): one passkey prompt. Only the signature and which passkey made it go back to the app.
  */
-function ApprovalSigning({ visit, approval }: { visit: string; approval: PqApproval }) {
+function PqSigning(props: {
+  visit: string;
+  keys: Pick<PqApproval, 'mainKey' | 'backupKey'>;
+  digest: string;
+  panel: string;
+  title: string;
+  what: string;
+  rows: ReactNode;
+}) {
+  const { visit, keys, digest, panel, title, what, rows } = props;
   const { t } = postQuantumCopy.useCopy();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [signed, setSigned] = useState<{ by: PqSigner; href: string } | null>(null);
-  const until = expiryOf(approval.name);
 
   async function approve() {
     setBusy(true);
     setRefusal(null);
-    const result = await signWithPqPasskey(hexBytes(approvalDigest(approval)));
+    const result = await signWithPqPasskey(hexBytes(digest));
     setBusy(false);
     if (!result.ok) return setRefusal(passkeyRefusal(result.failure, t));
-    const by = signerOf(approval, result.publicKey);
+    const by = signerOf(keys, result.publicKey);
     if (!by)
       return setRefusal({
         variant: 'refused',
@@ -56,35 +64,10 @@ function ApprovalSigning({ visit, approval }: { visit: string; approval: PqAppro
       description={t('signDescription')}
       state={{ kind: 'ready', ...(refusal ? { partial: { missing: refusal } } : {}) }}
       step={
-        <section data-panel="pq-approve">
-          <h2>{t('approveTitle')}</h2>
-          <p>{t('approveWhat')}</p>
-          <dl className="lt-kv">
-            <div>
-              <dt>{t('tradingKey')}</dt>
-              <dd data-pq-approve="key">{approval.key}</dd>
-            </div>
-            <div>
-              <dt>{t('keyUntil')}</dt>
-              <dd data-pq-approve="until">{until === null ? '' : localeDateTime(new Date(until))}</dd>
-            </div>
-            <div>
-              <dt>{t('address')}</dt>
-              <dd data-pq-approve="account">{approval.account}</dd>
-            </div>
-            <div>
-              <dt>{t('network')}</dt>
-              <dd data-pq-approve="chain">{approval.chainId}</dd>
-            </div>
-            <div>
-              <dt>{t('approvalNumber')}</dt>
-              <dd data-pq-approve="nonce">{approval.nonce}</dd>
-            </div>
-            <div>
-              <dt>{t('approvalUntil')}</dt>
-              <dd data-pq-approve="deadline">{localeDateTime(new Date(Number(approval.deadline) * 1000))}</dd>
-            </div>
-          </dl>
+        <section data-panel={panel}>
+          <h2>{title}</h2>
+          <p>{what}</p>
+          <dl className="lt-kv">{rows}</dl>
           {busy ? <p role="status">{t('signing')}</p> : null}
           {signed ? (
             <p role="status" data-pq-signed-by={signed.by}>
@@ -114,19 +97,83 @@ function ApprovalSigning({ visit, approval }: { visit: string; approval: PqAppro
   );
 }
 
+function Row({ label, field, value }: { label: string; field: string; value: string }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd data-pq-approve={field}>{value}</dd>
+    </div>
+  );
+}
+
+/** Approving a trading key for the post-quantum account (J-wallet-27 #4). */
+function ApprovalSigning({ visit, approval }: { visit: string; approval: PqApproval }) {
+  const { t } = postQuantumCopy.useCopy();
+  const until = expiryOf(approval.name);
+  return (
+    <PqSigning
+      visit={visit}
+      keys={approval}
+      digest={approvalDigest(approval)}
+      panel="pq-approve"
+      title={t('approveTitle')}
+      what={t('approveWhat')}
+      rows={
+        <>
+          <Row label={t('tradingKey')} field="key" value={approval.key} />
+          <Row label={t('keyUntil')} field="until" value={until === null ? '' : localeDateTime(new Date(until))} />
+          <Row label={t('address')} field="account" value={approval.account} />
+          <Row label={t('network')} field="chain" value={String(approval.chainId)} />
+          <Row label={t('approvalNumber')} field="nonce" value={approval.nonce} />
+          <Row label={t('approvalUntil')} field="deadline" value={localeDateTime(new Date(Number(approval.deadline) * 1000))} />
+        </>
+      }
+    />
+  );
+}
+
+/** Adding or cancelling a withdrawal address of the post-quantum account (J-wallet-27 #5). */
+function AddressSigning({ visit, approval }: { visit: string; approval: PqAddressApproval }) {
+  const { t } = postQuantumCopy.useCopy();
+  const adding = approval.action === 'add';
+  return (
+    <PqSigning
+      visit={visit}
+      keys={approval}
+      digest={addressApprovalDigest(approval)}
+      panel="pq-address-approve"
+      title={adding ? t('addAddressTitle') : t('cancelAddressTitle')}
+      what={adding ? t('addAddressWhat', { wait: waitText(approval.delaySeconds, t) }) : t('cancelAddressWhat')}
+      rows={
+        <>
+          <Row label={t('withdrawalAddress')} field="to" value={approval.to} />
+          {adding ? <Row label={t('addressWait')} field="wait" value={waitText(approval.delaySeconds, t)} /> : null}
+          <Row label={t('address')} field="account" value={approval.account} />
+          <Row label={t('network')} field="chain" value={String(approval.chainId)} />
+          <Row label={t('approvalNumber')} field="nonce" value={approval.nonce} />
+          <Row label={t('approvalUntil')} field="deadline" value={localeDateTime(new Date(Number(approval.deadline) * 1000))} />
+        </>
+      }
+    />
+  );
+}
+
 interface Made {
   id: ArrayBuffer;
   publicKey: string;
 }
 
 /**
- * The separate signing page (J-wallet-27 #2, #4), on the app's `sign.` host: the person makes the passkey and the backup
- * passkey of their post-quantum account here, and goes back to the app with the two public keys; later, one of them
- * approves what the account does.
+ * The separate signing page (J-wallet-27 #2, #4, #5), on the app's `sign.` host: the person makes the passkey and the
+ * backup passkey of their post-quantum account here, and goes back to the app with the two public keys; later, one of them
+ * approves what the account does: a trading key, or adding or cancelling a withdrawal address.
  */
 export function SigningPage() {
   const [asked] = useState(() => approvalOf(window.location.href));
-  return asked ? <ApprovalSigning visit={asked.visit} approval={asked.approval} /> : <TurnOnSigning />;
+  const [address] = useState(() => addressApprovalOf(window.location.href));
+  if (asked) return <ApprovalSigning visit={asked.visit} approval={asked.approval} />;
+  if (address) return <AddressSigning visit={address.visit} approval={address.approval} />;
+  return <TurnOnSigning />;
 }
 
 /** The signing page making the account's two passkeys (J-wallet-27 #2). */

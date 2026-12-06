@@ -21,8 +21,8 @@ export const JUDGE_PATHS = [
   ],
   [/^apps\/customer\/src\/data\/__fixtures__\/[^/]+\.fixtures\.mjs$/, 'the wire fixtures the screen fixtures re-export'],
   [
-    /^apps\/customer\/src\/app\/(feature-registry|path-match|beta-volt)\.ts$/,
-    'the feature registry, path matcher and beta switch the journeys import',
+    /^apps\/customer\/src\/app\/(feature-registry|path-match|beta-volt|waits-for-copy)\.ts$/,
+    'the feature registry, path matcher, beta switch and blocked-room reasons the journeys import',
   ],
   [
     /^apps\/customer\/src\/(app\/(navigation|navigation-copy|screen-types|rooms\/[^/]+)|features\/protocol\/routes|shared\/(preferences|locale))\.ts$/,

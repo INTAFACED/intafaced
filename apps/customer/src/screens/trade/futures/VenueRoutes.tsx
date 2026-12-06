@@ -543,9 +543,9 @@ export function RoutedReview({
                 <dd data-line="route-why">{routeWhy(t, route)}</dd>
               </div>
               <div>
-                <dt>{t('Client id held')}</dt>
-                <dd className="lt-num" data-line="client-id">
-                  {intent.clientOrderKey}
+                <dt>{t('Sent once')}</dt>
+                <dd data-line="client-id" data-order-key={intent.clientOrderKey}>
+                  {t('Sent once line')}
                 </dd>
               </div>
             </dl>

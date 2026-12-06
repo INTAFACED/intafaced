@@ -19,11 +19,6 @@ vi.mock('../../app/feature-registry', async (original) => {
   return { ...real, isDevBuild: () => false };
 });
 
-vi.mock('./options/data', async (original) => ({
-  ...(await original<typeof import('./options/data')>()),
-  usePaperOptionsAccount: () => ({ status: 'empty' }),
-}));
-
 vi.mock('./desk/data', () => ({
   useDeskApi: () => ({ preview: vi.fn(), place: vi.fn() }),
   useRefreshPrivate: () => vi.fn(),

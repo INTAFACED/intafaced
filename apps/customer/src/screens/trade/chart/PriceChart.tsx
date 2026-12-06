@@ -17,7 +17,7 @@ import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
 import { ChartLookContext, candleColoursIn, chartLookOptions, mainSeriesLook, type DeskChartMode } from '../../charts/chart-look';
-import { SERIES_KIND, seriesOptions } from '../../charts/chart-style';
+import { SERIES_KIND, mainPoints, seriesOptions } from '../../charts/chart-style';
 import {
   fillMarkers,
   legendValues,
@@ -25,8 +25,6 @@ import {
   planUpdate,
   priceFormat,
   stepOf,
-  toBar,
-  toLinePoint,
   toVolumeBar,
   type FillMark,
   type Marker,
@@ -88,6 +86,8 @@ function readColors(box: Element | null): Colors {
 
 /** A chart type drawn from each bar's close alone. */
 const closesOnly = (mode: DeskChartMode) => mode === 'line' || mode === 'area';
+/** A chart type drawn as candles, so the person's candle look (body, border, wick and their colours) applies to it. */
+const candleShaped = (mode: DeskChartMode) => mode === 'candles' || mode === 'heikin-ashi';
 
 /** The same colour, mostly see-through: an area's fill under its line. */
 const faded = (colour: string) =>
@@ -397,10 +397,9 @@ export function PriceChart({
     if (!series || !vol || candles.length === 0) return;
     const c = readColors(host.current);
     const plan = planUpdate(shown.current, candles);
-    const point = (closesOnly(mode) ? toLinePoint : toBar) as (c: Candle) => unknown;
     const volColors = { up: c.volUp, down: c.volDown };
     if (plan.kind === 'reset') {
-      series.setData(candles.map(point));
+      series.setData(mainPoints(mode, candles, 0, c));
       vol.setData(candles.map((x) => toVolumeBar(x, volColors)));
       averages.current.forEach((s, i) => s.setData(movingAverage(candles, MA_PERIODS[i]!)));
       if (fittedFor.current !== resetKey) {
@@ -413,10 +412,8 @@ export function PriceChart({
       }
     } else {
       const tail = candles.slice(plan.from);
-      for (const x of tail) {
-        series.update(point(x));
-        vol.update(toVolumeBar(x, volColors));
-      }
+      for (const point of mainPoints(mode, candles, plan.from, c)) series.update(point);
+      for (const x of tail) vol.update(toVolumeBar(x, volColors));
       const since = Math.floor(tail[0]!.t / 1000);
       averages.current.forEach((s, i) => {
         for (const p of movingAverage(candles, MA_PERIODS[i]!)) if (p.time >= since) s.update(p);
@@ -483,8 +480,8 @@ export function PriceChart({
       const parts = candleColoursIn(look, boxColours(host.current), accessibleColours);
       const own = ownColour();
       return {
-        ...(mode === 'candles' ? {} : seriesColours(mode, mode === 'bars' && !own ? { ...c, ...parts.other } : c, own)),
-        ...mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down, parts } : null),
+        ...(candleShaped(mode) ? {} : seriesColours(mode, mode === 'bars' && !own ? { ...c, ...parts.other } : c, own)),
+        ...mainSeriesLook(look, symbol, candleShaped(mode) ? { up: c.up, down: c.down, parts } : null),
         ...(behind ? { lastValueVisible: false, title: '' } : {}),
       };
     },
