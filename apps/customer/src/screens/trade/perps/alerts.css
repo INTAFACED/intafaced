@@ -111,7 +111,10 @@
 }
 
 .pda-form {
+  /* The kit's own fields (the price) take the same column, the same 12 to their control and the same 13px words. */
   --fields-words: 10.5714rem;
+  --fields-gap: 0.8571rem;
+  --fields-size: 0.9286rem;
   display: flex;
   flex-direction: column;
   gap: 0.8571rem;
@@ -135,12 +138,6 @@
   grid-column: 1;
   grid-row: 1;
   color: var(--lit-text-1);
-}
-
-/* The kit's own fields (the price) take the same 12 to their control and the same 13px words. */
-.pda-form[data-lit-fields='beside'] .lit-field-control {
-  column-gap: 0.8571rem;
-  font-size: 0.9286rem;
 }
 
 /* The market: its words in the field's column, then a key with a search icon and the market, which opens the desk's
