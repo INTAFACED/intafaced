@@ -341,7 +341,7 @@ describe('a table arranged in a layout’s panel', () => {
 });
 
 describe('a Trade the account kept as it shipped before issue 13097', () => {
-  it("opens in Trade's arrangement now, its ticket on the first screen, with nothing written; one arranged since stays", async () => {
+  it("opens in Trade's arrangement now, with nothing written; one arranged since stays", async () => {
     // Trade as accounts kept it before: the order ticket a window high below the last column.
     const BEFORE: Record<string, { x: number; y: number; w: number; h: number }> = {
       account: { x: 0, y: 0, w: 6, h: 10 },
@@ -363,7 +363,7 @@ describe('a Trade the account kept as it shipped before issue 13097', () => {
     const book = await device().open('a', a.io);
     const trade = named(book, 'Trade').desk;
     for (const one of trade.panels) expect(one.grid, one.id).toEqual(first().layouts[0]!.desk.panels.find((p) => p.id === one.id)!.grid);
-    expect(trade.panels.find((p) => p.id === 'order')!.grid).toMatchObject({ y: 0 });
+    expect(trade.panels.find((p) => p.id === 'orders')!.grid).toEqual({ x: 18, y: 0, w: 6, h: 12 });
     // Theirs, arranged since, as they left it: its ticket still below the window.
     expect(named(book, 'Mine').desk).toEqual(theirs.desk);
     expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'orders')!.grid).toMatchObject({ x: 17, y: 0 });

@@ -110,6 +110,18 @@ describe('the demo world', () => {
     expect(venueConvertHistorySchema.parse(read('/api/v1/venue/convert/history?owner=0xabc').json).conversions).toEqual([]);
   });
 
+  it("answers a preference the recording never read with that namespace's never-written record, never another's (#13830)", () => {
+    const pref = (namespace) =>
+      demoAnswer(`/api/identity/trpc/preferences.get?input=${encodeURIComponent(JSON.stringify({ namespace }))}`, 'GET', null, {
+        signedIn: true,
+      });
+    expect(pref('trade.desk.layouts')).toEqual({
+      status: 200,
+      json: { result: { data: { namespace: 'trade.desk.layouts', version: 0, value: null } } },
+    });
+    expect(pref('ui.view').json.result.data.namespace).toBe('ui.view');
+  });
+
   it('keeps nothing about the tester the recording was made with', () => {
     const text = JSON.stringify(RECORDING);
     expect(text).not.toMatch(/local-test\.invalid|zenyoda/i);

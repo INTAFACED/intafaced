@@ -93,12 +93,32 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW }) {
   );
 }
 
-/** The last layer: a tRPC read the recording's tester made, exact or the same procedure with other input. */
+const PREFERENCES_GET = '/api/identity/trpc/preferences.get';
+const preferenceNamespace = (href) => {
+  try {
+    const input = JSON.parse(new URL(href, 'http://x').searchParams.get('input') ?? 'null');
+    const namespace = input?.json?.namespace ?? input?.namespace;
+    return typeof namespace === 'string' && namespace.length > 0 ? namespace : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The last layer: a tRPC read the recording's tester made, exact or the same procedure with other input; a preference
+ * read the recording never made is its namespace's never-written record.
+ */
 function recordedTrpc(href, method) {
   if (method !== 'GET') return null;
   const key = callKey(method, href);
   if (Object.hasOwn(RECORDING.trpc, key)) return RECORDING.trpc[key];
   const path = new URL(href, 'http://x').pathname;
+  // A preference is one record per namespace: one the recording never read is the asked namespace's never-written record,
+  // as svc-identity answers it, never another namespace's (the desk would read its layouts as unreadable).
+  if (path === PREFERENCES_GET) {
+    const namespace = preferenceNamespace(href);
+    return namespace ? { status: 200, json: { result: { data: { namespace, version: 0, value: null } } } } : null;
+  }
   const near = Object.keys(RECORDING.trpc).find((k) => new URL(k.slice(k.indexOf(' ') + 1), 'http://x').pathname === path);
   return near ? RECORDING.trpc[near] : null;
 }
