@@ -417,7 +417,7 @@ test('check 7: earlierFailures reads only failed Tests jobs on earlier heads of 
 
 test('an undeclared finding says to re-run the job after adding the Test-change line: an edited description starts no run', () => {
   eq(/line starting "Test-change:"/.test(UNDECLARED_HINT), true, 'names the line');
-  eq(/then re-run the Doctrine gates job/.test(UNDECLARED_HINT), true, 'says to re-run');
+  eq(/then re-run the Rules from main job/.test(UNDECLARED_HINT), true, 'says to re-run');
 });
 
 test('check 7: the reader throws on an answer that is not ok, with its status (its 5xx retry: github-fetch.test.mjs)', async () => {
@@ -534,7 +534,7 @@ test('check 7: a spent API budget is waited for and then judged; still spent say
 
 test("the Test-diff guard's step allows the wait, and its job's time limit holds it", () => {
   const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  const job = yml.slice(yml.indexOf('\n  gates:'));
+  const job = yml.slice(yml.indexOf('\n  rules:'));
   const step = job.slice(job.indexOf('- name: Test-diff guard'), job.indexOf('- name: Journey baseline guard'));
   const wait = Number(/\n {10}API_BUDGET_WAIT_MIN: (\d+)/.exec(step)?.[1]);
   assert.ok(wait >= 60, 'a reset is up to an hour away');
