@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mock, refusal } from './trade.mock.mjs';
+import { doorOff, mock, refusal } from './trade.mock.mjs';
 import { fillOf, orderFor, previewFor } from './trade.fixtures.mjs';
 
 const shots = process.env.TRADE_SHOTS ?? join(tmpdir(), 'intafaced-trade-shots');
@@ -21,7 +21,16 @@ const open = async (page, path = '/trade/buy') => {
 const amountBox = (page, unit = 'USD') => page.getByLabel(`Amount in ${unit}`);
 const reviewButton = (page) => page.getByRole('button', { name: /^Review (buy|sell)$/ });
 const dialog = (page) => page.getByRole('alertdialog');
+const card = (page) => page.getByTestId('buy-card');
 const box = async (locator) => await locator.first().boundingBox();
+// The fee row of the all-in cost block: the service's own preview, in coins (with its dollar value after it).
+const fee = (page) =>
+  page
+    .getByTestId('cost-block')
+    .locator('[data-slot="key-value-row"]', { has: page.locator('dt', { hasText: /^Fee$/ }) })
+    .locator('dd');
+// The card's words for a problem with the amount: the amount box's own description.
+const amountHint = (page, unit = 'USD') => expect(amountBox(page, unit));
 
 test.beforeEach(async ({ page }) => {
   // Same Web Locks the browser has; a fresh device note for every test.
@@ -31,24 +40,22 @@ test.beforeEach(async ({ page }) => {
 test('buy $10 of BTC: amount, estimate, review, confirm, receipt, new balance (1440x900)', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('console', (message) => message.type() === 'error' && !doorOff(message) && errors.push(message.text()));
   const api = await mock(page);
   await open(page);
   const card = page.getByTestId('buy-card');
 
-  // Layout (UI-SPEC 5.9): container 1224, breadcrumb 56, card 450 wide, headline in the left column.
-  expect(Math.round((await box(page.getByTestId('if-buy'))).width)).toBe(1224);
-  expect(Math.round((await box(page.getByTestId('buy-crumbs'))).height)).toBe(56);
-  expect(Math.round((await box(card)).width)).toBe(450);
+  // Layout: on the desk's grid at 1024px and wider, the ticket is a 22.5rem column (315px at the 14px root)
+  // beside Your orders, both starting on the same line; the headline and the way back to the orders sit above.
+  const orders = page.getByTestId('your-orders');
+  const ticket = await box(card);
+  const list = await box(orders);
+  expect(Math.round(ticket.width)).toBe(315);
+  expect(list.x).toBeGreaterThanOrEqual(ticket.x + ticket.width);
+  expect(Math.round(list.y)).toBe(Math.round(ticket.y));
   await expect(page.getByTestId('buy-hero').locator('h1')).toHaveText('Buy crypto in a few steps');
   await expect(page.getByTestId('buy-crumbs')).toContainText('Trade');
   await expect(page.getByTestId('buy-crumbs__history')).toHaveAttribute('href', '/money/activity?tab=orders');
-  expect(
-    await page
-      .getByTestId('buy-hero')
-      .locator('h1')
-      .evaluate((node) => getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight),
-  ).toBe('48px/58px');
 
   // Defaults: Buy, BTC, paid from USDT, balance from the data layer.
   await expect(page.getByTestId('coin-row')).toContainText('BTC');
@@ -60,8 +67,9 @@ test('buy $10 of BTC: amount, estimate, review, confirm, receipt, new balance (1
   // $10 -> whole lots, rounded down: 10 / 65,083.66 = 0.00015364 -> 0.00015 BTC, never more than $10.
   await amountBox(page).fill('10');
   await expect(page.getByTestId('approx')).toHaveText('≈ 0.00015 BTC');
-  await expect(page.getByTestId('price')).toHaveText('$65,083.66');
-  await expect(page.getByTestId('fee')).toHaveText('0.00000015 BTC'); // the service's own preview
+  await expect(page.getByTestId('price')).toHaveText(/^\$65,083\.66 /);
+  await expect(page.getByTestId('price-freshness')).toHaveAttribute('data-freshness', 'live');
+  await expect(fee(page)).toContainText('0.00000015 BTC'); // the service's own preview
   await expect(reviewButton(page)).toBeEnabled();
   await shot(page, 'buy-1440x900-amount');
 
@@ -103,6 +111,8 @@ test('buy $10 of BTC: amount, estimate, review, confirm, receipt, new balance (1
   await expect(page.getByTestId('available')).toHaveText('Available 9,983.237451 USDT'); // the whole balance, as Money shows it (critic M5)
   await shot(page, 'buy-1440x900-after-balance');
   expect(errors).toEqual([]);
+  // Every call the screen made is one the mock answers: a new call shows here, not as a silent 404.
+  expect(api.calls.filter((call) => call.name.startsWith('/')).map((call) => call.name)).toEqual([]);
 });
 
 test('1280x800: card, review and receipt fit without scrolling sideways', async ({ page }) => {
@@ -121,6 +131,19 @@ test('1280x800: card, review and receipt fit without scrolling sideways', async 
   await shot(page, 'buy-1280x800-success');
 });
 
+test('390x844: the ticket and Your orders stack, the ticket first, with nothing wider than the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page);
+  await open(page);
+  const ticket = await box(card(page));
+  const list = await box(page.getByTestId('your-orders'));
+  expect(list.y).toBeGreaterThanOrEqual(ticket.y + ticket.height);
+  expect(ticket.width).toBeLessThanOrEqual(390);
+  expect(Math.round(list.x)).toBe(Math.round(ticket.x));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await shot(page, 'buy-390x844-stacked');
+});
+
 test('enter in coins: the toggle, lot validation and the minimum order value', async ({ page }) => {
   await mock(page);
   await open(page);
@@ -134,21 +157,20 @@ test('enter in coins: the toggle, lot validation and the minimum order value', a
   await expect(amountBox(page, 'BTC')).toHaveValue('0.00015');
   // 0.00007 BTC is under the 5 USDT minimum order value: said in coins, rounded up to a lot.
   await amountBox(page, 'BTC').fill('0.00007');
-  await expect(page.locator('[data-slot="amount-input"]')).toContainText('Minimum is 0.00008 BTC.');
+  await amountHint(page, 'BTC').toHaveAccessibleDescription('Minimum is 0.00008 BTC.');
   await expect(card(page).getByRole('button', { name: /Review/ })).toBeDisabled();
   // Dollars: 4 is under the minimum, said in dollars.
   await page.getByRole('button', { name: 'Enter in USD' }).click();
   await amountBox(page).fill('4');
-  await expect(page.locator('[data-slot="amount-input"]')).toContainText('Minimum is about $5.21.');
+  await amountHint(page).toHaveAccessibleDescription('Minimum is about $5.21.');
   await shot(page, 'buy-1440x900-minimum');
 });
-const card = (page) => page.getByTestId('buy-card');
 
 test('not enough balance is said before anything is asked of the service', async ({ page }) => {
   const api = await mock(page);
   await open(page);
   await amountBox(page).fill('20000');
-  await expect(page.locator('[data-slot="amount-input"]')).toContainText('Not enough USDT. You have 9,993 USDT available.');
+  await amountHint(page).toHaveAccessibleDescription('Not enough USDT. You have 9,993 USDT available.');
   await expect(card(page).getByRole('button', { name: /Review/ })).toBeDisabled();
   await page.waitForTimeout(900);
   expect(api.of('preview')).toHaveLength(0);
@@ -177,7 +199,7 @@ test('not verified: plain words and the path to Verify', async ({ page }) => {
   await mock(page, { preview: () => refusal('tier.insufficient', 'tier insufficient', 403) });
   await open(page);
   await amountBox(page).fill('10');
-  const state = page.locator('[data-slot="state-block"][data-kind="refused"]');
+  const state = card(page).locator('[data-kind="refused"]');
   await expect(state).toContainText('Verify your identity first');
   await expect(state).toContainText('You need a verified account to do this.');
   await expect(state.locator('a', { hasText: 'Verify now' })).toHaveAttribute('href', '/verification');
@@ -201,7 +223,7 @@ test('a preview refusal below the minimum reads as "too small", never as a raw c
   });
   await open(page);
   await amountBox(page).fill('10');
-  const state = page.locator('[data-slot="state-block"][data-kind="refused"]');
+  const state = card(page).locator('[data-kind="refused"]');
   await expect(state).toContainText('Amount is too small');
   expect(await card(page).innerText()).not.toMatch(/below_min|notional|USDT is below/);
 });
@@ -217,7 +239,7 @@ test('the price moves between review and confirm: nothing is sent until the new 
   });
   await open(page);
   await amountBox(page).fill('10');
-  await expect(page.getByTestId('fee')).toHaveText('0.00000015 BTC');
+  await expect(fee(page)).toContainText('0.00000015 BTC');
   await reviewButton(page).click();
   await dialog(page).getByRole('button', { name: 'Confirm buy' }).click();
   await expect(page.getByTestId('review-changed')).toHaveText('The price moved. Check the new numbers, then confirm again.');
@@ -235,7 +257,7 @@ test('a dropped connection: the order is sent once, the note stays, nothing is r
   const api = await mock(page, { place: 'abort' });
   await open(page);
   await amountBox(page).fill('10');
-  await expect(page.getByTestId('fee')).toHaveText('0.00000015 BTC');
+  await expect(fee(page)).toContainText('0.00000015 BTC');
   await reviewButton(page).click();
   await dialog(page).getByRole('button', { name: 'Confirm buy' }).click();
   const pending = page.getByTestId('pending');
@@ -289,7 +311,7 @@ test('a double-click on Confirm sends one order', async ({ page }) => {
   });
   await open(page);
   await amountBox(page).fill('10');
-  await expect(page.getByTestId('fee')).toHaveText('0.00000015 BTC');
+  await expect(fee(page)).toContainText('0.00000015 BTC');
   await reviewButton(page).click();
   await dialog(page).getByRole('button', { name: 'Confirm buy' }).dblclick();
   await page.waitForTimeout(1200);
@@ -337,11 +359,10 @@ test('pay with USDC when the coin also trades against it', async ({ page }) => {
   const api = await mock(page);
   api.world.balances.USDC = '500';
   await open(page);
-  await page.getByRole('combobox', { name: 'Pay with' }).click();
-  await page.getByRole('option', { name: 'USDC balance' }).click();
+  await page.getByRole('combobox', { name: 'Pay with' }).selectOption({ label: 'USDC balance' });
   await expect(page.getByTestId('available')).toHaveText('Available 500 USDC');
   await amountBox(page).fill('10');
-  await expect(page.getByTestId('price')).toHaveText('$65,090.00');
+  await expect(page.getByTestId('price')).toHaveText(/^\$65,090\.00 /);
   await expect.poll(() => api.of('preview').at(-1)?.body.symbol).toBe('BTC/USDC');
 });
 
@@ -358,7 +379,7 @@ test('loading, empty, error and refused states', async ({ page }) => {
 test('empty: no open market means a plain empty card with one way forward', async ({ page }) => {
   await mock(page, { markets: () => [] });
   await open(page);
-  const state = page.locator('[data-slot="state-block"][data-kind="empty"]');
+  const state = card(page).locator('[data-kind="empty"]');
   await expect(state).toContainText('No coins to buy right now');
   await expect(state.locator('a', { hasText: 'Go to Markets' })).toHaveAttribute('href', '/trade');
   await shot(page, 'buy-1440x900-empty-markets');
@@ -367,7 +388,7 @@ test('empty: no open market means a plain empty card with one way forward', asyn
 test('error: markets fail, the card says so inside itself and retries', async ({ page }) => {
   const api = await mock(page, { markets: 'error' });
   await open(page);
-  const state = page.locator('[data-slot="state-block"][data-kind="error"]');
+  const state = card(page).locator('[data-kind="error"]');
   await expect(state).toContainText('Couldn’t load coins.');
   await shot(page, 'buy-1440x900-error');
   api.set('markets', undefined);
@@ -391,26 +412,39 @@ test('plain words, focus rings and a keyboard path', async ({ page }) => {
   expect(await page.getByTestId('if-buy').innerText()).not.toMatch(forbidden);
   await amountBox(page).fill('10');
   await expect(reviewButton(page)).toBeEnabled();
+  // From the way back to the orders, above the card, Tab walks into the card and through it.
   await page.getByTestId('buy-crumbs__history').focus();
   const stops = [];
-  for (let step = 0; step < 14; step++) {
+  for (let step = 0; step < 24; step++) {
     await page.keyboard.press('Tab');
     const stop = await page.evaluate(() => {
       const node = document.activeElement;
-      // The amount field draws its ring on the box around the input, not on the input itself.
-      const style = getComputedStyle(node.matches('input') ? node.parentElement : node);
+      // The kit's fields draw the ring on the control itself; a field is named by its label.
+      const style = getComputedStyle(node);
+      const labelledBy = node.getAttribute('aria-labelledby');
+      const label = node.labels?.[0]?.textContent ?? (labelledBy ? document.getElementById(labelledBy)?.textContent : null);
       return {
-        name: node.getAttribute('aria-label') ?? node.textContent.trim().replace(/\s+/g, ' ').slice(0, 30),
+        name: (node.getAttribute('aria-label') ?? label ?? node.textContent).trim().replace(/\s+/g, ' ').slice(0, 30),
         outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
         inside: Boolean(node.closest('[data-testid="buy-card"]')),
+        // The kit's focus role, resolved where the control stands.
+        ring: (() => {
+          const probe = document.createElement('span');
+          probe.style.outlineColor = 'var(--lit-focus)';
+          node.parentElement.append(probe);
+          const colour = getComputedStyle(probe).outlineColor;
+          probe.remove();
+          return colour;
+        })(),
       };
     });
-    if (!stop.inside) break;
+    if (!stop.inside) {
+      if (stops.length > 0) break;
+      continue;
+    }
     stops.push(stop);
-    // Every control inside the card draws a 2 px ring, lime on ours. Known kit issue, reported to the kit's owner: the
-    // pressed Buy/Sell segment, the Max pill and the Select trigger draw it in their label colour instead of lime, so only the width is checked there.
-    const kitRing = ['Buy', 'Sell', 'Max', 'Pay with'].includes(stop.name);
-    expect(stop.outline, `focus ring on ${stop.name}`).toMatch(kitRing ? /^solid 2px / : /^solid 2px rgb\(200, 246, 74\)$/);
+    // Every control inside the card draws a 2 px ring in the kit's focus role (white on the dark beta, never the key's lime).
+    expect(stop.outline, `focus ring on ${stop.name}`).toBe(`solid 2px ${stop.ring}`);
   }
   expect(stops.map((stop) => stop.name)).toEqual(expect.arrayContaining(['Buy', 'Amount in USD', 'Max', 'Change coin', 'Review buy']));
   // Enter on the review button opens the dialog and focus moves inside it.

@@ -122,6 +122,7 @@ describe('the perp desk’s settings menu', () => {
       ['Jump to layout', 'Option or Alt 1–8'],
       ['New layout', 'Option or Alt N'],
       ['Switch panel', 'Shift ↑ ↓ ← →'],
+      ['Select row', '↑ ↓'],
       ['Search', '/ Ctrl or ⌘ K'],
       ['Open Settings', ','],
       ['Open or close these shortcuts', 'Ctrl or ⌘ /'],
@@ -600,6 +601,24 @@ describe('the settings dialog’s Chart pages', () => {
     expect(box('orderKinds-market').disabled).toBe(true);
     expect(testId<HTMLFieldSetElement>('perps-settings-chart-pnlUnit')!.disabled, 'always selectable (#13058)').toBe(false);
     act(() => testId('perps-settings-chart-trading-reset')!.click());
+    expect(held.chart).toEqual({ gridLines: false });
+  });
+
+  it('J-12921 Trading: Open P&L % carries an (i) saying how the percent is worked out, and pressing it never picks percent (S07d)', () => {
+    held = { chart: { gridLines: false } };
+    draw();
+    openChart('trading');
+    const tip = testId<HTMLButtonElement>('perps-settings-chart-pnlUnit-percent-tip');
+    expect(tip, 'the redesign draws an (i) beside Open P&L % (S07d)').not.toBeNull();
+    expect(tip!.getAttribute('aria-label')).toBe('How the percent is worked out');
+    const described = document.getElementById(tip!.getAttribute('aria-describedby')!);
+    expect(described!.textContent).toBe(
+      'The position’s open P&L divided by its entry value, the entry price times the size, to two places.',
+    );
+    expect(testId('perps-settings-chart-pnlUnit-amount-tip'), 'Amount needs no (i)').toBeNull();
+    act(() => tip!.click());
+    expect(tip!.getAttribute('aria-expanded')).toBe('true');
+    expect(box('pnlUnit-percent').checked, 'the (i) sits outside the option, so pressing it picks nothing').toBe(false);
     expect(held.chart).toEqual({ gridLines: false });
   });
 

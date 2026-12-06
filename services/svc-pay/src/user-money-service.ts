@@ -1,6 +1,7 @@
 import { checkPayLedgerReceipt, depositWire, postPayRecipe, withdrawWire } from './ledger-receipt.js';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import type { RampLedger } from './ledger-client.js';
+import type { ReversalUnsureWhy } from './custody/deposits/book.js';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { withPayoutLock, payoutTransaction } from './payout-admission.js';
@@ -461,7 +462,8 @@ export class UserMoneyService {
    * first transaction. The deposit record decides WHEN (`custody/deposits/book.ts`); this posts nothing else. A balance that
    * can no longer cover it (the funds were spent) answers `unfunded` and posts nothing: never a negative balance, never a
    * partial take-back. That answer needs proof that nothing committed (`provesPostNotCommitted`: one attempt, the first post
-   * under the key). After a retried post an earlier attempt may still land, so the same refusal answers `unsure`. `again`
+   * under the key). Any other definite refusal answers `unsure` with what it proved (`ReversalUnsureWhy`): after a retried
+   * post an earlier attempt may still land, so even a funds refusal is only `retried`. `again`
    * (an earlier call may have posted, and the in-flight bound has passed) reads the key back first, and its post is then
    * the first that can still land.
    */
@@ -473,7 +475,7 @@ export class UserMoneyService {
     txHash: string;
     outputIndex: number;
     again: boolean;
-  }): Promise<{ state: 'reversed'; id: string } | { state: 'unfunded' } | { state: 'unsure' }> {
+  }): Promise<{ state: 'reversed'; id: string } | { state: 'unfunded' } | { state: 'unsure'; why: ReversalUnsureWhy }> {
     if (input.amount <= 0n) throw new PayError('Deposit amount must be positive', 'pay.invalid_amount');
     const rail = 'crypto-native';
     if (!this.rails.has(rail)) throw new PayError(`No rail adapter "${rail}"`, 'pay.rail_unknown');
@@ -506,8 +508,15 @@ export class UserMoneyService {
           // is how the post-outcome contract decides that earlier attempts are dead, so this single-attempt refusal is the
           // only post that could still land, and it did not.
           if (refusedWith(err, ['ledger.insufficient_funds'])) return { state: 'unfunded' as const };
-          // A refusal of a retried post: an earlier attempt may still commit, so the reversal stays started.
-          if (classifyPostOutcome(err) === 'refused') return { state: 'unsure' as const };
+          // Any other definite refusal leaves the reversal started, and says what it proved. A freeze proven on the first
+          // post waits for the freeze to lift; another refusal proven on the first post (a bad or unbalanced entry) will
+          // be refused again and needs a person; a refusal of a retried post proves nothing, as an earlier attempt may
+          // still commit.
+          if (classifyPostOutcome(err) === 'refused') {
+            if (refusedWith(err, ['ledger.frozen'])) return { state: 'unsure' as const, why: 'frozen' as const };
+            if (provesPostNotCommitted(err)) return { state: 'unsure' as const, why: 'refused' as const };
+            return { state: 'unsure' as const, why: 'retried' as const };
+          }
           throw err;
         }
       },

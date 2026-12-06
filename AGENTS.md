@@ -31,9 +31,9 @@ Within the floor, these win over any agent's or reviewer's preference.
 2. **Your own branch, in your own worktree,** never a shared checkout ([`CONTRIBUTING.md`](CONTRIBUTING.md) section 2).
 3. **Prove what was agreed** before merging: one test per journey step, the acceptance criteria, money invariants and failure branches ([`docs/agents/build-slice.md`](docs/agents/build-slice.md)). Never change a step's words to fit the code.
 4. **Rebase onto `origin/main` once before your first push;** then merge main only on a GitHub conflict, or when the seal holds your PR on a red main has since fixed; BEHIND alone never. Locally, run only the tests beside your change; a stack runs only as `tooling/scripts/stack-rule.mjs` allows.
-5. **CI review notes:** fix real defects in your change; answer none.
+5. **CI review notes** (run summary): fix your defects; answer none.
 6. **Open your PR ready, squash auto-merge armed** (project-state#4469); the only draft is a `tests: <journey>` PR for the next builder. A **design change** (new screens or a changed customer look) is labelled `design` and merges on its checks and the independent review of the look gate's before and after pictures (held by `tooling/ci/review-marker.mjs`). A step the title names that is not green on the exact head goes on a `Left-or-replaced: <journey> #<n>` line (held by `journey-seal.mjs`). One PR per concern, in pieces safe to undo.
-7. **The required checks decide the merge** on the exact head; nothing run by hand overrides a red (held by the ruleset).
+7. **A PR merges on CI's jobs, its own journeys and no CI review FAIL** on the exact head, and nothing else; nothing run by hand overrides a red (held by the merge seal and the ruleset; project-state decision PR #4482).
 8. **A red:** read it with `node tooling/ci/why-red.mjs <PR>`; fix your own. Intermittent: re-run the failed jobs once; passing then, it is flaky (`node tooling/ci/open-flaky.mjs`); failing again, real. A red outside what your PR touches or depends on: say so once on the PR, re-run once.
 
 ## Where a mistake costs more
