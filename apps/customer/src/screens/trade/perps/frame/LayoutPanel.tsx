@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   DESK_GRID_COLUMNS,
   DESK_LINK_COLOURS,
@@ -39,6 +39,7 @@ import { dropAt, type Drag } from './panel-drag';
 import { isRecent, usePanelName, wordsOf } from './panel-names';
 import { PanelBody, totalsHost } from './PanelBody';
 import { WhenNear } from './WhenNear';
+import { newChartId, type ChartOwn } from '../desk-chart-record';
 
 export type PanelProps = {
   parts: DeskParts;
@@ -60,6 +61,8 @@ export type PanelProps = {
   ordersAt: string | null;
   /** The venue order whose side sheet the address opens over the Orders panel. */
   orderShown: string | null;
+  /** Every chart id a layout still names, so a full record of charts' own settings drops only the ones nobody uses. */
+  liveCharts: () => ReadonlySet<string>;
 };
 
 /** The least chart panel, in pixels, that holds the candles and the book side by side. */
@@ -88,6 +91,7 @@ export function LayoutPanel({
   openAlert,
   ordersAt,
   orderShown,
+  liveCharts,
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
@@ -108,6 +112,26 @@ export function LayoutPanel({
       setDesk(withSettings(desk, panel.id, settingsOfView(next)));
     },
   ];
+  // The chart's own id: none until it first keeps an indicator, a comparison or a drawing of its own, then made once and
+  // written into this panel's settings, so it follows the layout to every device. Two writes before the layout redraws
+  // take the same id.
+  const pendingChart = useRef<string | null>(null);
+  const keptChart = typeof panel.settings.chartId === 'string' ? panel.settings.chartId : null;
+  if (keptChart !== null) pendingChart.current = null;
+  const chartId = keptChart ?? pendingChart.current;
+  const live = () => new Set([...liveCharts(), ...(chartId === null ? [] : [chartId])]);
+  const own: ChartOwn = {
+    id: chartId,
+    claim: () => {
+      if (chartId !== null) return { id: chartId, live: live() };
+      const made = (pendingChart.current ??= newChartId(panel.id, Date.now()));
+      updateDesk((now) => {
+        const held = now.panels.find((one) => one.id === panel.id);
+        return held && typeof held.settings.chartId !== 'string' ? withSettings(now, panel.id, { chartId: made }) : now;
+      });
+      return { id: made, live: new Set([...live(), made]) };
+    },
+  };
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [keys, setKeys] = useState<HTMLElement | null>(null);
   const placeName = usePanelName(desk, panel);
@@ -128,8 +152,7 @@ export function LayoutPanel({
     onSelect: () => applyLink(joinColour(desk, panel.id, each, deskMarket)),
     testId: `${testId}-link-${each}`,
   }));
-  const bound = isChart && parts.chartPanel !== undefined;
-  const free = (isChart && !bound) || panel.type === 'depth' || panel.type === 'tape';
+  const free = isChart || panel.type === 'depth' || panel.type === 'tape';
   const unlinkItem =
     free && colour !== undefined
       ? [
@@ -173,7 +196,8 @@ export function LayoutPanel({
     link: colour
       ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
       : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
-    items: [...(onAccount(panel) || bound ? [] : [...linkItems, ...unlinkItem]), ...moveItems, removeItem],
+    items: [...(onAccount(panel) ? [] : [...linkItems, ...unlinkItem]), ...moveItems, removeItem],
+    linkItems: onAccount(panel) ? [] : [...linkItems, ...unlinkItem].map((item) => ({ ...item, testId: `${item.testId}-square` })),
     grip: {
       title: t('Drag panel'),
       onPointerDown: (e) => {
@@ -200,12 +224,6 @@ export function LayoutPanel({
         <ContractChart options={options} base={shown.baseAsset} />
       </Panel>
     );
-  if (bound)
-    return (
-      <Panel name={name} head={head} testId={testId} type={panel.type}>
-        {parts.chartPanel}
-      </Panel>
-    );
   if (isChart)
     return (
       <WhenNear always={false} tall>
@@ -213,6 +231,7 @@ export function LayoutPanel({
           {(layers) => (
             <PerpsChart
               view={chartView}
+              own={own}
               market={shown}
               test={parts.status.test}
               venueId={parts.status.venue.id}
@@ -221,7 +240,8 @@ export function LayoutPanel({
               head={head}
               name={name}
               testId={testId}
-              bookStartsOpen={roomForBook && same.length === 1 && !leavesBookShut(desk)}
+              bookStartsOpen={parts.kind === 'spot' || (roomForBook && same.length === 1 && !leavesBookShut(desk))}
+              spot={parts.kind === 'spot' ? (shown.symbol === parts.market.symbol ? parts.spotChart : {}) : undefined}
               onAlertAt={(price) => openAlert(shown.symbol, price)}
               alertItems={[
                 {

@@ -214,6 +214,12 @@ const SHAPES = {
       </>
     ),
   },
+  external: {
+    box: '0 0 16 16',
+    shape: (
+      <path d="M5 11 11 5M6.2 5H11v4.8" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+    ),
+  },
   filter: {
     box: '0 0 16 16',
     shape: <path d="M2 3.6h12M4.3 8h7.4M6.6 12.4h2.8" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />,

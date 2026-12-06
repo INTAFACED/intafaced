@@ -56,7 +56,7 @@ describe('kit fields', () => {
   it('TextField: the hint sits outside the label and describes the input', () => {
     const out = html(<TextField id="n" label="Name" value="x" onChange={none} hint="Your own" />);
     expect(out).toBe(
-      '<div class="lt-field"><label for="n">Name</label><input id="n" aria-describedby="n-hint" value="x"/><small id="n-hint">Your own</small></div>',
+      '<div class="lt-field"><label for="n">Name</label><input id="n" aria-describedby="n-hint" data-slot="input" value="x"/><small id="n-hint">Your own</small></div>',
     );
   });
 

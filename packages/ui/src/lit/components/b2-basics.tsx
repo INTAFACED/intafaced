@@ -480,7 +480,14 @@ export function Disclosure({
         return (
           <div key={item.value} className="lt-disclosure-item" data-open={isOpen || undefined}>
             <h3 className="lt-disclosure-head">
-              <button type="button" id={head} aria-expanded={isOpen} aria-controls={body} onClick={() => toggle(item.value)}>
+              <button
+                type="button"
+                className="lt-disclosure-toggle"
+                id={head}
+                aria-expanded={isOpen}
+                aria-controls={body}
+                onClick={() => toggle(item.value)}
+              >
                 {item.title}
               </button>
             </h3>
@@ -996,6 +1003,7 @@ function DecimalBox({
   return (
     <input
       {...rest}
+      data-slot="input"
       ref={ref}
       onKeyDown={(e) => {
         onKeyDown?.(e);

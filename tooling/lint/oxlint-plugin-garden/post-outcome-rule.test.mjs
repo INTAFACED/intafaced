@@ -86,8 +86,10 @@ test('a hand reading of a failed post fires, and the message names refusedWith',
   // a template string, an instanceof and a named copy of a code.
   assert.deepEqual(files, { [HOLD]: 13, [SETTLE]: 7 });
   assert.equal(total, 20);
-  for (const d of diagnostics.filter((x) => x.code === 'garden(no-hand-post-outcome)'))
+  for (const d of diagnostics.filter((x) => x.code === 'garden(no-hand-post-outcome)')) {
     assert.match(d.message, /decide with '@intafaced\/ledger-client': `refusedWith\(err, \['ledger\.<code>'\]\)`/u);
+    assert.match(d.message, /Site by site: tooling\/lint\/post-outcome\/RECIPE\.md/u);
+  }
 });
 
 test('the one way, copy tables, a built error, the key-taken code, other files and tests stay quiet', skip, () => {

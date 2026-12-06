@@ -14,7 +14,7 @@ export function SettlementTab({ policy }: { policy: Loadable<OptionsPolicy> }) {
   return (
     <div className="lt-stack">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="m-0 text-md font-medium text-fg">{t('Settlement and exercise')}</h3>
+        <h3 className="lt-panel-title">{t('Settlement and exercise')}</h3>
         <Freshness asOf={asOfOf(policy)} />
       </div>
       <KeyValue

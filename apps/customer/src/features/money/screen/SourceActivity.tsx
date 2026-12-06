@@ -36,7 +36,7 @@ import { CopiedFees } from './CopiedFees';
 import { detailHref } from './activity-detail';
 import { TaxEffects } from './TaxEffects';
 import { CsvExport } from './CsvExport';
-import { sourceCsv } from './activity-csv';
+import { sourceCsv, sourceCsvCount } from './activity-csv';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
@@ -298,7 +298,7 @@ function Sources({
       </div>
       <CsvExport
         kind="activity"
-        count={shown.length}
+        count={sourceCsvCount(shown)}
         make={() =>
           sourceCsv(
             shown,

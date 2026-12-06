@@ -8,8 +8,8 @@ import { isHiddenPath } from '../../../app/feature-registry';
 /**
  * Account, Security, Trading permissions, Verification and Display (UI-SPEC 5.13): one docked settings panel with a
  * header bar, the section rail on the left behind a hairline, and the room beside it (on a phone, the sections sit as
- * a wrapped row under the header bar). The old views keep their data calls, guards and passkey logic; they render
- * inside `.legacy-room` here, and `account.css` lays them out.
+ * a wrapped row under the header bar). The rooms draw with the desk's kit parts, straight in the panel (no `.legacy-room`
+ * wrapper), and `account.css` lays them out.
  */
 export default function AccountScreen({ path, search }: ScreenProps) {
   const { t } = accountScreenCopy.useCopy();
@@ -30,7 +30,7 @@ export default function AccountScreen({ path, search }: ScreenProps) {
             ))}
         </ul>
       </nav>
-      <div data-testid="acct-body" className="acct-body legacy-room">
+      <div data-testid="acct-body" className="acct-body">
         <AccountRoutes path={`${path}${search}`} />
       </div>
     </div>
