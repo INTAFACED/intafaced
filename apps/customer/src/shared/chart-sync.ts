@@ -8,7 +8,7 @@
  * What each chart was last told is marked on its element, for a check to read: `data-crosshair` (the time under the
  * pointer, in epoch seconds, or empty) and `data-range` (the dates in view, `from-to` in epoch seconds).
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 type CrosshairMove = { time?: number; point?: { x: number; y: number } };
 type TimeRange = { from: number; to: number };
@@ -59,7 +59,11 @@ const numberOf = (host: object | null) => {
 export function useSyncedCharts(charts: readonly SyncedChart[]): void {
   // Subscribed again only when a chart, its host, its group or a switch changes; never on every draw.
   const key = charts.map((one) => `${one.id}:${numberOf(one.host)}:${one.group ?? ''}:${one.crosshair}:${one.range}`).join('|');
+  // Read when the key changes, so the charts read are the ones the key names.
+  const latest = useRef(charts);
+  latest.current = charts;
   useEffect(() => {
+    const charts = latest.current;
     let syncing = false;
     const off: Array<() => void> = [];
     for (const one of charts) {
@@ -103,6 +107,5 @@ export function useSyncedCharts(charts: readonly SyncedChart[]): void {
       });
     }
     return () => off.forEach((leave) => leave());
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key names every chart, host, group and switch read here
   }, [key]);
 }
