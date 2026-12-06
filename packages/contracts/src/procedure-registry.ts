@@ -2838,6 +2838,8 @@ import {
   TRADE_OPTIONS_PAPER_POSITIONS,
 } from './trade-options-procedures.js';
 
+import { TRADE_OPTIONS_DAY_VOLUME } from './trade-options-volume-procedures.js';
+
 import {
   TRADE_OTC_MAKERS_LIST,
   TRADE_OTC_ACCEPT,
@@ -5836,6 +5838,8 @@ const part_trade_options_procedures: readonly ProcedureRecord[] = [
   TRADE_OPTIONS_PAPER_POSITIONS,
 ];
 
+const part_trade_options_volume_procedures: readonly ProcedureRecord[] = [TRADE_OPTIONS_DAY_VOLUME];
+
 const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   TRADE_OTC_MAKERS_LIST,
   TRADE_OTC_ACCEPT,
@@ -6271,6 +6275,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
   ...part_trade_options_procedures,
+  ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,
   ...part_trade_profit_lock_procedures,
   ...part_trade_recurring_procedures,
