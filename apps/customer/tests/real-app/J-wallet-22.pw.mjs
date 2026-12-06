@@ -362,6 +362,7 @@ test(`${J} #4 signs to connect it to the venue account: connected with its expir
 
 test(`${J} #5 exports the key, or adds a recovery method, with step-up: the provider's own flow after the passkey; INTAFACED never receives the key`, async ({
   page,
+  stepPicture,
 }) => {
   // One restart of svc-protocol for a provider that offers no export, and back.
   test.setTimeout(300_000);
@@ -405,6 +406,8 @@ test(`${J} #5 exports the key, or adds a recovery method, with step-up: the prov
   await expect(page.getByText(`Recovery passkey added at ${PROVIDER}. Your wallet now answers to 2 passkeys.`)).toBeVisible({
     timeout: 20_000,
   });
+  // The step's screen: the provider's own flow done in the wallet room, before the page goes on to the no-export case.
+  await stepPicture(page);
   const recovery = (await phone.held()).find((c) => c.credentialId !== credential.credentialId);
   expect(recovery).toBeTruthy();
   run.write({ recovery });
