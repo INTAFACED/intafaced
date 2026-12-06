@@ -601,8 +601,9 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   await expect(markets).toBeVisible();
   await expect(marketRow).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
-  // The landing page's own Markets door opens the same Markets list, not "Page not found".
-  await page.goto('/');
+  // The public pages' own Markets door opens the same Markets list, not "Page not found". `/` is the live desk, so the
+  // door is read on the sign-in page's public header.
+  await page.goto('/login');
   await page
     .getByRole('navigation', { name: 'Public navigation', exact: true })
     .first()
