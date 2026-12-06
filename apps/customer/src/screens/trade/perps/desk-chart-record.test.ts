@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { DESK_SETTINGS_NAMESPACE, deskSettingsValueSchema } from '@intafaced/contracts/desk-settings-preferences';
 import { deskSettingsPreferenceSchema } from '@intafaced/contracts/desk-settings-preferences';
 import { EMPTY_DOC, type DrawingDoc } from '../../charts/drawings/model';
+import { drawingsKey, roomDrawings, writeDoc } from '../../charts/drawings/store';
+import { workbenchId } from '../../charts/workbench';
 import {
   chartSwitchesOf,
   comparisonsOf,
@@ -105,6 +107,46 @@ describe("the perp desk chart's saved drawings", () => {
   it('is refused by the door with a field the chart does not keep', () => {
     const bad = { ...DOC, drawings: [{ ...DOC.drawings[0]!, colour: 'red' }] };
     expect(deskSettingsValueSchema.safeParse({ chart: { drawings: { 'BTC-PERP': bad } } }).success).toBe(false);
+  });
+});
+
+// Issue 13043: the Charts room keeps a person's drawings on this device (its first chart, the workbench `/charts/:symbol`
+// opens); the desk kept only the account's, so drawings made in the room never showed on the desk.
+describe("a person's drawings from the Charts room, on the desk", () => {
+  const ROOM_DOC: DrawingDoc = { ...DOC, drawings: [DOC.drawings[1]!], groups: [] };
+  /** Kept the way the room keeps them: its own key for the workbench `/charts/BTC-PERP` opens, on this device. */
+  const keptInRoom = (userId: string, symbol: string, doc: DrawingDoc) =>
+    expect(writeDoc(localStorage, drawingsKey(userId, workbenchId(''), symbol), doc)).toBe(true);
+
+  it("show on the desk's chart of that market, and on no other, until the account keeps a set for it", () => {
+    localStorage.clear();
+    keptInRoom('u1', 'BTC-PERP', ROOM_DOC);
+    const room = roomDrawings('u1', 'BTC-PERP');
+    expect(room).toEqual(ROOM_DOC);
+    expect(roomDrawings('u2', 'BTC-PERP')).toEqual(EMPTY_DOC);
+    expect(roomDrawings('u1', 'ETH-PERP')).toEqual(EMPTY_DOC);
+    expect(drawingsOf(stored({}), 'BTC-PERP', null, room)).toEqual(ROOM_DOC);
+    // A chart with a place of its own and nothing kept for this market shows them too.
+    expect(drawingsOf(stored({}), 'BTC-PERP', 'chart-a', room)).toEqual(ROOM_DOC);
+    // Once the account keeps a set for the market, that set is shown.
+    expect(drawingsOf(stored(withDrawings({}, 'BTC-PERP', DOC, undefined, room)), 'BTC-PERP', null, room)).toEqual(DOC);
+  });
+
+  it('cleared on the desk, they stay cleared: the empty set is kept for that market alone', () => {
+    localStorage.clear();
+    keptInRoom('u1', 'BTC-PERP', ROOM_DOC);
+    const room = roomDrawings('u1', 'BTC-PERP');
+    const cleared = stored(withDrawings(withDrawings({}, 'ETH-PERP', DOC), 'BTC-PERP', EMPTY_DOC, undefined, room));
+    expect(drawingsOf(cleared, 'BTC-PERP', null, room)).toEqual(EMPTY_DOC);
+    expect(drawingsOf(cleared, 'ETH-PERP')).toEqual(DOC);
+    // Where the room keeps none, a cleared market still drops its entry.
+    expect(stored(withDrawings(cleared, 'ETH-PERP', EMPTY_DOC)).chart?.drawings).toEqual({ 'BTC-PERP': EMPTY_DOC });
+  });
+
+  it('read nothing from storage the page may not use, or from a value that is not drawings', () => {
+    localStorage.clear();
+    localStorage.setItem(drawingsKey('u1', workbenchId(''), 'BTC-PERP'), '{"version":1,"drawings":"no"}');
+    expect(roomDrawings('u1', 'BTC-PERP')).toEqual(EMPTY_DOC);
   });
 });
 
