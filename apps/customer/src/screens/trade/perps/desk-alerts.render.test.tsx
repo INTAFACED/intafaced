@@ -8,7 +8,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiClient } from '../../../shared/api';
 import type { VenueMarket } from '../../../features/trade/venue-api';
-import { stamp } from '../../../shared/time';
+import { savePreferences } from '../../../shared/preferences';
+import { clockTime } from '../../../shared/time';
 import type { PriceAlert } from '../../notifications/notify-api';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { stepPrice } from './price-step';
@@ -45,6 +46,14 @@ const BTC: VenueMarket = {
 };
 
 const ETH: VenueMarket = { ...BTC, symbol: 'ETH-PERP', baseAsset: 'ETH', tickSize: '0.01', mark: { known: true, value: '3000' } };
+const PURR: VenueMarket = {
+  ...BTC,
+  symbol: 'PURR-USDC',
+  kind: 'spot',
+  baseAsset: 'PURR',
+  tickSize: '0.0001',
+  mark: { known: true, value: '0.2' },
+};
 
 const row = (patch: Partial<PriceAlert> = {}): PriceAlert => ({
   id: ID,
@@ -114,7 +123,16 @@ function Desk({ panel: open = true, start = null }: { panel?: boolean; start?: A
   const [dialog, setDialog] = useStateHook<AlertDialogState | null>(start);
   const [panel, setPanel] = useStateHook(open);
   return (
-    <DeskAlerts market={BTC} perps={[BTC, ETH]} panel={panel} closePanel={() => setPanel(false)} dialog={dialog} setDialog={setDialog} />
+    <DeskAlerts
+      market={BTC}
+      perps={[BTC, ETH]}
+      listing={[BTC, ETH, PURR]}
+      venue="TEST Venue"
+      panel={panel}
+      closePanel={() => setPanel(false)}
+      dialog={dialog}
+      setDialog={setDialog}
+    />
   );
 }
 
@@ -141,6 +159,15 @@ const choice = (label: string) =>
     (one) => one.previousElementSibling?.textContent === label,
   )!;
 const trigger = () => choice('Trigger');
+/** The alert's market: the key that shows it, and the desk's market search it opens. */
+const marketKey = () => q<HTMLButtonElement>('[data-testid="perps-alert-market"]')!;
+const shownMarket = () => marketKey().textContent;
+const search = () => q('[data-testid="perps-market-search"]');
+function chooseMarket(typed: string, symbol: string) {
+  act(() => marketKey().click());
+  type(search()!.querySelector('input')!, typed);
+  act(() => byLabel(`Choose ${symbol}`)!.click());
+}
 const posted = (path: string) => calls.filter((c) => c.path === path).map((c) => c.body);
 
 describe('the perp desk alerts panel', () => {
@@ -151,7 +178,7 @@ describe('the perp desk alerts panel', () => {
     act(() => byText('Add alert')!.click());
     const dialog = q('[data-testid="perps-alert-dialog"]')!;
     expect(dialog.getAttribute('aria-label')).toBe('Add price alert');
-    expect(choice('Market').value).toBe('BTC-PERP');
+    expect(shownMarket()).toBe('BTC-PERP');
     expect(field('Target price').value).toBe('60000');
     expect(dialog.textContent).toContain('Mark: 60000');
     type(trigger(), 'less_than');
@@ -229,22 +256,98 @@ describe('the perp desk alerts panel', () => {
     expect(q('[data-testid="perps-alert-dialog"] [role="alert"]')?.textContent).toBe('BTC-PERP is not a market the venue lists.');
   });
 
-  it('the market comes from a list of the venue’s perps, and a press on the mark puts it in the target (#12735)', async () => {
+  it('the market is a key that opens the desk’s market search over every market the venue lists, and a press on the mark puts it in the target (#12735, #13289)', async () => {
     act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
     await settle();
-    expect([...choice('Market').options].map((one) => one.value)).toEqual(['BTC-PERP', 'ETH-PERP']);
-    type(field('Target price'), '61000');
-    act(() => byText('Mark: 60000')!.click());
-    expect(field('Target price').value).toBe('60000');
-    // The mark is not a target of the person's own: it follows the market they pick next.
-    type(choice('Market'), 'ETH-PERP');
+    expect(marketKey().getAttribute('aria-label')).toBe('Market: BTC-PERP. Search markets');
+    expect(marketKey().querySelector('svg')).not.toBeNull();
+    expect(search()).toBeNull();
+    act(() => marketKey().click());
+    // Every market the venue lists, perps and spot pairs, with the search's own filters.
+    expect([...search()!.querySelectorAll('li[data-symbol]')].map((li) => li.getAttribute('data-symbol')).sort()).toEqual([
+      'BTC-PERP',
+      'ETH-PERP',
+      'PURR-USDC',
+    ]);
+    expect([...search()!.querySelectorAll('[aria-label="Filter markets"] button')].map((b) => b.textContent)).toEqual([
+      'All',
+      'Perps',
+      'Spot',
+    ]);
+    // Choosing from it opens nothing: no link to another desk.
+    expect(search()!.querySelector('a')).toBeNull();
+    act(() => byLabel('Choose ETH-PERP')!.click());
+    expect(search()).toBeNull();
+    expect(shownMarket()).toBe('ETH-PERP');
+    expect(document.activeElement).toBe(marketKey());
+    expect(q('[data-testid="perps-alert-dialog"]')).not.toBeNull();
+    type(field('Target price'), '3100');
+    act(() => byText('Mark: 3000')!.click());
     expect(field('Target price').value).toBe('3000');
+    // The mark is not a target of the person's own: it follows the market they pick next.
+    chooseMarket('btc', 'BTC-PERP');
+    expect(field('Target price').value).toBe('60000');
+  });
+
+  it('Escape closes the market search alone, and a press inside it closes neither the dialog nor the panel (#13289)', async () => {
+    act(() => root.render(<Desk />));
+    await settle();
+    act(() => byText('Add alert')!.click());
+    act(() => marketKey().click());
+    const input = search()!.querySelector('input')!;
+    act(() => input.focus());
+    act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    await settle();
+    expect(search()).toBeNull();
+    expect(q('[data-testid="perps-alert-dialog"]')).not.toBeNull();
+    expect(q('[data-testid="perps-alerts"]')).not.toBeNull();
+    expect(shownMarket()).toBe('BTC-PERP');
+    act(() => marketKey().click());
+    act(() => void search()!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true })));
+    expect(q('[data-testid="perps-alert-dialog"]')).not.toBeNull();
+    expect(q('[data-testid="perps-alerts"]')).not.toBeNull();
+  });
+
+  it('a spot pair typed in the market search is chosen, and the alert is made on that pair; one the venue no longer lists is refused with today’s words (#13289)', async () => {
+    act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
+    await settle();
+    act(() => marketKey().click());
+    type(search()!.querySelector('input')!, 'pur');
+    expect([...search()!.querySelectorAll('section[aria-label="Results"] li')].map((li) => li.getAttribute('data-symbol'))).toEqual([
+      'PURR-USDC',
+    ]);
+    act(() => byLabel('Choose PURR-USDC')!.click());
+    expect(shownMarket()).toBe('PURR-USDC');
+    expect(field('Target price').value).toBe('0.2');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 0.2');
+    act(() => byLabel('Increase target price')!.click());
+    expect(field('Target price').value).toBe('0.2001');
+
+    answers['notify.createAlert'] = () => refusal(400, 'alert.venue_market_unlisted');
+    act(() => byText('Save alert')!.click());
+    await settle();
+    expect(q('[data-testid="perps-alert-dialog"] [role="alert"]')?.textContent).toBe('PURR-USDC is not a market the venue lists.');
+
+    const made = row({ marketId: 'PURR-USDC', market: { kind: 'venue', symbol: 'PURR-USDC' }, targetPrice: '0.2001' });
+    answers['notify.createAlert'] = () => trpc({ alert: made, evaluation: LIVE });
+    answers['notify.alerts'] = () => trpc({ items: [made], evaluation: LIVE });
+    act(() => byText('Save alert')!.click());
+    await settle();
+    const sent = {
+      kind: 'price',
+      market: { kind: 'venue', symbol: 'PURR-USDC' },
+      direction: 'above',
+      targetPrice: '0.2001',
+      condition: 'greater_than',
+    };
+    expect(posted('notify.createAlert')).toEqual([sent, sent]);
+    expect(q('[data-testid="perps-alert-dialog"]')).toBeNull();
   });
 
   it("opened from a chart on another market, the dialog names that chart's market, its mark and its tick (#12312)", async () => {
     act(() => root.render(<Desk panel={false} start={{ mode: 'create', symbol: 'ETH-PERP' }} />));
     await settle();
-    expect(choice('Market').value).toBe('ETH-PERP');
+    expect(shownMarket()).toBe('ETH-PERP');
     expect(field('Target price').value).toBe('3000');
     expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
     act(() => byLabel('Increase target price')!.click());
@@ -254,7 +357,7 @@ describe('the perp desk alerts panel', () => {
   it("opened from the bell on the chart's last price, the target is that price, not the mark, and nothing is sent until Save (#12903)", async () => {
     act(() => root.render(<Desk panel={false} start={{ mode: 'create', symbol: 'ETH-PERP', price: '3012.5' }} />));
     await settle();
-    expect(choice('Market').value).toBe('ETH-PERP');
+    expect(shownMarket()).toBe('ETH-PERP');
     expect(field('Target price').value).toBe('3012.5');
     expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
     expect(posted('notify.createAlert')).toEqual([]);
@@ -264,13 +367,13 @@ describe('the perp desk alerts panel', () => {
     act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
     await settle();
     expect(field('Target price').value).toBe('60000');
-    type(choice('Market'), 'ETH-PERP');
+    chooseMarket('eth', 'ETH-PERP');
     expect(field('Target price').value).toBe('3000');
     expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
     act(() => byLabel('Increase target price')!.click());
     expect(field('Target price').value).toBe('3000.01');
     // A target the person set stays theirs when the market changes back; the mark beside it follows the market.
-    type(choice('Market'), 'BTC-PERP');
+    chooseMarket('btc', 'BTC-PERP');
     expect(field('Target price').value).toBe('3000.01');
     expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 60000');
   });
@@ -333,7 +436,7 @@ describe('the perp desk alerts panel', () => {
     await settle();
     expect(host.querySelectorAll('[data-testid="perps-alert-row"]')).toHaveLength(1);
     act(() => byText('Activity')!.click());
-    const said = `BTC-PERPRose above 65000.5${stamp(firedAt, 'device')}`;
+    const said = `BTC-PERPRose above 65000.5${clockTime(Date.parse(firedAt), 'device')}`;
     expect(firedRows()).toEqual([said]);
 
     act(() => root.unmount());
@@ -360,6 +463,38 @@ describe('the perp desk alerts panel', () => {
     await settle();
     expect(firedRows()).toEqual([said]);
     expect(q('time')!.getAttribute('datetime')).toBe(firedAt);
+  });
+
+  it('groups fired alerts under a heading for each day in the person’s zone, newest day first, each row its market, rule, price and time (#13289)', async () => {
+    // This year's days, so each heading names no year whenever the test runs.
+    const year = new Date().getUTCFullYear();
+    const at = (day: string, time: string) => `${year}-${day}T${time}:00.000Z`;
+    const trig = (seq: number, symbol: string, firedAt: string, targetPrice: string) => ({
+      alertId: `${seq}`.padStart(8, '0') + '-1111-4111-8111-111111111111',
+      seq: 1,
+      marketId: symbol,
+      condition: 'greater_than',
+      targetPrice,
+      markPrice: targetPrice,
+      firedAt,
+      notificationId: null,
+      deliveries: [],
+      webhook: null,
+    });
+    const older = [trig(1, 'ETH-PERP', at('11-30', '08:15'), '3000'), trig(2, 'BTC-PERP', at('11-30', '10:40'), '61000')];
+    const newer = [trig(3, 'PURR-USDC', at('12-02', '12:05'), '0.21')];
+    answers['notify.alertTriggers'] = () => trpc({ retentionDays: 7, items: [...older, ...newer] });
+    // The person's zone in Settings: UTC, so the days and times are those above, named.
+    act(() => void savePreferences({ timeZone: 'UTC', timeZoneChosen: true }));
+    act(() => root.render(<Desk />));
+    await settle();
+    const days = [...host.querySelectorAll('[data-testid="perps-alert-day"]')];
+    expect(days.map((day) => day.querySelector('h3')?.textContent)).toEqual(['2 December', '30 November']);
+    expect(days.map((day) => day.getAttribute('aria-label'))).toEqual(['2 December', '30 November']);
+    const rowsOf = (day: Element) => [...day.querySelectorAll('[data-testid="perps-alert-fired"]')].map((li) => li.textContent);
+    expect(rowsOf(days[0]!)).toEqual(['PURR-USDCRose above 0.2112:05 UTC']);
+    expect(rowsOf(days[1]!)).toEqual(['BTC-PERPRose above 6100010:40 UTC', 'ETH-PERPRose above 300008:15 UTC']);
+    act(() => void savePreferences({ timeZone: 'device', timeZoneChosen: false }));
   });
 
   it('Right, Left, Home and End move between Activity and Manage, and only the chosen tab is a Tab stop', async () => {

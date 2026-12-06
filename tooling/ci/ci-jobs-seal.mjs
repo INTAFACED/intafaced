@@ -34,7 +34,13 @@ import { githubFetch, githubToken } from './github-fetch.mjs';
 export const CI_WORKFLOW_PATH = '.github/workflows/ci.yml';
 
 /** ci.yml's job names (`name:`), keyed as sealNeeded keys its results. */
-export const CI_JOBS = { changes: 'Affected tests', gates: 'Doctrine gates', build: 'Typecheck & build', rust: 'Rust' };
+export const CI_JOBS = {
+  changes: 'Affected tests',
+  gates: 'Doctrine gates',
+  rules: 'Rules from main',
+  build: 'Typecheck & build',
+  rust: 'Rust',
+};
 /** The test matrix's jobs: `Tests (1/16)` … or `Tests (changed)`. */
 export const TEST_JOB = /^Tests \(.+\)$/;
 /** ci.yml's Look job (look-pr.yml, #9325): a reusable workflow, so its jobs are named `Look / Build (before)`,
@@ -114,6 +120,9 @@ export function judgeCiJobs({ run, jobs, files, forceFull = false, tree = null, 
   // Customer room or the kit; files unreadable whole count as drawing one. Never a merge queue's commit (main's look
   // gate is the daily one). classify() leaves it out, so until #9920 this seal never asked for it.
   flags.look = !forceFull && (files === null || reachesLook(files));
+  // The guards from main (ci.yml's Rules from main job, project-state#4413) judge every pull request; a merge queue's
+  // commit runs none of them.
+  flags.rules = !forceFull;
   const results = jobResults(jobs);
   // The beta lane (journey-verdict.mjs BETA_GATE, project-state decision PR #4061: "The automatic look check stops
   // blocking beta screens"): on a beta pull request (a `beta/` branch, isBetaPull) the Look gate still runs and reports,
