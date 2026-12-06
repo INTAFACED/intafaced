@@ -14,8 +14,9 @@ import { venueMarketNamed } from './market';
 import { KYC_REQUIRED } from './venue-access';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
-import { DeskShell } from '../perps/DeskShell';
+// The frame first, so the shell's touch.css comes after every sheet the frame loads and its phone press areas win.
 import { PerpsFrame } from '../perps/PerpsFrame';
+import { DeskShell } from '../perps/DeskShell';
 
 /** The desk's own symbol form ("BTC-USDC"), whichever way the address writes it. */
 const venueSymbolOf = (pair: string) => pair.replace(/[/_]/g, '-').toUpperCase();
@@ -182,7 +183,7 @@ export function VenueSpotGate({
     <VenueFrame mode={mode}>
       {/* A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's key. */}
       <SpotDeskSession status={up}>
-        <DeskShell list="spot" venue={mode}>
+        <DeskShell list="spot">
           {() => <VenueSpotDesk status={up} market={market} markets={r.status === 'ready' ? r.data.value : [market]} frame={PerpsFrame} />}
         </DeskShell>
       </SpotDeskSession>

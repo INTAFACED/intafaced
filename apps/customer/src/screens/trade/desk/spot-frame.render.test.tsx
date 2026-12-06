@@ -138,7 +138,10 @@ vi.mock('../../../shared/resource', () => ({
       ? { resource: { status: 'ready', data: { asOf: ASOF, value: held.listing } }, reload: vi.fn() }
       : { resource: { status: 'loading' }, reload: vi.fn() },
 }));
-vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
+vi.mock('../../../data/hooks', async (original) => ({
+  ...(await original<typeof import('../../../data/hooks')>()),
+  useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }),
+}));
 vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
   useVenueTickers: () => ({ status: 'empty' }),
@@ -165,13 +168,21 @@ vi.mock('./venue-order-reads', async (original) => ({
   ...(await original<typeof import('./venue-order-reads')>()),
   useFilledOrders: () => readBack.filled,
 }));
-// The DOM's queue reads the chart's owner values, not under test here.
-vi.mock('../../charts/owner-values', async (original) => ({
-  ...(await original<typeof import('../../charts/owner-values')>()),
-  useChartOwnerCounts: () => ({ status: 'loading' }),
-}));
 // The chart's own order lines read the chart's owner values, not under test here.
 vi.mock('./VenueChartOrders', () => ({ VenueChartOrders: () => null }));
+// The chart workbench's own reads (the venue's chart listing, the owner's chart counts) are still being read: the
+// redesign's chart mounts its menus with them unread, as on a slow network.
+vi.mock('../../charts/venue-charts', async (original) => ({
+  ...(await original<typeof import('../../charts/venue-charts')>()),
+  useVenueChartMarkets: () => ({ status: 'loading' }),
+}));
+vi.mock('../../charts/owner-values', async (original) => ({
+  ...(await original<typeof import('../../charts/owner-values')>()),
+  useChartOwnerValues: () => ({ status: 'loading' }),
+  useChartOwnerCounts: () => ({ status: 'loading' }),
+}));
+// Our engine's option orders on the chart's base: none here, as with no option order.
+vi.mock('../perps/option-lines', () => ({ useOptionOrderLines: () => [] }));
 
 const STATUS: VenueUp = {
   enabled: true,
@@ -321,9 +332,11 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
       );
       expect(buy).toHaveLength(1);
       expect(document.querySelectorAll('[role="group"][aria-label="Chart intervals"]')).toHaveLength(1);
-      const select = [...document.querySelectorAll('label')].filter((l) => l.textContent?.startsWith('Chart market'));
+      const select = [...document.querySelectorAll('select')].filter((s) =>
+        [...(s.labels ?? [])].some((l) => l.textContent?.startsWith('Chart market')),
+      );
       expect(select).toHaveLength(1);
-      expect(select[0]!.querySelector('select')?.value).toBe(market.symbol);
+      expect(select[0]!.value).toBe(market.symbol);
     });
 
   it('B and Shift+B with instant placement on only fill the ticket and open its review: nothing is sent', async () => {
@@ -345,6 +358,21 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     await vi.waitFor(() => expect(review()).not.toBeNull());
     expect(preview.mock.calls.at(-1)![1]).toMatchObject({ kind: 'place_order', side: 'sell', type: 'market', amount: '2' });
     expect(review()?.textContent).toContain('Review your sell');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('the chart’s Sell and the book’s Buy, with instant placement on, only bring a ticket up with the book’s size: no review, nothing sent (#12919)', async () => {
+    await renderSpot();
+    const form = (side: string) => document.querySelector<HTMLFormElement>(`[data-testid="dk-form"][data-side="${side}"]`)!;
+    const click = (id: string) => act(async () => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click());
+    await click('perps-chart-short');
+    expect(form('sell').closest('[hidden]')).toBeNull();
+    expect(form('buy').closest('[hidden]')).not.toBeNull();
+    await click('perps-book-long');
+    expect(form('buy').closest('[hidden]')).toBeNull();
+    expect(form('buy').querySelector<HTMLInputElement>('input[aria-label="Amount"]')!.value).toBe(market.lotSize);
+    expect(review()).toBeNull();
+    expect(preview).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
   });
 

@@ -2,9 +2,11 @@ import { DeskTemplate } from '@intafaced/ui/lit/templates';
 import type { ScreenProps } from '../../../app/screen-types';
 import { useSession } from '../../../features/session/session';
 import { useVenueMode, type VenueMode } from '../../../features/trade/use-venue-mode';
+import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
-import { DeskShell } from './DeskShell';
+// The frame first, so the shell's touch.css comes after every sheet the frame loads and its phone press areas win.
 import { PerpsFrame } from './PerpsFrame';
+import { DeskShell } from './DeskShell';
 import { perpsCopy } from './copy';
 
 /**
@@ -18,7 +20,12 @@ export default function PerpsScreen({ search, venue: readByOpener }: ScreenProps
   const ownRead = useVenueMode(readByOpener !== undefined);
   const venue = readByOpener ?? ownRead;
   return (
-    <DeskShell list="perps" venue={venue} checking={venue.mode === 'checking'} off={venue.mode === 'off' ? <Off /> : undefined}>
+    <DeskShell
+      list="perps"
+      checking={venue.mode === 'checking'}
+      off={venue.mode === 'off' ? <Off /> : undefined}
+      waiting={<VenueReconnecting mode={venue} />}
+    >
       {(opening) =>
         venue.mode === 'on' ? (
           <VenueFuturesDesk mode={venue} symbol={new URLSearchParams(search).get('symbol') ?? opening} frame={PerpsFrame} />

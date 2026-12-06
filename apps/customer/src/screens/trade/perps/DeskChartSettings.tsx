@@ -22,14 +22,14 @@ import {
 } from '../../charts/chart-look';
 import { usePreferences } from '../../../shared/preferences';
 import { useDeskChartSwitches, type ChartSwitch } from './desk-chart-switches';
-import { perpsSettingsCopy } from './settings-copy';
+import { perpsSettingsCopy, type PlainSettingsKey } from './settings-copy';
 import { CheckRow, RadioRow, ResetKey, SwitchRow as Row } from './overlay-parts';
 
 export type ChartPage = 'chart-display' | 'chart-price' | 'chart-data' | 'chart-trading';
 
 type Copy = ReturnType<typeof perpsSettingsCopy.useCopy>['t'];
 /** Every word without a value to fill in. */
-type Key = Exclude<Parameters<Copy>[0], 'Not saved' | 'Key flatten' | 'Colour of up' | 'Colour of down' | 'Colour grid' | 'Colour taken'>;
+type Key = PlainSettingsKey;
 type Write = () => Promise<{ ok: true } | { ok: false; code: string }>;
 type Chart = ReturnType<typeof useDeskChartSwitches>;
 type LookPatch = Parameters<Chart['setLook']>[0];
@@ -73,12 +73,6 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
   },
   'chart-data': { switches: ['showTime', 'showChange', 'timeScale'], look: [] },
   'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders'] },
-};
-
-/** What Reset settings puts back of the chart: every page's switches and drawing settings at once. */
-export const ALL_CHART_KEYS: { switches: readonly ChartSwitch[]; look: readonly (keyof ChartLook)[] } = {
-  switches: Object.values(PAGE_KEYS).flatMap((keys) => keys.switches),
-  look: Object.values(PAGE_KEYS).flatMap((keys) => keys.look),
 };
 
 const MODE_LABELS = { candles: 'Type candles', bars: 'Type bars', line: 'Type line', area: 'Type area' } as const;

@@ -115,6 +115,21 @@ describe('venueLines', () => {
       convert: null,
       quote: { asset: 'USDC', amount: '60' },
       fee: { asset: 'USDC', amount: '0.042', rebate: false },
+      // The fill itself, kept whole for the export; a venue that sent no realised result reads null, never 0.
+      records: [
+        {
+          fillId: 'f1',
+          at: '2026-11-14T00:00:00.000Z',
+          market: 'BTC-USDC',
+          side: 'buy',
+          price: '60000',
+          size: '0.001',
+          venueFee: '0.03',
+          builderFee: '0.012',
+          feeAsset: 'USDC',
+          realisedPnl: null,
+        },
+      ],
     });
   });
 

@@ -1,8 +1,6 @@
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import { useMemo, useState, type ReactNode } from 'react';
 import { usePreferences } from '../../../shared/preferences';
-import type { VenueMode } from '../../../features/trade/use-venue-mode';
-import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import { ChartLookContext, chartLookOf } from '../../charts/chart-look';
 import { DeskViewProvider } from '../futures/desk-view';
 import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
@@ -10,7 +8,6 @@ import { deskSounds } from './desk-sounds';
 import { PerpLayoutsProvider, usePerpLayouts, type LayoutsList } from './layouts-book';
 import { deviceChartSettings } from './PerpsChart';
 import { perpsCopy, presetNames } from './copy';
-import './PerpsFrame';
 import './frame.css';
 import './perps.css';
 import './blotter.css';
@@ -23,21 +20,20 @@ import './touch.css';
  * on): Lime A's colours, which its root scopes (`data-palette='lime-a'`); the account's desk settings and the chart look
  * they set; the desk's view (privacy mode masks balances; the perpetual order defaults and the
  * desk's sounds reach Futures alone); and the person's layouts for `list`, each desk naming only its own list, so opening Spot never writes Futures'
- * layouts. While `checking` or while the account's layouts are read, a skeleton that takes no order; `off`, when given, is
- * drawn at once in their place (the frame's own styles load before the desk's sheets here, in the order the Futures room
- * always loaded them, so the desk's touch and ticket rules still win); while the venue status read retries, the skeleton says it is reconnecting; else `children`, given the market the layouts open on.
+ * layouts. While `checking` or while the account's layouts are read, a skeleton that takes no order, with `waiting` under it; `off`, when given, is
+ * drawn at once in their place; else `children`, given the market the layouts open on.
  */
 export function DeskShell({
   list,
-  venue,
   checking = false,
   off,
+  waiting,
   children,
 }: {
   list: LayoutsList;
-  venue: VenueMode;
   checking?: boolean;
   off?: ReactNode;
+  waiting?: ReactNode;
   children: (opening: string | null) => ReactNode;
 }) {
   const { hideBalances, accessibleColours } = usePreferences();
@@ -67,7 +63,7 @@ export function DeskShell({
                 <div role="status" aria-busy="true">
                   <Skeleton shape="chart" />
                 </div>
-                <VenueReconnecting mode={venue} />
+                {waiting}
               </>
             ) : off !== undefined ? (
               off
