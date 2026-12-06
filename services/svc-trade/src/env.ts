@@ -9,9 +9,9 @@ import { HEADLINES_SOURCES } from './market-facts/headlines.js';
  * A call to the venue server waits, by default, for the longest the Hyperliquid venue server holds a person's read for
  * the box's weight room (`BOX_WEIGHT_BUDGET.waitMs`, 8 s), then for the read itself (5 s). Shorter, a read the budget
  * lets through after its wait is cut off here as "no answer within the timeout", and the weight it then spends answers
- * nobody (#13780). Held by env-user-venue-timeout.test.ts, which reads the budget itself.
+ * nobody. Held by env-user-venue-timeout.test.ts, which reads the budget itself.
  */
-export const USER_VENUE_TIMEOUT_DEFAULT_MS = 13_000;
+const USER_VENUE_TIMEOUT_DEFAULT_MS = 13_000;
 
 // Both, and they are not alternatives. `edgeEnvSchema` authenticates the USER a
 // request claims to carry; `internalServiceEnvSchema` authenticates the SERVICE
