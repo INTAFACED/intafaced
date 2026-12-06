@@ -30,7 +30,8 @@
  *
  * The key rooms are shot a second time with the venue on, as the beta runs it (`venue /trade`, `venue signed-out /`;
  * venueTargets): answered by the demo world `pnpm shots` draws on (apps/customer/tests/demo-world/page.mjs), at the
- * recording's time, with the seeded trader's TEST wallet; their shots are `shots/venue-<room>/`.
+ * recording's time, with the seeded trader's TEST wallet; their shots are `shots/venue-<room>/`. The perp desk is shot
+ * once more as a new tester opens it, signed in with no wallet (`venue new-tester /trade/futures`, NEW_TESTER_ROOMS).
  *
  * The founder console (apps/admin) is shot too, signed in as a TEST founder against a stand-in Edge (admin.mjs), at a
  * phone and a computer with no variants. Rooms whose calls have no
@@ -143,27 +144,42 @@ export const KIT_ROUTE = '/kit';
 export const roomName = policy.roomName;
 
 /**
+ * The signed-in desk as a new tester opens it (#13124): on the demo world, signed in, with no wallet in the browser, as
+ * the desk's fit checks open it (perps-fit.pw.mjs openNewTester). The seeded trader's desk alone never draws what a new
+ * tester sees there (the account panel's next step, and on a phone the order of the stack around it), so a change to it
+ * (#13111) reached no picture and the CI review never saw it.
+ */
+export const NEW_TESTER_ROOMS = ['/trade/futures'];
+
+/**
  * The key rooms again on the demo world (apps/customer/tests/demo-world), with the venue on as the beta runs it: the
  * TEST account's fixtures switch the venue off, so without these the beta's code path went unjudged. Each is
  * signed in or out as `pnpm shots` draws it; `routes` narrows them as it narrows the rooms. `node` is the demo chain's
  * node the signed-in TEST wallet reads (startDemoNode).
  */
 export function venueTargets(routes, node) {
-  return DEMO_ROOMS.filter((r) => !routes || routes.includes(r.path)).map((r) => {
-    const name = `venue ${r.signedIn ? '' : 'signed-out '}${r.path}`;
-    return {
-      name,
-      path: r.path,
-      room: policy.placeOf(name).room,
-      customer: true,
-      venue: { signedIn: r.signedIn, node },
-    };
-  });
+  const rooms = [
+    ...DEMO_ROOMS.map((r) => ({ ...r, kind: r.signedIn ? '' : 'signed-out ', wallet: r.signedIn })),
+    ...NEW_TESTER_ROOMS.map((path) => ({ path, signedIn: true, kind: 'new-tester ', wallet: false })),
+  ];
+  return rooms
+    .filter((r) => !routes || routes.includes(r.path))
+    .map((r) => {
+      const name = `venue ${r.kind}${r.path}`;
+      return {
+        name,
+        path: r.path,
+        room: policy.placeOf(name).room,
+        customer: true,
+        // A new tester has no wallet in the browser: none is installed, and none is connected on landing.
+        venue: { signedIn: r.signedIn, node: r.wallet ? node : null, wallet: r.wallet },
+      };
+    });
 }
 
 /** Signed in on the demo world, the room connects the TEST wallet where it asks, once it has loaded. */
 async function landed(page, target) {
-  if (target.venue) await connectDemoWallet(page, target.venue);
+  if (target.venue?.wallet) await connectDemoWallet(page, target.venue);
   await parkPointer(page);
 }
 
@@ -1826,6 +1842,14 @@ async function selfTest() {
       ['venue /trade', 'venue-trade', true],
     ],
     'the key rooms run again venue-on, each named and placed as its own room',
+  );
+  eq(
+    venueTargets(['/trade/futures'], 'http://127.0.0.1:1/demo-node').map((t) => [t.name, t.room, t.venue.node !== null, t.venue.wallet]),
+    [
+      ['venue /trade/futures', 'venue-trade-futures', true, true],
+      ['venue new-tester /trade/futures', 'venue-new-tester-trade-futures', false, false],
+    ],
+    'the signed-in desk is drawn as the seeded trader and as a new tester with no wallet',
   );
   eq(roomName('/'), 'root', 'root room');
   // The TEST account: signed in, its fixtures wrapped as tRPC results, at the frozen time, and nothing it has no fixture for.

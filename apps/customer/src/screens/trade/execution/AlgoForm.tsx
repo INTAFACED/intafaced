@@ -51,7 +51,7 @@ export interface AlgoFormValues {
   chase: string;
 }
 
-export const FORM_DEFAULTS: AlgoFormValues = {
+const FORM_DEFAULTS: AlgoFormValues = {
   symbol: '',
   side: 'buy',
   kind: 'twap',
@@ -172,7 +172,7 @@ export function AlgoForm({
   const blockerKey = createBlocker(policy.status === 'ready' ? policy.data.capability : null, market?.open === true);
   const blocker = blockerKey ? t(blockerKey) : null;
   const immature = policy.status === 'ready' && policy.data.immatureKinds.some((k) => k === form.kind);
-  const problemWord = (p: PlanProblem) => t(`Plan problem ${p}`, { max: '500' });
+  const problemWord = (p: PlanProblem) => t(`Plan problem ${p}`, { count: '500' });
   const general = problems.find((p) => p === 'tooManySlices' || p === 'sliceTooSmall' || p === 'sliceBelowMin');
   const twap = form.kind === 'twap';
   const seed = twap && form.random ? parseSeed(form.seed) : null;

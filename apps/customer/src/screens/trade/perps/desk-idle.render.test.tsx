@@ -263,7 +263,7 @@ describe('the perp desk at rest', () => {
     const markAfter = host.querySelector('[data-cell="mark"]')?.textContent;
     expect(markBefore).toBeTruthy();
     expect(markAfter).not.toBe(markBefore);
-    expect(Number(markAfter)).toBe(mark);
+    expect(Number(markAfter?.replace(/,/g, ''))).toBe(mark);
     // The desk itself is not drawn again for it (on main, once per new price).
     expect(drawn.frame - framesBefore).toBe(0);
   });
@@ -343,5 +343,55 @@ describe('dragging a border', () => {
     expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
     expect(border.getAttribute('aria-valuenow')).toBe(String(Math.round((18 / 24) * 100)));
     rect.mockRestore();
+  });
+});
+
+describe('the desk on a phone', () => {
+  it('draws the ticket and the totals first, and each other panel when it comes near or the page is idle', async () => {
+    const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
+    const laptop = { width: window.innerWidth, height: window.innerHeight };
+    page.setViewport({ width: 390, height: 844 });
+    // Put back what this test changes even when an assertion fails, so later tests in the file keep the laptop's width.
+    try {
+      const watched: Element[] = [];
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          observe(place: Element) {
+            watched.push(place);
+          }
+          disconnect() {}
+        },
+      );
+      const idle: Array<() => void> = [];
+      vi.stubGlobal('requestIdleCallback', (go: () => void) => idle.push(go));
+      root = createRoot(host);
+      const mounted = root;
+      act(() => mounted.render(<PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />));
+      await pass(3_000);
+
+      const panels = host.querySelectorAll('.pd-panel').length;
+      const waiting = () => host.querySelectorAll('.pd-later').length;
+      const readsFirst = new Set(venue.asked).size;
+      // The ticket is drawn at once (the Long and Short keys fill it); every panel but it and the totals waits.
+      expect(host.querySelector('[data-testid="venue-ticket"]')).not.toBeNull();
+      expect(panels).toBeGreaterThan(4);
+      expect(waiting()).toBeGreaterThanOrEqual(panels - 2);
+      expect([...host.querySelectorAll('.pd-later')].every((place) => watched.includes(place))).toBe(true);
+      console.info('phone first screen', { panels, waiting: waiting(), reads: readsFirst });
+
+      // The page's idle moments draw them one by one, with no scroll.
+      const before = waiting();
+      act(() => idle.shift()!());
+      expect(waiting()).toBe(before - 1);
+      while (idle.length > 0) act(() => idle.shift()!());
+      await pass(3_000);
+      expect(waiting()).toBe(0);
+      expect(new Set(venue.asked).size).toBeGreaterThan(readsFirst);
+      console.info('phone after idle', { panels: host.querySelectorAll('.pd-panel').length, reads: new Set(venue.asked).size });
+    } finally {
+      vi.unstubAllGlobals();
+      page.setViewport(laptop);
+    }
   });
 });

@@ -29,6 +29,7 @@ import {
   type RunAction,
 } from '../../../features/trade/venue/VenueKit';
 import { futuresRoutesCopy } from './routes-copy';
+import { BuilderFeeAmount, carriesBuilderFee } from '../../../features/trade/venue/VenueReview';
 import { approvalAtConfirm, approvalState } from './venue-routes-logic';
 import { useChecklistHold } from './PreTradeChecklist';
 import type { Checklist } from './pre-trade-checklist';
@@ -56,7 +57,7 @@ function useHealthText() {
       : t('Venue down since', { since: asOf(v.health.since), reason: v.health.reason ?? t('No reason given') });
 }
 
-export function useMarketVenues(owner: string, symbol: string, side: 'buy' | 'sell') {
+function useMarketVenues(owner: string, symbol: string, side: 'buy' | 'sell') {
   const venue = useVenueApi();
   return useVenueRead((signal) => venue.marketVenues(symbol, owner, side, signal), `routes:${owner}:${symbol}:${side}`, VENUE_POLL_MS);
 }
@@ -266,7 +267,7 @@ function VenueLeverage({
 /** "Why this venue", in words, from the router's reason and the figures it ranked on (J-derivatives-28 #2). */
 type RoutesT = ReturnType<typeof futuresRoutesCopy.useCopy>['t'];
 
-export function routeWhy(t: RoutesT, route: RoutePreview): string {
+function routeWhy(t: RoutesT, route: RoutePreview): string {
   const chosen = route.chosen;
   if (!chosen) return t('Why none');
   const next = route.others[0];
@@ -367,7 +368,7 @@ export function RoutedReview({
   const venue = useVenueApi();
   const chosen = route.chosen;
   const p = chosen?.preview.value ?? null;
-  const carries = p ? !(p.builderFee.known && /^0(\.0+)?$/.test(p.builderFee.value.amount)) : false;
+  const carries = p ? carriesBuilderFee(p) : false;
   const approval = useVenueRead(
     (signal) => (chosen && carries ? venue.builderFeeApproval(owner, signal, chosen.venueId) : Promise.resolve(null)),
     `route-approval:${chosen?.venueId ?? ''}:${owner}`,
@@ -499,14 +500,7 @@ export function RoutedReview({
               <div>
                 <dt>{t('Our builder fee')}</dt>
                 <dd className="lt-num" data-line="builder-fee">
-                  {!carries ? (
-                    t('Builder none spot buy')
-                  ) : (
-                    <>
-                      <Known value={p!.builderFee.known ? { known: true, value: p!.builderFee.value.amount } : { known: false }} />{' '}
-                      {p!.builderFee.known ? p!.builderFee.value.asset : ''}
-                    </>
-                  )}
+                  <BuilderFeeAmount preview={p!} />
                 </dd>
               </div>
               <div>
@@ -572,7 +566,7 @@ export function RoutedReview({
                 {t('Approval limit words', { venue: chosen.displayName, detail: approvalLimit(approving) ?? '' })}
               </p>
             ) : (
-              <OutcomeLine result={approving} owner={owner} venueId={chosen.venueId} />
+              <OutcomeLine result={approving} owner={owner} venueId={chosen.venueId} approval={{}} />
             )}
           </section>
         ) : null}

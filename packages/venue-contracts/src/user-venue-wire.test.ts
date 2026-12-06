@@ -26,6 +26,16 @@ describe('user-venue wire', () => {
     expect(asOf).toEqual({ value: parseAmount('12.5'), asOf: new Date('2026-11-08T19:00:00.000Z') });
   });
 
+  it("carries a fill's position before it (#13794) as a decimal string both ways, and a fill without one stays without", () => {
+    const fill = { fillId: 'f1', price: parseAmount('2000'), amount: parseAmount('0.02'), positionBefore: parseAmount('-0.05') };
+    const json = JSON.parse(JSON.stringify(encodeVenueWire(fill)));
+    expect(json.positionBefore).toBe('-0.05');
+    expect(decodeVenueWire(json)).toEqual(fill);
+    const { positionBefore: _p, ...without } = fill;
+    expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(without))))).toEqual(without);
+    expect(() => decodeVenueWire({ positionBefore: 0.05 })).toThrow(/decimal string/);
+  });
+
   it('reads the best prices as Amounts, and an empty side as null, so a market order is bounded in bigint', () => {
     const best = { symbol: 'BTC-PERP', bid: parseAmount('64999'), ask: null };
     expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(best))))).toEqual(best);

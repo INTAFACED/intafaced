@@ -3,7 +3,7 @@
 // Run by tooling/scripts/tooling-tests.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +23,25 @@ import {
   verdict,
   vitestConfigs,
 } from './bug-test-base.mjs';
+import * as script from './bug-test-base.mjs';
+
+// The functions this change adds, looked up when called: so this file loads on the code before them (CI's Bug test on
+// the base runs it there) and fails there by its own assertion, not by an import (#4322).
+const added =
+  (name) =>
+  (...args) => {
+    assert.equal(typeof script[name], 'function', `bug-test-base.mjs has no ${name}`);
+    return script[name](...args);
+  };
+const [agreed, closerOf, closerQuery, commandData, isDependencyFile, judgeVitestRuns, mergedFix] = [
+  'agreed',
+  'closerOf',
+  'closerQuery',
+  'commandData',
+  'isDependencyFile',
+  'judgeVitestRuns',
+  'mergedFix',
+].map(added);
 
 const SCRIPT = fileURLToPath(new URL('./bug-test-base.mjs', import.meta.url));
 
@@ -133,13 +152,21 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'services/svc-protocol/test/forge/X.t.sol',
     'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java',
     'packages/a/src/__snapshots__/x.test.ts.snap',
+    'apps/customer/render-record/login.html',
     'tooling/ci/fixtures/case.json',
+    // Shared helpers only tests import (#13448's fix renamed an export in one): kept at the head, never run.
+    'apps/customer/src/screens/trade/perps/testing/desk-render.test-util.tsx',
+    'apps/customer/src/screens/trade/perps/testing/desk-fit.test-util.mjs',
+    'apps/customer/src/shared/recorded-venue.testkit.ts',
   ])
     assert.equal(isTestPath(p), true, p);
+  assert.equal(kindOf('apps/customer/src/shared/recorded-venue.testkit.ts', "import { it } from 'vitest';", {}), null);
   for (const p of [
     'packages/a/src/x.ts',
     'packages/venue-hyperliquid/recordings/order.json',
     'packages/ledger-client/src/testing/conformance.ts',
+    'services/svc-identity/src/ledger-door-fake.ts',
+    'packages/a/src/testkit.ts',
     '.github/workflows/ci.yml',
   ])
     assert.equal(isTestPath(p), false, p);
@@ -646,6 +673,389 @@ test('a fix that only regenerates the journey list passes naming its check; the 
     assert.match(overrides.stdout, /adds or changes no test file/);
     assert.equal(r.git('status', '--porcelain'), '');
   } finally {
+    r.done();
+  }
+});
+
+test("a merged fix is tied to its bug only by the bug's last close naming the pull request or its merge commit, here", () => {
+  const R = 'INTAFACED/intafaced';
+  const pr = {
+    number: 11115,
+    merged_at: '2026-11-24T00:00:00Z',
+    merge_commit_sha: 'a'.repeat(40),
+    base: { ref: 'main' },
+    changed_files: 2,
+  };
+  const issue = { number: 11104, state: 'closed', labels: [{ name: 'bug' }] };
+  const files = [{ filename: 'services/svc-a/src/a.ts' }, { filename: 'services/svc-a/src/a.test.ts' }];
+  const tie = (over = {}) => mergedFix({ pr, issue, files, closer: { commit: 'a'.repeat(40), repo: R }, ...over });
+  assert.deepEqual(tie(), { sha: 'a'.repeat(40) });
+  assert.deepEqual(tie({ closer: { pr: 11115, repo: R } }), { sha: 'a'.repeat(40) });
+  // Planted: a close by another commit or another pull request, a close naming nothing (by hand), and no close at all.
+  assert.match(tie({ closer: { commit: 'b'.repeat(40), repo: R } }).refusal, /last close names commit bbbbbbbbbbbb, not #11115/);
+  assert.match(tie({ closer: { pr: 11116, repo: R } }).refusal, /last close names #11116, not #11115/);
+  assert.match(tie({ closer: {} }).refusal, /names no commit or pull request/);
+  // Planted (GPT's second read, block 2): another repository's pull request with the same number, or its commit.
+  assert.match(tie({ closer: { pr: 11115, repo: 'someone/else' } }).refusal, /names #11115 of someone\/else, not of INTAFACED\/intafaced/);
+  assert.match(tie({ closer: { pr: 11115 } }).refusal, /of no named repository/);
+  assert.match(tie({ closer: { commit: 'a'.repeat(40), repo: 'someone/else' } }).refusal, /of someone\/else/);
+  assert.match(tie({ issue: { ...issue, state: 'open' } }).refusal, /is open/);
+  // The body and branch are not read: a pull request whose words or branch name the bug is not tied by them.
+  assert.ok(tie({ pr: { ...pr, body: 'Fixes #11104', head: { ref: 'fix/11104' } }, closer: {} }).refusal);
+  // Not merged, merged elsewhere, not a bug, a pull request.
+  assert.match(tie({ pr: { ...pr, merged_at: null } }).refusal, /not merged/);
+  assert.match(tie({ pr: { ...pr, base: { ref: 'next' } } }).refusal, /into next, not main/);
+  assert.match(tie({ issue: { ...issue, labels: [] } }).refusal, /not a `bug` issue/);
+  assert.match(tie({ issue: { ...issue, pull_request: {} } }).refusal, /not an issue/);
+  // A fix that changes CI, a rename's old path included (block 5), and a file list GitHub cut short.
+  assert.match(
+    tie({ files: [...files.slice(0, 1), { filename: '.github/workflows/ci.yml' }] }).refusal,
+    /changes `\.github\/workflows\/ci\.yml`: a fix that changes CI/,
+  );
+  assert.match(
+    tie({ files: [files[0], { filename: 'tooling/ci.yml', previous_filename: '.github/workflows/ci.yml' }] }).refusal,
+    /changes `\.github\/workflows\/ci\.yml`/,
+  );
+  assert.match(tie({ files: files.slice(0, 1) }).refusal, /listed 1 of #11115's 2 changed files/);
+  assert.match(tie({ pr: { ...pr, changed_files: undefined } }).refusal, /changed files/);
+  // Block 3: a fix that changes the dependencies is not replayed on the merge commit's install.
+  for (const dep of ['package.json', 'services/svc-a/package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc'])
+    assert.match(tie({ files: [files[0], { filename: dep }] }).refusal, /would run the code before it on the dependencies it brought/, dep);
+  assert.match(tie({ files: [files[0], { filename: 'x/deps.json', previous_filename: 'x/package.json' }] }).refusal, /`x\/package\.json`/);
+  assert.equal(isDependencyFile('docs/package.json.md'), false);
+});
+
+test('what GitHub recorded as closing a bug: a pull request or a commit with its repository, nothing for a close by hand', () => {
+  assert.match(
+    closerQuery('INTAFACED/intafaced', 11104),
+    /issue\(number: 11104\) \{ timelineItems\(itemTypes: \[CLOSED_EVENT\], last: 1\)/,
+  );
+  assert.match(closerQuery('INTAFACED/intafaced', 11104), /PullRequest \{ number repository \{ nameWithOwner \} \}/);
+  const at = (closer) => ({ repository: { issue: { timelineItems: { nodes: [{ closer }] } } } });
+  const repository = { nameWithOwner: 'INTAFACED/intafaced' };
+  assert.deepEqual(closerOf(at({ __typename: 'PullRequest', number: 10782, repository })), { pr: 10782, repo: 'INTAFACED/intafaced' });
+  assert.deepEqual(closerOf(at({ __typename: 'Commit', oid: 'c'.repeat(40), repository })), {
+    commit: 'c'.repeat(40),
+    repo: 'INTAFACED/intafaced',
+  });
+  assert.deepEqual(closerOf(at(null)), {});
+  assert.deepEqual(closerOf({}), {});
+});
+
+test("a verdict's words reach the runner whole: a line break in a test's name can't start a command of its own", () => {
+  assert.equal(commandData('a%b\r\n::notice::forged'), 'a%25b%0D%0A::notice::forged');
+  assert.equal(commandData('plain'), 'plain');
+});
+
+test("planted: a test can't find the runner's command files, so it can't write a later step's environment or outputs", () => {
+  const r = repo();
+  try {
+    r.commit(
+      {
+        ...FIX,
+        'lib/sum.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('sum', () => {\n  for (const n of ['GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_OUTPUT', 'GITHUB_STATE', 'GITHUB_STEP_SUMMARY']) assert.equal(process.env[n], undefined, n);\n  assert.equal(sum(1, 2), 3);\n});\n`,
+      },
+      'fix whose test looks for the runner files',
+    );
+    const files = Object.fromEntries(
+      ['GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_OUTPUT', 'GITHUB_STATE'].map((n) => [n, join(r.dir, `.${n.toLowerCase()}`)]),
+    );
+    const out = spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1'], {
+      cwd: r.dir,
+      encoding: 'utf8',
+      env: { ...process.env, ...files, GITHUB_STEP_SUMMARY: join(r.dir, '.summary') },
+    });
+    assert.equal(out.status, 0, out.stdout + out.stderr);
+    // Caught by the sum's own check, not by one of the runner's files being named to it.
+    assert.match(out.stdout, /`lib\/sum\.test\.mjs` fails on the code before this fix, by its own check \(sum: AssertionError/);
+    assert.doesNotMatch(out.stdout, /by its own check \(sum: AssertionError[^\n]*GITHUB_/);
+  } finally {
+    r.done();
+  }
+});
+
+// #13194: the fix renames a component in a comment of a .tsx file, so no test could fail on the code before it.
+test('a fix that changes only comments passes with a notice; any change to what runs or shows still needs its test', () => {
+  const r = repo();
+  const path = 'app/Replay.tsx';
+  const before = [
+    'export function Replay({ owner }: { owner: string }) {',
+    "  // The journal's own window (JournalRoom), so the trade is found where the journal lists it. \u{1F4C8}",
+    "  const since = 'now // JournalRoom'; /* JournalRoom */",
+    '  return (',
+    '    <p title={`// ${owner}`}>',
+    '      {/* JournalRoom */}',
+    '      // JournalRoom {since}',
+    '    </p>',
+    '  );',
+    '}',
+    '',
+  ].join('\n');
+  // Each case is judged against the same base.
+  const judge = (files, act = () => {}) => {
+    r.git('reset', '-q', '--hard', 'start');
+    act();
+    r.commit(files, 'fix');
+    const out = r.run();
+    assert.equal(r.git('status', '--porcelain'), '');
+    return out;
+  };
+  const swap = (from, to) => {
+    assert.equal(before.split(from).length, 2, from);
+    return { [path]: before.replace(from, to) };
+  };
+  try {
+    r.commit({ [path]: before, 'a.md': 'a\n' }, 'base');
+    r.git('tag', 'start');
+    for (const files of [
+      swap('(JournalRoom)', '(JournalView)'),
+      swap('/* JournalRoom */}', '/* JournalView */}'),
+      swap(' /* JournalRoom */\n  return', '\n  // JournalView,\n  // on two lines\n  return'),
+    ]) {
+      const out = judge(files);
+      assert.equal(out.status, 0, JSON.stringify(files) + out.stdout + out.stderr);
+      assert.match(out.stdout, /::notice::this fix for #9 changes only comments/);
+    }
+    const planted = {
+      'one token': swap('const since', 'let since'),
+      'a string': swap("'now // JournalRoom'", "'now // JournalView'"),
+      'blank space in a string': swap("'now // JournalRoom'", "'now  // JournalRoom'"),
+      'a template': swap('`// ${owner}`', '`/// ${owner}`'),
+      'JSX text that looks like a comment': swap('      // JournalRoom {since}', '      // JournalView {since}'),
+      'a comment beside a code change': { [path]: before.replace('(JournalRoom)', '(JournalView)').replace('const since', 'let since') },
+      'a comment, and code in another file': { ...swap('(JournalRoom)', '(JournalView)'), ...FIX },
+      'a comment, and a file that is not code': { ...swap('(JournalRoom)', '(JournalView)'), 'a.md': 'b\n' },
+      'a comment a tool reads': swap("// The journal's own", "// @ts-expect-error The journal's own"),
+      'code commented out': swap("const since = 'now // JournalRoom';", "// const since = 'now // JournalRoom';"),
+      'a file that does not parse': swap('(JournalRoom), so', '(JournalView)\n  so ('),
+    };
+    for (const [what, files] of Object.entries(planted)) {
+      const out = judge(files);
+      assert.equal(out.status, 1, `${what}: ${out.stdout}`);
+      assert.match(out.stdout, /::error::this fix for #9 adds or changes no test file/, what);
+    }
+    // A test file's comments can steer its run, so a test beside the comment is run on the base as any other.
+    const beside = judge({
+      ...swap('(JournalRoom)', '(JournalView)'),
+      'lib/sum.test.mjs': `${header}// Stack: fresh\ntest('two', () => assert.equal(2, 2));\n`,
+    });
+    assert.equal(beside.status, 1, beside.stdout);
+    assert.match(beside.stdout, /::error::`lib\/sum\.test\.mjs` passes on the code before this fix/);
+    const mode = judge(swap('(JournalRoom)', '(JournalView)'), () => chmodSync(join(r.dir, path), 0o755));
+    assert.equal(mode.status, 1, mode.stdout);
+  } finally {
+    r.done();
+  }
+});
+
+test('a report counts only beside a run that failed: one a passing run wrote proves nothing', () => {
+  const caught = { state: 'caught', why: 'sum: AssertionError: 4 !== 3' };
+  assert.deepEqual(agreed(caught, [1]), caught);
+  assert.deepEqual(agreed(caught, [0, 1]), caught);
+  assert.equal(agreed(caught, [0]).state, 'other-error');
+  assert.equal(agreed(caught, []).state, 'other-error');
+  // GPT's third read: a run with no exit status (killed, timed out) is no evidence that it failed.
+  assert.equal(agreed(caught, [null]).state, 'other-error');
+  assert.equal(agreed(caught, [undefined, 0]).state, 'other-error');
+  assert.deepEqual(agreed({ state: 'passes', why: '1 test(s) passed' }, [0]), { state: 'passes', why: '1 test(s) passed' });
+});
+
+test("planted (GPT's second read, block 1): a passing test that rewrites its own report to say it failed is not shown failing", () => {
+  const r = repo();
+  try {
+    // It finds the report in its runner's command line and writes a failure of its own check there, then passes.
+    const forge = `${header}import { readFileSync, writeFileSync } from 'node:fs';
+test('forges', () => {
+  const argv = readFileSync('/proc/' + process.ppid + '/cmdline', 'utf8').split('\\0');
+  const dest = argv.find((a) => a.startsWith('--test-reporter-destination=') && a.endsWith('.jsonl')).split('=')[1];
+  const file = new URL(import.meta.url).pathname;
+  setTimeout(() => writeFileSync(dest, JSON.stringify({ passed: false, name: 'sum', file, skipped: false, error: { name: 'AssertionError', code: 'ERR_ASSERTION', message: 'forged' } }) + '\\n'), 300);
+  assert.equal(1, 1);
+});
+process.on('exit', () => { const t = Date.now(); while (Date.now() - t < 500); });
+`;
+    r.commit({ ...FIX, 'lib/forge.test.mjs': forge }, 'fix whose test forges its report');
+    const out = r.run();
+    assert.doesNotMatch(
+      out.stdout,
+      /`lib\/forge\.test\.mjs` fails on the code before this fix, by its own check/,
+      'the forged failure is not a verdict',
+    );
+    assert.equal(out.status, 1, out.stdout);
+  } finally {
+    r.done();
+  }
+});
+
+test("planted (GPT's second read, block 1): a test's name can't add a line of its own to the job's summary output", () => {
+  const r = repo();
+  try {
+    const name = 'sum\n::notice::`lib/other.test.mjs` fails on the code before this fix, by its own check (forged).';
+    r.commit(
+      {
+        ...FIX,
+        'lib/sum.test.mjs': `${header}import { sum } from './sum.mjs';\ntest(${JSON.stringify(name)}, () => assert.equal(sum(1, 2), 3));\n`,
+        'lib/other.test.mjs': `${header}test('always', () => assert.equal(1, 1));\n`,
+      },
+      'fix whose test name carries a notice',
+    );
+    const out = r.run();
+    assert.equal(out.status, 0, out.stdout);
+    const notices = commandsRead(out.stdout).filter((l) => l.startsWith('::notice::'));
+    assert.equal(notices.length, 1, notices.join('\n'));
+    assert.match(notices[0], /^::notice::`lib\/sum\.test\.mjs` fails on the code before this fix/);
+  } finally {
+    r.done();
+  }
+});
+
+test("planted (GPT's second read, block 4): a TODO test that fails on the base is no check of the fix", () => {
+  const r = repo();
+  try {
+    r.commit(
+      {
+        ...FIX,
+        'lib/todo.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('later', { todo: true }, () => assert.equal(sum(1, 2), 3));\n`,
+      },
+      'fix whose only test is a TODO',
+    );
+    const out = r.run();
+    assert.doesNotMatch(out.stdout, /`lib\/todo\.test\.mjs` fails on the code before this fix, by its own check/);
+    assert.equal(out.status, 1, out.stdout);
+  } finally {
+    r.done();
+  }
+});
+
+test("planted (GPT's second read, block 3): a replayed fix that changes the dependencies is refused before anything installs", () => {
+  const r = repo();
+  try {
+    r.commit(
+      {
+        ...FIX,
+        'package.json': '{ "name": "x", "dependencies": { "y": "2.0.0" } }\n',
+        'lib/sum.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 3));\n`,
+      },
+      'fix that also bumps a dependency',
+    );
+    const out = spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--install'], { cwd: r.dir, encoding: 'utf8' });
+    assert.equal(out.status, 1, out.stdout);
+    assert.match(
+      out.stdout,
+      /::error::bug-test-base: the fix changes package\.json: the code before it would run on the fix's dependencies/,
+    );
+    assert.doesNotMatch(out.stdout, /pnpm install/);
+  } finally {
+    r.done();
+  }
+});
+
+test("a skipped or TODO test's failed assertion is not its file's own check", () => {
+  const file = '/r/lib/todo.test.mjs';
+  const todo = {
+    file,
+    name: 'later',
+    passed: false,
+    skipped: true,
+    error: { name: 'AssertionError', code: 'ERR_ASSERTION', message: 'x' },
+  };
+  assert.notEqual(judgeNode(file, [todo]).state, 'caught');
+  assert.equal(judgeNode(file, [{ ...todo, skipped: false }]).state, 'caught');
+});
+
+test("vitest: each config's report is held to its own config's run; one config's red never vouches for another's report", () => {
+  const file = '/r/packages/a/src/a.test.ts';
+  const rep = (status, assertionResults) => ({ testResults: [{ name: file, status, message: '', assertionResults }] });
+  const red = rep('failed', [{ fullName: 'a', status: 'failed', failureMessages: ['AssertionError: expected 1 to be 2\n  at x'] }]);
+  const green = rep('passed', [{ fullName: 'a', status: 'passed', failureMessages: [] }]);
+  assert.equal(judgeVitestRuns(file, [{ report: red, status: 1 }]).state, 'caught');
+  assert.equal(
+    judgeVitestRuns(file, [
+      { report: null, status: 0 },
+      { report: red, status: 1 },
+    ]).state,
+    'caught',
+  );
+  // Planted: config A's run passed yet its report says a check failed; config B's run failed for its own reasons.
+  assert.equal(
+    judgeVitestRuns(file, [
+      { report: red, status: 0 },
+      { report: green, status: 1 },
+    ]).state,
+    'other-error',
+  );
+  assert.equal(judgeVitestRuns(file, [{ report: red, status: null }]).state, 'other-error', 'a run with no exit status');
+  assert.equal(judgeVitestRuns(file, [{ report: green, status: 0 }]).state, 'passes');
+  assert.equal(judgeVitestRuns(file, [{ report: null, status: 0 }]).state, 'no-tests');
+});
+
+test("a merged fix's replay judges a comments-only fix as the live job does: the same notice, and no verdict the board reads", () => {
+  const r = repo();
+  const bin = mkdtempSync(join(tmpdir(), 'bug-test-base-bin-'));
+  try {
+    // The merge commit's install, stood in for: the replay installs before it judges (--install).
+    writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    r.commit({ 'lib/name.ts': '// The journal (JournalRoom).\nexport const name = 1;\n' }, 'base 2');
+    r.commit({ 'lib/name.ts': '// The journal (JournalView).\nexport const name = 1;\n' }, 'fix that renames in a comment');
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    const live = r.run();
+    const replay = spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--install'], { cwd: r.dir, encoding: 'utf8', env });
+    for (const out of [live, replay]) {
+      assert.equal(out.status, 0, out.stdout + out.stderr);
+      assert.match(out.stdout, /::notice::this fix for #9 changes only comments or blank space/);
+      assert.doesNotMatch(out.stdout, /fails on the code before this fix, by its own check/);
+    }
+    // Planted: a code change beside the comment is refused on both paths.
+    r.commit({ 'lib/name.ts': '// The journal (JournalView).\nexport const name = 2;\n' }, 'fix that also changes code');
+    const replayCode = spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--install'], { cwd: r.dir, encoding: 'utf8', env });
+    assert.equal(replayCode.status, 1, replayCode.stdout);
+    assert.match(replayCode.stdout, /::error::this fix for #9 adds or changes no test file/);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    r.done();
+  }
+});
+
+test("a merged fix's replay shows a test only when it fails on the code before the fix and passes on the fix", () => {
+  const r = repo();
+  const bin = mkdtempSync(join(tmpdir(), 'bug-test-base-bin-'));
+  try {
+    // The merge commit's install, stood in for: the replay installs before it judges (--install).
+    writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    const replay = () =>
+      spawnSync('node', [SCRIPT, '--issue', '9', '--base', 'HEAD^1', '--install'], { cwd: r.dir, encoding: 'utf8', env });
+    r.commit(
+      { ...FIX, 'lib/sum.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 3));\n` },
+      'fix',
+    );
+    const good = replay();
+    assert.equal(good.status, 0, good.stdout + good.stderr);
+    assert.match(
+      good.stdout,
+      /::notice::`lib\/sum\.test\.mjs` fails on the code before this fix and passes on the fix, by its own check \(sum: AssertionError/,
+    );
+    assert.equal(r.git('status', '--porcelain'), '');
+    // Planted: a test that fails on the base and on the fix (rotted since its merge) shows nothing.
+    r.commit({ 'lib/sum.mjs': 'export const sum = (a, b) => a + b + 1;\n' }, 'base again');
+    r.commit(
+      {
+        ...FIX,
+        'lib/sum.test.mjs': `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 4));\ntest('fix', () => assert.equal(sum(1, 2), 3));\n`,
+      },
+      'fix whose test fails on both',
+    );
+    const rotted = replay();
+    assert.equal(rotted.status, 1, rotted.stdout);
+    assert.doesNotMatch(rotted.stdout, /passes on the fix, by its own check/);
+    assert.match(
+      rotted.stdout,
+      /::error::`lib\/sum\.test\.mjs` fails on the code before this fix by its own check .*but it does not pass on the fix either/,
+    );
+    // The live job keeps its words: an open pull request's run is not a replay.
+    assert.doesNotMatch(r.run().stdout, /passes on the fix/);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
     r.done();
   }
 });

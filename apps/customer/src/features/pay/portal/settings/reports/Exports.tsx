@@ -46,7 +46,7 @@ export function JobChip({ status }: { status: ExportStatus }) {
   const { t } = c.useCopy();
   return <ToneChip tone={tone[status]} label={t(`job_${status}`)} tip={t(`jobTip_${status}`)} />;
 }
-export const kindName = (t: ReturnType<typeof c.useCopy>['t'], kind: string) => (isKnownKind(kind) ? t(`kind_${kind}`) : kind);
+const kindName = (t: ReturnType<typeof c.useCopy>['t'], kind: string) => (isKnownKind(kind) ? t(`kind_${kind}`) : kind);
 
 /** `/pay/reports/exports` (and `/pay/exports`) on the record-list template, for the account the access resolved. */
 export function ExportsRoom() {

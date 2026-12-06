@@ -6,9 +6,14 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   ISSUE_LABELS,
   LOST_SHARD_TITLE,
+  MONEY_WORKFLOW_FILE,
+  browserCheckSteps,
+  failingBrowserChecks,
+  moneyBisectDispatch,
   breakingCommitLines,
   checkRedShas,
   commitLines,
@@ -624,4 +629,37 @@ test('#12784: a red or lost-shard run superseded by a newer finished green main 
     [[LOST_SHARD_TITLE, ['regression']]],
     `without a newer main green, lost-shard issue still opens: ${unsuperseded.stdout}`,
   );
+});
+
+test("a money check break is bisected on its failed steps' configs, read from the workflow itself (intafaced#13596)", () => {
+  const steps = browserCheckSteps(readFileSync(MONEY_WORKFLOW_FILE, 'utf8'));
+  assert.ok(steps.size >= 6, `every harness step of the money check is found (${steps.size})`);
+  for (const [name, cfg] of steps) assert.ok(existsSync(cfg), `${name}: ${cfg} exists`);
+  const coin = steps.get('Coin room in the harness');
+  assert.equal(coin, 'apps/customer/src/features/coin/screen/coin.playwright.config.mjs');
+  const job = (...failed) => [
+    {
+      name: 'Money browser checks',
+      steps: [...steps.keys(), 'Install', 'Build the packages the customer app imports'].map((name) => ({
+        name,
+        conclusion: failed.includes(name) ? 'failure' : 'success',
+      })),
+    },
+  ];
+  assert.deepEqual(failingBrowserChecks(job('Coin room in the harness'), steps), [coin], 'only the failed step is probed');
+  assert.deepEqual(
+    failingBrowserChecks(job('Build the packages the customer app imports'), steps),
+    [...new Set(steps.values())],
+    'a build red probes every config (the probe builds first)',
+  );
+  assert.deepEqual(failingBrowserChecks(job(), steps), [...new Set(steps.values())], 'no step marked failed (a time limit): every config');
+  assert.deepEqual(
+    moneyBisectDispatch({ good: 'a'.repeat(40), bad: 'b'.repeat(40), configs: [coin], runId: 47 }),
+    { ref: 'main', inputs: { good: 'a'.repeat(40), bad: 'b'.repeat(40), tests: coin, red_run: '47' } },
+    "main-bisect's own inputs: no new input, the configs ride `tests`",
+  );
+  const quoted = browserCheckSteps(
+    "      - name: 'A step'\n        run: pnpm exec playwright test --config apps/customer/src/a.playwright.config.mjs\n",
+  );
+  assert.equal(quoted.get('A step'), 'apps/customer/src/a.playwright.config.mjs', 'a quoted step name');
 });

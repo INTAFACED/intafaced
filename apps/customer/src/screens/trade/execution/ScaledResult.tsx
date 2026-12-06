@@ -193,7 +193,7 @@ export function ScaledResult({
           { label: t('Open orders'), value: String(live.length) },
           { label: t('Market'), value: live[0]?.symbol ?? run?.symbol ?? null },
         ]}
-        confirmLabel={t('Cancel {n} orders', { n: String(live.length) })}
+        confirmLabel={t('Cancel ladder orders', { count: String(live.length) })}
         tone="secondary"
         busy={writer.busy}
         onConfirm={() => void cancelAll()}

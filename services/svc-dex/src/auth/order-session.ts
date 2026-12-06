@@ -97,8 +97,6 @@ function ready(setting: OrderSessionSetting): Ready {
   return setting as Ready;
 }
 
-// ── Sealing ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
 type Purpose = 'challenge' | 'access' | 'refresh';
 /** One key per purpose, so a challenge is never a token, and an access token is never a refresh token. */
 const key = (secret: string, purpose: Purpose) => createHmac('sha256', secret).update(`intafaced.dex.order-${purpose}.v1`).digest();
@@ -121,8 +119,6 @@ function unseal(secret: string, purpose: Purpose, token: string): Record<string,
     return null;
   }
 }
-
-// ── The typed data ────────────────────────────────────────────────────────────────────────────────────────────────
 
 interface ChallengeFields {
   readonly wallet: Address;

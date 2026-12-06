@@ -4,13 +4,14 @@
  * nothing; Convert now signs one venue order in the person's wallet; Recent conversions reads the venue's own fills. The
  * room keeps the Convert layout (card, pickers, review, recent list); every figure is the venue's, with its TEST label.
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { AssetIcon, Button } from '@intafaced/ui/lit';
 import { DecimalInput, Table, TabList, type Column } from '@intafaced/ui/lit/templates';
 import { AssetPicker, type PickerItem } from '../buy/AssetPicker';
 import { KitDialog, KitState } from '../kit-parts';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useNow } from '../../../shared/use-now';
 import { useDeviceStored } from '../../../shared/device-stored';
 import { useSession } from '../../../features/session/session';
@@ -52,7 +53,6 @@ import { convertCopy } from './copy';
 import { venueConvertCopy } from './venue-convert-copy';
 import { OTC_DESK_ID } from './OtcConvert';
 import { FundLine, needsFunding } from './fund-line';
-import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof venueConvertCopy.useCopy>['t'];
 const POLL_MS = 5_000;
@@ -64,16 +64,7 @@ function useConvertApi() {
 
 function useTimeText(): (iso: string) => string {
   const { timeZone } = usePreferences();
-  return useCallback(
-    (iso: string) => {
-      try {
-        return dateTimeFormatter({ timeZone, dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
-      } catch {
-        return iso;
-      }
-    },
-    [timeZone],
-  );
+  return (iso) => stamp(iso, timeZone, undefined, true);
 }
 
 const units = (v: string): bigint | null => {
@@ -136,30 +127,52 @@ function readUnconfirmed(owner: string): Unconfirmed | null {
   return null;
 }
 
+export type VenueConvertParts = { form: ReactNode; side: ReactNode };
+
+const stacked = ({ form, side }: VenueConvertParts) => (
+  <div className="lt-stack">
+    {form}
+    {side}
+  </div>
+);
+
 export function VenueConvertRoom({
   mode,
   asked,
+  layout = stacked,
 }: {
   mode: Extract<VenueMode, { mode: 'on' }>;
   asked: { from: string | null; to: string | null };
+  layout?: (parts: VenueConvertParts) => ReactNode;
 }) {
   const { t } = venueConvertCopy.useCopy();
   const { t: ct } = convertCopy.useCopy();
   const status = mode.status;
   if (!status.available)
-    return (
-      <div data-testid="cvt-card" className="lt-stack" data-mode="venue">
-        <KitState kind="error" title={t('Venue unavailable')} onRetry={mode.reload} retryLabel={ct('Retry')} />
-      </div>
-    );
+    return layout({
+      form: (
+        <div data-testid="cvt-card" className="lt-stack" data-mode="venue">
+          <KitState kind="error" title={t('Venue unavailable')} onRetry={mode.reload} retryLabel={ct('Retry')} />
+        </div>
+      ),
+      side: null,
+    });
   return (
     <VenueFrame mode={mode}>
-      <VenueConvert status={status} asked={asked} />
+      <VenueConvert status={status} asked={asked} layout={layout} />
     </VenueFrame>
   );
 }
 
-function VenueConvert({ status, asked }: { status: VenueUp; asked: { from: string | null; to: string | null } }) {
+function VenueConvert({
+  status,
+  asked,
+  layout,
+}: {
+  status: VenueUp;
+  asked: { from: string | null; to: string | null };
+  layout: (parts: VenueConvertParts) => ReactNode;
+}) {
   const { t } = venueConvertCopy.useCopy();
   const { t: ct } = convertCopy.useCopy();
   const convert = useConvertApi();
@@ -173,13 +186,19 @@ function VenueConvert({ status, asked }: { status: VenueUp; asked: { from: strin
   let card: React.ReactNode;
   if (!owner)
     card = (
-      <section data-testid="cvt-card" className="lt-stack" data-mode="venue" aria-label={ct('Convert')}>
+      <section data-testid="cvt-card" className="lt-stack cvt-ticket" data-mode="venue" aria-label={ct('Convert')}>
         <p className="lt-hint">{t('Connect to convert')}</p>
       </section>
     );
   else if (!pairs)
     card = (
-      <section data-testid="cvt-card" className="lt-stack" data-mode="venue" aria-label={ct('Convert')} aria-busy={!pairsRead.failure}>
+      <section
+        data-testid="cvt-card"
+        className="lt-stack cvt-ticket"
+        data-mode="venue"
+        aria-label={ct('Convert')}
+        aria-busy={!pairsRead.failure}
+      >
         {pairsRead.failure ? (
           <KitState kind="error" title={t('Pairs unread')} onRetry={pairsRead.reload} retryLabel={ct('Retry')} />
         ) : (
@@ -198,12 +217,20 @@ function VenueConvert({ status, asked }: { status: VenueUp; asked: { from: strin
   }
   return (
     <DeskSigningContext.Provider value={session.signing}>
-      <div className="lt-stack">
-        <WalletBar />
-        {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
-        {card}
-        {owner ? <VenueRecent owner={owner} test={status.test} /> : null}
-      </div>
+      {layout({
+        form: (
+          <>
+            {card}
+            {owner ? <VenueRecent owner={owner} test={status.test} /> : null}
+          </>
+        ),
+        side: (
+          <div className="lt-stack" data-testid="cvt-side">
+            <WalletBar />
+            {owner ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
+          </div>
+        ),
+      })}
     </DeskSigningContext.Provider>
   );
 }
@@ -266,7 +293,7 @@ function VenueCard({
 
   if (!chosen)
     return (
-      <section data-testid="cvt-card" className="lt-stack" data-mode="venue" aria-label={ct('Convert')}>
+      <section data-testid="cvt-card" className="lt-stack cvt-ticket" data-mode="venue" aria-label={ct('Convert')}>
         <KitState
           kind="empty"
           title={ct('No convert title')}
@@ -451,7 +478,7 @@ function VenueCard({
 
   const spot = pair ? `/trade/spot/${encodeURIComponent(pair.symbol)}` : '/trade';
   return (
-    <section data-testid="cvt-card" className="lt-stack" data-mode="venue" aria-label={ct('Convert')}>
+    <section data-testid="cvt-card" className="lt-stack cvt-ticket" data-mode="venue" aria-label={ct('Convert')}>
       <div data-testid="cvt-card__head" className="lt-toolbar">
         <h2>
           {ct('Convert')} <TestMark test={status.test} />
@@ -471,7 +498,7 @@ function VenueCard({
         ]}
       />
       <div className="lt-stack">
-        <div className="lt-stack" data-testid="from-field">
+        <div className="lt-stack cvt-row" data-testid="from-field">
           <span className="lt-hint">{ct('From')}</span>
           <div className="lt-toolbar">
             <Button tone="secondary" aria-label={ct('Change From asset')} onClick={() => setPicker('from')}>
@@ -495,7 +522,7 @@ function VenueCard({
             {t(cashLeg ? 'Available at partner' : 'Available on venue', { value: free === null ? '—' : displayAmount(free), asset: from })}
           </p>
         </div>
-        <div className="lt-stack" data-testid="to-field">
+        <div className="lt-stack cvt-row" data-testid="to-field">
           <span className="lt-hint">{ct('To')}</span>
           <div className="lt-toolbar">
             <Button tone="secondary" aria-label={ct('Change To asset')} onClick={() => setPicker('to')}>
@@ -882,16 +909,16 @@ function VenueRouteCard({ from, to }: { from: string; to: string }) {
   const read = usePolled((signal) => convert.route(from, to, signal), `cvt-route:${from}:${to}`, 60_000);
   const code = read.failure?.code ?? null;
   return (
-    <section data-testid="cvt-card" className="lt-stack" data-mode="venue" aria-label={ct('Convert')}>
+    <section data-testid="cvt-card" className="lt-stack cvt-ticket" data-mode="venue" aria-label={ct('Convert')}>
       <div className="lt-stack">
-        <div className="lt-stack" data-testid="from-field">
+        <div className="lt-stack cvt-row" data-testid="from-field">
           <span className="lt-hint">{ct('From')}</span>
           <span className="lt-toolbar">
             <AssetIcon asset={from} size="md" />
             <span>{from}</span>
           </span>
         </div>
-        <div className="lt-stack" data-testid="to-field">
+        <div className="lt-stack cvt-row" data-testid="to-field">
           <span className="lt-hint">{ct('To')}</span>
           <span className="lt-toolbar">
             <AssetIcon asset={to} size="md" />

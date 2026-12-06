@@ -76,26 +76,79 @@
   color: var(--lit-down-text);
 }
 
-/* A cancelled order is the redesign's filled chip; every other status stays plain words. */
-.pd-blotter td[data-status='canceled'] > bdi {
+/* Every order's status is the redesign's pill: a cancelled or rejected one in the down colour, a filled one in the up
+   colour, any other outlined in the quiet line colour. */
+.pd-blotter td[data-cell='status'] > bdi {
   display: inline-block;
   padding: 1px 0.5714rem;
+  border: 1px solid var(--lit-line);
   border-radius: 0.7143rem;
-  background: color-mix(in srgb, var(--lit-down) 18%, var(--lit-solid-bg));
-  color: var(--lit-down-text);
+  color: var(--lit-text-2);
   font-size: 0.7857rem;
   line-height: 1.2143rem;
 }
+.pd-blotter td[data-status='canceled'] > bdi,
+.pd-blotter td[data-status='rejected'] > bdi {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--lit-down) 18%, var(--lit-solid-bg));
+  color: var(--lit-down-text);
+}
+.pd-blotter td[data-status='filled'] > bdi {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--lit-up) 18%, var(--lit-solid-bg));
+  color: var(--lit-up-text);
+}
 
-/* A position's row actions wrap inside their cell, so on a phone's stacked rows none runs past the edge. */
-.pd-blotter td[data-cell='actions'] {
+/* A result in the market's colours, its sign written beside it. */
+.pd-blotter td[data-sign='up'] {
+  color: var(--lit-up-text);
+}
+.pd-blotter td[data-sign='down'] {
+  color: var(--lit-down-text);
+}
+
+/* A position's row keys: on a phone's stacked card they wrap inside their cell, so none runs past the edge. */
+.pd-blotter td:is([data-cell='actions'], [data-cell='keys']) {
   white-space: normal;
 }
-.pd-blotter td[data-cell='actions'] > bdi {
+.pd-blotter td:is([data-cell='actions'], [data-cell='keys']) > bdi {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
+}
+/* What Breakeven came to, on a line of its own under the row's keys; it wraps there and never widens the table. */
+.pd-blotter td[data-cell='actions'] [data-testid='breakeven-note'] {
+  inline-size: 0;
+  min-inline-size: 100%;
+  white-space: normal;
+}
+
+/* On a desk wide enough for the table, Place again on a finished order shows over its row where a pointer can hover
+   it, and whenever it has the keyboard's focus; a touch screen, which cannot hover, always shows it. A phone-width
+   card always shows it, since its key has a line of its own and hiding it leaves that line blank. */
+@media (hover: hover) {
+  @container room (min-width: 600px) {
+    .pd-blotter tbody tr:not(:hover):not(:focus-within) td[data-cell='again'] button {
+      opacity: 0;
+    }
+  }
+}
+/* A phone's stacked card draws the Place again cell only when it holds the key, so an order with none ends at its time. */
+@container room (max-width: 599px) {
+  .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td[data-cell='again']:not(:has(button)) {
+    display: none;
+  }
+}
+/* On a desk wide enough for the table, the button is pinned over the end edge of its row, however far the figures
+   are scrolled, as an open order's Edit and Cancel are; the figures stay readable under it until it shows. */
+@container room (min-width: 600px) {
+  .pd-blotter[data-testid='perps-recent-orders'] .lt-table tbody td[data-cell='again'] {
+    position: sticky;
+    inset-inline-end: 0;
+    padding-inline: 0.25rem;
+    background: transparent;
+  }
 }
 
 /* The panel is the box, so its lists start at its title. */
@@ -105,9 +158,9 @@
   padding: 0;
 }
 
-/* The redesign's rows: figures in columns of their own width, 38px high, scrolled sideways where they don't fit. A
-   position's keys take a line of their own under its figures, as wide as the panel and kept in view, so every one shows
-   however narrow the panel is. The table's width only: a phone stacks each row as a card. */
+/* The redesign's rows (issue 12900): figures in columns of their own width, 40px high, the keys after the figures. A panel
+   wide enough for all of them draws each position on one line; a narrower one wraps them (below). A phone stacks each row
+   as a card. */
 @container room (min-width: 600px) {
   .pd-blotter .lt-table-scroll .lt-table :is(th, td) {
     padding-inline: 0 0.8571rem;
@@ -122,29 +175,20 @@
   .pd-blotter .lt-table-scroll .lt-table tbody tr {
     block-size: 2.8571rem;
   }
-  .pd-blotter [data-testid='venue-positions'] .lt-table,
-  .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) {
-    display: block;
+  .pd-blotter :is(.lt-table-scroll, [role='region']) .lt-table td:is([data-cell='actions'], [data-cell='keys']) {
+    white-space: nowrap;
   }
-  .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
-    display: grid;
-    grid-auto-rows: minmax(2.8571rem, auto);
-    grid-template-columns: 5.5rem 3.5rem 4.5rem 5.5rem 5.5rem 7.5rem 5.5rem 7rem 7rem;
+  .pd-blotter .lt-table-scroll .lt-table td:is([data-cell='actions'], [data-cell='keys']) > bdi {
+    flex-wrap: nowrap;
+  }
+  .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] {
+    display: flex;
+    flex-wrap: nowrap;
     align-items: center;
-    inline-size: max-content;
-    min-inline-size: 100%;
-    block-size: auto;
-    border-block-end: 1px solid var(--lit-line);
+    gap: 0.25rem;
   }
-  .pd-blotter [data-testid='venue-positions'] .lt-table tr > * {
-    border: 0;
-  }
-  .pd-blotter [data-testid='venue-positions'] .lt-table th {
-    block-size: auto;
-    padding-block: 0;
-  }
-  .pd-blotter [data-testid='venue-positions'] .lt-table th:last-child {
-    display: none;
+  .pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] input {
+    inline-size: 3rem;
   }
   /* An open order's Edit and Cancel stay pinned at the panel's end edge, the figures scrolling under them. */
   .pd-blotter [data-testid='venue-open-orders'] .lt-table :is(th, td):last-child {
@@ -153,13 +197,76 @@
     padding-inline: 0.5rem 0;
     background: var(--lit-solid-bg);
   }
-  .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
-    grid-column: 1 / -1;
+  /* An empty list keeps the table's header line, its words centred in the panel's own width under it. */
+  .pd-blotter .lt-table tbody tr[data-empty] td {
+    padding: 0;
+  }
+  .pd-blotter .lt-table tbody tr[data-empty] .pd-empty {
     position: sticky;
     inset-inline-start: 0;
     inline-size: 100cqi;
-    padding: 0 0 0.5rem;
-    white-space: normal;
+  }
+}
+
+/* A panel narrower than a position's one line (93rem) wraps its figures into columns of at least 5.5rem, the header the
+   same way above them, so every figure and its header shows whole without a sideways scroll, and none is cut mid-number.
+   The market takes two columns, so its name never breaks; the keys and the close control (its last two columns) share the
+   line under the figures. */
+@container room (min-width: 600px) {
+  @container blotter (width < 93rem) {
+    .pd-blotter [data-testid='venue-positions'] .lt-table,
+    .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) {
+      display: block;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+      grid-auto-rows: minmax(1.2857rem, auto);
+      row-gap: 0.1429rem;
+      align-items: center;
+      block-size: auto;
+      padding-block: 0.2857rem;
+      border-block-end: 1px solid var(--lit-line);
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table tr > * {
+      min-inline-size: 0;
+      block-size: auto;
+      padding-block: 0;
+      border: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table thead th:nth-last-child(-n + 2) {
+      display: none;
+    }
+    /* A heading, at the redesign's 13px bold, wraps between its words, never inside one ("Sid e"), on lines tall enough
+       for its letters, so a two-line heading never reaches the heading under it (issue 13516). */
+    .pd-blotter [data-testid='venue-positions'] .lt-table thead th {
+      overflow-wrap: normal;
+      line-height: 1.25;
+    }
+    /* A two-line heading's words stand a little over its 30px sort key, so the heading lines keep 4px apart and those
+       words never reach the heading under them ("Avg price" over "Liquidation price", issue 13839). */
+    .pd-blotter [data-testid='venue-positions'] .lt-table thead tr {
+      row-gap: 0.2857rem;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table tr > :first-child {
+      grid-column: span 2;
+      overflow-wrap: normal;
+    }
+    /* The keys (three on every open position) start a line of their own under the figures, the close control at its
+       end, so they sit on one line beside it instead of wrapping into a second one (issue 13839). */
+    .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] {
+      grid-column: 1 / -3;
+      white-space: normal;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] > bdi {
+      flex-wrap: wrap;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
+      grid-column: span 2;
+      justify-self: end;
+    }
   }
 }
 
@@ -174,15 +281,27 @@
     margin-inline: -1rem;
     max-inline-size: none;
   }
+  /* The redesign's lists: the first cell 16px in from the panel's edge (the list's own 1px edge counted), and the first
+     header's words, a sort key, 8px further in. */
   .pd-blotter .lt-table-scroll .lt-table :is(th, td):first-child {
-    padding-inline-start: 1rem;
+    padding-inline-start: calc(1.1429rem - 1px);
   }
-  .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
-    grid-template-columns: 6.5rem 3.5rem 4.5rem 5.5rem 5.5rem 7.5rem 5.5rem 7rem 7rem;
+  .pd-blotter .lt-table-scroll .lt-table thead th:first-child .lt-sort {
+    padding-inline-start: 0.5714rem;
   }
-  .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
-    inline-size: calc(100cqi + 2rem);
-    padding-inline: 1rem;
+  /* A wrapped position's line of keys starts where its market's name does. */
+  @container blotter (width < 93rem) {
+    .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='keys'] {
+      padding-inline-start: calc(1.1429rem - 1px);
+    }
+  }
+  /* With the table's settings key in the header's start corner, the first header keeps the redesign's start: its words,
+     16px + 8px in, already clear the 1.375rem key, so the kit's wider room for the key is not needed here. */
+  .pd-blotter .lt-table-view:has(.lt-table-tools[data-corner]) .lt-table[data-view] > thead > tr > th:first-child {
+    padding-inline-start: calc(1.1429rem - 1px);
+  }
+  .pd-blotter [data-testid='venue-positions'] .lt-table :is(th, td):last-child {
+    padding-inline-end: 1rem;
   }
   [data-type='positions'] > .pd-panel-body {
     container: positions / size;
@@ -191,39 +310,57 @@
     min-block-size: 100cqb;
   }
 }
-/* A panel too narrow for a position's nine figures on one line draws them on two, under headers on two, so the result and
-   the liquidation price show without a sideways scroll. A longer figure breaks inside its own column. */
+/* History in a panel too narrow for a fill's ten figures on one line (they take about 62.5rem): a closed position's headers
+   wrap between their words, and a fill takes two lines under headers on two, so each result and fee shows without a
+   sideways scroll. */
 @container room (min-width: 600px) {
-  @container blotter (max-width: 48rem) {
-    .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
+  @container blotter (max-width: 65rem) {
+    .pd-blotter [data-testid='venue-history'] > .lt-table-scroll .lt-table th {
+      white-space: normal;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table,
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table :is(thead, tbody) {
+      display: block;
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table :is(thead, tbody) tr {
+      display: grid;
       grid-template-columns: repeat(24, minmax(0, 1fr));
-      grid-auto-rows: auto;
+      align-items: center;
       row-gap: 0.2857rem;
-      inline-size: 100%;
-      padding-block-start: 0.5rem;
+      block-size: auto;
+      padding-block: 0.5rem;
+      border-block-end: 1px solid var(--lit-line);
     }
-    .pd-blotter [data-testid='venue-positions'] .lt-table thead tr {
-      padding-block-end: 0.5rem;
-    }
-    .pd-blotter [data-testid='venue-positions'] .lt-table tr > * {
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > * {
       grid-column: span 5;
-      padding-inline-end: 0.5714rem;
+      block-size: auto;
+      padding-block: 0;
+      border: 0;
       white-space: normal;
       overflow-wrap: anywhere;
     }
-    .pd-blotter [data-testid='venue-positions'] .lt-table tr > :is(:nth-child(1), :nth-child(n + 6)) {
-      grid-column: span 6;
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :first-child {
+      grid-column: span 7;
     }
-    .pd-blotter [data-testid='venue-positions'] .lt-table tr > :nth-child(2) {
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :nth-child(3) {
       grid-column: span 3;
     }
-    .pd-blotter [data-testid='venue-positions'] .lt-table tr > :nth-child(6) {
-      padding-inline-start: 1rem;
-      text-align: start;
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :is(:nth-child(5), :nth-child(9)) {
+      grid-column: span 4;
     }
-    /* A heading, at the redesign's 13px bold, wraps between its words, never inside one ("Sid e"). */
-    .pd-blotter [data-testid='venue-positions'] .lt-table thead th {
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table thead th {
       overflow-wrap: normal;
+    }
+  }
+}
+/* Where the first cell stands in from the panel's edge, the second line starts under it. */
+@container room (min-width: 1024px) {
+  @container blotter (max-width: 65rem) {
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table tr > :nth-child(6) {
+      padding-inline-start: calc(1.1429rem - 1px);
+    }
+    .pd-blotter [data-testid='venue-history'] [data-testid='venue-fills'] .lt-table thead th:nth-child(6) {
+      padding-inline-start: calc(1.7143rem - 1px);
     }
   }
 }
@@ -231,13 +368,14 @@
   [data-type='positions'] .pd-blotter > :first-child {
     padding-block-start: 1.5714rem;
   }
+  /* At least the redesign's 30px; a heading that wraps onto a second line makes its row taller instead of running down onto
+     the heading under it (issue 13516: "Avg price" over "Liquidation price" on the Options layout at 1920). */
   .pd-blotter [data-testid='venue-positions'] .lt-table thead tr {
-    grid-auto-rows: 2.1429rem;
+    grid-auto-rows: minmax(2.1429rem, auto);
   }
 }
 
-/* A panel wide enough for a position's figures and its keys holds both on one row, and its TEST mark beside its title, so
-   a short panel under a chart shows the first position whole. */
+/* A panel wide enough holds its TEST mark beside its title. */
 @container blotter (min-width: 32rem) {
   .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
     position: absolute;
@@ -247,22 +385,14 @@
 }
 /* A narrow panel's TEST mark ends the title's line too, in the room the kit's title tabs leave. */
 @container blotter (max-width: 32rem) {
+  [data-type='positions'] .pd-blotter > :first-child {
+    padding-block-start: 1.5714rem;
+  }
   .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
     position: absolute;
     inset-block-start: 1.9286rem;
     inset-inline-end: -0.5714rem;
     padding-inline: 0.2143rem;
-  }
-}
-@container blotter (min-width: 75rem) {
-  .pd-blotter [data-testid='venue-positions'] .lt-table :is(thead, tbody) tr {
-    grid-template-columns: 6rem 3.2rem 4rem 5.2rem 5.2rem 6.5rem 5.2rem 6rem 6.5rem auto;
-  }
-  .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
-    grid-column: auto;
-    position: static;
-    inline-size: auto;
-    padding: 0;
   }
 }
 
@@ -277,9 +407,10 @@
   padding-inline: 1.5rem;
   text-align: center;
 }
+/* The redesign's empty list: a 16x20 icon; its key is the kit's small key (data-lit-keys='small'). */
 .pd-empty-icon {
-  inline-size: 1.6rem;
-  block-size: 1.6rem;
+  inline-size: 1.1429rem;
+  block-size: 1.4286rem;
   color: var(--lit-text-3);
 }
 .pd-empty-text {

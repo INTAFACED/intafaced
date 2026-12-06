@@ -1,16 +1,15 @@
-import { useMemo, useState } from 'react';
-import { Segmented, StateBlock } from '@intafaced/ui/lit';
+import { useMemo } from 'react';
+import { StateBlock } from '@intafaced/ui/lit';
 import { DeskTemplate, ListSelect, Skeleton, Table, type Notice } from '@intafaced/ui/lit/templates';
 import type { VenueMarketState, VenueMarketStates } from '../../../data/venue-market-states';
 import { navigate } from '../../../app/location';
-import { usePreferences } from '../../../shared/preferences';
 import { displayAmount } from '../../../shared/money';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
-import { CHART_INTERVALS, useChartCandles, type ChartInterval } from '../chart/candles';
+import { CHART_INTERVALS } from '../chart/candles';
 import { ChartSourceContext, type ChartSource } from '../chart/chart-source';
-import { PriceChart } from '../chart/PriceChart';
-import { zoneName } from '../desk/time';
+import { venueMarketNamed } from '../desk/market';
 import { EmptyBook, EmptyChart, EmptyContract, EmptyTicket } from './EmptyDesk';
+import { ContractCandles } from './FuturesChart';
 import { ModeStrip } from './ModeStrip';
 import { useVenuePublicBook } from './data';
 import { deskCopy } from './desk-copy';
@@ -25,7 +24,7 @@ export function PublicVenueDesk({ states, requested }: { states: VenueMarketStat
   const { t } = deskCopy.useCopy();
   const venue = states.value.venue.displayName;
   const perps = states.value.markets.filter((m) => m.kind === 'perpetual');
-  const market = perps.find((m) => m.symbol === requested) ?? perps[0] ?? null;
+  const market = venueMarketNamed(perps, requested) ?? perps[0] ?? null;
   const source = useMemo<ChartSource>(
     () => ({
       kind: 'venue',
@@ -78,7 +77,7 @@ export function PublicVenueDesk({ states, requested }: { states: VenueMarketStat
         chart={
           market ? (
             <ChartSourceContext.Provider value={source}>
-              <VenueChart market={market} />
+              <ContractCandles symbol={market.symbol} tickSize={market.tickSize} testId="venue-public-chart" />
             </ChartSourceContext.Provider>
           ) : (
             <EmptyChart />
@@ -87,60 +86,6 @@ export function PublicVenueDesk({ states, requested }: { states: VenueMarketStat
         book={market ? <VenueBook market={market} /> : <EmptyBook />}
         ticket={<EmptyTicket why={market ? t('Sign in ticket reason', { contract: market.symbol }) : undefined} />}
       />
-    </div>
-  );
-}
-
-function VenueChart({ market }: { market: VenueMarketState }) {
-  const { t } = deskCopy.useCopy();
-  const { timeZone } = usePreferences();
-  const [interval, setInterval] = useState<ChartInterval>('15m');
-  const candles = useChartCandles(market.symbol, interval);
-  const labels = useMemo(
-    () => ({
-      buy: t('Side_buy'),
-      sell: t('Side_sell'),
-      open: t('O'),
-      high: t('H'),
-      low: t('L'),
-      close: t('C'),
-      volume: t('Vol'),
-      change: t('Change'),
-      chart: t('Chart of contract', { contract: market.symbol }),
-    }),
-    [t, market.symbol],
-  );
-  let body: React.ReactNode;
-  if (candles.status === 'loading') body = <Skeleton shape="chart" />;
-  else if (candles.status === 'empty' || candles.status === 'refused')
-    body = <StateBlock kind="empty" title={t('Chart no candles title')} body={t('Chart no candles reason')} />;
-  else if (candles.status === 'error')
-    body = <StateBlock kind="error" title={t('Chart error title')} onRetry={candles.retry} retryLabel={t('Try again')} />;
-  else
-    body = (
-      <PriceChart
-        candles={candles.data}
-        mode="candles"
-        interval={interval}
-        resetKey={`${market.symbol}:${interval}`}
-        tickSize={market.tickSize}
-        orderLines={[]}
-        fills={[]}
-        timeZone={zoneName(timeZone)}
-        labels={labels}
-      />
-    );
-  return (
-    <div className="lt-panel" data-testid="venue-public-chart" data-market={market.symbol}>
-      <div className="lt-row">
-        <Segmented
-          label={t('Chart intervals')}
-          value={interval}
-          onChange={(value) => setInterval(value)}
-          options={CHART_INTERVALS.map((id) => ({ value: id, label: id }))}
-        />
-      </div>
-      <div className="lt-canvas">{body}</div>
     </div>
   );
 }

@@ -10,9 +10,12 @@ import {
   VenueRefusalError,
   type PreparedVenueAction,
   type PlaceUserOrderIntent,
+  type UserVenue,
   type UserVenueAccount,
+  type UserVenueFill,
   type UserVenueMarket,
   type UserVenueOrder,
+  type UserVenuePosition,
   type VenueSignature,
   openingFeesOf,
   venueClientOrderId,
@@ -148,6 +151,8 @@ export interface ProtectionView {
   readonly agentPermission: { readonly agentAddress: string } | null;
   readonly clientOrderId: string;
   readonly actionKey: string | null;
+  /** When our record of it was stored: the order before it was signed, or the engine stop when armed; `null` if unread. */
+  readonly placedAt: string | null;
 }
 
 export type ProtectionCreated =
@@ -334,8 +339,80 @@ export function stopWorstPrice(
   });
 }
 
+/** One account's positions now, signed (a long above zero, a short below), and its fills since `since`, oldest first. */
+interface HeldPositions {
+  readonly signed: ReadonlyMap<string, Amount>;
+  /** `null` when the fills could not be read, or the positions moved while they were: the fills wait for the next pass. */
+  readonly fills: readonly UserVenueFill[] | null;
+}
+
+const signedPositions = (positions: readonly UserVenuePosition[]) =>
+  new Map(positions.filter((p) => p.size !== ZERO).map((p) => [p.symbol, p.side === 'long' ? p.size : -p.size]));
+
+const samePositions = (a: ReadonlyMap<string, Amount>, b: ReadonlyMap<string, Amount>) =>
+  a.size === b.size && [...a].every(([symbol, size]) => b.get(symbol) === size);
+
+/**
+ * The positions read on both sides of the fills, so the fills are exactly the ones that made the positions read: a fill
+ * landing between the reads changes the second, and the fills are then left for the next pass. A fills read that fails
+ * leaves the fills for the next pass too: a stop is then judged on the positions alone, so a venue whose fills cannot be
+ * read never holds back a stop whose price has crossed.
+ */
+async function heldPositions(venue: UserVenue, account: UserVenueAccount, since: Date): Promise<HeldPositions> {
+  const before = signedPositions((await venue.positions(account)).value);
+  const fills = await venue.fills(account, since).then(
+    (read) => read.value,
+    () => null,
+  );
+  if (fills === null) return { signed: before, fills: null };
+  const after = signedPositions((await venue.positions(account)).value);
+  if (!samePositions(before, after)) return { signed: after, fills: null };
+  const ordered = fills.map((f, i) => [f, i] as const).sort(([a, i], [b, j]) => a.filledAt.getTime() - b.filledAt.getTime() || i - j);
+  return { signed: after, fills: ordered.map(([f]) => f) };
+}
+
+/**
+ * Whether the position an engine stop was set on has ended: none is held on its side now (closed, or reversed
+ * to the other side), or the fills since the stop was armed, undone newest first, pass through no position on its side
+ * before reaching one held on its side again: the position was closed and another opened after it. The earliest state the
+ * fills reach is the one the stop was set on and is not judged, so an opening fill the venue stamps a moment after the
+ * stop's own clock never reads as a close.
+ */
+export function positionEnded(row: Pick<EngineProtection, 'symbol' | 'side' | 'createdAt'>, held: HeldPositions): boolean {
+  const onSide = (size: Amount) => (row.side === 'sell' ? size > ZERO : size < ZERO);
+  let size = held.signed.get(row.symbol) ?? ZERO;
+  if (!onSide(size)) return true;
+  if (held.fills === null) return false;
+  const after = held.fills.filter((f) => f.symbol === row.symbol && f.filledAt.getTime() > row.createdAt.getTime());
+  let wentOff = false;
+  for (const f of [...after].reverse()) {
+    size = f.side === 'buy' ? size - f.amount : size + f.amount;
+    if (!onSide(size)) wentOff = true;
+    else if (wentOff) return true;
+  }
+  return false;
+}
+
 /** Whether an entry still rests on the venue, so it may fill further. */
 export const restsStill = (order: UserVenueOrder) => order.status === 'open' || order.status === 'partially_filled';
+
+/** Refuses a take profit or stop that sits on the wrong side of the price it is judged against, or at it. */
+function requireRightSide(at: {
+  kind: ProtectionKind;
+  side: 'buy' | 'sell';
+  triggerPrice: Amount;
+  against: Amount;
+  words: string;
+  now?: boolean;
+}): void {
+  const above = (at.kind === 'take_profit') === (at.side === 'sell');
+  if (above ? compare(at.triggerPrice, at.against) > 0 : compare(at.triggerPrice, at.against) < 0) return;
+  throw new ProtectionError(
+    'trade.protection_wrong_side',
+    `That price is on the wrong side of the ${at.words} (${at.now ? 'now ' : ''}${formatAmount(at.against)}): it must be ${above ? 'above' : 'below'} it. Nothing was saved.`,
+    400,
+  );
+}
 
 /** The protection key's signature over a prepared action, as the door takes it. */
 export async function signForEngine(signer: PrivateKeyAccount, prepared: PreparedVenueAction) {
@@ -523,8 +600,11 @@ export class VenueProtections {
     if (!market || market.kind !== 'perpetual') bad(`${symbol} is not a perpetual on ${venue.venue.displayName}`);
 
     let parentKey = attachTo;
+    const entry = attachTo ? (await venue.orderByClientId(account, venueClientOrderId(venue.venue.id, attachTo))).value : null;
+    const unfilledEntry = entry && restsStill(entry) && entry.filled === ZERO && entry.side !== side ? entry : null;
+    if (unfilledEntry && triggerPrice !== null)
+      requireRightSide({ kind, side, triggerPrice, against: unfilledEntry.price, words: "entry's limit price" });
     if (attachTo && market.attachedExits !== true) {
-      const entry = (await venue.orderByClientId(account, venueClientOrderId(venue.venue.id, attachTo))).value;
       if (
         entry &&
         entry.symbol === symbol &&
@@ -613,17 +693,8 @@ export class VenueProtections {
       );
     }
     // A trigger already crossed would fire at once: refused in words, nothing stored.
-    if (triggerPrice !== null && price !== null) {
-      const tp = kind === 'take_profit';
-      const above = (tp && side === 'sell') || (!tp && side === 'buy');
-      if (above ? compare(triggerPrice, price) <= 0 : compare(triggerPrice, price) >= 0) {
-        throw new ProtectionError(
-          'trade.protection_wrong_side',
-          `That price is on the wrong side of the ${sourceWords(source)} (now ${formatAmount(price)}): it must be ${above ? 'above' : 'below'} it. Nothing was saved.`,
-          400,
-        );
-      }
-    }
+    if (triggerPrice !== null && price !== null && !unfilledEntry)
+      requireRightSide({ kind, side, triggerPrice, against: price, words: sourceWords(source), now: true });
 
     if (venueTakes) {
       const intent: PlaceUserOrderIntent = {
@@ -986,7 +1057,9 @@ export class VenueProtections {
   async tick(): Promise<{ readonly fired: number }> {
     let fired = 0;
     const markets = new Map<string, Map<string, UserVenueMarket>>();
-    for (const row of await this.deps.store.live()) {
+    const live = await this.deps.store.live();
+    const held = new Map<string, Promise<HeldPositions>>();
+    for (const row of live) {
       try {
         if (row.status === 'firing') {
           await this.send(row);
@@ -994,6 +1067,19 @@ export class VenueProtections {
         }
         const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
         const venue = await this.deps.door.venue();
+        const heldKey = `${row.venueId}\u0000${row.owner}`;
+        let positions = held.get(heldKey);
+        if (!positions) {
+          const since = live
+            .filter((r) => r.status === 'armed' && r.venueId === row.venueId && r.owner === row.owner)
+            .reduce((at, r) => (r.createdAt < at ? r.createdAt : at), row.createdAt);
+          positions = heldPositions(venue, account, since);
+          held.set(heldKey, positions);
+        }
+        if (positionEnded(row, await positions)) {
+          await this.deps.store.move(row.id, 'armed', 'cancelled', this.deps.now(), { cancelReason: 'position_closed' });
+          continue;
+        }
         let byVenue = markets.get(row.venueId);
         if (!byVenue) {
           byVenue = new Map((await venue.markets(account)).value.map((m) => [m.symbol, m]));
@@ -1261,6 +1347,7 @@ function engineView(row: EngineProtection, order: UserVenueOrder | null): Protec
     agentPermission: { agentAddress: row.agentAddress },
     clientOrderId: row.clientKey,
     actionKey: null,
+    placedAt: row.createdAt.toISOString(),
   };
 }
 
@@ -1306,5 +1393,6 @@ function venueView(o: VenueOrderByKey): ProtectionView | null {
     agentPermission: null,
     clientOrderId: m[2]!,
     actionKey: o.actionKey,
+    placedAt: o.placedAt?.toISOString() ?? null,
   };
 }

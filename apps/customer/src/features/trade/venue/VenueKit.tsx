@@ -2,8 +2,8 @@ import { reloadVenueReads, useFreshAsOf, useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
-import { Table, sortRows, type Column, type SortType } from '@intafaced/ui/lit/templates';
-import { useTableSort } from './table-sort';
+import { Table, type Column } from '@intafaced/ui/lit/templates';
+import { useDeskTable, type DeskColumnKeys } from './table-view';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { WalletProvider, signWithSessionKey, useConnectWallet, useEmbeddedWalletAddress, useWallet } from '../../protocol';
@@ -11,6 +11,7 @@ import {
   keys,
   walletTypedData,
   type AsOf,
+  type LiquidationPrice,
   type MaybeKnown,
   preparedStep,
   type KeptSignature,
@@ -26,12 +27,13 @@ import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
 import { feeShown } from './fee-rates';
 import { READ_STALE, VENUE_POLL_MS } from './poll';
-import { useAsOfText, useVenueApi, word } from './venue-words';
+import { useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
+import { useDeskView } from '../../../screens/trade/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
-export { VENUE_POLL_MS, fillTotal, readAllVenueOrders };
-export { SETTLED_STATUSES, outcomeText, useAsOfText, useVenueApi, word } from './venue-words';
+export { VENUE_POLL_MS, readAllVenueOrders };
+export { outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
 /** The TEST label every venue figure carries while the venue is a TEST one. */
@@ -45,10 +47,20 @@ export function TestMark({ test }: { test: boolean }) {
   );
 }
 
-/** A figure the venue may not publish: its value, or "not known", never 0. */
-export function Known({ value, render = (v) => displayAmount(v) }: { value: MaybeKnown<string>; render?: (v: string) => ReactNode }) {
+/**
+ * A figure the venue may not publish: its value, or "not known", never 0. A liquidation price the venue gives none of,
+ * because the account's money covers the position at this size, says so in words.
+ */
+export function Known({
+  value,
+  render = (v) => displayAmount(v),
+}: {
+  value: MaybeKnown<string> | LiquidationPrice;
+  render?: (v: string) => ReactNode;
+}) {
   const { t } = venueCopy.useCopy();
-  return <>{value.known ? render(value.value) : t('Not known')}</>;
+  if (value.known) return <>{render(value.value)}</>;
+  return <>{'none' in value && value.none ? t('Liquidation none') : t('Not known')}</>;
 }
 
 /**
@@ -256,7 +268,8 @@ export function reloadVenueAccount(owner: string | null, { positions = false }: 
 /** What one signed action came to, in words the desk shows. */
 export type ActionResult =
   | { kind: 'outcome'; outcome: Extract<VenueOutcome, { definite: true }>; reused: boolean; clientOrderId: string | null; nonce: string }
-  | { kind: 'unknown'; clientOrderId: string | null; nonce: string | null }
+  /** `cancel`: a cancel, which the next press sends again as a new try (the door's `cancelNotTaken`). */
+  | { kind: 'unknown'; clientOrderId: string | null; nonce: string | null; cancel?: boolean }
   | { kind: 'refused'; code: string | undefined; message: string; beforeWallet: boolean }
   | { kind: 'rejected' }
   | { kind: 'waiting' }
@@ -298,6 +311,9 @@ function keyOf(intent: VenueIntent, actionKey: string | undefined): string {
   return actionKey ?? '';
 }
 
+/** A cancel of one order or several: safe to send twice, so one with no definite answer is sent again on the next press. */
+const isCancel = (intent: VenueIntent): boolean => intent.kind === 'cancel_order' || intent.kind === 'cancel_orders';
+
 /** The refusal codes the desk gives an action it could not sign for want of a trading session (session-signer.ts). */
 export const SESSION_NEEDED = 'trade.venue_session_needed';
 export const SESSION_KEY_GONE = 'trade.venue_session_key_gone';
@@ -311,9 +327,14 @@ export const DeskSigningContext = createContext<SessionSigning | null>(null);
 export const useDeskSigning = () => useContext(DeskSigningContext);
 
 export type ExitSigner = { signer: DeskSigner };
-/** Who signs an exit order (an order, so `place_order`'s signer): the desk's live session key where trades need one. */
-export function useExitSignerChoice(owner: string): () => ExitSigner | { needs: 'session' } {
-  const signing = useDeskSigning();
+/**
+ * Who signs an exit order (an order, so `place_order`'s signer): the desk's live session key where trades need one.
+ * Not given: the session of the desk this room sits in (DeskSigningContext); a hook in the component that provides that
+ * context sits above it, so it passes the desk's session itself.
+ */
+export function useExitSignerChoice(owner: string, given?: SessionSigning | null): () => ExitSigner | { needs: 'session' } {
+  const fromDesk = useDeskSigning();
+  const signing = given === undefined ? fromDesk : given;
   return useCallback(() => chooseSigner('place_order', owner, signing), [owner, signing]);
 }
 
@@ -372,7 +393,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
   const promptedHere = useRef(new Set<string>());
 
   const submitSigned = useCallback(
-    async (key: string, prepared: PreparedAnswer['prepared'], signature: KeptSignature): Promise<ActionResult> => {
+    async (key: string, prepared: PreparedAnswer['prepared'], signature: KeptSignature, cancel = false): Promise<ActionResult> => {
       const sent = await whenConnected({ connect, owner: owner ?? '' }, () => venue.submit(key, signature));
       if ('kind' in sent) {
         refusedBeforeSend.current.add(key);
@@ -381,14 +402,15 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       if (!sent.ok) {
         if (sent.reason === 'uncertain') {
           refusedBeforeSend.current.delete(key);
-          return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce };
+          return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
         }
         refusedBeforeSend.current.add(key);
         return { kind: 'refused', code: sent.code, message: sent.message, beforeWallet: false };
       }
       refusedBeforeSend.current.delete(key);
       const outcome = sent.data.outcome;
-      if (!outcome.definite) return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce };
+      if (!outcome.definite)
+        return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
       return { kind: 'outcome', outcome, reused: false, clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce };
     },
     [venue, connect, owner, t],
@@ -397,6 +419,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
   const run = useCallback<RunAction>(
     (intent, opts = {}) => {
       const key = keyOf(intent, opts.actionKey);
+      const cancel = isCancel(intent);
       const running = inFlight.current.get(key);
       if (running) return running;
       const job = (async (): Promise<ActionResult> => {
@@ -430,10 +453,10 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           case 'outcome':
             return { kind: 'outcome', outcome: next.outcome, reused: true, clientOrderId: p.venueClientOrderId, nonce: p.nonce };
           case 'unknown':
-            return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce };
+            return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce, ...(cancel ? { cancel } : {}) };
           case 'resend':
             opts.onSigned?.();
-            return submitSigned(answer.actionKey, p, next.signature);
+            return submitSigned(answer.actionKey, p, next.signature, cancel);
           case 'wait':
             // A session key prompts nobody, so there is no other prompt to wait for: it signs here.
             if (signer.role === 'agent') break;
@@ -451,7 +474,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           const signature = await signWithSessionKey(live, p);
           signatures.current.set(answer.actionKey, signature);
           opts.onSigned?.();
-          return submitSigned(answer.actionKey, p, signature);
+          return submitSigned(answer.actionKey, p, signature, cancel);
         }
         promptedHere.current.add(answer.actionKey);
         const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(p.typedData) });
@@ -460,7 +483,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
         const signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
         signatures.current.set(answer.actionKey, signature);
         opts.onSigned?.();
-        return submitSigned(answer.actionKey, p, signature);
+        return submitSigned(answer.actionKey, p, signature, cancel);
       })();
       inFlight.current.set(key, job);
       void job.finally(() => inFlight.current.delete(key));
@@ -493,7 +516,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
       );
       if ('kind' in prepared) return { kind: 'unknown', clientOrderId: null, nonce: null };
       if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
-      return submitSigned(key, prepared.data.prepared, kept);
+      return submitSigned(key, prepared.data.prepared, kept, isCancel(intent));
     },
     [owner, venue, connect, run, submitSigned],
   );
@@ -527,11 +550,21 @@ export function ReadProblem({ failure, venueName }: { failure: { message: string
 }
 
 /**
- * Free, used and total per asset, as the venue reads them; each row and figure marked for the room's tests. `hidden`
- * (a desk's privacy mode) draws each figure as the mask, the asset still named.
+ * Whether a venue table draws its figures as the mask: as its caller says, else as the desk around it says (privacy
+ * mode, `useDeskView`); a page with no desk around it hides nothing.
  */
-export function BalanceTable({ label, rows, hidden = false }: { label: string; rows: readonly VenueBalance[]; hidden?: boolean }) {
+function useHidden(hidden: boolean | undefined): boolean {
+  const desk = useDeskView();
+  return hidden ?? desk.hideBalances;
+}
+
+/**
+ * Free, used and total per asset, as the venue reads them; each row and figure marked for the room's tests. `hidden`
+ * (a desk's privacy mode, the desk's own when not given) draws each figure as the mask, the asset still named.
+ */
+export function BalanceTable({ label, rows, hidden: hiddenProp }: { label: string; rows: readonly VenueBalance[]; hidden?: boolean }) {
   const { t } = venueCopy.useCopy();
+  const hidden = useHidden(hiddenProp);
   const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
   return (
     <Table
@@ -551,15 +584,7 @@ export function BalanceTable({ label, rows, hidden = false }: { label: string; r
   );
 }
 
-export function BalancesPanel({
-  balances,
-  test,
-  hidden = false,
-}: {
-  balances: AsOf<VenueBalance[]> | null;
-  test: boolean;
-  hidden?: boolean;
-}) {
+export function BalancesPanel({ balances, test, hidden }: { balances: AsOf<VenueBalance[]> | null; test: boolean; hidden?: boolean }) {
   const { t } = venueCopy.useCopy();
   return (
     <section className="lt-panel" aria-label={t('Balances')} data-testid="venue-balances">
@@ -577,39 +602,18 @@ export function BalancesPanel({
 }
 
 /**
- * The new perp desk's look for a venue table (screens/trade/perps): its headers sort the rows, and its
- * own empty state stands in for the quiet line. Absent, the table is today's.
+ * The new perp desk's look for a venue table (screens/trade/perps): the person arranges it (columns, sort, filters:
+ * `useDeskTable`), and its own empty state stands in for the quiet line. Absent, the table is today's.
  */
 export interface DeskTableLook {
   empty: ReactNode;
-}
-
-/** A table's sortable columns, by column key: how each compares, and the value it compares. */
-export type DeskSortKeys<Row> = Readonly<Record<string, { type: SortType; value: (row: Row) => string | null }>>;
-
-/**
- * Sorting for a desk table: off, the rows and columns as given; on, the rows in the header's order (money compared as
- * decimals, never floats) and each listed column given its header button. The desk remembers the order by `table`.
- */
-export function useDeskSort<Row>(table: string, rows: readonly Row[], keys: DeskSortKeys<Row>, on: boolean) {
-  const [sort, setSort] = useTableSort(table);
-  const sorted = on
-    ? sortRows(
-        rows,
-        Object.entries(keys).map(([id, k]) => ({ id, sortType: k.type, value: k.value })),
-        sort,
-      )
-    : rows;
-  const columns = (cols: readonly Column<Row>[]): Column<Row>[] =>
-    cols.map((c) => (on && keys[c.key] ? { ...c, sortType: keys[c.key]!.type } : c));
-  return { rows: sorted, columns, sortProps: on ? { sort, onSort: setSort } : {} };
 }
 
 type FillTableRow = { kind: 'fill'; fill: VenueFill; ofOrder: string | null } | { kind: 'order'; group: VenueFillGroup; first: VenueFill };
 
 const fillOf = (r: FillTableRow): VenueFill => (r.kind === 'fill' ? r.fill : r.first);
 /** The fills table's sortable columns on the new perp desk. */
-const FILL_SORT: DeskSortKeys<FillTableRow> = {
+const FILL_SORT: DeskColumnKeys<FillTableRow> = {
   time: { type: 'text', value: (r) => fillOf(r).filledAt },
   market: { type: 'text', value: (r) => fillOf(r).symbol },
   side: { type: 'text', value: (r) => fillOf(r).side },
@@ -617,6 +621,10 @@ const FILL_SORT: DeskSortKeys<FillTableRow> = {
   amount: { type: 'decimal', value: (r) => fillOf(r).amount },
   realised: { type: 'decimal', value: (r) => fillOf(r).realisedPnl },
 };
+
+/** The venue answers oldest first, so trades of one moment are turned round too. */
+const newestFirst = (fills: readonly VenueFill[]): VenueFill[] =>
+  [...fills].reverse().sort((a, b) => Date.parse(b.filledAt) - Date.parse(a.filledAt));
 
 export function FillsTable({
   fills,
@@ -627,7 +635,7 @@ export function FillsTable({
   orders,
   groupByOrder = false,
   desk,
-  hidden = false,
+  hidden: hiddenProp,
 }: {
   fills: AsOf<VenueFill[]> | null;
   test: boolean;
@@ -645,9 +653,10 @@ export function FillsTable({
   hidden?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
+  const hidden = useHidden(hiddenProp);
   const shown = (text: string) => (hidden ? HIDDEN_MASK : text);
-  const asOfText = useAsOfText();
-  const rows = (fills?.value ?? []).filter((f) => !symbol || f.symbol === symbol);
+  const time = useEventTime();
+  const rows = newestFirst(fills?.value ?? []).filter((f) => !symbol || f.symbol === symbol);
   const showType = Boolean(orders) || groupByOrder;
   const orderOf = (id: string | null): VenueOrder | undefined => (id ? orders?.get(id.toLowerCase()) : undefined);
   const typeWordOf = (id: string | null): string | null => {
@@ -665,7 +674,7 @@ export function FillsTable({
         ];
       })
     : rows.map((fill): FillTableRow => ({ kind: 'fill', fill, ofOrder: null }));
-  const sorting = useDeskSort('fills', tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
+  const sorting = useDeskTable('fills', tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
   return (
     <div data-testid="venue-fills">
       <TestMark test={test} />
@@ -676,12 +685,12 @@ export function FillsTable({
           caption={t('Trade history')}
           dense
           scroll
-          {...sorting.sortProps}
+          {...sorting.tableProps}
           columns={sorting.columns([
             {
               key: 'time',
               label: t('Time'),
-              cell: (r: FillTableRow) => asOfText(r.kind === 'fill' ? r.fill.filledAt : r.first.filledAt),
+              cell: (r: FillTableRow) => time(r.kind === 'fill' ? r.fill.filledAt : r.first.filledAt),
             },
             { key: 'market', label: t('Market'), cell: (r) => (r.kind === 'fill' ? r.fill.symbol : r.first.symbol) },
             {
@@ -774,16 +783,7 @@ export function FillsTable({
               key: 'realised',
               label: t('Realised result'),
               align: 'end',
-              cell: (r) =>
-                shown(
-                  r.kind === 'fill'
-                    ? r.fill.realisedPnl === null
-                      ? t('Not known')
-                      : r.fill.realisedPnl
-                    : r.group.realisedPnl === null
-                      ? '—'
-                      : r.group.realisedPnl,
-                ),
+              cell: (r) => shown((r.kind === 'fill' ? r.fill.realisedPnl : r.group.realisedPnl) ?? '—'),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             ...(tagOf
@@ -840,7 +840,7 @@ function VenueFeeCell({ amount }: { amount: string }) {
 }
 
 /** The orders table's sortable columns on the new perp desk. */
-const ORDER_SORT: DeskSortKeys<VenueOrder> = {
+const ORDER_SORT: DeskColumnKeys<VenueOrder> = {
   market: { type: 'text', value: (o) => o.symbol },
   side: { type: 'text', value: (o) => o.side },
   type: { type: 'text', value: (o) => o.type },
@@ -854,7 +854,7 @@ const ORDER_SORT: DeskSortKeys<VenueOrder> = {
  * An order's kind in words. A trigger order is named by its trigger, its state and the price it is judged on, never by
  * the order the venue sends when it fires (a stop-loss rests as a market sell whose price is only its worst fill).
  */
-function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder, hidden: boolean): string {
+export function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder, hidden: boolean): string {
   return o.trigger
     ? t(`trigger_${o.trigger.state}`, {
         kind: word(t, 'type', o.trigger.role),
@@ -865,27 +865,28 @@ function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOr
 }
 
 /**
- * The open orders the venue lists, and the orders this page cancelled (read back by client id), each with Cancel. A
- * repeated cancel uses the same key, so it is the same action and reports the venue's first answer. An order this page
- * placed that has since filled stays listed as the venue reads it, Filled, with nothing left to cancel.
+ * The open orders the venue lists, each with Cancel; or, given `finished`, those finished orders instead (nothing when
+ * there are none). A cancelled one has Cancel again, under the same key, so it is the same action and reports the
+ * venue's first answer; a filled one has nothing to cancel.
  */
 export function OrdersTable({
   orders,
   test,
   onCancel,
-  cancelled,
-  filled = [],
+  finished,
+  isPerpetual,
   tagOf,
   onEdit,
   select,
   desk,
-  hidden = false,
+  hidden: hiddenProp,
 }: {
   orders: AsOf<VenueOrder[]> | null;
   test: boolean;
   onCancel: (order: VenueOrder) => void;
-  cancelled: VenueOrder[];
-  filled?: VenueOrder[];
+  finished?: VenueOrder[];
+  /** Given (the spot desk), an order on a perpetual says so beside its market. */
+  isPerpetual?: (symbol: string) => boolean;
   /** The person's own tag on an order, by client id; given, the table has a Tag column. */
   tagOf?: (clientOrderId: string) => string | undefined;
   /** Given, each resting order has an Edit button (J-cex-spot-05 #2, #4). */
@@ -897,23 +898,22 @@ export function OrdersTable({
   hidden?: boolean;
 }) {
   const { t } = venueCopy.useCopy();
+  const hidden = useHidden(hiddenProp);
   const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
-  const open = orders?.value ?? [];
-  const listed = (o: VenueOrder, rows: VenueOrder[]) => rows.some((r) => r.venueClientOrderId === o.venueClientOrderId);
-  const rows = [...open, ...cancelled.filter((c) => !listed(c, open))];
-  rows.push(...filled.filter((f) => f.status === 'filled' && !listed(f, rows)));
-  const sorting = useDeskSort('orders', rows, ORDER_SORT, Boolean(desk));
+  const rows = finished ?? orders?.value ?? [];
+  const sorting = useDeskTable('orders', rows, ORDER_SORT, Boolean(desk), null, ['select', 'market']);
+  if (finished && rows.length === 0) return null;
   return (
-    <div data-testid="venue-open-orders">
+    <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
       <TestMark test={test} />
       {rows.length === 0 ? (
         (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
       ) : (
         <Table
-          caption={t('Open orders')}
+          caption={finished ? t('Finished orders') : t('Open orders')}
           dense
           scroll
-          {...sorting.sortProps}
+          {...sorting.tableProps}
           columns={sorting.columns([
             ...(select
               ? [
@@ -936,14 +936,18 @@ export function OrdersTable({
             {
               key: 'market',
               label: t('Market'),
-              cell: (o: VenueOrder) =>
-                o.venueClientOrderId ? (
-                  <a className="lt-link" data-testid="venue-order-link" href={`/trade/orders/${o.venueClientOrderId}`}>
-                    {o.symbol}
-                  </a>
-                ) : (
-                  o.symbol
-                ),
+              cell: (o: VenueOrder) => (
+                <>
+                  {o.venueClientOrderId ? (
+                    <a className="lt-link" data-testid="venue-order-link" href={`/trade/orders/${o.venueClientOrderId}`}>
+                      {o.symbol}
+                    </a>
+                  ) : (
+                    o.symbol
+                  )}
+                  {isPerpetual?.(o.symbol) ? <span className="lt-quiet"> {t('Perpetual')}</span> : null}
+                </>
+              ),
             },
             {
               key: 'side',

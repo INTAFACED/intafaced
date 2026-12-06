@@ -10,9 +10,9 @@ import { blocked, ok, refused, unknown, type Outcome } from './outcome';
  */
 
 /** The only module this room switches. Fixed: the desk never offers another module. */
-export const TRADE_MODULE = 'trade' as const;
-export const REASON_MIN = 12;
-export const REASON_MAX = 500;
+const TRADE_MODULE = 'trade' as const;
+const REASON_MIN = 12;
+const REASON_MAX = 500;
 
 export type TradeSwitchState =
   | {
@@ -50,7 +50,7 @@ export function killStateOutcome(state: ControlPlaneState, asOf: string = new Da
 }
 
 /** Audit entries newest first (the edge already sends them that way; sorted here so the page never depends on it). */
-export function auditNewestFirst(audit: readonly AuditEntry[]): AuditEntry[] {
+function auditNewestFirst(audit: readonly AuditEntry[]): AuditEntry[] {
   return [...audit].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
 
@@ -75,8 +75,6 @@ export const TRADE_ALWAYS_ALLOWED = [
   'orders.cancel over tRPC, and DELETE /api/v1/orders and /api/v1/orders/:id (cancel)',
   'POST /api/v1/positions/:id/close and POST /api/v1/futures/positions/close-all (close futures). DELETE /api/v1/positions/:id does not close.',
 ] as const;
-
-// ── Mass cancel: service missing ─────────────────────────────────────────────
 
 export interface MassCancelBody {
   readonly scope: 'market' | 'account';
@@ -117,8 +115,6 @@ export function massCancelOutcome(input: Record<string, unknown>, signedInUserId
 /** What the customer-side tool does today, so the operator knows the gap. */
 export const MASS_CANCEL_TODAY =
   'Today a signed-in customer can cancel all of their own open orders (DELETE /api/v1/orders, optionally by symbol). There is no operator version by market or by account.';
-
-// ── What each switch does not do (TRD-0193) ──────────────────────────────────
 
 export interface SwitchExplainer {
   readonly name: string;

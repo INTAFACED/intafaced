@@ -29,6 +29,8 @@ export async function mock(page, overrides = {}, options = {}) {
     venueStatus: () => ({ enabled: false }),
     venueMarketStates: VENUE_OFF,
     venueTickers: VENUE_OFF,
+    venueChartMarkets: VENUE_OFF,
+    venueChartCandles: VENUE_OFF,
   };
   const served = { ...defaults, ...overrides };
   delete served.trade;
@@ -52,6 +54,13 @@ export async function mock(page, overrides = {}, options = {}) {
     else if (path === '/api/v1/venue/status') name = 'venueStatus';
     else if (path === '/api/v1/venue/market-states') name = 'venueMarketStates';
     else if (path === '/api/v1/venue/tickers') name = 'venueTickers';
+    else if (path === '/api/v1/venue/chart-markets') name = 'venueChartMarkets';
+    else if (path === '/api/v1/venue/chart-candles') {
+      name = 'venueChartCandles';
+      request.symbol = url.searchParams.get('symbol');
+      request.timeframe = url.searchParams.get('interval');
+      request.limit = Number(url.searchParams.get('limit'));
+    }
     if (name === null) return route.fallback();
     calls.push({ name, symbol: request.symbol, timeframe: request.timeframe, limit: request.limit });
     if (served[name] === 'hang') return void held.push({ route, name, request });
@@ -95,7 +104,7 @@ export async function mock(page, overrides = {}, options = {}) {
   };
 }
 
-export const lotBook = {
+const lotBook = {
   method: 'FIFO',
   preview: false,
   choices: { status: 'unwired', code: 'tax.basis_store_unwired' },
@@ -110,7 +119,7 @@ export const lotBook = {
   residuals: [],
 };
 
-export const supportedAssets = {
+const supportedAssets = {
   assets: [
     {
       assetId: 'BTC',

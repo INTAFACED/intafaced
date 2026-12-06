@@ -8,7 +8,7 @@ import { testChain, testPolicyLive } from '../options/fixtures';
 import { useRef, useState } from 'react';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { DeskSettingsProvider, type DeskSettingsValue } from './desk-settings';
-import { OptionChain, OptionPayoff, useDeskOptions } from './DeskOptions';
+import { OptionChain, OptionPayoff, useDeskOptions, type ChainKept } from './DeskOptions';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -42,7 +42,17 @@ vi.mock('../rooms/write', async (original) => ({
 const choose = vi.fn();
 const under = (base: string) =>
   ({ symbol: `${base}-PERP`, baseAsset: base, tickSize: '1', mark: { known: true, value: '61000' } }) as VenueMarket;
-function Desk({ base = 'BTC', kept = {} }: { base?: string; kept?: DeskSettingsValue }) {
+function Desk({
+  base = 'BTC',
+  kept = {},
+  chain,
+  keep,
+}: {
+  base?: string;
+  kept?: DeskSettingsValue;
+  chain?: unknown;
+  keep?: (next: ChainKept) => void;
+}) {
   const options = useDeskOptions();
   const layer = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
@@ -51,7 +61,7 @@ function Desk({ base = 'BTC', kept = {} }: { base?: string; kept?: DeskSettingsV
       <div ref={layer} data-testid="desk">
         <span ref={setBar} />
         <div data-testid="chain">
-          <OptionChain options={options} under={under(base)} choose={choose} bar={bar} layer={layer} />
+          <OptionChain options={options} under={under(base)} choose={choose} bar={bar} layer={layer} kept={chain} keep={keep} />
         </div>
         <div data-testid="payoff">
           <OptionPayoff options={options} />
@@ -174,6 +184,16 @@ describe("the perp desk's Options layout", () => {
       expiry.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+  });
+
+  it('names each expiry by its date with its days left in brackets, and Today on the day itself', () => {
+    const labels = () => [...part('chain').querySelector('select')!.options].map((one) => one.textContent);
+    expect(labels()).toEqual(['Dec 25, 2026 (22d)', 'Mar 26, 2027 (113d)']);
+    vi.setSystemTime(new Date('2026-12-25T01:00:00Z'));
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => root.render(<Desk />));
+    expect(labels()).toEqual(['Dec 25, 2026 (Today)', 'Mar 26, 2027 (91d)']);
   });
 
   it('a contract with TEST figures shows each one labelled, for the side picked; without them it shows dashes', async () => {
@@ -303,5 +323,65 @@ describe("the perp desk's Options layout", () => {
     expect(typed()).toEqual(['1', '500']);
     await trade('TEST-BTC-25DEC26-70000-C');
     expect(typed()).toEqual(['1', '']);
+  });
+});
+
+// ---- The chain's choices kept in the panel's own layout settings: the frame unmounts a panel on a layout switch and a reload.
+describe("the Options chain's choices, kept in its panel's settings", () => {
+  /** Each panel's layout settings, as the frame holds them: kept across a remount. */
+  let settings: Record<string, unknown>;
+  function Kept({ id }: { id: string }) {
+    const [held, setHeld] = useState(() => settings[id]);
+    const keep = (next: ChainKept) => {
+      settings[id] = JSON.parse(JSON.stringify(next));
+      setHeld(settings[id]);
+    };
+    return <Desk chain={held} keep={keep} />;
+  }
+  const remount = (id = 'option-chain') => {
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => root.render(<Kept id={id} />));
+  };
+  const view = () => host.querySelector('.chain-tab[aria-pressed="true"]')?.textContent;
+  const pickExpiry = (day: string) =>
+    act(async () => {
+      const expiry = part('chain').querySelector('select')!;
+      expiry.value = day;
+      expiry.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+  it('call or put, the expiry, the strike order and the view come back as they were when the panel is drawn again', async () => {
+    settings = {};
+    remount();
+    await click(button('Put', part('chain')));
+    await pickExpiry('2027-03-26');
+    await click(host.querySelector('[aria-label="Sort by strike"]'));
+    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    remount();
+    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(button('Put', part('chain'))!.getAttribute('aria-pressed')).toBe('true');
+    expect(part('chain').querySelector('select')!.value).toBe('2027-03-26');
+    await click(button('Orders', host));
+    remount();
+    expect(view()).toBe('Orders');
+    await click(button('Chain', host));
+    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+  });
+
+  it('a second panel keeps its own; an expiry no longer listed, or settings that do not read, start as before', async () => {
+    settings = {};
+    remount();
+    await click(button('Put', part('chain')));
+    remount('option-chain-2');
+    expect(button('Call', part('chain'))!.getAttribute('aria-pressed')).toBe('true');
+    remount();
+    expect(button('Put', part('chain'))!.getAttribute('aria-pressed')).toBe('true');
+    settings = { 'option-chain': { right: 'put', day: '2026-06-26' }, 'option-chain-2': { right: 'sideways', view: 'Chain' } };
+    remount();
+    expect(part('chain').querySelector('select')!.value).toBe('2026-12-25');
+    expect(button('Put', part('chain'))!.getAttribute('aria-pressed')).toBe('true');
+    remount('option-chain-2');
+    expect(strikes()).toEqual(['80,000 TEST', '70,000 TEST', '65,000', '61,000', '60,000 TEST', 'TEST-BTC-NOTERMS-C']);
   });
 });

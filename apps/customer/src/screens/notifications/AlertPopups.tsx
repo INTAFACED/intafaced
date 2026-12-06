@@ -6,9 +6,11 @@
 import { useMemo } from 'react';
 import { useToast } from '@intafaced/ui/lit';
 import { useWhenSet } from '../../shared/outside';
+import { currentPreferences } from '../../shared/preferences';
 import { ALERT_TONE, playTone } from '../../shared/tone';
 import { useDataEnv, useSource } from './data';
 import { listNotifications, type Notification } from './notify-api';
+import { bodyInZone } from './notify-view';
 import { ALERT_POPUP_INTERVAL_MS, ALERT_POPUP_SHOW_MS, claimPopup, isFiredAlert, popupCandidates } from './alert-popups';
 
 /** Mounted once in the signed-in frame; draws nothing itself (the shell's toast host shows the pop-up). */
@@ -39,7 +41,7 @@ function FiredAlertWatch() {
     for (const alert of popupCandidates(items, Date.now())) {
       void claimPopup(alert.id).then((mine) => {
         if (!mine) return;
-        toast.add({ title: alert.title, description: alert.body, timeout: ALERT_POPUP_SHOW_MS });
+        toast.add({ title: alert.title, description: bodyInZone(alert, currentPreferences().timeZone), timeout: ALERT_POPUP_SHOW_MS });
         void playTone(ALERT_TONE);
       });
     }

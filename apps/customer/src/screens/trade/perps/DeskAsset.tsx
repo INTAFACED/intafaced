@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useWhenSet } from '../../../shared/outside';
 import { Button } from '@intafaced/ui/lit';
 import { direction, fmtAmount, fmtPct, fmtPrice, UNKNOWN, useVenueDays, useVenueTickers, useVenueYear, venuePrices } from '../../../data';
 import type { VenueMarket } from '../../../features/trade/venue-api';
@@ -11,21 +12,26 @@ import { averageSwing, averageVolume, largestMoves, missingOf, rangeOf, spanOf, 
 import { DeskIcon } from './desk-icons';
 import { hourlyFunding } from './markets-logic';
 import { stepAt } from './price-step';
+import { useDeskPlace } from './places';
+import { WhosTrading } from './WhosTrading';
 import './redesign-panels.css';
 import './scanner.css';
 
-const TABS = ['Summary', 'Volatility', 'Contract'] as const;
+const TABS = ['Summary', 'Volatility', 'Contract', 'Whos trading'] as const;
 type Tab = (typeof TABS)[number];
 
 /**
  * The market the scanner's panels are on (the redesign's asset panel): its price and change, the venue's best bid and ask
  * under them (the same read as the ticket's), keys that bring the order
- * ticket up on a side, its 24-hour and 52-week ranges and its volume; then how much it moves, and its contract.
+ * ticket up on a side, its 24-hour and 52-week ranges and its volume; then how much it moves, its contract, and who is
+ * trading it (WhosTrading.tsx), the tab `/trade/analytics/:pair` opens for a perpetual (places.ts).
  */
 export function DeskAsset({ test, market, toTicket }: { test: boolean; market: VenueMarket; toTicket: ChartLayers['toTicket'] }) {
   const { t } = assetCopy.useCopy();
   const names = marketsCopy.useCopy();
-  const [tab, setTab] = useState<Tab>('Summary');
+  const whos = useDeskPlace() === 'whos-trading';
+  const [tab, setTab] = useState<Tab>(whos ? 'Whos trading' : 'Summary');
+  useWhenSet<Tab>(whos ? 'Whos trading' : null, setTab);
   const { symbol } = market;
   const read = useVenueTickers();
   const tickers = useMemo(() => venuePrices(read), [read]);
@@ -138,6 +144,8 @@ export function DeskAsset({ test, market, toTicket }: { test: boolean; market: V
               ]}
             />
           </>
+        ) : tab === 'Whos trading' ? (
+          <WhosTrading market={market} />
         ) : (
           <Figures
             title={t('Contract')}
