@@ -24,7 +24,7 @@ export interface Feed {
 }
 
 /** Two crypto news sites' public RSS feeds. */
-export const PUBLIC_FEEDS: readonly Feed[] = [
+const PUBLIC_FEEDS: readonly Feed[] = [
   { name: 'Cointelegraph', url: 'https://cointelegraph.com/rss' },
   { name: 'Decrypt', url: 'https://decrypt.co/feed' },
 ];
@@ -188,7 +188,7 @@ function cdata(text: string): string {
 function withoutTracking(link: string): string {
   try {
     const url = new URL(link);
-    for (const key of [...url.searchParams.keys()]) if (key.startsWith('utm_')) url.searchParams.delete(key);
+    url.search = new URLSearchParams([...url.searchParams].filter(([key]) => !key.startsWith('utm_'))).toString();
     return url.toString();
   } catch {
     return link;

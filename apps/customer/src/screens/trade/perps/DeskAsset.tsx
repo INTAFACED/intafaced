@@ -279,7 +279,7 @@ function RecentHeadlines({ asset, name }: { asset: string; name: string | null }
 }
 
 /** A headline's age as the redesign's badge shows it: "48m", "3h", "2d". */
-export function ageOf(publishedAt: string, now: string): string {
+function ageOf(publishedAt: string, now: string): string {
   const minutes = Math.max(0, Math.floor((Date.parse(now) - Date.parse(publishedAt)) / 60_000));
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
