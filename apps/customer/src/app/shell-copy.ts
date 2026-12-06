@@ -120,6 +120,7 @@ const messages = {
   Simple: 'Simple',
   Pro: 'Pro',
   'Hidden from customers: {reason}': 'Hidden from customers: {reason}',
+  'Waits for: {reason}': 'Waits for: {reason}',
   'Hidden features': 'Hidden features',
   'Developer view. Every feature the customer app hides or still has to confirm, with the reason and what unlocks it.':
     'Developer view. Every feature the customer app hides or still has to confirm, with the reason and what unlocks it.',
