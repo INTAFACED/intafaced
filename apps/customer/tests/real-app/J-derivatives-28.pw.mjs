@@ -309,7 +309,7 @@ test(`${J} #2 enters an order the first venue's shown depth can't fill at the sh
           price: worst,
           timeInForce: 'IOC',
           reduceOnly: false,
-          clientOrderKey: (await line(sheet, 'client-id').innerText()).trim(),
+          clientOrderKey: await line(sheet, 'client-id').getAttribute('data-order-key'),
           builderFee: { builder: builder.address, feeBps: builder.feeBps },
         },
       },
@@ -521,7 +521,10 @@ test(`${J} #5 retries after a network error: the same client order id is sent an
   expect(submits[1].signature).toEqual(submits[0].signature);
   expect(wallet.requests).toHaveLength(before + 1);
   // The client order id the review says it held for the retry is the key both sends carried.
-  await expect(line(sheet, 'client-id')).toHaveText(submits[0].actionKey);
+  await expect(line(sheet, 'client-id')).toHaveAttribute('data-order-key', submits[0].actionKey);
+  // It says so in plain words, never the key itself, which carries the wallet address (#14084).
+  await expect(line(sheet, 'client-id')).toHaveText('Held under one order id: a retry can’t place it twice');
+  await expect(sheet).not.toContainText(submits[0].actionKey);
   // The venue holds one order under that client id, filled once, and the review names that order by the venue's own id.
   const placed = await byClientId(chosen, owner, p.venueClientOrderId);
   expect(placed.status).toBe('filled');
