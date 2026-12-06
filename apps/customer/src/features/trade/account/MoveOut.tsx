@@ -205,7 +205,11 @@ export function MoveOut({
     payYourself.reload();
     onMoved();
     if (available) keep(owner, null);
-    setStage({ at: available ? 'done' : 'unconfirmed', w, arrived: left, tx });
+    // The withdrawal leg shows the venue's latest record: a payout followed on the chain may have reached the wallet before
+    // the venue marked it paid with its transaction.
+    const latest = await account.withdrawal(owner, w.nonce);
+    const shown = latest.ok && latest.data.value ? latest.data.value : w;
+    setStage({ at: available ? 'done' : 'unconfirmed', w: shown, arrived: left, tx });
   };
 
   const payInBalance = async (): Promise<bigint | null> =>

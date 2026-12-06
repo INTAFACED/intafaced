@@ -67,6 +67,7 @@ let now = 0;
 let intents: VenueIntent[] = [];
 let stepUpFields: Record<string, unknown>[] = [];
 let withdrawal: VenueWithdrawal | null = null;
+let paidLater: VenueWithdrawal | null = null;
 let balances: bigint[] = [];
 let balanceReads = 0;
 let sends: { to: string; data: string }[] = [];
@@ -127,7 +128,10 @@ vi.mock('../../protocol', async (original) => {
       reload: () => undefined,
     }),
     createVenueAccountApi: () => ({
-      withdrawal: async () => ({ ok: true, data: { asOf: '2026-12-04T00:00:00.000Z', value: withdrawal } }),
+      withdrawal: async () => ({
+        ok: true,
+        data: { asOf: '2026-12-04T00:00:00.000Z', value: sends.length && paidLater ? paidLater : withdrawal },
+      }),
     }),
     useWallet: () => ({
       call: async () => {
@@ -154,6 +158,7 @@ beforeEach(() => {
   intents = [];
   stepUpFields = [];
   withdrawal = null;
+  paidLater = null;
   balances = [];
   balanceReads = 0;
   sends = [];
@@ -209,6 +214,18 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
       { to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${(11_500_000).toString(16).padStart(64, '0')}` },
     ]);
     expect(host.querySelector('[data-leg="send"]')!.textContent).toContain('Your wallet sends 11.50 ');
+  });
+
+  it('shows the withdrawal as the venue reports it last: paid with its transaction, when that lands after the wallet saw the money', async () => {
+    withdrawal = await recordedWithdrawal();
+    const paidTx = `0x${'ab'.repeat(32)}`;
+    paidLater = { ...withdrawal!, status: 'done', txHash: paidTx };
+    balances = [3_000_000n, 14_500_000n];
+    render(await recordedSummary());
+    await moveOut('12.5');
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
+    expect(sends).toHaveLength(1);
+    expect(host.querySelector('[data-leg="withdrawal"] [data-tx]')!.getAttribute('data-tx')).toBe(paidTx);
   });
 
   it("keeps a withdrawal on its way when nothing arrives in the room's wait, across a reload, and sends nothing", async () => {
