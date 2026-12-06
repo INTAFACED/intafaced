@@ -1,5 +1,4 @@
-// The redesign's account, watchlist and recent orders picture (S21, measured in project-state issue 4201, part 4; intafaced
-// issue 12921), in a production build on the demo world (perps-fit.playwright.config.mjs) at 1710x985: a recent order's
+// The redesign's account, watchlist and recent orders picture (S21), in a production build on the demo world (perps-fit.playwright.config.mjs) at 1710x985: a recent order's
 // status is an outlined pill 26px tall with corners of 4 and 13px words 6px in from its outline, with no fill; the
 // watchlist's market is 13px bold; the account's change line is 13px on a 24px line straight under the value. At a
 // 1440 window's narrow column the pill keeps its shape with the table's smaller words, and no status is cut.
