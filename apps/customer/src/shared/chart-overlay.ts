@@ -53,6 +53,8 @@ export interface OverlayHost {
     applyOptions(options: Record<string, unknown>): void;
     /** The price at a height in the price pane, null while the series has no bars. */
     coordinateToPrice(y: number): number | null;
+    /** The series' options now: the scale answer the chart set (clearingTop) is kept under the lines' own. */
+    options?(): Record<string, unknown>;
   };
   element: HTMLElement;
 }
@@ -170,7 +172,8 @@ export function useChartPriceLines(host: OverlayHost | null, lines: readonly Pri
 
 /**
  * The price scale takes in every one of `prices` as well as the bars, so a line far from them (a stop, a target, an
- * order) stays on the chart to read and to drag; set again only when `key` changes (it must carry every price).
+ * order) stays on the chart to read and to drag; set again only when `key` changes (it must carry every price). An answer
+ * the chart already gives (a band kept clear at the top, clearingTop) is kept under it, and given back after.
  */
 export function useChartPricesInView(host: OverlayHost | null, prices: readonly ChartValue[], key: string): void {
   const latest = useRef(prices);
@@ -179,24 +182,41 @@ export function useChartPricesInView(host: OverlayHost | null, prices: readonly 
     if (!host) return;
     const held = [...latest.current];
     if (held.length === 0) return;
-    host.main.applyOptions({ autoscaleInfoProvider: takingIn(held) });
-    return () => host.main.applyOptions({ autoscaleInfoProvider: undefined });
+    const before = host.main.options?.().autoscaleInfoProvider as Provider | undefined;
+    host.main.applyOptions({ autoscaleInfoProvider: takingIn(held, before) });
+    return () => host.main.applyOptions({ autoscaleInfoProvider: before });
   }, [host, key]);
 }
 
 interface Autoscale {
   priceRange: { minValue: number; maxValue: number } | null;
+  /** Pixels the scale leaves free above the highest and below the lowest price, beside its own margins. */
+  margins?: { above: number; below: number };
 }
+type Provider = (original: () => Autoscale | null) => Autoscale | null;
 
 /**
  * The price scale's range with every one of `prices` in it as well as the bars'. The library answers a null range (not
  * only a null answer) while the series has no bars yet; reading through it would throw inside the chart's paint.
  */
-export function takingIn(prices: readonly number[]): (original: () => Autoscale | null) => Autoscale {
+export function takingIn(prices: readonly number[], under?: Provider): (original: () => Autoscale | null) => Autoscale {
   return (original) => {
-    const base = original();
+    const base = under ? under(original) : original();
     const low = Math.min(...prices, base?.priceRange?.minValue ?? Infinity);
     const high = Math.max(...prices, base?.priceRange?.maxValue ?? -Infinity);
     return { ...base, priceRange: { minValue: low, maxValue: high } };
+  };
+}
+
+/**
+ * The scale's own answer, with a band `above()` pixels tall kept free at the plot's top: no bar and no line taken into
+ * view is drawn in it, so a strip laid over the plot there (the perp desk's order strip) covers nothing drawn.
+ */
+export function clearingTop(above: () => number): Provider {
+  return (original) => {
+    const base = original();
+    const band = above();
+    if (!base || !(band > 0)) return base;
+    return { ...base, margins: { above: Math.max(band, base.margins?.above ?? 0), below: base.margins?.below ?? 0 } };
   };
 }
