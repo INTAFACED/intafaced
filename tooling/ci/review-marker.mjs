@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Merge-seal step: a pull request that changes gate-file paths, or draws a Customer room, is sealed only when
- * the `CI review` job (.github/workflows/ci-review.yml) passed its `Verdict` step on the pull request's exact head, and
+ * Merge-seal step: no pull request is sealed while the `CI review` job (.github/workflows/ci-review.yml) has a FAIL on
+ * its exact head, in its `Verdict` or its `Test verdict` step (failOnly; project-state decision PR #4482). One that
+ * changes gate-file paths, or draws a Customer room, is sealed only when that job passed its `Verdict` step there, and
  * one that changes a journey test or shared test code only when the same job passed its `Test verdict` step there
  * (JUDGE_CHECK; one model call answers both).
  *
@@ -25,9 +26,9 @@
  * hand. Same requirement, later verdict: a head without the
  * review still fails.
  *
- * Only gate-file and Customer-room changes need it (owner decision 2026-10-22; for rooms, AGENTS.md's design change and
- * its pictures' review; no look picture is stored any more, #12937). Money and security code no longer does (owner decision 2026-11-06): it is sealed on its checks alone, like every other pull
- * request. On a merge queue's commit (`merge_group`) the
+ * Only gate-file and Customer-room changes need its PASS (owner decision 2026-10-22; for rooms, AGENTS.md's design change and
+ * its pictures' review; no look picture is stored any more, #12937). Money and security code no longer does (owner decision
+ * 2026-11-06): like every other pull request, it is sealed on its checks and on no FAIL. On a merge queue's commit (`merge_group`) the
  * same rule is applied to every pull request in the group, each against its own head, without waiting (sealMergeGroup).
  * The seal runs the default branch's copy of this file, so a pull request cannot change which of its files need the
  * review. A pull request that edits the workflow itself touches .github/workflows/, a gate file, which always needs the review.
@@ -57,8 +58,8 @@ export const VERDICT_STEP = 'Verdict';
  * The two verdicts the seal reads from REVIEW_WORKFLOW's one job, REVIEW_JOB, made from one model call per head (U4,
  * project-state #1574: "Fold the AI test judge into the one CI review, so a PR has one AI judge"): the review's part
  * (gate files and Customer rooms, reviewReason) in its `Verdict` step, and the test part (journey tests and shared test
- * code, test-judge.mjs judgeReason) in its `Test verdict` step. They stay two steps so each blocks only what it always
- * blocked: a review FAIL on a test-only change doesn't block, and a test FAIL blocks whatever the review says. Both are
+ * code, test-judge.mjs judgeReason) in its `Test verdict` step. They stay two steps so each PASS is needed only where it
+ * always was (requiredChecks); a FAIL in either blocks every change (failOnly). Both are
  * in one run, so the tree index and "a FAIL stands for its code" cover both. (Failure the test part prevents: proof
  * v2's post-merge reach reads voided 545 proofs over one harness change that altered nothing the tests observe;
  * project-state product/E1-RESULT.md.)
@@ -288,7 +289,7 @@ export function reviewReason(files) {
   return null;
 }
 
-/** A test draws no room: a test-only change keeps its own judge (JUDGE_CHECK), and a review FAIL never blocks it. */
+/** A test draws no room: a test-only change needs its own judge's PASS (JUDGE_CHECK), not the review's. */
 const TEST_PATH = /(^|\/)tests?\/|\.(test|spec|pw)\.[cm]?[jt]sx?$/;
 /** Whether a changed path draws a Customer room or kit part: the look gate runs for it (reachesLook) and it is not a test. */
 export const drawsRoom = (f) => reachesLook([f]) && !TEST_PATH.test(f);
@@ -359,6 +360,51 @@ export const missingWhy = (why, pull) =>
   pull?.draft
     ? `this pull request is a draft and the CI review skips drafts (${REVIEW_WORKFLOW}): run \`gh pr ready ${pull.number}\``
     : why;
+
+/**
+ * The merge bar (project-state decision PR #4482, after Theo's t3code ruleset and poteto's worker brief): a pull
+ * request merges when CI's jobs pass, its own journeys pass and the CI review gives no FAIL on its head. So each verdict
+ * part a change needs no PASS from (requiredChecks) still holds it on a FAIL, or while that part is still running.
+ * Before this, a review FAIL held only gate files, Customer rooms and test changes. Returns those parts. Pure.
+ */
+export const failOnly = (needs) => [REVIEW_CHECK, JUDGE_CHECK].filter((c) => !(needs ?? []).some((n) => n.check === c));
+
+/**
+ * Reads each verdict part through `look(check)` until it is settled or `deadline` passes: a needed one (`needs`) holds
+ * until it passes, a failOnly one only on a FAIL or while it runs. A FAIL stands for its code, so waiting stops at one;
+ * so does a needed part missing only because the judge is down (judgeDownNeed: the catch-up re-runs the seal). Returns
+ * `holding` (each part still holding, `reason` set for a needed one) and `last` (each part's last verdict, by label).
+ */
+export async function awaitReview({
+  needs,
+  look,
+  deadline = Date.now() + REVIEW_WAIT_MS,
+  pollMs = REVIEW_POLL_MS,
+  now = Date.now,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  log = console.log,
+}) {
+  const open = new Map([...needs, ...failOnly(needs).map((check) => ({ check, reason: null }))].map((n) => [n.check.label, n]));
+  const last = new Map();
+  for (let attempt = 1; ; attempt++) {
+    let failed = false;
+    for (const [label, { check, reason }] of open) {
+      const verdict = await look(check);
+      last.set(label, verdict);
+      if (verdict.ok) log(verdict.why);
+      if (verdict.ok || (!reason && verdict.state !== 'fail' && verdict.state !== 'pending')) open.delete(label);
+      else if (verdict.state === 'fail') failed = true;
+    }
+    const allDown = [...open.values()].every(({ check, reason }) => reason && judgeDownNeed(last.get(check.label)));
+    if (open.size === 0 || failed || allDown || now() + pollMs > deadline) break;
+    if (attempt === 1)
+      log(
+        `${[...open.keys()].map((l) => last.get(l).why).join('; ')}; waiting up to ${Math.round((deadline - now()) / 60_000)} min, checking every ${pollMs / 1000}s`,
+      );
+    await sleep(pollMs);
+  }
+  return { holding: [...open.values()], last };
+}
 
 export async function lookForSignoff({ sha, io, branch, base, number, check = REVIEW_CHECK }) {
   return ciReviewVerdict({
@@ -920,16 +966,11 @@ async function main() {
     process.exit(1);
   }
   if (PR_NUMBER) {
-    // A change that needs no verdict merges without one, the judge up or down (project-state OWNER 302, 12 Nov 2026:
+    // A change that needs no PASS merges without one, the judge up or down (project-state OWNER 302, 12 Nov 2026:
     // "While the reviewer is down, a product pull request that it can only advise on merges on its tests and its
-    // journey; the reviewer reads it when it is back and anything it finds becomes a fix."; judge-down.mjs catchUpTargets).
+    // journey; the reviewer reads it when it is back and anything it finds becomes a fix."; judge-down.mjs catchUpTargets),
+    // but never over a FAIL (failOnly).
     needs = requiredChecks(await readChangedFiles(REPO, PR_NUMBER, HEAD_SHA, GH_TOKEN));
-    if (needs.length === 0) {
-      console.log(
-        'independent review not required: no gate file, Customer room, journey test or shared test code changed (owner decisions 2026-10-22 and 2026-11-06; the test judge, E1)',
-      );
-      return;
-    }
     for (const { check, reason } of needs) console.log(`${check.label} required (${reason})`);
   }
   const io = {
@@ -937,39 +978,21 @@ async function main() {
     attempts: (run) => readAttempts(REPO, run, GH_TOKEN),
     tree: (sha) => readTree(REPO, sha, GH_TOKEN),
   };
-  const deadline = Date.now() + REVIEW_WAIT_MS;
-  const open = new Map(needs.map((n) => [n.check.label, n]));
-  const last = new Map();
-  for (let attempt = 1; ; attempt++) {
-    let failed = false;
-    for (const [label, { check }] of open) {
-      const verdict = await lookForSignoff({
-        sha: HEAD_SHA,
-        io,
-        base: PR_NUMBER ? pull?.base?.ref : REVIEW_BASE,
-        number: PR_NUMBER || undefined,
-        check,
-      });
-      last.set(label, verdict);
-      if (verdict.ok) {
-        console.log(verdict.why);
-        open.delete(label);
-      } else if (verdict.state === 'fail') failed = true;
-    }
-    if (open.size === 0) return;
-    // A FAIL stands for this head and for its code: waiting can't change it. Nor can waiting on a down judge: the run
-    // that catches up when it is back starts this seal again (judge-down.mjs catchup), so no runner is held for it.
-    const allDown = [...open.keys()].every((l) => judgeDownNeed(last.get(l)));
-    if (failed || allDown || Date.now() + REVIEW_POLL_MS > deadline) break;
-    if (attempt === 1)
+  const look = (check) =>
+    lookForSignoff({ sha: HEAD_SHA, io, base: PR_NUMBER ? pull?.base?.ref : REVIEW_BASE, number: PR_NUMBER || undefined, check });
+  const { holding, last } = await awaitReview({ needs, look });
+  if (holding.length === 0) {
+    if (needs.length === 0)
       console.log(
-        `${[...open.keys()].map((l) => last.get(l).why).join('; ')}; waiting up to ${REVIEW_WAIT_MS / 60_000} min, checking every ${REVIEW_POLL_MS / 1000}s`,
+        'no CI review PASS required (no gate file, Customer room, journey test or shared test code changed: owner decisions 2026-10-22 and 2026-11-06; the test judge, E1), and no CI review FAIL on this head',
       );
-    await new Promise((r) => setTimeout(r, REVIEW_POLL_MS));
+    return;
   }
-  for (const [label, { reason }] of open)
+  for (const { check, reason } of holding)
     console.error(
-      `::error title=${missingTitle(last.get(label)?.why)}::No passing ${label} on ${HEAD_SHA}. This change needs one (${reason}): ${missingWhy(last.get(label)?.why, pull)}. The ${label} job runs on every push to an in-repo pull request (${REVIEW_WORKFLOW}) and re-runs this seal when it passes (AGENTS.md, "Where a mistake costs more"); a comment or a status counts for nothing.`,
+      reason
+        ? `::error title=${missingTitle(last.get(check.label)?.why)}::No passing ${check.label} on ${HEAD_SHA}. This change needs one (${reason}): ${missingWhy(last.get(check.label)?.why, pull)}. The ${check.label} job runs on every push to an in-repo pull request (${REVIEW_WORKFLOW}) and re-runs this seal when it passes (AGENTS.md, "Where a mistake costs more"); a comment or a status counts for nothing.`
+        : `::error title=${last.get(check.label)?.state === 'fail' ? `${check.label} FAIL` : `${check.label} still running`}::${last.get(check.label)?.why}. A ${check.label} FAIL holds every pull request (project-state decision PR #4482: CI's jobs, the pull request's own journeys and no CI review FAIL); fix what it found and push.`,
     );
   process.exit(1);
 }

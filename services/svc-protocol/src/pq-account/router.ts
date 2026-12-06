@@ -6,6 +6,9 @@ import {
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
   PROTOCOL_PQ_TRADING_KEY_APPROVE,
   PROTOCOL_PQ_TRADING_KEY_PREPARE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
 } from '@intafaced/contracts/protocol-pq-account-procedures';
 import { getAddress, type Address } from 'viem';
 import { classifyChainError } from '../chain/availability.js';
@@ -17,7 +20,10 @@ import {
   ownPqAccount,
   pqRefusal,
   readPqAccount,
+  readWithdrawalAddresses,
+  sendWithdrawalAddress,
   tradingKeyToSign,
+  withdrawalAddressToSign,
   turnOnPqAccount,
   turnOnTypedData,
   type PqAccountChain,
@@ -108,6 +114,36 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
         const chain = deps.chain();
         const account = await ownPqAccount(chain, setting.factory, owner);
         return approvePqTradingKey({ chain, setting, post: deps.post }, getAddress(account.address), input);
+      });
+    }),
+    withdrawalAddresses: mountProtocolRecord(PROTOCOL_PQ_WITHDRAWAL_ADDRESSES, async ({ ctx }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.withdrawalAddresses', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return readWithdrawalAddresses(chain, getAddress(account.address));
+      });
+    }),
+    withdrawalAddressPrepare: mountProtocolRecord(PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.withdrawalAddressPrepare', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return withdrawalAddressToSign({
+          chain,
+          chainId: deps.chainId(),
+          account: getAddress(account.address),
+          action: input.action,
+          to: getAddress(input.to),
+        });
+      });
+    }),
+    withdrawalAddressSend: mountProtocolRecord(PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.withdrawalAddressSend', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return sendWithdrawalAddress({ chain, setting, post: deps.post }, getAddress(account.address), input);
       });
     }),
   });
