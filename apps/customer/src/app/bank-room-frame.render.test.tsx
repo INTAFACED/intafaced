@@ -82,3 +82,15 @@ describe('the personal banking rooms render outside the old wrapper (#13985)', (
     expect(rule).toMatch(/border-radius: var\(--lit-radius-[a-z]+\)/);
   });
 });
+
+describe('/bank/statements: the Month field wears the same label as its neighbours (#14034)', () => {
+  it('Month, like Format, is an lt-field label over its box, with no kit Field label beside them', async () => {
+    const main = await open('/bank/statements', '.bank-room input[type="month"]');
+    const month = main.querySelector('input[type="month"]')!.closest('label');
+    const format = main.querySelector('select')!.closest('label');
+    expect(month?.className).toBe('lt-field');
+    expect(month?.className).toBe(format?.className);
+    expect(month?.querySelector(':scope > span')?.textContent).toBe('Month');
+    expect(main.querySelector('.lit-field-control')).toBeNull();
+  }, 90_000);
+});

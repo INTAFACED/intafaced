@@ -666,9 +666,9 @@ jobs:
         run: node tooling/ci/judge-down.mjs merged "CI review" issue
 
   # The review's non-blocking notes on the pull request (#9357): written only into the run's summary, they reached nobody
-  # once the review PASSed, so the product problems they named merged (#9352 to #9355). One comment per head, where the
-  # builder's watch wakes; the builder answers each in the PR body, fixed or why not, as findings are (AGENTS.md, How
-  # work flows 5). Before Start the seal, so the notes are on the pull request before it can merge. Its own job, so the
+  # once the review PASSed, so the product problems they named merged (#9352 to #9355). One comment per pull request,
+  # edited for each new head, so a push wakes no watch (project-state#4480); the builder fixes a note only if it is a real
+  # defect in this change (AGENTS.md, How work flows 5). Before Start the seal, so the notes are on the pull request before it can merge. Its own job, so the
   # review keeps no write and its failure can't void a PASS; it fails nothing the seal reads. The notes reach the script
   # through env as data and are never run.
   notes:
