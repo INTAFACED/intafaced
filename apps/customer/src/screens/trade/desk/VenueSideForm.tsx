@@ -631,20 +631,15 @@ export function VenueSideForm({
         hint={sizedLine}
         aria-label={valueLabel}
       />
-      <label className="lt-field">
-        <span className="lt-label">{t('Tag label')}</span>
-        <input
-          type="text"
-          value={tag}
-          maxLength={32}
-          onChange={(event) => edit(() => setTag(event.target.value))}
-          aria-label={t('Tag label')}
-          aria-describedby={`dk-tag-note-${side}`}
-        />
-        <span className="lt-note" id={`dk-tag-note-${side}`}>
-          {t('Tag note')}
-        </span>
-      </label>
+      <Field
+        label={t('Tag label')}
+        hint={t('Tag note')}
+        type="text"
+        value={tag}
+        maxLength={32}
+        onChange={(event) => edit(() => setTag(event.target.value))}
+        aria-label={t('Tag label')}
+      />
       <Field
         label={t('Own client id label')}
         hint={t('Own client id note')}
