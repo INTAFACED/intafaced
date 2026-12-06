@@ -5,6 +5,9 @@ import { loadArtifact } from '../chain/artifacts.js';
 import { devChainReachable, devChainRequired, devRpcUrl, devSuiteClients, type DevChainClients } from '../../scripts/dev-chain.js';
 import { readPqAccount, turnOnPqAccount, turnOnTypedData, type PqAccountChain, type PqAccountSetting } from './pq-account.js';
 
+/** The day's cap on relayer sends is its own test (relay-cap.router.test.ts); here every send is allowed. */
+const uncapped = async () => undefined;
+
 // The post-quantum account's turn-on (J-wallet-27 #2) against the real contract: only the wallet's own signature over both
 // keys makes its account, once, and nothing can be made without a backup key.
 const rpcUrl = devRpcUrl();
@@ -49,7 +52,7 @@ describe.skipIf(!reachable)('PqAccountFactory on chain (J-wallet-27)', () => {
     return { ...keys, deadline, signature };
   }
   const turnOn = (owner: Person, input: Awaited<ReturnType<typeof signed>>) =>
-    turnOnPqAccount({ chain, setting, post: relayer }, owner.address, input);
+    turnOnPqAccount({ chain, setting, take: uncapped, post: relayer }, owner.address, input);
 
   beforeAll(async () => {
     clients = await devSuiteClients(import.meta.url, rpcUrl);
@@ -69,6 +72,7 @@ describe.skipIf(!reachable)('PqAccountFactory on chain (J-wallet-27)', () => {
     setting = {
       factory: await deploy('PqAccountFactory', [await deploy('PqSignatureVerifier', []), 60n]),
       relayUrl: 'http://relayer.invalid',
+      relaySendsPerDay: 1000,
     };
     sent = [];
   });
@@ -117,11 +121,13 @@ describe.skipIf(!reachable)('PqAccountFactory on chain (J-wallet-27)', () => {
     const input = await signed(owner);
     const hash = `0x${'00'.repeat(32)}`;
     const down = async () => Promise.reject(new Error('down'));
-    await expect(turnOnPqAccount({ chain, setting, post: down }, owner.address, input)).rejects.toThrow(
+    await expect(turnOnPqAccount({ chain, setting, take: uncapped, post: down }, owner.address, input)).rejects.toThrow(
       /^protocol\.pq_account_relay_down:/,
     );
     const unseen: PqAccountChain = { ...chain, waitForTransactionReceipt: async () => Promise.reject(new Error('not mined')) };
     const post = async () => ({ status: 200, body: { hash } });
-    await expect(turnOnPqAccount({ chain: unseen, setting, post }, owner.address, input)).rejects.toThrow(/^protocol\.pq_account_pending:/);
+    await expect(turnOnPqAccount({ chain: unseen, setting, take: uncapped, post }, owner.address, input)).rejects.toThrow(
+      /^protocol\.pq_account_pending:/,
+    );
   });
 });
