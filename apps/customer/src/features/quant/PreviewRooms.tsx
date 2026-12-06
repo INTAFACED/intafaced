@@ -358,7 +358,7 @@ export function OptimiseRoom({ paper }: { paper: boolean }) {
   // A performance header is a button that keeps the order: passes are never ranked by how well they did.
   const performance = (label: string) => (
     <th scope="col">
-      <KitButton tone="quiet" size="sm" onClick={() => undefined}>
+      <KitButton tone="bare" className="preview-sort" onClick={() => undefined}>
         {label}
       </KitButton>
     </th>
@@ -388,7 +388,11 @@ export function OptimiseRoom({ paper }: { paper: boolean }) {
             <thead>
               <tr>
                 <th scope="col" aria-sort={sort ?? 'none'}>
-                  <KitButton tone="quiet" size="sm" onClick={() => setSort((s) => (s === 'ascending' ? 'descending' : 'ascending'))}>
+                  <KitButton
+                    tone="bare"
+                    className="preview-sort"
+                    onClick={() => setSort((s) => (s === 'ascending' ? 'descending' : 'ascending'))}
+                  >
                     {t('pass')}
                   </KitButton>
                 </th>

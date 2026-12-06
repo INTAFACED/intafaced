@@ -274,6 +274,13 @@ table.preview-passes {
 .preview-passes :is(th, td):last-child {
   padding-inline-end: 0;
 }
+/* A header's sort key wraps with its header on a phone, so the table never runs past the screen. */
+.preview-passes .preview-sort {
+  white-space: normal;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+}
 
 /* What follows a button sits clear of it, never on its edge: the save state, an engine's sample log (look gate, #10890). */
 .quant-save > p,
