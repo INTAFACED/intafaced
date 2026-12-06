@@ -59,7 +59,7 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
@@ -77,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -89,7 +89,8 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<p class="room-blocker" role="note" data-room-blocker="quant">Waits for: a later release: algo trading is not part of the first one</p>
+<div class="desk-room algo-room">
 <div lang="en" class="more-density">
 <div class="more-feature">
 <div data-testid="page" class="page">
@@ -131,13 +132,13 @@
 </progress>
 </div>
 </div>
-<label class="lt-field">
-<span>Replay speed</span>
-<input min="1" max="16" step="1" aria-label="Replay speed" aria-valuetext="1x" type="range" value="1">
-</label>
+<div class="lit-field-control">
+<label for="_r_3_">Replay speed</label>
+<input min="1" max="16" step="1" aria-valuetext="1x" id="_r_3_" data-slot="input" type="range" value="1">
+</div>
 <div class="lt-actions preview-controls">
-<button type="button" class="button button--secondary ">Pause</button>
-<button type="button" class="button button--secondary ">Start</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Pause</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Start</button>
 <a class="lt-link" href="/quant/backtest">Run a real backtest</a>
 </div>
 </section>

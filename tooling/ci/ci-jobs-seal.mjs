@@ -26,7 +26,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runJobs } from './run-jobs.mjs';
 import { SHARD_COUNT, classify, narrowCandidates, reachesLook, sealNeeded, shardMatrix } from './ci-affected.mjs';
-import { MODEL_JOB, START_JOB, isModelDown, pullFiles } from './journey-seal.mjs';
+import { MODEL_JOB, MONEY_PATHS, MONEY_WORKFLOW_PATH, START_JOB, isModelDown, pullFiles, touchesMoney } from './journey-seal.mjs';
+export { MONEY_PATHS, MONEY_WORKFLOW_PATH, touchesMoney };
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { BETA_GATE, isBetaPull } from './journey-verdict.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
@@ -34,7 +35,13 @@ import { githubFetch, githubToken } from './github-fetch.mjs';
 export const CI_WORKFLOW_PATH = '.github/workflows/ci.yml';
 
 /** ci.yml's job names (`name:`), keyed as sealNeeded keys its results. */
-export const CI_JOBS = { changes: 'Affected tests', gates: 'Doctrine gates', build: 'Typecheck & build', rust: 'Rust' };
+export const CI_JOBS = {
+  changes: 'Affected tests',
+  gates: 'Doctrine gates',
+  rules: 'Rules from main',
+  build: 'Typecheck & build',
+  rust: 'Rust',
+};
 /** The test matrix's jobs: `Tests (1/16)` … or `Tests (changed)`. */
 export const TEST_JOB = /^Tests \(.+\)$/;
 /** ci.yml's Look job (look-pr.yml, #9325): a reusable workflow, so its jobs are named `Look / Build (before)`,
@@ -114,6 +121,9 @@ export function judgeCiJobs({ run, jobs, files, forceFull = false, tree = null, 
   // Customer room or the kit; files unreadable whole count as drawing one. Never a merge queue's commit (main's look
   // gate is the daily one). classify() leaves it out, so until #9920 this seal never asked for it.
   flags.look = !forceFull && (files === null || reachesLook(files));
+  // The guards from main (ci.yml's Rules from main job, project-state#4413) judge every pull request; a merge queue's
+  // commit runs none of them.
+  flags.rules = !forceFull;
   const results = jobResults(jobs);
   // The beta lane (journey-verdict.mjs BETA_GATE, project-state decision PR #4061: "The automatic look check stops
   // blocking beta screens"): on a beta pull request (a `beta/` branch, isBetaPull) the Look gate still runs and reports,
@@ -141,20 +151,7 @@ export function judgeCiJobs({ run, jobs, files, forceFull = false, tree = null, 
   return { ok: false, wait: false, lines: [...problems.map((p) => `${id}: ${p}`), ...notes] };
 }
 
-/** The money browser checks' workflow (#8708) and the paths it runs on, as its `pull_request` and `push` triggers list them
- *  (ci-jobs-seal.test.mjs keeps the three lists equal). A pattern ending in `/**` is a folder; any other is one file. */
-export const MONEY_WORKFLOW_PATH = '.github/workflows/customer-money-browser.yml';
 export const MONEY_JOB = 'Money browser checks';
-export const MONEY_PATHS = [
-  'apps/customer/**',
-  'packages/ui/**',
-  'packages/i18n/**',
-  'packages/exchange-contract/**',
-  'packages/contracts/**',
-  '.github/workflows/customer-money-browser.yml',
-];
-export const touchesMoney = (files) =>
-  (files ?? []).some((f) => MONEY_PATHS.some((p) => (p.endsWith('/**') ? f.startsWith(p.slice(0, -2)) : f === p)));
 
 /**
  * The money browser checks on this exact head (#8708): when they ran there, the merge waits for their verdict. The newest
@@ -399,7 +396,8 @@ export const RERAN = reran();
 /** How long the seal then waits, in its own job, for the re-run Doctrine gates job to end: 15 minutes (the job's healthy
  *  run is about 4, its timeout 10). */
 export const GATES_WAIT_POLLS = 90;
-/** At most this many re-runs in one seal job: main may change a rule again while one runs. */
+/** At most this many re-runs waited for in one seal job: main may change a rule again while one runs. One more is posted
+ *  without waiting, and its end starts the seal again (judgeWaitingOnGates). */
 export const RERUN_ROUNDS = 2;
 
 /**
@@ -449,16 +447,28 @@ export async function awaitGatesRerun({ repo, step, get, sleep = (ms) => new Pro
  * never a red, until the re-run has judged; a change the re-run can't clear (a gate list read before FRESH_MAIN_STEP) is
  * red as before. `judge()` returns { ci, money, model, rules }; `rerun(step)` and `wait(step)` are rerunStaleGates and
  * awaitGatesRerun. Returns the last verdicts.
+ *
+ * While the seal waits here, CI's START_JOB leaves it alone (journey-seal.mjs recheckStep, CI_JOBS_STEP), so the CI run
+ * the seal re-ran a job of can finish and take the next round's re-run. Until 6 Dec 2026 that job waited out the running
+ * seal (4 minutes) while the seal waited for its run to finish (rerunStaleGates, 3 minutes): all 30 seals red on a stale
+ * rule alone in the 7 days to 5 Dec ended that way (29 "had not finished after 180 s", 1 "already running"), 26 of them
+ * on their second round (a Doctrine gates change and a Bug test on the base change, or main changing a rule again during
+ * the first re-run). So a round left over once RERUN_ROUNDS are spent is still re-run, without waiting: the seal ends red
+ * and that job's end starts it again, as an input's end does.
  */
 export async function judgeWaitingOnGates({ judge, rerun, wait, log = console.log }) {
   let v = await judge();
-  for (let round = 0; round < RERUN_ROUNDS; round++) {
+  for (let round = 0; ; round++) {
     const step = staleRulesRerun(v);
     if (!step) break;
     for (const x of [v.ci, v.money, v.model, v.rules]) for (const l of x.lines) log(`${x.ok ? '✓' : '…'} ${l}`);
     const said = await rerun(step);
     log(said);
     if (!said.startsWith(reran(step.name))) break;
+    if (round >= RERUN_ROUNDS) {
+      log(`main changed a rule again after ${RERUN_ROUNDS} re-runs; this seal ends here and that job's end starts it again`);
+      break;
+    }
     const waited = await wait(step);
     log(waited.line);
     if (!waited.done) break;

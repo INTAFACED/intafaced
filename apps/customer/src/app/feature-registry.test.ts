@@ -16,7 +16,11 @@ describe('feature registry (UI-SPEC 3.4)', () => {
   it('lists only real routes: every concrete registry path is a room', () => {
     for (const feature of features)
       for (const path of feature.paths) {
-        const sample = path.replace(/:[A-Za-z]+/g, 'x').replace(/\/\*$/, '');
+        // A pattern gated by its query (/trade/futures?open=account) still names a room by its path.
+        const sample = path
+          .split('?')[0]!
+          .replace(/:[A-Za-z]+/g, 'x')
+          .replace(/\/\*$/, '');
         expect(findRoom(sample), `${feature.id}: ${path}`).toBeDefined();
       }
   });
@@ -197,12 +201,15 @@ describe('top-bar menus link rooms that open', () => {
     // Buy and Convert are live with their M2 screens (B8, Opus money review PASS 2026-10-14).
     expect(titles('Trade')).toEqual([
       'Markets',
-      'Spot',
+      'Trading workspace',
       'Buy and sell',
       'Convert',
-      'Trading account',
+      'Orders',
+      'Positions',
+      'Journal',
+      'Risk rules',
+      'Data downloads',
       'Margin',
-      'Futures',
       'Options',
       'Copy',
       'Trading bots',
@@ -210,7 +217,6 @@ describe('top-bar menus link rooms that open', () => {
       'Execution',
       'Algo dev',
       'Algo editor',
-      'Orders',
     ]);
     expect(titles('Pay')).toEqual(['Send', 'Receive', 'Request', 'Bill pay', 'Send globally', 'Person-to-person', 'Merchant']);
     expect(titles('More')).toEqual(['Academy', 'All rooms', 'Help', 'Settings']);
@@ -255,9 +261,9 @@ describe('top-bar menus link rooms that open', () => {
     expect(signedIn.href).toBe('/more');
     expect(signedIn.items.map((item) => item.href)).toEqual(['/academy', '/more', '/support', '/view']);
   });
-  it('points the Trade tab at the markets list in Simple and the desk in Pro', () => {
+  it('points the Trade tab at the markets list in Simple and in Pro', () => {
     expect(tabSpecs('simple').find((tab) => tab.door === 'Trade')?.href).toBe('/trade');
-    expect(tabSpecs('pro').find((tab) => tab.door === 'Trade')?.href).toBe('/trade/spot/BTC-USDT');
+    expect(tabSpecs('pro').find((tab) => tab.door === 'Trade')?.href).toBe('/trade');
   });
   it('puts the same five doors on the phone bar, in the same order, More included', () => {
     expect(MOBILE_DOOR_ORDER).toEqual(tabSpecs('simple').map((tab) => tab.door));

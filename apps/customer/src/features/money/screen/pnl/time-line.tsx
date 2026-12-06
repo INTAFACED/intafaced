@@ -55,7 +55,7 @@ export function RangePicker({ search, offset, copy }: { search: string; offset: 
         onChoose={(option) => go(rangeSearch(search, { range: option }))}
       />
       <form
-        className="lt-actions"
+        className="lt-actions money-range"
         aria-label={t('Pnl custom range')}
         onSubmit={(event) => {
           event.preventDefault();

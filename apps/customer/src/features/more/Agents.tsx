@@ -1,3 +1,4 @@
+import { betaDropsLink } from '../../app/beta-links';
 import { copy, t as copyText, Text } from './copy';
 import { isHiddenPath } from '../../app/feature-registry';
 import { agentConnectCopy } from './agent-connect-copy';
@@ -10,7 +11,7 @@ import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { Button, Field, Select, TextArea } from '@intafaced/ui/lit';
-import { SectionTabs } from '@intafaced/ui/lit/templates';
+import { SectionTabs, SelectField } from '@intafaced/ui/lit/templates';
 import { FailureNote, KitRead as Read, ScrollTable, Section } from './volt-parts';
 import { Details, Limit } from './catalogue-parts';
 import { useKitAction as useAction } from './volt-action';
@@ -469,17 +470,19 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   const visible = sessions.filter((row) => !sessionFilter || row.agentId === sessionFilter);
                   return (
                     <>
-                      <label className="lt-field">
-                        <span>{sessionCopy.t('filter')}</span>
-                        <select value={sessionFilter} onChange={(event) => setSessionFilter(event.target.value)}>
-                          <option value="">{sessionCopy.t('allAgents')}</option>
-                          {[...new Set([sessionFilter, ...sessions.map((row) => row.agentId)].filter(Boolean))].map((id) => (
-                            <option key={id} value={id} lang="zxx">
-                              {id}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      <SelectField
+                        label={sessionCopy.t('filter')}
+                        value={sessionFilter}
+                        onChange={setSessionFilter}
+                        options={[
+                          { value: '', label: sessionCopy.t('allAgents') },
+                          ...[...new Set([sessionFilter, ...sessions.map((row) => row.agentId)].filter(Boolean))].map((id) => ({
+                            value: id,
+                            label: id,
+                            lang: 'zxx',
+                          })),
+                        ]}
+                      />
                       {visible.length ? (
                         <ScrollTable
                           headers={[
@@ -1038,9 +1041,14 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   <ul>
                     {c.citations.map((r) => (
                       <li key={r.slug}>
-                        <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
-                          {r.title}
-                        </a>
+                        {/* The beta leaves the Academy out (app/beta-links.ts): the lesson keeps its title, unlinked. */}
+                        {betaDropsLink(`/academy/${encodeURIComponent(r.slug)}`) ? (
+                          r.title
+                        ) : (
+                          <a className="lt-link" href={`/academy/${encodeURIComponent(r.slug)}`}>
+                            {r.title}
+                          </a>
+                        )}
                       </li>
                     ))}
                   </ul>

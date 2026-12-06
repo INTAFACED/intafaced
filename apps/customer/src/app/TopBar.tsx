@@ -1,4 +1,4 @@
-import { Suspense, lazy, useId, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { BrandBar, BrandMark, Button, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
@@ -20,6 +20,7 @@ import { TopSearch } from './TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { groups } from '../features/pay/portal/home-layout/groups';
 import { ShellSwitch } from '../features/protocol/ShellSwitch';
+import { lazyRoom } from '../shared/lazy-room';
 
 /** Marks generic menu clicks to the default spot pair so VenueSpotGate opens the active venue's default spot market. */
 const DEFAULT_SPOT_HREF = `/trade/spot/${defaultDeskPair}`;
@@ -29,8 +30,8 @@ const onSpotMenuClick = (href: string) => {
 
 // The merchant portal's chrome and menu load only when a merchant page or the Pay menu needs them.
 export const preloadMerchantChrome = () => import('../features/pay/portal/chrome/Chrome').then((m) => ({ default: m.MerchantTopBar }));
-const MerchantTopBar = lazy(preloadMerchantChrome);
-const GroupedMenu = lazy(() => import('../features/pay/portal/home-layout/Navigation').then((m) => ({ default: m.GroupedMenu })));
+const MerchantTopBar = lazyRoom(preloadMerchantChrome);
+const GroupedMenu = lazyRoom(() => import('../features/pay/portal/home-layout/Navigation').then((m) => ({ default: m.GroupedMenu })));
 
 /** Closes a popup on Escape, an outside press and focus leaving it. */
 function usePopup() {
@@ -135,7 +136,6 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
         {hasMenu && <ChevronDown size={14} aria-hidden="true" className="tb-chev" />}
       </a>
       {hasMenu && open && (
-        // TODO(B1): swap to the Base UI NavigationMenu in @intafaced/ui (same rows, same copy).
         <div data-testid="tb-menu" className="tb-popover tb-menu" id={menuId} role="group" aria-label={doorLabel(tab.door, language)}>
           {groupedPay ? (
             <Suspense fallback={null}>
@@ -185,9 +185,9 @@ function AccountButton({ onSignOut }: { onSignOut: () => void }) {
         if (!(event.relatedTarget instanceof Node && ref.current?.contains(event.relatedTarget))) setOpen(false);
       }}
     >
-      <button
+      <Button
+        tone="bare"
         ref={button}
-        type="button"
         className="tb-icon-button"
         aria-label={t('Account menu')}
         aria-haspopup="true"
@@ -196,7 +196,7 @@ function AccountButton({ onSignOut }: { onSignOut: () => void }) {
         onClick={() => setOpen(!open)}
       >
         <ShellIcon name="user" size={18} />
-      </button>
+      </Button>
       {open && (
         <div className="tb-popover tb-account-menu" id={id}>
           <AccountMenuBody close={() => setOpen(false)} onSignOut={onSignOut} />
@@ -397,7 +397,7 @@ export function TopBar({
         </div>
         {children}
       </header>
-      {session ? null : (
+      {session || restoring ? null : (
         <div className="tb-switch-row min-[1280px]:hidden">
           <ShellSwitch current="exchange" here={here} />
         </div>

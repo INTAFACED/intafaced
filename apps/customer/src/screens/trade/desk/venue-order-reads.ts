@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useResource } from '../../../shared/resource';
-import type { VenueOrder } from '../../../features/trade/venue-api';
+import type { VenueMarket, VenueOrder } from '../../../features/trade/venue-api';
 import { usePolled } from '../../../features/protocol/wallet/use-polled';
 import { VENUE_POLL_MS } from '../../../features/trade/venue/poll';
 import { useVenueApi } from '../../../features/trade/venue/VenueKit';
@@ -9,7 +9,7 @@ import { useVenueApi } from '../../../features/trade/venue/VenueKit';
 
 /**
  * The orders behind the venue's fills, and those this page placed, that have left the venue's open orders and not been
- * cancelled here, read back by client id: the ones the venue reads as filled stay listed, Filled (J-cex-spot-01 #8). The
+ * cancelled here, read back by client id: the ones the venue reads as filled are listed, Filled (J-cex-spot-01 #8). The
  * latest 20 are read.
  */
 export function useFilledOrders(
@@ -37,6 +37,17 @@ export function useFilledOrders(
 
 /** An order the venue may still change: one read back as this is read again. */
 const stillWorking = (o: VenueOrder) => o.status === 'pending' || o.status === 'open' || o.status === 'partially_filled';
+
+/**
+ * Of the orders read back, the finished spot ones, each once. The keys this tab holds are the account's, so the orders it
+ * placed on the perp desk are read back too: they are not this desk's.
+ */
+export function finishedSpotOrders(read: readonly VenueOrder[], markets: readonly VenueMarket[]): VenueOrder[] {
+  const spot = new Set(markets.filter((m) => m.kind === 'spot').map((m) => m.symbol));
+  const done = new Map<string | null, VenueOrder>();
+  for (const o of read) if (!stillWorking(o) && spot.has(o.symbol) && !done.has(o.venueClientOrderId)) done.set(o.venueClientOrderId, o);
+  return [...done.values()];
+}
 
 /**
  * The orders this page cancelled, read back from the venue by their client ids, so they stay listed with their status.

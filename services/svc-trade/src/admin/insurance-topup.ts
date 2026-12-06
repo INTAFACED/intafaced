@@ -96,6 +96,14 @@ function topupRequest(call: PostRecipeCall) {
   }
 }
 
+/**
+ * Words only: the operator's reply for a ledger refusal of the top-up. It moves nothing and never says the top-up did not
+ * book: the same request id replays it, and the key decides.
+ */
+const TOPUP_REFUSAL_OF: Readonly<Record<string, { readonly code: 'insurance_topup_source_short'; readonly message: string }>> = {
+  'ledger.insufficient_funds': { code: 'insurance_topup_source_short', message: 'the trade fees pot does not hold this amount' },
+};
+
 export class InsuranceTopupAdmin {
   constructor(private readonly deps: InsuranceTopupDeps) {}
 
@@ -151,9 +159,8 @@ export class InsuranceTopupAdmin {
       try {
         booked = await ledger.postRecipe(call);
       } catch (error) {
-        if (error instanceof LedgerError && error.code === 'ledger.insufficient_funds') {
-          throw new TradeOpsError('insurance_topup_source_short', 'the trade fees pot does not hold this amount');
-        }
+        const refusal = error instanceof LedgerError ? TOPUP_REFUSAL_OF[error.code] : undefined;
+        if (refusal) throw new TradeOpsError(refusal.code, refusal.message);
         throw error;
       }
     }

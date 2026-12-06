@@ -314,12 +314,13 @@ export function legacyDeskOf(desk: DeskWorkspace): DeskWorkspaceV1 | null {
 
 /**
  * The perp desk's presets on the 24-column grid, docked columns over the window's 24 rows (`DESK_PERP_ROWS`). Trade is the
- * redesign's desk: the account over the markets list, a tall chart, the recent orders over the positions, and the order
- * ticket below the window in the last column (a panel from row 24 on), scrolled to when an order is started. Every panel
- * of the order's group is in green, the first link colour; the second chart of Two charts is in blue, on its own market.
- * Scanner is one market's summary, the scan and the chart, all in green, so a row picked sets them all; Options is the
- * chart over the options chain. Both keep the order ticket below the window, as Trade does. A group's market
- * here is a placeholder the desk replaces with the market it is on when the preset is opened.
+ * redesign's desk with the order ticket in the window: the account over the markets list, the chart over the positions,
+ * and the order ticket over the recent orders in the last column, so its side, size, price and Review are on the first
+ * screen (issue 13097). Every panel of the order's group is in green, the first link colour; the second chart of Two
+ * charts is in blue, on its own market. Scanner is one market's summary, the scan and the chart, all in green, so a row
+ * picked sets them all; Options is the chart over the options chain. Both keep the order ticket below the window (a
+ * panel from row 24 on, in the last column), scrolled to when an order is started. A group's market here is a
+ * placeholder the desk replaces with the market it is on when the preset is opened.
  */
 export const DESK_PERP_ROWS = 24;
 const perpGroup = (symbol: string): DeskLinkContext => ({ symbol, venue: 'venue', kind: 'perpetual' });
@@ -331,10 +332,10 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     panels: [
       { id: 'account', type: 'account', settings: {}, grid: { x: 0, y: 0, w: 6, h: 10 } },
       { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 10, w: 6, h: 14 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 24 } },
-      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 0, w: 6, h: 11 } },
-      { id: 'positions', type: 'positions', settings: {}, grid: { x: 18, y: 11, w: 6, h: 13 } },
-      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: DESK_PERP_ROWS, w: 6, h: DESK_PERP_ROWS } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 12, h: 14 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 6, y: 14, w: 12, h: 10 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 18, y: 0, w: 6, h: 18 } },
+      { id: 'orders', type: 'orders', settings: {}, grid: { x: 18, y: 18, w: 6, h: 6 } },
     ],
     links: {
       members: { account: 'green', markets: 'green', chart: 'green', orders: 'green', positions: 'green', order: 'green' },
@@ -457,9 +458,42 @@ export const deskPerpsSchema = z
   .refine((perps) => perps.active === null || perps.layouts.some((layout) => layout.id === perps.active), 'active names a perp layout');
 export type DeskPerpsValue = z.infer<typeof deskPerpsSchema>;
 
-/** The layouts of a new desk's list that a person made: its first ones, the desk's presets, are ours and count for none. */
-const madeOn = (list: DeskPerpsValue | undefined, presets: readonly string[]): number =>
-  Math.max(0, (list?.layouts.length ?? 0) - presets.length);
+/** JSON with its keys in order, so two values stored with their keys in another order compare as the same. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, one: unknown) =>
+    one !== null && typeof one === 'object' && !Array.isArray(one)
+      ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : one,
+  );
+/** What a preset's arrangement is: each panel's id, type, place and tables, and which group each panel is in. */
+const arrangementOf = (desk: DeskWorkspaceV2) =>
+  canonical([desk.panels.map((panel) => [panel.id, panel.type, panel.grid, panel.settings.tables ?? null]), desk.links?.members ?? null]);
+
+/**
+ * The preset of these a workspace is, as it ships: it names the preset and keeps its arrangement (its panels where they
+ * were, its tables as they ship, each panel in the group it ships in). The markets and intervals it shows are no
+ * arrangement. Null for any other workspace, one made from a preset and then arranged included.
+ */
+export function shippedPresetOf(desk: DeskWorkspaceV2, presets: readonly DeskPerpPresetId[]): DeskPerpPresetId | null {
+  const preset = presets.find((one) => one === desk.preset);
+  return preset !== undefined && arrangementOf(desk) === arrangementOf(DESK_PERP_PRESETS[preset]) ? preset : null;
+}
+
+/**
+ * The layouts of a new desk's list that a person made. The desk's presets as they ship are ours and count for none, one
+ * of each preset at most: a preset arranged since, a second copy of one, and a layout made in place of a deleted preset
+ * all count (issue 13169).
+ */
+const madeOn = (list: DeskPerpsValue | undefined, presets: readonly DeskPerpPresetId[]): number => {
+  const shipped = new Set<DeskPerpPresetId>();
+  let made = 0;
+  for (const layout of list?.layouts ?? []) {
+    const preset = shippedPresetOf(layout.desk, presets);
+    if (preset !== null && !shipped.has(preset)) shipped.add(preset);
+    else made += 1;
+  }
+  return made;
+};
 
 /** The layouts a person has made, on every desk together. */
 export const deskLayoutCount = (value: DeskLayoutsValue): number =>

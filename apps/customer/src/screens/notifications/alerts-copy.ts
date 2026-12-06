@@ -176,7 +176,6 @@ const en = {
   cancelUnsureTitle: 'We could not confirm whether your alert was cancelled',
   cancelUnsureBody:
     'The answer did not reach us. Your list has been refreshed. Check the status below, and cancel again if it is still active.',
-  // List
   listTitle: 'Your alerts',
   listLabel: 'Your price alerts',
   loadingList: 'Loading your alerts',

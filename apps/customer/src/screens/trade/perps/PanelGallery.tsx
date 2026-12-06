@@ -21,6 +21,7 @@ import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import { addRefusal, PERP_PANEL_TYPES, type PerpPanelType } from './layouts';
 import { PANEL_THUMBS } from './panel-thumbs';
+import { useLeaving } from './leaving';
 import { usePopover } from './popover';
 
 /** Each panel type's spoken name, its test id on the desk, and its icon in the gallery. */
@@ -52,14 +53,21 @@ export function PanelGallery({
   open,
   setOpen,
   add,
+  types = PERP_PANEL_TYPES,
+  oneChart = false,
 }: {
   desk: DeskWorkspaceV2;
   open: boolean;
   setOpen: (open: boolean) => void;
   add: (type: PerpPanelType) => void;
+  /** The panel types this desk draws, in the gallery's order (`panelTypesOf`); the perp desk's when absent. */
+  types?: readonly PerpPanelType[];
+  /** The desk's one chart is bound to its market: a second chart is refused as on the desk already. */
+  oneChart?: boolean;
 }) {
   const { t } = perpsCopy.useCopy();
   const { id, key } = usePopover(open, () => setOpen(false));
+  const leave = useLeaving(open || null, focusOnOpen);
   return (
     <div className="pd-add">
       <Button
@@ -78,19 +86,20 @@ export function PanelGallery({
         </span>
         <span className="add-widget-words">{t('Add panel')}</span>
       </Button>
-      {open ? (
+      {leave.shown ? (
         <div
           id={id}
           className="lo-panel lo-menu lo-widgets"
           role="dialog"
           aria-label={t('Add panel')}
           tabIndex={-1}
-          ref={focusOnOpen}
+          ref={leave.ref}
+          {...leave.marks}
           data-testid="perps-gallery"
         >
-          {PERP_PANEL_TYPES.map((type) => {
+          {types.map((type) => {
             const { name, icon: Icon } = PANEL_WORDS[type];
-            const refusal = addRefusal(desk, type);
+            const refusal = addRefusal(desk, type, oneChart);
             return (
               <Button
                 key={type}

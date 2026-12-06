@@ -2,8 +2,7 @@
  * Volt: the frozen contracts every lane builds against.
  *
  * This file names things; it holds no values and no styling. Values live in `./tokens.ts`, components in
- * `./components/`, templates in `./templates/`. A name added here goes through the
- * kit's owner (the lit lead); removing or renaming one is a breaking change for every room built on it.
+ * `./components/`, templates in `./templates/`. Removing or renaming a name is a breaking change for every room built on it.
  *
  * Volt is the customer app's only look (the owner's pick, 2026-11-21): the app's page carries `data-look="lit"` on its
  * root from its first byte (apps/customer/index.html), and only the customer app loads `@intafaced/ui/lit/lit.css`.
@@ -156,6 +155,8 @@ export const roles = {
   'radius-tile': 'Tiles and rows inside panels',
   'radius-key': 'Action keys',
   'radius-control': 'Inputs and segmented controls',
+  'radius-mark': "The desk's panels and colour chips: the redesign's 2px corner",
+  'radius-chip': "The desk's small keys and its market's name key: the redesign's 4px corner (issue 13769)",
 
   // Motion
   ease: 'Default easing',
@@ -191,6 +192,10 @@ export const typeRoles = {
   body: 'Running text and list rows; the risk band is never smaller than this',
   label: 'Labels, key captions',
   micro: 'Fine print etched on glass: scales, codes, tags (mono). Never legal text.',
+  pane: "A desk panel's title: the redesign's 21px",
+  caption: "The desk's small capitals over a group of figures: the redesign's 10.5px",
+  readout: "The desk chart's candle readout on a phone: the redesign's 11.5px",
+  notice: "An empty desk list's words: the redesign's 15px",
 } as const;
 export type TypeRole = keyof typeof typeRoles;
 
@@ -233,7 +238,7 @@ export interface Refusal {
   /** The typed code, shown small. */
   reference?: string;
   /** One next step, when there is one ("Try again" for unreachable). */
-  action?: { label: string; href: string };
+  action?: { label: string; href: string; onPress?: () => void };
 }
 
 /** Jurisdictions a legal slot can serve. Which ones the product serves is an open owner question. */

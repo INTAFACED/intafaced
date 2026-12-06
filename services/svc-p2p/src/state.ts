@@ -138,8 +138,6 @@ export function resolutionFor(status: TradeStatus, lockHappened: boolean): Trade
   throw new TradeStateError(`${status} is not a terminal status`, 'p2p.invalid_transition', status, status);
 }
 
-// ── Deadlines ────────────────────────────────────────────────────────────────
-
 /**
  * Every live state's clock, in seconds. Each one is the answer to "if both
  * humans walk away right now, what resolves this trade?"

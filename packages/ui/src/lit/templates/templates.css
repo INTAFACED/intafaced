@@ -236,8 +236,26 @@
   margin-inline-start: auto;
 }
 
+/* One record or item alone: a readable width, centred on the page, never its first half. */
 .lt-grid-reading {
+  inline-size: 100%;
   max-inline-size: 45rem;
+  margin-inline: auto;
+}
+
+/* Running text on a reading page keeps a readable line length inside its panel, however wide the panel. */
+.lt-room[data-template='reading'] .lt-region p {
+  max-inline-size: 72ch;
+}
+
+/* A failed read inside a panel is a line in that panel, as on the desk, never a bordered box in a bordered box. A
+   whole-room state keeps its own card, and a pause or hold keeps its marked edge. */
+.lt-room:is([data-template='reading'], [data-template='flow'])
+  .lt-region:not([data-holds-state])
+  .lt-refusal:not([data-refusal='platform-pause'], [data-refusal='account-hold']) {
+  background: none;
+  border: 0;
+  padding: 0;
 }
 
 @container room (min-width: 600px) {
@@ -260,8 +278,13 @@
   .lt-room[data-band] .lt-grid-list-detail > [data-region='detail'] {
     inset-block-start: calc(var(--lit-topbar-h) + var(--lit-legal-band-min-h) + var(--lit-gap-section));
   }
+  /* A form beside its summary: two even columns, as PageGrid's `even`. A form alone sits centred at a form's width. */
   .lt-grid-flow {
-    grid-template-columns: minmax(0, 40rem) minmax(17.5rem, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lt-grid-flow:has(> .lt-col-side:empty) {
+    grid-template-columns: minmax(0, 40rem);
+    justify-content: center;
   }
   /* A ticket beside the work it makes (an order form beside its orders, on a tool desk). */
   .lt-grid-ticket-work {
@@ -276,11 +299,20 @@
     grid-template-columns: minmax(0, 1fr) minmax(13.75rem, 18.75rem);
   }
   .lt-grid-reading-toc {
-    grid-template-columns: 13.75rem minmax(0, 45rem);
+    grid-template-columns: 13.75rem minmax(0, 1fr);
   }
-  /* A page with no contents list: the article takes the reading column alone, not the contents list's column. */
+  /* A page with no contents list: the article takes the page's width alone, not the contents list's column. */
   .lt-grid-reading-toc:not(:has(> [data-region='toc'])) {
-    grid-template-columns: minmax(0, 45rem);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* More than one panel: two columns, the details line across the top; a single panel fills the page. */
+  .lt-reading-main:has(> [data-region='body'] ~ [data-region='related']) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .lt-reading-main > [data-region='meta'] {
+    grid-column: 1 / -1;
   }
   .lt-grid-reading-toc > [data-region='toc'] {
     position: sticky;
@@ -926,7 +958,7 @@
   align-items: flex-end;
 }
 
-.lt-field-row > .lit-field-control {
+.lt-field-row > :is(.lit-field-control, .lt-field) {
   flex: 1 1 16rem;
 }
 
@@ -1540,7 +1572,7 @@ button.lt-tab:focus-visible {
   min-block-size: var(--lit-control-h);
   padding-inline: var(--lit-gap-item);
   border: 1px solid transparent;
-  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
+  border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font: inherit;
@@ -1618,8 +1650,10 @@ button.lt-tab:focus-visible {
 }
 
 /* The sheet and the dialog in the new look's overlay measure (redesign, 1 Dec): 12px corners, a 16px title, 13px
-   words and a compact close key from a computer's width up (a phone keeps the 44px touch size); both fade in over the
-   quick duration, which is 0ms under reduced motion. The sheet keeps its glass: it is one of the two layers allowed it. */
+   words and a compact close key from a computer's width up (a phone keeps the 44px touch size). The sheet fades in over
+   the quick duration; the dialog moves as the redesign's does: it fades in while it drops the enter distance
+   into place and leaves the same way, over 200ms on the medium curve, and its backdrop appears and goes at once. Every
+   duration is 0ms under reduced motion. The sheet keeps its glass: it is one of the two layers allowed it. */
 .lt-sheet {
   background: var(--lit-glass-bg);
   backdrop-filter: var(--lit-glass-blur);
@@ -1632,6 +1666,14 @@ button.lt-tab:focus-visible {
   line-height: var(--lit-type-label-line);
   inline-size: min(100vw - 1rem, 30rem);
   max-block-size: 85vh;
+}
+
+/* A sheet or dialog wraps its own lines wherever it is opened from. It is drawn in the top layer but inherits from the
+   element that holds it, so one opened from a dense table's cell (white-space: nowrap) ran its sentences off its side:
+   the position close review's note on a phone. */
+.lt-sheet,
+.lt-dialog {
+  white-space: normal;
 }
 
 /* An open sheet or dialog taller than its room keeps its head (the title and Close) and its buttons in place, and only
@@ -1668,10 +1710,36 @@ button.lt-tab:focus-visible {
 }
 
 .lt-sheet[open],
-.lt-dialog[open],
-.lt-sheet[open]::backdrop,
-.lt-dialog[open]::backdrop {
+.lt-sheet[open]::backdrop {
   animation: lt-overlay-fade var(--lit-t-quick) var(--lit-ease);
+}
+
+/* The dialog's way in and out: the browser keeps it drawn and in the top layer while it leaves. */
+.lt-dialog {
+  opacity: 0;
+  translate: 0 calc(-1 * var(--if-enter-drop));
+  transition:
+    opacity var(--if-dur-200) var(--if-ease-medium),
+    translate var(--if-dur-200) var(--if-ease-medium),
+    display var(--if-dur-200) allow-discrete,
+    overlay var(--if-dur-200) allow-discrete;
+}
+.lt-dialog[open] {
+  opacity: 1;
+  translate: none;
+}
+@starting-style {
+  .lt-dialog[open] {
+    opacity: 0;
+    translate: 0 calc(-1 * var(--if-enter-drop));
+  }
+}
+/* While it leaves it takes no press, and its backdrop goes at once, as it came. */
+.lt-dialog:not([open]) {
+  pointer-events: none;
+}
+.lt-dialog:not([open])::backdrop {
+  background: transparent;
 }
 
 @keyframes lt-overlay-fade {
@@ -1692,6 +1760,37 @@ button.lt-tab:focus-visible {
   font-size: var(--if-text-md);
   line-height: 1.35;
   font-weight: 600;
+}
+
+/* A dialog that moves (Dialog's moveHint): its title is the handle, as wide and tall as the head leaves it. */
+.lt-dialog-move {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-inline-size: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.lt-dialog-move:active {
+  cursor: grabbing;
+}
+/* The handle may be shorter than its words (a head padded to the redesign's measures): the ring goes round the head. */
+.lt-dialog-move:focus-visible {
+  outline: none;
+}
+.lt-sheet-head:has(> .lt-dialog-move:focus-visible) {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: -2px;
+}
+.lt-dialog-move > .lt-sheet-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The close key in a sheet's or a dialog's head: a quiet square on the head's line, not a pill. */
@@ -1762,9 +1861,7 @@ button.lt-tab:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .lt-sheet[open],
-  .lt-dialog[open],
-  .lt-sheet[open]::backdrop,
-  .lt-dialog[open]::backdrop {
+  .lt-sheet[open]::backdrop {
     animation: none;
   }
 }
@@ -1779,6 +1876,10 @@ button.lt-tab:focus-visible {
    so the table stays inside its card; a table that must not wrap scrolls in its own region (lt-table-scroll). */
 .lt-table :is(th, td) {
   white-space: normal;
+}
+/* A cell marked to stay on one line keeps it (a figure, a market's name): its table scrolls in its region instead. */
+.lt-table .lt-nowrap {
+  white-space: nowrap;
 }
 
 .lt-table th {
@@ -1958,6 +2059,242 @@ button.lt-tab:focus-visible {
 
 .lt-sort-mark {
   font-size: var(--lit-type-micro-size);
+}
+
+/* An arranged table: a sort key's place when several sort the rows, the edge a header's width is dragged by,
+   and the line above the table with the filters in force, the count they leave and the table's settings key. */
+.lt-sort-rank {
+  font-size: var(--lit-type-micro-size);
+  color: var(--lit-text-3);
+}
+.lt-table[data-view] th {
+  position: relative;
+}
+.lt-col-edge {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: 0.375rem;
+  cursor: col-resize;
+  touch-action: none;
+}
+.lt-col-edge:hover {
+  background: var(--lit-line-strong);
+}
+/* A free column's header is dragged to move the column: its drag area fills the cell under the words and the sort key
+   (the cell isolates, so the area draws over the cell's ground and under its content), the column being moved is marked,
+   and a line shows the side of the header it will drop beside. */
+.lt-table[data-view] th[data-col-free] {
+  isolation: isolate;
+  user-select: none;
+}
+.lt-col-drag {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  cursor: grab;
+}
+.lt-table[data-moving-col],
+.lt-table[data-moving-col] * {
+  cursor: grabbing;
+}
+.lt-table[data-view] th[data-moving] {
+  color: var(--lit-text-1);
+}
+.lt-table[data-view] th[data-drop]::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inline-size: 0.125rem;
+  background: var(--lit-focus);
+}
+.lt-table[data-view] th[data-drop='before']::after {
+  inset-inline-start: 0;
+}
+.lt-table[data-view] th[data-drop='after']::after {
+  inset-inline-end: 0;
+}
+.lt-table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  min-inline-size: 0;
+  padding-block: 0.125rem;
+}
+.lt-table-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  margin-inline-end: auto;
+  padding: 0;
+  list-style: none;
+  min-inline-size: 0;
+}
+.lt-table-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-inline-size: 100%;
+  padding-block: 0.125rem;
+  padding-inline: 0.5rem 0.375rem;
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--if-r-xs);
+  background: none;
+  color: var(--lit-text-1);
+  font: inherit;
+  font-size: var(--lit-type-micro-size);
+  overflow-wrap: anywhere;
+  text-align: start;
+  cursor: pointer;
+}
+.lt-table-chip-x::before {
+  content: '×';
+  color: var(--lit-text-3);
+}
+.lt-table-count {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+/* Wide, with no filter in force, the key takes the header row's start corner instead of a row of its own, so the table
+   starts where it did; the first header keeps the room the key covers. */
+@container room (min-width: 600px) {
+  :is(.lt-table-view, .lt-table-scroll):has(> .lt-table-tools[data-corner]) {
+    position: relative;
+  }
+  .lt-table-tools[data-corner] {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    z-index: 1;
+    block-size: var(--lit-table-head-h);
+    padding-block: 0;
+  }
+  .lt-table-tools[data-corner] .lt-table-key {
+    inline-size: 1.375rem;
+    block-size: 1.5rem;
+  }
+  .lt-table-view:has(.lt-table-tools[data-corner]) .lt-table[data-view] > thead > tr > th:first-child {
+    padding-inline-start: 1.375rem;
+  }
+}
+.lt-table-key,
+.lt-table-menu-text,
+.lt-table-menu-keys button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--if-r-xs);
+  background: none;
+  color: var(--lit-text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.lt-table-key,
+.lt-table-menu-keys button {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+.lt-table-key svg,
+.lt-table-menu-keys svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.lt-table-key:hover,
+.lt-table-menu-keys button:hover:not(:disabled),
+.lt-table-menu-text:hover:not(:disabled) {
+  color: var(--lit-text-1);
+}
+.lt-table-menu-keys button:disabled,
+.lt-table-menu-text:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.lt-table-menu-text {
+  padding-block: 0.25rem;
+  font-size: var(--lit-type-micro-size);
+  text-decoration: underline;
+}
+:is(.lt-table-key, .lt-table-menu-text, .lt-table-menu-keys button, .lt-table-chips button):focus-visible {
+  outline: 0.125rem solid var(--lit-focus);
+  outline-offset: 0.0625rem;
+}
+.lt-pop.lt-table-menu {
+  max-block-size: min(var(--available-height, 70vh), 32rem);
+}
+.lt-table-menu-group {
+  display: grid;
+  gap: 0.375rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  padding-block-end: 0.75rem;
+  border: 0;
+}
+.lt-table-menu-group legend {
+  padding: 0;
+  padding-block-end: 0.375rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+}
+.lt-table-menu-group :is(ul, ol) {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lt-table-menu-group li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+.lt-table-menu-group li > :first-child {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.lt-table-menu-keys {
+  display: inline-flex;
+  flex: none;
+}
+.lt-table-menu-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+/* A finger's keys: no hover, no dragged edge (a column is sized from the settings), each key a finger's size. */
+@media (pointer: coarse) {
+  .lt-col-edge,
+  .lt-col-drag {
+    display: none;
+  }
+  .lt-table-key,
+  .lt-table-menu-keys button {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+  }
+}
+/* Sized columns hold their widths from a computer's width up; a phone's stacked rows take none. */
+@container room (min-width: 600px) {
+  .lt-table[data-sized] {
+    table-layout: fixed;
+  }
+  .lt-table[data-sized] :is(th, td) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container room (max-width: 599px) {
+  .lt-col-edge,
+  .lt-col-drag {
+    display: none;
+  }
 }
 
 /* An empty table's message wraps within its row, even in a dense table whose figures keep to one line: stacked on a
@@ -2337,6 +2674,23 @@ button.lt-tab:focus-visible {
   font-size: var(--lit-type-label-size);
 }
 
+/* A key to the lines: each name beside a short piece of its own line, the keys together at the start. */
+.lt-timeline figcaption[data-keys] {
+  justify-content: flex-start;
+  gap: var(--lit-gap-item);
+}
+
+.lt-chart-key {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.lt-timeline .lt-line-sample {
+  inline-size: 2rem;
+  block-size: 0.5rem;
+}
+
 .lt-timeline-empty {
   margin: 0;
   color: var(--lit-text-2);
@@ -2526,7 +2880,7 @@ button.lt-tab:focus-visible {
   min-block-size: var(--lit-control-h);
   padding-inline: var(--lit-gap-item);
   border: 1px solid transparent;
-  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
+  border-radius: var(--lit-radius-control);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font: inherit;
@@ -2603,6 +2957,84 @@ button.lt-tab:focus-visible {
    never run on into it ('Virtual cardReady to use…' on /bank/cards, issue 11455). */
 .lt-field > span > .lt-hint {
   display: block;
+}
+
+/* A settings row (the desk's settings page, issue 13335): the setting's words and hint at the start, its control at
+   the end, a hairline between rows, so a page of settings reads as a list rather than a stack of full-width boxes. */
+.lt-field[data-layout='row'],
+.lt-field[data-layout='row']:has(> input:is([type='checkbox'], [type='radio'])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--lit-gap-item);
+  row-gap: 0;
+  padding-block: var(--lit-gap-item);
+}
+.lt-field[data-layout='row'] > * {
+  grid-column: 1;
+}
+.lt-field[data-layout='row'] > small {
+  margin-block-start: var(--if-space-1);
+}
+/* Kept apart so the select's rule weighs no more than the phone rule below: in one :is() with a class, the class lifts
+   the select's weight above that rule and it never applies (issue 13335's second review). */
+.lt-field[data-layout='row'] > :is(select, input),
+.lt-field[data-layout='row'] > .lit-segmented {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-self: end;
+}
+/* A row's select sizes to its chosen words, never clipping them (issue 13335's review); on a phone it moves under the
+   setting's words and takes the row's whole width, so a long choice in any language still shows in full. */
+.lt-field[data-layout='row'] > select {
+  inline-size: auto;
+  max-inline-size: none;
+}
+@container room (max-width: 599px) {
+  .lt-field[data-layout='row'] > select {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: stretch;
+    inline-size: 100%;
+    margin-block-start: var(--if-space-1);
+  }
+}
+/* Any later row, not only the next sibling: a status line between two rows (the language save's) keeps the hairline. */
+.lt-field[data-layout='row'] ~ .lt-field[data-layout='row'] {
+  border-block-start: 1px solid var(--lit-line);
+}
+
+/* A row's tick box is drawn as the kit's switch (.lit-switch's track and knob), still a tick box to the reader. */
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox'] {
+  justify-content: start;
+  inline-size: 2rem;
+  block-size: 1.125rem;
+  padding-inline: 0.1875rem;
+  border: 0;
+  border-radius: var(--if-r-pill);
+  background: var(--if-line-stronger);
+  transition: background-color var(--lit-t-quick) var(--lit-ease);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']:hover:not(:disabled) {
+  background: var(--lit-control-rim);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']::before {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: 50%;
+  clip-path: none;
+  transform: none;
+  transition: transform var(--if-dur-200) var(--if-ease-medium);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']:checked {
+  background: var(--lit-text-1);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']:checked::before {
+  background: var(--lit-page);
+  transform: translateX(0.875rem);
+}
+:where([data-look='lit']) .lt-field[data-layout='row'] > input[type='checkbox']:checked:dir(rtl)::before {
+  transform: translateX(-0.875rem);
 }
 
 /* ---- the browser's own form controls, drawn by the kit (issue 10316) ----
@@ -3312,12 +3744,25 @@ button.lt-tab:focus-visible {
   text-align: end;
 }
 
+/* A search row's words read from the start: the end alignment above is for amounts. */
+.lt-field-row[role='search'] input {
+  text-align: start;
+}
+
 /* A decimal field's box starts from a readable width, not its full row, so its unit stays beside it; in a column too
    narrow for the steppers and keys as well, they go to the next line and the box grows to fill its own. It never
    grows past its row, so at large text sizes it stays inside a narrow column. */
 .lt-field .lt-field-row-decimal input {
   flex: 1 1 6rem;
   min-inline-size: min(6rem, 100%);
+}
+
+/* A worked-out value is a figure on the page, not a box to type in. */
+.lt-field[data-figure] .lt-field-row-decimal input {
+  border-color: transparent;
+  background: none;
+  outline: none;
+  cursor: default;
 }
 
 .lt-field-unit {
@@ -3776,7 +4221,10 @@ td > :is(.lt-stack-tight, .lt-lines) > * {
   box-shadow: none;
   padding: 0;
 }
-.lt-grid-settings .lt-region[data-region='sections']:not([data-held], [data-holds-state]):not(:has(> .lt-ghost, > .lt-locked)) > * {
+/* A dialog placed in the slot keeps the browser's own centring (margin: auto): a zero margin opened it in the top corner. */
+.lt-grid-settings
+  .lt-region[data-region='sections']:not([data-held], [data-holds-state]):not(:has(> .lt-ghost, > .lt-locked))
+  > :not(dialog) {
   margin: 0;
 }
 .lt-grid-settings

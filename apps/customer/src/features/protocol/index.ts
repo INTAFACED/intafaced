@@ -7,6 +7,7 @@ export {
   createVenueAccountApi,
   toTokenUnits,
   withDomainTypes,
+  withdrawalAfter,
   type VenueDepositRoute,
   type VenueWithdrawal,
   type VenueWithdrawalTerms,
@@ -20,6 +21,7 @@ export { transferCalldata, nativeCurrency } from './wallet/transfer';
 export { usePolled } from './wallet/use-polled';
 export { useWallet, waitMined, WalletProvider, type MinedOutcome, type SequenceResult } from './wallet/WalletProvider';
 export { isFactoryUnset, toWei, utcTime } from './wallet/wallet-text';
+export { ConnectedUntil, YourWallet, type ConnectedWallet } from './embedded-wallet/YourWallet';
 export { EmbeddedWalletAnnouncer } from './embedded-wallet/EmbeddedWalletAnnouncer';
 export { useEmbeddedWalletAddress } from './embedded-wallet/use-embedded-wallet-address';
 export { EMBEDDED_WALLET_RDNS } from './embedded-wallet/embedded-provider';
@@ -43,3 +45,4 @@ export type { SignResult } from './wallet/eip1193';
 export { createExplorerApi } from './explorer/explorer-api';
 export { exactUnits } from './tokens/format';
 export { networkLabel, roomStandingBlockers, type Slug } from './blockers';
+export { PostQuantumLink, PostQuantumRoom } from './post-quantum/PostQuantumRoom';

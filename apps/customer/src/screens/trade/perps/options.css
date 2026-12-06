@@ -13,13 +13,13 @@
   scrollbar-width: thin;
 }
 .pdo .chain-row {
+  block-size: auto;
+  min-block-size: 2.8571rem;
+  flex: 0 0 auto;
   cursor: pointer;
 }
-.pdo .chain-row:hover {
-  background: color-mix(in srgb, var(--lit-text-1) 3%, transparent);
-}
 .pdo .chain-row:focus-visible {
-  outline: 0.1429rem solid var(--lit-line-strong);
+  outline: 0.1429rem solid var(--lit-focus);
   outline-offset: -0.1429rem;
 }
 .pdo .chain-row[data-picked] {
@@ -33,16 +33,25 @@
   transform: none;
 }
 /* A narrow column puts TEST on its own line, never cut off. */
-.pdo .pdo-figure {
+.pdo :is(.pdo-figure, .chain-strike) {
   line-height: 1.2;
   white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pdo .pdo-figure {
+  text-align: end;
 }
 .pdo-ask .chain-ask {
   block-size: auto;
-  min-block-size: 2rem;
-  padding-inline: 0.4286rem;
+  min-block-size: 2.2857rem;
+  padding-inline: 0.5714rem; /* 8 at each side, as the reference's ask keys (issue 13829) */
   line-height: 1.1;
   text-align: center;
+}
+.pdo-asof {
+  display: block;
+  color: var(--muted);
+  font-size: 0.7143rem;
 }
 .pdo-ask {
   display: flex;
@@ -102,6 +111,12 @@
 }
 .pdo .lo-chain-controls .lo-select-wrap {
   inline-size: 9rem;
+}
+/* The chain's expiry list as the reference draws it: 8 at each side, corners 4, no motion (issue 13829). */
+.pdo .lo-chain-controls .lo-select-wrap select {
+  padding-inline: 0.5714rem;
+  border-radius: 0.2857rem;
+  transition: none;
 }
 
 /* The ticket floats over the desk, where the redesign opens it. */
@@ -165,10 +180,6 @@
   inline-size: 0.8571rem;
   block-size: 0.8571rem;
 }
-/* The phone's Long and Short fill the perpetual ticket: not while the option ticket is the one shown. */
-.pd:has([data-testid='perps-option-ticket']) [data-testid='venue-phone-bar'] {
-  display: none;
-}
 /* A phone's panels stack, and the ticket sits at its foot, over the bar. */
 @container room (max-width: 1023px) {
   .pdo-layer.rd {
@@ -189,6 +200,11 @@
   .pdo .chain-table,
   .pdo-page {
     overflow: visible;
+  }
+  /* A phone's chain keeps every column's figure whole: a narrower expand key and edges, the strike and ask held to their figure. */
+  .pdo :is(.chain-head, .chain-row) {
+    grid-template-columns: 1.7143rem minmax(3.8571rem, 0.52fr) repeat(4, minmax(0, 1fr)) minmax(3.7143rem, 0.88fr);
+    padding-inline: 0.5714rem;
   }
 }
 /* The ticket's + and − keys, stacked at the end of their field as the redesign draws them. */
@@ -211,10 +227,6 @@
   color: var(--muted);
   font-size: 0.7857rem;
   line-height: 1;
-}
-.pdo-layer .lo-step-btn:hover {
-  background: var(--lit-solid-bg-raised);
-  color: var(--lit-text-1);
 }
 /* The chosen contract's own chart in the chart panel: its name and the way back, its quote, its candles and the two keys. */
 .pdo-chart {
@@ -251,4 +263,8 @@
 .pdo-chart-sides {
   display: flex;
   gap: 0.5714rem;
+}
+/* The figures' names line up with their figures, at the end of each column. */
+.pdo .chain-head .chain-cell:nth-child(n + 3) {
+  text-align: end;
 }

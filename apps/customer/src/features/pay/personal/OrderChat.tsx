@@ -1,5 +1,5 @@
 import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
-import { Button, StateBlock } from '@intafaced/ui/lit';
+import { Button, StateBlock, TextArea } from '@intafaced/ui/lit';
 import { uiCopy } from '../../../shared/ui-copy';
 import { useInView } from '../../../shared/in-view';
 import { useEventListener, useNow } from '../../../shared/outside';
@@ -271,25 +271,23 @@ export function ChatView({
           if (ready && !empty) onSend();
         }}
       >
-        <label className="lt-field">
-          <span>{depth.t('chatLabel')}</span>
-          <textarea
-            ref={box}
-            value={draft}
-            rows={2}
-            maxLength={MAX_CHAT_TEXT}
-            placeholder={depth.t('chatPlaceholder')}
-            aria-describedby={hintId}
-            onChange={(event) => onDraft(event.target.value)}
-            onKeyDown={(event) => {
-              // Enter sends and Shift+Enter starts a new line. A key that confirms an input method's text is left alone.
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 && ready && !empty) {
-                event.preventDefault();
-                onSend();
-              }
-            }}
-          />
-        </label>
+        <TextArea
+          label={depth.t('chatLabel')}
+          ref={box}
+          value={draft}
+          rows={2}
+          maxLength={MAX_CHAT_TEXT}
+          placeholder={depth.t('chatPlaceholder')}
+          aria-describedby={hintId}
+          onChange={onDraft}
+          onKeyDown={(event) => {
+            // Enter sends and Shift+Enter starts a new line. A key that confirms an input method's text is left alone.
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 && ready && !empty) {
+              event.preventDefault();
+              onSend();
+            }
+          }}
+        />
         <Button type="submit" tone="primary" disabled={!ready || empty} aria-describedby={hintId}>
           {depth.t('chatSend')}
         </Button>

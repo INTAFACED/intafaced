@@ -59,8 +59,8 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
     expect(css).toBe(await formattedLitCss(join(here, 'lit.css')));
   });
 
-  // The phone dock is drawn in rem, so at 200% text it is twice as tall; a dock height in px leaves a desk's sticky
-  // Long and Short bar (exchange-desk.css, inset by dock-h) under the dock at 200% text.
+  // The phone dock is drawn in rem, so at 200% text it is twice as tall; a dock height in px leaves a bar
+  // inset by dock-h under the dock at 200% text.
   it('the phone dock height grows with text size, as the dock does', () => {
     expect(lit['dock-h']).toMatch(/^\d+(\.\d+)?rem$/);
     expect(css).toContain(`--lit-dock-h: ${lit['dock-h']};`);
@@ -409,6 +409,12 @@ describe("the look's material: the owner's faces and cents, on the desk redesign
     expect([litType.body.size, litType.heading.size, litType.hero.size]).toEqual(['13px', '17px', '28px']);
     // Today's text styles follow, so a room not yet on a template reads at the same sizes.
     expect(css).toContain('--if-text-base: 13px;');
+  });
+  it("names the desk's own corners and type steps, in rem as the desk draws them: 2px and 4px corners, 21, 10.5, 11.5 and 15px type", () => {
+    const shape = Object.fromEntries(Object.entries(lit));
+    expect([shape['radius-mark'], shape['radius-chip']]).toEqual(['0.142857143rem', '4px']);
+    const type = Object.fromEntries(Object.entries(litType).map(([k, t]) => [k, t.size]));
+    expect(['pane', 'caption', 'readout', 'notice'].map((r) => type[r])).toEqual(['1.5rem', '0.75rem', '0.821428571rem', '1.071428571rem']);
   });
   it("draws every big figure at the figure weight (the owner's pick: Manrope 300), never a fixed bold", () => {
     const css = readFileSync(join(here, 'components/components.css'), 'utf8');

@@ -207,8 +207,6 @@ const PLAN_COLUMNS = (sql: Queryable) => sql`
 export class MakerProgrammeAdmin {
   constructor(private readonly deps: { sql: Sql; approvals: ApprovalBook }) {}
 
-  // ── reads ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-
   async terms(principal: Principal): Promise<{ terms: TermsRow | null }> {
     requireOperator(principal);
     return { terms: await latestTerms(this.deps.sql) };
@@ -280,8 +278,6 @@ export class MakerProgrammeAdmin {
        WHERE p.market_id = ${market} ORDER BY p.version DESC`;
     return { versions: rows.map(planOf) };
   }
-
-  // ── writes ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   async setTerms(
     principal: Principal,

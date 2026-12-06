@@ -28,6 +28,18 @@ export const STANDING_STALE_AFTER_MS = 30_000;
 /** Stable coins counted at exactly $1 when valuation prices are published (J-portfolio-01 #2). */
 export const PAR_ASSETS: ReadonlySet<string> = new Set(['USDT', 'USDC', 'USD']);
 
+/**
+ * The par asset a venue's collateral row is cash in, or null: the venue names the USDC held in its perp account apart from
+ * spot's (`USDC-PERP`, `PERP_COLLATERAL_ASSET` in packages/venue-hyperliquid), and it is the same USDC, so it is valued and
+ * counted as USDC.
+ */
+export function collateralPar(asset: string): string | null {
+  const code = asset.toUpperCase();
+  if (!code.endsWith('-PERP')) return null;
+  const base = code.slice(0, -'-PERP'.length);
+  return PAR_ASSETS.has(base) ? base : null;
+}
+
 const DAY_MS = 86_400_000;
 const ONE: Amount = SCALE;
 
@@ -187,7 +199,7 @@ function resolvePrice(
   priceOf: ReadonlyMap<string, Amount>,
   venueQuotes: VenueMarketQuotes | null,
 ): { priced: ResolvedPrice } | { unpriced: 'no_market' | 'no_price_yet' } {
-  const code = asset.toUpperCase();
+  const code = collateralPar(asset) ?? asset.toUpperCase();
   const listed = priceOf.get(code);
   if (listed !== undefined) {
     return {
@@ -255,9 +267,10 @@ export function standing(
       .filter((row) => !isZero(row.amount))
       .map((row): ValuedRow => {
         const amount = parseAmount(row.amount);
-        const code = row.asset.toUpperCase();
+        const par = collateralPar(row.asset);
+        const code = par ?? row.asset.toUpperCase();
         const prev = heldByAsset.get(code);
-        heldByAsset.set(code, { asset: prev?.asset ?? row.asset, amount: prev ? add(prev.amount, amount) : amount });
+        heldByAsset.set(code, { asset: prev?.asset ?? par ?? row.asset, amount: prev ? add(prev.amount, amount) : amount });
         if (!published) {
           if (!unpriced.includes(row.asset)) unpriced.push(row.asset);
           return { ...row, priceUsd: null, valueUsd: null, share: null };

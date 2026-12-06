@@ -13,7 +13,7 @@ import { clsx } from 'clsx';
 import { AssetIcon } from './asset-icon.js';
 import { Sparkline } from './b2-charts.js';
 import { moveFocusByArrow } from './arrow-focus.js';
-import { nextSort, Table, type Column, type DataMarks, type SortState } from './b2-table.js';
+import { encodeSort, nextSort, pressSort, Table, type Column, type DataMarks, type SortState, type TableViewControl } from './b2-table.js';
 import { Pct, Price } from './b2-values.js';
 import type { DecimalString } from '../templates/types.js';
 
@@ -40,7 +40,8 @@ export interface MarketTableLabels {
   /** The table's accessible name. */
   caption: string;
   market: string;
-  price: string;
+  /** With no label the price column is left out (a screen whose person hid its Last or Mark column). */
+  price?: string;
   /** With no label the change column is left out (a market whose venue publishes no 24h change). */
   change?: string;
   /** The 7-day line's header; with no `trend` on any row the column is left out. */
@@ -82,6 +83,11 @@ export interface MarketTableProps<R extends MarketRow = MarketRow> {
    */
   sort?: SortState | null;
   onSort?: (next: SortState) => void;
+  /**
+   * The person arranges the list (the kit's Table `view`): columns, sort by several, filters. In place of `sort` and
+   * `onSort`; the rank and the market stay first and the row's action last. The phone's sort keys press its first key.
+   */
+  view?: TableViewControl;
   /** Pickable rows: the table is a grid named by its caption, the picked row marked; a click, Enter or Space picks. */
   selected?: string;
   onSelect?: (id: string) => void;
@@ -148,6 +154,7 @@ function MarketGrid<R extends MarketRow>({
   loading,
   sort,
   onSort,
+  view,
   selected,
   onSelect,
   pickLabel,
@@ -170,6 +177,7 @@ function MarketGrid<R extends MarketRow>({
     columns.push({
       key: 'rank',
       label: numbered,
+      fixed: 'start',
       cell: (r) => (loading ? null : <span className="lt-market-rank">{rank.get(r.id)}</span>),
     });
   columns.push(
@@ -177,6 +185,7 @@ function MarketGrid<R extends MarketRow>({
       key: 'market',
       label: labels.market,
       sortType: 'text',
+      fixed: 'start',
       cell: (r) =>
         pickLabel && onSelect && !loading ? (
           <button
@@ -193,8 +202,15 @@ function MarketGrid<R extends MarketRow>({
         ),
     },
     ...lead.map(marked),
-    { key: 'price', label: labels.price, align: 'end', sortType: 'decimal', cell: (r) => (loading ? null : <Price value={r.price} />) },
   );
+  if (labels.price !== undefined)
+    columns.push({
+      key: 'price',
+      label: labels.price,
+      align: 'end',
+      sortType: 'decimal',
+      cell: (r) => (loading ? null : <Price value={r.price} />),
+    });
   if (labels.change !== undefined)
     columns.push({
       key: 'change',
@@ -225,11 +241,17 @@ function MarketGrid<R extends MarketRow>({
     columns.push({
       key: 'action',
       label: actionLabel ?? '',
+      fixed: 'end',
       align: 'end',
       cell: (r) => (loading ? null : <span className="lt-market-action">{action(r)}</span>),
     });
   const anyHref = !loading && rows.some((r) => r.href !== undefined);
   const words = labels.sort;
+  const first = view ? (view.sorts[0] ?? null) : (sort ?? null);
+  const pressChip = (c: Column<R>) => {
+    if (view) view.onChange({ ...view.value, sort: pressSort(view.sorts, { columnId: c.key, type: c.sortType }).map(encodeSort) });
+    else onSort?.(nextSort(sort ?? null, c.key, c.sortType));
+  };
   return (
     <div
       className="lt-market-table"
@@ -237,11 +259,11 @@ function MarketGrid<R extends MarketRow>({
       data-numbered={numbered !== undefined || undefined}
       data-change={(numbered !== undefined && labels.change !== undefined) || undefined}
     >
-      {onSort && words && !loading ? (
+      {(onSort || view) && words && !loading ? (
         <div className="lit-chips lt-market-sorts" role="group" aria-label={words.group} onKeyDown={moveFocusByArrow}>
           {columns.flatMap((c) => {
             if (!c.sortType) return [];
-            const on = sort?.columnId === c.key ? sort.direction : null;
+            const on = first?.columnId === c.key ? first.direction : null;
             const said =
               on === null
                 ? undefined
@@ -259,7 +281,7 @@ function MarketGrid<R extends MarketRow>({
                 aria-pressed={on !== null}
                 aria-description={said}
                 data-direction={on ?? undefined}
-                onClick={() => onSort(nextSort(sort ?? null, c.key, c.sortType))}
+                onClick={() => pressChip(c)}
               >
                 {c.label}
                 {on ? <span className={`lt-arrow lt-arrow-${on === 'asc' ? 'up' : 'down'}`} aria-hidden="true" /> : null}
@@ -278,8 +300,9 @@ function MarketGrid<R extends MarketRow>({
         rowMarks={rowMarks}
         busy={loading}
         mode={mode}
-        sort={onSort ? (sort ?? null) : undefined}
-        onSort={onSort}
+        sort={onSort && !view ? (sort ?? null) : undefined}
+        onSort={view ? undefined : onSort}
+        view={loading ? undefined : view}
         selected={selected}
         onSelect={loading ? undefined : onSelect}
         dense={dense}

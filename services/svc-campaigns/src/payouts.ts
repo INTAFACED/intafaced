@@ -10,6 +10,7 @@ import {
   formatAmount,
   parseAmount,
   provesPostNotCommitted,
+  refusedWith,
   type Amount,
   type RewardCeiling,
 } from '@intafaced/ledger-client';
@@ -43,7 +44,8 @@ import type { CampaignsLedger } from './ledger-client.js';
  * landed with its original transaction and books nothing twice.
  *
  * Answers: booked is `posted`. The pot not covering it (`ledger.insufficient_funds`) is `pending_funding`; the platform
- * posting freeze (`ledger.frozen`) is `pending_retry`; both post again later under the same key. Another definite
+ * posting freeze (`ledger.frozen`) is `pending_retry`; both post again later under the same key, and both are read only
+ * from a call that made one attempt (`refusedWith`): after the client retried, either is `unknown`. Another definite
  * refusal of a first single attempt proves nothing was booked and is `failed` (the budget it held is released). Anything
  * else is `unknown`: the intent and its budget stay, and only the reconciler posts the same key again. Nothing marks an
  * intent posted except the ledger's own answer, and no person can.
@@ -122,11 +124,10 @@ function codeOf(err: unknown): string {
 /** How one failed post is recorded. `firstAttempt`: this is the first post ever made under the key. */
 export function answerOf(err: unknown, firstAttempt: boolean): PostAnswer {
   const code = codeOf(err);
-  if (classifyPostOutcome(err) === 'refused') {
-    if (code === 'ledger.insufficient_funds') return { state: 'pending_funding', reason: code };
-    if (code === 'ledger.frozen') return { state: 'pending_retry', reason: code };
-    if (firstAttempt && provesPostNotCommitted(err)) return { state: 'failed', reason: code };
-  }
+  // A refusal after the client retried proves nothing (an earlier attempt may still book): it is `unknown`.
+  if (refusedWith(err, ['ledger.insufficient_funds'])) return { state: 'pending_funding', reason: code };
+  if (refusedWith(err, ['ledger.frozen'])) return { state: 'pending_retry', reason: code };
+  if (firstAttempt && classifyPostOutcome(err) === 'refused' && provesPostNotCommitted(err)) return { state: 'failed', reason: code };
   return { state: 'unknown', reason: code };
 }
 
@@ -436,8 +437,9 @@ export class PayoutSaga {
         UPDATE campaigns.pot_fundings SET state = 'posted', reason = NULL, ledger_tx_id = ${answer.txId}, updated_at = now()
         WHERE reference = ${reference} AND state IN ('posting', 'unknown')`;
     } else {
-      // The fee account not covering it, or a proven refusal, ends this funding; anything else stays open.
-      const final = answer.state === 'failed' || answer.state === 'pending_funding';
+      // A proven refusal ends this funding, the fee account not covering it too, but only on the first post under the
+      // reference: a later one's refusal says nothing of an earlier post still in flight. Anything else stays open.
+      const final = answer.state === 'failed' || (answer.state === 'pending_funding' && row.attempts === 1);
       await this.sql`
         UPDATE campaigns.pot_fundings SET state = ${final ? 'refused' : 'unknown'}, reason = ${answer.reason}, updated_at = now()
         WHERE reference = ${reference} AND state = 'posting'`;

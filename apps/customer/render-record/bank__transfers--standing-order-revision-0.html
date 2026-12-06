@@ -59,7 +59,7 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
@@ -77,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -89,7 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<div class="bank-room">
 <div lang="en" style="display: contents;">
 <div data-testid="page" class="page">
 <header data-testid="page-heading" class="page-heading">
@@ -133,41 +133,41 @@
 </div>
 </header>
 <div class="money-transfer-setup">
-<label class="lt-field">
-<span id="bank-transfer-source-label">
+<div class="lt-field">
+<label for="_r_3_">
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.from.your.space">From your space</span>
-</span>
-<select aria-labelledby="bank-transfer-source-label">
-<option value="">
-<span lang="en" dir="ltr" data-i18n="customer.money.rooms.choose.source">Choose source…</span>
-</option>
-</select>
 </label>
-<label class="lt-field">
-<span>
+<select id="_r_3_">
+<option value="">Choose source…</option>
+</select>
+</div>
+<div class="lt-field">
+<label for="_r_4_">
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.destination">Destination</span>
-</span>
-<select>
+</label>
+<select id="_r_4_">
 <option value="space">One of my accounts</option>
 <option value="user">Another person</option>
 </select>
-</label>
+</div>
 <p class="lt-muted">Moves between your own accounts stay inside your bank.</p>
-<label class="lt-field">
-<span>Note for the recipient</span>
-<input autocomplete="off" aria-invalid="false" aria-describedby="transfer-note-help" value="" name="note">
-<small id="transfer-note-help" class="">Optional. Plain text the recipient can read, up to 140 characters.</small>
+<label class="lt-field" for="transfer-note">
+<span id="transfer-note-label">Note for the recipient</span>
+<input id="transfer-note" autocomplete="off" aria-labelledby="transfer-note-label" aria-invalid="false" aria-describedby="transfer-note-help" data-slot="input" value="" name="note">
+<small id="transfer-note-help">Optional. Plain text the recipient can read, up to 140 characters.</small>
 </label>
-<label class="lt-field">
-<span>Payment reference</span>
-<input autocomplete="off" autocapitalize="none" spellcheck="false" aria-invalid="false" aria-describedby="transfer-reference-help" value="" name="reference">
-<small id="transfer-reference-help" class="">Optional. Up to 64 letters, numbers or symbols from a standard keyboard, such as an invoice number.</small>
+<label class="lt-field" for="transfer-reference">
+<span id="transfer-reference-label">Payment reference</span>
+<input id="transfer-reference" autocomplete="off" autocapitalize="none" spellcheck="false" aria-labelledby="transfer-reference-label" aria-invalid="false" aria-describedby="transfer-reference-help" data-slot="input" value="" name="reference">
+<small id="transfer-reference-help">Optional. Up to 64 letters, numbers or symbols from a standard keyboard, such as an invoice number.</small>
 </label>
-<label class="money-check">
+<label class="lt-field money-check">
 <input type="checkbox">
+<span>
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.repeat.on.a.schedule"> Schedule it for a later date, once or repeating</span>
+</span>
 </label>
-<button type="button" class="button button--primary " disabled="">
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">
 <span lang="en" dir="ltr" data-i18n="customer.money.rooms.continue">Continue</span>
 </button>
 </div>
@@ -175,11 +175,11 @@
 <h4 class="bd-subhead">Paying more than you hold</h4>
 <div class="lt-muted">
 <div data-testid="failure" class="lt-refusal" role="status">
-<h3>
+<h3 class="lt-refusal-title">
 <span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
 </h3>
-<p>No services run in the look gate.</p>
-<button type="button" class="button button--secondary ">
+<p class="lt-refusal-body">No services run in the look gate.</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
 <span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
 </button>
 </div>
@@ -187,52 +187,52 @@
 </div>
 </section>
 <div class="lt-stack" data-testid="rail-send">
-<section class="bd-panel" aria-labelledby="_r_3_">
-<h3 id="_r_3_">Send to a bank account</h3>
+<section class="bd-panel" aria-labelledby="_r_5_">
+<h3 id="_r_5_">Send to a bank account</h3>
 <p class="lt-muted">Send from one of your spaces to a bank account. Each way of sending asks for its own details.</p>
 <div data-testid="failure" class="lt-refusal" role="status">
-<h3>
+<h3 class="lt-refusal-title">
 <span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
 </h3>
-<p>No services run in the look gate.</p>
-<button type="button" class="button button--secondary ">
+<p class="lt-refusal-body">No services run in the look gate.</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
 <span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
 </button>
 </div>
 </section>
-<section class="bd-panel" aria-labelledby="_r_4_">
-<h3 id="_r_4_">Your sends to bank accounts</h3>
+<section class="bd-panel" aria-labelledby="_r_6_">
+<h3 id="_r_6_">Your sends to bank accounts</h3>
 <p class="lt-muted">Every send you asked for, newest first, with where it stands.</p>
 <div data-testid="rail-send-list">
 <div data-testid="failure" class="lt-refusal" role="status">
-<h3>
+<h3 class="lt-refusal-title">
 <span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
 </h3>
-<p>No services run in the look gate.</p>
-<button type="button" class="button button--secondary ">
+<p class="lt-refusal-body">No services run in the look gate.</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
 <span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
 </button>
 </div>
 </div>
 </section>
-<section class="bd-panel" aria-labelledby="_r_5_">
-<h3 id="_r_5_">Your bank recipients</h3>
+<section class="bd-panel" aria-labelledby="_r_7_">
+<h3 id="_r_7_">Your bank recipients</h3>
 <p class="lt-muted">Save the accounts you send to. A new recipient waits the time the bank sets before money can go to it.</p>
 <div class="lt-stack" data-testid="payee-book">
 <div data-testid="payee-list">
 <div data-testid="failure" class="lt-refusal" role="status">
-<h3>
+<h3 class="lt-refusal-title">
 <span lang="en" dir="ltr" data-i18n="shared.ui.unreachable">Can’t connect right now</span>
 </h3>
-<p>No services run in the look gate.</p>
-<button type="button" class="button button--secondary ">
+<p class="lt-refusal-body">No services run in the look gate.</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
 <span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
 </button>
 </div>
 </div>
-<label class="lt-field" for="_r_6_">
-<span>Country of the account</span>
-<select id="_r_6_">
+<label class="lt-field">
+<span id="_r_8_-label">Country of the account</span>
+<select aria-labelledby="_r_8_-label" id="_r_9_">
 <option value="">
 </option>
 </select>
@@ -240,12 +240,12 @@
 <div class="lt-stack" data-testid="payee-invite">
 <h3>Invite someone to add their own details</h3>
 <p class="lt-muted">They get a link to enter their bank details, so you do not type them.</p>
-<label class="lt-field" for="field-_r_7_">
-<span id="field-_r_7_-label">Their email</span>
-<input autocomplete="off" id="field-_r_7_" aria-labelledby="field-_r_7_-label" aria-invalid="false" type="email" value="">
+<label class="lt-field" for="field-_r_10_">
+<span id="field-_r_10_-label">Their email</span>
+<input autocomplete="off" id="field-_r_10_" aria-labelledby="field-_r_10_-label" aria-invalid="false" data-slot="input" type="email" value="">
 </label>
 <div class="lt-actions">
-<button type="button" class="button button--primary " disabled="">Send the invite</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Send the invite</button>
 </div>
 </div>
 </div>
@@ -262,17 +262,17 @@
 </h2>
 </div>
 <div class="lt-actions">
-<button type="button" class="button button--ghost ">
+<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">
 <span lang="en" dir="ltr" data-i18n="customer.money.standing.refresh">Refresh instructions</span>
 </button>
 </div>
 </header>
 <div data-testid="failure" class="lt-refusal" role="status">
-<h3>
+<h3 class="lt-refusal-title">
 <span lang="en" dir="ltr" data-i18n="shared.ui.invalid_response">Information could not be verified</span>
 </h3>
-<p lang="en">The service response could not be verified.</p>
-<button type="button" class="button button--secondary ">
+<p class="lt-refusal-body" lang="en">The service response could not be verified.</p>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
 <span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
 </button>
 </div>
