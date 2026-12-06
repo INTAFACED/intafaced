@@ -1,7 +1,22 @@
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { bindLiveKey, createTradingSessionApi, heldKey, joinLiveSession, keyFor, usePolled, useWallet, type HeldKey } from '../../protocol';
+import { Sheet } from '@intafaced/ui/lit/templates';
+import { uiCopy } from '../../../shared/ui-copy';
+import {
+  bindLiveKey,
+  createTradingSessionApi,
+  heldKey,
+  joinLiveSession,
+  keyFor,
+  useConnectWallet,
+  usePolled,
+  useWallet,
+  WalletAccountLink,
+  type HeldKey,
+} from '../../protocol';
+import { isHiddenPath } from '../../../app/feature-registry';
 import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useSession } from '../../session';
 import { venueCopy } from './venue-copy';
 import { VENUE_POLL_MS } from './poll';
@@ -72,8 +87,10 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
   const { t } = venueCopy.useCopy();
   const { timeZone } = usePreferences();
   const wallet = useWallet();
+  const connect = useConnectWallet(wallet.sign);
   const venue = useVenueApi();
   const [said, setSaid] = useState<{ tone: 'status' | 'alert'; text: string } | null>(null);
+  const [unconnected, setUnconnected] = useState(false);
   const [busy, setBusy] = useState<'start' | 'end' | null>(null);
   const inFlight = useRef(false);
   if (!session.on || !session.userId) return null;
@@ -82,12 +99,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
 
   const until = (iso: string | null) => {
     if (!iso) return t('Session line live open');
-    try {
-      const time = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
-      return t('Session line live', { time });
-    } catch {
-      return t('Session line live', { time: iso });
-    }
+    return t('Session line live', { time: stamp(iso, timeZone) });
   };
   const lineText = (): string | null => {
     if (!line) return null;
@@ -108,6 +120,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
     inFlight.current = true;
     setBusy(kind);
     setSaid(null);
+    setUnconnected(false);
     try {
       await work();
     } catch {
@@ -125,6 +138,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
         sessions: session.sessions,
         submit: venue.submit,
         sign: (typedData) => wallet.sign({ kind: 'typedData', typedData }),
+        connect,
         userId,
         owner,
         current: session.current,
@@ -133,6 +147,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
         forget: () => session.setHeld(null),
       });
       setSaid(startWords(result, t));
+      setUnconnected(result.kind === 'unconnected');
     });
 
   const end = () =>
@@ -172,6 +187,7 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
           {said.text}
         </p>
       ) : null}
+      {unconnected ? <WalletAccountLink address={owner} href={isHiddenPath('/wallet/venue') ? null : '/wallet/venue'} /> : null}
       {line ? (
         <div className="lt-actions">
           {line.offer === 'start' ? (
@@ -189,6 +205,17 @@ export function VenueSessionPanel({ session, owner, status }: { session: DeskSes
   );
 }
 
+/** "Let the desk place your orders": the session's one approval, asked over the ticket at the person's first order. */
+export function ApproveDeskSheet({ onClose, ...panel }: { session: DeskSession; owner: string; status: VenueUp; onClose: () => void }) {
+  const { t } = venueCopy.useCopy();
+  const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
+  return (
+    <Sheet open title={t('Session ask')} onClose={onClose} closeLabel={ui('closeDialog')} closeLang={uiLanguage('closeDialog')}>
+      <VenueSessionPanel {...panel} />
+    </Sheet>
+  );
+}
+
 /** The words for a start's result. A start that reached the venue says nothing more: the re-read line says the state. */
 function startWords(
   result: SessionStartResult,
@@ -203,6 +230,10 @@ function startWords(
       return { tone: 'alert', text: result.detail ? t('Session line refused', { detail: result.detail }) : t('Session refused no detail') };
     case 'refused':
       return { tone: 'alert', text: result.message ? t('Session start refused', { detail: result.message }) : t('Session start failed') };
+    case 'unconnected':
+      return result.detail
+        ? { tone: 'alert', text: t('Session start refused', { detail: result.detail }) }
+        : { tone: 'status', text: t('Session connect declined') };
     case 'rejected':
       return { tone: 'status', text: t('Session rejected') };
     case 'wallet_failed':

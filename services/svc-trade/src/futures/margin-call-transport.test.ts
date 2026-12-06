@@ -9,7 +9,8 @@ import {
 } from './liquidation-tick.js';
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
-import type { LedgerClient, PostRequest } from '@intafaced/ledger-client';
+import type { MemoryLedgerBook, PostRequest } from '@intafaced/ledger-client';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const AT = new Date('2026-08-12T12:00:00.000Z');
@@ -47,7 +48,7 @@ function quotedAt(price: string): QuotedMarkSource {
   };
 }
 
-function recordingLedger(): { ledger: Pick<LedgerClient, 'post' | 'balance'>; posts: PostRequest[] } {
+function recordingLedger(): { ledger: Pick<MemoryLedgerBook, 'post' | 'balance'>; posts: PostRequest[] } {
   const posts: PostRequest[] = [];
   return {
     posts,
@@ -135,7 +136,7 @@ describe('D26-P1-T1b — tick delivers into durable store', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       notifyMarginCall: durableMarginCallNotifier(store),
       ladder: {

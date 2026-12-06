@@ -9,7 +9,7 @@ import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-moun
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
-const refusalOf: RefusalOf = (err) => {
+export const refusalOf: RefusalOf = (err) => {
   if (!(err instanceof UserVenueDoorError)) return undefined;
   if (err.code === 'trade.user_venue_off')
     return { code: err.code, error: new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: err.message, cause: err }) };

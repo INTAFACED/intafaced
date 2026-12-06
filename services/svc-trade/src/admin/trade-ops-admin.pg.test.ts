@@ -25,6 +25,7 @@ import { tradeOpsAdminRouter } from './router.js';
 import { bindTradingRestrictApprovals } from './trading-restrict.js';
 import { withBracketPlace } from '../spot/bracket-place.js';
 import { withOcoPlace } from '../spot/oco-place.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
@@ -98,7 +99,7 @@ describe('trade operator procedures', () => {
       RESTART IDENTITY CASCADE`;
     ledger = new MemoryLedger();
     matching = new StubMatching();
-    trade = new LayeredTradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    trade = new LayeredTradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       marketSlippageCapBps: 150,

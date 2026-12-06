@@ -121,15 +121,18 @@ export const EMBEDDED_PROVIDER_OUTCOMES = ['signed', 'quota', 'refused', 'down']
 export type EmbeddedProviderOutcome = (typeof EMBEDDED_PROVIDER_OUTCOMES)[number];
 
 export const protocolEmbeddedWalletOutcomeInputSchema = z.object({
+  /** The person whose recorded embedded wallet the outcome belongs to (service-callable only). */
+  userId: z.string().uuid(),
   outcome: z.enum(EMBEDDED_PROVIDER_OUTCOMES),
   /** The provider's HTTP status, or null when it did not answer. */
   status: z.number().int().min(100).max(599).nullable(),
 });
 /**
- * One signature about to be prepared for the person's own wallet: the wallet that signs it and the business key of what
- * it signs, so the same action prepared again is counted once.
+ * One signature about to be prepared for a person's own wallet (service-callable only): the person, the wallet that
+ * signs it and the business key of what it signs, so the same action prepared again is counted once.
  */
 export const protocolEmbeddedWalletSpendInputSchema = z.object({
+  userId: z.string().uuid(),
   address: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
   actionKey: z.string().min(1).max(300),
 });

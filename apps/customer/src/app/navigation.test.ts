@@ -180,6 +180,10 @@ describe('resolveAlias (UI-SPEC 3.2)', () => {
     expect(resolve('/trade/futures/eth-perp', '?from=markets')).toBe('/trade/futures?from=markets&symbol=ETH-PERP');
     expect(resolve('/trade/futures')).toBeUndefined();
   });
+  it("forwards the desk's old address to it, on the market its link names", () => {
+    expect(resolve('/trade/perps')).toBe('/trade/futures');
+    expect(resolve('/trade/perps', '?symbol=ETH-PERP')).toBe('/trade/futures?symbol=ETH-PERP');
+  });
   it('maps the old order and record pages onto Activity tabs', () => {
     expect(resolve('/uc/record')).toBe('/money/activity');
     expect(resolve('/uc/record', '?tab=trades')).toBe('/money/activity?tab=trades');
@@ -246,7 +250,8 @@ describe('route table', () => {
     expect([...ids].sort()).toEqual(Object.keys(screens).sort());
     for (const id of ids) {
       if (id === 'home') continue;
-      expect(existsSync(fileURLToPath(new URL(`../screens/${id}/index.tsx`, import.meta.url))), id).toBe(true);
+      const at = (folder: string) => existsSync(fileURLToPath(new URL(`${folder}/index.tsx`, import.meta.url)));
+      expect(at(`../features/${id}/screen`) || at(`../screens/${id}`), id).toBe(true);
     }
   });
   it('resolves the new top-level routes to their screens', () => {

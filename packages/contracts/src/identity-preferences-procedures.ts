@@ -7,6 +7,8 @@ import { savedScreensPreferenceSchema, watchlistsPreferenceSchema } from './watc
 import { addressWatchesPreferenceSchema, tokenWatchlistPreferenceSchema } from './protocol-watch-preferences.js';
 import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
 import { chartTemplatesPreferenceSchema } from './chart-templates-preferences.js';
+import { deskSettingsPreferenceSchema } from './desk-settings-preferences.js';
+import { favoritesPreferenceSchema } from './favorites-preferences.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -50,6 +52,8 @@ export const preference = z.union([
   addressWatchesPreferenceSchema,
   deskLayoutsPreferenceSchema,
   chartTemplatesPreferenceSchema,
+  deskSettingsPreferenceSchema,
+  favoritesPreferenceSchema,
 ]);
 
 export const IDENTITY_PREFERENCES_GET = defineProcedure({
@@ -80,25 +84,65 @@ export const IDENTITY_PREFERENCES_GET = defineProcedure({
       says: "each group has a member; each member's group carries a market",
     },
     desk_workspace_v2_holds: {
-      at: ['output|9.value.layouts[].desk|1', 'output|9.value.deleted[].desk|1'],
+      at: [
+        'output|9.value.layouts[].desk|1',
+        'output|9.value.deleted[].desk|1',
+        'output|9.value.perps.layouts[].desk',
+        'output|9.value.spot.layouts[].desk',
+      ],
       says: 'no two panels on one cell; a linked panel is on the desk; each panel id once',
     },
     settings_holds: {
-      at: ['output|9.value.layouts[].desk|1.panels[].settings', 'output|9.value.deleted[].desk|1.panels[].settings'],
+      at: [
+        'output|9.value.layouts[].desk|1.panels[].settings',
+        'output|9.value.deleted[].desk|1.panels[].settings',
+        'output|9.value.perps.layouts[].desk.panels[].settings',
+        'output|9.value.spot.layouts[].desk.panels[].settings',
+      ],
       says: 'settings too large',
     },
     grid_holds: {
-      at: ['output|9.value.layouts[].desk|1.panels[].grid', 'output|9.value.deleted[].desk|1.panels[].grid'],
+      at: [
+        'output|9.value.layouts[].desk|1.panels[].grid',
+        'output|9.value.deleted[].desk|1.panels[].grid',
+        'output|9.value.perps.layouts[].desk.panels[].grid',
+        'output|9.value.spot.layouts[].desk.panels[].grid',
+      ],
       says: 'inside the rows; inside the columns',
     },
     desk_panel_links_holds: {
-      at: ['output|9.value.layouts[].desk|1.links', 'output|9.value.deleted[].desk|1.links'],
+      at: [
+        'output|9.value.layouts[].desk|1.links',
+        'output|9.value.deleted[].desk|1.links',
+        'output|9.value.perps.layouts[].desk.links',
+        'output|9.value.spot.layouts[].desk.links',
+      ],
       says: "each group has a member; each member's group carries a market",
     },
     defaults_holds: { at: 'output|9.value.defaults', says: 'too many desks' },
+    desk_perps_holds: {
+      at: ['output|9.value.perps', 'output|9.value.spot'],
+      says: 'active names a perp layout; each perp layout name once; each perp layout id once',
+    },
     chart_templates_value_holds: { at: 'output|10.value', says: 'each template name once; each template id once' },
     chart_template_holds: { at: 'output|10.value.templates[]', says: 'each study id once' },
     template_drawings_holds: { at: 'output|10.value.templates[].drawings', says: 'each drawing id once' },
+    desk_comparisons_holds: {
+      at: ['output|11.value.chart.compare', 'output|11.value.chart.panels{value}.compare'],
+      says: 'each compared market once, never the market itself',
+    },
+    desk_drawings_holds: {
+      at: ['output|11.value.chart.drawings{value}', 'output|11.value.chart.panels{value}.drawings{value}'],
+      says: 'each drawing id once',
+    },
+    desk_studies_holds: {
+      at: ['output|11.value.chart.studies', 'output|11.value.chart.panels{value}.studies'],
+      says: 'each indicator id once',
+    },
+    desk_chart_panels_holds: { at: 'output|11.value.chart.panels', says: 'too many charts' },
+    desk_interval_favourites_holds: { at: 'output|11.value.chart.intervalFavourites', says: 'each interval once' },
+    desk_keys_holds: { at: 'output|11.value.keys', says: 'each key one its action may take; each key held by one action' },
+    desk_sorts_holds: { at: 'output|11.value.sorts', says: 'too many tables' },
   },
   samples: [
     { verdict: 'accept', input: { namespace: 'USDC' } },
@@ -120,6 +164,8 @@ export const storedPreference = z.union([
   addressWatchesPreferenceSchema.extend({ outcome: stored }).strict(),
   deskLayoutsPreferenceSchema.extend({ outcome: stored }).strict(),
   chartTemplatesPreferenceSchema.extend({ outcome: stored }).strict(),
+  deskSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
+  favoritesPreferenceSchema.extend({ outcome: stored }).strict(),
 ]);
 
 export const IDENTITY_PREFERENCES_SET = defineProcedure({
@@ -157,25 +203,65 @@ export const IDENTITY_PREFERENCES_SET = defineProcedure({
       says: "each group has a member; each member's group carries a market",
     },
     desk_workspace_v2_holds: {
-      at: ['output|9.value.layouts[].desk|1', 'output|9.value.deleted[].desk|1'],
+      at: [
+        'output|9.value.layouts[].desk|1',
+        'output|9.value.deleted[].desk|1',
+        'output|9.value.perps.layouts[].desk',
+        'output|9.value.spot.layouts[].desk',
+      ],
       says: 'no two panels on one cell; a linked panel is on the desk; each panel id once',
     },
     settings_holds: {
-      at: ['output|9.value.layouts[].desk|1.panels[].settings', 'output|9.value.deleted[].desk|1.panels[].settings'],
+      at: [
+        'output|9.value.layouts[].desk|1.panels[].settings',
+        'output|9.value.deleted[].desk|1.panels[].settings',
+        'output|9.value.perps.layouts[].desk.panels[].settings',
+        'output|9.value.spot.layouts[].desk.panels[].settings',
+      ],
       says: 'settings too large',
     },
     grid_holds: {
-      at: ['output|9.value.layouts[].desk|1.panels[].grid', 'output|9.value.deleted[].desk|1.panels[].grid'],
+      at: [
+        'output|9.value.layouts[].desk|1.panels[].grid',
+        'output|9.value.deleted[].desk|1.panels[].grid',
+        'output|9.value.perps.layouts[].desk.panels[].grid',
+        'output|9.value.spot.layouts[].desk.panels[].grid',
+      ],
       says: 'inside the rows; inside the columns',
     },
     desk_panel_links_holds: {
-      at: ['output|9.value.layouts[].desk|1.links', 'output|9.value.deleted[].desk|1.links'],
+      at: [
+        'output|9.value.layouts[].desk|1.links',
+        'output|9.value.deleted[].desk|1.links',
+        'output|9.value.perps.layouts[].desk.links',
+        'output|9.value.spot.layouts[].desk.links',
+      ],
       says: "each group has a member; each member's group carries a market",
     },
     defaults_holds: { at: 'output|9.value.defaults', says: 'too many desks' },
+    desk_perps_holds: {
+      at: ['output|9.value.perps', 'output|9.value.spot'],
+      says: 'active names a perp layout; each perp layout name once; each perp layout id once',
+    },
     chart_templates_value_holds: { at: 'output|10.value', says: 'each template name once; each template id once' },
     chart_template_holds: { at: 'output|10.value.templates[]', says: 'each study id once' },
     template_drawings_holds: { at: 'output|10.value.templates[].drawings', says: 'each drawing id once' },
+    desk_comparisons_holds: {
+      at: ['output|11.value.chart.compare', 'output|11.value.chart.panels{value}.compare'],
+      says: 'each compared market once, never the market itself',
+    },
+    desk_drawings_holds: {
+      at: ['output|11.value.chart.drawings{value}', 'output|11.value.chart.panels{value}.drawings{value}'],
+      says: 'each drawing id once',
+    },
+    desk_studies_holds: {
+      at: ['output|11.value.chart.studies', 'output|11.value.chart.panels{value}.studies'],
+      says: 'each indicator id once',
+    },
+    desk_chart_panels_holds: { at: 'output|11.value.chart.panels', says: 'too many charts' },
+    desk_interval_favourites_holds: { at: 'output|11.value.chart.intervalFavourites', says: 'each interval once' },
+    desk_keys_holds: { at: 'output|11.value.keys', says: 'each key one its action may take; each key held by one action' },
+    desk_sorts_holds: { at: 'output|11.value.sorts', says: 'too many tables' },
   },
   samples: [
     { verdict: 'accept', input: { namespace: 'USDC', value: {}, ifVersion: 1, clientRequestId: 'USDC' } },

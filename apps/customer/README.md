@@ -6,7 +6,7 @@ The customer app (Vite and React). Rules for the whole repo are in the root `AGE
 
 ## Where screens and rooms go
 
-A top-level screen whose id is in `apps/customer/src/app/screens.ts` goes in `apps/customer/src/screens/<id>/index.tsx`. Every other room goes in `apps/customer/src/features/<area>/`, routed from that area's routes file (`rooms.tsx` in money, `<Area>Routes.tsx` elsewhere); feature-registry status is proof state (blocked = reachable, not yet proven live), never visibility. The merchant portal is `apps/customer/src/features/pay/portal/`. Add a new screen id to `ScreenId` in `apps/customer/src/app/screen-types.ts` first.
+Every room goes in `apps/customer/src/features/<area>/`; a top-level screen whose id is in `apps/customer/src/app/screens.ts` is its feature's `screen/` folder (`apps/customer/src/features/<id>/screen/index.tsx`; the ones `tooling/shape/feature-folders.mjs` lists as waiting stay in `apps/customer/src/screens/<id>/`). A room is routed from that area's routes file (`rooms.tsx` in money, `<Area>Routes.tsx` elsewhere); feature-registry status is proof state (blocked = reachable, not yet proven live), never visibility. The merchant portal is `apps/customer/src/features/pay/portal/`. Add a new screen id to `ScreenId` in `apps/customer/src/app/screen-types.ts` first.
 
 ## Types from the contracts
 

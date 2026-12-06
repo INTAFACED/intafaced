@@ -111,4 +111,30 @@ describe('SqlVenueAlgoStore on Postgres (trade.user_venue_algo_orders)', () => {
     );
     expect((await store.live()).map((x) => x.id)).toContain(r.id);
   });
+
+  it('claims a slice as sending and holds cancelling as live until cancelled, with only one writer winning a claim vs cancel race', async () => {
+    const r = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000a5', 'twap-4'));
+    const later = new Date(at.getTime() + 1000);
+    const [claimed, cancelled] = await Promise.all([
+      store.update(r, { status: 'sending' }, later),
+      store.update(r, { status: 'cancelled' }, later),
+    ]);
+    expect([claimed, cancelled].filter((x) => x !== null)).toHaveLength(1);
+
+    const r2 = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000a6', 'twap-5'));
+    const sending = await store.update(r2, { status: 'sending' }, new Date());
+    expect(sending?.status).toBe('sending');
+    expect((await store.live()).map((x) => x.id)).toContain(r2.id);
+
+    const cancelling = await store.update(sending!, { status: 'cancelling' }, new Date());
+    expect(cancelling?.status).toBe('cancelling');
+    expect((await store.live()).map((x) => x.id)).toContain(r2.id);
+
+    const done = await store.update(cancelling!, { status: 'cancelled', nextSlice: 1 }, new Date());
+    expect(done).toMatchObject({ status: 'cancelled', nextSlice: 1 });
+    expect((await store.live()).map((x) => x.id)).not.toContain(r2.id);
+    await expect(db!.sql`UPDATE trade.user_venue_algo_orders SET status = 'sending' WHERE id = ${r2.id}`).rejects.toThrow(
+      /only a live order changes/,
+    );
+  });
 });

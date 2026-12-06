@@ -5,7 +5,7 @@ const privateKey = z.string().regex(/^0x[0-9a-f]{64}$/);
 /** A tab's own order-ticket lane under one key: '' for the tab that made it, `1`, `1.2`, … for tabs it was handed to. */
 const lane = z.string().regex(/^(?:[1-9]\d*(?:\.[1-9]\d*)*)?$/);
 
-/** The session key as this tab keeps it in sessionStorage (trading-session.ts): a browser record, never a service answer. */
+/** The session key as this tab keeps it in memory (trading-session.ts): a browser record, never a service answer. */
 export const heldSchema = z.object({
   address,
   privateKey,
@@ -32,3 +32,6 @@ export const keyAskSchema = z.object({ type: z.literal('ask'), ask: hex(16), use
 export const keyGiveSchema = z.object({ type: z.literal('give'), ask: hex(16), iv: hex(12), sealed: z.string().regex(/^[0-9a-f]+$/) });
 /** What a sealed answer holds: the key, and the asker's own lane under it. */
 export const keyGivenSchema = z.object({ privateKey, lane });
+
+/** An order sent with no definite answer yet, kept outside memory with no key material so a reload can read it back. */
+export const uncertainOrderSchema = z.object({ key: z.string().min(1), owner: address });

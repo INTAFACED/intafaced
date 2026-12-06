@@ -152,10 +152,18 @@ export const PAY_MERCHANT_CATALOG_PRODUCTS_CREATE = defineProcedure({
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
   refusals: {},
   input: productCreateInputSchema,
+  checks: {
+    statement_descriptor_holds: { at: 'input.statementDescriptor', says: 'trimmed, 5 to 22 characters, a letter, none of < > \\ \' " *' },
+  },
   output: z.object({ product: productSchema, replayed: z.boolean() }).strict(),
   samples: [
     { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', name: 'USDC', type: 'physical' } },
     { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'statement_descriptor_holds',
+      input: { requestId: '11111111-1111-4111-8111-111111111111', name: 'USDC', type: 'physical', statementDescriptor: ' SHOP<1 ' },
+    },
   ],
 });
 

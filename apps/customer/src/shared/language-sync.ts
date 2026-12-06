@@ -7,23 +7,13 @@
  * sign-in. A refused or unsent write leaves the device copy as it is and reports `not-saved`. An account with no language chosen
  * changes nothing on this device, and the display currency the account holds is sent back as it was read.
  */
-// hand-declared-ok: svc-identity declares the account.display answer in its router, and packages/contracts has no browser-safe schema for it
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from './api';
 import { canonicalUiLocale, type UiLocale } from './locale';
 import type { ViewSyncStatus } from './view-sync';
 import { callAs } from './api';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
-
-export const ACCOUNT_DISPLAY_NAMESPACE = 'account.display' as const;
-
-const displaySchema = z
-  .object({
-    namespace: z.literal(ACCOUNT_DISPLAY_NAMESPACE),
-    version: z.number().int(),
-    value: z.object({ locale: z.string().nullable(), displayCurrency: z.string().nullable() }).strict().nullable(),
-  })
-  .strict();
+import { ACCOUNT_DISPLAY_NAMESPACE, displaySchema } from '@intafaced/contracts/customer-shared-language-sync';
 const storedSchema = displaySchema.extend({ outcome: z.literal('stored') });
 type Stored = z.infer<typeof displaySchema>['value'];
 

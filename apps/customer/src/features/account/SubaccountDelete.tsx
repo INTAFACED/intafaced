@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -8,6 +8,7 @@ import { subAccountDeleteCopy as copy } from './sub-account-delete-copy';
 import { BLOCKER_KEYS, DELETE_REFUSAL_KEYS, deleteStepUp, isSixDigits } from './sub-account-delete';
 import { confirmWithStepUp } from './security-step-up';
 import { IDENTITY_SUB_ACCOUNTS_DELETE_CHECK, IDENTITY_SUB_ACCOUNTS_DELETE } from '@intafaced/contracts/identity-sub-accounts-procedures';
+import { useMounted } from '../../shared/outside';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -22,13 +23,7 @@ export function SubaccountDelete({ subAccountId, onDeleted }: { subAccountId: st
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failed | null>(null);
   const [problem, setProblem] = useState(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const check = useResource(
     (signal) =>
       userId && asking

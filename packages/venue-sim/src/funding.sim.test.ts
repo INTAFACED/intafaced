@@ -106,7 +106,7 @@ describe('TEST venue funding (J-derivatives-08)', () => {
     expect(paid).toMatchObject({ symbol: 'XFND-PERP', side: 'long', asset: 'USDC' });
     expect(formatAmount(paid!.amount)).toBe('-0.0125');
     expect(formatAmount(paid!.size)).toBe('10');
-    expect(formatAmount(paid!.markPrice)).toBe('100');
+    expect(paid!.markPrice === null ? null : formatAmount(paid!.markPrice)).toBe('100');
     const [received] = (await w.sim.fundingPayments(w.makerAccount, w.since)).value;
     expect(formatAmount(received!.amount)).toBe('0.0125');
     expect(await w.margin(w.main)).toBe(add(before.person, paid!.amount));
@@ -179,6 +179,32 @@ describe('TEST venue funding (J-derivatives-08)', () => {
     const m = await w.market();
     expect(m.index).toEqual({ known: false });
     expect(m.funding.known && m.funding.value.inputs).toEqual({ known: false });
+  });
+
+  it('pays funding only from what the position holds: repeated settlements never leave its margin below zero (#9962)', async () => {
+    const w = await world();
+    w.sim.setMark('XFND-PERP', a('110'));
+    for (let i = 0; i < 5; i += 1) w.sim.settleFunding('XFND-PERP');
+    const usdc = (await w.sim.balances(w.main)).value.find((b) => b.asset === 'USDC')!;
+    expect(usdc.locked).toBe(a('0'));
+    expect(await w.margin(w.main)).toBe(a('0'));
+    const paid = (await w.sim.fundingPayments(w.main, w.since)).value.reduce((sum, f) => add(sum, f.amount), a('0'));
+    expect(paid).toBe(a('-200'));
+  });
+
+  it('a period whose payer is capped at its margin shares only what was paid, and books no row for nothing paid (#11726)', async () => {
+    const w = await world();
+    w.sim.setMark('XFND-PERP', a('110'));
+    // 10 × 110 × 0.04 = 44 a period against the long's 200 of margin: four full periods, a fifth capped at 24, then none.
+    const closed = Array.from({ length: 6 }, () => w.sim.settleFunding('XFND-PERP').payments);
+    expect(closed).toEqual([2, 2, 2, 2, 2, 0]);
+    const paid = (await w.sim.fundingPayments(w.main, w.since)).value.map((f) => formatAmount(f.amount));
+    const received = (await w.sim.fundingPayments(w.makerAccount, w.since)).value.map((f) => formatAmount(f.amount));
+    expect(paid).toEqual(['-44', '-44', '-44', '-44', '-24']);
+    expect(received).toEqual(['44', '44', '44', '44', '24']);
+    // The venue's booked funding on the market nets to zero in every period, the capped one included.
+    const all = [...paid, ...received].map((x) => a(x)).reduce((sum, x) => add(sum, x), a('0'));
+    expect(all).toBe(a('0'));
   });
 
   it('refuses funding controls on a market that settles none', async () => {

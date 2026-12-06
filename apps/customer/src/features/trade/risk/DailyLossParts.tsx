@@ -13,6 +13,7 @@ import {
   type CountedDailyLoss,
 } from './daily-loss-source';
 import { dailyLossCopy } from './daily-loss-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof dailyLossCopy.useCopy>['t'];
 const LIMIT_RE = /^[0-9]+(\.[0-9]+)?$/;
@@ -24,7 +25,7 @@ function useWhen(): (iso: string) => string {
     (iso: string) => {
       try {
         const zone = timeZone === 'UTC' ? 'UTC' : timeZone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-        const text = new Intl.DateTimeFormat('en-GB', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+        const text = dateTimeFormatter({ timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }, 'en-GB').format(new Date(iso));
         return zone ? `${text} ${timeZone}` : text;
       } catch {
         return iso;
@@ -239,8 +240,11 @@ function RuleForm({
   );
 }
 
-/** The desk's line once today's loss has reached the limit in force (or could not be read with one on); nothing while off. */
-export function DeskDailyLoss({ view }: { view: CountedDailyLoss | null }) {
+/**
+ * The desk's line once today's loss has reached the limit in force (or could not be read with one on); nothing while off.
+ * On the ticket and in the Account panel, each with its own name; its link opens the settings' Daily loss limit page.
+ */
+export function DeskDailyLoss({ view, where = 'ticket' }: { view: CountedDailyLoss | null; where?: 'ticket' | 'account' }) {
   const { t } = dailyLossCopy.useCopy();
   const when = useWhen();
   const active = view?.active ?? null;
@@ -248,9 +252,10 @@ export function DeskDailyLoss({ view }: { view: CountedDailyLoss | null }) {
   const asset = view.asset;
   const limit = amount(active.limit);
   const loss = view.today.loss;
+  const testId = where === 'account' ? 'daily-loss-account' : 'daily-loss-desk';
   if (loss === null)
     return (
-      <p role="alert" className="lt-callout" data-testid="daily-loss-desk" data-state="unread">
+      <p role="alert" className="lt-callout" data-testid={testId} data-state="unread">
         {t('deskUnread', { limit, asset, venue: view.venue.name })} <a href="/trade/risk/rules">{t('openRules')}</a>
       </p>
     );
@@ -259,7 +264,7 @@ export function DeskDailyLoss({ view }: { view: CountedDailyLoss | null }) {
     <p
       role="alert"
       className="lt-callout"
-      data-testid="daily-loss-desk"
+      data-testid={testId}
       data-state={active.mode}
       data-loss={loss}
       data-limit={active.limit}
@@ -308,27 +313,41 @@ export function DailyLossConfirm({
   );
 }
 
-/** What the review shows when svc-trade refused an opening order on a blocking limit: the limit, today's loss and the reset. */
-export function DailyLossRefused({ view }: { view: CountedDailyLoss | null }) {
+/** The two codes svc-trade refuses an opening order with on a blocking daily loss limit; any other refusal is not this sheet's. */
+export type DailyLossRefusalCode = 'trade.daily_loss_limit_reached' | 'trade.daily_loss_unreadable';
+
+export function dailyLossRefusal(code: string | undefined): DailyLossRefusalCode | null {
+  return code === 'trade.daily_loss_limit_reached' || code === 'trade.daily_loss_unreadable' ? code : null;
+}
+
+/**
+ * What the review shows when svc-trade refused an opening order on a blocking limit: the limit, today's loss and the reset;
+ * when today's loss could not be counted (`trade.daily_loss_unreadable`), the limit and that it could not be checked.
+ */
+export function DailyLossRefused({ view, code }: { view: CountedDailyLoss | null; code: DailyLossRefusalCode }) {
   const { t } = dailyLossCopy.useCopy();
   const when = useWhen();
   if (!view || !view.active) return null;
+  const limit = amount(view.active.limit);
   return (
     <section
       role="alert"
       aria-label={t('refusedHeading')}
       data-testid="daily-loss-refused"
+      data-code={code}
       data-resets-at={view.today.resetsAt}
       className="lt-callout lt-stack-tight"
     >
       <h3 className="lt-strong">{t('refusedHeading')}</h3>
       <p>
-        {t('refusedBody', {
-          loss: view.today.loss === null ? '—' : amount(view.today.loss),
-          asset: view.asset,
-          limit: amount(view.active.limit),
-          time: when(view.today.resetsAt),
-        })}
+        {code === 'trade.daily_loss_unreadable'
+          ? t('refusedUnreadable', { limit, asset: view.asset })
+          : t('refusedBody', {
+              loss: view.today.loss === null ? '—' : amount(view.today.loss),
+              asset: view.asset,
+              limit,
+              time: when(view.today.resetsAt),
+            })}
       </p>
     </section>
   );

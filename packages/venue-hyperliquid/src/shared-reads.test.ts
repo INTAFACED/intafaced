@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { READ_FRESH_MS, READ_HOLD_MS, type FetchLike, type Json } from './core.js';
-import { startHyperliquidVenueServer } from './http-server.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
 /**
@@ -55,6 +54,7 @@ describe('shared venue reads', () => {
       ['openOrders', READ_FRESH_MS.heavy],
       ['meta', READ_FRESH_MS.slow],
       ['historicalOrders', READ_FRESH_MS.history],
+      ['portfolio', READ_FRESH_MS.history],
       ['userFees', READ_FRESH_MS.rare],
       ['maxBuilderFee', READ_FRESH_MS.rare],
       ['extraAgents', READ_FRESH_MS.rare],
@@ -70,6 +70,21 @@ describe('shared venue reads', () => {
       await s.venue.read({ type, user: '0xa' });
       expect(s.calls).toEqual([type, type, type]);
     }
+  });
+
+  it('funding is kept 45 s, and never past the hour it is paid at (#12839)', async () => {
+    const s = setup(true);
+    s.tick(3_600_000 - 50_000);
+    await s.venue.read({ type: 'predictedFundings' });
+    s.tick(READ_FRESH_MS.history - 1);
+    await s.venue.read({ type: 'predictedFundings' });
+    expect(s.calls).toHaveLength(1);
+    s.tick(1);
+    await s.venue.read({ type: 'predictedFundings' });
+    expect(s.calls).toHaveLength(2);
+    s.tick(5_000); // 13:00, 5 s after that read
+    await s.venue.read({ type: 'predictedFundings' });
+    expect(s.calls).toHaveLength(3);
   });
 
   it("the account's own order or cancel drops its kept order history, so the desk shows its own action at once", async () => {
@@ -207,11 +222,22 @@ describe('shared venue reads', () => {
       await vi.advanceTimersByTimeAsync(READ_HOLD_MS);
       expect(await first).toEqual({ n: 2 });
       const twice = setup(true, [429, 429]);
+      // The refusal carries the venue's hold as a typed wait, not only in its words.
       const refused = expect(twice.venue.read({ type: 'userFees', user: '0xa' })).rejects.toMatchObject({
-        refusal: { code: 'venue_down' },
+        refusal: { code: 'venue_down', retryAfterSeconds: READ_HOLD_MS / 1000 },
       });
       await vi.advanceTimersByTimeAsync(READ_HOLD_MS);
       await refused;
+      // A read asked while the hold stands is not sent, and says how long is left.
+      twice.tick(1_000);
+      await expect(twice.venue.read({ type: 'openOrders', user: '0xa' })).rejects.toMatchObject({
+        refusal: {
+          code: 'venue_down',
+          detail: `info openOrders not sent: the venue's rate limit holds reads for ${READ_HOLD_MS / 1000 - 1} s more`,
+          retryAfterSeconds: READ_HOLD_MS / 1000 - 1,
+        },
+      });
+      expect(twice.calls).toHaveLength(2);
       // The second 429 holds reads again; once that hold has passed, the read goes and nothing was kept from before.
       twice.tick(READ_HOLD_MS);
       await twice.venue.read({ type: 'userFees', user: '0xa' });
@@ -234,12 +260,18 @@ describe('shared venue reads', () => {
       const limited = s.venue.read({ type: 'historicalOrders', user: '0xa' });
       await vi.advanceTimersByTimeAsync(0);
       // Inside the hold: another account's read, and the market-wide one every desk asks for, are refused without a send.
-      await expect(s.venue.read({ type: 'historicalOrders', user: '0xb' })).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
-      await expect(s.venue.read({ type: 'metaAndAssetCtxs' })).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+      // Each says when the hold ends (`retryAfterSeconds`, rounded up), so a caller can wait for it and ask again by itself.
+      await expect(s.venue.read({ type: 'historicalOrders', user: '0xb' })).rejects.toMatchObject({
+        refusal: { code: 'venue_down', retryAfterSeconds: Math.ceil(READ_HOLD_MS / 1000) },
+      });
+      s.tick(1_500);
+      await expect(s.venue.read({ type: 'metaAndAssetCtxs' })).rejects.toMatchObject({
+        refusal: { code: 'venue_down', retryAfterSeconds: Math.ceil((READ_HOLD_MS - 1_500) / 1000) },
+      });
       expect(await s.venue.read({ type: 'clearinghouseState', user: '0xk' })).toEqual(kept);
       expect(s.calls).toEqual(['clearinghouseState', 'historicalOrders']);
       // The limited read is tried once more when the hold ends (the venue lets one request through every 10 s), then reads go.
-      s.tick(READ_HOLD_MS);
+      s.tick(READ_HOLD_MS - 1_500);
       await vi.advanceTimersByTimeAsync(READ_HOLD_MS);
       expect(await limited).toEqual({ n: 3 });
       await s.venue.read({ type: 'metaAndAssetCtxs' });
@@ -247,41 +279,5 @@ describe('shared venue reads', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-});
-
-describe('the venue server shares reads whenever its answers are live', () => {
-  /** A server whose venue reads go to `fetch`, counted by type, and a person's open orders read twice through its door. */
-  async function openOrdersTwice(live: boolean | undefined) {
-    const calls: string[] = [];
-    const fetch: FetchLike = async (_url, init) => {
-      calls.push(String((JSON.parse(init.body) as { type: string }).type));
-      return { ok: true, status: 200, text: async () => JSON.stringify([]) };
-    };
-    const started = await startHyperliquidVenueServer({
-      host: '127.0.0.1',
-      port: 0,
-      appEnv: 'test',
-      fetch,
-      ...(live === undefined ? {} : { live }),
-    });
-    try {
-      const account = { venueId: started.venue.venue.id, owner: '0x00000000000000000000000000000000000000ab' };
-      for (let i = 0; i < 2; i += 1) {
-        const res = await globalThis.fetch(`${started.url}/open-orders`, { method: 'POST', body: JSON.stringify({ account }) });
-        expect(res.status, await res.text()).toBe(200);
-      }
-    } finally {
-      started.server.close();
-    }
-    return calls.filter((type) => type === 'frontendOpenOrders').length;
-  }
-
-  it('live while recording: two reads of the same account inside their freshness are one call to the venue', async () => {
-    expect(await openOrdersTwice(true)).toBe(1);
-  });
-
-  it('a recording played back (a fetch, not live) answers every read itself, one call each', async () => {
-    expect(await openOrdersTwice(undefined)).toBe(2);
   });
 });

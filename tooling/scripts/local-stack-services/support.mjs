@@ -119,11 +119,13 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN }) => ({
     SUPPORT_GUEST_ADDRESS_KEY: secrets.supportGuestAddress,
     // LOCAL TEST only, labelled in the same file: the guest link lifetime, the per-address limit and its window, and how
     // long a guest's address is kept. Production stays blank and every guest request refuses by name until the owner sets
-    // them. `LOCAL_STACK_SUPPORT_GUEST_RATE=off` leaves the limit blank (J-support-public-03 #5), and
-    // `LOCAL_STACK_SUPPORT_GUEST_LINK_TTL=1` makes links last one minute, so an expired one can be used (#7).
-    SUPPORT_GUEST_LINK_TTL_MINUTES: /^[1-9][0-9]*$/.test(process.env.LOCAL_STACK_SUPPORT_GUEST_LINK_TTL ?? '')
-      ? process.env.LOCAL_STACK_SUPPORT_GUEST_LINK_TTL
-      : '30',
+    // them. `LOCAL_STACK_SUPPORT_GUEST_RATE=off` leaves the limit blank (J-support-public-03 #5). An expired link (#7)
+    // is a request aged through the TEST age door, below.
+    SUPPORT_GUEST_LINK_TTL_MINUTES: '30',
+    // The TEST age door (packages/service-kit test-age.ts): a journey makes one guest request's link expire now instead of
+    // waiting it out (J-support-public-03 #7). svc-support refuses to start with it outside APP_ENV dev/test or under
+    // NODE_ENV=production.
+    TEST_AGE_DOOR: 'on',
     ...(process.env.LOCAL_STACK_SUPPORT_GUEST_RATE === 'off'
       ? {}
       : { SUPPORT_GUEST_RATE_LIMIT: '3', SUPPORT_GUEST_RATE_WINDOW_SECONDS: '3600' }),

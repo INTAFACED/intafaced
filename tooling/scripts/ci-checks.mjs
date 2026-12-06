@@ -133,7 +133,8 @@ export function ciNode(
       };
 }
 
-const git = (args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const git = (args) =>
+  execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
 
 function changedFiles(mergeBase) {
   const tracked = git(['diff', '--name-only', '--no-renames', mergeBase]);
@@ -455,7 +456,7 @@ export async function runCiChecks({ base = 'origin/main', list = false, log = co
     notChecked.push(gates.notChecked);
     log(`  ~ gates: ${gates.notChecked}`);
   } else step('gates', gates.ok, 'a doctrine gate (above)');
-  // CI's gates job also runs Look drift with main's rules (ci.yml "Look drift (rules from main)"), which needs only git.
+  // CI's Rules from main job also runs Look drift (ci.yml "Look drift (rules from main)"), which needs only git.
   // Its other guards (test-diff, journey baseline, journey list, the reach map) read the pull request or a token: CI's.
   let drift = null;
   try {
@@ -470,7 +471,7 @@ export async function runCiChecks({ base = 'origin/main', list = false, log = co
     : join(ROOT, 'tooling/ci/look-drift.mjs');
   if (drift) writeFileSync(driftScript, drift);
   const look = existsSync(driftScript) ? run('node', [driftScript], { env: { ...baseEnv, GUARD_BASE: mergeBase } }) : { status: 0 };
-  step('look drift', look.status === 0, 'a look baseline changed (above)');
+  step('look drift', look.status === 0, 'a raw look value or physical side on a changed line (above)');
 
   const pattern = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts['format:check']?.match(/\{([^}]+)\}/);
   if (!pattern) step('format', false, "package.json's format:check changed shape: run `pnpm format:check`");

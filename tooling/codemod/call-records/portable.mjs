@@ -394,18 +394,34 @@ function wordsIn(q, node, env) {
       env.read = true;
       return env.get(node.name);
     }
-    const b = bindingOf(q, node, node.name);
-    if (b.kind === 'var' && b.declaration.kind === 'const' && b.declarator.id.type === 'Identifier') node = b.declarator.init;
-    else if (b.kind === 'import' && !b.typeOnly && b.from.startsWith('.')) {
-      const file = resolveRelative(q.file, b.from);
-      if (!file) return undefined;
-      q = load(file);
-      const d = top(q, b.imported);
-      if (!(d.kind === 'var' && d.declaration.kind === 'const' && d.declarator.id.type === 'Identifier')) return undefined;
-      node = d.declarator.init;
-    } else return undefined;
+    const held = constHeld(q, node);
+    if (!held) return undefined;
+    ({ q, node } = held);
   }
   return undefined;
+}
+
+/** What a const name holds (`restrictedOnlyMessage`), declared in its file or imported from a relative one; else undefined. */
+function constHeld(q, node) {
+  const b = bindingOf(q, node, node.name);
+  if (b.kind === 'var' && b.declaration.kind === 'const' && b.declarator.id.type === 'Identifier') return { q, node: b.declarator.init };
+  if (!(b.kind === 'import' && !b.typeOnly && b.from.startsWith('.'))) return undefined;
+  const file = resolveRelative(q.file, b.from);
+  if (!file) return undefined;
+  const from = load(file);
+  const d = top(from, b.imported);
+  if (!(d.kind === 'var' && d.declaration.kind === 'const' && d.declarator.id.type === 'Identifier')) return undefined;
+  return { q: from, node: d.declarator.init };
+}
+
+/** A refine's second argument's words: its message, or the `{ message }` / `{ error }` it is given, written in place or held in a const. */
+function refineWords(q, msg, env) {
+  for (let i = 0; msg?.type === 'Identifier' && !env?.has(msg.name) && i < 5; i++) {
+    const held = constHeld(q, msg);
+    if (!held || (held.node?.type !== 'ObjectExpression' && held.node?.type !== 'Identifier')) break;
+    ({ q, node: msg } = held);
+  }
+  return msg?.type === 'ObjectExpression' ? messageOf(q, msg, env) : wordsIn(q, msg, env);
 }
 
 /** A refine's or an issue's own words: zod 4 writes them as `error`, zod 3 (and older code here) as `message`. */
@@ -473,7 +489,7 @@ function refinementOf(target, doorNames) {
     }
     if (m.name !== 'refine') continue;
     const msg = m.call.arguments[1];
-    const words = msg?.type === 'ObjectExpression' ? messageOf(found.q, msg, env) : wordsIn(found.q, msg, env);
+    const words = refineWords(found.q, msg, env);
     if (!words) {
       const fn = m.call.arguments[0];
       const doorName = fn && msg === undefined ? doorNames?.get(squash(text(found.q, fn))) : undefined;
@@ -530,7 +546,7 @@ function superRefineWords(q, fn, env) {
     if (prop === 'push' && n.callee.object.type === 'MemberExpression' && n.callee.object.property?.name === 'issues') unnamed = true;
     if (prop !== 'addIssue') return;
     const arg = unwrap(n.arguments[0]);
-    const words = arg?.type === 'ObjectExpression' ? messageOf(q, arg, env) : wordsIn(q, arg, env);
+    const words = refineWords(q, arg, env);
     if (words === undefined) unnamed = true;
     else if (!says.includes(words)) says.push(words);
   });
@@ -577,7 +593,12 @@ export function plan(skipped, recordFiles, { door = false, doorNames } = {}) {
       const root = side === 'input' ? 'input' : parsed.label;
       const steps = f.at.startsWith(root) ? stepsOf(f.at, root) : undefined;
       let target = start && steps ? { q: start.q, n: start.n } : undefined;
-      for (const step of steps ?? []) target = target && down(target.q, target.n, step);
+      // An element or an option has no key of its own: it keeps the key its list sits under (`extraDocuments[]`), so its
+      // check is named by that key, not as an answer.
+      for (const step of steps ?? []) {
+        const next = target && down(target.q, target.n, step);
+        target = next && { ...next, prop: next.prop ?? target.prop };
+      }
       if (target && side && f.construct === REFINEMENT) {
         // A refinement stays where it is and is named in the record, in its own words: an answer's in `outputChecks`, an
         // input's in `checks` (samples.mjs then finds the input that check alone refuses).

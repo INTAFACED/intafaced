@@ -346,6 +346,11 @@ function patternOf(schema) {
 
 /** Ensures every parent container along `steps` exists in `v`, filling missing optional/null parents from `schema`. */
 function ensurePath(v, schema, steps) {
+  // An empty list whose element is where the check sits gets one element, so a value can be tried there.
+  if (steps.length === 1 && steps[0] === '[]' && Array.isArray(v) && !v.length) {
+    const item = candidates(schemaStep(schema, '[]'), 1)[0];
+    return item === undefined ? v : [item];
+  }
   if (steps.length <= 1 || !schema) return v;
   const [step, ...rest] = steps;
   if (step === '[]') {

@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import type { Resource } from '../../shared/resource';
@@ -38,12 +37,7 @@ import { ACADEMY_RESIDENCY_PAY_QUOTE } from '@intafaced/contracts/academy-reside
 import { callAs } from '../../shared/api';
 import { ACADEMY_AMBASSADOR_BADGE } from '@intafaced/contracts/academy-ambassador-badge-procedures';
 import { ACADEMY_LEAVE_CERT_PATH } from '@intafaced/contracts/academy-leave-cert-path-procedures';
-
-const badge = z.object({
-  userId: z.string().guid(),
-  isAmbassador: z.boolean(),
-  status: z.enum(['active', 'frozen']).nullable(),
-});
+import { badge } from '@intafaced/contracts/customer-more-academyprogrammeoverview';
 
 /** Programme depth from real answers, drawn with the kit: path enrolment, prerequisites, grants, ambassador status and residency pay state. */
 export function AcademyProgrammeOverview({ action }: { action: ProgrammeAction }) {

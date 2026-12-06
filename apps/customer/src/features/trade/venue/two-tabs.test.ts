@@ -112,6 +112,7 @@ describe('two tabs of one tester share the one session key', () => {
       sessions: { start: vi.fn<SessionStartDeps['sessions']['start']>() },
       submit: vi.fn<SessionStartDeps['submit']>(),
       sign: vi.fn<SessionStartDeps['sign']>(),
+      connect: vi.fn<SessionStartDeps['connect']>(),
       userId: 'user-1',
       owner: OWNER,
       current: { ...liveView(keyA.address), actionKey: SESSION },

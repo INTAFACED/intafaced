@@ -18,6 +18,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-30, "I see the builder-fee approval I gave INTAFACED, revoke it, and know why an approval can fail", in
 // the running app against the stack's two TEST venue simulators (LOCAL_STACK_USER_VENUE=two). One test per step, titled
@@ -441,9 +442,11 @@ async function smallOrder(venue) {
 async function reviewLong(page, { size, worst }) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill(size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill(worst);
+  await moreOrderOptions(ticket);
   await ticket.getByRole('combobox', { name: 'Margin asset', exact: true }).selectOption('USDC');
   await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
   const sheet = page.getByTestId('venue-route-review');

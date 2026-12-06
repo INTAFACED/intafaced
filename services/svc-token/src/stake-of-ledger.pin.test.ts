@@ -5,6 +5,7 @@ import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { recordingSql } from './sql-recorder.testkit.js';
 import { TokenService } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const STAKE_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -24,7 +25,7 @@ async function serviceWith(active: Array<{ id: string; amount: string }>) {
     await ledger.post(recipes.stake({ stakeId, userId: USER, assetId: 'IFC', amount: amt(amount), tier: 'flex' }));
   }
   const { sql, queries } = recordingSql((q) => (q.text.includes('FROM token.stakes') ? active : []));
-  const token = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+  const token = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
     emission: DEFAULT_EMISSION_PARAMS,
     buyback: DEFAULT_BUYBACK_PARAMS,

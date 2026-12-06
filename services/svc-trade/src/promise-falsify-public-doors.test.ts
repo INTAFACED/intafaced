@@ -476,7 +476,7 @@ describe('D26-P2-01a public doors — copy refuse invent §8 rates / jurisdictio
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '100',
       maxAggregateExposure: '1000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
       clientRequestId: 'test-request-blank-region',
     });
 
@@ -501,7 +501,7 @@ describe('D26-P2-01a public doors — copy refuse invent §8 rates / jurisdictio
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '100',
       maxAggregateExposure: '1000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     const closed = new CopyService(new MemoryLedger(), {
       feeShareLaw: publishedFee,
@@ -534,7 +534,7 @@ describe('D26-P2-01a public doors — copy refuse invent §8 rates / jurisdictio
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '100',
       maxAggregateExposure: '1000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     const { app } = await mountTrpc({ copy });
 
@@ -719,7 +719,7 @@ describe('D26-P2-01a spine reprove — malformed / unset over mounted doors', ()
       permittedMarkets: [],
       maxNotionalPerOrder: '100',
       maxAggregateExposure: '1000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
 
     expect(statusCode).toBe(400);

@@ -3,6 +3,7 @@
  * The asset ids, provider and numbers below are TEST fixtures, not an owner desk law.
  */
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
@@ -73,7 +74,7 @@ describe('a desk request is for an asset on the list (CB-otc-11)', () => {
     const store = new CountingStore();
     const counts = { stakeReads: 0 };
     const svc = new OtcDeskService(
-      new MemoryLedger(),
+      tradeLedgerOver(new MemoryLedger()),
       {
         stakeOf: async () => {
           counts.stakeReads += 1;

@@ -19,6 +19,7 @@ import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } 
 import { memoryMarkBook } from './mark-source.js';
 import { StubEmailProof } from '../spot/testing.js';
 import { tradeEnvWith } from './testing/doors.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 interface FuturesTestSeed {
   SeedRefusal: new (message: string) => Error;
@@ -170,7 +171,7 @@ describe('open with a blank leverage cap', () => {
       throw new Error(`unexpected sql ${text}`);
     }) as ConstructorParameters<typeof PositionService>[0];
     const ledger = new MemoryLedger();
-    const positions = new PositionService(sql, ledger, {
+    const positions = new PositionService(sql, tradeLedgerOver(ledger), {
       emailProof: new StubEmailProof(),
       marks: memoryMarkBook().source(),
       profitSource: profitSourceFromConfig(formatAccountRef(recipeProfitFundingAccount('USDT'))),

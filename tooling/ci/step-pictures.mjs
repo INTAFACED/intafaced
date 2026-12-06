@@ -28,6 +28,7 @@ import { pathToFileURL } from 'node:url';
 import { DEFER_MARK, TOUCH_JOB } from './main-first.mjs';
 import { downloadShards, pause } from './shard-download.mjs';
 import { countCall } from './api-count.mjs';
+import { RESET_MAX_MIN, ghReset, isBudgetText, resetWait } from './api-budget.mjs';
 import { carriedHeads } from './journey-carry.mjs';
 import { makeIo } from './journey-seal.mjs';
 
@@ -225,10 +226,31 @@ export function waitOver({ steps, pictures, runs }) {
  * One poll of the wait (#11343): the journeys runs on the head and on each earlier commit it carries (journey-carry.mjs
  * carriedHeads, the seal's own rule: nothing a journeys run executes changed since, so that run proves the head's steps
  * and holds their pictures), each finished one not deferred fetched, then waitOver over all of them. `io`: { runsOn(sha),
- * carried() -> shas, deferred(run), fetch(run) }. `state` keeps the carried heads once read; a failed read of them is
- * tried again on the next poll, and until then only the head's own runs count.
+ * carried() -> shas, deferred(run), fetch(run), reset() -> the core budget's reset in epoch seconds }. `state` keeps the
+ * carried heads once read; a failed read of them is tried again on the next poll, and until then only the head's own runs
+ * count.
+ *
+ * A poll stopped by the repository's spent hourly API budget (api-budget.mjs isBudgetText) answers `{ over: false, why,
+ * resetAt }` instead of throwing, so the wait holds until that reset (project-state#4453: on 4 and 5 Dec every Proof read
+ * that left its steps NOT READ, #13159, #13499, #13559 and #13795, had its budget spent mid-wait and gave up at 50 minutes
+ * before the reset, while the pictures were on the run all along). Any other failure throws, as before.
  */
 export async function pollOnce({ sha, steps, picDir, io, state }) {
+  try {
+    return await pollRuns({ sha, steps, picDir, io, state });
+  } catch (e) {
+    const text = `${e?.message ?? e}\n${e?.stderr ?? ''}`;
+    if (!isBudgetText(text)) throw e;
+    let resetAt = null;
+    try {
+      resetAt = Number(await (io.reset ?? ghReset)()) || null;
+    } catch {}
+    const at = resetAt ? ` until ${new Date(resetAt * 1000).toISOString().slice(11, 16)} UTC` : '';
+    return { over: false, why: `GitHub's hourly API budget is spent${at}; waiting for its reset`, resetAt };
+  }
+}
+
+async function pollRuns({ sha, steps, picDir, io, state }) {
   if (!state.carried) {
     try {
       state.carried = [...new Set((await io.carried()).filter((c) => c !== sha))];
@@ -246,6 +268,17 @@ export async function pollOnce({ sha, steps, picDir, io, state }) {
   return waitOver({ steps, pictures: picturesIn(picDir), runs });
 }
 
+/**
+ * When the wait ends and how long until the next poll, after a poll that answered `v` (pure). A poll a spent budget stopped
+ * (`v.resetAt`, pollOnce) holds the wait past its own minutes until that reset, at most RESET_MAX_MIN away
+ * (project-state#4453), and the next poll is the first after it: polling a spent budget only fills the log. Else a minute.
+ */
+export function nextPoll(until, v, now = Date.now()) {
+  const toReset = v?.resetAt ? resetWait(v.resetAt, { now, maxMin: RESET_MAX_MIN }) : null;
+  if (toReset === null) return { until, sleep: 60_000 };
+  return { until: Math.max(until, now + toReset), sleep: Math.max(60_000, toReset) };
+}
+
 /** The pull request's number: the event's (the Proof read job runs on `pull_request`), else PR_NUMBER. */
 function pullNumber(env) {
   try {
@@ -261,7 +294,7 @@ async function waitForPictures(readDir, picDir, env = process.env) {
   const repo = env.GITHUB_REPOSITORY;
   const sha = env.HEAD_SHA;
   if (!repo || !/^[0-9a-f]{40}$/.test(sha ?? '')) throw new Error('no GITHUB_REPOSITORY or HEAD_SHA');
-  const until = Date.now() + Number(env.WAIT_MINUTES ?? 50) * 60_000;
+  let until = Date.now() + Number(env.WAIT_MINUTES ?? 50) * 60_000;
   mkdirSync(picDir, { recursive: true });
   const number = pullNumber(env);
   const seal = makeIo(repo, env.GH_TOKEN ?? env.GITHUB_TOKEN);
@@ -273,6 +306,7 @@ async function waitForPictures(readDir, picDir, env = process.env) {
         : [],
     deferred: async (r) => deferred(repo, r),
     fetch: async (r) => fetchRun(repo, r, picDir),
+    reset: async () => ghReset(),
   };
   const state = {};
   for (;;) {
@@ -285,9 +319,11 @@ async function waitForPictures(readDir, picDir, env = process.env) {
     }
     if (v.over)
       return `pictures: ${v.why}${state.carried?.length ? ` (with the runs on ${state.carried.map((c) => c.slice(0, 10)).join(', ')}, which this head carries)` : ''}`;
+    const next = nextPoll(until, v);
+    until = next.until;
     if (Date.now() > until) return `pictures: waited ${env.WAIT_MINUTES ?? 50} min (${v.why}); a step with no picture reads NOT READ`;
     console.log(`waiting for pictures: ${v.why}`);
-    await new Promise((r) => setTimeout(r, 60_000));
+    await new Promise((r) => setTimeout(r, next.sleep));
   }
 }
 

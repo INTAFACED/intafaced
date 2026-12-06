@@ -941,13 +941,16 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     expect(byId).toMatchObject({ origin: 'user', originRef: null, label: 'grid-7' });
     // The labels alone, from our record (a browser reading its own orders from the venue adds them): only this
     // person's own; another person asking for the same wallet gets none.
-    expect(await d.orderLabelsOf(principal, owner)).toEqual({ labels: [{ venueClientOrderId: cloid.toLowerCase(), label: 'grid-7' }] });
+    expect(await d.orderLabelsOf(principal, owner)).toEqual({
+      labels: [{ venueClientOrderId: cloid.toLowerCase(), label: 'grid-7' }],
+      types: [{ venueClientOrderId: cloid.toLowerCase(), type: 'limit' }],
+    });
     const stranger = {
       ...principal,
       sub: '99999999-9999-4999-8999-999999999999',
       userId: '99999999-9999-4999-8999-999999999999',
     } as Principal;
-    expect(await d.orderLabelsOf(stranger, owner)).toEqual({ labels: [] });
+    expect(await d.orderLabelsOf(stranger, owner)).toEqual({ labels: [], types: [] });
     await expect(d.orderLabelsOf(principal, 'not-a-wallet')).rejects.toMatchObject({ code: 'trade.venue_request_invalid', status: 400 });
     const rec = await d.orderRecord(principal, account, cloid);
     expect(rec).toMatchObject({ venueName: sim.venue.displayName, origin: 'user', originRef: null, label: 'grid-7' });
@@ -958,5 +961,39 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       code: 'trade.order_label_invalid',
       status: 400,
     });
+  });
+
+  it('reuses the cached market list across marketBook and marketTrades instead of re-fetching /markets every call (#12448)', async () => {
+    let marketReads = 0;
+    const countingSim = new Proxy(sim, {
+      get(target, key) {
+        if (key === 'markets') {
+          return (...args: Parameters<TestVenueSimulator['markets']>) => {
+            marketReads += 1;
+            return target.markets(...args);
+          };
+        }
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const d = new UserVenueDoor({
+      connect: async () => Object.assign(countingSim, { chainId: 84532, depositRoute: null, walletReads: null }),
+      appEnv: 'test',
+      store: new InMemoryPreparedActionStore(),
+      stepUp: stepUp('approve').check,
+      builder: BUILDER,
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      now: () => new Date(Date.UTC(2026, 11, 2, 4, 0, 0)),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
+    });
+    for (let i = 0; i < 5; i += 1) {
+      await d.marketBook('BTC-USDC', 5);
+      await d.marketTrades('BTC-USDC', 10);
+    }
+    expect(marketReads).toBe(1);
+    await expect(d.marketBook('UNLISTED-USDC', 5)).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
+    expect(marketReads).toBe(1);
   });
 });

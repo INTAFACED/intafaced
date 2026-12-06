@@ -56,9 +56,13 @@ import {
   protocolVenueWalletAuthorizeInputSchema,
   protocolVenueWalletChallengeInputSchema,
   protocolVenueWalletChallengeOutputSchema,
+  protocolVenueWalletCheckInputSchema,
+  protocolVenueWalletCheckOutputSchema,
   protocolVenueWalletConnectionSchema,
   protocolVenueWalletDisconnectedOutputSchema,
   protocolVenueWalletOpenInputSchema,
+  protocolVenueWalletScreenInputSchema,
+  protocolVenueWalletScreenOutputSchema,
   protocolVenueWalletStatusOutputSchema,
 } from './protocol-venue-wallet.js';
 
@@ -71,6 +75,8 @@ import {
  */
 
 const base = { service: 'svc-protocol', module: 'protocol', transport: 'trpc' } as const;
+const serviceBase = { service: 'svc-protocol', transport: 'trpc' } as const;
+const SIGNATURE_PREPARE_SERVICES = { caller: 'service', callers: ['svc-trade'] } as const;
 
 /** Public on the Protocol plane: no sign-in, but a region the module is not served in is refused first. */
 const JURISDICTION = { caller: 'jurisdiction', module: 'protocol', plane: 'protocol' } as const;
@@ -94,8 +100,6 @@ const PAID_SIGNATURES = join(
 const ID = '00000000-0000-4000-8000-000000000001';
 const SIGNATURE = `0x${'ab'.repeat(65)}`;
 const SESSION = 'TEST-session';
-
-// ── walletSession / addressBook (`addressBookTrpcError`) ─────────────────────────────────────────────────────────
 
 const SESSION_UNSET = refuse('PRECONDITION_FAILED', 'protocol.wallet_session_unset');
 /** Every `addressBook.*` call turns its token into the owning address first. */
@@ -248,8 +252,6 @@ export const PROTOCOL_ADDRESS_BOOK_REMOVE_GROUP = defineProcedure({
   ],
 });
 
-// ── addressRisk / addressReports ─────────────────────────────────────────────────────────────────────────────────
-
 export const PROTOCOL_ADDRESS_RISK_READ = defineProcedure({
   ...base,
   name: 'protocol.addressRisk.read',
@@ -284,8 +286,6 @@ export const PROTOCOL_ADDRESS_REPORTS_SUBMIT = defineProcedure({
     { verdict: 'refuse', input: { kind: 'scam' } },
   ],
 });
-
-// ── compliance (`complianceTrpc`: an unknown item is NOT_FOUND, every other refusal CONFLICT) ─────────────────────────
 
 export const PROTOCOL_COMPLIANCE_REPORTS_LIST = defineProcedure({
   ...base,
@@ -516,8 +516,6 @@ export const PROTOCOL_COMPLIANCE_NAME_TAGS_APPROVE = defineProcedure({
   ],
 });
 
-// ── venueWallet (`venueWalletTrpcError`) ─────────────────────────────────────────────────────────────────────────
-
 const VENUE_SANCTIONS = join(
   refuse('PRECONDITION_FAILED', 'protocol.wallet_sanctions_unset'),
   refuse('FORBIDDEN', 'protocol.wallet_sanctioned'),
@@ -606,7 +604,46 @@ export const PROTOCOL_VENUE_WALLET_AUTHORIZE = defineProcedure({
   ],
 });
 
-// ── embeddedWallet (`embeddedWalletTrpcError`) ───────────────────────────────────────────────────────────────────
+/**
+ * svc-protocol `venueWallet.check`: svc-trade asks it as an authenticated service before preparing or first-submitting
+ * a signed venue action on `address`. Refuses any wallet on the sanctions list (or while the list is blank), or any
+ * wallet that has no live venue-wallet connection (and is not the person's own recorded embedded wallet).
+ */
+export const PROTOCOL_VENUE_WALLET_CHECK = defineProcedure({
+  ...serviceBase,
+  name: 'protocol.venueWallet.check',
+  kind: 'mutation',
+  path: 'venueWallet.check',
+  access: SIGNATURE_PREPARE_SERVICES,
+  refusals: join(VENUE_SANCTIONS, refuse('PRECONDITION_FAILED', 'protocol.venue_connection_none', 'protocol.venue_connection_expired')),
+  input: protocolVenueWalletCheckInputSchema,
+  output: protocolVenueWalletCheckOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: ID, address: ADDRESS } },
+    { verdict: 'refuse', input: { userId: 'not-a-uuid', address: ADDRESS } },
+    { verdict: 'refuse', input: { userId: ID, address: '0x12' } },
+  ],
+});
+
+/**
+ * svc-protocol `venueWallet.screen`: svc-trade asks it as an authenticated service to screen an address (such as a
+ * withdrawal's destination) against the owner's wallet sanctions list without requiring that address to be connected to
+ * the caller. Refuses any listed address or a blank list.
+ */
+export const PROTOCOL_VENUE_WALLET_SCREEN = defineProcedure({
+  ...serviceBase,
+  name: 'protocol.venueWallet.screen',
+  kind: 'mutation',
+  path: 'venueWallet.screen',
+  access: SIGNATURE_PREPARE_SERVICES,
+  refusals: VENUE_SANCTIONS,
+  input: protocolVenueWalletScreenInputSchema,
+  output: protocolVenueWalletScreenOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { address: ADDRESS } },
+    { verdict: 'refuse', input: { address: '0x12' } },
+  ],
+});
 
 export const PROTOCOL_EMBEDDED_WALLET_STATUS = defineProcedure({
   ...base,
@@ -641,45 +678,48 @@ export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
 });
 
 /**
- * svc-protocol `embeddedWallet.outcome`: the person's page says how one signature request at the owner's wallet
- * provider ended. The service counts it against the person's own recorded wallet, so the beta's status can show the
- * provider refusing (its signing quota) before a tester finds it by failing. It moves nothing and holds no key.
+ * svc-protocol `embeddedWallet.outcome`: records how one signature request at the owner's wallet provider ended,
+ * callable only by services that prepare signatures (`svc-trade`), never by a person through the edge.
+ * The service counts it against the named person's recorded wallet; it moves nothing and holds no key.
  */
 export const PROTOCOL_EMBEDDED_WALLET_OUTCOME = defineProcedure({
-  ...base,
+  ...serviceBase,
   name: 'protocol.embeddedWallet.outcome',
   kind: 'mutation',
   path: 'embeddedWallet.outcome',
-  access: PERSON,
+  access: SIGNATURE_PREPARE_SERVICES,
   refusals: join(),
   input: protocolEmbeddedWalletOutcomeInputSchema,
   output: protocolEmbeddedWalletOutcomeOutputSchema,
   samples: [
-    { verdict: 'accept', input: { outcome: 'quota', status: 429 } },
-    { verdict: 'accept', input: { outcome: 'down', status: null } },
-    { verdict: 'refuse', input: { outcome: 'busy', status: 429 } },
-    { verdict: 'refuse', input: { outcome: 'signed', status: 42 } },
+    { verdict: 'accept', input: { userId: ID, outcome: 'quota', status: 429 } },
+    { verdict: 'accept', input: { userId: ID, outcome: 'down', status: null } },
+    { verdict: 'refuse', input: { userId: 'not-a-uuid', outcome: 'quota', status: 429 } },
+    { verdict: 'refuse', input: { userId: ID, outcome: 'busy', status: 429 } },
+    { verdict: 'refuse', input: { userId: ID, outcome: 'signed', status: 42 } },
   ],
 });
 
 /**
- * svc-protocol `embeddedWallet.spend`: svc-trade asks it, with the person's own forwarded principal, before it prepares
- * anything their own wallet signs. A wallet at the owner's paid provider spends one of this calendar month's (UTC)
- * signatures; past the month's ceiling the prepare is refused. Any other wallet is not counted.
+ * svc-protocol `embeddedWallet.spend`: svc-trade asks it as an authenticated service before preparing anything a
+ * person's own wallet signs. A wallet at the owner's paid provider spends one of this calendar month's (UTC)
+ * signatures against both the person's monthly share and the shared ceiling; past either cap the prepare is refused.
+ * Any other wallet is not counted.
  */
 export const PROTOCOL_EMBEDDED_WALLET_SPEND = defineProcedure({
-  ...base,
+  ...serviceBase,
   name: 'protocol.embeddedWallet.spend',
   kind: 'mutation',
   path: 'embeddedWallet.spend',
-  access: PERSON,
+  access: SIGNATURE_PREPARE_SERVICES,
   refusals: PAID_SIGNATURES,
   input: protocolEmbeddedWalletSpendInputSchema,
   output: protocolEmbeddedWalletSpendOutputSchema,
   samples: [
-    { verdict: 'accept', input: { address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
-    { verdict: 'refuse', input: { address: '0x12', actionKey: 'venue:owner:approve-agent:1' } },
-    { verdict: 'refuse', input: { address: ADDRESS, actionKey: '' } },
+    { verdict: 'accept', input: { userId: ID, address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { userId: 'not-a-uuid', address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { userId: ID, address: '0x12', actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { userId: ID, address: ADDRESS, actionKey: '' } },
   ],
 });
 
@@ -714,6 +754,8 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_VENUE_WALLET_STATUS,
   PROTOCOL_VENUE_WALLET_DISCONNECT,
   PROTOCOL_VENUE_WALLET_AUTHORIZE,
+  PROTOCOL_VENUE_WALLET_CHECK,
+  PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,

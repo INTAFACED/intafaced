@@ -1,4 +1,5 @@
-import { recipes, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, refusedWith } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { VenueRefusalError, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
 import type { AccountPace } from '../venue/account-pace.js';
 import { builderFeeVenueAccount, type BuilderFeeStop, type BuilderFeeStore } from './builder-fee-store.js';
@@ -24,7 +25,8 @@ import { builderFeeVenueAccount, type BuilderFeeStop, type BuilderFeeStore } fro
  */
 export interface BuilderFeePosterDeps {
   readonly venue: () => Promise<UserVenue>;
-  readonly ledger: Pick<LedgerClient, 'post'>;
+  /** The ledger's `postRecipe` door: the poster names `builderFeeEarn` and its inputs, and the ledger builds the post. */
+  readonly ledger: RecipePoster;
   readonly store: BuilderFeeStore;
   /** Among these client order ids, the orders our door stored for this account with our fee and signed (prepared-action-store.ts). */
   readonly ourOrders: (venueId: string, account: UserVenueAccount, venueClientOrderIds: readonly string[]) => Promise<ReadonlySet<string>>;
@@ -55,11 +57,18 @@ export interface BuilderFeePosterRun {
   readonly complete: boolean;
 }
 
-/** The ledger refusals that belong to one fill. Anything else is about the ledger as a whole and stops the run. */
-export const FILL_REFUSALS: ReadonlySet<string> = new Set(['ledger.asset_unknown', 'ledger.invalid_entry']);
+/**
+ * The ledger refusals that belong to one fill. Anything else is about the ledger as a whole and stops the run. The door
+ * refuses inputs the recipe refuses (a zero fee, an id the key cannot carry) as `ledger.recipe_input_invalid`, before
+ * anything is sent. An entry the engine refuses (`ledger.invalid_entry`) belongs to the fill only when the refusal proves
+ * nothing booked (`refusedWith`): a refusal of a retried call may follow an earlier attempt that still books the fee, so
+ * it stops the run and the next run posts the same key.
+ */
+export const FILL_REFUSALS: ReadonlySet<string> = new Set(['ledger.asset_unknown', 'ledger.recipe_input_invalid']);
 
 /** The code of a refusal that belongs to the fill, or null for anything else, which must stop the run. */
 export function ledgerRefusalCode(error: unknown): string | null {
+  if (refusedWith(error, ['ledger.invalid_entry'])) return 'ledger.invalid_entry';
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === 'string' && FILL_REFUSALS.has(code) ? code : null;
 }
@@ -175,9 +184,10 @@ async function postAll(
         continue;
       }
       try {
-        const tx = await deps.ledger.post(
-          recipes.builderFeeEarn({ venueId, venueAccount, fillId: fill.fillId, assetId: fill.feeAsset, amount: fill.builderFee, userId }),
-        );
+        const tx = await deps.ledger.postRecipe({
+          recipe: 'builderFeeEarn',
+          input: { venueId, venueAccount, fillId: fill.fillId, assetId: fill.feeAsset, amount: formatAmount(fill.builderFee), userId },
+        });
         await deps.store.record({ ...base, status: 'posted', refusalCode: null, ledgerTxId: tx.id }, deps.now());
         posted += 1;
       } catch (error) {

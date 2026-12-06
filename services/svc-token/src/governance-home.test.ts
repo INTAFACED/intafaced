@@ -24,6 +24,7 @@ import {
 import { createTokenRouter } from './router.js';
 import { TokenError, TokenService } from './token-service.js';
 import { TEST_VOTE_SIGNATURE, testVoteSignatures } from './vote-signature.testkit.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * MC-token-01. One space, follow, a stored proposer rule, and draft open.
@@ -206,7 +207,7 @@ describe('MC-token-01 governance home', () => {
 
   beforeEach(async () => {
     ledger = new MemoryLedger();
-    token = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+    token = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
       assetId: 'IFC',
       emission: DEFAULT_EMISSION_PARAMS,
       buyback: DEFAULT_BUYBACK_PARAMS,

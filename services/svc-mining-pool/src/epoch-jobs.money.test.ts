@@ -104,7 +104,7 @@ describe('Q-mine JobHost money hitch (source)', () => {
   it('the payout door refuses unpublished mint/reward and never posts; amounts are decimal strings, never numbers', async () => {
     const posts: unknown[] = [];
     const ledger = {
-      post: async (request: unknown): Promise<never> => {
+      postRecipe: async (request: unknown): Promise<never> => {
         posts.push(request);
         throw new Error('TEST: no post');
       },

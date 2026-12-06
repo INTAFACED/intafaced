@@ -1,11 +1,10 @@
-import { z } from 'zod';
 import {
   type PriceCreateInput,
   type PricedProduct,
   type PriceReplaceInput,
   type ProductCreateInput,
 } from '@intafaced/contracts/merchant-catalog';
-import { storeSchema, type SaleChannel, type StoreCreateInput } from '@intafaced/contracts/merchant-stores';
+import { type SaleChannel, type StoreCreateInput } from '@intafaced/contracts/merchant-stores';
 import type { ApiResult } from '../../../../shared/api';
 import type { PortalTools } from '../api-tools';
 import './refusals';
@@ -36,6 +35,7 @@ import {
   PAY_MERCHANT_STORES_ARCHIVE,
   PAY_MERCHANT_STORES_REOPEN,
   PAY_MERCHANT_STORES_LIST,
+  PAY_MERCHANT_STORES_CREATE,
 } from '@intafaced/contracts/pay-merchant-stores-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
@@ -46,11 +46,9 @@ type CatalogMode = 'live' | 'test';
 type ListedStatus = 'active' | 'archived';
 
 /** How many pages of 100 the link price picker reads: a business's newest 1,000 one-time prices. */
-export const LINK_PRICE_PAGES = 10;
+const LINK_PRICE_PAGES = 10;
 
-const storeCreated = z.object({ store: storeSchema, replayed: z.boolean() }).strict();
-
-export const catalogApi = ({ mutate, queryRecord, listRecord, mutateRecord }: PortalTools) => ({
+export const catalogApi = ({ queryRecord, listRecord, mutateRecord }: PortalTools) => ({
   /** One catalogue's products: live, or test when `mode` says so. */
   products: (status: ListedStatus | undefined, cursor: string | undefined, signal?: AbortSignal, mode: CatalogMode = 'live') =>
     listRecord(
@@ -107,7 +105,7 @@ export const catalogApi = ({ mutate, queryRecord, listRecord, mutateRecord }: Po
   /** The business's stores (M-adv-org-access-05): open ones, or archived ones when `status` says so. */
   stores: (status: ListedStatus | undefined, cursor: string | undefined, signal?: AbortSignal) =>
     listRecord(PAY_MERCHANT_STORES_LIST, { ...(status ? { status } : {}), ...(cursor ? { cursor } : {}) }, signal),
-  createStore: (input: StoreCreateInput) => mutate('merchantStores.create', input, storeCreated),
+  createStore: (input: StoreCreateInput) => mutateRecord(PAY_MERCHANT_STORES_CREATE, input),
   archiveStore: (storeId: string) => mutateRecord(PAY_MERCHANT_STORES_ARCHIVE, { storeId }),
   reopenStore: (storeId: string) => mutateRecord(PAY_MERCHANT_STORES_REOPEN, { storeId }),
   /** Where one product is sold: every store of the business, each channel on or off. */

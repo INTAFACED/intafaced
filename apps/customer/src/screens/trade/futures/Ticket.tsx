@@ -7,8 +7,8 @@
  * shared writer, and one intent keeps one request id until the numbers change.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Button, Field, Menu, Popover, PopoverContent, PopoverTrigger, Segmented, StateBlock, Switch } from '@intafaced/ui/lit';
-import { Checkbox, DecimalInput, FreshnessChip, KeyValue, Sheet, Skeleton } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Field, Menu, Popover, PopoverContent, PopoverTrigger, Segmented, StateBlock, Switch } from '@intafaced/ui/lit';
+import { DecimalInput, FreshnessChip, KeyValue, Sheet, Skeleton } from '@intafaced/ui/lit/templates';
 import { dec, fractionDigits, isPositive, str } from '../../../data/decimal';
 import { fmtAmount, fmtPct, fmtPctPoints, fmtPrice } from '../../../data/format';
 import { bpsToRatio } from '../desk/form-logic';
@@ -819,7 +819,7 @@ export function Ticket(props: TicketProps) {
               <p className={note}>
                 {t('Split body', {
                   max: money(shown.maxOrderNotional ?? null) ?? '—',
-                  parts: String(shown.split.parts),
+                  count: String(shown.split.parts),
                   sizes: shown.split.sizes.map((x) => `${fmtAmount(x)} ${market.base}`).join(', '),
                 })}
               </p>
@@ -829,7 +829,7 @@ export function Ticket(props: TicketProps) {
                 disabled={splitOff !== null}
                 onClick={() => setConfirm({ data: shown, changed: false, checking: false, split: true, tierAccepted: false })}
               >
-                {t('Split button', { parts: String(shown.split.parts) })}
+                {t('Split button', { count: String(shown.split.parts) })}
               </Button>
               {splitOff !== null ? <p className={note}>{offWords[splitOff]}</p> : null}
             </section>
@@ -958,7 +958,7 @@ export function Ticket(props: TicketProps) {
                 { label: t('Direction'), value: sideWord },
                 { label: t('Size row'), value: form ? `${fmtAmount(form.size)} ${market.base}` : null },
                 ...(confirm.split && confirm.data.split
-                  ? [{ label: t('Split row'), value: t('Split as', { parts: String(confirm.data.split.parts) }) }]
+                  ? [{ label: t('Split row'), value: t('Split as', { count: String(confirm.data.split.parts) }) }]
                   : []),
                 { label: t('Leverage row'), value: form ? `${fmtAmount(form.leverage)}x` : null },
                 {
@@ -1016,12 +1016,9 @@ function TierConfirm(props: {
               cap: `${fmtAmount(props.cap)}x`,
             })}
       </p>
-      <Checkbox
-        label={t('Tier confirm accept', { tier: tierWord })}
-        checked={props.accepted}
-        disabled={props.disabled}
-        onChange={(e) => props.onAccept(e.currentTarget.checked)}
-      />
+      <Checkbox checked={props.accepted} disabled={props.disabled} onCheckedChange={(checked) => props.onAccept(checked)}>
+        {t('Tier confirm accept', { tier: tierWord })}
+      </Checkbox>
     </section>
   );
 }
@@ -1069,7 +1066,7 @@ function Outcome({ writer, onCheck, onAgain }: { writer: Writer; onCheck(pending
           <h3 className="lt-strong">
             {stopped
               ? t('Split stopped title', { placed: String(outcome.orders.length) })
-              : t('Split placed title', { parts: String(outcome.orders.length) })}
+              : t('Split placed title', { count: String(outcome.orders.length) })}
           </h3>
           {stopped ? (
             <p className={warn} data-code={stopped.code ?? undefined}>

@@ -332,6 +332,8 @@ const messages = {
   'rooms.transfer': 'Transfer',
   'rooms.archive.space': 'Archive space',
   'rooms.space': 'Space',
+  'rooms.balance': 'Balance',
+  'rooms.actions': 'Actions',
   'rooms.available.quantity': 'Available quantity',
   'rooms.archiving.removes.the.label.from.active.lists': 'Archiving removes the label from active lists. It does not move or sweep funds.',
   'rooms.archived.named.space.funds.are.not.included': 'Funds in archived spaces are not included in your current holdings.',
@@ -1044,6 +1046,8 @@ const es = {
   'rooms.transfer': 'Transferir',
   'rooms.archive.space': 'Archivar espacio',
   'rooms.space': 'Espacio',
+  'rooms.balance': 'Saldo',
+  'rooms.actions': 'Acciones',
   'rooms.available.quantity': 'Cantidad disponible',
   'rooms.archiving.removes.the.label.from.active.lists':
     'Archivar elimina la etiqueta de las listas activas. No mueve ni transfiere fondos.',
@@ -1769,6 +1773,8 @@ const fr = {
   'rooms.transfer': 'Effectuer un virement',
   'rooms.archive.space': 'Archiver l’espace',
   'rooms.space': 'Espace',
+  'rooms.balance': 'Solde',
+  'rooms.actions': 'Actions',
   'rooms.available.quantity': 'Quantité disponible',
   'rooms.archiving.removes.the.label.from.active.lists':
     'L’archivage retire le nom des listes actives. Il ne déplace ni ne transfère les fonds.',

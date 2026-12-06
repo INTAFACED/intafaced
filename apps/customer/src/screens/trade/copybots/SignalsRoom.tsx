@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Badge, Button, EmptyState, KeyValue, Page, PageHeader, PageSection, Table, type TableColumn } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import { useApi, useSession } from '../../../features/session/session';
 import { createRoomApi, type ProviderSignal, type SignalEarnings, type SignalVetting } from './api';
 import { roomCopy } from './copy';
+import { Badge, EmptyState, KeyValue, Page, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
 import { Freshness, InfoNote, RefusalNote } from './parts';
 import { PublishSignalRoom } from './PublishSignalRoom';
@@ -58,10 +59,10 @@ function VettingNote({ vetting }: { vetting: SignalVetting }) {
   const { t } = roomCopy.useCopy();
   return (
     <InfoNote>
-      {t('Vetting passed on {date}: verification {tier}, {fills} trades of your own (needed {minTier} and {minFills}).', {
+      {t('Vetting passed', {
         date: day(vetting.passedAt),
         tier: tierWords(vetting.tierSeen),
-        fills: String(vetting.fillsSeen),
+        count: String(vetting.fillsSeen),
         minTier: tierWords(vetting.minTier),
         minFills: String(vetting.minFills),
       })}
@@ -73,11 +74,7 @@ function SignalsHub({ view }: { view: 'list' | 'mine' | 'earnings' }) {
   const { t } = roomCopy.useCopy();
   const title = view === 'mine' ? t('My signals') : view === 'earnings' ? t('Signal earnings') : t('Signals');
   return (
-    <Page landmark={false}>
-      <PageHeader
-        title={title}
-        description={t('Trade signals from vetted providers. Free or a monthly fee; never a share of your profit.')}
-      />
+    <Page title={title} description={t('Trade signals from vetted providers. Free or a monthly fee; never a share of your profit.')}>
       <SignalsNav active={view} />
       {view === 'mine' ? <MySignals /> : view === 'earnings' ? <Earnings /> : <SignalList />}
     </Page>
@@ -86,10 +83,10 @@ function SignalsHub({ view }: { view: 'list' | 'mine' | 'earnings' }) {
 
 function feeWords(s: ProviderSignal, t: T) {
   if (s.feeModel === 'free') return t('Free');
-  return t('{price} {asset} every {days} days', {
+  return t('Signal price every days', {
     price: s.price ?? '—',
     asset: s.assetId,
-    days: s.periodSeconds === null ? '—' : String(Math.round(s.periodSeconds / DAY)),
+    count: s.periodSeconds === null ? '—' : String(Math.round(s.periodSeconds / DAY)),
   });
 }
 
@@ -98,16 +95,15 @@ function SignalList() {
   const api = createRoomApi(useApi());
   const list = useLive((signal) => api.signalList(signal), 'signal-list', 60_000);
   const columns: TableColumn<ProviderSignal>[] = [
-    { id: 'title', header: t('Signal'), value: (s) => s.title, width: 260 },
-    { id: 'asset', header: t('Asset'), value: (s) => s.assetId, width: 100 },
-    { id: 'fee', header: t('Fee'), value: (s) => feeWords(s, t), width: 220 },
-    { id: 'since', header: t('Published'), value: (s) => day(s.createdAt), width: 120 },
+    { id: 'title', header: t('Signal'), value: (s) => s.title },
+    { id: 'asset', header: t('Asset'), value: (s) => s.assetId },
+    { id: 'fee', header: t('Fee'), value: (s) => feeWords(s, t) },
+    { id: 'since', header: t('Published'), value: (s) => day(s.createdAt) },
     {
       id: 'take',
       header: t('Subscribe'),
       cell: (s) =>
         s.listingId ? <a href={`/market/${s.listingId}`}>{t('Buy a period in the Market')}</a> : <span>{t('No payment needed')}</span>,
-      width: 220,
     },
   ];
   return (
@@ -120,8 +116,8 @@ function SignalList() {
         status={list.status === 'loading' ? 'loading' : list.status === 'error' ? 'error' : 'ready'}
         onRetry={list.reload}
         errorState={list.failure ? <RefusalNote failure={list.failure} retry={list.reload} /> : undefined}
-        emptyState={<EmptyState size="inline" title={t('No signals are published')} reason={t('Published signals are listed here.')} />}
-        minWidth={920}
+        emptyState={<EmptyState title={t('No signals are published')} reason={t('Published signals are listed here.')} />}
+        scroll
       />
       <InfoNote>{t('Listed in the order they were published, never ranked by return.')}</InfoNote>
     </PageSection>
@@ -151,15 +147,14 @@ function MySignals() {
   }
 
   const columns: TableColumn<ProviderSignal>[] = [
-    { id: 'title', header: t('Signal'), value: (s) => s.title, width: 240 },
-    { id: 'fee', header: t('Fee'), value: (s) => feeWords(s, t), width: 200 },
+    { id: 'title', header: t('Signal'), value: (s) => s.title },
+    { id: 'fee', header: t('Fee'), value: (s) => feeWords(s, t) },
     {
       id: 'state',
       header: t('State'),
       cell: (s) => (
         <Badge tone={s.state === 'published' ? 'lime' : 'warn'}>{s.state === 'published' ? t('Published') : t('Archived')}</Badge>
       ),
-      width: 120,
     },
     {
       id: 'action',
@@ -167,8 +162,7 @@ function MySignals() {
       cell: (s) =>
         s.state === 'published' ? (
           <Button
-            size={28}
-            variant="secondary"
+            size="sm"
             disabled={busy === s.id}
             onClick={() => void archive(s.id)}
             aria-label={t('Archive {title}', { title: s.title })}
@@ -180,7 +174,6 @@ function MySignals() {
             {t('Withdrawn on {date}. Subscribers keep the period they paid for.', { date: s.archivedAt ? day(s.archivedAt) : '—' })}
           </span>
         ),
-      width: 320,
     },
   ];
   if (!session) return <EmptyState variant="refused" title={t('You are signed out')} reason={t('Sign in to see your signals.')} />;
@@ -202,13 +195,12 @@ function MySignals() {
         errorState={mine.failure ? <RefusalNote failure={mine.failure} retry={mine.reload} /> : undefined}
         emptyState={
           <EmptyState
-            size="inline"
             title={t('You have no signals')}
             reason={t('Publish one to list it.')}
             action={{ label: t('Publish a signal'), href: PUBLISH }}
           />
         }
-        minWidth={880}
+        scroll
       />
     </PageSection>
   );
@@ -226,11 +218,11 @@ function Earnings() {
   );
   type Row = SignalEarnings['assets'][number];
   const columns: TableColumn<Row>[] = [
-    { id: 'asset', header: t('Asset'), value: (r) => r.assetId, width: 100 },
-    { id: 'sales', header: t('Sales'), value: (r) => String(r.sales), width: 80 },
-    { id: 'gross', header: t('Gross'), value: (r) => r.gross, width: 140 },
-    { id: 'commission', header: t('Commission'), value: (r) => r.commission, width: 140 },
-    { id: 'net', header: t('Net'), value: (r) => r.net, width: 140 },
+    { id: 'asset', header: t('Asset'), value: (r) => r.assetId },
+    { id: 'sales', header: t('Sales'), value: (r) => String(r.sales) },
+    { id: 'gross', header: t('Gross'), value: (r) => r.gross },
+    { id: 'commission', header: t('Commission'), value: (r) => r.commission },
+    { id: 'net', header: t('Net'), value: (r) => r.net },
   ];
   if (!session) return <EmptyState variant="refused" title={t('You are signed out')} reason={t('Sign in to see your earnings.')} />;
   return (
@@ -243,11 +235,11 @@ function Earnings() {
         status={earnings.status === 'loading' ? 'loading' : earnings.status === 'error' ? 'error' : 'ready'}
         onRetry={earnings.reload}
         errorState={earnings.failure ? <RefusalNote failure={earnings.failure} retry={earnings.reload} /> : undefined}
-        emptyState={<EmptyState size="inline" title={t('No sales')} reason={t('Sales of your monthly fee signals show here.')} />}
-        minWidth={600}
+        emptyState={<EmptyState title={t('No sales')} reason={t('Sales of your monthly fee signals show here.')} />}
+        scroll
       />
       <KeyValue
-        aria-label={t('How earnings are paid')}
+        label={t('How earnings are paid')}
         items={[
           { label: t('Settlement'), value: t('Settled at sale') },
           { label: t('Profit share'), value: t('Not set by the platform') },

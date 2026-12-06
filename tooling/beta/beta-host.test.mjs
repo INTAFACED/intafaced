@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import * as host from './beta-host.mjs';
 import {
   ANVIL_IMAGE,
   BETA_CUSTODY,
@@ -42,6 +43,7 @@ import {
   selfRestart,
   stackEnv,
   stopCommands,
+  testersOn,
   unitText,
 } from './beta-host.mjs';
 import { stopDecision } from '../scripts/verify-app.mjs';
@@ -572,13 +574,25 @@ test("the beta's balance watch reads the test network every 15 s, inside its 120
   assert.equal(stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_RESTART_ON_SETTINGS, 'on');
   for (const key of ['TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS', 'TRADE_BUILDER_MODE_CHECK_INTERVAL_MS', 'TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS'])
     assert.equal(beta[key], '60000', key);
-  // The TEST venue keeps its seconds, so a journey sees a sweep, a mode alert and a claim inside its run.
+  // #12448: on the beta, history capture and dataset builds run once a minute instead of the journey stack's 5 s / 2 s.
+  assert.equal(beta.TRADE_HISTORY_JOBS_INTERVAL_MS, '60000');
+  assert.equal(beta.TRADE_HISTORY_BOOK_INTERVAL_MS, '60000');
+  // The TEST venue keeps its seconds, so a journey sees a sweep, a mode alert, a claim and history files inside its run.
   assert.equal(tradeEnv('on').TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS, '3000');
   assert.equal(tradeEnv('on').TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, '2000');
   assert.equal(tradeEnv('on').TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, '2000');
-  // A replay of the test network asks what the live run asked: on its minute, never the builder account's balance at
-  // the TEST venue's seconds, which no recording of the live run holds (#11238: run 46099501924, four replayed files red).
-  for (const key of ['TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS', 'TRADE_BUILDER_MODE_CHECK_INTERVAL_MS', 'TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS'])
+  assert.equal(tradeEnv('on').TRADE_HISTORY_JOBS_INTERVAL_MS, '2000');
+  assert.equal(tradeEnv('on').TRADE_HISTORY_BOOK_INTERVAL_MS, '5000');
+  // A replay of the test network asks what the live run asked: on its minute, never the builder account's balance or
+  // spot history at the TEST venue's seconds, which no recording of the live run holds (#11238: run 46099501924; #12626:
+  // run 47024749592, PURR/USDC book/trades missed during derivatives replays).
+  for (const key of [
+    'TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS',
+    'TRADE_BUILDER_MODE_CHECK_INTERVAL_MS',
+    'TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS',
+    'TRADE_HISTORY_JOBS_INTERVAL_MS',
+    'TRADE_HISTORY_BOOK_INTERVAL_MS',
+  ])
     assert.equal(tradeEnv('hl-recorded')[key], '60000', key);
 });
 
@@ -618,14 +632,18 @@ test("the beta runs its TEST chain with the journeys' pinned anvil image, so the
     false,
     'the same launcher is not new',
   );
-  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher());
+  assert.equal(host.ANVIL_DIR_LABEL, 'intafaced.beta.anvil');
+  assert.equal(host.ANVIL_SLOT_LABEL, 'intafaced.beta.slot');
+  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher(paths));
   assert.match(
-    anvilLauncher(),
-    /^#!\/bin\/sh\nexec docker run --rm --init --network host ghcr\.io\/foundry-rs\/foundry:v1\.9\.0 "anvil \$\*"\n$/,
+    anvilLauncher(paths),
+    new RegExp(
+      `^#!/bin/sh\\nexec docker run --rm --init --network host --label '${host.ANVIL_DIR_LABEL}=${path.resolve(paths.root).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' --label '${host.ANVIL_SLOT_LABEL}=${BETA_SLOT}' ghcr\\.io/foundry-rs/foundry:v1\\.9\\.0 "anvil \\$\\*"\\n$`,
+    ),
   );
-  // A launcher on another image (the journeys' v1.5.1, which the beta ran until now) is rewritten and restarts the stack:
-  // the running chain keeps the image it was started on.
-  fs.writeFileSync(paths.anvil, anvilLauncher('ghcr.io/foundry-rs/foundry:v1.5.1'));
+  // A launcher on another image (the journeys' v1.5.1, which the beta ran until now) or an older unlabeled launcher is
+  // rewritten and restarts the stack: the running chain keeps the image and labels it was started with.
+  fs.writeFileSync(paths.anvil, anvilLauncher(paths, 'ghcr.io/foundry-rs/foundry:v1.5.1'));
   assert.equal(
     ensureAnvil(
       paths,
@@ -634,7 +652,17 @@ test("the beta runs its TEST chain with the journeys' pinned anvil image, so the
     true,
     'a changed launcher is new',
   );
-  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher());
+  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher(paths));
+  fs.writeFileSync(paths.anvil, `#!/bin/sh\nexec docker run --rm --init --network host ${ANVIL_IMAGE} "anvil $*"\n`);
+  assert.equal(
+    ensureAnvil(
+      paths,
+      sh(() => true),
+    ).fresh,
+    true,
+    'an unlabeled launcher is rewritten with the beta anvil labels',
+  );
+  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher(paths));
   assert.equal(fs.statSync(paths.anvil).mode & 0o777, 0o755);
   assert.equal(stackEnv(paths, {}).LOCAL_STACK_ANVIL_BIN, paths.anvil);
   assert.equal(stackEnv(paths, { LOCAL_STACK_ANVIL_BIN: '/opt/anvil' }).LOCAL_STACK_ANVIL_BIN, '/opt/anvil', 'a chosen anvil wins');
@@ -701,7 +729,7 @@ test('recordLimits keeps the outside limits in status.json and says a new warnin
   const limits = await recordLimits(paths, deps);
   assert.deepEqual(
     limits.map((l) => l.name),
-    ['wallet-provider', 'funder', 'venue-weight', 'login-seats'],
+    ['wallet-provider', 'funder', 'venue-weight', 'login-seats', 'backup'],
   );
   const s = JSON.parse(fs.readFileSync(paths.status, 'utf8'));
   assert.equal(s.state, 'up', "the round's own fields stay");
@@ -709,14 +737,16 @@ test('recordLimits keeps the outside limits in status.json and says a new warnin
   assert.deepEqual(s.limits, limits);
   // On the TEST wallet provider (BETA_WALLET_PROVIDER, #11092) with no signature at the owner's provider in svc-protocol's
   // log, the provider's limit is ok; with the paid-signature ceiling blank there is no paid-signature limit to read.
-  assert.match(s.limitsLine, /^limits: warn \(funder\); unread \(venue-weight, login-seats\); ok \(wallet-provider\)$/);
+  assert.match(s.limitsLine, /^limits: warn \(funder, backup\); unread \(venue-weight, login-seats\); ok \(wallet-provider\)$/);
   await recordLimits(paths, deps);
   const warned = fs
     .readFileSync(paths.log, 'utf8')
     .split('\n')
     .filter((l) => l.includes('limit: warn'));
-  assert.equal(warned.length, 1, 'the same warning is said once');
+  // Two warnings, the funder's and the backup's (none yet, #12400), each said once.
+  assert.equal(warned.length, 2, 'the same warning is said once');
   assert.match(warned[0], /covers 2 testers/);
+  assert.match(warned[1], /backup: none yet/);
 });
 
 // #11092, #11567: the beta's new wallets are made at the owner's paid provider, one setting the stack and status read;
@@ -863,4 +893,111 @@ test('status shows this month’s paid signatures against the ceiling, from svc-
   const limits = await recordLimits(paths, { spotFree: async () => '1000', seatLimit: '', paidCeiling: 400 });
   assert.equal(limits.find((l) => l.name === 'paid-signatures').line, 'paid signatures this month: 7 of 400');
   assert.match(fs.readFileSync(paths.status, 'utf8'), /paid signatures this month: 7 of 400/);
+});
+
+test('a revoked tester is refused at the mailbox and never recorded again (#12398)', async () => {
+  const { revokeInvited } = await import('./beta-invited.mjs');
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-revoked-')));
+  const gone = 'gone-tester-0123456789';
+  revokeInvited(paths.invited, gone);
+  const open = (server) => new Promise((r) => server.on('listening', () => r(server.address().port)));
+  const mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  try {
+    const port = await open(mailbox);
+    const answer = await fetch(`http://127.0.0.1:${port}/`, { headers: { 'x-beta-viewer': gone } });
+    assert.equal(answer.status, 403);
+    assert.ok(!Object.hasOwn(JSON.parse(fs.readFileSync(paths.invited, 'utf8')).tokens ?? {}, gone), 'never recorded again');
+  } finally {
+    mailbox.close();
+  }
+});
+
+test("the stack's logs rotate: one over the limit is copied aside and emptied in place, one under it is left", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-logs-'));
+  const big = path.join(dir, 'edge.log');
+  const small = path.join(dir, 'trade.log');
+  fs.writeFileSync(big, 'x'.repeat(2048));
+  fs.writeFileSync(small, 'y'.repeat(10));
+  fs.writeFileSync(`${big}.1`, 'old');
+  assert.equal(typeof host.rotateLogs, 'function', 'beta-host.mjs rotates the stack logs');
+  const { rotateLogs } = host;
+  // A writer that holds the file open to append, as the stack's services do, keeps writing after the rotation.
+  const fd = fs.openSync(big, 'a');
+  assert.deepEqual(rotateLogs(dir, { maxBytes: 1024 }), ['edge.log']);
+  fs.writeSync(fd, 'z');
+  fs.closeSync(fd);
+  assert.equal(fs.readFileSync(`${big}.1`, 'utf8'), 'x'.repeat(2048), 'the old copy replaces the older one');
+  assert.equal(fs.readFileSync(big, 'utf8'), 'z', 'emptied, and the open writer appends at its start');
+  assert.equal(fs.readFileSync(small, 'utf8'), 'y'.repeat(10));
+  assert.equal(fs.existsSync(`${small}.1`), false);
+  assert.deepEqual(rotateLogs(path.join(dir, 'missing')), []);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("#12399: a viewer's own code stays on their mailbox page however many other rows the outbox holds", async () => {
+  const http = await import('node:http');
+  const { viewerToken } = await import('./beta-front.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-mailbox-cap-'));
+  const paths = { ...betaPaths(dir), state: dir };
+  const token = viewerToken('alice@gmail.com');
+  const at = (n) => new Date(Date.now() + 3600_000 + n * 1000).toISOString();
+  const lines = [`LOCAL-TEST purpose=signup-code email=${token}.1@local-test.invalid expires=${at(0)} code=424242`];
+  for (let i = 1; i <= 100; i += 1)
+    lines.push(`LOCAL-TEST purpose=signup-code email=other${i}.1@local-test.invalid expires=${at(i)} code=${String(100000 + i)}`);
+  fs.writeFileSync(path.join(dir, 'email-outbox.log'), `${lines.join('\n')}\n`);
+  const server = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  await new Promise((r) => (server.listening ? r() : server.on('listening', r)));
+  const page = (headers) =>
+    new Promise((resolve, reject) =>
+      http
+        .get({ host: '127.0.0.1', port: server.address().port, path: '/', headers }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        })
+        .on('error', reject),
+    );
+  try {
+    const mine = await page({ 'x-beta-viewer': token });
+    assert.match(mine, /424242/, "the viewer's code, the oldest of 101 rows, is on their page");
+    assert.doesNotMatch(mine, /No mail yet/);
+    assert.doesNotMatch(mine, /other\d+\.1@/, "no other address's mail");
+    assert.equal(mailboxRows(lines.join('\n'), { viewer: token }).length, 1);
+    assert.equal(mailboxRows(lines.join('\n')).length, 60, 'the box itself still sees the newest 60');
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
+test('#12399: the round counts a tester seen through the front on any request, not only on a mailbox visit', async () => {
+  const { viewerToken } = await import('./beta-front.mjs');
+  const { recordInvited } = await import('./beta-invited.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-on-'));
+  const paths = betaPaths(dir);
+  const now = Date.parse('2026-12-02T06:00:00Z');
+  const alice = viewerToken('alice@gmail.com');
+  recordInvited(paths.invited, alice, new Date(now - 3 * 24 * 3_600_000));
+  assert.equal(testersOn(paths, now), 0);
+  fs.writeFileSync(paths.seen, JSON.stringify({ tokens: { [alice]: new Date(now - 60_000).toISOString() } }));
+  assert.equal(testersOn(paths, now), 1, 'a passkey sign-in a minute ago holds the beta');
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("#13948: the agents' own walks (zenyoda… tokens) are never testers, so with only them seen the beta follows main", async () => {
+  const { recordInvited } = await import('./beta-invited.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-agents-'));
+  const paths = betaPaths(dir);
+  const now = Date.parse('2026-12-06T00:32:00Z');
+  const walk = `${AGENTS_INVITE_PREFIX}-service-walk-1a2b3c4d5e`;
+  const ready = `${AGENTS_INVITE_PREFIX}33-pm-me-4d5e6f7a8b`;
+  for (const t of [walk, ready]) recordInvited(paths.invited, t, new Date(now - 3 * 24 * 3_600_000));
+  fs.writeFileSync(
+    paths.seen,
+    JSON.stringify({ tokens: { [walk]: new Date(now - 60_000).toISOString(), [ready]: new Date(now - 3_600_000).toISOString() } }),
+  );
+  assert.equal(testersOn(paths, now), 0, 'an agent walk seen a minute ago is not a tester');
+  const due = host.moveDue({ testers: testersOn(paths, now), now, updatedAt: '2026-12-05T20:06:00Z' });
+  assert.equal(due.due, true, `main follows each merge, not the daily slot: ${due.why}`);
+  fs.rmSync(dir, { recursive: true });
 });

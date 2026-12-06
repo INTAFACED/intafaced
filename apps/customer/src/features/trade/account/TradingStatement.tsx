@@ -9,6 +9,7 @@ import { tradingAccountCopy } from './trading-account-copy';
 import { useSession } from '../../session';
 import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
 import { BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yourself-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /** One liquidation part as the statement file lists it. */
 type LiquidationRow = {
@@ -197,10 +198,10 @@ export function TradingStatement({ status, owner }: { status: VenueUp; owner: st
         <p role="status" data-testid="statement-job" data-job={job.id}>
           {job.status === 'finished' && job.rows
             ? t('statementReady', {
-                orders: job.rows.orders,
-                trades: job.rows.trades,
-                liquidations: job.rows.liquidations ?? 0,
-                movements: job.rows.movements,
+                orders: t('statementOrders', { count: job.rows.orders }),
+                trades: t('statementTrades', { count: job.rows.trades }),
+                liquidations: t('statementLiquidationParts', { count: job.rows.liquidations ?? 0 }),
+                movements: t('statementMovements', { count: job.rows.movements }),
                 venue: name,
                 id: job.id,
               })
@@ -218,7 +219,7 @@ export function TradingStatement({ status, owner }: { status: VenueUp; owner: st
               <li key={e.key} data-record={e.record} data-ref={e.ref}>
                 <p>
                   <strong data-cell="record">{t(recordWord(e.record))}</strong> · <span data-cell="what">{e.what}</span> ·{' '}
-                  <span data-cell="time">{e.time ? new Date(e.time).toLocaleString() : ''}</span>
+                  <span data-cell="time">{e.time ? localeDateTime(new Date(e.time)) : ''}</span>
                 </p>
                 <dl className="lt-kv">
                   <div>

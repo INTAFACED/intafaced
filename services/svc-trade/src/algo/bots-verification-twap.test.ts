@@ -17,6 +17,7 @@ import {
 } from '../spot/testing.js';
 import { TradeService } from '../spot/trade-service.js';
 import type { BotVerificationPolicy } from './bots-verification.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /** CB-bots-10 spec rows (copy-bots.md) through the real TradeService.createTwap against isolated PostgreSQL. TEST values. */
 const user = 'c1111111-1111-4111-8111-111111111111';
@@ -34,7 +35,7 @@ describe('CB-bots-10 bot verification through createTwap (isolated PostgreSQL)',
     },
   };
   const build = (botVerification?: BotVerificationPolicy) =>
-    new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       emailProof: new StubEmailProof(),
       accountAdmission: new TradingControls(db.sql, { check: async () => 'enabled' }, identity),
       marketLifecycle: READY_MARKET_LIFECYCLE,

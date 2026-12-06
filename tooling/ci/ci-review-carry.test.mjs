@@ -217,3 +217,51 @@ test('a brief changed on main since the earlier review carries nothing, so a FAI
   assert.equal(await at(NaN), null, 'an unread brief date carries nothing');
   assert.equal(await at(undefined), null);
 });
+
+// intafaced #13395: `ci-review.mjs diff` spent ~36 GitHub calls a run, most of them in the carry, which read every run's
+// jobs once for the review part and again for the test part, and read jobs that a draft's skipped run never ran.
+test('the carry reads each run once for both parts, never a run skipped whole, and the brief dates only when a head could carry', async () => {
+  const s = scene({ 'b.txt': 'b\nmoved on main\n' });
+  const diff = await s.diffOf(s.head);
+  const skipped = { ...run(2, s.first, '2026-11-22T09:00:00Z'), status: 'completed', conclusion: 'skipped' };
+  const rerunSkipped = { ...run(3, s.first, '2026-11-22T09:30:00Z'), status: 'completed', conclusion: 'skipped', run_attempt: 2 };
+  const runs = [run(1, s.first, '2026-11-22T10:00:00Z'), skipped, rerunSkipped];
+  const jobs = { 1: [job(s.first, 'success')], 3: [] };
+  const read = [];
+  let briefReads = 0;
+  const base = io(s, jobs);
+  const args = {
+    ...base,
+    runs,
+    diff,
+    attempts: async (r) => (read.push(r.id), base.attempts(r)),
+    briefsAt: async () => (briefReads++, base.briefsAt),
+  };
+  // The same verdict as when every run is read twice and the dates are given (the tests above).
+  assert.deepEqual(await carriedVerdict(args), { from: s.first.toLowerCase(), review: 'PASS', tests: 'PASS' });
+  assert.deepEqual(read.sort(), [1, 3], 'run 1 once for both parts; run 3 (a re-run attempt) read; run 2 (skipped, one attempt) never');
+  assert.equal(briefReads, 1);
+  // A FAIL in a run read once still stands for both parts.
+  const failing = { 1: [job(s.first, 'failure', 'success')] };
+  assert.deepEqual(await carriedVerdict({ ...args, attempts: io(s, failing).attempts }), {
+    from: s.first.toLowerCase(),
+    review: 'FAIL',
+    tests: 'PASS',
+  });
+  // An earlier head with another patch: the brief dates are never read, and nothing carries.
+  briefReads = 0;
+  assert.equal(await carriedVerdict({ ...args, diff: `${diff}\n` }), null);
+  assert.equal(briefReads, 0);
+  // A head whose runs were all skipped whole: neither its jobs nor its patch is read.
+  let diffReads = 0;
+  const onlySkipped = { ...args, runs: [skipped], diffOf: async (sha) => (diffReads++, s.diffOf(sha)) };
+  read.length = 0;
+  assert.equal(await carriedVerdict(onlySkipped), null);
+  assert.deepEqual([read, diffReads], [[], 0]);
+  // No earlier head: nothing read, nothing carried.
+  briefReads = 0;
+  assert.equal(await carriedVerdict({ ...args, runs: [] }), null);
+  assert.equal(briefReads, 0);
+  // An unread brief date, read lazily, still carries nothing.
+  assert.equal(await carriedVerdict({ ...args, briefsAt: async () => NaN }), null);
+});

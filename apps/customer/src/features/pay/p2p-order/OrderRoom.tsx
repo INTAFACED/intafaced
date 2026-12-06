@@ -1,8 +1,8 @@
 // volt-room: /uc/order
 import type { P2pCancelReason } from '@intafaced/contracts/p2p-cancel';
 import { useState, type ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { Checkbox, RecordListTemplate } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox } from '@intafaced/ui/lit';
+import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
@@ -178,16 +178,9 @@ function PaidChecklist({
           ['details', t('paidCheckDetails')],
         ] as const
       ).map(([key, label]) => (
-        <Checkbox
-          key={key}
-          label={label}
-          checked={checks[key]}
-          onChange={(event) => {
-            // Read it now: React puts a controlled box back before a functional update runs.
-            const checked = event.target.checked;
-            onChange((current) => ({ ...current, [key]: checked }));
-          }}
-        />
+        <Checkbox key={key} checked={checks[key]} onCheckedChange={(checked) => onChange((current) => ({ ...current, [key]: checked }))}>
+          {label}
+        </Checkbox>
       ))}
     </fieldset>
   );

@@ -2,14 +2,13 @@ import { AuthError, requireScope, type Principal } from '@intafaced/auth';
 import type { EdgeRequest } from '@intafaced/contracts';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { classifyPostOutcome, formatAmount, LedgerError, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { classifyPostOutcome, formatAmount, LedgerError, parseAmount, type Amount, provesPostNotCommitted } from '@intafaced/ledger-client';
 import { mul } from '@intafaced/ledger-client/money';
 import { edgeTrustFromEnv } from '@intafaced/config';
 import { env } from '../env.js';
 import { orderIdFor } from './ids.js';
 import { readNetPositionOnMatching } from './matching-close.js';
 import type { MatchingClient } from './matching-client.js';
-import { classifyHoldPostError } from './hold-outcome.js';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
 // The close is reduce-only at the engine; that door forwards the flag, so it is installed wherever the close is.
 import { TradeError, type Market, type OrderRecord, type OrderSide } from './types.js';
@@ -66,11 +65,12 @@ export function sumBuyFillNotional(fills: readonly { readonly price: string; rea
 }
 
 /**
- * Unit tests in close-position.flatten-hold and slice-futures-amounts still call this. A definite refusal is the one
- * set in `hold-outcome.ts`, so the two never drift. The close itself now holds before the engine (`placeOrder`).
+ * Unit tests in close-position.flatten-hold and slice-futures-amounts still call this. Only a named refusal of the
+ * only attempt (`provesPostNotCommitted`, `classifyPostOutcome`) deletes. The close itself now holds before the engine
+ * (`placeOrder`).
  */
 export function closeHoldFailureAction(err: unknown): 'keep_recovery' | 'delete_intent' {
-  return classifyHoldPostError(err) === 'refused' ? 'delete_intent' : 'keep_recovery';
+  return provesPostNotCommitted(err) && classifyPostOutcome(err) === 'refused' ? 'delete_intent' : 'keep_recovery';
 }
 
 function closeOrderInput(marketId: string, clientOrderId: string, side: OrderSide, qty: Amount): PlaceOrderInput {
@@ -161,6 +161,8 @@ export const CLOSE_SETTLEMENT_PENDING_MESSAGE =
   'The close reached the engine and its settlement is not confirmed: read the order before sending it again';
 export const CLOSE_SETTLEMENT_REFUSED_MESSAGE =
   'The close reached the engine and the ledger refused a posting of its settlement; it is held for recovery: read the order before sending it again';
+/** Words only: ledger codes a close's failed settlement is answered as pending for (the posting freeze). */
+const SETTLEMENT_PENDING_ON: Readonly<Record<string, true>> = { 'ledger.frozen': true };
 /** Any other failure: nobody knows how far the close got. */
 export const CLOSE_OUTCOME_UNKNOWN_MESSAGE =
   'The close did not finish and its outcome is not known: read the order before sending it again';
@@ -228,7 +230,7 @@ export function attachClosePosition(app: FastifyInstance, deps: ClosePositionRes
         //   - a refusal the ledger names by its engine (`classifyPostOutcome` 'refused') or a post that never left: a
         //     posting was refused; earlier posts of the same close may have booked. Held for recovery, its own code.
         const outcome = classifyPostOutcome(error);
-        if (error.code === 'ledger.frozen' || outcome === 'unknown') {
+        if (SETTLEMENT_PENDING_ON[error.code] === true || outcome === 'unknown') {
           return sendError(reply, 503, SETTLEMENT_PENDING, CLOSE_SETTLEMENT_PENDING_MESSAGE);
         }
         return sendError(reply, 500, CLOSE_SETTLEMENT_REFUSED, CLOSE_SETTLEMENT_REFUSED_MESSAGE);

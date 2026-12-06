@@ -150,11 +150,19 @@ export const BANK_BANK_ACCOUNT_REQUEST_CLOSURE = defineProcedure({
         .nullable(),
     })
     .strict(),
-  checks: { profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' } },
+  checks: {
+    profile_field_holds: { at: 'input.profile', says: 'Expected "personal" or "business:<account id>"' },
+    account_ref_holds: { at: 'input.destination.accountRef', says: 'trimmed, 6 to 40 letters, digits or spaces' },
+  },
   output: closureOut,
   samples: [
     { verdict: 'accept', input: { closureId: 'placeholder', destination: { name: 'placeholder', accountRef: 'placeholder' } } },
     { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'account_ref_holds',
+      input: { closureId: 'placeholder', destination: { name: 'placeholder', accountRef: ' abc ' } },
+    },
     {
       verdict: 'refuse',
       by: 'profile_field_holds',

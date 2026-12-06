@@ -10,6 +10,7 @@ import {
   businessBlocksFrom,
   checkAccess,
   checkCitizenship,
+  effectiveRuleFor,
   hasSubdivisionRows,
   testBusinessBlocksFromEnv,
   TEST_BUSINESS_BLOCK_REASON,
@@ -394,6 +395,44 @@ describe('the US is blocked at launch on the per-country switch (OWNER 237)', ()
     expect(status.businessBlockedRegions).toContain('US');
     expect(status.blockedRegions).not.toContain('US');
     expect(status.configured).toBe(false);
+  });
+});
+
+describe('effectiveRuleFor: a region-wide block decides the effective rule (#11456)', () => {
+  const CLEAR: ScreeningList = { regions: [], declaration: 'reviewed-empty', configured: true, source: 'TEST fixture' };
+
+  it('blocks every module in a business-blocked region, as checkAccess refuses it, with the block reason', () => {
+    for (const module of Object.keys(MODULES) as (keyof typeof MODULES)[]) {
+      for (const [region, reason] of [
+        ['US', 'The United States is not served at launch.'],
+        ['CA-ON', 'Ontario, Canada is not served at launch.'],
+      ] as const) {
+        const eff = effectiveRuleFor(module, region);
+        expect(eff.source, `${module} ${region}`).toBe('region-block');
+        expect(eff.rule.status, `${module} ${region}`).toBe('blocked');
+        expect(eff.rule.notes, `${module} ${region}`).toBe(reason);
+        const plane = MODULES[module].planes[0]!;
+        expect(checkAccess({ module, plane, region, kycTier: 'institutional', screening: CLEAR, screeningFailClosed: false }).code).toBe(
+          'denied.region_blocked',
+        );
+      }
+    }
+  });
+
+  it('reads a staged block, so the rule does not lean on what ships', () => {
+    const staged = businessBlocksFrom([{ region: 'DE', blocked: true }]);
+    expect(effectiveRuleFor('bank', 'DE', staged)).toMatchObject({
+      source: 'region-block',
+      rule: { status: 'blocked', notes: 'Not served in DE' },
+    });
+    expect(effectiveRuleFor('bank', 'DE')).toEqual({ source: 'default', rule: DEFAULT_MODULE_RULES.bank });
+  });
+
+  it('keeps the module rule where no block applies: the override, else the default; the rest of Canada is served', () => {
+    expect(effectiveRuleFor('trade', 'GB')).toMatchObject({ source: 'override', rule: { status: 'restricted', minTier: 'full' } });
+    expect(effectiveRuleFor('bank', 'GB')).toEqual({ source: 'default', rule: DEFAULT_MODULE_RULES.bank });
+    expect(effectiveRuleFor('bank', 'CA')).toEqual({ source: 'default', rule: DEFAULT_MODULE_RULES.bank });
+    expect(effectiveRuleFor('bank', UNRESOLVED_REGION)).toMatchObject({ source: 'unresolved', rule: { status: 'blocked' } });
   });
 });
 

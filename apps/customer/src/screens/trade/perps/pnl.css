@@ -1,0 +1,75 @@
+/* The P&L layout: the account's value and P&L side by side, then under each other in a narrow panel. */
+.pdl {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+.pdl-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.pdl-lines {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.pdl-note {
+  margin: 0;
+  color: var(--lit-text-2);
+  font-size: 0.857rem;
+}
+.pdl-figure {
+  margin: 0;
+  font-size: var(--lit-type-figure-size);
+  line-height: var(--lit-type-figure-line);
+  font-weight: var(--lit-type-figure-weight);
+}
+/* The calendar: a day with a result or no trades is a filled cell; one not known is dashed and empty; one to come is bare. */
+.pdl-calendar {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0.125rem;
+}
+.pdl-calendar th {
+  color: var(--lit-text-2);
+  font-size: 0.786rem;
+  font-weight: inherit;
+  text-align: start;
+}
+.pdl-day {
+  position: relative;
+  block-size: 2.75rem;
+  padding: 0.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--lit-radius-control);
+  vertical-align: top;
+}
+.pdl-day[data-state='result'],
+.pdl-day[data-state='none'] {
+  background: var(--lit-solid-bg-raised);
+}
+.pdl-day[data-state='unknown'] {
+  border: 1px dashed var(--lit-line-strong);
+}
+.pdl-day-n {
+  display: block;
+  color: var(--lit-text-2);
+  font-size: 0.714rem;
+}
+.pdl-day-result {
+  display: block;
+  font-size: 0.786rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 28rem) {
+  .pdl-lines {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

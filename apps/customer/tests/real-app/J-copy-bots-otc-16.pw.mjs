@@ -393,8 +393,23 @@ test(`${J} #8 opens the share page: cost always shown; value reads "Not set" wit
     frequency: 'weekly',
   });
   expect(made.status, JSON.stringify(made.body).slice(0, 300)).toBe(200);
-  const ruleId = made.body.result.data.ruleId;
+  const created = made.body.result.data;
+  const ruleId = created.ruleId;
   run.write({ shareRuleId: ruleId });
+  // #7 ended the only earlier rule, which stopped its server-held key; the new rule gets a new key signed by the wallet.
+  if (created.next) {
+    const wallet = privateKeyToAccount(state('walletKey'));
+    const t = created.next.typedData;
+    const signature = await wallet.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+    const submitted = await (
+      await api(who)
+    ).post(`${RULES}.submitPermission`, {
+      ruleId,
+      actionKey: created.next.actionKey,
+      signature: { digest: created.next.digest, signature, signedBy: owner },
+    });
+    expect(submitted.status, JSON.stringify(submitted.body).slice(0, 300)).toBe(200);
+  }
   await expect.poll(async () => (await rule(who, ruleId)).slots.filter((s) => s.outcome === 'bought').length).toBe(1);
   // The rule's cost and holdings come from the venue's own fills of its first buy: one per coin, new since this step began.
   const fills = (await onVenue(owner)).fills.filter((f) => !seen.has(f.fillId));

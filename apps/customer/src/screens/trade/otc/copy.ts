@@ -10,6 +10,7 @@ const messages = {
   'Sign in reason': 'Quotes belong to your account, so the desk needs to know who is asking.',
   'Log in': 'Log in',
   'Try again': 'Try again',
+  Close: 'Close',
 
   // Board of requests (CB-otc-02)
   'Your requests': 'Your requests',
@@ -196,7 +197,7 @@ const messages = {
   'Export columns': 'Columns: {columns}.',
   'Download CSV': 'Download CSV',
   'Export none': 'No quotes read, so there is nothing to export.',
-  'Export count': '{count} quotes read in this browser.',
+  'Export count': { one: '{count} quote read in this browser.', other: '{count} quotes read in this browser.' },
 
   // Allocation and give-up
   'Allocation intro': 'Neither is offered. The desk refuses both by name; each reason is below.',

@@ -8,7 +8,7 @@
  */
 import type { Sql } from 'postgres';
 import { revokeSession } from './revoke-session.js';
-import { assertOwnLiveSession, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
+import { assertOwnLiveSession, assertOwnLiveSessionLocked, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
 
 export class RedeemRecoveryRevokeSessionsError extends Error {
   constructor(
@@ -35,15 +35,26 @@ export async function revokeOtherSessionsAfterRecoveryCode(
 ): Promise<{ userId: string; sessionId: string; revoked: number }> {
   recoveryCodeRevokesOtherSessions(input.code);
   const keep = (await assertOwnLiveSession(sql, input.userId, input.sessionId)).id;
-  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async () => {
-    const live = await sql<Array<{ id: string }>>`
+  return redeemRecoveryCode(
+    sql,
+    {
+      userId: input.userId,
+      code: input.code,
+      make,
+      beforeCode: async (tx) => {
+        await assertOwnLiveSessionLocked(tx, input.userId, keep);
+      },
+    },
+    async (tx) => {
+      const live = await tx<Array<{ id: string }>>`
       SELECT id FROM sessions WHERE user_id = ${input.userId} AND revoked = false
     `;
-    let revoked = 0;
-    for (const row of live) {
-      if (row.id === keep) continue;
-      if (await revokeSession(sql, input.userId, row.id)) revoked += 1;
-    }
-    return { userId: input.userId, sessionId: keep, revoked };
-  });
+      let revoked = 0;
+      for (const row of live) {
+        if (row.id === keep) continue;
+        if (await revokeSession(tx, input.userId, row.id)) revoked += 1;
+      }
+      return { userId: input.userId, sessionId: keep, revoked };
+    },
+  );
 }

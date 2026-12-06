@@ -44,3 +44,13 @@ regexes = [
   '''c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470''',
   '''4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45''',
 ]
+
+# A 0x + 64-hex value (an EVM private key's shape) under a key-like name, with no stopwords. The default
+# generic-api-key rule drops any value holding one of its stopwords, and three are hex (`aaaaaa`, `dead`, `feed`),
+# so about 1 key in 540 passed it, real ones included; the CI self-test saw it as a flake (#11688).
+[[rules]]
+id = "hex-0x-64-key"
+description = "0x + 64-hex value assigned to a key-like name"
+regex = '''(?i)[\w.-]*(?:access|auth|api|credential|creds|key|passw(?:or)?d|private|secret|token)[\w.-]*['"]?\s*(?:[:=]|=>|:=)\s*['"`]?(0x[0-9a-f]{64})(?:[^0-9a-f]|$)'''
+secretGroup = 1
+keywords = ["0x"]

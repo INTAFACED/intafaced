@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Button } from '../../shared/ui';
 import { useResource, type Resource } from '../../shared/resource';
 import { useSession } from '../session';
-import { CopyButton } from '../../screens/account/CopyButton';
+import { CopyButton } from '../account';
 import { depositAddressesCopy } from './deposit-addresses-copy';
 import { createDepositReads, type DepositAddressItem, type DepositAddressList, type DepositNetworkView } from './deposit-reads';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const DAY_MS = 86_400_000;
 const LABEL_MAX = 40;
@@ -17,7 +18,7 @@ const CREATE_REFUSALS: Partial<Record<string, 'capUnset' | 'expiryUnset' | 'labe
   'bank.deposit_address_numbers_used': 'numbersUsed',
 };
 
-const formatDate = (iso: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(iso));
+const formatDate = (iso: string) => dateTimeFormatter({ dateStyle: 'medium' }).format(new Date(iso));
 
 type Actions = {
   create: (label: string | null) => Promise<{ ok: true; data: DepositAddressItem } | { ok: false; code?: string }>;

@@ -8,6 +8,7 @@ import type { PersonalPayApi } from '../pay-api';
 import type { BulkOutcome, Offer, Presence, PresenceWindow, TodoItem } from '../schemas';
 import { PayFailure, PayState, PayTime } from '../volt/parts';
 import { consoleCopy } from './p2p-console-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * P-ads-merchant-08 (J-p2p-05 #4): the merchant console. Presence (online, offline or a weekly schedule in the person's
@@ -21,7 +22,7 @@ const MAX_BULK = 100;
 const dayKey = (day: number) => `day${day}` as `day${(typeof DAYS)[number]}`;
 const ownZone = () => {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    return dateTimeFormatter().resolvedOptions().timeZone || 'UTC';
   } catch {
     return 'UTC';
   }

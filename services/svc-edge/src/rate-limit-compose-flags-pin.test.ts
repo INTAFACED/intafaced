@@ -15,8 +15,9 @@
  * 4. Class N
  * 5. Paths: docker-compose.apps.yml (svc-edge block only) + env.ts
  * 6. RED: pin fails if a unique key drops, MAX git-default 300 or WINDOW
- *    git-default 60000 returns, EDGE_TRUST_PROXY appears, or DEFAULT_REGION /
- *    JWT lines are restamped
+ *    git-default 60000 returns, or DEFAULT_REGION / JWT lines are restamped
+ *    (EDGE_TRUST_PROXY is pinned to vendor-shell's fixed IP in
+ *    trust-proxy-compose-pin.test.ts)
  * 7. Collision: observability-wiring.test.ts — this pin does not restamp scrape
  *    interval vs limiter budget
  */
@@ -62,8 +63,8 @@ describe('compose rate-limit flags for svc-edge', () => {
     expect(block.match(WINDOW)).toHaveLength(1);
   });
 
-  it('does not set EDGE_TRUST_PROXY or restamp DEFAULT_REGION / JWT secrets', () => {
-    expect(block).not.toMatch(/EDGE_TRUST_PROXY:/);
+  it('pins EDGE_TRUST_PROXY to vendor-shell and does not restamp DEFAULT_REGION / JWT secrets', () => {
+    expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);
     expect(block.match(DEFAULT_REGION)).toHaveLength(1);
     expect(block.match(JWT_ACCESS)).toHaveLength(1);
     expect(block.match(JWT_ISSUER)).toHaveLength(1);

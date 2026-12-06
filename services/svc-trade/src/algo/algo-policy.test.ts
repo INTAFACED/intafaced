@@ -25,6 +25,7 @@ import {
 } from './algo-policy.js';
 import { withBracketPlace } from '../spot/bracket-place.js';
 import { withOcoPlace } from '../spot/oco-place.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
@@ -64,11 +65,18 @@ describe('describeAlgoPolicy — trade.algo honesty door', () => {
 describe('algo.policy route (trade.algo honesty door)', () => {
   const sql = {} as Sql;
   const service = (options: { algoEnabled?: boolean; algoJobsEnabled?: boolean }) =>
-    new LayeredTradeService(sql, new MemoryLedger(), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      ...options,
-    });
+    new LayeredTradeService(
+      sql,
+      tradeLedgerOver(new MemoryLedger()),
+      new StubMatching(),
+      new StubPerks(),
+      new MemoryEventBus('svc-trade'),
+      {
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        ...options,
+      },
+    );
   const policyOf = (trade: TradeService) =>
     createTradeRouter(trade)
       .createCaller({ principal: null } as never)

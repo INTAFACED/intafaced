@@ -13,13 +13,13 @@ import type { NotifyService } from './notify-service.js';
  * postings are paused or resumed, nothing about why or who.
  */
 
-export const FREEZE_NOTICE_SUBJECT = 'intafaced.notify.ledger.freeze.updated';
-export const FREEZE_COPY_UNSET = 'notify.freeze_copy_unset' as const;
+const FREEZE_NOTICE_SUBJECT = 'intafaced.notify.ledger.freeze.updated';
+const FREEZE_COPY_UNSET = 'notify.freeze_copy_unset' as const;
 
-export const FREEZE_SET_KIND = 'ledger.freeze.set';
-export const FREEZE_CLEARED_KIND = 'ledger.freeze.cleared';
-export const FREEZE_SET_KEYS = { title: 'notify.ledger.freeze.set.title', body: 'notify.ledger.freeze.set.body' } as const;
-export const FREEZE_CLEARED_KEYS = { title: 'notify.ledger.freeze.cleared.title', body: 'notify.ledger.freeze.cleared.body' } as const;
+const FREEZE_SET_KIND = 'ledger.freeze.set';
+const FREEZE_CLEARED_KIND = 'ledger.freeze.cleared';
+const FREEZE_SET_KEYS = { title: 'notify.ledger.freeze.set.title', body: 'notify.ledger.freeze.set.body' } as const;
+const FREEZE_CLEARED_KEYS = { title: 'notify.ledger.freeze.cleared.title', body: 'notify.ledger.freeze.cleared.body' } as const;
 
 /** The copy keys are not in the catalog: nothing is written, and the event is redelivered. */
 export class FreezeCopyUnsetError extends Error {

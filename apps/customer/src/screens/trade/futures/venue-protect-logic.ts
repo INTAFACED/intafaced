@@ -30,6 +30,41 @@ export function whereItRests(
   return 'none';
 }
 
+/**
+ * The price a ticket's take profit and stop loss are judged on, each resting on the venue as its own trigger order: the
+ * mark where the venue judges triggers on it, else the one price it does; null where the venue rests no trigger order on
+ * the market at all, so an order carrying either is refused before it is sent.
+ */
+export function exitSource(triggerSources: readonly ('mark' | 'last')[] | undefined): 'mark' | 'last' | null {
+  const sources = triggerSources ?? [];
+  return sources.includes('mark') ? 'mark' : (sources[0] ?? null);
+}
+
+/** Whether a limit order will rest, given the best price on the side it meets (null: nothing there to meet). */
+export function limitRests(side: 'buy' | 'sell', timeInForce: 'GTC' | 'IOC' | 'ALO', price: string, meets: string | null): boolean {
+  if (timeInForce !== 'GTC') return timeInForce === 'ALO';
+  if (meets === null) return true;
+  return side === 'buy' ? parseAmount(price) < parseAmount(meets) : parseAmount(price) > parseAmount(meets);
+}
+
+/**
+ * Whether an entry's take profit or stop sits on the wrong side of the price it is judged against, as svc-trade judges it:
+ * the limit price of an order that will rest, else the mark. A long's take profit is above it and its stop below it, a
+ * short's the other way; at it is wrong. An unreadable price is not judged here.
+ */
+export function exitWrongSide(entry: 'buy' | 'sell', leg: 'take_profit' | 'stop_loss', price: string, against: string): boolean {
+  let at: bigint;
+  let now: bigint;
+  try {
+    at = parseAmount(price);
+    now = parseAmount(against);
+  } catch {
+    return false;
+  }
+  const above = (leg === 'take_profit') === (entry === 'buy');
+  return above ? at <= now : at >= now;
+}
+
 /** How much of a position a protection's size covers: all of it, or a part and the rest it leaves; null when unreadable. */
 export type Coverage = { whole: true } | { whole: false; covers: string; of: string; rest: string };
 
@@ -68,4 +103,18 @@ export function canonical(value: string): string {
 /** A protection's own id for one arm press: letters, digits and dashes, unique per press. */
 export function protectionClientId(now: number, counter: number): string {
   return `p-${now.toString(36)}${counter.toString(36)}`;
+}
+
+/**
+ * The size a moved stop or take profit takes: the size it rests on, or the position's size when that is smaller (a part
+ * of the position closed since leaves a reduce-only exit larger than what it can close, which the venue refuses).
+ */
+export function movedSize(quantity: string, positionSize: string | null): string {
+  if (positionSize === null) return quantity;
+  try {
+    const size = parseAmount(positionSize);
+    return size > 0n && size < parseAmount(quantity) ? positionSize : quantity;
+  } catch {
+    return quantity;
+  }
 }

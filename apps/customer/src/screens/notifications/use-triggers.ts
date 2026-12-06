@@ -8,7 +8,8 @@ export type TriggersState = { status: 'loading' } | { status: 'off' } | { status
 
 const LIMIT = 50;
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
-const isOff = (failure: Failure) => {
+/** The platform keeps no trigger log, which is not a failed read of one. */
+export const isOff = (failure: Failure) => {
   const settled = settleFailure(failure);
   return settled.kind === 'refused' && (settled.refusal === 'logOff' || settled.refusal === 'notOn');
 };

@@ -22,9 +22,13 @@ import { archivedNote } from '@/lib/accounts/archive-copy';
 const ARCHIVE_UNREAD =
   'Identity has not said yet whether this record is archived, so changes wait until it does (see Archive the customer below).';
 
+/** What an identity freeze never touches (J-ops-console-04 #1): the customer's own funds, which INTAFACED does not hold. */
+const CUSTOMER_FUNDS_STAY =
+  "The customer's own wallet and venue funds stay theirs: a freeze never moves them, and only their wallet controls them.";
+
 function controlExplanation(area: 'identity' | 'trading' | 'merchant'): string {
   if (area === 'identity')
-    return 'Identity restrictions revoke current sessions and credentials. Restoration requires a new sign-in and does not revive revoked credentials.';
+    return 'Identity restrictions revoke current sessions and credentials, revoke every agent permission stored for the customer and stop their scheduled agent orders. Restoration requires a new sign-in and does not revive revoked credentials or agent permissions.';
   if (area === 'trading')
     return 'Trading restrictions apply to new trading operations. Existing admitted operations retain their recovery rules.';
   return 'Merchant restrictions apply to new merchant operations. Previously admitted recovery remains bound to the original operation.';
@@ -186,6 +190,11 @@ export function AccountControls({ csrf, founderId }: { csrf: string; founderId: 
             </p>
           )}
           <p className="adm-subtle">{controlExplanation(area)}</p>
+          {area === 'identity' ? (
+            <p className="adm-subtle" data-testid="account-funds-note">
+              {CUSTOMER_FUNDS_STAY}
+            </p>
+          ) : null}
           {area === 'identity' && readOnly ? (
             <p className="adm-subtle" data-testid="account-readonly-note">
               {readOnly}

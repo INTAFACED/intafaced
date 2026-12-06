@@ -138,7 +138,9 @@ pub enum RunError {
     /// A refusal already decided (\`TRPCError\`).
     Trpc(TrpcError),
     Store(StoreError),
-    /// Anything else: the engine's outage.
+    /// An explicit pre-execution refusal from a tool whose external system proved nothing ran.
+    DefiniteRefusal(String),
+    /// Anything else: the engine's outage or an unknown external outcome.
     Other(String),
 }
 
@@ -218,7 +220,9 @@ pub fn to_trpc(e: RunError) -> TrpcError {
         }
         RunError::Trpc(t) => t,
         RunError::Store(s) => errors::to_trpc(errors::Refusal::Other(s.to_string())),
-        RunError::Other(o) => errors::to_trpc(errors::Refusal::Other(o)),
+        RunError::DefiniteRefusal(o) | RunError::Other(o) => {
+            errors::to_trpc(errors::Refusal::Other(o))
+        }
     }
 }
 
@@ -436,6 +440,17 @@ const BOOKKEEPING: &str = "kind NOT IN ('session_open', 'session_close', 'usage_
 
 /// \`closeSession\`: closed once; a repeat answers the closed session and appends nothing.
 pub fn close_session(x: &Rt<'_>, session_id: &str) -> Result<SessionRecord, RunError> {
+    close_session_if(x, session_id, false)?
+        .ok_or_else(|| RunError::Other("session left open".to_owned()))
+}
+
+/// The close's one transaction. With \`settled\`, a window still open under the session's lock (a completion that
+/// committed after the settle) leaves the session open and answers \`None\`, so the caller settles again.
+fn close_session_if(
+    x: &Rt<'_>,
+    session_id: &str,
+    settled: bool,
+) -> Result<Option<SessionRecord>, RunError> {
     db::transaction_retrying(x.pool, IsolationLevel::ReadCommitted, 5, |tx| {
         let rows = tx.query(
             &format!(
@@ -454,15 +469,23 @@ pub fn close_session(x: &Rt<'_>, session_id: &str) -> Result<SessionRecord, RunE
         };
         let current = session_of(row)?;
         if current.status == "closed" {
-            return Ok(current);
+            return Ok(Some(current));
         }
+        if settled
+            && !meter::open_windows_in(tx, session_id)
+                .map_err(StoreError::from)?
+                .is_empty()
+        {
+            return Ok(None);
+        }
+        let closed_at = Instant(x.now.0.max(current.opened_at.0));
         let updated = tx.query(
             &format!(
                 "UPDATE agents.agent_sessions SET status = 'closed', closed_at = $2::text::timestamptz
                   WHERE id = $1::text::uuid RETURNING {}",
                 session_columns()
             ),
-            &[&session_id, &x.now.iso()],
+            &[&session_id, &closed_at.iso()],
         )?;
         let steps: i64 = tx
             .query_one(
@@ -482,30 +505,41 @@ pub fn close_session(x: &Rt<'_>, session_id: &str) -> Result<SessionRecord, RunE
                 user_message_params: vec![audit::num("steps", steps)],
                 ..audit::Entry::default()
             },
-            x.now,
+            closed_at,
         )?;
         session_of(
             updated
                 .first()
                 .ok_or_else(|| RunError::Other("no session row".to_owned()))?,
         )
+        .map(Some)
     })
 }
 
 /// \`closeSettled\`: the session's windows settled, then the session closed. A window the ledger refuses for funds, or
 /// one owed and not collected, stays unpaid on its key and the session stays open, refused \`agents.window_unpaid\`.
+/// The close takes the session's lock and finds no window open, or settles again: a completion that committed
+/// between the settle and the close is settled before the session closes (a completion after the close is refused
+/// in its own transaction). With metering off a leftover window stays open and the session closes (D26-P1-A6).
 pub fn close_settled(x: &Rt<'_>, session_id: &str) -> Result<SessionRecord, RunError> {
-    match settle::settle_session(x.m, x.pool, session_id, x.now) {
-        Ok(_) => {}
-        Err(MeterError::Ledger(l)) if l.code.as_deref() == Some("ledger.insufficient_funds") => {
-            return Err(window_unpaid(session_id));
+    for _ in 0..3 {
+        match settle::settle_session(x.m, x.pool, session_id, x.now) {
+            Ok(_) => {}
+            Err(MeterError::Ledger(l))
+                if l.code.as_deref() == Some("ledger.insufficient_funds") =>
+            {
+                return Err(window_unpaid(session_id));
+            }
+            Err(MeterError::Agent(a)) if a.code == "agents.window_unpaid" => {
+                return Err(window_unpaid(session_id));
+            }
+            Err(e) => return Err(e.into()),
         }
-        Err(MeterError::Agent(a)) if a.code == "agents.window_unpaid" => {
-            return Err(window_unpaid(session_id));
+        if let Some(closed) = close_session_if(x, session_id, x.m.enabled)? {
+            return Ok(closed);
         }
-        Err(e) => return Err(e.into()),
     }
-    close_session(x, session_id)
+    Err(window_unpaid(session_id))
 }
 
 fn window_unpaid(session_id: &str) -> RunError {
@@ -756,6 +790,58 @@ pub struct ActInput<'a> {
     pub tool: &'a str,
     pub approved: Option<bool>,
     pub idempotency_key: Option<&'a str>,
+    /// Canonical 64-hex digest of the place request payload (e.g. from [`place_request_digest`]); when set, reusing an
+    /// idempotency key with a different payload refuses `agents.place_key_conflict`.
+    pub request_digest: Option<&'a str>,
+}
+
+fn canonical_json(v: &Json) -> Json {
+    match v {
+        Json::Object(fields) => {
+            let mut sorted: Vec<(String, Json)> = fields
+                .iter()
+                .map(|(k, v)| (k.clone(), canonical_json(v)))
+                .collect();
+            sorted.sort_by(|a, b| a.0.cmp(&b.0));
+            Json::Object(sorted)
+        }
+        Json::Array(items) => Json::Array(items.iter().map(canonical_json).collect()),
+        other => other.clone(),
+    }
+}
+
+/// Canonical 64-hex SHA-256 digest of a place tool name and its request payload.
+pub fn place_request_digest(tool: &str, payload: &Json) -> String {
+    let canonical = Json::Array(vec![Json::str(tool), canonical_json(payload)]).compact();
+    digest_of_text(&canonical)
+}
+
+/// Canonical 64-hex SHA-256 digest of a completion request's exact payload (`task`, `system`, `messages`,
+/// `max_output_tokens`).
+pub fn think_request_digest(
+    task: &str,
+    system: Option<&str>,
+    messages: &[ChatMessage],
+    max_output_tokens: Option<i64>,
+) -> String {
+    let canonical = Json::Array(vec![
+        Json::str(task),
+        opt(system),
+        Json::Array(
+            messages
+                .iter()
+                .map(|m| Json::Array(vec![Json::str(m.role.name()), Json::str(m.content.clone())]))
+                .collect(),
+        ),
+        max_output_tokens.map_or(Json::Null, Json::int),
+    ])
+    .compact();
+    digest_of_text(&canonical)
+}
+
+/// True only when an `execute` failure explicitly proves the external side effect did not happen.
+fn is_definite_place_refusal(e: &RunError) -> bool {
+    matches!(e, RunError::Refused { .. } | RunError::DefiniteRefusal(_))
 }
 
 /// `ActResult`: what the tool returned, its row, and whether it was a stored place answered again.
@@ -768,8 +854,9 @@ pub struct ActResult {
 
 /// `act`: a guarded tool call. The guardrail decides before `execute` runs, and every outcome writes its row: a
 /// refusal, a failure, or the executed call with the digest of what it returned. A place tool runs once per
-/// idempotency key in the session: a repeat with a stored result answers it again, and another tool or an unfinished
-/// claim on the key is a conflict.
+/// idempotency key in the session: a repeat with a stored result and matching payload answers it again, another tool
+/// or payload or an unresolved/unknown claim on the key is a conflict, and an `execute` error that does not establish
+/// pre-execution refusal keeps an `unknown` durable claim instead of deleting it.
 pub fn act(
     x: &Rt<'_>,
     input: &ActInput<'_>,
@@ -786,24 +873,37 @@ pub fn act(
         tool: Some(input.tool),
         task: None,
     };
-    if let Some(pk) = place_key
-        && let Some((result, action)) = stored_place_intent(x.pool, &session.id, pk, input.tool)?
-    {
-        return Ok(ActResult {
-            result,
-            action,
-            replayed: true,
-        });
+    let mut same_tool_conflict = false;
+    if let Some(pk) = place_key {
+        match stored_place_intent(x.pool, &session.id, pk, input.tool, input.request_digest)? {
+            PlaceLookup::Replay(result, action) => {
+                return Ok(ActResult {
+                    result,
+                    action: *action,
+                    replayed: true,
+                });
+            }
+            PlaceLookup::SameToolConflict => same_tool_conflict = true,
+            PlaceLookup::DifferentTool | PlaceLookup::None => {}
+        }
     }
     let state = state_of(x.pool, &session)?;
     if let Err(refusal) =
         guardrails::evaluate_tool_call(&session.guardrail, &state, input.tool, input.approved, key)
     {
+        if same_tool_conflict && refusal.code == "agents.tool_call_limit" {
+            let conflict = refuse(
+                "agents.place_key_conflict",
+                "agents.refused.place_key_conflict",
+                vec![audit::param("tool", input.tool)],
+            );
+            return Err(append_refusal(x, &session, conflict, cx));
+        }
         return Err(append_refusal(x, &session, refusal, cx));
     }
     let mut claimed = false;
     if let Some(pk) = place_key {
-        match claim_place_intent(x.pool, &session.id, pk, input.tool)? {
+        match claim_place_intent(x.pool, &session.id, pk, input.tool, input.request_digest)? {
             Claim::Replay(result, action) => {
                 return Ok(ActResult {
                     result,
@@ -826,7 +926,11 @@ pub fn act(
         Ok(r) => r,
         Err(e) => {
             if claimed && let Some(pk) = place_key {
-                release_place_claim(x.pool, &session.id, pk, input.tool)?;
+                if is_definite_place_refusal(&e) {
+                    release_place_claim(x.pool, &session.id, pk, input.tool)?;
+                } else {
+                    mark_place_claim_unknown(x.pool, &session.id, pk, input.tool)?;
+                }
             }
             return Err(append_failure(x, &session, cx, None, e));
         }
@@ -853,9 +957,9 @@ pub fn act(
         if claimed && let Some(pk) = place_key {
             let updated = tx.execute(
                 "UPDATE agents.agent_place_intents
-                    SET action_id = $1::text::uuid, result_json = $2::text
+                    SET outcome_state = 'executed', action_id = $1::text::uuid, result_json = $2::text
                   WHERE session_id = $3::text::uuid AND idempotency_key = $4::text AND tool = $5::text
-                    AND result_json IS NULL",
+                    AND outcome_state = 'claimed' AND result_json IS NULL",
                 &[&row.id, &text, &session.id, &pk, &input.tool],
             )?;
             if updated == 0 {
@@ -878,7 +982,12 @@ pub fn act(
     });
     let action = match written {
         Ok(a) => a,
-        Err(e) if claimed => return Err(append_failure(x, &session, cx, None, e)),
+        Err(e) if claimed => {
+            if let Some(pk) = place_key {
+                let _ = mark_place_claim_unknown(x.pool, &session.id, pk, input.tool);
+            }
+            return Err(append_failure(x, &session, cx, None, e));
+        }
         Err(e) => return Err(e),
     };
     send(x, &action_key(&action));
@@ -887,6 +996,13 @@ pub fn act(
         action,
         replayed: false,
     })
+}
+
+enum PlaceLookup {
+    None,
+    Replay(Json, Box<Action>),
+    SameToolConflict,
+    DifferentTool,
 }
 
 enum Claim {
@@ -899,60 +1015,103 @@ fn parse_result(text: &str) -> Result<Json, RunError> {
     json::parse(text).map_err(|e| RunError::Other(e.message))
 }
 
-/// `storedPlaceIntent`: the same tool and key, with a stored result. Another tool is not a replay.
+/// `storedPlaceIntent`: the same tool, exact payload digest, and key, with an executed stored result. Another tool,
+/// a different payload digest, or an unfinished/unknown claim is not a replay.
 fn stored_place_intent(
     pool: &Pool,
     session_id: &str,
     key: &str,
     tool: &str,
-) -> Result<Option<(Json, Action)>, RunError> {
-    db::with_client(pool, |c| {
+    request_digest: Option<&str>,
+) -> Result<PlaceLookup, RunError> {
+    enum Raw {
+        None,
+        DifferentTool,
+        SameToolConflict,
+        Replay(String, Box<Action>),
+    }
+    let raw = db::with_client(pool, |c| {
         let rows = c.query(
-            "SELECT action_id::text, result_json FROM agents.agent_place_intents
-              WHERE session_id = $1::text::uuid AND idempotency_key = $2::text AND tool = $3::text
-                AND action_id IS NOT NULL AND result_json IS NOT NULL",
-            &[&session_id, &key, &tool],
+            "SELECT tool, request_digest, outcome_state, action_id::text, result_json
+               FROM agents.agent_place_intents
+              WHERE session_id = $1::text::uuid AND idempotency_key = $2::text",
+            &[&session_id, &key],
         )?;
         let Some(r) = rows.first() else {
-            return Ok(None);
+            return Ok(Raw::None);
         };
-        let action_id: String = r.try_get(0)?;
-        let text: String = r.try_get(1)?;
-        Ok(audit::by_id(c, &action_id)?.map(|a| (text, a)))
-    })?
-    .map(|(text, a)| Ok((parse_result(&text)?, a)))
-    .transpose()
+        let held_tool: String = r.try_get(0)?;
+        if held_tool != tool {
+            return Ok(Raw::DifferentTool);
+        }
+        let held_digest: Option<String> = r.try_get(1)?;
+        let state: String = r.try_get(2)?;
+        let action_id: Option<String> = r.try_get(3)?;
+        let text: Option<String> = r.try_get(4)?;
+        if state == "executed"
+            && held_digest.as_deref() == request_digest
+            && let (Some(id), Some(text)) = (action_id, text)
+            && let Some(a) = audit::by_id(c, &id)?
+        {
+            return Ok(Raw::Replay(text, Box::new(a)));
+        }
+        Ok(Raw::SameToolConflict)
+    })?;
+    Ok(match raw {
+        Raw::None => PlaceLookup::None,
+        Raw::DifferentTool => PlaceLookup::DifferentTool,
+        Raw::SameToolConflict => PlaceLookup::SameToolConflict,
+        Raw::Replay(text, a) => PlaceLookup::Replay(parse_result(&text)?, a),
+    })
 }
 
-/// `claimPlaceIntent`: the claim is inserted before `execute`; a row already there with this tool's stored result is a
-/// replay, anything else a conflict.
+/// `claimPlaceIntent`: the claim is inserted before `execute`; a row already there with this tool's matching payload
+/// digest and executed result is a replay, anything else (different tool, different payload, in-flight or unknown) a
+/// conflict.
 fn claim_place_intent(
     pool: &Pool,
     session_id: &str,
     key: &str,
     tool: &str,
+    request_digest: Option<&str>,
 ) -> Result<Claim, RunError> {
     let found = db::with_client(pool, |c| {
         let inserted = c.execute(
-            "INSERT INTO agents.agent_place_intents (session_id, idempotency_key, tool, action_id, result_json)
-             VALUES ($1::text::uuid, $2::text, $3::text, NULL, NULL)
+            "INSERT INTO agents.agent_place_intents
+               (session_id, idempotency_key, tool, request_digest, outcome_state, action_id, result_json)
+             VALUES ($1::text::uuid, $2::text, $3::text, $4::text, 'claimed', NULL, NULL)
              ON CONFLICT (session_id, idempotency_key) DO NOTHING",
-            &[&session_id, &key, &tool],
+            &[&session_id, &key, &tool, &request_digest],
         )?;
         if inserted > 0 {
             return Ok(None);
         }
         let rows = c.query(
-            "SELECT tool, action_id::text, result_json FROM agents.agent_place_intents
+            "SELECT tool, request_digest, outcome_state, action_id::text, result_json
+               FROM agents.agent_place_intents
               WHERE session_id = $1::text::uuid AND idempotency_key = $2::text",
             &[&session_id, &key],
         )?;
         let Some(r) = rows.first() else {
             return Ok(Some(None));
         };
-        let (held, action_id, text): (String, Option<String>, Option<String>) =
-            (r.try_get(0)?, r.try_get(1)?, r.try_get(2)?);
-        if let (true, Some(id), Some(text)) = (held == tool, action_id, text)
+        let (held_tool, held_digest, state, action_id, text): (
+            String,
+            Option<String>,
+            String,
+            Option<String>,
+            Option<String>,
+        ) = (
+            r.try_get(0)?,
+            r.try_get(1)?,
+            r.try_get(2)?,
+            r.try_get(3)?,
+            r.try_get(4)?,
+        );
+        if held_tool == tool
+            && held_digest.as_deref() == request_digest
+            && state == "executed"
+            && let (Some(id), Some(text)) = (action_id, text)
             && let Some(a) = audit::by_id(c, &id)?
         {
             return Ok(Some(Some((text, a))));
@@ -966,7 +1125,28 @@ fn claim_place_intent(
     })
 }
 
-/// `releasePlaceClaim`: a claim whose `execute` never returned is dropped; a stored place stays.
+/// `markPlaceClaimUnknown`: preserves the durable claim in `unknown` state when `execute` failed without establishing
+/// refusal (e.g. lost ACK / timeout) or when recording the result failed after `execute` ran.
+fn mark_place_claim_unknown(
+    pool: &Pool,
+    session_id: &str,
+    key: &str,
+    tool: &str,
+) -> Result<(), RunError> {
+    db::with_client(pool, |c| {
+        c.execute(
+            "UPDATE agents.agent_place_intents SET outcome_state = 'unknown'
+              WHERE session_id = $1::text::uuid AND idempotency_key = $2::text AND tool = $3::text
+                AND result_json IS NULL",
+            &[&session_id, &key, &tool],
+        )?;
+        Ok(())
+    })?;
+    Ok(())
+}
+
+/// `releasePlaceClaim`: a claim whose `execute` established pre-execution refusal is dropped; a stored or unknown
+/// place claim stays.
 fn release_place_claim(
     pool: &Pool,
     session_id: &str,
@@ -977,7 +1157,7 @@ fn release_place_claim(
         c.execute(
             "DELETE FROM agents.agent_place_intents
               WHERE session_id = $1::text::uuid AND idempotency_key = $2::text AND tool = $3::text
-                AND result_json IS NULL",
+                AND outcome_state = 'claimed' AND result_json IS NULL",
             &[&session_id, &key, &tool],
         )?;
         Ok(())
@@ -1340,9 +1520,20 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
     }
 
     // The claim: the unique insert commits before the provider is called, and only while metering is on.
+    let request_digest = think_request_digest(
+        input.task,
+        input.system,
+        input.messages,
+        Some(max_output_tokens),
+    );
     let mut claimed = false;
     if should_meter {
-        claimed = meter::claim_request(x.pool, &s.id, input.request_id)?;
+        claimed = meter::claim_request_with_digest(
+            x.pool,
+            &s.id,
+            input.request_id,
+            Some(&request_digest),
+        )?;
         if !claimed {
             let e = RunError::Agent(denied(
                 "agents.request_id_replay",
@@ -1359,6 +1550,12 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
     let release_claim = |claimed: bool| -> Result<(), RunError> {
         if claimed {
             meter::release_claim(x.pool, &s.id, input.request_id)?;
+        }
+        Ok(())
+    };
+    let mark_claim_unknown = |claimed: bool| -> Result<(), RunError> {
+        if claimed {
+            meter::mark_claim_unknown(x.pool, &s.id, input.request_id)?;
         }
         Ok(())
     };
@@ -1401,11 +1598,16 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
         temperature: None,
         stop_sequences: None,
     };
-    let done = match x.gateway.complete(input.task, &request, x.now) {
+    let done = match x.gateway.complete_checked(input.task, &request, x.now) {
         Ok(c) => c,
-        Err(e) => {
+        Err(gw) => {
             release_hold()?;
-            release_claim(claimed)?;
+            if gw.refusal_established {
+                release_claim(claimed)?;
+            } else {
+                mark_claim_unknown(claimed)?;
+            }
+            let e = gw.error;
             let params = if e.code == "agents.route_not_found" {
                 vec![audit::param("task", route.task.clone())]
             } else {
@@ -1470,12 +1672,30 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
     let committed = db::transaction_retrying(x.pool, IsolationLevel::ReadCommitted, 5, |tx| {
         let mut recorded = false;
         let mut window = None;
+        // A metered completion takes the session's lock and finds it still open: a close that committed while the
+        // provider ran has settled its windows, and a window opened now would never be settled.
+        if should_meter {
+            let live = tx
+                .query(
+                    "SELECT status::text FROM agents.agent_sessions WHERE id = $1::text::uuid FOR UPDATE",
+                    &[&s.id],
+                )
+                .map_err(StoreError::from)?;
+            let status: Option<String> = live
+                .first()
+                .map(|r| r.try_get(0))
+                .transpose()
+                .map_err(StoreError::from)?;
+            if status.as_deref().is_none_or(|v| v == "closed") {
+                return Err(TxError::Run(RunError::Agent(denied(
+                    "agents.session_closed",
+                    "agents.refused.session_closed",
+                    format!("Session {} is closed", s.id),
+                    vec![],
+                ))));
+            }
+        }
         if let (true, Some(cap)) = (should_meter, ceiling) {
-            tx.query(
-                "SELECT id FROM agents.agent_sessions WHERE id = $1::text::uuid FOR UPDATE",
-                &[&s.id],
-            )
-            .map_err(StoreError::from)?;
             let spent = meter::session_spend(tx, &s.id).map_err(RunError::from)?;
             if spent + cost > cap {
                 return Err(TxError::Ceiling(cap));
@@ -1501,6 +1721,7 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
                 },
             )
             .map_err(RunError::from)?;
+            meter::complete_claim_in(tx, &s.id, input.request_id).map_err(RunError::from)?;
             recorded = r.recorded;
             window = Some(r.window_id);
         }

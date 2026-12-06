@@ -20,11 +20,12 @@ import {
   type Read,
 } from './venue-deposit';
 import { venueDepositCopy } from './venue-deposit-copy';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /** How often the wallet and, after a send, the chain and the venue are read again. */
 const READ_EVERY_MS = 3_000;
 
-const time = (iso: string) => new Date(iso).toLocaleString();
+const time = (iso: string) => localeDateTime(new Date(iso));
 
 /**
  * J-wallet-24 in the wallet room: Deposit to the venue from the person's own embedded wallet. Before anything is signed
@@ -40,7 +41,7 @@ export function VenueDeposit(props: {
   wallet: ProtocolEmbeddedWalletRecord;
   client: EmbeddedWalletClient | null;
   gasSponsorCode: string;
-  providerFailure: (failure: ClientFailure) => string;
+  providerFailure: (failure: ClientFailure, nothingSent?: boolean) => string;
 }) {
   const { api, wallet, client, gasSponsorCode, providerFailure } = props;
   const { t } = venueDepositCopy.useCopy();
@@ -122,12 +123,19 @@ export function VenueDeposit(props: {
       if (nonce === null) return setSaid(t('nonceUnread'));
       setBusy('signing');
       const done = await client.sendTransaction(wallet.providerWalletId, depositTransaction(route, owner, checked.units, nonce));
-      if (!done.ok) return setSaid(done.failure === 'chain' ? t('chainRefused') : providerFailure(done.failure));
+      if (!done.ok) return setSaid(sendFailure(done.failure, done.nothingSent === true));
       setSent({ hash: done.data.hash });
     } finally {
       inFlight.current = false;
       setBusy(null);
     }
+  }
+
+  function sendFailure(failure: ClientFailure, nothingSent: boolean): string {
+    if (failure === 'chain') return t('chainRefused');
+    if (failure === 'in_doubt') return t('sendInDoubt');
+    if (failure === 'down' && !nothingSent) return t('sendNotKnown');
+    return providerFailure(failure, nothingSent);
   }
 
   const stopped = stop ? stopText(stop) : null;

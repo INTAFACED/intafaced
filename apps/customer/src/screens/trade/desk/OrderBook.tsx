@@ -3,7 +3,7 @@ import type { OrderBook as WireBook, Trade } from '@intafaced/exchange-contract/
 import { buildBook, buyShare, type BookRow } from './book-math';
 import { deskCopy } from './copy';
 import { Bone, StateBlock } from '@intafaced/ui/lit';
-import { Select, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
+import { ListSelect, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice, refusalCopy, type Loadable, type TickerRow } from '../../../data';
 import { useTape } from './data';
 import { useFlash, useNow, useTickDirection } from './hooks';
@@ -305,7 +305,7 @@ function BookView({ market, book, ticker, onPick }: Omit<BookProps, 'zone' | 'on
             <Glyph top="var(--lit-down-text)" bottom="var(--lit-down-text)" />
           </button>
         </div>
-        <Select
+        <ListSelect
           size="sm"
           label={t('Group prices by')}
           value={String(places)}

@@ -51,7 +51,7 @@ export function callMethodFor(keys) {
 }
 
 const tracked = (pattern) =>
-  execFileSync('git', ['ls-files', '--', pattern], { cwd: REPO, encoding: 'utf8' })
+  execFileSync('git', ['ls-files', '--', pattern], { cwd: REPO, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
     .split('\n')
     .filter(Boolean)
     .map((f) => join(REPO, f));

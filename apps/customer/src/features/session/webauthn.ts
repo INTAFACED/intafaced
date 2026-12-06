@@ -1,13 +1,7 @@
-import { z } from 'zod';
 import { authoredRefusal, type ApiClient, type ApiResult, callAs } from '../../shared/api';
 import { sessionSchema, type Session } from './session';
-import { IDENTITY_AUTH_STEP_UP_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
-import {
-  IDENTITY_WEBAUTHN_AUTH_OPTIONS,
-  IDENTITY_WEBAUTHN_AUTH_VERIFY,
-  IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
-  IDENTITY_WEBAUTHN_REGISTER_VERIFY,
-} from '@intafaced/contracts/identity-webauthn-procedures';
+import { IDENTITY_AUTH_OWNER_PROOF_OPTIONS, IDENTITY_AUTH_STEP_UP_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
+import { IDENTITY_WEBAUTHN_AUTH_OPTIONS, IDENTITY_WEBAUTHN_AUTH_VERIFY } from '@intafaced/contracts/identity-webauthn-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { extensionResults } from '../../shared/passkey-extensions';
@@ -115,50 +109,6 @@ export async function signInWithPasskey(
   }
 }
 
-export async function enrollPasskey(api: ApiClient): Promise<ApiResult<{ credentialId: string }>> {
-  if (!window.isSecureContext || !window.PublicKeyCredential) return authoredRefusal('not_supported', { key: 'passkeySecure' });
-  const options = await api.call(IDENTITY_WEBAUTHN_REGISTER_OPTIONS, undefined);
-  if (!options.ok) return options;
-  try {
-    const json = options.data;
-    const credential = await navigator.credentials.create({
-      publicKey: {
-        ...json,
-        challenge: bytes(json.challenge),
-        user: { ...json.user, id: bytes(json.user.id) },
-        excludeCredentials: json.excludeCredentials?.map((item) => ({
-          id: bytes(item.id),
-          type: 'public-key' as const,
-          transports: item.transports as AuthenticatorTransport[] | undefined,
-        })),
-      },
-    });
-    if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse))
-      return authoredRefusal('error', { key: 'passkeyMissing' });
-    const response = credential.response;
-    return callAs(
-      api,
-      IDENTITY_WEBAUTHN_REGISTER_VERIFY,
-      {
-        id: credential.id,
-        rawId: base64url(credential.rawId),
-        type: 'public-key',
-        response: {
-          clientDataJSON: base64url(response.clientDataJSON),
-          attestationObject: base64url(response.attestationObject),
-          transports: response.getTransports(),
-        },
-        clientExtensionResults: extensionResults(credential),
-      },
-      z.object({ credentialId: z.string() }),
-    );
-  } catch (error) {
-    return authoredRefusal('error', {
-      key: error instanceof DOMException && error.name === 'NotAllowedError' ? 'passkeyCreateStopped' : 'passkeyCreateFailed',
-    });
-  }
-}
-
 /** A passkey answer in the shape `auth.stepUpPay` takes. */
 export type PasskeyAssertion = {
   id: string;
@@ -182,6 +132,20 @@ export async function requestPasskeyAssertion(api: ApiClient, signal?: AbortSign
   const options = await api.call(IDENTITY_AUTH_STEP_UP_OPTIONS, undefined, { signal });
   if (!options.ok) return options;
   return signAssertion(options.data, signal);
+}
+
+/**
+ * Asks the person's passkey where a form takes their password. Signed out, the challenge is the sign-in page's for the name
+ * they typed; signed in, it is their own session's. Fails as `requestPasskeyAssertion` does.
+ */
+export async function requestOwnerPasskey(api: ApiClient, identifier?: string): Promise<ApiResult<PasskeyAssertion>> {
+  if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials?.get)
+    return passkeyFailure('portal.passkey_unavailable', 'not_supported');
+  const options =
+    identifier === undefined
+      ? await api.call(IDENTITY_AUTH_OWNER_PROOF_OPTIONS, undefined)
+      : await api.call(IDENTITY_WEBAUTHN_AUTH_OPTIONS, { identifier });
+  return options.ok ? signAssertion(options.data) : options;
 }
 
 /** Asks the browser to sign options the service already issued. Shared by every passkey confirmation. */

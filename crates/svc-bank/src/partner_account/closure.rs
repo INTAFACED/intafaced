@@ -15,8 +15,6 @@ use service_kit::server::Response;
 use super::Deps;
 use super::recovery::ledger::Ledger;
 use crate::db::{StoreError, with_client};
-use crate::door::Ctx;
-use crate::errors::Refusal;
 
 /// What this part holds: svc-ledger's balance reads (`index.ts` hands `registerClosureCheck` its `ledger`).
 pub struct Wiring {
@@ -29,11 +27,6 @@ impl Wiring {
             ledger: super::recovery::ledger_from_env(env)?,
         })
     }
-}
-
-/// This part answers no tRPC call.
-pub fn answer(_d: &Deps<'_>, _ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
-    None
 }
 
 /// `ClosureCheckBody`, as `parseClosureCheckBody` returns it (the door already held the body to it).

@@ -394,8 +394,8 @@ const STATEMENT_DISPUTE_CLOCK_MARGIN_MS = 15 * 60_000;
  * positive) with `runningReason: no_opening`. Running balances stay null.
  * A negative window net is an outflow with no opening. It stays `clear`.
  *
- * TODO(svc-ledger): replace this candidate-key scan with a cursor endpoint
- * that pages entries by account. See services/svc-pay/README.md.
+ * svc-ledger has no cursor endpoint that pages entries by account, so this
+ * scans candidate keys. See services/svc-pay/README.md.
  *
  * Same-timestamp lines from different transactions follow the ledger sequence
  * when every line at that instant exposes one (`seq` / `sequence`), otherwise

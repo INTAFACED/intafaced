@@ -211,16 +211,23 @@ const MOUNTS_STATE = new Set(['svc-identity']);
 const HOST_PROCESS_KEYS = new Set(['HOME', 'PATH', 'LANG', 'TMPDIR', 'USER', 'SHELL', 'PWD', 'NODE_OPTIONS', 'LOCAL_STACK_STATE']);
 
 /**
+ * The journeys' own TEST doors, which the tester build never opens: its services run the production image
+ * (NODE_ENV=production), where a service started with `TEST_AGE_DOOR=on` refuses to boot (packages/service-kit
+ * test-age.ts), and no journey ages a record through it. Copying it took svc-identity down (run 46297703354, J-home-ia-11 #1).
+ */
+const STACK_ONLY_KEYS = new Set(['TEST_AGE_DOOR']);
+
+/**
  * One tester service's env file: every setting its `pnpm local:stack` service runs with (`stackEnv`) that no compose
  * service sets itself (`composeKeys`: so a secret two services must share, such as JWT_ACCESS_SECRET, always keeps
- * compose's one value), never the host process's own settings, a blank value,
+ * compose's one value), never the host process's own settings, a journey's TEST door (STACK_ONLY_KEYS), a blank value,
  * one naming the stack's own host (hostOnly), a path in this checkout (the container's is /app), or a path in the state
  * folder for a service that does not mount it. Pure.
  */
 export function testerServiceEnv(stackEnv, composeKeys, { root, state, mountsState }) {
   const out = {};
   for (const [key, raw] of Object.entries(stackEnv ?? {})) {
-    if (raw === undefined || raw === null || HOST_PROCESS_KEYS.has(key)) continue;
+    if (raw === undefined || raw === null || HOST_PROCESS_KEYS.has(key) || STACK_ONLY_KEYS.has(key)) continue;
     const value = String(raw);
     if (value === '' || composeKeys.has(key) || hostOnly(value) || value.includes(root)) continue;
     if (value.includes(state) && !mountsState) continue;

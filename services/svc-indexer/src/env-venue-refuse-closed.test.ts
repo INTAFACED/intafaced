@@ -47,6 +47,7 @@ async function loadWith(overrides: Record<string, string | undefined> = {}) {
   vi.unstubAllEnvs();
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('APP_ENV', undefined);
+  vi.stubEnv('INTAFACED_SCREENING_FAIL_CLOSED', undefined);
   vi.stubEnv('INDEXER_CHAIN_ID', undefined);
   vi.stubEnv('INDEXER_RPC_URL', undefined);
   vi.stubEnv('INDEXER_VENUE_ADDRESS', undefined);

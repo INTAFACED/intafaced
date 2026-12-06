@@ -8,7 +8,7 @@ import {
   parseAmount as amt,
   recipes,
   railBoundary,
-  type LedgerClient,
+  type MemoryLedgerBook,
 } from '@intafaced/ledger-client';
 import {
   chargebackKeys,
@@ -24,6 +24,7 @@ import {
 import { MemoryDisputeCaseStore } from './fraud/dispute-case.js';
 import { CHARGEBACK_LEDGER_REFUSE_CODE, CHARGEBACK_LEDGER_UNCOVERED_CODE } from './fraud/chargeback-ledger-socket.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
+import { payLedgerOver } from './ledger-client.js';
 
 const MERCHANT = '33333333-3333-4333-8333-333333333333';
 const MERCHANT_USER = '44444444-4444-4444-8444-444444444444';
@@ -44,7 +45,7 @@ describe('postDisputeOpening — ledger-client only', () => {
       }),
     );
 
-    const { txId } = await postDisputeOpening(ledger, {
+    const { txId } = await postDisputeOpening(payLedgerOver(ledger), {
       disputeId: 'dsp-1',
       paymentId: PAYMENT,
       merchantId: MERCHANT,
@@ -108,13 +109,13 @@ describe('postDisputeOpening — ledger-client only', () => {
         { account: insuranceFund('USDT'), direction: 'debit', amount: amt('5') },
       ],
     });
-    await postDisputeOpening(ledger, open);
-    await postDisputeShortfall(ledger, short);
+    await postDisputeOpening(payLedgerOver(ledger), open);
+    await postDisputeShortfall(payLedgerOver(ledger), short);
     expect(formatAmount((await ledger.balance(merchantClearing(MERCHANT, 'USDT'))).amount)).toBe('0');
     expect(formatAmount((await ledger.balance(insuranceFund('USDT'))).amount)).toBe('0');
-    await postDisputeShortfallRecovered(ledger, short);
-    await postDisputeWon(ledger, open);
-    const again = await postDisputeWon(ledger, open);
+    await postDisputeShortfallRecovered(payLedgerOver(ledger), short);
+    await postDisputeWon(payLedgerOver(ledger), open);
+    const again = await postDisputeWon(payLedgerOver(ledger), open);
     expect(again.txId).toBe((await ledger.getTxByKey(disputeWonKey(open)))?.id);
     expect(formatAmount((await ledger.balance(merchantClearing(MERCHANT, 'USDT'))).amount)).toBe('10');
     expect(formatAmount((await ledger.balance(insuranceFund('USDT'))).amount)).toBe('5');
@@ -229,7 +230,7 @@ describe('postDisputeOpening — ledger-client only', () => {
 
 describe('chargeback posts check the ledger receipt', () => {
   /** A ledger that answers every post with an earlier, unrelated transaction: the foreign receipt the check exists for. */
-  async function foreignReceiptLedger(): Promise<LedgerClient> {
+  async function foreignReceiptLedger(): Promise<MemoryLedgerBook> {
     const inner = new MemoryLedger();
     const foreign = await inner.post(
       recipes.paymentCapture({
@@ -241,7 +242,7 @@ describe('chargeback posts check the ledger receipt', () => {
         railRef: 'ch_pay-foreign',
       }),
     );
-    return Object.assign(Object.create(inner) as LedgerClient, { post: async () => foreign });
+    return Object.assign(Object.create(inner) as MemoryLedgerBook, { post: async () => foreign });
   }
   const open = {
     disputeId: 'dsp-foreign',
@@ -254,11 +255,11 @@ describe('chargeback posts check the ledger receipt', () => {
     fromMerchantBalance: amt('0'),
   };
   const short = { disputeId: 'dsp-foreign', paymentId: PAYMENT, merchantId: MERCHANT, assetId: 'USDT', rail: RAIL, amount: amt('3') };
-  const cases: [string, (ledger: LedgerClient) => Promise<unknown>][] = [
-    ['opening', (l) => postDisputeOpening(l, open)],
-    ['shortfall', (l) => postDisputeShortfall(l, short)],
-    ['won', (l) => postDisputeWon(l, open)],
-    ['shortfall recovered', (l) => postDisputeShortfallRecovered(l, short)],
+  const cases: [string, (ledger: MemoryLedgerBook) => Promise<unknown>][] = [
+    ['opening', (l) => postDisputeOpening(payLedgerOver(l), open)],
+    ['shortfall', (l) => postDisputeShortfall(payLedgerOver(l), short)],
+    ['won', (l) => postDisputeWon(payLedgerOver(l), open)],
+    ['shortfall recovered', (l) => postDisputeShortfallRecovered(payLedgerOver(l), short)],
   ];
   for (const [name, post] of cases) {
     it(`refuses a foreign receipt for the ${name} post instead of reading it as booked`, async () => {

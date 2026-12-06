@@ -33,6 +33,7 @@ import { signIn, signUp, verify } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { ROOT, fund, mailedLines, tool } from './stack.mjs';
 import { installTestWallet, testWalletKey, TEST_WALLET } from './test-wallet.mjs';
+import { usePassword } from './way-in.mjs';
 
 // J-dex-protocol-04, in the running app (docs/roadmap/journeys.json): send and receive tokens, use a claim link and scan
 // a code. One test per step, titled "J-dex-protocol-04 #<n>", run in order with one TEST wallet holding TEST tokens and
@@ -627,6 +628,7 @@ test(`${J} #9 opens Withdraw from the exchange with a wallet connected: destinat
     const away = await other.newPage();
     await away.goto(links().at(-1));
     await away.getByRole('link', { name: 'Sign in' }).last().click();
+    await usePassword(away);
     await away.fill('input[name=totp]', await code());
     await away.fill('input[name=identifier]', who.email);
     await away.fill('input[name=password]', who.password);

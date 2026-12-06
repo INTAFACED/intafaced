@@ -35,6 +35,7 @@ import {
   supportHelpCentreSetKey,
   supportHelpCentreTranslationKey,
 } from '@intafaced/contracts/support-help-centre';
+import type { ConsumedSupportApproval } from './action-approval-consume.js';
 import { PLATFORM_KB_SPINE } from './kb-catalog.js';
 
 export class HelpCentreStaleError extends Error {
@@ -93,6 +94,7 @@ export interface HelpCentreChange {
   readonly by: string;
   readonly reason: string;
   readonly at: string;
+  readonly approval?: ConsumedSupportApproval;
 }
 
 export interface HelpCentreTranslationChange {
@@ -104,6 +106,7 @@ export interface HelpCentreTranslationChange {
   readonly by: string;
   readonly reason: string;
   readonly at: string;
+  readonly approval?: ConsumedSupportApproval;
 }
 
 const blank = (): SupportHelpCentre => ({
@@ -154,7 +157,7 @@ const sameField = (a: Values, b: Values, field: SupportHelpCentreField): boolean
 const sameValues = (a: Values, b: Values): boolean => SUPPORT_HELP_CENTRE_FIELDS.every((field) => sameField(a, b, field));
 
 /** The fields that differ between two records, in the contract's order. */
-export function helpCentreChangedFields(before: Values, after: Values): SupportHelpCentreField[] {
+function helpCentreChangedFields(before: Values, after: Values): SupportHelpCentreField[] {
   return SUPPORT_HELP_CENTRE_FIELDS.filter((field) => !sameField(before, after, field));
 }
 
@@ -177,7 +180,7 @@ function changeRow(row: SettingsLogRow): SupportHelpCentreChange {
 }
 
 /** The https href of an address the contract accepts. Anything else is the typed refusal, before a write. */
-export function canonicalHelpCentreAddress(value: string): string {
+function canonicalHelpCentreAddress(value: string): string {
   if (supportHelpCentreAddressProblem(value) !== null) throw new HelpCentreInvalidError();
   const href = new URL(value.trim()).href;
   if (supportHelpCentreAddressProblem(href) !== null) throw new HelpCentreInvalidError();
@@ -207,7 +210,7 @@ function isAddressCheckViolation(err: unknown): boolean {
 }
 
 /** A set default must be one of the offered languages. An unset list does not invent a default, and the reverse is allowed. */
-export function helpCentreCombinationProblem(values: Values): string | null {
+function helpCentreCombinationProblem(values: Values): string | null {
   if (values.defaultLanguage !== null && values.languages !== null && !values.languages.includes(values.defaultLanguage)) {
     return 'default_not_offered';
   }
@@ -256,6 +259,8 @@ type SettingsLogRow = {
   by: string;
   reason: string;
   at: string;
+  approvedBy?: string;
+  approvalId?: string;
 };
 
 const spineVersions = (): VersionRef[] =>
@@ -279,6 +284,8 @@ export class MemoryHelpCentreBook implements HelpCentreBook {
     version: number;
     language: string;
     state: SupportHelpCentreTranslationState;
+    approvedBy?: string;
+    approvalId?: string;
   }[] = [];
 
   async get(): Promise<SupportHelpCentre> {
@@ -298,7 +305,15 @@ export class MemoryHelpCentreBook implements HelpCentreBook {
     if (helpCentreCombinationProblem(next) !== null) throw new HelpCentreInvalidError();
     if (sameValues(this.state, next)) return this.state;
     const after: SupportHelpCentre = { ...next, revision: this.state.revision + 1, updatedAt: normalized.at };
-    this.log.push({ key, before: this.state, after, by: normalized.by, reason: normalized.reason, at: normalized.at });
+    this.log.push({
+      key,
+      before: this.state,
+      after,
+      by: normalized.by,
+      reason: normalized.reason,
+      at: normalized.at,
+      ...(normalized.approval ? { approvedBy: normalized.approval.approvedBy, approvalId: normalized.approval.approvalId } : {}),
+    });
     this.byKey.set(key, { fingerprint, after });
     this.state = after;
     return after;
@@ -336,6 +351,7 @@ export class MemoryHelpCentreBook implements HelpCentreBook {
       version: change.version,
       language: change.language,
       state: change.state,
+      ...(change.approval ? { approvedBy: change.approval.approvedBy, approvalId: change.approval.approvalId } : {}),
     });
     return { articleId: change.articleId, version: change.version, language: change.language, state: change.state };
   }
@@ -475,10 +491,10 @@ export class SqlHelpCentreBook implements HelpCentreBook {
           WHERE singleton
         `;
         await tx`
-          INSERT INTO support.help_centre_log (key, fingerprint, revision_after, before, after, set_by, reason, set_at)
+          INSERT INTO support.help_centre_log (key, fingerprint, revision_after, before, after, set_by, reason, approved_by, approval_id, set_at)
           VALUES (
             ${key}, ${fingerprint}, ${after.revision}, ${tx.json(prior as never)}, ${tx.json(after as never)},
-            ${normalized.by}, ${normalized.reason}, ${normalized.at}
+            ${normalized.by}, ${normalized.reason}, ${normalized.approval?.approvedBy ?? null}, ${normalized.approval?.approvalId ?? null}, ${normalized.at}
           )
         `;
         return after;
@@ -557,10 +573,10 @@ export class SqlHelpCentreBook implements HelpCentreBook {
         DO UPDATE SET state = EXCLUDED.state, set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at
       `;
       await tx`
-        INSERT INTO support.help_centre_translation_log (key, article_id, version, language, state, set_by, reason, set_at)
+        INSERT INTO support.help_centre_translation_log (key, article_id, version, language, state, set_by, reason, approved_by, approval_id, set_at)
         VALUES (
           ${key}, ${change.articleId}, ${change.version}, ${change.language}, ${change.state},
-          ${change.by}, ${change.reason}, ${change.at}
+          ${change.by}, ${change.reason}, ${change.approval?.approvedBy ?? null}, ${change.approval?.approvalId ?? null}, ${change.at}
         )
       `;
       return { articleId: change.articleId, version: change.version, language: change.language, state: change.state };

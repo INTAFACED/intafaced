@@ -1,21 +1,21 @@
 // volt-room: /support/guest/verify
 import { useState } from 'react';
+import { SUPPORT_GUEST_VERIFY } from '@intafaced/contracts/support-guest-verify-procedures';
 import { SUPPORT_GUEST_REQUEST_PATH } from '@intafaced/contracts/support-guest';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { useDataEnv } from '../../data/hooks';
-import { writeContract } from '../../shared/contract-call';
 import type { ApiResult } from '../../shared/api';
 import { ServiceOffNotice } from '../../shared/service-off';
 import { leaveTo } from '../../app/location';
 import { guestCopy } from './support-guest-copy';
-import { guestRefusalWords, guestVerify, keptToken, refusalCode } from './support-guest';
+import { guestRefusalWords, keptToken, refusalCode } from './support-guest';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type GuestT = ReturnType<typeof guestCopy.useCopy>['t'];
 
 function GuestVerifyRefusal({ refusal, t }: { refusal: Refusal; t: GuestT }) {
-  const words = guestRefusalWords(refusal);
+  const words = guestRefusalWords(refusal, 'openFailed');
   if (words.kind === 'not-connected')
     return (
       <div role="alert" data-testid="support-guest-not-connected">
@@ -48,7 +48,7 @@ export function GuestVerify() {
     if (busy) return;
     setBusy(true);
     setRefusal(null);
-    const answer = await writeContract(api, guestVerify, { token });
+    const answer = await api.call(SUPPORT_GUEST_VERIFY, { token });
     setBusy(false);
     if (answer.ok) leaveTo(`${SUPPORT_GUEST_REQUEST_PATH}#access=${answer.data.access}`);
     else setRefusal(answer);

@@ -6,6 +6,7 @@ import { type OptionEngineFields } from './qty-up-amend.js';
 import type { EngineAmendRequest, EngineCancellation, EngineFill, EngineSubmitRequest, MatchingClient } from './matching-client.js';
 import type { Market } from './types.js';
 import { carriedPlacementBody } from './placement-extras.js';
+import { isCloseWait } from './trade-service/fill-booking.js';
 
 /**
  * Place an option through the matching door that landed in #3484.
@@ -344,7 +345,7 @@ export function withOptionPlace(Base: typeof TradeService): typeof TradeService 
         try {
           await this.finalize(c.orderId, 'expired', c.reason, { engineLeftQty: parseAmount(c.remainingQty) });
         } catch (err) {
-          if (!(err instanceof TradeError && err.code === 'trade.cancel_ahead_of_fill')) throw err;
+          if (!isCloseWait(err)) throw err;
         }
       }
     }

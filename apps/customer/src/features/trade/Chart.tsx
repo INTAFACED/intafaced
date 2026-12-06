@@ -40,6 +40,7 @@ import { PriceAlerts } from './PriceAlerts';
 import { utc8DailyStart } from './daily-history';
 import { currentRoute, subscribeRoute } from '../../shared/route-watch';
 import { boxColours } from '../../shared/box-colours';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** A trade print the chart accepts: a positive price and quantity. */
 const printSchema = tradePrintSchema.extend({
@@ -131,7 +132,7 @@ function ZonedSource({ metadata }: { metadata: DailyMetadata }) {
         k="dailyZoneWindow"
         params={{
           source: metadata.sourceInterval,
-          days: metadata.priorDates,
+          count: metadata.priorDates,
           since: tradeDate(metadata.sinceMs),
           read: tradeDate(metadata.readAtMs),
         }}
@@ -669,11 +670,14 @@ export function MarketChart({
             timeScale: { ...appearance.chart.timeScale, timeVisible: true },
             localization: {
               timeFormatter: (timestamp: number) =>
-                new Intl.DateTimeFormat(preferences.language, {
-                  dateStyle: 'short',
-                  timeStyle: 'short',
-                  ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-                }).format(new Date(timestamp * 1000)),
+                dateTimeFormatter(
+                  {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+                  },
+                  preferences.language,
+                ).format(new Date(timestamp * 1000)),
             },
             crosshair: { mode: 0 },
           });
@@ -796,9 +800,9 @@ export function MarketChart({
       for (const position of positions ?? []) {
         if (position.symbol !== market.symbol) continue;
         for (const [kind, title, value, color] of [
-          ['entry', copy.t('positionEntry', { side: position.side }), position.entryPrice, 'var(--color-warning)'],
+          ['entry', copy.t('positionEntry', { side: position.side }), position.entryPrice, 'var(--lit-warn-text)'],
           ['mark', copy.t('positionAcceptedMark'), position.markPrice, 'var(--color-muted)'],
-          ['liquidation', copy.t('positionLiquidation'), position.liquidationPrice, 'var(--color-negative)'],
+          ['liquidation', copy.t('positionLiquidation'), position.liquidationPrice, 'var(--lit-down)'],
         ] as const) {
           if (
             (!showPosition && kind === 'entry') ||
@@ -1355,7 +1359,7 @@ export function MarketChart({
     </section>
   );
 }
-export function SecondaryChart({
+function SecondaryChart({
   api,
   symbol,
   interval,
@@ -1397,11 +1401,14 @@ export function SecondaryChart({
             timeScale: { ...appearance.chart.timeScale, timeVisible: true },
             localization: {
               timeFormatter: (timestamp: number) =>
-                new Intl.DateTimeFormat(preferences.language, {
-                  dateStyle: 'short',
-                  timeStyle: 'short',
-                  ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-                }).format(new Date(timestamp * 1000)),
+                dateTimeFormatter(
+                  {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+                  },
+                  preferences.language,
+                ).format(new Date(timestamp * 1000)),
             },
           });
           session.chart = chart;

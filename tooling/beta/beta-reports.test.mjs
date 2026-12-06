@@ -3,8 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { STUCK_AFTER_MS, testerView } from './beta-testers.mjs';
+import { STUCK_AFTER_MS, frontTrouble, testerView } from './beta-testers.mjs';
 import { REPORT_LABELS, REPORT_REPO, ghDeps, marker, planReports, runReports } from './beta-reports.mjs';
+import * as reports from './beta-reports.mjs';
+
+/** The daily cap on new issues (#12397); a number, so the cap test fails on code without one. */
+const REPORTS_PER_DAY = reports.REPORTS_PER_DAY ?? 0;
 
 const TOKEN = 'walker-0123456789';
 const AGENTS = 'zenyoda-0123456789';
@@ -148,17 +152,83 @@ test('a help request is one issue with its id, category and stage, and the teste
   assert.equal(gh.made.length, 1);
 });
 
-test('an idle tester is one issue, and still idle at the same stage is no repeat', () => {
-  const calls = new Map([[tester.id, [call(tester.id, 1, 'POST', '/api/protocol/trpc/embeddedWallet.create', 200)]]]);
-  const first = view({ calls, now: min(1) + STUCK_AFTER_MS });
-  const later = view({ calls, now: min(1) + STUCK_AFTER_MS + 60 * 60_000 });
-  const { actions } = planReports({ rows: first });
-  assert.deepEqual(
-    actions.map((a) => a.kind),
-    ['open'],
+test('an idle tester is never an issue of their own: the idle testers of a day are one issue, and new ones a comment on it', () => {
+  const gh = fakeGh();
+  const file = tmpFile();
+  const people = [0, 1, 2, 3].map((i) => ({
+    id: `ffffffff-0000-4000-8000-00000000000${i}`,
+    email: `${TOKEN}.p${i}@local-test.invalid`,
+    createdAt: '2026-11-27T09:00:00Z',
+  }));
+  const quiet = (p) => [call(p.id, 1, 'POST', '/api/protocol/trpc/embeddedWallet.create', 200)];
+  const rowsOf = (who, now) =>
+    testerView({ users: who, tokens, granted: {}, testnet: [], calls: new Map(who.map((p) => [p.id, quiet(p)])), now });
+  const at = min(1) + STUCK_AFTER_MS;
+  const first = rowsOf(people.slice(0, 3), at);
+  assert.ok(
+    first.every((r) => r.stuck && r.stuckKind === 'idle'),
+    'all three read STUCK, idle',
   );
-  const filed = { [`stuck:${tester.id}`]: { issue: 7, stuckSince: first[0].stuckSince } };
-  assert.deepEqual(planReports({ rows: later, filed }).actions, [], 'still idle at the same stage: no repeat');
+  runReports({ rows: first, file, deps: gh, now: at });
+  assert.equal(gh.made.length, 1, 'three idle testers: one issue');
+  assert.match(gh.made[0].title, /idle/);
+  for (const p of people.slice(0, 3)) assert.match(gh.made[0].body, new RegExp(p.id));
+  // Same day, still idle, and a fourth one: a comment naming only the new one.
+  runReports({ rows: rowsOf(people, at + 60 * 60_000), file, deps: gh, now: at + 60 * 60_000 });
+  assert.equal(gh.made.length, 1);
+  assert.equal(gh.comments.length, 1);
+  assert.equal(gh.comments[0].issue, gh.made[0].issue);
+  assert.match(gh.comments[0].body, new RegExp(people[3].id));
+  assert.doesNotMatch(gh.comments[0].body, new RegExp(people[0].id));
+  // Still idle the same day: nothing.
+  runReports({ rows: rowsOf(people, at + 2 * 60 * 60_000), file, deps: gh, now: at + 2 * 60 * 60_000 });
+  assert.equal(gh.made.length + gh.comments.length, 2);
+  // The next day: that day's one issue.
+  const nextDay = at + 24 * 60 * 60_000;
+  runReports({ rows: rowsOf(people, nextDay), file, deps: gh, now: nextDay });
+  assert.equal(gh.made.length, 2);
+});
+
+test('a tester whose last call failed is filed at once, even when also past the idle time', () => {
+  const rows = view({ now: min(5) + STUCK_AFTER_MS * 3 });
+  const row = rows.find((r) => r.accountId === tester.id);
+  assert.equal(row.stuckKind, 'trouble');
+  const { actions } = planReports({ rows, now: min(5) + STUCK_AFTER_MS * 3 });
+  assert.deepEqual(
+    actions.map((a) => [a.kind, a.key]),
+    [['open', `stuck:${tester.id}`]],
+  );
+});
+
+test('filing new issues stops at the daily cap; the rest wait for the next day, nothing lost', () => {
+  const many = Array.from({ length: REPORTS_PER_DAY + 5 }, (_, i) => ({
+    id: `99999999-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    email: `${TOKEN}.m${i}@local-test.invalid`,
+    createdAt: '2026-11-27T09:00:00Z',
+  }));
+  const rowsAt = (now) =>
+    testerView({
+      users: many,
+      tokens,
+      granted: {},
+      testnet: [],
+      calls: new Map(many.map((p) => [p.id, stuckCalls(p.id)])),
+      now,
+    });
+  assert.ok(Number.isInteger(REPORTS_PER_DAY) && REPORTS_PER_DAY > 0, 'a daily cap on new issues');
+  const gh = fakeGh();
+  const file = tmpFile();
+  const lines = runReports({ rows: rowsAt(min(10)), file, deps: gh, now: min(10) });
+  assert.equal(gh.made.length, REPORTS_PER_DAY);
+  assert.ok(
+    lines.some((l) => /daily cap/.test(l)),
+    'the pass says what it held back',
+  );
+  runReports({ rows: rowsAt(min(20)), file, deps: gh, now: min(20) });
+  assert.equal(gh.made.length, REPORTS_PER_DAY, 'the same day: still capped');
+  const nextDay = min(10) + 24 * 60 * 60_000;
+  runReports({ rows: rowsAt(nextDay), file, deps: gh, now: nextDay });
+  assert.equal(gh.made.length, REPORTS_PER_DAY + 5, 'the next day files the ones held back');
 });
 
 test('gh files on this repo with the bug and beta labels and reads the issue number from its URL', () => {
@@ -183,4 +253,37 @@ test('gh files on this repo with the bug and beta labels and reads the issue num
   assert.deepEqual(REPORT_LABELS, ['bug', 'beta']);
   const failing = ghDeps(() => ({ status: 1, stderr: 'HTTP 403' }));
   assert.throws(() => failing.open({ title: 't', body: 'b' }), /HTTP 403/);
+});
+
+test('#12399: a failed sign-up and an app crash the front logged reach a builder as one issue each, never naming the tester', () => {
+  const ev = (n, viewer, extra) => ({ time: min(n), viewer, ...extra });
+  const identity = (n, viewer, status, code) => ev(n, viewer, { msg: 'front.identity_failure', call: 'auth.signUpFinish', status, code });
+  const crash = (n, viewer) =>
+    ev(n, viewer, { msg: 'front.client_error', kind: 'error', message: 'TypeError: boom (index.js:3:9)', where: '/trade' });
+  const events = [
+    identity(1, TOKEN, 500, 'identity.signup_failed'),
+    identity(2, 'carol-0123456789', 500, 'identity.signup_failed'),
+    identity(3, TOKEN, 400, 'beta.signup_address_not_yours'),
+    crash(4, TOKEN),
+    crash(5, AGENTS),
+    identity(6, AGENTS, 503, 'identity.down'),
+  ];
+  const front = frontTrouble(events);
+  const { actions } = planReports({ rows: [], front });
+  assert.deepEqual(
+    actions.map((a) => [a.kind, a.title]),
+    [
+      ['open', "beta: a tester's identity call failed: auth.signUpFinish answered 500 identity.signup_failed"],
+      ['open', 'beta: the app crashed on /trade: error'],
+    ],
+    "one issue per kind of trouble, a server error and a crash; a refusal the tester can act on is on the box only; the agents' own walks never",
+  );
+  assert.match(actions[0].body, /2 tester\(s\), 2 time\(s\)/);
+  assert.match(actions[1].body, /TypeError: boom \(index\.js:3:9\)/);
+  for (const a of actions) {
+    assert.ok(!a.body.includes(TOKEN) && !a.body.includes('carol') && !a.title.includes(TOKEN), 'never a viewer token');
+    assert.ok(a.body.includes(marker(a.key)));
+  }
+  const filed = Object.fromEntries(actions.map((a, i) => [a.key, { issue: 200 + i }]));
+  assert.deepEqual(planReports({ rows: [], front, filed }).actions, [], 'filed once');
 });

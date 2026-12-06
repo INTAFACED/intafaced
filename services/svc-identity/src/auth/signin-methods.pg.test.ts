@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
 import type { Context } from '@intafaced/contracts';
+import { retryAfterSecondsOf } from '@intafaced/contracts/trpc';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
@@ -303,11 +304,15 @@ if (!available) {
             api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE, code: right, stepUpApprovalId: 'ok' }),
           ),
         ).toBe('identity.phone_code_invalid');
-        // A new code too soon is refused; after the wait a new one is texted and the old one no longer works.
-        expect(await codeOf(api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE }))).toBe(
-          'identity.phone_code_too_soon',
-        );
-        later(31_000);
+        // A new code too soon is refused with the seconds left; after the wait a new one is texted and the old one no
+        // longer works.
+        later(12_000);
+        const early = (await api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE }).catch((e: unknown) => e)) as {
+          cause?: unknown;
+        };
+        expect(early.cause).toMatchObject({ code: 'identity.phone_code_too_soon' });
+        expect(retryAfterSecondsOf(early.cause)).toBe(18);
+        later(19_000);
         await api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE });
         later(31_000);
         await api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE });
@@ -324,6 +329,22 @@ if (!available) {
             .phone,
         ).toBe(PHONE);
         expect(stepUps).toHaveLength(1);
+      });
+
+      it('past five codes in an hour, says how long until the oldest leaves the hour', async () => {
+        const who = await person();
+        const api = phoneCaller(who.userId);
+        for (let i = 0; i < 5; i++) {
+          await api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE });
+          later(31_000);
+        }
+        const held = (await api.linkSigninMethod({ method: 'sms_code', clientRequestId: 'r', phone: PHONE }).catch((e: unknown) => e)) as {
+          cause?: unknown;
+        };
+        expect(held.cause).toMatchObject({ code: 'identity.phone_code_too_soon' });
+        // The oldest was texted 5 × 31 s ago, so the hour frees a code 3600 − 155 s from now.
+        expect(retryAfterSecondsOf(held.cause)).toBe(3600 - 155);
+        expect(texts).toHaveLength(5);
       });
 
       it('refuses a number another account signs in with, and a frozen account', async () => {
@@ -441,7 +462,7 @@ if (!available) {
         WHERE id = ${who.userId}`;
       await expect(unenrollPasskey(db.sql, who.userId, 'Y3JlZC1h')).rejects.toMatchObject({ code: 'identity.last_signin_method' });
       await expect(
-        auth.removeWebauthnCredential(who.userId, { delegated: false, privileged: false, mfa: true }, 'Y3JlZC1h'),
+        auth.removeWebauthnCredential(who.userId, { delegated: false, privileged: false, mfa: true, stepUpVerified: true }, 'Y3JlZC1h'),
       ).rejects.toMatchObject({ code: 'identity.last_signin_method' });
       await linkWallet(who);
       await expect(unenrollPasskey(db.sql, who.userId, 'Y3JlZC1h')).resolves.toMatchObject({ remaining: 0 });

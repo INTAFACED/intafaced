@@ -23,6 +23,7 @@ const en = {
   termNotSet: 'Not set. The bank has published no fixed terms, so the loan runs until you repay it.',
   tiers: 'Rate by amount',
   tiersNotSet: 'Not set. The bank has published no rate tiers, so every amount borrows at the one rate above.',
+  termsUnset: 'The bank has published no rate tiers and no fixed terms, so each loan borrows at its one rate and runs until you repay it.',
   calcTitle: 'How much collateral',
   calcLead:
     'The bank works this out from the same prices it checks when you open the loan. Prices move, so the loan is checked again when you open it.',
@@ -99,6 +100,8 @@ const es: Record<keyof typeof en, string> = {
   termNotSet: 'Sin fijar. El banco no ha publicado plazos fijos, así que el préstamo sigue hasta que lo devuelvas.',
   tiers: 'Tipo según el importe',
   tiersNotSet: 'Sin fijar. El banco no ha publicado tramos de tipo, así que cualquier importe se presta al tipo único de arriba.',
+  termsUnset:
+    'El banco no ha publicado tramos de tipo ni plazos fijos, así que cada préstamo se presta a su tipo único y sigue hasta que lo devuelvas.',
   calcTitle: 'Cuánta garantía',
   calcLead:
     'El banco lo calcula con los mismos precios que comprueba al abrir el préstamo. Los precios se mueven, así que el préstamo se comprueba de nuevo al abrirlo.',
@@ -177,6 +180,8 @@ const fr: Record<keyof typeof en, string> = {
   termNotSet: 'Non fixée. La banque n’a publié aucune durée fixe, donc le prêt court jusqu’à ce que vous le remboursiez.',
   tiers: 'Taux selon le montant',
   tiersNotSet: 'Non fixé. La banque n’a publié aucune tranche de taux, donc tout montant s’emprunte au taux unique ci-dessus.',
+  termsUnset:
+    'La banque n’a publié aucune tranche de taux ni aucune durée fixe, donc chaque prêt s’emprunte à son taux unique et court jusqu’à ce que vous le remboursiez.',
   calcTitle: 'Quelle garantie',
   calcLead:
     'La banque le calcule avec les mêmes prix qu’elle vérifie à l’ouverture du prêt. Les prix bougent, donc le prêt est vérifié à nouveau à l’ouverture.',

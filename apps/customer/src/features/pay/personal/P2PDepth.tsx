@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useNow } from '../../../shared/outside';
 import { PayDetails } from '../volt/parts';
 import { ToggleChips } from '@intafaced/ui/lit';
 import { StatusChip } from '@intafaced/ui/lit/templates';
@@ -44,11 +44,7 @@ export function TradeStatus({ status, display }: { status: Trade['status']; disp
 /** The escrow path of one order: where it is, whose turn it is, what can be done now, and the deadline. */
 export function EscrowPath({ trade, userId }: { trade: Trade; userId: string | null }) {
   const { t, languageFor, directionFor } = p2pDepth.useCopy();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow(30_000);
   const view = escrowView(trade, userId);
   const closedLabel =
     view.outcome === 'released'

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { postgresAvailable, rewriteSchemaSql } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
+import { TRADING_CHECKS_REVIEWER } from '../kyc/trading-checks.js';
 import { PartnerApplicationService, parsePartnerMinQualified, parsePartnerReapplyDays } from './partner-application.js';
 import { parseProgrammeDepth, requireProgrammeDepth } from './programme-depth.js';
 
@@ -70,7 +71,7 @@ if (!available) {
     await user(userId, handle);
     await db.sql`INSERT INTO referral_edges (user_id, referrer_id, attributed_at) VALUES (${userId}, ${referrerId}, now())`;
     if (verified)
-      await db.sql`INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at) VALUES (${userId}, 'basic', 'DE', 'approved', now())`;
+      await db.sql`INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by) VALUES (${userId}, 'basic', 'DE', 'approved', now(), ${OPERATOR})`;
   }
   const count = async () => Number((await db.sql`SELECT count(*)::int AS n FROM partner_applications`)[0]!.n);
 
@@ -91,6 +92,9 @@ if (!available) {
     // A pending or rejected verification is not qualified, nor is someone my invitee introduced.
     await db.sql`INSERT INTO kyc_records (user_id, tier, jurisdiction, status) VALUES (${id(11)}, 'basic', 'DE', 'pending')`;
     await invite(id(10), id(12), 'inv_grandchild', true);
+    // Nor is someone the trading checks cleared at sign-up.
+    await invite(ME, id(13), 'inv_trading', false);
+    await db.sql`INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by) VALUES (${id(13)}, 'basic', 'DE', 'approved', now(), ${TRADING_CHECKS_REVIEWER})`;
     expect(await service().eligibility(ME)).toEqual({ requiredCount: 2, qualifiedCount: 1, eligible: false });
     await expect(service().apply(ME)).rejects.toMatchObject({ code: 'partner.not_eligible' });
     await expect(service({ blank: 'min' }).eligibility(ME)).rejects.toMatchObject({ code: 'partner.eligibility_unset' });

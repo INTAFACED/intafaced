@@ -81,7 +81,7 @@ export const BANK_OPS_RECONCILE_LOAN_RESERVE = defineProcedure({
     outstandingPrincipal: amountString,
     badDebt: amountString,
     funded: amountString,
-    /** funded − badDebt − reserve − outstanding: a signed residual, negative when the reserve holds more than was recorded as funded. */
+    /** funded − reserve − outstanding (covered bad debt is back in the reserve and out of outstanding): a signed residual, negative when the reserve holds more than was recorded as funded. */
     drift: signedAmountString,
     /** False until funded is journal-independent; do not treat drift 0 as green. */
     independent: z.boolean(),

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import type { RefusalView } from '@/lib/refusal-copy';
 import { SCAN_LABEL, SCAN_NOTE, addedByLabel, canOpen, sizeLabel } from '@/lib/support/files';
@@ -144,12 +145,10 @@ export function TicketFiles({ ticketId }: { ticketId: string }) {
     }
   }, [ticketId]);
 
-  useEffect(() => {
-    void load();
-    return () => {
-      seq.current += 1;
-    };
-  }, [load]);
+  useResource((signal) => {
+    signal.addEventListener('abort', () => (seq.current += 1));
+    return load();
+  }, `support-files:${ticketId}`);
 
   async function download(fileId: string) {
     if (busyId !== null) return;

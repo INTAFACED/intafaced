@@ -2,7 +2,8 @@
 // volt-room: /pay/payouts/:payoutId
 // volt-room: portal:payouts
 // volt-room: portal:payout
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { keyOf } from '../../../../shared/object-key';
 import { useResource, type Resource } from '../../../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { Meter } from '@intafaced/ui/lit/templates';
@@ -90,20 +91,20 @@ function useSentDestinations(portal: PortalApi, rows: PayoutItem[], approvals: R
         .slice(0, 25)
     : [];
   const key = ids.join(',');
-  useEffect(() => {
-    if (!key) return;
-    const controller = new AbortController();
-    void Promise.all(
-      key.split(',').map(async (id) => {
-        const res = await portal.settlementLifecycle(id, controller.signal);
-        return res.ok && res.data.destination ? ([id, { destinationMasked: res.data.destination.destinationMasked }] as const) : null;
-      }),
-    ).then((pairs) => {
-      if (controller.signal.aborted) return;
-      setFound((prev) => new Map([...prev, ...pairs.filter((x): x is NonNullable<typeof x> => x !== null)]));
-    });
-    return () => controller.abort();
-  }, [key, portal]);
+  useResource(
+    async (signal) => {
+      if (!key) return { ok: true, data: null };
+      const pairs = await Promise.all(
+        key.split(',').map(async (id) => {
+          const res = await portal.settlementLifecycle(id, signal);
+          return res.ok && res.data.destination ? ([id, { destinationMasked: res.data.destination.destinationMasked }] as const) : null;
+        }),
+      );
+      if (!signal.aborted) setFound((prev) => new Map([...prev, ...pairs.filter((x): x is NonNullable<typeof x> => x !== null)]));
+      return { ok: true, data: null };
+    },
+    `portal:sent-destinations:${keyOf(portal)}:${key}`,
+  );
   return found;
 }
 
@@ -315,8 +316,6 @@ function Payouts({ portal, merchantId }: { portal: PortalApi; merchantId: string
   );
 }
 
-// ---- detail ---------------------------------------------------------------------------------------------
-
 /** `/pay/payouts/:id` (the id is the settlement's): who asked, who approved, your limit, and what happened to the money. */
 function PayoutDetailPage({
   portal,
@@ -346,7 +345,7 @@ function PayoutDetailPage({
   }, `money:payout-approvals:${payoutId}`);
   const usage = useResource((s) => portal.usage(merchantId, s), `money:usage:${merchantId}`);
   const halts = useResource((s) => portal.haltStatus(merchantId, s), `money:halts:${merchantId}`);
-  const now = useNow();
+  const now = useNow(30_000);
   const names = useMemberNames(portal);
   const readAt = useReadAt(settlement.resource.status === 'ready', settlement.resource);
   const reload = () => {

@@ -1,10 +1,8 @@
 import type { Sql } from 'postgres';
-import { storeCreateInputSchema, storeSchema } from '@intafaced/contracts/merchant-stores';
-import { anyScopeProcedure, router } from '@intafaced/contracts/trpc';
-import { z } from 'zod';
+import { router } from '@intafaced/contracts/trpc';
 import { MerchantOpsError, wrapOps } from '../merchant-ops/errors.js';
 import { resolveMerchantCaller } from '../merchant-ops/roles.js';
-import { PAY_OR_ONBOARD, teamMemberCheck } from '../team-member-write.js';
+import { teamMemberCheck } from '../team-member-write.js';
 import type { ProductImageRule } from './image-rules.js';
 import { MerchantStores } from '../stores/stores.js';
 import { ProductAvailabilities } from './availability.js';
@@ -41,6 +39,7 @@ import {
   PAY_MERCHANT_STORES_ARCHIVE,
   PAY_MERCHANT_STORES_REOPEN,
   PAY_MERCHANT_STORES_LIST,
+  PAY_MERCHANT_STORES_CREATE,
 } from '@intafaced/contracts/pay-merchant-stores-procedures';
 
 export interface CatalogMountDeps {
@@ -69,7 +68,6 @@ export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) 
     return { catalog, prices, imports, copier, availability, stores, sql: deps.sql };
   };
   const teamMember = teamMemberCheck(() => need().sql);
-  const write = anyScopeProcedure(PAY_OR_ONBOARD, { module: 'pay', check: teamMember });
   const callerOf = (ctx: { principal: { userId: string; kid?: string | undefined; mfa?: boolean; sub_account?: string | undefined } }) =>
     resolveMerchantCaller(need().sql, ctx.principal);
   return router({
@@ -195,10 +193,11 @@ export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) 
         ({ ctx, input }) => wrapOps(async () => need().stores.list(await callerOf(ctx), input)),
         payRefusal,
       ),
-      create: write
-        .input(storeCreateInputSchema)
-        .output(z.object({ store: storeSchema, replayed: z.boolean() }).strict())
-        .mutation(({ ctx, input }) => wrapOps(async () => need().stores.create(await callerOf(ctx), input))),
+      create: mountRecord(
+        PAY_MERCHANT_STORES_CREATE,
+        ({ ctx, input }) => wrapOps(async () => need().stores.create(await callerOf(ctx), input)),
+        { refusalOf: payRefusal, checks: { teamMember } },
+      ),
       archive: mountRecord(
         PAY_MERCHANT_STORES_ARCHIVE,
         ({ ctx, input }) => wrapOps(async () => need().stores.setStatus(await callerOf(ctx), input.storeId, 'archived')),

@@ -1,5 +1,5 @@
 // volt-room: /blueprint/shared/:cardId
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { ReadingTemplate, SelectField, Sheet } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
@@ -11,7 +11,9 @@ import { blueprintSharedCardCopy } from './blueprint-shared-card-copy';
 import { t as moreText } from './copy';
 import { moreRoomRoutesCopy } from './more-room-routes-copy';
 import { preservePaperHref } from './trade-context';
-import { currentRoute, subscribeRoute } from '../../shared/route-watch';
+import { currentRoute } from '../../shared/route-watch';
+import { useRouteDeparture } from '../../shared/route-departure';
+import { useWhenSet } from '../../shared/outside';
 import {
   sharedCardDimensions,
   sharedCardFailure,
@@ -27,10 +29,18 @@ type Lease = { api: ApiClient; actor: string | null; session: object | null; rou
 function useViewerLease(invalidate: () => void) {
   const { api, userId, session } = useSession();
   const [, refresh] = useState(0);
-  const current = useRef<Lease | null>(null),
-    mounted = useRef(false),
-    revoke = useRef(invalidate);
-  revoke.current = invalidate;
+  const current = useRef<Lease | null>(null);
+  const mounted = useRouteDeparture(
+    () => {
+      current.current = null;
+      invalidate();
+      refresh((n) => n + 1);
+    },
+    () => {
+      current.current = null;
+      invalidate();
+    },
+  );
   const route = currentRoute();
   if (
     !current.current ||
@@ -42,20 +52,6 @@ function useViewerLease(invalidate: () => void) {
     current.current = { api, actor: userId, session, route };
   }
   const lease = current.current;
-  useLayoutEffect(() => {
-    mounted.current = true;
-    const unsubscribe = subscribeRoute(() => {
-      current.current = null;
-      revoke.current();
-      refresh((n) => n + 1);
-    });
-    return () => {
-      mounted.current = false;
-      current.current = null;
-      unsubscribe();
-      revoke.current();
-    };
-  }, []);
   // canWrite is the synchronous client/session identity lease, not a service permission.
   const admits = () =>
     mounted.current && current.current === lease && !!lease.actor && lease.api.canWrite() && currentRoute() === lease.route;
@@ -161,15 +157,10 @@ export function BlueprintSharedCard({ path }: { path: string }) {
     artifactRef.current = artifact;
     setView({ status: 'ready', artifact });
   }
-  useLayoutEffect(() => {
-    if (!admits()) return;
+  const [arrival, setArrival] = useState<{ selection: SharedCardSelection; lease: Lease } | null>(null);
+  if (admits() && draftLease.current !== lease) {
     const departed = appliedHref.current !== lease.route.href;
     appliedHref.current = lease.route.href;
-    // A fresh edit or read under this lease already owns the current draft.
-    const cleanup = () => {
-      if (intentRef.current?.lease === lease) discard();
-    };
-    if (draftLease.current === lease) return cleanup;
     draftLease.current = lease;
     const route = sharedCardRoute(lease.route.href);
     discard();
@@ -180,9 +171,11 @@ export function BlueprintSharedCard({ path }: { path: string }) {
     setView({ status: 'idle' });
     setInvalid(route.invalid);
     // An observed URL A→B→A retires its old intent without replaying it.
-    if (departed && route.selection) void read(route.selection);
-    return cleanup;
-  }, [lease]);
+    if (departed && route.selection) setArrival({ selection: route.selection, lease });
+  }
+  useWhenSet(arrival, (asked) => {
+    if (asked.lease === lease) void read(asked.selection);
+  });
 
   function edit(next: Draft) {
     if (!draftCurrent()) return;

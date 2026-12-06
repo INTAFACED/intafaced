@@ -26,7 +26,7 @@ type LimitRequest = Extract<DeskRequest, { kind: 'identity.account.limit_overrid
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 
 /** What identity answered to an approved raise, as the desk shows it. Only a set override counts as done. */
-export function limitRaiseReply(request: LimitRequest, result: AccountLimitResult): ExecuteReply {
+function limitRaiseReply(request: LimitRequest, result: AccountLimitResult): ExecuteReply {
   if (result.userId !== request.userId || result.rail !== request.rail || result.assetId !== request.assetId || result.action !== 'set')
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
   if (result.outcome === 'changed') return { ok: true, detail: limitsReply(result).text };

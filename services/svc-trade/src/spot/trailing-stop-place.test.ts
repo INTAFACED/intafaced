@@ -15,6 +15,7 @@ import { MatchingNoBookError, MatchingUnavailableError } from './matching-client
 import { withOcoCancel } from './oco-cancel.js';
 import { withBracketPlace } from './bracket-place.js';
 import { withTrailingStopPlace } from './trailing-stop-place.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withOcoCancel, withBracketPlace, withTrailingStopPlace);
@@ -108,7 +109,7 @@ describe('svc-trade trailing-stop-place (H8a PG-hard)', () => {
       await sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
       ledger = new MemoryLedger();
       matching = new StubMatching();
-      trade = new LayeredTradeService(sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+      trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
@@ -219,7 +220,7 @@ describe('svc-trade trailing-stop-place (H8a PG-hard)', () => {
 
       function withSource(quote: () => Promise<{ price: ReturnType<typeof amt> } | null>): TradeService {
         const source = { quote: async () => quote() } as unknown as QuotedMarkSource;
-        return new LayeredTradeService(sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+        return new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
           feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
           marketLifecycle: READY_MARKET_LIFECYCLE,
           spotEnabled: true,

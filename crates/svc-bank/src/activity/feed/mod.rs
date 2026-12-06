@@ -7,7 +7,7 @@
 //! - `partner`: the history when the partner bank holds the money (`partner-activity.ts`).
 //! - `records`: notes, disputes, transfer messages, addresses, and the feed's reads of svc-bank's own tables.
 //! - `saved`: saved filters (`saved-filters.ts`).
-//! - `pay`: svc-pay's withdrawal addresses (`pay-withdrawal-addresses-client.ts`).
+//! - `pay`: svc-pay's withdrawal addresses.
 //!
 //! Every handler answers through `activityFailure` (`failure`), not the main router's guard: a `BankError` is its own
 //! sentence and code, and anything it does not name is "Something went wrong".
@@ -59,7 +59,7 @@ pub fn wiring(b: &super::Build<'_>) -> Result<Wiring, String> {
         tax_effects,
         pay: Some(Box::new(pay::PayHttp::new(
             b.env.str("PAY_URL"),
-            b.env.str("INTERNAL_SERVICE_SECRET"),
+            (b.signer)("svc-pay"),
             (b.fetch)(),
         ))),
     })

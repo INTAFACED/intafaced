@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
-import { kycHistoryOutputSchema, kycReasonCodeSchema } from './identity-kyc-cases.js';
+import { kycHistoryForOutputSchema, kycHistoryOutputSchema, kycReasonCodeSchema } from './identity-kyc-cases.js';
 import {
   kycSelfieDecideInputSchema,
   kycSelfieForComplianceSchema,
@@ -12,11 +12,11 @@ import {
   kycSelfieHandoffCheckSchema,
 } from './identity-kyc-selfie.js';
 import { kycPoaReadInputSchema, kycPoaReadSchema, kycPoaSubmissionSchema, kycPoaSubmitInputSchema } from './identity-kyc-poa.js';
-import { kycCapabilitiesOutputSchema, kycCapabilitySchema } from './identity-kyc-capabilities.js';
+import { kycCapabilitiesOutputSchema, kycCapabilitySchema, kycGatesOutputSchema } from './identity-kyc-capabilities.js';
 import { kycAttemptsSchema } from './identity-kyc-attempts.js';
 import { kycLevelsDescribeOutputSchema } from './identity-kyc-levels.js';
 import { kycTradingChecksResultSchema, kycTradingChecksRunInputSchema, kycTradingChecksSchema } from './identity-kyc-trading-checks.js';
-import { kycRecordOutput, submittableTier } from './identity-call-schemas.js';
+import { kycPendingRecordOutput, kycRecordOutput, submittableTier } from './identity-call-schemas.js';
 import { kycProfileSaveStepInputSchema, kycProfileDraftExactSchema } from './identity-kyc-profile.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -24,7 +24,7 @@ import { kycProfileSaveStepInputSchema, kycProfileDraftExactSchema } from './ide
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
 
-/** Compliance reads any person's cases, the same shape the person sees. An unknown user is `auth.not_found`. */
+/** Compliance reads any person's cases, with staff-only screening hold state. An unknown user is `auth.not_found`. */
 export const IDENTITY_KYC_HISTORY_FOR = defineProcedure({
   ...base,
   name: 'identity.kyc.historyFor',
@@ -33,7 +33,7 @@ export const IDENTITY_KYC_HISTORY_FOR = defineProcedure({
   access: { caller: 'scope', scope: 'admin:compliance' },
   refusals: {},
   input: z.object({ userId: z.string().guid(), limit: z.number().int().min(1).max(200) }),
-  output: kycHistoryOutputSchema,
+  output: kycHistoryForOutputSchema,
   samples: [
     { verdict: 'accept', input: { userId: '11111111-1111-4111-8111-111111111111', limit: 1 } },
     { verdict: 'refuse', input: 42 },
@@ -112,7 +112,7 @@ export const IDENTITY_KYC_PENDING = defineProcedure({
   access: { caller: 'scope', scope: 'admin:compliance' },
   refusals: {},
   input: z.object({ limit: z.number().int().min(1).max(200) }),
-  output: z.array(kycRecordOutput),
+  output: z.array(kycPendingRecordOutput),
   samples: [
     { verdict: 'accept', input: { limit: 1 } },
     { verdict: 'refuse', input: 42 },
@@ -268,6 +268,26 @@ export const IDENTITY_KYC_CAPABILITIES_GET = defineProcedure({
   input: NO_INPUT,
   output: kycCapabilitiesOutputSchema,
   samples: [{ verdict: 'accept' }],
+});
+
+/**
+ * Service-to-service read of one person's KYC capabilities and their states (I-kyc-compliance-07). Money services
+ * (`svc-pay`, `svc-trade`, `svc-bank`) read it per action and refuse when the required capability is not `active`.
+ * An unknown user is `auth.not_found`.
+ */
+export const IDENTITY_KYC_GATES_READ = defineProcedure({
+  ...base,
+  name: 'identity.kyc.gates.read',
+  kind: 'query',
+  path: 'kyc.gates.read',
+  access: { caller: 'service', callers: ['svc-pay', 'svc-trade', 'svc-bank'] },
+  refusals: { 'auth.not_found': 'NOT_FOUND' },
+  input: z.object({ userId: z.string().guid() }),
+  output: kycGatesOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
 });
 
 /**

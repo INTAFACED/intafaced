@@ -39,6 +39,7 @@ import {
   newApprovalIds,
   toActionApproval,
 } from './action-approval-store.js';
+import { stepUpPurposeOf } from './passkey-purposes.js';
 
 export const ACTION_APPROVAL_TTL_UNSET = 'action_approval.ttl_unset' as const;
 
@@ -160,7 +161,7 @@ export class ActionApprovalService {
     principal: { readonly userId: string; readonly sessionId: string },
     input: { readonly actionType: string; readonly payloadHash: string },
   ): Promise<ActionApproval> {
-    if (!isSamePersonActionType(input.actionType)) {
+    if (!isSamePersonActionType(input.actionType) || stepUpPurposeOf(input.actionType) !== 'money_out') {
       throw new ActionApprovalError('this action type does not take a same-person step-up', 'action_approval.type_not_same_person');
     }
     const now = this.clock();

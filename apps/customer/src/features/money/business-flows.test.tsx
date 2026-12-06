@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { asAssetId } from '@intafaced/contracts/asset-id';
 import type { z } from 'zod';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -28,7 +29,7 @@ const copy = businessCopy.forLocale('en');
 const account = {
   id: '44444444-4444-4444-8444-444444444444',
   name: 'Studio',
-  assetId: 'USDT',
+  assetId: asAssetId('USDT'),
   spendThreshold: '1000',
   status: 'active' as const,
   createdAt: '2026-10-01T00:00:00Z',

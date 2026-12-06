@@ -5,6 +5,7 @@ import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import type { EngineCancellation, EngineFill } from './matching-client.js';
 import type { Market } from './types.js';
 import { carriedPlacementBody } from './placement-extras.js';
+import { isCloseWait } from './trade-service/fill-booking.js';
 
 /**
  * Place an IOC through the matching door that just landed.
@@ -77,7 +78,7 @@ export function withIocPlace(Base: typeof TradeService): typeof TradeService {
         try {
           await this.finalize(c.orderId, 'cancelled', c.reason, { engineLeftQty: parseAmount(c.remainingQty) });
         } catch (err) {
-          if (!(err instanceof TradeError && err.code === 'trade.cancel_ahead_of_fill')) throw err;
+          if (!isCloseWait(err)) throw err;
         }
       }
     }

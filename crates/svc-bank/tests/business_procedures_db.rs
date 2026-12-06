@@ -435,6 +435,144 @@ fn requires_a_fresh_confirmation_to_remove_a_teammate_when_step_up_is_on() {
 }
 
 #[test]
+fn requires_a_fresh_confirmation_for_propose_transfer_approve_and_run_payroll_when_step_up_is_on() {
+    let Some(b) = seeded() else { return };
+    let account = open_team(&b);
+    let from = b.primary(MAKER, "USDT");
+    let payee = b.primary(PAYEE, "USDT");
+    b.ledger.fund_user(MAKER, "USDT", "1000");
+    let gated = door_for(&b, true);
+    let posts_before = b.ledger.keys().len();
+
+    // 1. business.proposeTransfer without step-up refuses bank.step_up_required and posts nothing.
+    let client_id = uuid();
+    let bare_propose = call_door(
+        &gated,
+        MAKER,
+        WRITE,
+        "business.proposeTransfer",
+        &j(&format!(
+            r#"{{"accountId":"{account}","fromSpaceId":"{from}","toSpaceId":"{payee}","amount":"150","clientId":"{client_id}"}}"#
+        )),
+    );
+    contains(&bare_propose, "bank.step_up_required");
+    assert_eq!(b.ledger.keys().len(), posts_before);
+
+    let propose_approval = b.approvals.approve(
+        MAKER,
+        &Binding {
+            action_type: "bank.step_up.business.proposeTransfer",
+            fields: [
+                ("actor", MAKER),
+                ("clientId", client_id.as_str()),
+                ("accountId", account.as_str()),
+                ("fromSpaceId", from.as_str()),
+                ("toSpaceId", payee.as_str()),
+                ("assetId", "USDT"),
+                ("amount", "150"),
+            ]
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+            operation_key: client_id.clone(),
+        },
+    );
+    let proposed = call_door(
+        &gated,
+        MAKER,
+        WRITE,
+        "business.proposeTransfer",
+        &j(&format!(
+            r#"{{"accountId":"{account}","fromSpaceId":"{from}","toSpaceId":"{payee}","amount":"150","clientId":"{client_id}","stepUpApprovalId":"{propose_approval}"}}"#
+        )),
+    )
+    .ok();
+    assert_eq!(s(&proposed, "kind"), "pending");
+    let pending_id = s(field(&proposed, "approval"), "id");
+    let posts_after_hold = b.ledger.keys().len();
+
+    // 2. business.approve without step-up refuses bank.step_up_required and posts nothing.
+    let bare_approve = call_door(
+        &gated,
+        CHECKER,
+        WRITE,
+        "business.approve",
+        &j(&format!(r#"{{"approvalId":"{pending_id}"}}"#)),
+    );
+    contains(&bare_approve, "bank.step_up_required");
+    assert_eq!(b.ledger.keys().len(), posts_after_hold);
+
+    let checker_approval = b.approvals.approve(
+        CHECKER,
+        &Binding {
+            action_type: "bank.step_up.business.approve",
+            fields: [("actor", CHECKER), ("approvalId", pending_id.as_str())]
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+            operation_key: pending_id.clone(),
+        },
+    );
+    let approved = call_door(
+        &gated,
+        CHECKER,
+        WRITE,
+        "business.approve",
+        &j(&format!(
+            r#"{{"approvalId":"{pending_id}","stepUpApprovalId":"{checker_approval}"}}"#
+        )),
+    )
+    .ok();
+    assert!(!s(&approved, "ledgerTxId").is_empty());
+    let posts_after_approve = b.ledger.keys().len();
+
+    // 3. business.runPayroll without step-up refuses bank.step_up_required and posts nothing.
+    let payroll_id = uuid();
+    let bare_payroll = call_door(
+        &gated,
+        MAKER,
+        WRITE,
+        "business.runPayroll",
+        &j(&format!(
+            r#"{{"accountId":"{account}","fromSpaceId":"{from}","payrollId":"{payroll_id}","recipients":[{{"toSpaceId":"{payee}","amount":"25"}}]}}"#
+        )),
+    );
+    contains(&bare_payroll, "bank.step_up_required");
+    assert_eq!(b.ledger.keys().len(), posts_after_approve);
+
+    let lines = svc_bank::business::router::payroll_lines(&[(payee.clone(), "25".to_owned())]);
+    let payroll_approval = b.approvals.approve(
+        MAKER,
+        &Binding {
+            action_type: "bank.step_up.business.runPayroll",
+            fields: [
+                ("actor", MAKER),
+                ("payrollId", payroll_id.as_str()),
+                ("accountId", account.as_str()),
+                ("fromSpaceId", from.as_str()),
+                ("assetId", "USDT"),
+                ("lines", lines.as_str()),
+            ]
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect(),
+            operation_key: payroll_id.clone(),
+        },
+    );
+    let paid = call_door(
+        &gated,
+        MAKER,
+        WRITE,
+        "business.runPayroll",
+        &j(&format!(
+            r#"{{"accountId":"{account}","fromSpaceId":"{from}","payrollId":"{payroll_id}","recipients":[{{"toSpaceId":"{payee}","amount":"25"}}],"stepUpApprovalId":"{payroll_approval}"}}"#
+        )),
+    )
+    .ok();
+    assert!(!s(&paid, "ledgerTxId").is_empty());
+}
+
+#[test]
 fn resolves_a_receiving_space_by_handle_or_email_and_gives_one_miss_for_the_rest() {
     let Some(b) = seeded() else { return };
     let account = open_team(&b);
@@ -836,4 +974,68 @@ fn lets_an_administrator_withdraw_a_pending_threshold_so_another_proposal_can_st
         .map(|r| s(r, "requestId"))
         .collect();
     assert_eq!(ids, vec![next_id]);
+}
+
+/// #10267: a history page's cursor holds its last approval's time to the millisecond, so an older approval in that
+/// same millisecond is the next page's first row, never skipped.
+#[test]
+fn the_approvals_cursor_keeps_older_approvals_in_the_same_millisecond() {
+    let Some(b) = seeded() else { return };
+    let account = open_team(&b);
+    let from = b.primary(MAKER, "USDT");
+    let to = b.primary(PAYEE, "USDT");
+    b.ledger.fund_user(MAKER, "USDT", "500");
+    for _ in 0..2 {
+        assert_eq!(
+            s(&propose(&b, &account, &from, &to, "100"), "kind"),
+            "pending"
+        );
+    }
+    let mut sql = b.sql();
+    let rows = sql
+        .query(
+            "SELECT id::text FROM bank.business_approvals WHERE account_id = $1::text::uuid ORDER BY id",
+            &[&account],
+        )
+        .unwrap();
+    let all: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+    assert_eq!(all.len(), 2);
+    // The lower id gets the later time, so the full-precision order and the id order disagree.
+    for (id, stamp) in [
+        (&all[0], "2026-11-20T12:00:00.123900Z"),
+        (&all[1], "2026-11-20T12:00:00.123100Z"),
+    ] {
+        sql.execute(
+            "UPDATE bank.business_approvals SET created_at = $2::text::timestamptz WHERE id = $1::text::uuid",
+            &[id, &stamp],
+        )
+        .unwrap();
+    }
+    let ids = |page: &Json| {
+        arr(field(page, "items"))
+            .iter()
+            .map(|r| s(r, "id"))
+            .collect::<Vec<_>>()
+    };
+    let first = c(
+        &b,
+        CHECKER,
+        "business.approvals",
+        &format!(r#"{{"accountId":"{account}","limit":1}}"#),
+    )
+    .ok();
+    let Some(Json::String(cursor)) = first.get("nextCursor") else {
+        panic!("nextCursor is not a string: {}", first.compact());
+    };
+    let second = c(
+        &b,
+        CHECKER,
+        "business.approvals",
+        &format!(r#"{{"accountId":"{account}","limit":1,"cursor":"{cursor}"}}"#),
+    )
+    .ok();
+    let mut both = ids(&first);
+    both.extend(ids(&second));
+    both.sort();
+    assert_eq!(both, all, "{} then {}", first.compact(), second.compact());
 }

@@ -14,6 +14,8 @@ import {
   merchantBusinessProfileDecideResultSchema,
   merchantProfileSecondApprovalInputSchema,
   merchantProfileSecondApprovalResultSchema,
+  merchantBusinessProfileSubmitInputSchema,
+  merchantBusinessProfileSubmitResultSchema,
 } from './merchant-portal.js';
 import {
   assetIdSchema,
@@ -41,6 +43,7 @@ import {
   payDestinationRemoveOutputSchema,
   payCheckoutSettingsGetInputSchema,
   payCheckoutSettingsSchema,
+  payDestinationAddOutputSchema,
 } from './pay-portal-reads.js';
 import { payPageSchema } from './pay-merchant-reads.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
@@ -578,5 +581,105 @@ export const PAY_MERCHANT_CREATE = defineProcedure({
     { verdict: 'accept', input: { pricing: { feeBps: 0 } } },
     { verdict: 'refuse', input: 42 },
     { verdict: 'refuse', by: 'merchant_name_input_holds', input: { pricing: { feeBps: 0 }, displayName: '' } },
+  ],
+});
+
+export const PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT = defineProcedure({
+  ...base,
+  name: 'pay.merchant.businessProfile.submit',
+  kind: 'mutation',
+  path: 'merchant.businessProfile.submit',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay' },
+  refusals: {},
+  input: merchantBusinessProfileSubmitInputSchema,
+  checks: {
+    statement_descriptor_holds: {
+      at: 'input.statementDescriptor|1',
+      says: 'merchant.descriptor_invalid: 5 to 22 characters of letters, digits, spaces and . , - &, at least one letter, no space at either end',
+    },
+  },
+  output: merchantBusinessProfileSubmitResultSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        expectedVersion: '1',
+        reason: 'update descriptor',
+        statementDescriptor: 'TEST SHOP',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'statement_descriptor_holds',
+      input: {
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        expectedVersion: '1',
+        reason: 'update descriptor',
+        statementDescriptor: 'SH*P SHOP',
+      },
+    },
+  ],
+});
+
+/**
+ * J-merchant-02 #5: save a destination unverified. Owner or admin in an
+ * interactive session, never an API key; no step-up, because nothing
+ * is paid to it until `merchant.setPayoutDestination` verifies it with
+ * one. A verified destination on the rail is refused
+ * (`pay.payout_destination_verified_locked`).
+ */
+export const PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD = defineProcedure({
+  ...base,
+  name: 'pay.merchant.payoutDestinations.add',
+  kind: 'mutation',
+  path: 'merchant.payoutDestinations.add',
+  access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
+  input: z.object({
+    merchantId: z.string().guid(),
+    railId: z.string().min(1),
+    kind: z.string().min(1),
+    ref: z.string().min(1),
+  }),
+  output: payDestinationAddOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { merchantId: '11111111-1111-4111-8111-111111111111', railId: 'USDC', kind: 'USDC', ref: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/**
+ * Verify (or save and verify) the stored payout destination, or change a
+ * verified one. Step-up, owner or admin, never an API key. A payout
+ * cannot call this. A newly verified destination is `held` until
+ * `activatesAt` (verified + PAY_DESTINATION_HOLD_SECONDS), then active.
+ * A change stays pending until the hold passes. Blank hold refuses.
+ */
+export const PAY_MERCHANT_SET_PAYOUT_DESTINATION = defineProcedure({
+  ...base,
+  name: 'pay.merchant.setPayoutDestination',
+  kind: 'mutation',
+  path: 'merchant.setPayoutDestination',
+  access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: {},
+  input: z.object({
+    merchantId: z.string().guid(),
+    railId: z.string().min(1),
+    kind: z.string().min(1),
+    ref: z.string().min(1),
+    stepUpApprovalId: z.string().max(128).nullish(),
+  }),
+  output: z.object({
+    kind: z.string(),
+    ref: z.string(),
+    railId: z.string(),
+    status: z.enum(['held', 'active', 'pending']),
+    activatesAt: z.string().nullable(),
+  }),
+  samples: [
+    { verdict: 'accept', input: { merchantId: '11111111-1111-4111-8111-111111111111', railId: 'USDC', kind: 'USDC', ref: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
   ],
 });

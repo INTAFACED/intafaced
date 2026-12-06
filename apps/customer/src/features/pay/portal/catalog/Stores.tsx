@@ -11,11 +11,12 @@ import { catalogCopy as c } from './copy';
 import { SettingsRoom } from '../volt/SettingsRoom';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Empty, EntityList, Failure, Freshness, Loading, MoreFooter, Section, SelectField } from '../volt/parts';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** The time zone this browser runs in: a sensible first choice for a store's own. */
 const browserZone = () => {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    return dateTimeFormatter().resolvedOptions().timeZone || 'UTC';
   } catch {
     return 'UTC';
   }

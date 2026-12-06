@@ -9,6 +9,7 @@ import { P2pErasure } from './erasure.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-ads-merchant-19 / J-p2p-04 #5: a party to an order reports a sensitive remark in its payment note. A case opens
@@ -47,7 +48,7 @@ describe('svc-p2p sensitive-remark cases (P-ads-merchant-19)', () => {
     ledger = new MemoryLedger();
     const instruments = new InstrumentService(sql);
     bus = new MemoryEventBus('svc-p2p');
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 0,
       deadlines: {

@@ -1,7 +1,7 @@
 // World: book, restart, gates, stack
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { createPublicClient, http } from 'viem';
+import { createPublicClient, createWalletClient, encodeFunctionData, http, parseAbiItem } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { ROOT, STACK_PORTS, fromUnits, journeyState, restartService, toUnits } from './stack.mjs';
@@ -44,6 +44,8 @@ const BUY = '0.001';
 const SELL = '0.0005';
 /** TEST: what #8's planted break sells, put on the venue account by the TEST venue's deposit control (#7 left less than one lot of it, which no order can sell). */
 const BREAK_SELL = '0.0002';
+/** TEST: what #8's planted partner break sends from the customer's wallet to their partner pay-in address while partner credits are held. */
+const BREAK_PAY_IN = '1';
 /** What #5 pays the recipient, and what #6 moves from the venue to spending: TEST figures. */
 const PAY = '25';
 const PROFIT = '20';
@@ -138,6 +140,19 @@ async function recon(from, to) {
   const res = await ctx.edge.query(
     'trade',
     'admin.builderFees.recon',
+    { from: from.toISOString(), to: to.toISOString() },
+    await sessions.a.tradeOpsToken(),
+  );
+  expect(res.status, res.text.slice(0, 300)).toBe(200);
+  return JSON.parse(res.text).result.data;
+}
+
+/** The partner pay-in recon the console reads for a period (svc-bank `ops.partnerPayInRecon`), as the TEST founders read it. */
+async function partnerRecon(from, to) {
+  const { ctx, sessions } = await founders();
+  const res = await ctx.edge.query(
+    'bank',
+    'ops.partnerPayInRecon',
     { from: from.toISOString(), to: to.toISOString() },
     await sessions.a.tradeOpsToken(),
   );
@@ -452,20 +467,22 @@ test(`${J} #1 signs up as a fresh customer: a new signed-in account; INTAFACED h
 }) => {
   const who = await signUp(page, 'jm');
   run.reset({ who, walletKey: testWalletKey() });
+  // The trading checks cleared it while it signed up; the bank is what still asks for the full verification.
+  await page.goto('/uc/recharge');
   await expect(page.getByRole('main').getByText('Verify your identity first', { exact: true }).first()).toBeVisible();
   const asked = new URL(page.url());
   run.write({ askedAt: `${asked.pathname}${asked.search}` });
   const me = await door();
   expect(me.userId).toMatch(/^[0-9a-f-]{36}$/);
   run.write({ userId: me.userId });
-  // Signed in in this browser: the account menu names this new account, not yet verified.
+  // Signed in in this browser: the account menu names this new account, verified for trading only.
   const menu = page.getByRole('button', { name: 'Account menu', exact: true });
   await menu.click();
   const summary = page.getByTestId('account-summary');
   await expect(summary).toHaveAttribute('aria-busy', 'false');
   await expect(summary).toContainText(`@${who.handle}`);
   await expect(summary).toContainText(`Account ID ${me.userId.slice(0, 8)}…`);
-  await expect(summary).toContainText('Verification: Not verified');
+  await expect(summary).toContainText(/Verification: .*trading/i);
   await stepPicture();
   await page.keyboard.press('Escape');
   // INTAFACED holds nothing for it: the ledger lists no balance for the customer, or only zeros.
@@ -782,6 +799,14 @@ test(`${J} #6 moves profit to spending: a signed venue withdrawal to the wallet,
   const move = moves.find((m) => m.key.includes(sent.hash));
   expect(move?.key).toBe(`bank.pay-in:usdc:${CHAIN_ID}:${sent.hash}:0`);
   expect(sameDecimal(move.amount, amount), `${move?.amount} credited for ${amount} sent`).toBe(true);
+  run.write({
+    payIn: {
+      key: move.key,
+      amount,
+      address: summary.payIn.address,
+      confirmations: summary.payIn.confirmations,
+    },
+  });
   await expect.poll(async () => shownUnits(await credit.locator('[data-credit-amount]').innerText())).toBe(toUnits(move.amount));
   keepShown(
     6,
@@ -1081,8 +1106,9 @@ test(`${J} #8 the founder runs the reconciliation: the ledger's own records for 
   stepPicture,
 }) => {
   test.setTimeout(480_000);
-  const { owner, sellFills, loopFrom, shown = [], userId, planted = [] } = state();
+  const { owner, sellFills, loopFrom, payIn, shown = [], userId, planted = [], plantedPayIns = [] } = state();
   if (!sellFills?.length || !loopFrom) throw new Error(`${J} #4 kept no sale, so the loop has nothing of ours to reconcile`);
+  if (!payIn?.key || !payIn?.address) throw new Error(`${J} #6 kept no partner pay-in, so the loop has no partner side to reconcile`);
   const { id: venueId } = await venueInfo();
   const from = new Date(loopFrom);
   const to = new Date(Date.now() + 10 * 60_000);
@@ -1100,16 +1126,19 @@ test(`${J} #8 the founder runs the reconciliation: the ledger's own records for 
   // customer.
   await ledgerHoldsNothing('at the reconciliation');
   for (const f of venueSales) expect(dec(bookedFee(await builderFeeTrace(venueId, owner, f.fillId)).amount)).toBe(dec(f.builderFee));
-  // Any fee of ours on the send: none, so the partner's record of the customer carries no move of ours, only their pay-ins.
+  // What the partner reports for the loop now, read from its own book: the customer's pay-in from #6 matches key and amount
+  // to the cent (excluding any planted partner break from an earlier try), and no fee or other move of ours sits on it.
   const moves = await partnerMoves(userId);
+  const loopPayIns = payIns(moves).filter((m) => !plantedPayIns.includes(m.key));
+  expect(loopPayIns.map((m) => [m.key, dec(m.amount)])).toEqual([[payIn.key, dec(payIn.amount)]]);
   expect(
     moves.filter((m) => !m.key.startsWith('bank.pay-in:')),
     JSON.stringify(moves).slice(0, 400),
   ).toEqual([]);
 
-  // The founder runs the builder-fee reconciliation for the loop's period in the console: the venue's own builder fee on
-  // each fill against the ledger's, and the venue's own totals for our builder address against the ledger's: it PASSes.
-  // Polled until it reads matched; on a timeout the recon's own verdict, break rows and totals are what it shows.
+  // The founder runs both reconciliations for the loop's period in the console:
+  // 1) builder-fee recon (venue vs ledger), and 2) partner pay-in recon (our chain record vs the partner's own book).
+  // Both PASS, to the cent.
   await expect
     .poll(
       async () => {
@@ -1122,6 +1151,16 @@ test(`${J} #8 the founder runs the reconciliation: the ledger's own records for 
         );
       },
       { timeout: 90_000 },
+    )
+    .toBe('matched');
+  await expect
+    .poll(
+      async () => {
+        const p = (await partnerRecon(from, to)).partner;
+        if (p.state === 'read' && p.matched) return 'matched';
+        return JSON.stringify(p).slice(0, 2500);
+      },
+      { timeout: 60_000 },
     )
     .toBe('matched');
   const { page } = await founders.console('a');
@@ -1140,6 +1179,24 @@ test(`${J} #8 the founder runs the reconciliation: the ledger's own records for 
     await expect.poll(async () => dec(await cells.nth(4).innerText()), 'the venue’s builder fee, to the cent').toBe(dec(f.builderFee));
     await expect.poll(async () => dec(await cells.nth(5).innerText()), 'the ledger’s builder fee, to the cent').toBe(dec(f.builderFee));
   }
+  const partner = page.getByTestId('partner-recon');
+  await expect(partner).toHaveAttribute('data-state', 'green');
+  await expect(partner.getByTestId('partner-recon-test')).toHaveText('TEST');
+  await expect(partner.getByTestId('partner-recon-verdict')).toContainText(
+    'Green: every pay-in on our record matches the partner’s own book.',
+  );
+  const partnerUsdc = partner.getByTestId('partner-recon-totals').locator('tr[data-asset="USDC"]');
+  await expect(partnerUsdc).toHaveAttribute('data-state', 'green');
+  const pTotalCells = partnerUsdc.locator('td');
+  await expect
+    .poll(async () => dec(await pTotalCells.nth(1).innerText()), 'our USDC pay-in total')
+    .toBe(dec(await pTotalCells.nth(2).innerText()));
+  await expect(pTotalCells.nth(3), 'partner USDC total difference is zero').toHaveText('0');
+  const payInRow = partner.getByTestId('partner-recon-lines').locator(`tr[data-pay-in-key="${payIn.key}"]`);
+  await expect(payInRow).toHaveAttribute('data-state', 'matched');
+  const pCells = payInRow.locator('td');
+  await expect.poll(async () => dec(await pCells.nth(4).innerText()), 'our record of the pay-in, to the cent').toBe(dec(payIn.amount));
+  await expect.poll(async () => dec(await pCells.nth(5).innerText()), 'the partner’s own credit, to the cent').toBe(dec(payIn.amount));
   await stepPicture(page);
 
   // Every figure the app showed the customer in #3 to #7 equals its source, read at the same moment.
@@ -1229,5 +1286,78 @@ test(`${J} #8 the founder runs the reconciliation: the ledger's own records for 
   expect(dec(bookedFee(await builderFeeTrace(venueId, owner, fill.fillId)).amount)).toBe(dec(fill.builderFee));
   await expect
     .poll(async () => (await recon(from, to)).venues.find((v) => v.venueId === venueId)?.matched ?? null, { timeout: 60_000 })
+    .toBe(true);
+
+  // Planted mismatch with the partner: with partner pay-in credits held, the customer's wallet sends TEST 1 USDC on chain
+  // to their pay-in address and the transfer confirms. Our record has the confirmed pay-in while the partner's book has not
+  // credited it: the partner recon shows a break row (`not_reported_by_partner`), nothing is posted to the ledger or
+  // credited at the partner to make them agree, and releasing the hold lets the partner credit it once so the recon reads
+  // green again.
+  const localChain = {
+    id: CHAIN_ID,
+    name: 'TEST chain',
+    nativeCurrency: { name: 'TEST ETH', symbol: 'ETH', decimals: 18 },
+    rpcUrls: { default: { http: [testChain().gateUrl] } },
+  };
+  const breakWallet = createWalletClient({
+    account: privateKeyToAccount(state().walletKey),
+    chain: localChain,
+    transport: http(testChain().gateUrl),
+  });
+  let breakKey;
+  await bank.mutate('testPartner.set', { payIn: 'held' });
+  try {
+    const breakHash = (
+      await breakWallet.sendTransaction({
+        to: TOKEN_USD.address,
+        data: encodeFunctionData({
+          abi: [parseAbiItem('function transfer(address to, uint256 value) returns (bool)')],
+          functionName: 'transfer',
+          args: [payIn.address, toUnits(BREAK_PAY_IN) / 10n ** 12n],
+        }),
+      })
+    ).toLowerCase();
+    await paidFee(breakHash);
+    breakKey = `bank.pay-in:usdc:${CHAIN_ID}:${breakHash}:0`;
+    run.write({ plantedPayIns: [...plantedPayIns, breakKey] });
+    await mine(payIn.confirmations);
+    await expect
+      .poll(
+        async () => {
+          const p = (await partnerRecon(from, to)).partner;
+          if (p.state !== 'read') return p.state;
+          const line = p.lines.find((l) => l.key === breakKey);
+          return line
+            ? { verdict: p.verdict, status: line.status, appAmount: line.appAmount, partnerAmount: line.partnerAmount }
+            : 'no line';
+        },
+        { timeout: 30_000 },
+      )
+      .toEqual({ verdict: 'break', status: 'not_reported_by_partner', appAmount: BREAK_PAY_IN, partnerAmount: null });
+    await open();
+    const brokenPartner = page.getByTestId('partner-recon');
+    await expect(brokenPartner).toHaveAttribute('data-state', 'break');
+    await expect(brokenPartner.getByTestId('partner-recon-verdict')).toContainText('Break: our records and the partner do not agree.');
+    const brokenRow = brokenPartner.getByTestId('partner-recon-lines').locator(`tr[data-pay-in-key="${breakKey}"]`);
+    await expect(brokenRow).toHaveAttribute('data-state', 'not_reported_by_partner');
+    await expect(brokenRow.locator('td').nth(4)).toHaveText(BREAK_PAY_IN);
+    await expect(brokenRow.locator('td').nth(5)).toHaveText('none');
+    // Nothing was posted to the ledger or credited on the partner's book to make them agree.
+    await ledgerHoldsNothing('during the planted partner break');
+    expect((await partnerMoves(userId)).find((m) => m.key === breakKey)).toBeUndefined();
+  } finally {
+    await bank.mutate('testPartner.set', { payIn: 'answered' });
+  }
+  await expect
+    .poll(async () => (await partnerMoves(userId)).find((m) => m.key === breakKey)?.amount ?? null, { timeout: 60_000 })
+    .toBe(BREAK_PAY_IN);
+  await expect
+    .poll(
+      async () => {
+        const p = (await partnerRecon(from, to)).partner;
+        return p.state === 'read' ? p.matched : null;
+      },
+      { timeout: 60_000 },
+    )
     .toBe(true);
 });

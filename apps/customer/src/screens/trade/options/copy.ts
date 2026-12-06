@@ -36,6 +36,7 @@ const messages = {
   Puts: 'Puts',
   Both: 'Both',
   Paper: 'Paper',
+  'TEST figure': '{value} TEST',
   Live: 'Live',
   Open: 'Open',
   Closed: 'Closed',
@@ -60,6 +61,8 @@ const messages = {
   Kind: 'Kind',
   Quantity: 'Quantity',
   'in {time}': 'in {time}',
+  'Expiry days left': '{date} ({days}d)',
+  'Expiry today': '{date} (Today)',
   'Price {value}': 'Price {value}',
 
   // Chain
@@ -74,6 +77,7 @@ const messages = {
   IV: 'IV',
   'No quote feed hint': 'Bid, Ask, IV and Delta show — because no options quote feed is published.',
   'No option contract is listed': 'No option contract is listed',
+  'Live options closed': 'Live options are closed.',
   'Blocker settlement': 'The rule for which asset settles an option is not published.',
   'Blocker fixing': 'The source of the expiry price is not set up.',
   'Blocker terms': 'A contract also needs complete terms (strike, expiry and style) before it can be listed.',
@@ -194,6 +198,7 @@ const messages = {
   'Paper cost note':
     'Premium is price × size × contract size, shown for practice sizing. Practice orders hold no funds and never touch your real balance.',
   'Go back': 'Go back',
+  Close: 'Close',
   'Numbers changed': 'The numbers changed since your review. Nothing was sent. Check the new cost and place it again.',
 
   // Orders
@@ -213,9 +218,11 @@ const messages = {
   'Keep order': 'Keep order',
   'Cancel all orders': 'Cancel all open orders',
   'Cancel all title': 'Cancel all open option orders',
-  'Cancel all body':
-    'Cancels {count} open option orders, one at a time. Each row shows its own answer. Anything already filled stays filled.',
-  'Cancel all go': 'Cancel {count} orders',
+  'Cancel all body': {
+    one: 'Cancels {count} open option order. Its row shows its own answer. Anything already filled stays filled.',
+    other: 'Cancels {count} open option orders, one at a time. Each row shows its own answer. Anything already filled stays filled.',
+  },
+  'Cancel all go': { one: 'Cancel {count} order', other: 'Cancel {count} orders' },
   'Cancelled row': 'Cancelled',
   'Cancel all result title': 'Cancel all: result',
   'Cancel all summary cancelled': '{count} of {total} cancelled.',

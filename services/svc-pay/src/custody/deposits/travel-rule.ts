@@ -8,14 +8,8 @@ import type {
   PayDepositTravelRuleView,
   PayTravelRuleField,
 } from '@intafaced/contracts';
-import {
-  PAY_DEPOSIT_WALLET_TYPES,
-  PAY_TRAVEL_RULE_FIELDS,
-  payDepositTravelRuleDeclareInputSchema,
-  payDepositTravelRuleGetInputSchema,
-  payDepositTravelRuleViewSchema,
-} from '@intafaced/contracts/pay-custody-deposit';
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { PAY_DEPOSIT_WALLET_TYPES, PAY_TRAVEL_RULE_FIELDS } from '@intafaced/contracts/pay-custody-deposit';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
 import type { FounderAuthority } from '../../founder-authority.js';
 import { reasonSchema } from '../../registries/schemas.js';
@@ -29,6 +23,10 @@ import {
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../../record-refusal.js';
+import {
+  PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET,
+  PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE,
+} from '@intafaced/contracts/pay-custody-deposit-procedures';
 
 /**
  * The inbound travel rule on customer crypto deposits (W-deposit-07, W-compliance-notices-05; J-wallet-03 #1-#3).
@@ -207,8 +205,6 @@ const MAY_MOVE: Record<PayDepositTravelRuleState, readonly PayDepositTravelRuleS
 export class DepositTravelRuleService {
   constructor(private readonly deps: DepositTravelRuleDeps) {}
 
-  // ── owner rules ─────────────────────────────────────────────────────────────
-
   async setRule(actor: string, input: InboundRuleSetInput): Promise<InboundRuleView> {
     const [row] = await this.deps.sql<RuleRow[]>`
       INSERT INTO pay.travel_rule_inbound_rule_events (asset_id, applies, threshold, fields, reason, set_by)
@@ -224,8 +220,6 @@ export class DepositTravelRuleService {
         FROM pay.travel_rule_inbound_rule_events ORDER BY asset_id, seq DESC`;
     return rows.map(ruleView);
   }
-
-  // ── records ─────────────────────────────────────────────────────────────────
 
   private async load(q: Queryable, depositId: string, lock = false): Promise<RecordRow | undefined> {
     // Lock in its own statement, then read the latest event afresh (as the outbound record does). The deposit row is locked
@@ -436,14 +430,16 @@ export function createDepositTravelRuleCustomerRouter(deps: DepositTravelRuleDep
   return router({
     custodyDeposit: router({
       travelRule: router({
-        get: scopedProcedure('trade:read', { module: 'ledger' })
-          .input(payDepositTravelRuleGetInputSchema)
-          .output(payDepositTravelRuleViewSchema)
-          .query(({ ctx, input }) => wrap(() => service.forCustomer(ctx.principal.userId, input.depositId))),
-        declare: scopedProcedure('trade:write', { module: 'ledger' })
-          .input(payDepositTravelRuleDeclareInputSchema)
-          .output(payDepositTravelRuleViewSchema)
-          .mutation(({ ctx, input }) => wrap(() => service.declare(ctx.principal.userId, input))),
+        get: mountRecord(
+          PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET,
+          ({ ctx, input }) => wrap(() => service.forCustomer(ctx.principal.userId, input.depositId)),
+          payRefusal,
+        ),
+        declare: mountRecord(
+          PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE,
+          ({ ctx, input }) => wrap(() => service.declare(ctx.principal.userId, input)),
+          payRefusal,
+        ),
       }),
     }),
   });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScreenProps } from '../../app/screen-types';
+import { useEventListener } from '../../shared/outside';
 import { useDeviceSetting } from '../../features/trade/hooks';
 import { useSession } from '../../features/session/session';
 import type { ChartInterval } from '../trade/chart/candles';
@@ -8,7 +9,7 @@ import { findMarket, pairOf, type DeskMarket } from '../trade/desk/market';
 import '../trade/chart/chart.css';
 import './charts.css';
 import { chartsCopy } from './copy';
-import { defaultDeskPair, navigate, normalizePair, refusalCopy, Skeleton, StateBlock } from './deps';
+import { Button, defaultDeskPair, navigate, normalizePair, refusalCopy, Select, Skeleton, StateBlock } from './deps';
 import { ChartGrid } from './ChartGrid';
 import type { WidgetProps } from './MarketChartWidget';
 import { DrawingsLayer } from './drawings/DrawingsLayer';
@@ -33,27 +34,19 @@ import {
   type WorkbenchSetting,
 } from './workbench';
 import { isChartStyle, type ColourScheme } from './chart-style';
+import { ChartLookContext, chartLookOf } from './chart-look';
+import { useDeskSettings } from '../trade/perps/desk-settings';
 import { WatchlistPanel } from '../../features/watchlists/WatchlistPanel';
 import { chartHrefFor, WATCHLIST_DRAG_TYPE } from '../../features/watchlists/links';
 import { TemplatesMenu } from './TemplatesMenu';
 import { NewsWidget } from '../../features/trade/news/NewsWidget';
-import { drawingsFrom, styleFrom, studiesFrom, type ChartTemplate } from './templates';
+import { planTemplate, readStudies, type ChartTemplate, type TemplateRefusal } from './templates';
 import { templatesCopy } from './templates-copy';
 import { FEATURESETS, describeFeatureset, styleOnDesk } from './featureset';
 
 /** The workbench's chart parts (charts-desk-embed-feed-ops-018): the full chart. */
 const FEATURES = FEATURESETS.workbench;
-import { FRESH_STORE, isStudyStore, storeKey, type StudyStore } from './studies/model';
-
-/** The workbench's main-chart studies as kept on this device (the studies bar writes them on every change). */
-function readStudies(key: string): StudyStore {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-    return isStudyStore(stored) ? stored : FRESH_STORE;
-  } catch {
-    return FRESH_STORE;
-  }
-}
+import { storeKey } from './studies/model';
 
 function MarketSelect({
   label,
@@ -67,16 +60,14 @@ function MarketSelect({
   onChoose: (symbol: string) => void;
 }) {
   return (
-    <label className="cw-select">
-      <span>{label}</span>
-      <select data-testid="cw-market" value={value} onChange={(event) => onChoose(event.target.value)}>
-        {markets.map((market) => (
-          <option key={market.symbol} value={market.symbol}>
-            {market.symbol}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      className="cw-select"
+      label={label}
+      data-testid="cw-market"
+      value={value}
+      onChange={onChoose}
+      options={markets.map((market) => market.symbol)}
+    />
   );
 }
 
@@ -99,7 +90,8 @@ function TradeLink({ symbol }: { symbol: string }) {
   if (refusal !== null)
     return (
       <span className="cw-link-refused">
-        <button
+        <Button
+          tone="bare"
           type="button"
           data-testid="cw-link"
           className="cw-link"
@@ -108,7 +100,7 @@ function TradeLink({ symbol }: { symbol: string }) {
           data-code="trade.chart.order_entry_refused"
         >
           {t('Trade this market')}
-        </button>
+        </Button>
         <span id="cw-trade-refusal" role="status">
           {refusal}
         </span>
@@ -177,8 +169,14 @@ function Page({
   const { t: tt } = templatesCopy.useCopy();
   type Applied =
     | { name: string; count: number; placed: number; keptFor: string | null; kept: number; nonce: number }
-    | { refused: 'Not drawable' | 'Drawings over cap' | 'Drawing cap unset'; nonce: number };
+    | { refused: TemplateRefusal; nonce: number };
   const [applied, setApplied] = useState<Applied | null>(null);
+  const [draggingSymbol, setDraggingSymbol] = useState(false);
+  const dragWindow = draggingSymbol && typeof window !== 'undefined' ? window : null;
+  const stopSymbolDrag = useCallback(() => setDraggingSymbol(false), []);
+  useEventListener(dragWindow, 'dragend', stopSymbolDrag);
+  useEventListener(dragWindow, 'drop', stopSymbolDrag);
+  useEventListener(dragWindow, 'pointerdown', stopSymbolDrag);
   const studiesKey = storeKey(userId, id);
   const drawingKey = drawingsKey(userId, id, market.symbol);
   const currentChart = useCallback(
@@ -192,30 +190,29 @@ function Page({
   );
   const applyTemplate = useCallback(
     (template: ChartTemplate) => {
-      const studies = studiesFrom(template, readStudies(studiesKey));
-      const style = styleFrom(template);
-      const drawings = FEATURES.drawings ? drawingsFrom(template, market.symbol, readDoc(localStorage, drawingKey)) : null;
       const nonce = (applied?.nonce ?? 0) + 1;
-      if (!studies || !style || (FEATURES.drawings && !drawings)) return setApplied({ refused: 'Not drawable', nonce });
-      // The owner's drawing cap holds for a template's drawings as for drawn ones; a blank cap places none.
-      const placing = drawings && 'doc' in drawings && drawings.placed > 0 ? drawings : null;
-      if (placing && limits.drawingCap === null) return setApplied({ refused: 'Drawing cap unset', nonce });
-      if (placing && limits.drawingCap !== null && placing.doc.drawings.length > limits.drawingCap)
-        return setApplied({ refused: 'Drawings over cap', nonce });
+      const plan = planTemplate(template, {
+        features: FEATURES,
+        studies: readStudies(studiesKey),
+        symbol: market.symbol,
+        drawings: readDoc(localStorage, drawingKey),
+        drawingCap: limits.drawingCap,
+      });
+      if ('refused' in plan) return setApplied({ refused: plan.refused, nonce });
       // Only the parts this desk turns on: studies where it draws them, a style it draws (else it keeps its own).
       try {
-        if (FEATURES.studies) localStorage.setItem(studiesKey, JSON.stringify(studies));
-        if (placing && !writeDoc(localStorage, drawingKey, placing.doc)) return setApplied({ refused: 'Not drawable', nonce });
+        if (FEATURES.studies) localStorage.setItem(studiesKey, JSON.stringify(plan.studies));
+        if (plan.placing && !writeDoc(localStorage, drawingKey, plan.placing.doc)) return setApplied({ refused: 'Not drawable', nonce });
       } catch {
         return setApplied({ refused: 'Not drawable', nonce });
       }
-      setSetting((now) => ({ ...now, mode: styleOnDesk(FEATURES, style.mode, now.mode), scheme: style.scheme }));
+      setSetting((now) => ({ ...now, mode: styleOnDesk(FEATURES, plan.style.mode, now.mode), scheme: plan.style.scheme }));
       setApplied({
         name: template.name,
-        count: FEATURES.studies ? studies.studies.length : 0,
-        placed: placing?.placed ?? 0,
-        keptFor: drawings && 'keptFor' in drawings ? drawings.keptFor : null,
-        kept: drawings && 'keptFor' in drawings ? drawings.count : 0,
+        count: plan.count,
+        placed: plan.placing?.placed ?? 0,
+        keptFor: plan.keptFor,
+        kept: plan.kept,
         nonce,
       });
     },
@@ -261,15 +258,29 @@ function Page({
           {t('Interval not offered body', { current: intervalLabel(setting.interval) })}
         </div>
       )}
-      <div className="cw-split">
+      <div
+        className="cw-split"
+        onDragStart={(event) => {
+          if (event.dataTransfer.types.includes(WATCHLIST_DRAG_TYPE)) setDraggingSymbol(true);
+        }}
+        onDragEnd={() => setDraggingSymbol(false)}
+      >
         {/* A watchlist row dragged here opens its market on this chart, at the interval the workbench already has. */}
         <div
           data-testid="cw-split-chart"
           className="cw-split-chart"
+          data-watchlist-drag={draggingSymbol ? 'true' : undefined}
+          onDragEnter={(event) => {
+            if (event.dataTransfer.types.includes(WATCHLIST_DRAG_TYPE)) {
+              event.preventDefault();
+              setDraggingSymbol(true);
+            }
+          }}
           onDragOver={(event) => {
             if (event.dataTransfer.types.includes(WATCHLIST_DRAG_TYPE)) event.preventDefault();
           }}
           onDrop={(event) => {
+            setDraggingSymbol(false);
             const symbol = event.dataTransfer.getData(WATCHLIST_DRAG_TYPE);
             if (!symbol) return;
             event.preventDefault();
@@ -311,10 +322,13 @@ export default function ChartsScreen({ params, search, openSocket }: ScreenProps
   const { t } = chartsCopy.useCopy();
   const venueMarkets = useVenueChartMarkets();
   const engineMarkets = useDeskMarkets(venueMarkets.status === 'off');
+  const deskSettings = useDeskSettings();
+  const kept = deskSettings.record.status === 'ready' ? deskSettings.record.value : null;
+  const look = useMemo(() => chartLookOf(kept ?? {}), [kept]);
   if (venueMarkets.status === 'loading')
     return (
       <div className="cw-page" role="status" aria-busy="true">
-        <Skeleton height={440} className="bg-field" />
+        <Skeleton shape="chart" />
       </div>
     );
   if (venueMarkets.status === 'error')
@@ -340,16 +354,18 @@ export default function ChartsScreen({ params, search, openSocket }: ScreenProps
         </div>
       );
     return (
-      <ChartSourceContext.Provider value={venueMarkets.data}>
-        <Page key={market.symbol} market={market} markets={list} search={search} openSocket={openSocket} />
-      </ChartSourceContext.Provider>
+      <ChartLookContext.Provider value={look}>
+        <ChartSourceContext.Provider value={venueMarkets.data}>
+          <Page key={market.symbol} market={market} markets={list} search={search} openSocket={openSocket} />
+        </ChartSourceContext.Provider>
+      </ChartLookContext.Provider>
     );
   }
   const pair = normalizePair(params.symbol ?? defaultDeskPair);
   if (engineMarkets.status === 'loading')
     return (
       <div className="cw-page" role="status" aria-busy="true">
-        <Skeleton height={440} className="bg-field" />
+        <Skeleton shape="chart" />
       </div>
     );
   if (engineMarkets.status === 'error')
@@ -379,8 +395,10 @@ export default function ChartsScreen({ params, search, openSocket }: ScreenProps
       </div>
     );
   return (
-    <ChartSourceContext.Provider value={ENGINE_CHART_SOURCE}>
-      <Page key={market.symbol} market={market} markets={engineMarkets.data} search={search} openSocket={openSocket} />
-    </ChartSourceContext.Provider>
+    <ChartLookContext.Provider value={look}>
+      <ChartSourceContext.Provider value={ENGINE_CHART_SOURCE}>
+        <Page key={market.symbol} market={market} markets={engineMarkets.data} search={search} openSocket={openSocket} />
+      </ChartSourceContext.Provider>
+    </ChartLookContext.Provider>
   );
 }

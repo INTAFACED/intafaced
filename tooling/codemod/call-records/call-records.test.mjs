@@ -161,8 +161,7 @@ test('--callers-only moves a caller of a service mid-port to a record written fr
   assert.doesNotMatch(record, /const idInput/, 'the record imports the copy already in the shared file, never declares it again');
   assert.match(record, /import \{[^}]*\bidInput\b[^}]*\} from ["']\.\/agents-call-schemas\.js["']/);
   assert.match(record, /access: \{ caller: ["']scope["'], scope: ["']agents:read["'] \}/);
-  // A new records file says the codemod wrote it in a doc comment, which garden/no-new-comment keeps; a line comment there
-  // was a finding in each new file (svc-identity's run, weed project-state#4181).
+  // A new records file says the codemod wrote it in a doc comment, as every records file does.
   assert.match(record, /^\/\*\* Written by tooling\/codemod\/call-records from the router/m);
   assert.doesNotMatch(record, /^\/\/ Written by/m);
 });
@@ -2081,6 +2080,48 @@ test("portable: a refine whose words are a const, in its file or imported, is na
   assert.match(written, /code_holds: \{ at: "input\.code", says: "a code is short" \}/);
 });
 
+test("portable: a refine whose message object is a const is named in its words (svc-pay's restrictedOnlyMessage)", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  writeFileSync(join(dir, 'words.ts'), "export const ONE = { error: 'one of a or b' };\n");
+  writeFileSync(
+    join(dir, 'category.ts'),
+    [
+      "import { z } from 'zod';",
+      "import { ONE } from './words.js';",
+      "const restrictedOnlyMessage = { message: 'extras belong to a restricted category only', path: ['class'] };",
+      'const restrictedOnly = (c: { class: string; extra: number }) => c.class === "restricted" || c.extra === 0;',
+      'export const inputSchema = z.object({ class: z.string(), extra: z.number(), docs: z.array(z.string().refine((v) => v.length > 2, "a document is 3 or more characters")) }).strict().refine(restrictedOnly, restrictedOnlyMessage);',
+      'export const pickSchema = z.object({ a: z.string().optional(), b: z.string().optional() }).refine((v) => !!v.a !== !!v.b, ONE);',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'category-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { inputSchema, pickSchema } from './category.js';",
+      "export const R = defineProcedure({ name: 'x.preview', input: inputSchema, output: NO_INPUT, samples: [] });",
+      "export const P = defineProcedure({ name: 'x.pick', input: pickSchema, output: NO_INPUT, samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan(
+    {
+      r: `x.preview.input cannot be exported without losing meaning: input ${refine}; input.docs[] ${refine}`,
+      p: `x.pick.input cannot be exported without losing meaning: input ${refine}`,
+    },
+    [record],
+  );
+  assert.deepEqual(left, []);
+  const written = [...edits.get(record).edits.values()].map((e) => e.text).join('');
+  assert.match(written, /input_holds: \{ at: "input", says: "extras belong to a restricted category only" \}/);
+  assert.match(written, /pick_holds: \{ at: "input", says: "one of a or b" \}/);
+  // An element's check is named by the key its list sits under, not as an answer.
+  assert.match(written, /docs_holds: \{ at: "input\.docs\[\]", says: "a document is 3 or more characters" \}/);
+});
+
 test("portable: a refine whose words are a template is named in them, a helper's parameters filled from each call (svc-pay's words(3, 2000))", async () => {
   const { plan } = await import('./portable.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
@@ -2288,6 +2329,22 @@ test('samples: each input check the record names gets an input that check alone 
     // Refused by that check's own words only, so the JSON export (which carries it only by name) accepts it.
     assert.deepEqual([...new Set(r.error.issues.map((i) => `${i.code} ${i.message}`))], [`custom ${checks[name].says}`], name);
   }
+  // A check on a list's element, the list empty in every candidate whose other fields let it hold one (a list only a
+  // restricted kind may fill): the element is tried with the list given one.
+  const listed = z
+    .object({
+      kind: z.enum(['plain', 'restricted']),
+      docs: z.array(z.string().refine((v) => v.length > 2, 'a document is 3 or more characters')).max(5),
+    })
+    .refine((v) => v.kind === 'restricted' || v.docs.length === 0, 'only a restricted kind lists documents');
+  const docs = Function(
+    `return ${samplesFor({ name: 'x.docs', path: 'p', input: listed, checks: { docs_holds: { at: 'input.docs[]', says: 'a document is 3 or more characters' } } })}`,
+  )();
+  const refused = docs.find((d) => d.by === 'docs_holds').input;
+  assert.deepEqual(
+    listed.safeParse(refused).error.issues.map((i) => i.message),
+    ['a document is 3 or more characters'],
+  );
   // A check no candidate input trips alone is named, never guessed.
   assert.throws(
     () => samplesFor({ name: 'x.never', path: 'p', input: z.object({ a: z.string() }), checks: { never: { at: 'input', says: 'never' } } }),
@@ -2952,6 +3009,29 @@ test("a caller's answer schema read through a namespace import (`p.teamSchema`) 
     closure.moved.map((m) => m.name),
     ['role', 'teamSchema'],
   );
+});
+
+test("a namespace member its file re-exports from contracts (`export { catalogueSchema } from '@intafaced/contracts/x'`) is that contracts name, not `*`", () => {
+  const dir = 'apps/customer/src/features/pay/portal/settings/developers';
+  const repo = plantRepo('call-records-namespace-reexport-', {
+    'packages/contracts/src/pay-portal-schemas.ts': [
+      "import { z } from 'zod';",
+      'export const catalogueSchema = z.object({ events: z.array(z.string()) });',
+    ],
+    [`${dir}/schemas.ts`]: ["export { catalogueSchema } from '@intafaced/contracts/pay-portal-schemas';"],
+    [`${dir}/client.ts`]: [
+      "import * as s from './schemas';",
+      "export const a = (api) => api.query('pay', 'merchantOps.webhooks.catalogue', {}, s.catalogueSchema);",
+    ],
+  });
+  const sites = findSites(repo).filter((x) => x.path === 'merchantOps.webhooks.catalogue');
+  assert.equal(sites.length, 1);
+  const taken = answerFromCallers(repo, sites, { schemaOf: schemaArgOf, checksOf: answerChecks });
+  assert.ok(taken.output, taken.why);
+  assert.equal(text(taken.output.p, taken.output.node), 'catalogueSchema', 'the record writes the name, not the namespace');
+  const closure = closureOf(repo, [{ ...taken.output, where: 'merchantOps.webhooks.catalogue output' }]);
+  assert.deepEqual(closure.problems, [], 'before: "* is not a declaration in .../schemas.ts"');
+  assert.equal(closure.fromContracts.get('catalogueSchema')?.imported, 'catalogueSchema');
 });
 
 test("a caller reading its answer schema from the map by name (`bankReads['x']`) parses with the schema useBankRead('x') does: one schema, the map's entry (#3755)", () => {

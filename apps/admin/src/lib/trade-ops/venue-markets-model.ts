@@ -23,7 +23,7 @@ export const CHANGE_LABEL: Readonly<Record<VenueChange, string>> = {
   limits: 'Our largest routed order',
   delisting: 'Schedule a delisting',
 };
-export const VENUE_STATUS_LABEL: Readonly<Record<string, string>> = {
+const VENUE_STATUS_LABEL: Readonly<Record<string, string>> = {
   trading: 'Trading',
   halted: 'Halted',
   cancel_only: 'Cancel only',

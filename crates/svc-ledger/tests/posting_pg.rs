@@ -150,6 +150,7 @@ fn post(store: &Store, p: &Posting, body: &Json) -> Result<Json, Failure> {
         Some(&Caller::Legacy(Some("svc-wallet".to_owned()))),
         "dual",
         body,
+        None,
     )
 }
 
@@ -341,4 +342,96 @@ fn with_custody_off_a_customer_post_is_refused_before_any_write_and_our_own_book
     post(&store, &off, &seed_fund()).unwrap();
     assert_eq!(db.count("SELECT count(*) FROM ledger.ledger_tx"), 2);
     assert_eq!(bus.sent.lock().unwrap().len(), 2);
+}
+
+/// #10096: a post that passed its freeze check and still waits to write cannot book after a freeze commits. The post
+/// holds the freeze row shared from its check to its commit, so an operator's freeze waits for it, then stops the next.
+#[test]
+fn a_freeze_waits_for_a_post_that_passed_its_check_and_then_stops_the_next() {
+    use std::time::{Duration, Instant};
+
+    let Some(db) = TestDb::new() else { return };
+    let store = db.store();
+    let freeze_store = db::open(&db.url, "freeze-test", 2, false).unwrap();
+    let bus = Arc::new(MemoryBus::default());
+    let p = posting(&bus, true);
+
+    // A SHARE lock on the accounts table stalls the post after its freeze check, at its first account write.
+    let mut blocker = db.client();
+    let mut lock = blocker.transaction().unwrap();
+    lock.batch_execute("LOCK TABLE ledger.accounts IN SHARE MODE")
+        .unwrap();
+    let pid: i32 = lock
+        .query_one("SELECT pg_backend_pid()", &[])
+        .unwrap()
+        .get(0);
+    let mut observer = db.client();
+    let seen = |c: &mut Client, sql: &str| c.query_one(sql, &[]).unwrap().get::<_, bool>(0);
+
+    std::thread::scope(|scope| {
+        let pending = scope.spawn(|| post(&store, &p, &seed_fund()));
+        let stalled = format!(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+             WHERE datname = current_database() AND {pid} = ANY(pg_blocking_pids(pid)))"
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !seen(&mut observer, &stalled) {
+            assert!(
+                Instant::now() < deadline,
+                "the post never reached its account write"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        let freezing = scope.spawn(|| {
+            freeze::write(
+                &freeze_store,
+                freeze::Command::Freeze {
+                    reason: "emergency",
+                    actor: "operator",
+                },
+            )
+        });
+        // The freeze must wait on the stalled post's lock; finishing first is the bug.
+        let waiting = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'
+               AND query LIKE '%posting_freeze%FOR UPDATE%')";
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !seen(&mut observer, waiting) {
+            assert!(
+                !freezing.is_finished(),
+                "the freeze committed while a post that passed its check was still waiting to book"
+            );
+            assert!(
+                Instant::now() < deadline,
+                "the freeze never waited on the post"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            db.count("SELECT count(*) FROM ledger.posting_freeze WHERE frozen"),
+            0
+        );
+
+        lock.rollback().unwrap();
+        let booked = pending
+            .join()
+            .unwrap()
+            .expect("the post that passed its check books");
+        assert_eq!(keys(&booked), ["txId", "hash", "postedAt", "entries"]);
+        let (state, moved) = freezing.join().unwrap().unwrap();
+        assert!(
+            state.frozen && moved,
+            "the freeze commits once the post has"
+        );
+    });
+
+    assert_eq!(db.count("SELECT count(*) FROM ledger.ledger_tx"), 1);
+    let refused = post(&store, &p, &deposit("after-freeze", "5")).unwrap_err();
+    assert_eq!(code(&refused), "ledger.frozen");
+    assert_eq!(
+        db.count("SELECT count(*) FROM ledger.ledger_tx"),
+        1,
+        "nothing books after the freeze"
+    );
 }

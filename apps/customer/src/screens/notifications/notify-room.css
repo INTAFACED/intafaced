@@ -1,0 +1,132 @@
+/*
+ * Notifications in the new look (issue 12078): one layout pass in the grammar of the perp desk's alerts panel
+ * (screens/trade/perps/alerts.css). The room's density is set once on its own wrapper through the kit's tokens, so no
+ * kit part is restyled here; the list region is drawn as the desk's panel: a 3rem head strip with a hairline under it
+ * and dense rows on the quieter grid line. The data, words and actions are the
+ * room's own and unchanged. Every colour is a role token.
+ */
+.nf-room {
+  --lit-radius-panel: var(--if-r-md);
+  --lit-radius-tile: var(--if-r-md);
+  --lit-type-title-size: var(--if-text-xl);
+  --lit-type-title-line: var(--if-leading-xl);
+  --lit-type-heading-size: var(--if-text-base);
+  --lit-type-heading-line: var(--if-leading-base);
+  --lit-type-heading-tracking: 0;
+  --lit-type-body-size: var(--if-text-sm);
+  --lit-type-body-line: var(--if-leading-sm);
+  --lit-row-h: var(--if-space-12);
+  --lit-gap-section: var(--if-space-3);
+  --lit-gap-item: var(--if-space-2);
+}
+
+/* The four parts' links: one dense strip on a hairline, like a desk panel's tabs. */
+.nf-room [data-region='filters'] {
+  border-block-end: 1px solid var(--lit-line);
+}
+.nf-room [data-region='filters'] .lt-tab {
+  font-size: var(--lit-type-body-size);
+  font-weight: 600;
+}
+
+/* The list: the desk's panel. Its parts sit at the panel's inline padding; its rows run the panel's full width. */
+.nf-room [data-region='list'] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lit-gap-item);
+  padding-block: 0 0.875rem;
+  padding-inline: 0;
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
+}
+.nf-room [data-region='list'] > :not([data-testid='nf-card']),
+.nf-room [data-region='list'] > [data-testid='nf-card'] > :not(.lt-rows, li) {
+  margin-inline: 0.875rem;
+}
+
+/* The panel's head: its first strip, 3rem, the hairline under it, the filters at the start and the key at the end. */
+.nf-room [data-region='list'] > :first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lit-gap-item);
+  min-block-size: 3rem;
+  margin: 0;
+  padding-block: 0.25rem;
+  padding-inline: 0.875rem 0.5rem;
+  border-block-end: 1px solid var(--lit-line);
+  color: var(--lit-text-2);
+}
+.nf-room [data-region='list'] > .lt-actions:first-child {
+  justify-content: space-between;
+}
+.nf-room [data-region='list'] > .lt-actions:first-child .lt-tab {
+  min-block-size: 3rem;
+  font-size: var(--lit-type-body-size);
+  font-weight: 600;
+}
+
+/* A section heading inside the panel is a panel title. */
+.nf-room [data-region='list'] h2 {
+  margin-block: 0.5rem 0;
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
+  font-weight: 600;
+}
+
+/* Rows: one dense line each, on the quieter grid line, at the panel's padding. */
+.nf-room [data-region='list'] .lt-rows > li {
+  padding-block: 0.5rem;
+  padding-inline: 0.875rem 0.5rem;
+  border-block-end-color: var(--lit-grid-line);
+}
+.nf-room [data-region='list'] .lt-rows > li:last-child {
+  border-block-end: 0;
+}
+.nf-room [data-testid='nf-row'] .lt-record-line {
+  align-items: center;
+}
+.nf-room [data-testid='nf-row'] .lt-record-line > :first-child {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 50%;
+  background: var(--lit-solid-bg-sunken);
+  color: var(--lit-text-2);
+}
+.nf-room [data-testid='nf-row'][data-unread] .lt-record-line > :first-child {
+  color: var(--lit-text-1);
+}
+.nf-room [data-testid='nf-row']:not([data-unread]) [data-testid='nf-title'] {
+  color: var(--lit-text-2);
+}
+.nf-room [data-testid='nf-body'] {
+  color: var(--lit-text-2);
+}
+.nf-room [data-testid='nf-row'] time {
+  color: var(--lit-text-3);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+/* A row whose key sits at its end (a way of reaching you and its switch): the words at the start, the key at the end. */
+.nf-room .lt-rows > li > .lt-actions {
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* The category table: a category's name over its one line, and a switch over the reason it is held. */
+.nf-room .lt-table :is(th, td) > [data-testid] {
+  display: block;
+}
+.nf-room .lt-table td > [data-testid='nf-body'] {
+  margin-block-start: 0.25rem;
+  color: var(--lit-text-2);
+}
+.nf-room .lt-table th > [data-testid='nf-title'] {
+  color: var(--lit-text-1);
+  font-weight: 600;
+}

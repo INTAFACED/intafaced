@@ -82,7 +82,7 @@ test.beforeAll(async ({ browser }) => {
   await verifiedBusiness(page, who, merchantId);
   await forgetSession(page);
   await signInWithCode(page, who, '/uc/safe');
-  await addPasskey(page);
+  await addPasskey(page, who);
   const code = await nextCode(totp, who.secret, who.step);
   who.step = code.step;
   me = await api(who, { totpCode: code.code });
@@ -224,6 +224,8 @@ test(`${J} #4 a member with a read role opens the key page: create and revoke ar
   const member = await api(memberWho);
   const added = await me.post('/api/identity/trpc/addOrgMember', { orgId, memberId: member.userId, role: 'trader' });
   expect(added.status, JSON.stringify(added.body).slice(0, 300)).toBe(200);
+  const accepted = await member.post('/api/identity/trpc/acceptOrgInvite', { orgId });
+  expect(accepted.status, JSON.stringify(accepted.body).slice(0, 300)).toBe(200);
   const ownerArea = () => page.locator(`[data-testid="api-keys__org"][data-org-id="${orgId}"]`);
   const memberArea = () => memberPage.locator(`[data-testid="api-keys__org"][data-org-id="${orgId}"]`);
   async function ownerSetsRole(label) {
@@ -433,8 +435,8 @@ test(`${J} #7 the API explorer with a live key builds a write: a typed refusal; 
     await verifiedBusiness(sbPage, sbWho, merchantId);
     await forgetSession(sbPage);
     await signInWithCode(sbPage, sbWho, '/uc/safe');
+    await addPasskey(sbPage, sbWho);
     delete sbWho.totp;
-    await addPasskey(sbPage);
     await sbPage.goto('/developers/sandbox');
     await sbPage.getByRole('textbox', { name: 'Sandbox name' }).fill('explorer');
     await sbPage.getByRole('button', { name: 'Create sandbox' }).click();

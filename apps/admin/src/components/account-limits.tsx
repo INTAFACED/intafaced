@@ -1,9 +1,11 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { AccountLimitOverride, AccountLimitResult, AccountLimitsState } from '@intafaced/contracts';
 import { ControlDesk } from '@/components/control-desk';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { aboveCeiling, allowanceRefusal, ceilingFor, overrideFigures, type AllowanceRow } from '@/lib/accounts/limits';
+import { useKept } from '@/lib/hooks/use-kept';
+import { useResource } from '@/lib/hooks/use-resource';
 
 /** As identity's figure: at most 20 whole digits and 18 decimals. */
 const FIGURE = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
@@ -39,23 +41,16 @@ function historyText(event: AccountLimitResult): string {
  */
 function WithdrawalAllowances({ userId, reading }: { userId: string; reading: string }) {
   /** undefined while reading; a string when svc-pay could not be read at all. */
-  const [rows, setRows] = useState<AllowanceRow[] | string | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    void (async () => {
-      try {
-        const res = await fetch(`/api/accounts/limits/allowance?id=${encodeURIComponent(userId)}`, { cache: 'no-store' });
-        const body = (await res.json().catch(() => null)) as { rows?: AllowanceRow[]; upstream?: string; code?: string } | null;
-        const next = res.ok && Array.isArray(body?.rows) ? body.rows : allowanceRefusal(body?.upstream ?? body?.code ?? null);
-        if (live) setRows(next);
-      } catch {
-        if (live) setRows(allowanceRefusal(null));
-      }
-    })();
-    return () => {
-      live = false;
-    };
-  }, [userId, reading]);
+  const { resource } = useResource(async (): Promise<AllowanceRow[] | string> => {
+    try {
+      const res = await fetch(`/api/accounts/limits/allowance?id=${encodeURIComponent(userId)}`, { cache: 'no-store' });
+      const body = (await res.json().catch(() => null)) as { rows?: AllowanceRow[]; upstream?: string; code?: string } | null;
+      return res.ok && Array.isArray(body?.rows) ? body.rows : allowanceRefusal(body?.upstream ?? body?.code ?? null);
+    } catch {
+      return allowanceRefusal(null);
+    }
+  }, `account-allowance:${userId}:${reading}`);
+  const rows = useKept(resource.status === 'ready' ? resource.data : null) ?? undefined;
 
   return (
     <>
@@ -166,9 +161,10 @@ export function AccountLimits({
     setHistory(historyResponse.ok ? ((await historyResponse.json()) as AccountLimitResult[]) : null);
   }, [id]);
 
-  useEffect(() => {
-    void load().catch(() => setError('Identity (svc-identity) did not answer for this customer’s limit overrides.'));
-  }, [load]);
+  useResource(
+    () => load().catch(() => setError('Identity (svc-identity) did not answer for this customer’s limit overrides.')),
+    `account-limits:${id}`,
+  );
 
   const refresh = () => {
     void load().catch(() => setError('The limit overrides could not be read again. Inspect the account again.'));

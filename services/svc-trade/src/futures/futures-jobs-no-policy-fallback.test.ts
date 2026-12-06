@@ -11,6 +11,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const POLICY: FuturesLadderPolicy = {
   tiers: [{ uptoDepthBps: Number.MAX_SAFE_INTEGER, maintenanceBps: 300 }],
@@ -35,7 +36,7 @@ async function start(ladderPolicy?: FuturesLadderPolicy, enabled = false) {
   const { startFuturesJobs } = await import('./futures-jobs.js');
   const handle = startFuturesJobs({
     sql: (() => Promise.resolve([])) as never,
-    ledger: { post: vi.fn(), balance: vi.fn() },
+    ledger: tradeLedgerOver({ post: vi.fn(), balance: vi.fn() }),
     matching: { depth: vi.fn(async () => ({ bids: [], asks: [], sequence: 0 })) } as never,
     bus: null,
     setIntervalFn: (() => 0) as never,

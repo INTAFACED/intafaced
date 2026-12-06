@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { RECOVERY_LABEL_MAX, recoveryViewSchema, type RecoveryKeyChange, type RecoveryView } from '@intafaced/contracts/identity-recovery';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, Field, TextArea } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { recoveryKeysCopy as copy } from './recovery-keys-copy';
 import { cleanHandle, resolveHandle } from '../../data/identity';
@@ -18,6 +18,7 @@ import {
   IDENTITY_RECOVERY_KEYS_REVOKE,
 } from '@intafaced/contracts/identity-recovery-procedures';
 import { callAs, type AppProcedure } from '../../shared/api';
+import { useMounted } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 /** One change on its way: sent once without a confirmation, so a refusal costs none, then again with one. */
@@ -57,21 +58,17 @@ export function RecoveryKeys() {
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [view, setView] = useState<RecoveryView | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { resource, reload } = useResource(
     (signal) => (userId ? api.call(IDENTITY_RECOVERY_KEYS_LIST, {}, { signal }) : Promise.resolve({ ok: true as const, data: null })),
     `recovery-keys:${userId}`,
   );
-  useEffect(() => {
-    if (resource.status === 'ready') setView(resource.data);
-  }, [resource]);
+  const [seenReady, setSeenReady] = useState<typeof resource | null>(null);
+  if (resource.status === 'ready' && resource !== seenReady) {
+    setSeenReady(resource);
+    setView(resource.data);
+  }
 
   const clear = () => (setFailure(null), setProblem(null), setNote(null));
   const send = (change: Change, stepUpApprovalId?: string) =>
@@ -235,10 +232,14 @@ export function RecoveryKeys() {
               {t('madeUnsure')}
             </p>
           )}
-          <label className="lt-field">
-            <span>{t('madeField', { label: shown.label })}</span>
-            <textarea readOnly rows={3} value={shown.key.text} lang="zxx" data-security-sensitive="true" />
-          </label>
+          <TextArea
+            label={t('madeField', { label: shown.label })}
+            readOnly
+            rows={3}
+            value={shown.key.text}
+            lang="zxx"
+            data-security-sensitive="true"
+          />
           <div className="lt-actions">
             <Button
               tone="secondary"

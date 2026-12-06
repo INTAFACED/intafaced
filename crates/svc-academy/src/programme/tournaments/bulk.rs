@@ -335,11 +335,6 @@ pub fn bulk_score_status_line(r: &BulkScoreResult) -> String {
     )
 }
 
-/// `bulkScoreStatusLineIsEmptyOk`.
-pub fn bulk_score_status_line_is_empty_ok(r: &BulkScoreResult) -> bool {
-    is_bulk_score_empty_ok(r)
-}
-
 /// A parsed status line.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BulkStatus {

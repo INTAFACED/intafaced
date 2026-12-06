@@ -66,11 +66,18 @@ export const accountModeCopy = defineCopy('trade.account-mode', {
   cancel: 'Cancel',
   refused: 'Refused: {detail}. Nothing moved.',
   walletRejected: 'You declined in your wallet. Nothing was sent.',
-  pending: 'Sent; waiting for {venue} to answer.',
+  walletFailed: 'Your wallet couldn’t sign: {detail}. Nothing was signed or sent.',
+  walletFailedBare: 'Your wallet couldn’t sign. Nothing was signed or sent.',
+  walletWaiting: 'Your wallet is already asking you to sign this move elsewhere. Nothing is sent until you sign there.',
+  unknown:
+    'Sent, with no answer from {venue} so far. We keep asking it about this same move; nothing new is signed, and Review stays off until it answers.',
+  moveFollow: 'Ask {venue} about this move again',
   spotShort:
     'Spot holds {free} USDC, too little for this buy’s {lock} USDC. Move {needed} USDC from perps to spot first: one move you sign. Nothing is bought until it lands.',
   spotShortNoPerps:
     'Spot holds {free} USDC, too little for this buy’s {lock} USDC, and perps holds {perps} USDC free, so there isn’t enough to move. Nothing is bought.',
+  /** Where the venue account is funded from the partner bank: the trading account room's move, under its own title. */
+  spotShortFund: 'Move to your trading account',
   spotShortSign: 'Sign the move of {needed} USDC',
   spotShortLanded: 'The move landed: spot now holds {free} USDC. Review the buy.',
   spotShortUnknown: 'Account mode not known at {venue}, so this buy can’t be paid from perps money. Nothing is signed or sent.',

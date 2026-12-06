@@ -18,7 +18,7 @@ import { PayError, type PayService, type PaymentStatus } from './payment-service
 import { SandboxRailRefusal } from './rails/posture.js';
 import { PayGuardRefusal } from './seams/guards.js';
 import { fingerprintRequest, MemoryRestIdempotencyStore, type RestIdempotencyStore } from './rest-idempotency.js';
-import { assertSandboxKeyDoesNotLookLive, paymentModeFromRail, resolveMerchantRail } from './sandbox-key-routing.js';
+import { assertSandboxKeyDoesNotLookLive, paymentModeFromRail, refuseSandboxKey, resolveMerchantRail } from './sandbox-key-routing.js';
 
 /**
  * `pay.public-api` — the merchant REST surface.
@@ -44,25 +44,25 @@ import { assertSandboxKeyDoesNotLookLive, paymentModeFromRail, resolveMerchantRa
  *   GET    /api/pay/v1/payment-links/:id         scope pay:read   ?merchantId=
  *   DELETE /api/pay/v1/payment-links/:id         scope pay:write  ?merchantId=
  *
- * ── A TRANSLATION, NOT A SECOND IMPLEMENTATION ───────────────────────────
+ * ── A TRANSLATION, NOT A SECOND IMPLEMENTATION
  *
  * The ADR's rule: "any behaviour that differs between REST and tRPC is a defect
  * in the REST layer". So these routes call the same `PayService` methods the
  * tRPC router calls, gate on the same `assertMerchantAreaAccess`, and render
  * amounts through the same `formatAmount`. Nothing here recomputes anything.
  *
- * ── AUTH IS THE MOUNT BOUNDARY, UNCHANGED ────────────────────────────────
+ * ── AUTH IS THE MOUNT BOUNDARY, UNCHANGED
  *
  * ADR §2.1: merchants authenticate with `ifc_…` API keys, svc-edge exchanges
  * them at identity, and this service receives a SIGNED PRINCIPAL. It never sees
  * a raw key and there is no second auth path here.
  *
- * ── MONEY ON THE WIRE ────────────────────────────────────────────────────
+ * ── MONEY ON THE WIRE
  *
  * ADR §2.3: decimal strings with an explicit asset. Never minor units, never a
  * number.
  *
- * ── WHAT THIS IS NOT ─────────────────────────────────────────────────────
+ * ── WHAT THIS IS NOT
  *
  * STEP 3 — outbound merchant webhooks (this PR residual after tip #994):
  *   POST   /api/pay/v1/webhook-endpoints              pay:write
@@ -351,6 +351,7 @@ function statusFor(code: string): number {
     case 'pay.category_prohibited':
     case 'pay.reserve_terms_unset':
     case 'pay.category_rail_refused':
+    case 'pay.sandbox_key_refused':
       return 403;
     case 'pay.invalid_transition':
     case 'pay.identity_admission_conflict':
@@ -518,7 +519,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
    * An unsigned or absent principal is anonymous. Missing scope and missing
    * auth both land as 401 — from the caller's side the next action is the same.
    */
-  async function principalOf(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
+  async function modeScopedPrincipalOf(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const ctx = edge({ headers: req.headers } as EdgeRequest);
     try {
       if (!ctx.principal) throw new Error('anonymous');
@@ -536,6 +537,18 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       }
     }
     return ctx.principal;
+  }
+
+  async function principalOf(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
+    const principal = await modeScopedPrincipalOf(req, reply, scope);
+    if (!principal) return null;
+    try {
+      refuseSandboxKey(principal.key_env);
+    } catch (err) {
+      send(reply, err);
+      return null;
+    }
+    return principal;
   }
 
   function requireIdempotencyKey(req: FastifyRequest, reply: FastifyReply): string | null {
@@ -556,6 +569,10 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       return null;
     }
     return key;
+  }
+
+  function restIdempotencyOwner(principal: Principal): string {
+    return `${principal.key_env === 'sandbox' ? 'sandbox' : 'live'}:${principal.userId.toLowerCase()}`;
   }
 
   /**
@@ -591,26 +608,25 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
     // Capture whatever Fastify sends so we can journal it.
     let captured: { statusCode: number; body: unknown } | undefined;
     const originalSend = reply.send.bind(reply);
-    reply.send = ((payload: unknown) => {
+    Reflect.set(reply, 'send', (payload: unknown) => {
       captured = { statusCode: reply.statusCode, body: payload };
-      return originalSend(payload);
-    }) as typeof reply.send;
+    });
 
     try {
       await run();
+      Reflect.set(reply, 'send', originalSend);
       if (captured && captured.statusCode < 500) {
         await idempotency.put(ownerId, key, { statusCode: captured.statusCode, body: captured.body }, claim.token);
       } else {
         await idempotency.abandon(ownerId, key, claim.token);
       }
-      return reply;
+      return captured ? originalSend(captured.body) : reply;
     } catch (err) {
-      await idempotency.abandon(ownerId, key, claim.token);
+      Reflect.set(reply, 'send', originalSend);
+      await idempotency.abandon(ownerId, key, claim.token).catch(() => undefined);
       throw err;
     }
   }
-
-  // ── READS (step 1) ────────────────────────────────────────────────────────
 
   app.get(
     `${BASE}/payments/:id`,
@@ -623,7 +639,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       },
     },
     async (req: FastifyRequest<{ Params: { id: string } }>, reply) => {
-      const principal = await principalOf(req, reply, 'pay:read');
+      const principal = await modeScopedPrincipalOf(req, reply, 'pay:read');
       if (!principal) return reply;
       try {
         const payment = await deps.pay.getPayment(req.params.id);
@@ -696,7 +712,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       }>,
       reply,
     ) => {
-      const principal = await principalOf(req, reply, 'pay:read');
+      const principal = await modeScopedPrincipalOf(req, reply, 'pay:read');
       if (!principal) return reply;
       try {
         const audience = await allowMerchantRead({
@@ -770,8 +786,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
     },
   );
 
-  // ── MUTATIONS (step 2) ────────────────────────────────────────────────────
-
   type CreateBody = {
     merchantId: string;
     profileId?: string | null;
@@ -804,12 +818,13 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       },
     },
     async (req: FastifyRequest<{ Body: CreateBody }>, reply) => {
-      const principal = await principalOf(req, reply, 'pay:write');
+      const principal = await modeScopedPrincipalOf(req, reply, 'pay:write');
       if (!principal) return reply;
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
 
-      return withIdempotency(req, reply, principal.userId, key, req.body, async () => {
+      const keyEnv: 'live' | 'sandbox' = principal.key_env === 'sandbox' ? 'sandbox' : 'live';
+      return withIdempotency(req, reply, restIdempotencyOwner(principal), key, req.body, async () => {
         try {
           await assertAccess(principal.userId, req.body.merchantId, areaForSurface('rest.payments.create'));
           const amount = requireDecimalString(req.body.amount, 'amount');
@@ -819,7 +834,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
             requestedRail: req.body.railAdapter,
           });
           const payment = await deps.pay.createPayment({
-            requestId: restPaymentCreationId(principal.userId, key),
+            requestId: restPaymentCreationId(principal.userId, key, keyEnv),
             identityAuthority: credentialAuthority(principal),
             merchantId: req.body.merchantId,
             profileId: req.body.profileId ?? null,
@@ -863,12 +878,12 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       },
     },
     async (req: FastifyRequest<{ Params: { id: string }; Body?: Record<string, never> }>, reply) => {
-      const principal = await principalOf(req, reply, 'pay:write');
+      const principal = await modeScopedPrincipalOf(req, reply, 'pay:write');
       if (!principal) return reply;
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
 
-      return withIdempotency(req, reply, principal.userId, key, req.body ?? {}, async () => {
+      return withIdempotency(req, reply, restIdempotencyOwner(principal), key, req.body ?? {}, async () => {
         try {
           const existing = await deps.pay.getPayment(req.params.id);
           await assertPaymentAccess(principal.userId, req.params.id, existing.merchantId, areaForSurface('rest.payments.authorize'));
@@ -904,12 +919,12 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       },
     },
     async (req: FastifyRequest<{ Params: { id: string }; Body: { amount?: unknown } }>, reply) => {
-      const principal = await principalOf(req, reply, 'pay:write');
+      const principal = await modeScopedPrincipalOf(req, reply, 'pay:write');
       if (!principal) return reply;
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
 
-      return withIdempotency(req, reply, principal.userId, key, req.body ?? {}, async () => {
+      return withIdempotency(req, reply, restIdempotencyOwner(principal), key, req.body ?? {}, async () => {
         try {
           const existing = await deps.pay.getPayment(req.params.id);
           await assertPaymentAccess(principal.userId, req.params.id, existing.merchantId, areaForSurface('rest.payments.capture'));
@@ -950,12 +965,12 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       },
     },
     async (req: FastifyRequest<{ Params: { id: string }; Body: { amount: unknown; refundId?: string } }>, reply) => {
-      const principal = await principalOf(req, reply, 'pay:refund');
+      const principal = await modeScopedPrincipalOf(req, reply, 'pay:refund');
       if (!principal) return reply;
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
 
-      return withIdempotency(req, reply, principal.userId, key, req.body, async () => {
+      return withIdempotency(req, reply, restIdempotencyOwner(principal), key, req.body, async () => {
         try {
           const existing = await deps.pay.getPayment(req.params.id);
           await assertPaymentAccess(principal.userId, req.params.id, existing.merchantId, areaForSurface('rest.payments.refund'));
@@ -970,6 +985,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
           const bodyRefundId = typeof req.body.refundId === 'string' ? req.body.refundId.trim() : '';
           const payment = await deps.pay.refund(req.params.id, parseAmount(amount), {
             refundId: bodyRefundId.length > 0 ? bodyRefundId : restRefundId(req.params.id, key),
+            identityAuthority: credentialAuthority(principal),
             ...(principal.key_env === 'sandbox' ? { keyEnv: 'sandbox' as const } : {}),
           });
           return reply.send(toPaymentBody(payment));
@@ -1098,7 +1114,7 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       const key = requireIdempotencyKey(req, reply);
       if (!key) return reply;
 
-      return withIdempotency(req, reply, principal.userId, key, req.body, async () => {
+      return withIdempotency(req, reply, restIdempotencyOwner(principal), key, req.body, async () => {
         try {
           await assertAccess(principal.userId, req.body.merchantId, areaForSurface('rest.payment-links.create'));
           const amount = req.body.amount === undefined ? undefined : parseAmount(requireDecimalString(req.body.amount, 'amount'));
@@ -1288,7 +1304,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
     },
   );
 
-  // ── WEBHOOKS (step 3) ─────────────────────────────────────────────────────
   // Always mount. A missing MerchantWebhookService is `pay.webhook_not_configured`,
   // not a Fastify 404 that looks like the product surface does not exist.
 

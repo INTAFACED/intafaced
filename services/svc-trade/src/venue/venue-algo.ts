@@ -5,7 +5,7 @@ import type { PlaceUserOrderIntent, UserVenueAccount, UserVenueMarket } from '@i
 import { planTwapSlices } from '../algo/schedule.js';
 import { TradeError, type TradeErrorCode } from '../spot/types.js';
 import { SPOT_ENGINE_LABEL, SpotConditionalError, type VenueSpotConditionals } from './spot-conditionals.js';
-import type { VenueAlgoOrder, VenueAlgoStatus, VenueAlgoStore } from './venue-algo-store.js';
+import { LIVE_VENUE_ALGO_STATUSES, type VenueAlgoOrder, type VenueAlgoStatus, type VenueAlgoStore } from './venue-algo-store.js';
 import { assertTradingLevel, type UserVenueDoor } from './user-venue-door.js';
 
 /**
@@ -18,10 +18,13 @@ import { assertTradingLevel, type UserVenueDoor } from './user-venue-door.js';
  * the person approved in their own wallet (the agent permission), never by a key of ours alone. The venue holds the funds
  * and locks each slice while it trades; nothing rests after it, so a cancel stops the schedule and leaves nothing behind.
  *
- * Crash points (whose funds are stranded?): none. A slice is sent under its business key
- * (`venue-algo:<owner>:<clientAlgoId>:<slice>`), from which the venue's client order id derives, before the schedule moves
- * past it; a worker that crashes after sending sends the same key again on its next pass, which the venue takes once. The
- * funds only ever sit on the person's own venue account.
+ * Crash points (whose funds are stranded?): none. Each due slice is claimed against the order's current `active` status
+ * (`active` -> `sending`) before anything is signed or sent, so a cancelled order sends nothing. A slice is sent under
+ * its business key (`venue-algo:<owner>:<clientAlgoId>:<slice>`), from which the venue's client order id derives, before
+ * the schedule moves past it; a worker that crashes after claiming or sending finishes the same slice under the same key
+ * on its next pass, which the venue takes once. A cancel arriving while a slice is `sending` moves it to `cancelling` so
+ * no further slice is claimed and it ends `cancelled` once that claimed slice settles. The funds only ever sit on the
+ * person's own venue account.
  */
 
 const DECIMAL_RE = /^\d+(\.\d+)?$/;
@@ -89,7 +92,9 @@ export interface VenueAlgoDeps {
   readonly door: UserVenueDoor;
   readonly store: VenueAlgoStore;
   /** The spot-order key the person approved: its approval read, and every slice signed and sent under it. */
-  readonly agent: Pick<VenueSpotConditionals, 'agent' | 'sendAsAgent' | 'orderOf'>;
+  readonly agent: Pick<VenueSpotConditionals, 'agent' | 'sendAsAgent' | 'orderOf'> & {
+    readonly freezeOwners?: VenueSpotConditionals['freezeOwners'];
+  };
   readonly now: () => Date;
 }
 
@@ -122,8 +127,8 @@ export function triggerReached(trigger: Amount, above: boolean, last: Amount): b
 }
 
 function stateOf(status: VenueAlgoStatus, filled: Amount, total: Amount): VenueAlgoState {
-  if (status === 'active') return 'live';
-  if (status === 'cancelled') return 'canceled';
+  if (status === 'active' || status === 'sending') return 'live';
+  if (status === 'cancelled' || status === 'cancelling') return 'canceled';
   if (status === 'failed') return 'order_failed';
   return compare(filled, total) >= 0 ? 'effective' : compare(filled, ZERO) > 0 ? 'partially_effective' : 'order_failed';
 }
@@ -367,23 +372,75 @@ export class VenueAlgoOrders {
   /** Cancel: no slice is sent after it. Every slice is immediate-or-cancel, so nothing rests on the venue for it. */
   async cancel(principal: Principal, id: string): Promise<VenueAlgoView> {
     const row = await this.require(principal, id);
-    if (row.status === 'cancelled') return this.view(row);
-    if (row.status !== 'active') throw new TradeError(`cannot cancel algo in status ${row.status}`, 'trade.algo_bad_state');
-    const updated = await this.deps.store.update(row, { status: 'cancelled' }, this.deps.now());
+    if (row.status === 'cancelled' || row.status === 'cancelling') return this.view(row);
+    if (row.status !== 'active' && row.status !== 'sending')
+      throw new TradeError(`cannot cancel algo in status ${row.status}`, 'trade.algo_bad_state');
+    const nextStatus: VenueAlgoStatus = row.status === 'sending' ? 'cancelling' : 'cancelled';
+    const updated = await this.deps.store.update(row, { status: nextStatus }, this.deps.now());
     if (updated) return this.view(updated);
     // A pass of the engine moved it at the same moment: read it again and cancel what is still live.
     return this.cancel(principal, id);
   }
 
+  /** Number of active venue TWAPs for `(userId, owner)` sharing the spot-orders agent key. */
+  async activeCountForOwner(userId: string, owner: string): Promise<number> {
+    const o = owner.toLowerCase();
+    return (await this.deps.store.listForUser(userId)).filter(
+      (r) => r.owner.toLowerCase() === o && LIVE_VENUE_ALGO_STATUSES.includes(r.status),
+    ).length;
+  }
+
+  /** Cancels every active venue TWAP for `(userId, owner)` when the shared spot-orders key is revoked. */
+  async cancelForOwner(userId: string, owner: string, reason: string): Promise<void> {
+    const o = owner.toLowerCase();
+    for (const row of await this.deps.store.listForUser(userId)) {
+      if (row.owner.toLowerCase() !== o || (row.status !== 'active' && row.status !== 'sending')) continue;
+      await this.cancelRow(row, reason);
+    }
+  }
+
+  /**
+   * Account freeze (self, support or staff): cancels every active venue TWAP of `userId` so no slice is sent during or
+   * after the freeze, and stops the shared spot-orders key for every owner that held a TWAP.
+   */
+  async applySelfFreeze(userId: string): Promise<void> {
+    const rows = await this.deps.store.listForUser(userId);
+    for (const row of rows) {
+      if (row.status !== 'active' && row.status !== 'sending') continue;
+      await this.cancelRow(row, 'account_frozen');
+    }
+    if (this.deps.agent.freezeOwners) {
+      await this.deps.agent.freezeOwners(
+        userId,
+        rows.map((r) => ({ venueId: r.venueId, owner: r.owner })),
+      );
+    }
+  }
+
+  private async cancelRow(initial: VenueAlgoOrder, reason: string): Promise<void> {
+    let row: VenueAlgoOrder | null = initial;
+    for (let attempt = 0; attempt < 5 && row && (row.status === 'active' || row.status === 'sending'); attempt += 1) {
+      const nextStatus: VenueAlgoStatus = row.status === 'sending' ? 'cancelling' : 'cancelled';
+      const updated = await this.deps.store.update(row, { status: nextStatus, failure: reason }, this.deps.now());
+      if (updated) return;
+      row = await this.deps.store.get(initial.userId, initial.id);
+    }
+  }
+
   /**
    * One pass of our engine over every live TWAP: a trigger reached on the venue's last trade starts its schedule, and a
-   * slice that is due is sent once, under its key, before the schedule moves past it.
+   * slice that is due is claimed (`active` -> `sending`) against the order's current status before it is signed and sent
+   * once under its key. A slice left `sending` or `cancelling` by a stopped worker is finished under the same key.
    */
   async tick(): Promise<{ readonly sent: number }> {
     let sent = 0;
     const prices = new Map<string, Amount | null>();
     for (let row of await this.deps.store.live()) {
       try {
+        if (row.status === 'sending' || row.status === 'cancelling') {
+          if (await this.sendSlice(row)) sent += 1;
+          continue;
+        }
         const now = this.deps.now();
         if (row.triggerPrice !== null && row.triggeredAt === null) {
           if (!prices.has(row.symbol)) prices.set(row.symbol, await this.lastPrice(row.symbol));
@@ -396,7 +453,9 @@ export class VenueAlgoOrders {
         const from = (row.triggeredAt ?? row.createdAt).getTime();
         const due = Math.floor((now.getTime() - from) / row.sliceIntervalMs);
         if (row.nextSlice > due || row.nextSlice >= row.plan.length) continue;
-        if (await this.sendSlice(row)) sent += 1;
+        const claimed = await this.deps.store.update(row, { status: 'sending' }, now);
+        if (!claimed) continue;
+        if (await this.sendSlice(claimed)) sent += 1;
       } catch (err) {
         process.stderr.write(
           `${JSON.stringify({ level: 'warn', msg: 'trade.venue_algo_engine.pass_failed', algo: row.id, message: err instanceof Error ? err.message : String(err) })}\n`,
@@ -406,32 +465,47 @@ export class VenueAlgoOrders {
     return { sent };
   }
 
-  /** The due slice, sent under its key; the schedule moves past it once the venue has answered it definitely. */
-  private async sendSlice(row: VenueAlgoOrder): Promise<boolean> {
-    const index = row.nextSlice;
+  /** The claimed slice, sent under its key; the schedule moves past it once the venue has answered it definitely. */
+  private async sendSlice(claimed: VenueAlgoOrder): Promise<boolean> {
+    const index = claimed.nextSlice;
     const intent: PlaceUserOrderIntent = {
       kind: 'place_order',
-      symbol: row.symbol,
-      side: row.side,
-      type: row.limitPrice === null ? 'market' : 'limit',
-      amount: row.plan[index] ?? ZERO,
+      symbol: claimed.symbol,
+      side: claimed.side,
+      type: claimed.limitPrice === null ? 'market' : 'limit',
+      amount: claimed.plan[index] ?? ZERO,
       // A market slice's worst price is the owner's protection, read when it is first prepared (sendAsAgent).
-      price: row.limitPrice ?? ZERO,
+      price: claimed.limitPrice ?? ZERO,
       timeInForce: 'IOC',
       reduceOnly: false,
-      clientOrderKey: venueAlgoKey(row, index),
+      clientOrderKey: venueAlgoKey(claimed, index),
       builderFee: null,
     };
-    const result = await this.deps.agent.sendAsAgent(row, intent);
+    const result = await this.deps.agent.sendAsAgent(claimed, intent);
     if (result.kind === 'pending') return false;
     const at = this.deps.now();
-    if (result.kind === 'refused') {
-      await this.deps.store.update(row, { status: 'failed', nextSlice: index + 1, failure: result.detail }, at);
+    if (claimed.status === 'cancelling') {
+      await this.deps.store.update(claimed, { status: 'cancelled', nextSlice: index + 1 }, at);
       return true;
     }
-    const last = index + 1 >= row.plan.length;
-    await this.deps.store.update(row, last ? { nextSlice: index + 1, status: 'completed' } : { nextSlice: index + 1 }, at);
+    if (result.kind === 'refused') {
+      const saved = await this.deps.store.update(claimed, { status: 'failed', nextSlice: index + 1, failure: result.detail }, at);
+      if (!saved) await this.finishIfCancelling(claimed, index + 1, at);
+      return true;
+    }
+    const last = index + 1 >= claimed.plan.length;
+    const saved = await this.deps.store.update(
+      claimed,
+      last ? { status: 'completed', nextSlice: index + 1 } : { status: 'active', nextSlice: index + 1 },
+      at,
+    );
+    if (!saved) await this.finishIfCancelling(claimed, index + 1, at);
     return true;
+  }
+
+  private async finishIfCancelling(seen: VenueAlgoOrder, nextSlice: number, at: Date): Promise<void> {
+    const current = await this.deps.store.get(seen.userId, seen.id);
+    if (current?.status === 'cancelling') await this.deps.store.update(current, { status: 'cancelled', nextSlice }, at);
   }
 
   /** One order as the algo order API answers it: its terms, each slice the venue holds a record of, and their fills. */

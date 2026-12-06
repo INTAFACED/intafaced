@@ -9,6 +9,7 @@ import DeliveryLog from './DeliveryLog';
 import NotificationSettings from './NotificationSettings';
 import NotificationsPage from './NotificationsPage';
 import { NotifyNav, type NotifyView } from './NotifyNav';
+import './notify-room.css';
 
 const viewOf = (search: string): NotifyView => {
   const view = new URLSearchParams(search).get('view');
@@ -34,7 +35,7 @@ export default function NotificationsScreen({ search }: ScreenProps) {
           ? alerts.t('title')
           : inbox.t('Notifications');
   return (
-    <div data-testid="if-notify">
+    <div data-testid="if-notify" className="nf-room">
       <RecordListTemplate
         title={title}
         state={{ kind: 'ready' }}

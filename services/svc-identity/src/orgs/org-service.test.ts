@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  acceptOrgInvite,
   addOrgMember,
   assertOrgActor,
   assertOrgPlace,
   assertOrgRisk,
   createOrg,
+  declineOrgInvite,
   grantOrgRole,
+  listOrgInvites,
   requireMemberId,
   requireOrgId,
   requireOrgRole,
@@ -13,9 +16,18 @@ import {
 
 type OrgRow = { id: string; name: string; created_by: string };
 type MemberRow = { org_id: string; user_id: string; role: string };
+type InviteRow = {
+  org_id: string;
+  user_id: string;
+  role: string;
+  invited_by: string;
+  second_approver_id: string | null;
+  created_at: Date;
+};
 
-function store(users: string[], orgs: OrgRow[], members: MemberRow[]) {
+function store(users: string[], orgs: OrgRow[], members: MemberRow[], options: { failMemberInsert?: boolean; invites?: InviteRow[] } = {}) {
   let writes = 0;
+  const invites: InviteRow[] = options.invites ? [...options.invites] : [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').replace(/\s+/g, ' ').toLowerCase();
     if (text.includes('insert into organizations')) {
@@ -27,7 +39,56 @@ function store(users: string[], orgs: OrgRow[], members: MemberRow[]) {
       orgs.push(row);
       return [row];
     }
+    if (text.includes('insert into organization_member_invites')) {
+      const orgId = String(values[0]);
+      const userId = String(values[1]);
+      const role = String(values[2]);
+      const invitedBy = String(values[3]);
+      const secondApproverId = values[4] === null || values[4] === undefined ? null : String(values[4]);
+      if (invites.some((i) => i.org_id === orgId && i.user_id === userId)) return [];
+      writes += 1;
+      invites.push({
+        org_id: orgId,
+        user_id: userId,
+        role,
+        invited_by: invitedBy,
+        second_approver_id: secondApproverId,
+        created_at: new Date('2026-12-03T16:00:00.000Z'),
+      });
+      return [{ org_id: orgId }];
+    }
+    if (text.includes('delete from organization_member_invites')) {
+      const orgId = String(values[0]);
+      const userId = String(values[1]);
+      const idx = invites.findIndex((i) => i.org_id === orgId && i.user_id === userId);
+      if (idx === -1) return [];
+      writes += 1;
+      invites.splice(idx, 1);
+      return [{ user_id: userId }];
+    }
+    if (text.includes('from organization_member_invites i') && text.includes('join organizations o')) {
+      const userId = String(values[0]);
+      return invites
+        .filter((i) => i.user_id === userId)
+        .map((i) => ({
+          org_id: i.org_id,
+          org_name: orgs.find((o) => o.id === i.org_id)?.name ?? '',
+          role: i.role,
+          invited_by: i.invited_by,
+          created_at: i.created_at,
+        }));
+    }
+    if (text.includes('from organization_member_invites')) {
+      const orgId = String(values[0]);
+      const userId = String(values[1]);
+      return invites
+        .filter((i) => i.org_id === orgId && i.user_id === userId)
+        .map((i) => ({ role: i.role, invited_by: i.invited_by, second_approver_id: i.second_approver_id }));
+    }
     if (text.includes('insert into organization_members')) {
+      if (options.failMemberInsert) {
+        throw new Error('simulated creator membership insert failure');
+      }
       writes += 1;
       members.push({
         org_id: String(values[0]),
@@ -49,6 +110,10 @@ function store(users: string[], orgs: OrgRow[], members: MemberRow[]) {
       const id = values[0];
       return orgs.filter((o) => o.id === id).map((o) => ({ id: o.id, name: o.name, created_by: o.created_by }));
     }
+    if (text.includes("from organization_members where org_id = ? and role = 'admin'")) {
+      const orgId = values[0];
+      return members.filter((m) => m.org_id === orgId && m.role === 'admin').map((m) => ({ user_id: m.user_id }));
+    }
     if (text.includes('from organization_members') && text.includes('role')) {
       const orgId = values[0];
       const userId = values[1];
@@ -65,13 +130,29 @@ function store(users: string[], orgs: OrgRow[], members: MemberRow[]) {
     }
     throw new Error(`unexpected sql: ${text}`);
   };
+  const begin = async <T>(modeOrCb: string | ((tx: typeof fn) => Promise<T>), maybeCb?: (tx: typeof fn) => Promise<T>): Promise<T> => {
+    const cb = typeof modeOrCb === 'function' ? modeOrCb : maybeCb!;
+    const orgsSnapshot = orgs.map((o) => ({ ...o }));
+    const membersSnapshot = members.map((m) => ({ ...m }));
+    const invitesSnapshot = invites.map((i) => ({ ...i }));
+    try {
+      return await cb(fn);
+    } catch (err) {
+      orgs.splice(0, orgs.length, ...orgsSnapshot);
+      members.splice(0, members.length, ...membersSnapshot);
+      invites.splice(0, invites.length, ...invitesSnapshot);
+      throw err;
+    }
+  };
   return Object.assign(fn, {
+    begin,
     get writes() {
       return writes;
     },
     orgs,
     members,
-  }) as Parameters<typeof createOrg>[0] & { writes: number; orgs: OrgRow[]; members: MemberRow[] };
+    invites,
+  }) as Parameters<typeof createOrg>[0] & { writes: number; orgs: OrgRow[]; members: MemberRow[]; invites: InviteRow[] };
 }
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -96,35 +177,77 @@ describe('createOrg', () => {
     await expect(createOrg(sql, '   ', 'Desk')).rejects.toMatchObject({ code: 'org.actor_id_required' });
     expect(sql.writes).toBe(0);
   });
+
+  it('rolls back organization creation if creator membership fails', async () => {
+    const sql = store([A], [], [], { failMemberInsert: true });
+    await expect(createOrg(sql, A, 'Desk Rollback')).rejects.toThrow(/creator membership insert failure/);
+    expect(sql.orgs).toHaveLength(0);
+    expect(sql.members).toHaveLength(0);
+  });
 });
 
 describe('addOrgMember', () => {
-  it('lets an admin add a trader', async () => {
+  it('lets an admin offer a trader seat as pending without seating until accepted', async () => {
     const sql = store([A, C], [{ id: ORG_A, name: 'A', created_by: A }], [{ org_id: ORG_A, user_id: A, role: 'admin' }]);
     await expect(addOrgMember(sql, A, ORG_A, C, 'trader')).resolves.toEqual({
       orgId: ORG_A,
       userId: C,
       role: 'trader',
+      status: 'pending',
+    });
+    expect(sql.members.some((m) => m.user_id === C)).toBe(false);
+    expect(sql.invites.some((i) => i.user_id === C && i.org_id === ORG_A && i.role === 'trader')).toBe(true);
+    await expect(acceptOrgInvite(sql, C, ORG_A)).resolves.toEqual({
+      orgId: ORG_A,
+      userId: C,
+      role: 'trader',
     });
     expect(sql.members.some((m) => m.user_id === C && m.org_id === ORG_A && m.role === 'trader')).toBe(true);
+    expect(sql.invites).toHaveLength(0);
   });
 
-  it('lets an admin add an auditor', async () => {
+  it('lets an admin offer an auditor seat as pending', async () => {
     const sql = store([A, C], [{ id: ORG_A, name: 'A', created_by: A }], [{ org_id: ORG_A, user_id: A, role: 'admin' }]);
     await expect(addOrgMember(sql, A, ORG_A, C, 'auditor')).resolves.toEqual({
       orgId: ORG_A,
       userId: C,
       role: 'auditor',
+      status: 'pending',
     });
   });
 
-  it('lets an admin add a risk-manager', async () => {
+  it('lets an admin offer a risk-manager seat as pending', async () => {
     const sql = store([A, C], [{ id: ORG_A, name: 'A', created_by: A }], [{ org_id: ORG_A, user_id: A, role: 'admin' }]);
     await expect(addOrgMember(sql, A, ORG_A, C, 'risk-manager')).resolves.toEqual({
       orgId: ORG_A,
       userId: C,
       role: 'risk-manager',
+      status: 'pending',
     });
+  });
+
+  it('refuses a duplicate pending invitation without overwriting the role', async () => {
+    const sql = store([A, C], [{ id: ORG_A, name: 'A', created_by: A }], [{ org_id: ORG_A, user_id: A, role: 'admin' }]);
+    await addOrgMember(sql, A, ORG_A, C, 'auditor');
+    await expect(addOrgMember(sql, A, ORG_A, C, 'trader')).rejects.toMatchObject({ code: 'org.invite_pending' });
+    expect(sql.invites.find((i) => i.user_id === C)?.role).toBe('auditor');
+  });
+
+  it('lists and declines pending invitations for invitee and admin, refusing non-admin cancel', async () => {
+    const sql = store(
+      [A, B, C],
+      [{ id: ORG_A, name: 'Desk A', created_by: A }],
+      [
+        { org_id: ORG_A, user_id: A, role: 'admin' },
+        { org_id: ORG_A, user_id: B, role: 'trader' },
+      ],
+    );
+    await addOrgMember(sql, A, ORG_A, C, 'trader');
+    expect((await listOrgInvites(sql, C)).invites).toMatchObject([{ orgId: ORG_A, orgName: 'Desk A', role: 'trader', invitedBy: A }]);
+    await expect(declineOrgInvite(sql, B, { orgId: ORG_A, memberId: C })).rejects.toMatchObject({ code: 'org.not_admin' });
+    await expect(declineOrgInvite(sql, C, { orgId: ORG_A })).resolves.toEqual({ orgId: ORG_A, userId: C, declined: true });
+    expect((await listOrgInvites(sql, C)).invites).toEqual([]);
+    await expect(acceptOrgInvite(sql, C, ORG_A)).rejects.toMatchObject({ code: 'org.invite_not_found' });
   });
 
   it('refuses a trader adding a member and does not write', async () => {
@@ -185,7 +308,7 @@ describe('addOrgMember', () => {
     expect(sql.members.filter((m) => m.user_id === C)).toHaveLength(0);
   });
 
-  it('lets two distinct admins add a third admin', async () => {
+  it('lets two distinct admins offer a third admin seat and seats on acceptance', async () => {
     const sql = store(
       [A, B, C],
       [{ id: ORG_A, name: 'A', created_by: A }],
@@ -195,6 +318,13 @@ describe('addOrgMember', () => {
       ],
     );
     await expect(addOrgMember(sql, A, ORG_A, C, 'admin', B)).resolves.toEqual({
+      orgId: ORG_A,
+      userId: C,
+      role: 'admin',
+      status: 'pending',
+    });
+    expect(sql.members.some((m) => m.user_id === C)).toBe(false);
+    await expect(acceptOrgInvite(sql, C, ORG_A)).resolves.toEqual({
       orgId: ORG_A,
       userId: C,
       role: 'admin',

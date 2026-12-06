@@ -50,6 +50,7 @@ export type RefusalKind =
   | 'higherRiskZone'
   | 'zoneSettingUnset'
   | 'zoneCapExceeded'
+  | 'equityLicenceUnset'
   | 'marketCancelOnly'
   | 'marketPostOnly'
   | 'optionUnsupported'
@@ -162,6 +163,16 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.email_proof_required': 'emailProof',
   'trade.identity_unavailable': 'tryAgain',
   'trade.account_restricted': 'tradingOnHold',
+  'trade.capability_inactive': 'tradingOnHold',
+  'trade.capability_required': 'verify',
+  'trade.kyc_gates_unavailable': 'tryAgain',
+  'pay.guard_capability_inactive': 'accountOnHold',
+  'pay.guard_capability_required': 'verify',
+  'pay.guard_kyc_gates_unwired': 'tryAgain',
+  'bank.capability_inactive': 'accountOnHold',
+  'bank.capability_required': 'verify',
+  'bank.kyc_gates_unavailable': 'tryAgain',
+  'bank.kyc_gates_unset': 'tryAgain',
   // The owner's own freeze (J-wallet-13 #2): INTAFACED takes no action for them while it holds, whichever service refused.
   'identity.account_frozen_self': 'frozenByYou',
   'trade.account_frozen_self': 'frozenByYou',
@@ -201,6 +212,7 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.convert_invalid_qty': 'quoteFailed',
 
   'ledger.insufficient_funds': 'insufficient',
+  'bank.insufficient_funds': 'insufficient',
   'market.insufficient_funds': 'insufficient',
   'trade.hold_uncovered': 'insufficient',
   'trade.insufficient_margin': 'insufficient',
@@ -230,6 +242,7 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.higher_risk_zone': 'higherRiskZone',
   'trade.zone_setting_unset': 'zoneSettingUnset',
   'trade.zone_cap_exceeded': 'zoneCapExceeded',
+  'trade.equity_licence_unset': 'equityLicenceUnset',
   'trade.rpi_unavailable': 'optionUnsupported',
   'trade.mode_cancel_only': 'marketCancelOnly',
   'trade.mode_post_only': 'marketPostOnly',

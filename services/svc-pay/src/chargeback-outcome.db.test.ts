@@ -7,6 +7,7 @@ import { founderDisputeListSchema } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import {
   InsufficientFundsError,
+  stampPostAttempts,
   MemoryLedger,
   formatAmount,
   insuranceFund,
@@ -27,6 +28,13 @@ import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
+import { payLedgerOver } from './ledger-client.js';
+
+/** A refusal from the ledger on a first, single attempt, stamped as the HTTP client and the memory ledger stamp it. */
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
 
 /**
  * Lost, won, and shortfall outcomes against the real pay tables and MemoryLedger.
@@ -92,7 +100,7 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
     ledger = new MemoryLedger();
     store = new PostgresDisputeCaseStore(sql);
     card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-    pay = new PayService(sql, ledger, new RailRegistry([card]), {
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -618,7 +626,7 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
   function slottedPay(pool: postgres.Sql, book: MemoryLedger) {
     const cases = new PostgresDisputeCaseStore(pool);
     const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-    const service = new PayService(pool, book, new RailRegistry([card]), {
+    const service = new PayService(pool, payLedgerOver(book), new RailRegistry([card]), {
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,
@@ -745,7 +753,7 @@ describe('chargeback outcomes book the ledger', { timeout: 30_000 }, () => {
     ledger.post = async (request: PostRequest) => {
       if (request.reason === 'pay.chargeback.shortfall.covered' && !refused) {
         refused = true;
-        throw new InsufficientFundsError('house:insurance-fund', 'USDT', '70', '0');
+        throw firstAttempt(new InsufficientFundsError('house:insurance-fund', 'USDT', '70', '0'));
       }
       return realPost(request);
     };

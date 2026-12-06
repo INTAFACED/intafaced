@@ -254,7 +254,7 @@ describe('copy follow result, trail and export', () => {
       permittedMarkets: ['BTC-USDT', 'ETH-USDC'],
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     followId = followed.followId;
     await copy.grantSessionKey(principal(), { followId });
@@ -379,7 +379,7 @@ describe('copy follow result, trail and export', () => {
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     await copy.planMirrorForFollow(principal(), { ...planInput('lf-pause'), followId: pausedFollow.followId });
     await copy.pause(principal(), { followId: pausedFollow.followId });
@@ -403,7 +403,7 @@ describe('copy follow result, trail and export', () => {
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     await copy.planMirrorForFollow(principal(OTHER), { ...planInput('lf-other'), followId: other.followId });
 
@@ -473,7 +473,7 @@ describe('copy follow result, trail and export', () => {
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     const empty = await copy.result(principal(), bare.followId);
     expect(empty).toMatchObject({
@@ -583,7 +583,7 @@ describe('copy follow result, trail and export', () => {
       permittedMarkets: ['BTC-USDT'],
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     const followId = followed.followId;
     const foreignPlan = {

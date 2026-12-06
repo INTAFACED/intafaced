@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-trade's GET /api/v1/fees/published has no schema in packages/contracts; this mirrors its answer
 /**
  * The public trading fee schedule (`GET /api/v1/fees/published`, svc-trade), signed in or not. Rates are basis points
  * of the traded value; nothing here invents one. A pair group the owner named but gave no row for a tier has no row in
@@ -7,39 +6,7 @@
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import type { Fetcher } from '../../data/poll';
-
-const bpsSchema = z.number().int().min(0).max(9999);
-
-export const publicFeeRowSchema = z.object({
-  tierId: z.string().min(1),
-  zeroFee: z.boolean(),
-  makerBps: bpsSchema,
-  takerBps: bpsSchema,
-  makerRebateBps: bpsSchema.nullable(),
-  minFee: z.string().nullable().optional(),
-  /** Published, but an order on it is refused (a rebate or minimum fee the ledger cannot post): never shown as a rate. */
-  refusal: z.string().optional(),
-});
-
-export const publicFeeScheduleSchema = z.object({
-  version: z.string().min(1),
-  groups: z.array(
-    z.object({
-      pairGroup: z.string().min(1),
-      isDefault: z.boolean(),
-      symbols: z.array(z.string()),
-      rows: z.array(publicFeeRowSchema),
-    }),
-  ),
-  tiers: z.array(z.string().min(1)).min(1),
-  /**
-   * Whether our own spot order book runs. `false`: every order is placed on the venue and pays the venue's rates, so this
-   * schedule is not what a fill pays and the pages say so instead of showing it as a second rate. Absent (a
-   * service from before the field) reads as on, as the pages always did.
-   */
-  ownBook: z.boolean().optional(),
-});
-
+import { publicFeeRowSchema, publicFeeScheduleSchema } from '@intafaced/contracts/customer-public-fees';
 export type PublicFeeSchedule = z.infer<typeof publicFeeScheduleSchema>;
 export type PublicFeeRow = z.infer<typeof publicFeeRowSchema>;
 

@@ -372,6 +372,7 @@
   { "path": "ops.loanBook", "type": "query", "caller": "scope" },
   { "path": "ops.onrampFeesNotKnown", "type": "query", "caller": "scope" },
   { "path": "ops.onrampQuotes", "type": "query", "caller": "scope" },
+  { "path": "ops.partnerPayInRecon", "type": "query", "caller": "scope" },
   { "path": "ops.partnerRefusals", "type": "query", "caller": "scope" },
   { "path": "ops.partnerStops", "type": "query", "caller": "scope" },
   { "path": "ops.poolTotals", "type": "query", "caller": "scope" },
