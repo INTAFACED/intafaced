@@ -368,7 +368,12 @@ test(`${J} #5 adds their second TEST address as a withdrawal address: usable onl
   const again = await usableAt();
   expect(again).toBeGreaterThanOrEqual(first);
   await expect(entry.locator('[data-pq-usable-at]')).toHaveAttribute('data-pq-usable-at', new Date(Number(again) * 1000).toISOString());
-  await expect(entry.getByRole('button', { name: 'Cancel this address', exact: true })).toBeVisible();
+  // Read in one look, so the minute ending between two reads can't split them: Cancel is there exactly while it waits.
+  const shown = await entry.evaluate((el) => ({
+    status: el.querySelector('[data-pq-address-status]')?.textContent,
+    cancel: [...el.querySelectorAll('button')].some((b) => b.textContent === 'Cancel this address'),
+  }));
+  expect(shown.cancel).toBe(shown.status === 'Waiting');
   await expect(entry.locator('[data-pq-address-status]')).toHaveText('Usable', { timeout: 120_000 });
   await expect(entry.getByRole('button', { name: 'Cancel this address', exact: true })).toHaveCount(0);
 
