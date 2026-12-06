@@ -220,6 +220,29 @@ describe("the perp desk's Options layout", () => {
     expect(part('chain').textContent).toContain('Implied volatility 54% TEST');
   });
 
+  it("a contract an outside market quotes shows that market's figures unlabelled, and the chain names the market and the read (#13946)", () => {
+    const contract = 'TEST-BTC-25DEC26-60000-C';
+    const cells = () => [...row(contract)!.querySelectorAll('[role="cell"]')].slice(2).map((cell) => cell.textContent);
+    quotes.set(contract, {
+      bid: '1571.95',
+      ask: '1615.02',
+      iv: '0.7573',
+      openInterest: '1579.4',
+      volume: '1647.2',
+      chanceOfProfit: null,
+      delta: '0.24465',
+      test: false,
+      quoteSource: { name: 'Deribit', instrument: 'BTC-25DEC26-60000-C', url: 'https://www.deribit.com/', at: '2026-12-06T01:12:43.273Z' },
+      quoteReason: null,
+    });
+    act(() => root.render(<Desk />));
+    expect(cells()).toEqual(['1,647.2', '1,579.4', '—', '0.2447', '1,615.02']);
+    const note = part('chain').querySelector('[data-testid="perps-options-quote-source"]')?.textContent ?? '';
+    expect(note).toMatch(/^Bid, ask, volatility, open interest, volume and delta are Deribit’s own quotes for the same contracts, read /);
+    expect(note).toContain('Orders here are paper: they fill nothing on Deribit.');
+    expect(note).not.toContain('TEST');
+  });
+
   it('shows Buy or Sell, Call or Put and the expiry above the chain, with no key to press first', () => {
     const controls = part('chain').querySelector('.lo-chain-controls')!;
     expect([...controls.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'))).toEqual([

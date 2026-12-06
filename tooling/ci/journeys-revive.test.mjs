@@ -1172,6 +1172,152 @@ test("GPT's read of #13196: a dispatch, a seal still running, another base or a 
   assert.deepEqual(holds.calls.contains, [[C_MAIN[4][0].head_sha, C_SHA]]);
 });
 
+// ── heldChecksTick: a Money browser checks job stopped by its time limit is a red on the step it was stopped in ──
+// 5-6 Dec 2026 replayed (project-state#2548): every Money browser checks run on main from 8923 (created 23:52 UTC) to 9001
+// stopped at its 20-minute limit, all tests so far green, on the perp desk step or the one after it; #13883's run 8942
+// stopped there too, its seal failed "cancelled" and every other workflow on its head was green. GitHub calls a job stopped
+// by its limit and one stopped by a newer run both `cancelled`. Recorded from GitHub at 01:45 UTC on 6 Dec; run 9010, main
+// green again once #13961 put the perp desk's tests on two workers, is planted.
+const T_LIMIT = 20;
+const PHONE = 'Phone menus clear of the bottom dock on the demo world';
+const D_NOW = Date.parse('2026-12-06T02:30:00Z');
+/** A Money browser checks job stopped at `stopped` in step `step` (its later steps skipped), from `started`. */
+const stoppedJobs = (step, started, stopped) => [
+  {
+    id: 1,
+    name: 'Money browser checks',
+    conclusion: 'cancelled',
+    started_at: started,
+    completed_at: stopped,
+    steps: [
+      { name: 'Money screen in the harness', conclusion: 'success' },
+      { name: PERP, conclusion: step === PERP ? 'cancelled' : 'success' },
+      { name: PHONE, conclusion: step === PHONE ? 'cancelled' : 'skipped' },
+    ],
+  },
+  { id: 2, name: 'Start the seal', conclusion: 'success', steps: [] },
+];
+const timedMain = (id, n, created, conclusion, started, updated) => ({
+  ...moneyMain(id, n, created, conclusion),
+  run_started_at: started,
+  updated_at: updated,
+});
+const D_MAIN = [
+  [timedMain(47579752688, 8912, '2026-12-05T22:57:25Z', 'success', '2026-12-05T23:20:17Z', '2026-12-05T23:59:40Z'), moneyJobs([])],
+  [
+    timedMain(47584706759, 8923, '2026-12-05T23:52:13Z', 'cancelled', '2026-12-06T00:20:13Z', '2026-12-06T01:00:35Z'),
+    stoppedJobs(PERP, '2026-12-06T00:40:19Z', '2026-12-06T01:00:34Z'),
+  ],
+  // Stopped a minute in by a newer push: no verdict, and never read.
+  [timedMain(47589661803, 8964, '2026-12-06T00:47:42Z', 'cancelled', '2026-12-06T00:47:42Z', '2026-12-06T00:48:58Z'), null],
+  [
+    timedMain(47589767573, 8972, '2026-12-06T00:48:57Z', 'cancelled', '2026-12-06T00:48:57Z', '2026-12-06T01:21:54Z'),
+    stoppedJobs(PHONE, '2026-12-06T01:01:36Z', '2026-12-06T01:21:53Z'),
+  ],
+  [
+    timedMain(47591951714, 9001, '2026-12-06T01:13:28Z', 'cancelled', '2026-12-06T01:13:28Z', '2026-12-06T01:42:12Z'),
+    stoppedJobs(PERP, '2026-12-06T01:21:55Z', '2026-12-06T01:42:12Z'),
+  ],
+  [timedMain(47600000000, 9010, '2026-12-06T01:50:00Z', 'success', '2026-12-06T01:50:00Z', '2026-12-06T02:04:00Z'), moneyJobs([])],
+];
+const D_SHA = '76968e67393dfce64950f81a51d7e63025c7ba57';
+/** #13883 at 76968e6739: its runs as GitHub listed them at 01:45 UTC. */
+const d13883Runs = (money = {}) => [
+  headRun(47586888930, 22953, 'CI review', '2026-12-06T00:16:41Z', 'skipped'),
+  headRun(47586888995, 22340, 'CI merge seal', '2026-12-06T00:16:41Z', 'failure'),
+  headRun(47586718711, 31576, 'CI', '2026-12-06T00:14:51Z', 'success'),
+  headRun(47586718714, 19723, 'Real-app journeys', '2026-12-06T00:14:51Z', 'success'),
+  {
+    ...headRun(47586718715, 8942, 'Customer Money browser checks', '2026-12-06T00:14:51Z', 'cancelled'),
+    run_attempt: 2,
+    run_started_at: '2026-12-06T00:45:16Z',
+    updated_at: '2026-12-06T01:10:13Z',
+    ...money,
+  },
+  headRun(47586718686, 22148, 'PR checks', '2026-12-06T00:14:50Z', 'success'),
+  headRun(47586718577, 22335, 'CI merge seal', '2026-12-06T00:14:50Z', 'success'),
+  headRun(47586718672, 9325, 'Model check', '2026-12-06T00:14:50Z', 'success'),
+  headRun(47586718620, 22948, 'CI review', '2026-12-06T00:14:50Z', 'success'),
+];
+const d13883 = () => heldPull({ number: 13883, base: { ref: 'main' }, head: { ref: 'fix/13879', sha: D_SHA, repo: { full_name: REPO } } });
+/** checksIo with D_MAIN's jobs, the time limit read as the workflow sets it, and #13883's job `prJobs`. */
+function timeoutIo({
+  main = D_MAIN,
+  runs = d13883Runs(),
+  prJobs = stoppedJobs(PERP, '2026-12-06T00:45:19Z', '2026-12-06T01:05:36Z'),
+} = {}) {
+  const c = checksIo({ main: main.map(([r]) => [r, []]), prs: [{ pr: d13883(), runs, jobs: prJobs }] });
+  const jobs = new Map(main.map(([r, j]) => [r.id, j]));
+  const own = c.io.jobs;
+  c.io.jobs = async (r) =>
+    jobs.has(r.id) ? (c.calls.jobsRead.push(r.id), jobs.get(r.id) ?? assert.fail(`run ${r.run_number} is read`)) : own(r);
+  return c;
+}
+
+test("6 Dec replayed: a pull request whose Money browser checks job its time limit stopped, as main's did, gets a fresh head once main runs inside it", async () => {
+  const { io, calls } = timeoutIo();
+  const lines = await heldChecksTick({ repo: REPO, now: D_NOW, io });
+  assert.deepEqual(calls.updated, [13883]);
+  assert.deepEqual(lines, [
+    `#13883: Customer Money browser checks run 8942 red only on ${PERP}, which main was red on until run 9010; branch updated from main, a fresh head`,
+  ]);
+  // Main is read back to the stopped runs alone: the run a newer push stopped a minute in, and the green one before, are not.
+  assert.deepEqual(calls.jobsRead.filter((id) => id !== 47586718715).sort(), [47584706759, 47589767573, 47591951714]);
+});
+
+test('the time limit is read from the workflow, and only a job that ran that long counts as stopped by it', () => {
+  assert.equal(revive.checkLimitMinutes?.(HELD_CHECKS[0]), T_LIMIT);
+  assert.equal(revive.checkLimitMinutes?.(HELD_CHECKS[1]), null, "CI's held pass reads test files, not stopped steps");
+  const money = readFileSync(new URL(`../../.github/workflows/${HELD_CHECKS[0].file}`, import.meta.url), 'utf8');
+  // #14094: the roll-up only judges; its parts run the steps, and every part the check names is a job of the workflow.
+  for (const part of HELD_CHECKS[0].parts) assert.equal(revive.jobLimitMinutes?.(money, part), T_LIMIT, `${part}: a job of the workflow`);
+  assert.equal(revive.jobLimitMinutes?.(money, HELD_CHECKS[0].job), 5, "the roll-up's own limit is not the parts'");
+  assert.equal(revive.jobLimitMinutes?.(money, 'Start the seal'), 70, "the next job's limit is its own");
+  assert.equal(revive.jobLimitMinutes?.(money, 'No such job'), null);
+  const stopped = stoppedJobs(PERP, '2026-12-06T00:45:19Z', '2026-12-06T01:05:36Z');
+  assert.equal(revive.timedOut?.(stopped[0], T_LIMIT), true);
+  assert.equal(revive.timedOut?.({ ...stopped[0], completed_at: '2026-12-06T00:47:00Z' }, T_LIMIT), false, 'a newer run stopped it');
+  assert.equal(revive.timedOut?.(stopped[0], null), false);
+  assert.deepEqual(failedStepsOf(stopped, 'Money browser checks', T_LIMIT), [PERP]);
+  assert.deepEqual(failedStepsOf(stopped, 'Money browser checks'), [], 'with no limit a cancelled step is no red, as before');
+});
+
+test("#14094: a red desk part and the roll-up after it are the check's own red; any other red job is the pull request's", () => {
+  const { job, parts } = HELD_CHECKS[0];
+  const run = (deskConclusion, other) => [
+    { id: 1, name: 'Money rooms', conclusion: 'success', steps: [{ name: 'Money screen in the harness', conclusion: 'success' }] },
+    { id: 2, name: 'Perp desk frame (1/2)', conclusion: 'success', steps: [{ name: PERP, conclusion: 'success' }] },
+    { id: 3, name: 'Perp desk frame (2/2)', conclusion: deskConclusion, steps: [{ name: PERP, conclusion: deskConclusion }] },
+    { id: 4, name: job, conclusion: deskConclusion, steps: [{ name: 'Every part passed', conclusion: deskConclusion }] },
+    { id: 5, name: 'Start the seal', conclusion: other ?? 'success', steps: [] },
+  ];
+  assert.deepEqual(failedStepsOf(run('failure'), job, T_LIMIT, parts), [PERP, 'Every part passed']);
+  assert.equal(failedStepsOf(run('failure', 'failure'), job, T_LIMIT, parts), null);
+  assert.equal(failedStepsOf(run('failure'), job, T_LIMIT), null, 'without its parts, a desk part is another job');
+  assert.equal(revive.isCheckJob('Perp desk frame (2/2) again', job, parts), false);
+});
+
+test('planted: a run a newer push stopped, main still stopped by its limit, or a stop on a step main never stopped on stays as it is', async () => {
+  // #13883's run stopped by a newer push after two minutes: no verdict, nothing said, nothing updated.
+  const pushed = timeoutIo({ prJobs: stoppedJobs(PERP, '2026-12-06T00:45:19Z', '2026-12-06T00:47:19Z') });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: D_NOW, io: pushed.io }), []);
+  assert.deepEqual(pushed.calls.updated, []);
+  // A short cancelled run on the head is never read at all.
+  const short = timeoutIo({ runs: d13883Runs({ run_started_at: '2026-12-06T00:45:16Z', updated_at: '2026-12-06T00:47:30Z' }) });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: D_NOW, io: short.io }), []);
+  assert.ok(!short.calls.jobsRead.includes(47586718715));
+  // Main's newest run still stopped by its limit (before #13961): main has not recovered, no pull request is read.
+  const still = timeoutIo({ main: D_MAIN.slice(0, 5) });
+  still.io.openPulls = async () => assert.fail('no pull request is read while main is still stopped by its limit');
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: D_NOW, io: still.io }), [
+    "main's newest Customer Money browser checks run is not green, or none was red in the window: nothing read",
+  ]);
+  // Main stopped only on the phone menus step: the pull request's stop on the perp desk step is its own.
+  const own = timeoutIo({ main: D_MAIN.filter(([r]) => ![47584706759, 47591951714].includes(r.id)) });
+  assert.match((await heldChecksTick({ repo: REPO, now: D_NOW, io: own.io }))[0], new RegExp(`its own red \\(${PERP}\\)`));
+  assert.deepEqual(own.calls.updated, []);
+});
+
 // ── heldChecksTick on CI: pull requests held by a CI test file main has since lost ──
 // 5 Dec 2026 replayed (project-state#2548): main red on the perp desk's live book test (and the /login render record) from
 // #12953 at 14:56 UTC, in CI runs 31273 (16:03) to 31312 (17:49); #13823 fixed it at 18:54. #13816 at a03a158 had CI run

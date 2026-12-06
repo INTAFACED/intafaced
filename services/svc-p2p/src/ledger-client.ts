@@ -3,6 +3,7 @@ import {
   ledgerPostWire,
   parseAmount,
   InsufficientFundsError,
+  LedgerError,
   type AccountRef,
   type HttpLedgerOptions,
   type LedgerClient,
@@ -61,6 +62,12 @@ export function p2pLedgerOver(ledger: Pick<MemoryLedger, 'post' | 'balance' | 'g
  * `options.timeoutMs` replaces the per-attempt budget of both clients (a read stays capped by its 5s deadline).
  */
 const POST_TIMEOUT_MS = 15_000;
+
+/**
+ * The ledger refusals this client checks against the wire before a caller sees them as typed: only the funds refusal,
+ * the one `ensureEscrowed` reads (with `refusedWith`). Keyed by the code; every other error passes through unchanged.
+ */
+const REBUILT_FROM_WIRE: Readonly<Record<string, true>> = { 'ledger.insufficient_funds': true };
 const READ_BUDGET = { timeoutMs: 3_000, retries: 1, deadlineMs: 5_000 } as const;
 
 /**
@@ -109,7 +116,7 @@ export function createLedgerClient(
    * `request` is the WIRE post (`entries[].amount` are decimal strings): the post the door built from the recipe call
    * the transport sent (`postRecipeRequest`, the door's own builder), not the original call.
    */
-  async function definitiveFundsRefusal(detail: string, request: unknown): Promise<InsufficientFundsError> {
+  async function definitiveFundsRefusal(expected: string, detail: string, request: unknown): Promise<InsufficientFundsError> {
     let raw: unknown;
     try {
       raw = JSON.parse(detail);
@@ -119,7 +126,7 @@ export function createLedgerClient(
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw unknown();
     const { code, message, accountId, assetId, requested, availableBalance } = raw as Record<string, unknown>;
     if (
-      code !== 'ledger.insufficient_funds' ||
+      code !== expected ||
       typeof message !== 'string' ||
       !message.trim() ||
       typeof accountId !== 'string' ||
@@ -180,9 +187,9 @@ export function createLedgerClient(
     timeoutMs: timeoutMs ?? POST_TIMEOUT_MS,
     retries: 0,
     mapError: async (error, { path, detail, body }) => {
-      if (path !== LEDGER_POST_RECIPE.path || !(error instanceof InsufficientFundsError)) return error;
+      if (path !== LEDGER_POST_RECIPE.path || !(error instanceof LedgerError) || REBUILT_FROM_WIRE[error.code] !== true) return error;
       try {
-        return await definitiveFundsRefusal(detail, ledgerPostWire(postRecipeRequest(body).request));
+        return await definitiveFundsRefusal(error.code, detail, ledgerPostWire(postRecipeRequest(body).request));
       } catch (refusal) {
         return refusal instanceof Error ? refusal : unknown();
       }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { VenueConnection, VenueMadeWallet } from './venue-wallet-api';
 import { AccountLinkNote, accountLinkOf } from './AccountLink';
-import { NetworkSwitch } from './VenueWalletRoom';
+import { NetworkSwitch } from './NetworkSwitch';
 import { venueWalletCopy } from './venue-wallet-copy';
 
 /**

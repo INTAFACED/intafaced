@@ -69,6 +69,12 @@ vi.mock('./venue-wallet-api', async (original) => ({
     }),
   }),
 }));
+vi.mock('../../trade', async (original) => ({
+  ...(await original<typeof import('../../trade')>()),
+  venueApi: () => ({
+    accountSummary: async () => ({ ok: true, data: { venueId: 'test', asOf: '2026-12-05T00:00:00.000Z', value: { asset: 'USDC' } } }),
+  }),
+}));
 vi.mock('./venue-account-api', async (original) => ({
   ...(await original<typeof import('./venue-account-api')>()),
   createVenueAccountApi: () => ({

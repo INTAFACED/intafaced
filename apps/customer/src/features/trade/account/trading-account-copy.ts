@@ -40,6 +40,8 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   moveLegDeposit: 'Your wallet deposits {amount} {asset} to {venue}',
   moveFee: 'Fee: {fee}',
   moveFeeUnknown: 'Fee: not known',
+  moveAboveFree: '{partner} reports {free} {asset} free in your account, so {amount} {asset} cannot move. Nothing was sent.',
+  moveFreeUnreported: '{partner} does not report a figure for {asset} in your account, so {amount} {asset} cannot move. Nothing was sent.',
   moveNoRoute: '{venue} publishes no deposit address for {asset}, so nothing can move to it.',
   moveStepUpWhy: 'Money leaves your partner account for your wallet, so confirm it’s you for exactly this amount and wallet.',
   moveStepUpCode: 'Authenticator code',

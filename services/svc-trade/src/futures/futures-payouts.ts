@@ -24,7 +24,7 @@
  * post, so a raw post does not compile here.
  */
 import { claimRow, type Queryable } from '@intafaced/db';
-import { InsufficientFundsError, LedgerError, formatAmount, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, refusedWith, type Amount, type LedgerClient } from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { z } from 'zod';
 import { futuresProfitCall } from './close-calls.js';
@@ -58,11 +58,6 @@ const PayoutRowSchema = z.object({
   paid_at: z.date().nullable(),
 });
 type PayoutRow = z.infer<typeof PayoutRowSchema>;
-
-/** True when the ledger refused a post because an account would go below zero. */
-export function isInsufficientFunds(err: unknown): boolean {
-  return err instanceof InsufficientFundsError || (err instanceof LedgerError && err.code === 'ledger.insufficient_funds');
-}
 
 /** `futuresRealizeProfit` on the door exactly as the payout row describes it, so a retry names the identical call. */
 const payoutCall = futuresProfitCall;
@@ -117,7 +112,9 @@ export async function payOrOweProfit(input: {
       try {
         await input.ledger.postRecipe(call);
       } catch (err) {
-        if (isInsufficientFunds(err)) return 'pending';
+        // Owed only when the ledger proves nothing booked; a refusal of a retried call may follow an earlier attempt
+        // that paid, so it rethrows and the close retries under the same key.
+        if (refusedWith(err, ['ledger.insufficient_funds'])) return 'pending';
         throw err;
       }
       await tx`
@@ -164,7 +161,7 @@ async function settleOnePayout(sql: Sql, ledger: PayoutLedger, profitId: string)
         );
         posted = true;
       } catch (err) {
-        if (!isInsufficientFunds(err)) throw err;
+        if (!refusedWith(err, ['ledger.insufficient_funds'])) throw err;
       }
       if (posted) {
         await tx`
