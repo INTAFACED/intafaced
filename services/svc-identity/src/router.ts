@@ -1202,6 +1202,14 @@ export function createIdentityRouter(
     if (email !== undefined) assertInvitedEmail(email);
   }
 
+  /** The code door's quiet form of the switch: unset or closed mails a new address nothing, unless it is invited. */
+  function newAddressMayJoin(address: string): boolean {
+    if (options.registrationOpen === true) return true;
+    return (
+      options.registrationOpen === false && registrationAllowlist !== undefined && registrationAllowlist.has(address.trim().toLowerCase())
+    );
+  }
+
   /** Closed with an invited list: only a listed address may make an account. */
   function assertInvitedEmail(email: string | null): void {
     if (!email || !registrationAllowlist?.has(email.trim().toLowerCase())) throw registrationClosed();
@@ -1776,7 +1784,7 @@ export function createIdentityRouter(
         IDENTITY_AUTH_LOGIN_CODE_REQUEST,
         async ({ input }) => {
           try {
-            return await auth.loginCodeRequest({ ...input, sourceIp: requestIpAls.getStore() });
+            return await auth.loginCodeRequest({ ...input, sourceIp: requestIpAls.getStore(), mayJoin: newAddressMayJoin });
           } catch (err) {
             throw loginCodeTrpcError(err);
           }
@@ -1789,7 +1797,7 @@ export function createIdentityRouter(
         IDENTITY_AUTH_LOGIN_CODE_RESEND,
         async ({ input }) => {
           try {
-            return await auth.loginCodeResend({ ...input, sourceIp: requestIpAls.getStore() });
+            return await auth.loginCodeResend({ ...input, sourceIp: requestIpAls.getStore(), mayJoin: newAddressMayJoin });
           } catch (err) {
             throw loginCodeTrpcError(err);
           }

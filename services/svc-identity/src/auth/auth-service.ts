@@ -97,6 +97,7 @@ import {
   resendLoginCode,
   type LoginCodeAccepted,
   type LoginCodeDeps,
+  type NewAddressMayJoin,
   type LoginCodePolicy,
 } from './login-code.js';
 import { handleRetiredByOther, lockHandleClaim } from '../profile/handle-settings.js';
@@ -1285,13 +1286,17 @@ export class AuthService {
   }
 
   /** Code sign-in step 1: the same answer for every name; an active account or a new address is mailed a code. */
-  async loginCodeRequest(input: { identifier: string; sourceIp?: string | undefined }): Promise<LoginCodeAccepted> {
+  async loginCodeRequest(input: {
+    identifier: string;
+    sourceIp?: string | undefined;
+    mayJoin: NewAddressMayJoin;
+  }): Promise<LoginCodeAccepted> {
     this.assertCountryListSet();
     return requestLoginCode(this.loginCodeDeps(), input);
   }
 
   /** Code sign-in step 1b: a new code once the resend interval has passed; the old one stops working. */
-  async loginCodeResend(input: { flowId: string; sourceIp?: string | undefined }): Promise<LoginCodeAccepted> {
+  async loginCodeResend(input: { flowId: string; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin }): Promise<LoginCodeAccepted> {
     return resendLoginCode(this.loginCodeDeps(), input);
   }
 

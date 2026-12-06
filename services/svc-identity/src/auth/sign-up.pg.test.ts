@@ -284,6 +284,33 @@ if (!available) {
       expect(await db.sql`SELECT email FROM users WHERE id = ${session.userId}`).toEqual([{ email: invited }]);
     });
 
+    it('closed registration mails no sign-up code to an address it would refuse, with the same answer as an invited one', async () => {
+      const invited = newEmail();
+      const listed = routerWith({ registrationOpen: false, registrationAllowlist: new Set([invited]) }).createCaller(anonContext);
+      const shut = routerWith({ registrationOpen: false }).createCaller(anonContext);
+      const unset = routerWith({ registrationOpen: undefined }).createCaller(anonContext);
+      const before = sent.length;
+      const stranger = newEmail();
+      const answers = [
+        await listed.auth.loginCodeRequest({ identifier: stranger }),
+        await shut.auth.loginCodeRequest({ identifier: newEmail() }),
+        await unset.auth.loginCodeRequest({ identifier: newEmail() }),
+      ];
+      for (const answer of answers) expect(answer).toEqual({ accepted: true, flowId: expect.any(String), resendAfterSeconds: 60 });
+      expect(sent.length).toBe(before);
+      // A resend after the interval mails the refused address nothing either.
+      nowMs += 61_000;
+      await expect(listed.auth.loginCodeResend({ flowId: answers[0]!.flowId })).resolves.toMatchObject({ accepted: true });
+      expect(sent.length).toBe(before);
+      // The invited address is mailed its code, and the same answer comes back.
+      await expect(listed.auth.loginCodeRequest({ identifier: invited })).resolves.toEqual({
+        accepted: true,
+        flowId: expect.any(String),
+        resendAfterSeconds: 60,
+      });
+      expect(sent.slice(before)).toEqual([expect.objectContaining({ email: invited, purpose: 'signup-code' })]);
+    });
+
     it('keeps the date of birth only sealed, and none at all with the KYC document key unset', async () => {
       const kept = await signUp({ dateOfBirth: '1970-01-01' });
       const [row] = await db.sql<

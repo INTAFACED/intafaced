@@ -70,6 +70,12 @@ export interface LoginCodeDeps extends LoginCodePolicy {
   readonly afterCommit?: (() => void | Promise<void>) | undefined;
 }
 
+/**
+ * Whether registration lets this new address make an account: open, or closed with the address on the invited list. An
+ * address it refuses is mailed nothing, with the same answer and rows as any other, so a closed beta mails no stranger.
+ */
+export type NewAddressMayJoin = (address: string) => boolean;
+
 export interface LoginCodeAccepted {
   readonly accepted: true;
   readonly flowId: string;
@@ -226,7 +232,7 @@ function overSourceCap(retryAfterSeconds: number): LoginCodeError {
 /** Step 1. One flow and one mail job for any name under the cap; the same answer for every name. */
 export async function requestLoginCode(
   deps: LoginCodeDeps,
-  input: { identifier: string; sourceIp?: string | undefined },
+  input: { identifier: string; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin },
 ): Promise<LoginCodeAccepted> {
   const identifier = input.identifier.trim();
   // A phone number needs a text-message provider. Refused for every number alike, before any lookup.
@@ -244,7 +250,7 @@ export async function requestLoginCode(
   const isNew = await isNewAddress(deps.sql, identifier);
   const mailbox: Mailbox | undefined = account
     ? { purpose: 'login-code', recipient: account.email }
-    : isNew
+    : isNew && input.mayJoin(identifier)
       ? { purpose: 'signup-code', recipient: identifier }
       : undefined;
   const code = newCode();
@@ -319,7 +325,7 @@ const tooMany = (flow: OpenFlow, now: Date) =>
 /** Step 1b. A new code for the same flow once the resend interval has passed; the old code stops working. */
 export async function resendLoginCode(
   deps: LoginCodeDeps,
-  input: { flowId: string; sourceIp?: string | undefined },
+  input: { flowId: string; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin },
 ): Promise<LoginCodeAccepted> {
   const budget = requireBudget(deps);
   const now = deps.now();
@@ -375,7 +381,7 @@ export async function resendLoginCode(
           ? undefined
           : account
             ? { purpose: 'login-code', recipient: account.email }
-            : flow.user_id === null && isNew
+            : flow.user_id === null && isNew && input.mayJoin(identifier)
               ? { purpose: 'signup-code', recipient: identifier }
               : undefined;
       await tx`
