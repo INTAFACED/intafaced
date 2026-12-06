@@ -624,7 +624,13 @@ describe('the settings dialog’s Chart pages', () => {
 describe('Reset settings (#13832)', () => {
   const changed: DeskSettingsValue = {
     orders: { perpetual: { timeInForce: 'ALO', sizeUnit: 'quote' }, option: { timeInForce: 'IOC' } },
-    chart: { gridLines: false, mode: 'line', compare: { 'BTC-PERP': ['ETH-PERP'] } },
+    chart: {
+      gridLines: false,
+      mode: 'line',
+      compare: { 'BTC-PERP': ['ETH-PERP'] },
+      intervalFavourites: ['5m', '4h'],
+      drawings: { 'BTC-PERP': { version: 1, drawings: [], groups: [], hiddenAll: true } },
+    },
   };
   const changeView = () =>
     savePreferences({ hideBalances: true, accessibleColours: true, soundLoading: true, soundTrading: true, deskKeys: false });
@@ -645,6 +651,9 @@ describe('Reset settings (#13832)', () => {
     const page = testId('perps-settings-reset')!;
     expect(page.textContent).toContain('Reset settings?');
     expect(page.textContent).toContain('daily loss limit');
+    expect(page.textContent).toContain('Kept: your layouts');
+    expect(page.textContent).toContain('your drawings on every chart');
+    expect(page.textContent).toContain('favourite intervals');
     act(() => testId<HTMLButtonElement>('perps-settings-reset-cancel')!.click());
     expect(testId('perps-settings-reset')).toBeNull();
     expect(testId('perps-settings-orders')).not.toBeNull();
@@ -653,7 +662,7 @@ describe('Reset settings (#13832)', () => {
     expect(view()).toEqual({ hideBalances: true, accessibleColours: true, soundLoading: true, soundTrading: true, deskKeys: false });
   });
 
-  it('confirmed, puts Display, Orders and the chart’s settings back to their defaults in one write, keeping the chart’s comparisons', async () => {
+  it('confirmed, puts Display, Orders, the chart’s settings, comparisons and favourite intervals back in one write, keeping the drawings (#12967)', async () => {
     held = structuredClone(changed);
     changeView();
     draw();
@@ -664,7 +673,9 @@ describe('Reset settings (#13832)', () => {
     expect(held.orders).toBeUndefined();
     expect(held.chart?.gridLines).toBe(true);
     expect(held.chart?.mode).toBeUndefined();
-    expect(held.chart?.compare).toEqual({ 'BTC-PERP': ['ETH-PERP'] });
+    expect(held.chart?.compare).toBeUndefined();
+    expect(held.chart?.intervalFavourites).toBeUndefined();
+    expect(held.chart?.drawings).toEqual(changed.chart?.drawings);
     expect(view()).toEqual({ hideBalances: false, accessibleColours: false, soundLoading: false, soundTrading: false, deskKeys: true });
     expect(testId('perps-settings-reset')).toBeNull();
     expect(testId('perps-settings-display')).not.toBeNull();

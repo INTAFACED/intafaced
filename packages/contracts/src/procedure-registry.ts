@@ -2318,6 +2318,8 @@ import {
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
   PROTOCOL_PQ_ACCOUNT_OF,
+  PROTOCOL_PQ_TRADING_KEY_PREPARE,
+  PROTOCOL_PQ_TRADING_KEY_APPROVE,
 } from './protocol-pq-account-procedures.js';
 
 import {
@@ -5305,6 +5307,8 @@ const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
   PROTOCOL_PQ_ACCOUNT_OF,
+  PROTOCOL_PQ_TRADING_KEY_PREPARE,
+  PROTOCOL_PQ_TRADING_KEY_APPROVE,
 ];
 
 const part_protocol_procedures: readonly ProcedureRecord[] = [

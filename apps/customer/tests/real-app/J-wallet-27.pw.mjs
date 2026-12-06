@@ -1,4 +1,4 @@
-// World: restart
+// World: book, restart
 import { keccak256, toHex } from 'viem';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
@@ -6,7 +6,7 @@ import { journeyState, stackUrl } from './stack.mjs';
 import { PASSKEY_ORIGIN, virtualAuthenticator } from './identity-factors.mjs';
 import { openRoom, recorded } from './embedded-wallet.mjs';
 import { ledgerView } from './venue-door.mjs';
-import { sameDecimal, testDeposit, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
+import { sameDecimal, testDeposit, testVenue, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
 import { chainRpc } from './chain-node.mjs';
 
 // J-wallet-27, in the running app: the person's post-quantum account. One test per step, titled "J-wallet-27 #<n>", run in
@@ -17,7 +17,10 @@ import { chainRpc } from './chain-node.mjs';
 // venue account of its own, at the contract's address, and every figure of it is the TEST venue's, read from the venue
 // itself. The TEST venue takes a one-time fee of TEST 1 USDC to open an account that has never held anything, as
 // Hyperliquid does (packages/venue-sim TEST_VENUE_ACCOUNT_FEE).
-// Built so far: #1, #2 and #3.
+// The person's own device is one tab kept open from #2 on (`ownDevice`): the post-quantum passkeys are made there, in its
+// virtual authenticator, and a passkey copied out of an authenticator keeps no PRF secret, so every later approval is made
+// on that same tab, as a person uses the one phone that holds their passkey.
+// Built so far: #1 to #4.
 const J = 'J-wallet-27';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const SIGNING_ORIGIN = stackUrl('customer', 'sign.localhost');
@@ -30,6 +33,16 @@ const BACKUP_KEY = '0x7d729478';
 test.describe.configure({ mode: 'default' });
 test.use({ baseURL: PASSKEY_ORIGIN });
 venueForThisFile(test);
+
+/** The person's own device from #2 on: its tab, and the authenticator that holds their backup post-quantum passkey. */
+let device = null;
+async function ownDevice(browser) {
+  device ??= { page: await browser.newPage({ baseURL: PASSKEY_ORIGIN }), authenticator: null };
+  return device.page;
+}
+test.afterAll(async () => {
+  await device?.page.context().close();
+});
 
 const account = (page) => page.locator('[data-panel="post-quantum"]');
 const passkey = (page, which) => page.locator(`[data-pq-passkey="${which}"]`);
@@ -74,12 +87,13 @@ test(`${J} #1 opens Security, then Post-quantum account: what it does in plain w
 });
 
 test(`${J} #2 turns it on with their passkey, then adds their second passkey as the backup: the account's address and both passkeys able to approve; no backup passkey, or one that gives no PRF, is refused naming why`, async ({
-  page,
+  browser,
   stepPicture,
 }) => {
   test.setTimeout(240_000);
   const { who, owner, credential } = run.read();
   if (!who) throw new Error(`${J} #1 made no person, so this step has no one to act as`);
+  const page = await ownDevice(browser);
   const ledger = await ledgerView(who);
   await signIn(page, who);
   await openPostQuantum(page);
@@ -105,6 +119,7 @@ test(`${J} #2 turns it on with their passkey, then adds their second passkey as 
   // Their second passkey, on another device, is the backup.
   await phone.cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: phone.authenticatorId });
   const second = await virtualAuthenticator(page, 'internal', { prf: true });
+  device.authenticator = second;
   await page.getByRole('button', { name: 'Add my backup passkey', exact: true }).click();
   await expect(passkey(page, 'backup')).toHaveText('Added', { timeout: 60_000 });
   await page.getByRole('link', { name: 'Turn it on', exact: true }).click();
@@ -180,4 +195,103 @@ test(`${J} #3 moves TEST 100 USDC into it: the account's balance as the venue re
   // INTAFACED moved nothing: the ledger posted nothing.
   expect(await ledgerView(who)).toEqual(ledger);
   await stepPicture(page);
+});
+
+test(`${J} #4 starts trading, approving the trading key with one passkey prompt, then places and cancels a TEST order: the order rests and cancels as on their old account; the trading key's expiry; the old trading key, after a new one is approved, is refused`, async ({
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { who, address } = run.read();
+  if (!who || !address) throw new Error(`${J} #2 turned on no account, so this step has no account to trade from`);
+  if (!device?.authenticator) throw new Error(`${J} #2 left no device holding the passkey, so nothing can approve here`);
+  const { page, authenticator } = device;
+  const ledger = await ledgerView(who);
+  // Every passkey prompt answered on this device, wherever it was asked: the app, or the signing page.
+  let prompts = 0;
+  const prompted = () => (prompts += 1);
+  authenticator.cdp.on('WebAuthn.credentialAsserted', prompted);
+  const trading = account(page).locator('[data-pq-trading]');
+  const agents = async () => (await venueRecord(address, '/agents')).value;
+  const openOrders = async () => (await venueRecord(address, '/open-orders')).value;
+
+  /** Start trading: the signing page shows what is approved, one passkey signs it, and the venue lists the key. */
+  async function startTrading(button) {
+    await trading.getByRole('button', { name: button, exact: true }).click();
+    await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
+    const approve = page.locator('[data-panel="pq-approve"]');
+    await expect(approve.locator('[data-pq-approve="account"]')).toHaveText(address);
+    const key = (await approve.locator('[data-pq-approve="key"]').textContent()).toLowerCase();
+    expect(key).toMatch(/^0x[0-9a-f]{40}$/);
+    await expect(approve.locator('[data-pq-approve="until"]')).not.toBeEmpty();
+    await page.getByRole('button', { name: 'Approve with my passkey', exact: true }).click();
+    // The passkey on this device is the backup one: either of the two may approve.
+    await expect(approve.locator('[data-pq-signed-by="backup"]')).toHaveText('Signed by Your backup passkey.', { timeout: 120_000 });
+    await page.getByRole('link', { name: 'Back to the app', exact: true }).click();
+    await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
+    await expect(trading.locator(`[data-pq-trading-key="${key}"] [data-pq-key-status]`)).toHaveText('Approved', { timeout: 60_000 });
+    return key;
+  }
+
+  await openPostQuantum(page);
+  const startedAt = Date.now();
+  const first = await startTrading('Start trading');
+  expect(prompts, 'starting trading asked for one passkey prompt').toBe(1);
+
+  // The trading key's expiry, as the venue lists it: about a working day ahead, the same instant the room shows.
+  const listed = await agents();
+  expect(listed).toEqual([{ address: first, name: 'pq-trading', validUntil: expect.any(String) }]);
+  const until = Date.parse(listed[0].validUntil);
+  expect(until - startedAt).toBeGreaterThan(7 * 3_600_000);
+  expect(until - startedAt).toBeLessThan(9 * 3_600_000);
+  await expect(trading.locator(`[data-pq-trading-key="${first}"] [data-pq-key-until]`)).toHaveAttribute(
+    'data-pq-key-until',
+    new Date(until).toISOString(),
+  );
+
+  // A TEST order from the account, signed by the trading key with no prompt: it rests, as on their old account. A buy
+  // inside the TEST venue's price band around its BTC-USDC book (60000), so it rests and is not refused.
+  const order = trading.locator('[data-pq-order]');
+  await order.getByLabel('Price (USDC)', { exact: true }).fill('59000');
+  await order.getByLabel('Amount', { exact: true }).fill('0.001');
+  await order.getByRole('button', { name: 'Place order', exact: true }).click();
+  await expect(order.locator('[data-pq-order-status="resting"]')).toHaveCount(1, { timeout: 30_000 });
+  const resting = await openOrders();
+  expect(resting).toHaveLength(1);
+  expect(resting[0]).toMatchObject({ symbol: 'BTC-USDC', side: 'buy' });
+  await stepPicture(page);
+
+  // Cancelled, with no prompt: the venue holds no open order for the account.
+  await order.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(order.locator('[data-pq-order-status="cancelled"]')).toHaveCount(1, { timeout: 30_000 });
+  expect(await openOrders()).toEqual([]);
+  expect(prompts, 'the order and its cancel asked for no passkey').toBe(1);
+
+  // A new trading key: approved the same way, and the old one is refused from then on.
+  const second = await startTrading('Start trading with a new key');
+  expect(second).not.toBe(first);
+  expect(prompts).toBe(2);
+  expect((await agents()).map((a) => a.address)).toEqual([second]);
+  await expect(trading.locator(`[data-pq-old-key="${first}"]`)).toHaveText('Replaced: the venue refuses it now');
+  const old = await testVenue('/prepare', {
+    account: { venueId: (await testVenue('/venue')).body.venue.id, owner: address.toLowerCase(), subAccount: null },
+    signer: { role: 'agent', address: first },
+    intent: {
+      kind: 'place_order',
+      symbol: 'BTC-USDC',
+      side: 'buy',
+      type: 'limit',
+      amount: '0.001',
+      price: '59000',
+      timeInForce: 'GTC',
+      reduceOnly: false,
+      clientOrderKey: `${J}-old-key`,
+      builderFee: null,
+    },
+  });
+  expect(old.status).not.toBe(200);
+  expect(JSON.stringify(old.body)).toMatch(/signer_not_authorised/);
+
+  // INTAFACED signed nothing for the account and moved nothing: the ledger posted nothing.
+  expect(await ledgerView(who)).toEqual(ledger);
+  authenticator.cdp.off('WebAuthn.credentialAsserted', prompted);
 });
