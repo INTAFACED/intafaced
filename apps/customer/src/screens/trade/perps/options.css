@@ -149,6 +149,13 @@
 .pdo .lo-chain-controls .lo-select-chev {
   inset-inline-end: 0.7143rem;
 }
+/* Pressed by the pointer, the list draws no keyboard ring, as the reference's list (a key) doesn't; from the keyboard it
+   keeps every ring the kit gives it (issue 13829). */
+.pdo .lo-chain-controls .lo-select-wrap[data-pointer] select:focus-visible {
+  border-color: transparent;
+  outline: none;
+  box-shadow: none;
+}
 
 /* The ticket floats over the desk, where the redesign opens it. */
 .pdo-layer.rd {
