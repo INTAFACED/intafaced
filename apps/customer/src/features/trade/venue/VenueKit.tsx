@@ -477,7 +477,11 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           return submitSigned(answer.actionKey, p, signature, cancel);
         }
         promptedHere.current.add(answer.actionKey);
-        const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(p.typedData) });
+        const signed = await wallet.sign({
+          kind: 'typedData',
+          typedData: walletTypedData(p.typedData),
+          ...(intent.kind === 'approve_builder_fee' ? { purpose: t('Approve our fee') } : {}),
+        });
         if (signed.status === 'rejected') return { kind: 'rejected' };
         if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };
         const signature = { digest: p.digest, signature: signed.signature, signedBy: owner };

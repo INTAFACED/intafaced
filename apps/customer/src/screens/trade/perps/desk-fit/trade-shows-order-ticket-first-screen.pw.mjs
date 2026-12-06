@@ -6,9 +6,8 @@ useDemoNode();
 
 // Issue 13097: the desk opens on Trade, and on a 1920x1080 or 1440x900 computer its order ticket is on the first screen,
 // with nothing scrolled: the side keys, the size, the price and Review, each whole inside the window, inside the ticket's
-// visible body and with nothing over it. A trader who can send an order (here the wallet signs each one, as the venue's
-// status says) sees the ticket first in its column; one with no trading session yet sees the key that starts one above
-// the side, size and price, Review just under them in the same panel.
+// visible body and with nothing over it. A trader whose wallet signs each order (as the venue's status says) and one with no
+// trading session yet see the same ticket first in its column: the session is asked for at the first order.
 for (const [width, height] of [
   [1920, 1080],
   [1440, 900],
@@ -36,9 +35,7 @@ for (const [width, height] of [
         venue.getByRole('button', { name: 'Short', exact: true }),
         venue.getByRole('textbox', { name: /^Size/ }),
         venue.getByRole('textbox', { name: 'Price', exact: true }),
-        signer === 'owner_wallet'
-          ? venue.getByRole('button', { name: 'Review long', exact: true })
-          : ticket.getByTestId('venue-session').getByRole('button', { name: 'Start trading session', exact: true }),
+        venue.getByRole('button', { name: 'Review long', exact: true }),
       ];
       for (const key of keys) await expect(key).toBeVisible();
       await expect(page.getByTestId('perps-floating-ticket')).toHaveCount(0);
