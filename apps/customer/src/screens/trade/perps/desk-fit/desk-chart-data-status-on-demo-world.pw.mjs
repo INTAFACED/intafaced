@@ -103,7 +103,9 @@ for (const [width, height] of [
     }
   });
 
-  test(`desk at ${width}x${height}: a candle feed that stopped reads Down with the last trade, never live`, async ({ page }) => {
+  test(`desk at ${width}x${height}: a candle feed that stopped reads Down, named once with the venue's reason, never live`, async ({
+    page,
+  }) => {
     await openDesk(page, width, height, () => routeCandlesDown(page));
     const chart = page.getByTestId('perps-chart');
     const chip = chart.getByTestId('chart-status');
@@ -111,8 +113,8 @@ for (const [width, height] of [
     await expect(chip).toHaveAttribute('data-feed', 'down');
     await expect(chip).toContainText('Down');
     await expectChipInHead(chart);
-    const banner = chart.getByTestId('chart-banner');
-    await expect(banner).toHaveAttribute('data-kind', 'down');
-    await expect(banner).toContainText('Market data is unavailable. Showing the last candles received. Last trade:');
+    // The read's failure is named once, by the venue's reason, above the chart: no second line repeats it.
+    await expect(chart.getByTestId('venue-read-problem')).toContainText('TEST the venue does not answer');
+    await expect(chart.getByTestId('chart-banner')).toHaveCount(0);
   });
 }

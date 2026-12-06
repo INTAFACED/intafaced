@@ -567,7 +567,8 @@ export function PerpsChart({
               </div>
             ) : null}
             <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
-            <StatusBanner status={data.status} format={statusTime} />
+            {/* A failed candle read is already named just above, with the venue's reason: the chip says Down, no second line. */}
+            {candles.failure ? null : <StatusBanner status={data.status} format={statusTime} />}
             {priceSource.refusal ? (
               <p className="lt-note" role="status" data-testid="perps-chart-source-note" data-code={BASIS_UNPUBLISHED}>
                 {t(`Source refused ${priceSource.refusal.why}`, { source: t(`Source name ${priceSource.refusal.basis}`) })}
