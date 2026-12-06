@@ -125,7 +125,6 @@
     "apps/customer/src/features/public/AuthForm.tsx": 1,
     "apps/customer/src/features/public/FeesPage.tsx": 1,
     "apps/customer/src/features/public/MyTierPage.tsx": 1,
-    "apps/customer/src/features/public/SignUp.tsx": 6,
     "apps/customer/src/features/public/VipApply.tsx": 4,
     "apps/customer/src/features/trade/account/AccountMode.tsx": 1,
     "apps/customer/src/features/trade/Chart.tsx": 26,
