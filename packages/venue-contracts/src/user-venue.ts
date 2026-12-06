@@ -641,6 +641,13 @@ export interface PreparedVenueAction {
   /** Builder fee attached to an order, as the venue will charge it; `null` when none. */
   readonly builderFee: { readonly builder: string; /** Scaled decimal bps, as `maxFeeBps`. */ readonly feeBps: Amount } | null;
   readonly preparedAt: Date;
+  /**
+   * The instant, in milliseconds since 1970 on the venue's own clock, from which the venue never applies these signed
+   * bytes: the end of its nonce window (Hyperliquid: a nonce more than two days older than the block is refused). So a
+   * signed action with no answer that the venue has no record of once this has passed can never land, and is read as
+   * refused. Absent where the venue declares no such window: such an action is never ended by age.
+   */
+  readonly expiresAtMs?: number;
 }
 
 export interface VenueSignature {

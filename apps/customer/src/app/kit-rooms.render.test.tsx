@@ -199,3 +199,46 @@ describe('the Token, mining, launch, marketplace and prediction sections render 
     }
   });
 });
+
+// Issue 13989: person-to-person trading (the board, access, payment methods, offers, orders, the order conversation and
+// the counterparty record) draws only the kit's parts and templates, so the look gate's kit check must find none of its
+// rooms inside the older wrapper; Pay's own sheet reaches it through `.pay-p2p` instead.
+describe('person-to-person trading renders outside the older wrapper', () => {
+  // An address with an alias hands Pay's routes the alias (`/ctc` opens `/p2p`), so the stub names that one.
+  it.each([
+    ['/chat', '/chat'],
+    ['/checkuser', '/checkuser'],
+    ['/ctc', '/p2p'],
+    ['/p2p', '/p2p'],
+    ['/p2p/access', '/p2p/access'],
+    ['/p2p/methods', '/p2p/methods'],
+    ['/p2p/orders', '/uc/order'],
+    ['/p2p/orders/TEST', '/uc/order?tradeId=TEST'],
+    ['/uc/ad', '/uc/ad'],
+    ['/uc/ad/create', '/uc/ad/create'],
+    ['/uc/ad/update', '/uc/ad/update'],
+    ['/uc/order', '/uc/order'],
+  ])('%s', async (path, routed) => {
+    history.replaceState(null, '', path);
+    await act(async () => root.render(<App />));
+    const room = host.querySelector('main [data-testid="room"]');
+    expect(room?.textContent).toBe(routed);
+    expect(room!.closest('.legacy-room, .if-business')).toBeNull();
+    expect(host.querySelector('main .legacy-room, main .if-business')).toBeNull();
+  });
+
+  it("a merchant portal room keeps Pay's own frame, not the desk's", async () => {
+    const room = await open('/pay/merchant');
+    expect(room.closest('.pay-room')).not.toBeNull();
+    expect(room.closest('.desk-room')).toBeNull();
+  });
+});
+
+describe("Pay's sheet reaches person-to-person outside the wrapper", () => {
+  it('every rule that names the wrapper names .pay-p2p beside it', () => {
+    const css = readFileSync(join(import.meta.dirname, '../features/pay/pay.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const wrapper = css.match(/[^{}]*\.if-business[^{}]*\{/g) ?? [];
+    expect(wrapper.length).toBeGreaterThan(0);
+    for (const selector of wrapper) expect(selector).toContain(':is(.pay-room, .if-business, .pay-p2p)');
+  });
+});

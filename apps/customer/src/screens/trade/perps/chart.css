@@ -862,3 +862,19 @@
   justify-content: center;
   inline-size: 2.285714286rem;
 }
+.pdc-date {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+.pdc-date-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+.pdc-date-field {
+  display: grid;
+  gap: 0.25rem;
+}
