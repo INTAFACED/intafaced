@@ -186,14 +186,14 @@ describe("the perp desk's Options layout", () => {
     expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
   });
 
-  it('names each expiry by its date with its days left in brackets, and Today on the day itself', () => {
+  it('J-12921 names each expiry as the redesign\'s list does (S02, "Exp Dec 4 (5D)"): its date, the year only when it isn\'t this one, its days left, and Today on the day itself', () => {
     const labels = () => [...part('chain').querySelector('select')!.options].map((one) => one.textContent);
-    expect(labels()).toEqual(['Dec 25, 2026 (22d)', 'Mar 26, 2027 (113d)']);
+    expect(labels()).toEqual(['Exp Dec 25 (22D)', 'Exp Mar 26, 2027 (113D)']);
     vi.setSystemTime(new Date('2026-12-25T01:00:00Z'));
     act(() => root.unmount());
     root = createRoot(host);
     act(() => root.render(<Desk />));
-    expect(labels()).toEqual(['Dec 25, 2026 (Today)', 'Mar 26, 2027 (91d)']);
+    expect(labels()).toEqual(['Exp Dec 25 (Today)', 'Exp Mar 26, 2027 (91D)']);
   });
 
   it('a contract with TEST figures shows each one labelled, for the side picked; without them it shows dashes', async () => {

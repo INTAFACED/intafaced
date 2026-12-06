@@ -109,14 +109,22 @@
   color: var(--text);
   font: inherit;
 }
+/* The chain's expiry list as the reference draws it: 8 at the start, corners 4, no motion (issue 13829). Its words stop
+   clear of the chevron, as in the redesign's options picture (S02: words 9 to 94 in a 127 list, the chevron's ink ending 13
+   from its end): the end keeps 2rem for the chevron, and a longer name widens the list rather than running under it. */
 .pdo .lo-chain-controls .lo-select-wrap {
-  inline-size: 9rem;
+  inline-size: auto;
+  min-inline-size: 9rem;
 }
-/* The chain's expiry list as the reference draws it: 8 at each side, corners 4, no motion (issue 13829). */
 .pdo .lo-chain-controls .lo-select-wrap select {
-  padding-inline: 0.5714rem;
+  field-sizing: content;
+  min-inline-size: 9rem;
+  padding-inline: 0.5714rem 2rem;
   border-radius: 0.2857rem;
   transition: none;
+}
+.pdo .lo-chain-controls .lo-select-chev {
+  inset-inline-end: 0.7143rem;
 }
 
 /* The ticket floats over the desk, where the redesign opens it. */
