@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { AuthorityEvidence, MarketAdmissionDossier } from '@intafaced/exchange-contract';
 import {
+  assertNoLocalTestLifecycleRows,
   lifecyclePublicationId,
   marketLifecyclePublicationSchema,
   MarketLifecyclePublicationChainError,
@@ -154,4 +155,69 @@ describe('lifecycle publications on Postgres', () => {
       expect(count?.n).toBe(1);
     }
   }, 120_000);
+
+  describe('assertNoLocalTestLifecycleRows boot guard on Postgres (#4612)', () => {
+    async function insertRawPublication(marketId: string, evidenceId: string, payload: unknown): Promise<void> {
+      await listMarket(db!.sql, marketId);
+      await db!.sql`
+        INSERT INTO trade.market_lifecycle_evidence
+          (evidence_id, market_id, evidence_kind, publication, causal_predecessor_id, reconciliation_key, observed_at)
+        VALUES (${evidenceId}, ${marketId}, 'AUTHORITY_DOSSIER', ${JSON.stringify(payload)}::text::jsonb,
+          NULL, ${evidenceId}, '2026-08-24T12:00:00.000Z'::timestamptz)
+      `;
+    }
+
+    it('accepts clean publications including a non-prefix local-test: substring', async () => {
+      const market = 'b4612000-0000-4000-8000-000000000001';
+      const clean = {
+        ...publication(market, 'publish:clean', null),
+        authority: { ...authority, actorId: 'actor:local-test:1' },
+        authoritySubject: 'actor:local-test:1',
+      };
+      await insertRawPublication(market, 'trade.lifecycle.publication:clean', clean);
+      await expect(assertNoLocalTestLifecycleRows(db!.sql, { APP_ENV: 'prod' })).resolves.toBeUndefined();
+    });
+
+    it.each([
+      [
+        'leading tab before local-test: in authority.actorId',
+        (p: MarketLifecyclePublication) => ({ ...p, authority: { ...p.authority, actorId: '\tlocal-test:operator' } }),
+      ],
+      [
+        'leading newline and uppercase LOCAL-TEST: in dossier.dossierId',
+        (p: MarketLifecyclePublication) => ({ ...p, dossier: { ...p.dossier, dossierId: '\n LOCAL-TEST:dossier' } }),
+      ],
+      [
+        'marker only in dossier.approvalRefs',
+        (p: MarketLifecyclePublication) => ({
+          ...p,
+          dossier: { ...p.dossier, approvalRefs: ['approval', '\tlocal-test:approval'] },
+        }),
+      ],
+      [
+        'marker only in nested readiness evidenceRefs',
+        (p: MarketLifecyclePublication) => ({
+          ...p,
+          dossier: { ...p.dossier, riskAndLimits: { status: 'READY' as const, evidenceRefs: ['local-test:risk'] } },
+        }),
+      ],
+      [
+        'marker only in authority.sessionId',
+        (p: MarketLifecyclePublication) => ({ ...p, authority: { ...p.authority, sessionId: 'local-test:session' } }),
+      ],
+      ['marker only in idempotencyKey', (p: MarketLifecyclePublication) => ({ ...p, idempotencyKey: 'local-test:publish:1' })],
+      [
+        'marker only in authorityScope action segment',
+        (p: MarketLifecyclePublication) => ({ ...p, authorityScope: `market:${p.marketId}:\tlocal-test:publish-lifecycle` }),
+      ],
+    ])('refuses stored row with %s outside explicit dev/test', async (_label, mutate) => {
+      const market = 'b4612000-0000-4000-8000-000000000002';
+      const marked = mutate(publication(market, 'publish:marked', null));
+      await insertRawPublication(market, 'trade.lifecycle.publication:marked', marked);
+      await expect(assertNoLocalTestLifecycleRows(db!.sql, { APP_ENV: 'prod' })).rejects.toThrow(/refuses to start.*local-test:/);
+      await expect(assertNoLocalTestLifecycleRows(db!.sql, {})).rejects.toThrow(/refuses to start.*local-test:/);
+      await expect(assertNoLocalTestLifecycleRows(db!.sql, { APP_ENV: 'dev' })).resolves.toBeUndefined();
+      await expect(assertNoLocalTestLifecycleRows(db!.sql, { APP_ENV: 'test' })).resolves.toBeUndefined();
+    });
+  });
 });

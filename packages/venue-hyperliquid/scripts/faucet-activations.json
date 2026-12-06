@@ -1,0 +1,15 @@
+{
+  "maxRunsEver": 2,
+  "activations": [
+    {
+      "runId": 45968013766,
+      "at": "2026-11-27T08:44:29Z",
+      "approval": "project-state decision PR #4093"
+    },
+    {
+      "runId": 45968207935,
+      "at": "2026-11-27T08:45:57Z",
+      "approval": "project-state decision PR #4093"
+    }
+  ]
+}

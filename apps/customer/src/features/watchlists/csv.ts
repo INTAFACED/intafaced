@@ -2,11 +2,12 @@
  * A list as a CSV file, and a CSV file read back into a list. Import adds only symbols the listing offers: each row is judged on
  * its own, so one unknown symbol refuses that row and nothing else. Every number stays the decimal string the feed sent.
  */
+import { MARKET_SYMBOL_PATTERN } from '@intafaced/contracts/market-symbol';
 import type { WatchlistValue } from '@intafaced/contracts/watchlists-preferences';
 import type { MarketRow, TickerRow } from '../../data';
 import { listedSymbol } from './model';
 
-export const EXPORT_HEADER = ['symbol', 'section', 'last', 'change_pct_24h', 'high_24h', 'low_24h', 'volume_24h'] as const;
+const EXPORT_HEADER = ['symbol', 'section', 'last', 'change_pct_24h', 'high_24h', 'low_24h', 'volume_24h'] as const;
 
 /** Largest import file read, in bytes. A bigger file is refused before it is read. */
 export const IMPORT_MAX_BYTES = 256 * 1024;
@@ -108,7 +109,7 @@ export function readImportCsv(text: string, markets: readonly MarketRow[], onLis
     if (index === 0 && value.toLowerCase() === 'symbol') return;
     if (!value) return;
     const shown = value.length > REFUSED_VALUE_MAX ? `${value.slice(0, REFUSED_VALUE_MAX)}…` : value;
-    if (!/^[A-Za-z0-9._-]{1,32}[/-][A-Za-z0-9._:-]{1,32}$/.test(value)) {
+    if (!MARKET_SYMBOL_PATTERN.test(value)) {
       refused.push({ line: index + 1, value: shown, reason: 'not a symbol' });
       return;
     }

@@ -13,6 +13,8 @@ import {
   requireMarketSpreadLimitBps,
   spreadTooWide,
   type ConnectedUserVenue,
+  type PrepareRequest,
+  type UserVenueDoorDeps,
 } from './user-venue-door.js';
 import { attachUserVenueRoutes } from './user-venue-rest.js';
 import { listedTestStore } from './venue-listing-store.js';
@@ -39,6 +41,7 @@ const MARKET: UserVenueMarket = {
   kind: 'spot',
   baseAsset: 'BTC',
   quoteAsset: 'USDC',
+  marginBalance: null,
   orderTypes: ['limit', 'market'],
   timeInForce: ['GTC', 'IOC', 'ALO'],
   marginModes: [],
@@ -113,9 +116,10 @@ function door(
   slippageCapBps: number | null,
   best = { bid: a('59990') as Amount | null, ask: a('60010') as Amount | null },
   spreadLimitBps: number | null = TEST_SPREAD_LIMIT_BPS,
+  instantOrderMaxQuote: Amount | null = null,
 ) {
   const { venue, asked } = stubVenue(best);
-  const d = new UserVenueDoor({
+  const deps: UserVenueDoorDeps & { instantOrderMaxQuote?: Amount | null } = {
     connect: async () => venue,
     appEnv: 'test',
     store: new InMemoryPreparedActionStore(),
@@ -123,12 +127,14 @@ function door(
     builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
     slippageCapBps,
     spreadLimitBps,
+    instantOrderMaxQuote,
     // A labelled TEST close tolerance: 10%, so a reduce-only close is priced.
     closeSlippageBps: 1000,
     now: () => new Date(),
     // Our listing shows the one market these orders use (J-cex-spot-16).
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP', 'BAR-USDC', 'BAR-PERP'], 'stub')),
-  });
+  };
+  const d = new UserVenueDoor(deps);
   return { d, asked };
 }
 
@@ -324,6 +330,24 @@ describe('POST /api/v1/venue/preview and /prepare answer the protection refusals
     expect(res.statusCode).toBe(422);
     expect(res.json()).toMatchObject({ code: 'InvalidOrder', intafacedCode: 'trade.venue.price_outside_protection' });
   });
+
+  it("the trader's slippage and an instant send travel on /prepare", async () => {
+    await mount(50);
+    // Inside the owner's 50 bps (60310), past the trader's 10 bps (60070).
+    const tight = await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/prepare',
+      payload: { owner, signer, intent: wire(order({ price: a('60200') })), slippageBps: 10 },
+    });
+    expect(tight.json()).toMatchObject({ intafacedCode: 'trade.venue.price_outside_protection' });
+    // This door's owner value for the largest instant order is blank: an instant send refuses.
+    const instant = await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/prepare',
+      payload: { owner, signer, intent: wire(order({ type: 'limit', timeInForce: 'GTC', price: a('60000') })), instant: true },
+    });
+    expect(instant.json()).toMatchObject({ intafacedCode: 'trade.instant_cap_unset' });
+  });
 });
 
 describe('unpublished venue rules are left to the venue, while blank owner values still refuse (J-cex-spot-04 #6, project-state decision PR #4036)', () => {
@@ -355,5 +379,70 @@ describe('unpublished venue rules are left to the venue, while blank owner value
     );
     expect(await refusal(() => d.preview(principal, owner, order({ symbol: 'BAR-PERP', price: a('62000') })))).toBe('passed');
     expect(asked.previews).toBe(2);
+  });
+});
+
+// The owner's largest instant order, which the trader may lower, and the trader's own slippage inside the owner's cap. TEST.
+/** A prepare carrying the trader's instant send, own instant cap and own slippage. */
+const prep = (d: UserVenueDoor, req: PrepareRequest & { instant?: boolean; instantMaxQuote?: string; slippageBps?: number }) =>
+  d.prepare(principal, req);
+
+describe('an instant order is held to the largest instant order', () => {
+  const BOOK = { bid: a('59990') as Amount | null, ask: a('60010') as Amount | null };
+  // A labelled TEST owner value: 5000 USDC of quote.
+  const TEST_INSTANT_MAX = a('5000');
+  const limit = (amount: string) => order({ type: 'limit', timeInForce: 'GTC', price: a('60000'), amount: a(amount) });
+
+  it('an instant order worth more than the owner value refuses trade.instant_over_cap and nothing is prepared; at the value, or reviewed, it passes', async () => {
+    const { d, asked } = door(50, BOOK, TEST_SPREAD_LIMIT_BPS, TEST_INSTANT_MAX);
+    // 0.1 × 60000 = 6000 > 5000.
+    expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.1'), instant: true }))).toBe('trade.instant_over_cap');
+    expect(asked.prepares).toBe(0);
+    // 0.0833 × 60000 = 4998 ≤ 5000.
+    expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.0833'), instant: true }))).toBe('passed');
+    // The same large order through the review is not an instant order.
+    expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.1') }))).toBe('passed');
+    expect(asked.prepares).toBe(2);
+  });
+
+  it('a blank owner value refuses every instant order trade.instant_cap_unset; a reviewed order still passes', async () => {
+    const { d, asked } = door(50, BOOK, TEST_SPREAD_LIMIT_BPS, null);
+    expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.0001'), instant: true }))).toBe('trade.instant_cap_unset');
+    expect(asked.prepares).toBe(0);
+    expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.0001') }))).toBe('passed');
+  });
+
+  it("the trader's own lower cap holds; one above the owner value never raises it", async () => {
+    const { d } = door(50, BOOK, TEST_SPREAD_LIMIT_BPS, TEST_INSTANT_MAX);
+    // 0.02 × 60000 = 1200: inside the owner's 5000, past the trader's 1000.
+    expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.02'), instant: true, instantMaxQuote: '1000' }))).toBe(
+      'trade.instant_over_cap',
+    );
+    expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.016'), instant: true, instantMaxQuote: '1000' }))).toBe('passed');
+    // 6000 is past the owner's 5000 even with the trader asking for 10000.
+    expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.1'), instant: true, instantMaxQuote: '10000' }))).toBe(
+      'trade.instant_over_cap',
+    );
+    expect(await refusal(() => prep(d, { owner, signer, intent: limit('0.01'), instant: true, instantMaxQuote: '0' }))).toBe(
+      'trade.instant_cap_invalid',
+    );
+  });
+});
+
+describe("a market order is bounded by the trader's own slippage inside the owner's cap", () => {
+  it('a tighter trader slippage bounds the worst price; one above the owner cap refuses trade.slippage_above_cap', async () => {
+    const { d, asked } = door(50);
+    // The owner's 50 bps bound is 60310; the trader's 10 bps bound is 60010 × 1.001 = 60070.01, rounded down to 60070.
+    expect(await refusal(() => prep(d, { owner, signer, intent: order({ price: a('60200') }), slippageBps: 10 }))).toBe(
+      'trade.venue.price_outside_protection',
+    );
+    expect(await refusal(() => prep(d, { owner, signer, intent: order({ price: a('60070') }), slippageBps: 10 }))).toBe('passed');
+    expect(await refusal(() => prep(d, { owner, signer, intent: order({ price: a('60070') }), slippageBps: 60 }))).toBe(
+      'trade.slippage_above_cap',
+    );
+    expect(await refusal(() => prep(d, { owner, signer, intent: order({ price: a('60070') }), slippageBps: 0 }))).toBe(
+      'trade.slippage_invalid',
+    );
+    expect(asked.prepares).toBe(1);
   });
 });

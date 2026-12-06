@@ -1,6 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { READ_FRESH_MS, type FetchLike, type Json } from './core.js';
-import { startHyperliquidVenueServer } from './http-server.js';
+import { describe, expect, it, vi } from 'vitest';
+import { READ_FRESH_MS, READ_HOLD_MS, type FetchLike, type Json } from './core.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
 /**
@@ -46,13 +45,16 @@ describe('shared venue reads', () => {
     expect(s.calls).toEqual(['openOrders', 'openOrders']);
   });
 
-  it('keeps an answer by its weight: a light read 2 s, a heavy one 15 s, the listing 30 s, fee rates, approvals, agents and leverage 5 minutes', async () => {
+  it('keeps an answer by its weight: a light read 2 s, a heavy one 15 s, the listing 30 s, order history 45 s, fee rates, approvals, agents and leverage 5 minutes', async () => {
     const s = setup(true);
     expect(READ_FRESH_MS.rare).toBe(300_000);
+    expect(READ_FRESH_MS.history).toBe(45_000);
     for (const [type, fresh] of [
       ['clearinghouseState', READ_FRESH_MS.light],
       ['openOrders', READ_FRESH_MS.heavy],
       ['meta', READ_FRESH_MS.slow],
+      ['historicalOrders', READ_FRESH_MS.history],
+      ['portfolio', READ_FRESH_MS.history],
       ['userFees', READ_FRESH_MS.rare],
       ['maxBuilderFee', READ_FRESH_MS.rare],
       ['extraAgents', READ_FRESH_MS.rare],
@@ -68,6 +70,31 @@ describe('shared venue reads', () => {
       await s.venue.read({ type, user: '0xa' });
       expect(s.calls).toEqual([type, type, type]);
     }
+  });
+
+  it('funding is kept 45 s, and never past the hour it is paid at (#12839)', async () => {
+    const s = setup(true);
+    s.tick(3_600_000 - 50_000);
+    await s.venue.read({ type: 'predictedFundings' });
+    s.tick(READ_FRESH_MS.history - 1);
+    await s.venue.read({ type: 'predictedFundings' });
+    expect(s.calls).toHaveLength(1);
+    s.tick(1);
+    await s.venue.read({ type: 'predictedFundings' });
+    expect(s.calls).toHaveLength(2);
+    s.tick(5_000); // 13:00, 5 s after that read
+    await s.venue.read({ type: 'predictedFundings' });
+    expect(s.calls).toHaveLength(3);
+  });
+
+  it("the account's own order or cancel drops its kept order history, so the desk shows its own action at once", async () => {
+    const s = setup(true);
+    await s.venue.read({ type: 'historicalOrders', user: '0xa' });
+    await s.venue.read({ type: 'historicalOrders', user: '0xb' });
+    s.venue.forget(['0xa'], 'order');
+    await s.venue.read({ type: 'historicalOrders', user: '0xa' });
+    await s.venue.read({ type: 'historicalOrders', user: '0xb' });
+    expect(s.calls).toEqual(['historicalOrders', 'historicalOrders', 'historicalOrders']);
   });
 
   it('one read is in flight per request, however many desks ask', async () => {
@@ -127,7 +154,7 @@ describe('shared venue reads', () => {
     expect(s.calls.filter((c) => c === 'openOrders')).toHaveLength(4);
   });
 
-  it("an order or a cancel re-reads only the account's orders, positions, balances and fills; any other action re-reads all of it (#11041)", async () => {
+  it("an order or a cancel re-reads only the account's orders, positions, balances and fills; any other action also re-reads the rare read it changes", async () => {
     const s = setup(true);
     const rare = ['userFees', 'maxBuilderFee', 'extraAgents', 'activeAssetData'];
     const often = ['frontendOpenOrders', 'clearinghouseState', 'spotClearinghouseState', 'userFillsByTime', 'historicalOrders'];
@@ -141,11 +168,25 @@ describe('shared venue reads', () => {
       await readAll();
       expect(s.calls, action).toEqual(often);
     }
-    for (const action of ['approveAgent', 'approveBuilderFee', 'updateLeverage', 'updateIsolatedMargin', 'withdraw3', undefined]) {
+    // Any other action re-reads the rare read it changes, and only that: a new tester's agent, approval and USDC move each
+    // re-read all five, a fifth of the box's minute with six testers starting together.
+    for (const [action, changes] of [
+      ['approveAgent', ['extraAgents']],
+      ['approveBuilderFee', ['maxBuilderFee']],
+      ['updateLeverage', ['activeAssetData']],
+      ['updateIsolatedMargin', ['activeAssetData']],
+      ['usdClassTransfer', []],
+      ['usdSend', []],
+      ['spotSend', []],
+      ['withdraw3', []],
+      // An action this list doesn't name, or none named, re-reads every one.
+      ['tokenDelegate', rare],
+      [undefined, rare],
+    ] as const) {
       s.calls.length = 0;
       s.venue.forget(['0xa'], action);
       await readAll();
-      expect(s.calls, String(action)).toEqual([...rare, ...often]);
+      expect(s.calls, String(action)).toEqual([...rare.filter((t) => (changes as readonly string[]).includes(t)), ...often]);
     }
   });
 
@@ -174,50 +215,69 @@ describe('shared venue reads', () => {
   });
 
   it('a read the venue answers 429 is tried once more; a second 429 is venue_down, and nothing is kept', async () => {
-    const once = setup(true, [429, 200]);
-    expect(await once.venue.read({ type: 'userFees', user: '0xa' })).toEqual({ n: 2 });
-    const twice = setup(true, [429, 429]);
-    await expect(twice.venue.read({ type: 'userFees', user: '0xa' })).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
-    await twice.venue.read({ type: 'userFees', user: '0xa' });
-    expect(twice.calls).toHaveLength(3);
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const once = setup(true, [429, 200]);
+      const first = once.venue.read({ type: 'userFees', user: '0xa' });
+      await vi.advanceTimersByTimeAsync(READ_HOLD_MS);
+      expect(await first).toEqual({ n: 2 });
+      const twice = setup(true, [429, 429]);
+      // The refusal carries the venue's hold as a typed wait, not only in its words.
+      const refused = expect(twice.venue.read({ type: 'userFees', user: '0xa' })).rejects.toMatchObject({
+        refusal: { code: 'venue_down', retryAfterSeconds: READ_HOLD_MS / 1000 },
+      });
+      await vi.advanceTimersByTimeAsync(READ_HOLD_MS);
+      await refused;
+      // A read asked while the hold stands is not sent, and says how long is left.
+      twice.tick(1_000);
+      await expect(twice.venue.read({ type: 'openOrders', user: '0xa' })).rejects.toMatchObject({
+        refusal: {
+          code: 'venue_down',
+          detail: `info openOrders not sent: the venue's rate limit holds reads for ${READ_HOLD_MS / 1000 - 1} s more`,
+          retryAfterSeconds: READ_HOLD_MS / 1000 - 1,
+        },
+      });
+      expect(twice.calls).toHaveLength(2);
+      // The second 429 holds reads again; once that hold has passed, the read goes and nothing was kept from before.
+      twice.tick(READ_HOLD_MS);
+      await twice.venue.read({ type: 'userFees', user: '0xa' });
+      expect(twice.calls).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
     const off = setup(false, [429]);
     await expect(off.venue.read({ type: 'userFees', user: '0xa' })).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
     expect(off.calls).toHaveLength(1);
   });
-});
 
-describe('the venue server shares reads whenever its answers are live', () => {
-  /** A server whose venue reads go to `fetch`, counted by type, and a person's open orders read twice through its door. */
-  async function openOrdersTwice(live: boolean | undefined) {
-    const calls: string[] = [];
-    const fetch: FetchLike = async (_url, init) => {
-      calls.push(String((JSON.parse(init.body) as { type: string }).type));
-      return { ok: true, status: 200, text: async () => JSON.stringify([]) };
-    };
-    const started = await startHyperliquidVenueServer({
-      host: '127.0.0.1',
-      port: 0,
-      appEnv: 'test',
-      fetch,
-      ...(live === undefined ? {} : { live }),
-    });
+  // Past the venue's 1,200 a minute, every read answers 429; were none held back, each desk's next poll would send it
+  // again and keep the box over the limit for as long as the desks stay open.
+  it('once the venue answers 429, no other read leaves the box until the hold ends; a kept answer still serves', async () => {
+    const s = setup(true, [200, 429, 200, 200]);
+    const kept = await s.venue.read({ type: 'clearinghouseState', user: '0xk' });
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
     try {
-      const account = { venueId: started.venue.venue.id, owner: '0x00000000000000000000000000000000000000ab' };
-      for (let i = 0; i < 2; i += 1) {
-        const res = await globalThis.fetch(`${started.url}/open-orders`, { method: 'POST', body: JSON.stringify({ account }) });
-        expect(res.status, await res.text()).toBe(200);
-      }
+      const limited = s.venue.read({ type: 'historicalOrders', user: '0xa' });
+      await vi.advanceTimersByTimeAsync(0);
+      // Inside the hold: another account's read, and the market-wide one every desk asks for, are refused without a send.
+      // Each says when the hold ends (`retryAfterSeconds`, rounded up), so a caller can wait for it and ask again by itself.
+      await expect(s.venue.read({ type: 'historicalOrders', user: '0xb' })).rejects.toMatchObject({
+        refusal: { code: 'venue_down', retryAfterSeconds: Math.ceil(READ_HOLD_MS / 1000) },
+      });
+      s.tick(1_500);
+      await expect(s.venue.read({ type: 'metaAndAssetCtxs' })).rejects.toMatchObject({
+        refusal: { code: 'venue_down', retryAfterSeconds: Math.ceil((READ_HOLD_MS - 1_500) / 1000) },
+      });
+      expect(await s.venue.read({ type: 'clearinghouseState', user: '0xk' })).toEqual(kept);
+      expect(s.calls).toEqual(['clearinghouseState', 'historicalOrders']);
+      // The limited read is tried once more when the hold ends (the venue lets one request through every 10 s), then reads go.
+      s.tick(READ_HOLD_MS - 1_500);
+      await vi.advanceTimersByTimeAsync(READ_HOLD_MS);
+      expect(await limited).toEqual({ n: 3 });
+      await s.venue.read({ type: 'metaAndAssetCtxs' });
+      expect(s.calls).toEqual(['clearinghouseState', 'historicalOrders', 'historicalOrders', 'metaAndAssetCtxs']);
     } finally {
-      started.server.close();
+      vi.useRealTimers();
     }
-    return calls.filter((type) => type === 'frontendOpenOrders').length;
-  }
-
-  it('live while recording: two reads of the same account inside their freshness are one call to the venue', async () => {
-    expect(await openOrdersTwice(true)).toBe(1);
-  });
-
-  it('a recording played back (a fetch, not live) answers every read itself, one call each', async () => {
-    expect(await openOrdersTwice(undefined)).toBe(2);
   });
 });

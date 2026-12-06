@@ -14,6 +14,7 @@ import { feeDiscountLadderSchema, tokenAccessSchema } from '@intafaced/contracts
 import { TOKEN_ACCESS_OF, TOKEN_FEE_DISCOUNT_GET } from '@intafaced/contracts/token-procedures';
 import { feeTokenTermsSchema, publishedFeeTokenSchema } from '@intafaced/contracts/trade-desk-reads';
 import type { z } from 'zod';
+import { isHiddenPath } from '../../../app/feature-registry';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Fetcher } from '../../../data/poll';
 import type { Loadable } from '../../../data/types';
@@ -38,7 +39,8 @@ export const feeTokenFetcher =
     const published = await api.rest('/fees/published', publishedFeeTokenSchema, { signal });
     if (!published.ok && published.code !== FEE_SCHEDULE_BLANK) return published;
     const terms = published.ok ? (published.data.feeToken ?? null) : null;
-    if (!terms || !signedIn) return { ok: true, data: { terms, access: null, accessRefused: null, ladder: null } };
+    if (!terms || !signedIn || isHiddenPath('/token'))
+      return { ok: true, data: { terms, access: null, accessRefused: null, ladder: null } };
     const [access, ladder] = await Promise.all([
       api.call(TOKEN_ACCESS_OF, undefined, { signal, accept: (access) => tokenAccessSchema.safeParse(access).success }),
       api.call(TOKEN_FEE_DISCOUNT_GET, undefined, { signal, accept: (row) => feeDiscountLadderSchema.safeParse(row).success }),

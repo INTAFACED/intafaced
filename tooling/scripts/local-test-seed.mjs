@@ -839,7 +839,13 @@ function homeDeps(plan) {
       return {
         edge: ctx.edge,
         founder: { handle: pair.a.op.handle, userId: userIdOf(pair.a.op.handle), token: pair.a.token },
-        sender: { handle: pair.b.op.handle, userId: userIdOf(pair.b.op.handle), token: pair.b.token },
+        sender: {
+          handle: pair.b.op.handle,
+          userId: userIdOf(pair.b.op.handle),
+          token: pair.b.token,
+          totp: () => gates.founderTotp(ctx, 'b', pair.b.op.totpSecret),
+          totpRefused: () => gates.founderStepRefused(ctx, 'b'),
+        },
         async draftNotice(input, key) {
           const res = await ctx.edge.mutate(
             'notify',

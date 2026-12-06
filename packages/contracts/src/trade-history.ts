@@ -15,11 +15,20 @@ export const historyKindSchema = z.enum(HISTORY_KINDS);
 
 export const HISTORY_SCHEMA_VERSION = '1' as const;
 export const HISTORY_PROVENANCE = "this venue's own matching sequence" as const;
+/**
+ * The files of a market on the outside venue we route to (the launch desk, our own book off): its public prints and book
+ * as svc-trade read and kept them, numbered in the order it first read each.
+ */
+export const HISTORY_VENUE_PROVENANCE = "the venue's public prints and book, as INTAFACED read them" as const;
+/** Where a file's rows come from: our own book's matching sequence, or the outside venue's public prints and book. */
+export type HistorySource = 'own_book' | 'venue';
 
 /** Refused when TRADE_HISTORY_BOOK_INTERVAL_MS is blank and book snapshot datasets are requested or built. */
 export const TRADE_HISTORY_BOOK_INTERVAL_UNSET = 'trade.history_book_interval_unset' as const;
 /** Refused with 404 when a dataset id does not exist. */
 export const TRADE_HISTORY_DATASET_NOT_FOUND = 'trade.history_dataset_not_found' as const;
+/** Refused when a correction names a venue file: the file exists, but it is the venue's record as read and is never corrected. */
+export const TRADE_HISTORY_VENUE_FILE_NOT_CORRECTED = 'trade.history_venue_file_not_corrected' as const;
 
 export const historyGapSchema = z.object({
   fromSequence: z.number().int(),

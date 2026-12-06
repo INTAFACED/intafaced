@@ -370,6 +370,7 @@ impl World {
             history: &self.history,
             closes: &self.closes,
             fees: &NoFees,
+            partner: &super::service::NotHeld,
             now: Instant(self.now),
         }
     }

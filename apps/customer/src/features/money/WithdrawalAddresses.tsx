@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Button, EmptyState, Failure, Loading, Page } from '../../shared/ui';
-import type { Resource } from '../../shared/resource';
+import { useResource, type Resource } from '../../shared/resource';
+import type { ApiClient, ApiResult } from '../../shared/api';
 import { useSession } from '../session';
 import { date, type ActionSpec, useBankRecord } from './components';
 import { type Destination, type DestinationCheck, type DestinationReadiness, type WithdrawAsset } from './contracts';
@@ -217,30 +218,18 @@ export function readinessWords(
  * (`ramps.destinations.readiness`), with the lock and cooling-off rules its send path applies. A new address is refused
  * with the time its cooling-off ends and a locked account with the lock. Nothing is sent from here.
  */
-export function UseAddress({ row, onClose, onApproved }: { row: Destination; onClose: () => void; onApproved?: () => void }) {
+function UseAddress({ row, onClose, onApproved }: { row: Destination; onClose: () => void; onApproved?: () => void }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
-  const [answer, setAnswer] = useState<DestinationReadiness | null>(null);
+  const readiness = useResource(
+    () => api.call(BANK_RAMPS_DESTINATIONS_READINESS, { destinationId: row.destinationId }),
+    `destination-readiness:${row.destinationId}`,
+  );
+  const answer: DestinationReadiness | null = readiness.resource.status === 'ready' ? readiness.resource.data : null;
   // The refusal's code, or '' when the bank gave none; worded at render, in the language shown then.
-  const [failed, setFailed] = useState<string | null>(null);
+  const failed = readiness.resource.status === 'failed' ? (readiness.resource.failure.code ?? '') : null;
   // Approved here: the waiting answer no longer stands, and the approval says what happens next.
   const [approvedHere, setApprovedHere] = useState(false);
-  useEffect(() => {
-    let live = true;
-    api
-      .call(BANK_RAMPS_DESTINATIONS_READINESS, { destinationId: row.destinationId })
-      .then((result) => {
-        if (!live) return;
-        if (result.ok) setAnswer(result.data);
-        else setFailed(result.code ?? '');
-      })
-      .catch(() => {
-        if (live) setFailed('');
-      });
-    return () => {
-      live = false;
-    };
-  }, [api, row.destinationId]);
   const problem = failed === null ? null : (moneyRefusalWords(failed) ?? t('aUseFailed'));
   const words = answer ? readinessWords(answer, row.label ?? shortenAddress(row.ref), t) : null;
   return (
@@ -381,7 +370,7 @@ function approvalMailWords(code: string | undefined, t: ReturnType<typeof withdr
  * the account. The answer says the link was asked for and until when it works, never that it arrived. Asking again
  * replaces the open link, so only the newest email works.
  */
-export function ApprovalMail({ destinationId, openUntil }: { destinationId: string; openUntil: string | null }) {
+function ApprovalMail({ destinationId, openUntil }: { destinationId: string; openUntil: string | null }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
   const [busy, setBusy] = useState(false);
@@ -418,6 +407,11 @@ export function ApprovalMail({ destinationId, openUntil }: { destinationId: stri
 }
 
 type ProofOffer = { proofId: string; message: string; expiresAt: string };
+type ProofStart = Promise<ApiResult<ProofOffer>>;
+
+/** Asks the bank for a message to sign for one saved address: the person's press of Prove, or of Start again, asks. */
+const startProof = (api: ApiClient, destinationId: string): ProofStart =>
+  api.call(BANK_RAMPS_DESTINATIONS_OWNERSHIP_START, { destinationId });
 
 /**
  * Prove a saved wallet by signing (W-withdraw-17). Opening it asks the bank for a message naming the address; the
@@ -425,17 +419,28 @@ type ProofOffer = { proofId: string; message: string; expiresAt: string };
  * only: signing proves control of the wallet, and nothing here changes where money goes. A wrong wallet, a lapsed
  * message or text that is not a signature is refused in the customer's words, and the message stays to sign again.
  */
-export function ProveOwnership({ row, onProved, onClose }: { row: Destination; onProved: () => void; onClose: () => void }) {
+function ProveOwnership({
+  row,
+  started,
+  onProved,
+  onClose,
+}: {
+  row: Destination;
+  /** The ask the press of Prove made for this row's message. */
+  started: ProofStart;
+  onProved: () => void;
+  onClose: () => void;
+}) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
-  const [offer, setOffer] = useState<ProofOffer | null>(null);
   const [signature, setSignature] = useState('');
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [said, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [provedUntil, setProvedUntil] = useState<string | null>(null);
-  // One offer per opening, also when a development render mounts the panel twice.
-  const asked = useRef(false);
+  // One offer per press, also when a development render mounts the panel twice: the panel only reads the ask's answer.
+  const [ask, setAsk] = useState({ turn: 0, started });
+  const asked = useResource(() => ask.started, `wallet-proof:${row.destinationId}:${ask.turn}`);
   const address = shortenAddress(row.ref);
   const words = (code: string | undefined) => {
     switch (code) {
@@ -454,25 +459,17 @@ export function ProveOwnership({ row, onProved, onClose }: { row: Destination; o
         return moneyRefusalWords(code) ?? t('aProveFailed');
     }
   };
+  const offer = asked.resource.status === 'ready' ? asked.resource.data : null;
+  const problem = said ?? (asked.resource.status === 'failed' ? words(asked.resource.failure.code) : null);
   const [lapsed, setLapsed] = useState(false);
   // While an offer is open the bank answers the same one again, so asking twice is harmless.
   const start = () => {
     setProblem(null);
     setLapsed(false);
-    setOffer(null);
     setSignature('');
-    void api
-      .call(BANK_RAMPS_DESTINATIONS_OWNERSHIP_START, { destinationId: row.destinationId })
-      .then((answer) => (answer.ok ? setOffer(answer.data) : setProblem(words(answer.code))))
-      .catch(() => setProblem(t('aProveFailed')));
+    const again = startProof(api, row.destinationId);
+    setAsk((current) => ({ turn: current.turn + 1, started: again }));
   };
-  useEffect(() => {
-    if (asked.current) return;
-    asked.current = true;
-    start();
-    // Asked once for the row this panel opened on.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   async function verify(event: FormEvent) {
     event.preventDefault();
     if (!offer || busy || !signature.trim()) return;
@@ -565,7 +562,7 @@ const EMPTY: Draft = { label: '', assetId: '', network: '', address: '', tag: ''
  * What is wrong with a draft, field by field, before anything is sent. The bank checks the same rules again; this only
  * stops a mistyped entry from costing a confirmation code.
  */
-export function draftProblems(draft: Draft, assets: readonly WithdrawAsset[]) {
+function draftProblems(draft: Draft, assets: readonly WithdrawAsset[]) {
   const asset = assets.find((a) => a.assetId === draft.assetId);
   const label = checkLabel(draft.label.trim());
   const address = checkAddress(draft.address);
@@ -827,7 +824,7 @@ export function WithdrawalAddresses({ open }: { open?: (spec: ActionSpec) => voi
   const book = useBankRecord(BANK_RAMPS_DESTINATIONS_LIST, undefined);
   const [removing, setRemoving] = useState<Destination | null>(null);
   const [removed, setRemoved] = useState<string | null>(null);
-  const [proving, setProving] = useState<Destination | null>(null);
+  const [proving, setProving] = useState<{ row: Destination; started: ProofStart } | null>(null);
   const [using, setUsing] = useState<Destination | null>(null);
   // Renaming changes only the label (`bank:write`), so it needs no confirmation.
   const rename = open
@@ -862,12 +859,20 @@ export function WithdrawalAddresses({ open }: { open?: (spec: ActionSpec) => voi
               setRemoved(null);
               setRemoving(row);
             }}
-            onProve={(row) => setProving(row)}
+            onProve={(row) => setProving({ row, started: startProof(api, row.destinationId) })}
             onUse={(row) => setUsing(row)}
           />
           {using && <UseAddress key={using.destinationId} row={using} onClose={() => setUsing(null)} onApproved={book.reload} />}
           {removed && <p role="status">{t('aRemoved', { label: removed })}</p>}
-          {proving && <ProveOwnership key={proving.destinationId} row={proving} onProved={book.reload} onClose={() => setProving(null)} />}
+          {proving && (
+            <ProveOwnership
+              key={proving.row.destinationId}
+              row={proving.row}
+              started={proving.started}
+              onProved={book.reload}
+              onClose={() => setProving(null)}
+            />
+          )}
         </DepthPanel>
         <DepthPanel title={t('aAddTitle')}>
           <AddForm onSaved={book.reload} />

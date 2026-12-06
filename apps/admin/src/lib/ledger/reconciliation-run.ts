@@ -1,4 +1,4 @@
-import { codeInText, explainRefusal, isKnownCode } from '@/lib/refusal-copy';
+import { codeInText, explainRefusal, isKnownCode, type RefusalView } from '@/lib/refusal-copy';
 import { upstreamCodeOf } from '@/lib/founder-session';
 import type { ExecuteReply } from '@/lib/approval-types';
 import { RECONCILIATION_LIFECYCLE_MOVES, type ReconciliationLifecycle } from '@intafaced/contracts/ledger-reconciliation';
@@ -7,7 +7,9 @@ import { STATE_LABELS, describeRun, parseControlRun, parseControlView } from './
 /** What the treasury hop to svc-edge brought back (`sendTreasuryControl`). Pure, so each case is a test. */
 export type RunAnswer =
   | { readonly reached: true; readonly status: number; readonly body: unknown }
-  | { readonly reached: false; readonly sent: boolean; readonly detail: string };
+  | { readonly reached: false; readonly sent: true; readonly detail: string }
+  /** Nothing went out: `refusal` says why (a missing setting, or the credential is another founder's) and `status` answers it. */
+  | { readonly reached: false; readonly sent: false; readonly detail: string; readonly refusal: RefusalView; readonly status: number };
 
 /** svc-ledger's answer to a lifecycle move. A 2xx counts only when it is the control asked for, in the state the move lands in. */
 export function decodeLifecycleExecute(answer: RunAnswer, controlId: string, lifecycle: ReconciliationLifecycle): ExecuteReply {
@@ -33,9 +35,7 @@ export function decodeRunExecute(answer: RunAnswer, controlId: string): ExecuteR
 
 function refusalOf(answer: RunAnswer): ExecuteReply {
   if (!answer.reached) {
-    return answer.sent
-      ? { ok: false, refusal: explainRefusal(null, 0, true) }
-      : { ok: false, refusal: explainRefusal('admin.ledger_unconfigured', 503, false) };
+    return answer.sent ? { ok: false, refusal: explainRefusal(null, 0, true) } : { ok: false, refusal: answer.refusal };
   }
   // Identity's approval refusals travel inside svc-ledger's message; every other code is read the way the other ledger routes read it.
   const message = answer.body && typeof answer.body === 'object' ? (answer.body as Record<string, unknown>).message : null;

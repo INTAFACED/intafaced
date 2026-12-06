@@ -43,6 +43,8 @@ import {
   type DeskLayoutsValue,
 } from './desk-layouts.js';
 import { CHART_TEMPLATES_NAMESPACE, parseChartTemplates, type ChartTemplatesValue } from './chart-templates.js';
+import { DESK_SETTINGS_NAMESPACE, parseDeskSettings, type DeskSettingsValue } from './desk-settings.js';
+import { FAVORITES_NAMESPACE, parseFavorites, type FavoritesValue } from './favorites.js';
 import {
   PREFERENCES_CLIENT_ID_UNSET,
   PREFERENCES_IDEMPOTENCY_CONFLICT,
@@ -70,7 +72,9 @@ export type PreferenceNamespace =
   | typeof TOKEN_WATCHLIST_NAMESPACE
   | typeof ADDRESS_WATCHES_NAMESPACE
   | typeof DESK_LAYOUTS_NAMESPACE
-  | typeof CHART_TEMPLATES_NAMESPACE;
+  | typeof CHART_TEMPLATES_NAMESPACE
+  | typeof DESK_SETTINGS_NAMESPACE
+  | typeof FAVORITES_NAMESPACE;
 export type PreferenceValue =
   | TradeViewsValue
   | AccountDisplayValue
@@ -82,7 +86,9 @@ export type PreferenceValue =
   | TokenWatchlistValue
   | AddressWatchesValue
   | DeskLayoutsValue
-  | ChartTemplatesValue;
+  | ChartTemplatesValue
+  | DeskSettingsValue
+  | FavoritesValue;
 
 /** Owner-published settings a value is checked against. Blank means nothing is listed. */
 export type PreferenceSettings = {
@@ -117,7 +123,9 @@ export type PreferenceView =
   | { readonly namespace: typeof TOKEN_WATCHLIST_NAMESPACE; readonly version: number; readonly value: TokenWatchlistValue | null }
   | { readonly namespace: typeof ADDRESS_WATCHES_NAMESPACE; readonly version: number; readonly value: AddressWatchesValue | null }
   | { readonly namespace: typeof DESK_LAYOUTS_NAMESPACE; readonly version: number; readonly value: DeskLayoutsValue | null }
-  | { readonly namespace: typeof CHART_TEMPLATES_NAMESPACE; readonly version: number; readonly value: ChartTemplatesValue | null };
+  | { readonly namespace: typeof CHART_TEMPLATES_NAMESPACE; readonly version: number; readonly value: ChartTemplatesValue | null }
+  | { readonly namespace: typeof DESK_SETTINGS_NAMESPACE; readonly version: number; readonly value: DeskSettingsValue | null }
+  | { readonly namespace: typeof FAVORITES_NAMESPACE; readonly version: number; readonly value: FavoritesValue | null };
 
 type StoredResult = {
   outcome: 'stored' | 'conflict';
@@ -170,6 +178,8 @@ const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
       checkDeskLayoutGrowth(next as DeskLayoutsValue, stored as DeskLayoutsValue | null, settings.deskLayouts ?? NO_DESK_LAYOUT_LIMITS),
   },
   [CHART_TEMPLATES_NAMESPACE]: { shape: (value) => parseChartTemplates(value) },
+  [DESK_SETTINGS_NAMESPACE]: { shape: (value) => parseDeskSettings(value) },
+  [FAVORITES_NAMESPACE]: { shape: (value) => parseFavorites(value) },
 };
 
 /** Every namespace the door stores. The database's `user_preferences_namespace_check` must allow exactly these. */

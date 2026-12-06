@@ -183,6 +183,15 @@ function conflict(what: string): never {
   throw new OpsError(OPS_IDEMPOTENCY_CONFLICT, `This idempotency key was already used for a different ${what}.`);
 }
 
+type GroupOf = Pick<GroupInput, 'ruleId' | 'labels'>;
+type SendOf = SendInput & { readonly group: GroupOf | null };
+
+function sendFingerprint(input: SendOf, action: 'channel.tested' | 'grouping.sent'): string {
+  const { group } = input;
+  const base = { op: action, key: input.key, contactId: input.contactId, integrationId: input.integrationId };
+  return fingerprintOf(group ? { ...base, ruleId: group.ruleId, labels: group.labels } : base);
+}
+
 function slug(value: unknown, blank: string): string {
   if (typeof value !== 'string' || !SLUG.test(value)) throw new OpsError(OPS_ALERT_ROUTE_INVALID, blank);
   return value;
@@ -273,10 +282,10 @@ export function createMemoryNotify(): AlertNotifyStore {
     return found;
   };
 
-  async function send(input: SendInput, action: 'channel.tested' | 'grouping.sent'): Promise<TestResult> {
+  async function send(input: SendOf, action: 'channel.tested' | 'grouping.sent'): Promise<TestResult> {
     const actor = actorOf(input.actor);
     const reason = reasonOf(input.reason);
-    const fingerprint = fingerprintOf({ op: action, key: input.key, contactId: input.contactId, integrationId: input.integrationId });
+    const fingerprint = sendFingerprint(input, action);
     const rowsFor = (): AttemptRow[] => attempts.filter((row) => row.key === input.key);
     const rows = rowsFor();
     if (rows.some((row) => row.fingerprint !== fingerprint)) conflict('channel test');
@@ -309,8 +318,7 @@ export function createMemoryNotify(): AlertNotifyStore {
       assertAuthExclusive(integration);
       let id = again[0]?.notificationId;
       if (!id) {
-        const ordinal =
-          (notes.filter((row) => row.contactId === input.contactId && row.integrationId === input.integrationId).at(-1)?.ordinal ?? 0) + 1;
+        const ordinal = (notes.filter((row) => row.contactId === input.contactId).at(-1)?.ordinal ?? 0) + 1;
         id = notificationId(input.contactId, ordinal);
         notes.push({ id, contactId: input.contactId, integrationId: input.integrationId, ordinal });
       }
@@ -486,7 +494,7 @@ export function createMemoryNotify(): AlertNotifyStore {
       return contact;
     },
     testChannel(input) {
-      return send(input, 'channel.tested');
+      return send({ ...input, group: null }, 'channel.tested');
     },
     async groupingSend(input) {
       const fingerprint = fingerprintOf({ op: 'group', key: input.key, ruleId: input.ruleId, labels: input.labels });
@@ -512,6 +520,7 @@ export function createMemoryNotify(): AlertNotifyStore {
             actor: input.actor,
             reason: input.reason,
             at: input.at,
+            group: input,
           },
           'grouping.sent',
         );
@@ -543,7 +552,15 @@ export function createMemoryNotify(): AlertNotifyStore {
       const integration = contact.integrations[0];
       if (!integration) throw new OpsError(OPS_CONTACT_POINT_NOT_FOUND, 'The contact has no integration. Nothing was sent.');
       const result = await send(
-        { contactId: contact.id, integrationId: integration.id, key: input.key, actor: input.actor, reason: input.reason, at: input.at },
+        {
+          contactId: contact.id,
+          integrationId: integration.id,
+          key: input.key,
+          actor: input.actor,
+          reason: input.reason,
+          at: input.at,
+          group: input,
+        },
         'grouping.sent',
       );
       return { sent: result.code === null, code: result.code, notificationId: result.notificationId, suppressed: null };
@@ -822,7 +839,7 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
       });
     },
     testChannel(input) {
-      return pgSend(sql, input, 'channel.tested');
+      return pgSend(sql, { ...input, group: null }, 'channel.tested');
     },
     async groupingSend(input) {
       const fingerprint = fingerprintOf({ op: 'group', key: input.key, ruleId: input.ruleId, labels: input.labels });
@@ -894,7 +911,15 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
       if (!integration) throw new OpsError(OPS_CONTACT_POINT_NOT_FOUND, 'The contact has no integration. Nothing was sent.');
       const result = await pgSend(
         sql,
-        { contactId: contact.id, integrationId: integration.id, key: input.key, actor: input.actor, reason: input.reason, at: input.at },
+        {
+          contactId: contact.id,
+          integrationId: integration.id,
+          key: input.key,
+          actor: input.actor,
+          reason: input.reason,
+          at: input.at,
+          group: input,
+        },
         'grouping.sent',
       );
       return { sent: result.code === null, code: result.code, notificationId: result.notificationId, suppressed: null };
@@ -932,10 +957,10 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
   };
 }
 
-async function pgSend(sql: Sql, input: SendInput, action: 'channel.tested' | 'grouping.sent'): Promise<TestResult> {
+async function pgSend(sql: Sql, input: SendOf, action: 'channel.tested' | 'grouping.sent'): Promise<TestResult> {
   const actor = actorOf(input.actor);
   const reason = reasonOf(input.reason);
-  const fingerprint = fingerprintOf({ op: action, key: input.key, contactId: input.contactId, integrationId: input.integrationId });
+  const fingerprint = sendFingerprint(input, action);
   // The claim commits under the transaction lock, before any POST. Attempts stay append-only, so the claim is its own row.
   const prepare = await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('ops.alert.notify'))`;
@@ -960,7 +985,7 @@ async function pgSend(sql: Sql, input: SendInput, action: 'channel.tested' | 'gr
     let id = rows[0]?.notification_id ?? noted?.notification_id ?? null;
     if (!id) {
       const [max] = await tx<{ ordinal: number }[]>`
-        SELECT ordinal FROM ops.alert_notifications WHERE contact_id = ${input.contactId} AND integration_id = ${input.integrationId} ORDER BY ordinal DESC LIMIT 1`;
+        SELECT ordinal FROM ops.alert_notifications WHERE contact_id = ${input.contactId} ORDER BY ordinal DESC LIMIT 1`;
       const ordinal = (max?.ordinal ?? 0) + 1;
       id = notificationId(input.contactId, ordinal);
       await tx`INSERT INTO ops.alert_notifications (notification_id, contact_id, integration_id, ordinal, idempotency_key)

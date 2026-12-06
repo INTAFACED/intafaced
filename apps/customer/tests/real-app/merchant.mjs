@@ -357,3 +357,28 @@ export async function everyRoomOpens(page) {
   expect(asked.filter((url) => /founderAdmin/i.test(url))).toEqual([]);
   return visited;
 }
+
+let drainCtx;
+/**
+ * One whole pass of svc-pay's merchant webhook drain, begun after this call, through its signed job door
+ * (`/internal/jobs/webhook-drain`): what the 15 s timer's next pass does, without waiting for it. Answers what that pass
+ * did ({ ok, delivered, failed, unknown, disabled, paused? }); anything but a 200 fails the step with the answer.
+ */
+export async function drainPayWebhooks() {
+  drainCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
+  const ctx = await drainCtx;
+  const raw = '{}';
+  const res = await fetch(`${ctx.url('pay')}/internal/jobs/webhook-drain`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'content-type': 'application/json',
+      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+    },
+    body: raw,
+    signal: AbortSignal.timeout(120_000),
+  });
+  const answer = await res.json().catch(() => null);
+  if (res.status !== 200) throw new Error(`svc-pay webhook drain door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
+  return answer;
+}

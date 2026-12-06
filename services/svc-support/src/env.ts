@@ -37,6 +37,18 @@ const schema = serviceEnvSchema
       /** svc-pay, for its record-ownership door (J-support-public-20 #1). Unset, a withdrawal or deposit link refuses unverifiable. */
       PAY_URL: z.string().url().optional(),
       /**
+       * The custody switch, the value svc-ledger reads, read the way its parser reads it (ledger-client
+       * parseCustodyLayer; svc-support may not depend on the ledger client): unset or blank is `off`, any value but `on`
+       * or `off` refuses to start. Off, as launch runs, INTAFACED holds none of a customer's money: a withdrawal the desk
+       * links is one the customer's own wallet signed on their venue account, which svc-trade answers for, and its
+       * destination is read from svc-trade too (J-support-public-20 #1 #2). On, svc-pay answers for both.
+       */
+      LEDGER_CUSTODY_LAYER: z
+        .string()
+        .optional()
+        .transform((raw) => (raw ?? '').trim().toLowerCase() || 'off')
+        .pipe(z.enum(['on', 'off'], { message: 'LEDGER_CUSTODY_LAYER must be "on" or "off"' })),
+      /**
        * svc-bank, for one question on a scam report: did this person send this transfer (J-bank-18 #3,
        * `bank-scam-transfer.ts`)? Unset means no transfer can be checked, so a scam report is not taken. Never written to.
        */

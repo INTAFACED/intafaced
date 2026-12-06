@@ -376,7 +376,8 @@ export class DistributionService {
     const now = this.now();
     const rows = await this.sql<{ id: string }[]>`
       SELECT c.id FROM campaigns.campaigns c
-      WHERE c.type = 'distribution' AND c.state IN ('active', 'paused', 'ended', 'closed')
+      WHERE c.type = 'distribution' AND c.state IN ('scheduled', 'active', 'paused', 'ended', 'closed')
+        AND (c.state <> 'scheduled' OR c.starts_at <= ${now})
         AND c.distribution->>'kind' = 'airdrop' AND (c.distribution->>'snapshotAt')::timestamptz <= ${now}
         AND NOT EXISTS (SELECT 1 FROM campaigns.distribution_runs r WHERE r.campaign_id = c.id AND r.state = 'owed')
       ORDER BY c.id LIMIT 100`;

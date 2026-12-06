@@ -228,7 +228,7 @@ const followInput = (clientRequestId: string) => ({
   maxNotionalPerOrder: '100',
   maxAggregateExposure: '500',
   fixedOrderSize: '20',
-  expiresAt: '2026-12-01T00:00:00.000Z',
+  expiresAt: '2099-12-01T00:00:00.000Z',
   clientRequestId,
 });
 
@@ -248,7 +248,12 @@ describe('copy follow answer schemas keep each answer byte for byte (weed projec
   });
 
   it('the venue follow check, unwritten and written', async () => {
-    const port: VenueFollowsPort = { bind: async () => undefined, copiedOrders: async () => null };
+    const port: VenueFollowsPort = {
+      bind: async () => undefined,
+      copiedOrders: async () => null,
+      openCopies: async () => null,
+      followResult: async () => null,
+    };
     const { copy } = await copyDesk(port);
     const venue = { ...followInput('order-venue-0001'), permittedMarkets: ['BTC-USDC'] };
     const unwritten = await copy.checkVenueFollow(follower, venue);

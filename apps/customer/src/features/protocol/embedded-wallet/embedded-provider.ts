@@ -9,8 +9,9 @@ import type { ChainReadMethod, ClientFailure, EmbeddedWalletClient } from './pro
  * nothing new is sent to any INTAFACED service (the client talks only to the person's provider).
  *
  * The chain: an embedded key signs for any chain, so the provider starts on the app's chain and accepts a switch to any
- * chain the room names (`wallet_switchEthereumChain`). It reads and sends only on the chain its provider's own
- * connection is on: a read or a send on another chain is refused (4901), never answered from the wrong chain.
+ * chain the room names (`wallet_switchEthereumChain`). Its provider reads each chain through that chain's own node,
+ * so after a switch the reads follow the wallet's chain; a chain whose node answers for another chain is refused
+ * (4901), and one with no node answering is refused (4900): never answered from the wrong chain.
  */
 
 /** An EIP-1193 error: `code` is the standard's (4001 rejected, 4100 unauthorised, 4200 unsupported, 4900/4901 disconnected). */
@@ -34,8 +35,11 @@ const INVALID_PARAMS = -32602;
 /** EIP-1474's "limit exceeded": the provider's own signing limit, which the desk names as such. */
 const LIMIT_EXCEEDED = -32005;
 
-/** A provider client's failure as the EIP-1193 error a dapp reads: a passkey that did not pass is the person's no. */
-function failureError(failure: ClientFailure): ProviderRpcError {
+/**
+ * A provider client's failure as the EIP-1193 error a dapp reads: a passkey that did not pass is the person's no. A
+ * provider that stopped answering after the passkey is never said to have signed or sent nothing.
+ */
+function failureError(failure: ClientFailure, nothingSent = false): ProviderRpcError {
   switch (failure) {
     case 'passkey':
       return new ProviderRpcError(USER_REJECTED, 'The passkey check did not pass. Nothing was signed or sent.');
@@ -44,7 +48,17 @@ function failureError(failure: ClientFailure): ProviderRpcError {
     case 'unsupported':
       return new ProviderRpcError(UNSUPPORTED_METHOD, 'This wallet cannot sign or send here yet. Nothing was signed or sent.');
     case 'down':
-      return new ProviderRpcError(DISCONNECTED, 'The wallet provider is not answering. Nothing was signed or sent.');
+      return new ProviderRpcError(
+        DISCONNECTED,
+        nothingSent
+          ? 'The wallet provider is not answering. Nothing was signed or sent.'
+          : 'The wallet provider stopped answering after the passkey: whether it signed or sent is not known.',
+      );
+    case 'in_doubt':
+      return new ProviderRpcError(
+        INTERNAL,
+        'An earlier transaction from this wallet got no answer and may already be on the chain. Nothing more was sent.',
+      );
     case 'chain':
       return new ProviderRpcError(INTERNAL, 'The chain refused this transaction before it was sent. Nothing was sent.');
     case 'spent':
@@ -79,6 +93,8 @@ export interface EmbeddedProviderOptions {
   authorised?: boolean;
   /** Called when the page connects it, so a later room's restore finds it connected. */
   onAuthorised?: () => void;
+  /** Called when a room switches it to another chain, so a reload in the same tab starts it there, as an extension wallet keeps its own. */
+  onChain?: (chainId: number) => void;
 }
 
 type Listener = (...args: unknown[]) => void;
@@ -95,17 +111,18 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
   const emit = (event: string, ...args: unknown[]) => {
     for (const listener of listeners.get(event) ?? []) listener(...args);
   };
-  // The chain the provider's own connection reads and sends on, asked once; null when it does not answer.
-  let connected: Promise<number | null> | null = null;
-  const connectionChain = () => {
-    connected ??= client.read('eth_chainId', []).then(parseChainId, () => null);
-    return connected.then((id) => {
-      if (id === null) connected = null; // not answered: ask again next time
+  // The chain each of the provider's connections reads and sends on, asked once per chain; null when it does not answer.
+  const connected = new Map<number, Promise<number | null>>();
+  const connectionChain = (on: number) => {
+    const asked = connected.get(on) ?? client.read('eth_chainId', [], on).then(parseChainId, () => null);
+    connected.set(on, asked);
+    return asked.then((id) => {
+      if (id === null) connected.delete(on); // not answered: ask again next time
       return id;
     });
   };
   const onConnectionChain = async (what: string) => {
-    const on = await connectionChain();
+    const on = await connectionChain(chainId);
     if (on === null)
       throw new ProviderRpcError(DISCONNECTED, `The wallet provider's chain connection is not answering, so the ${what} was not made.`);
     if (on !== chainId)
@@ -140,6 +157,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         if (asked === null || asked <= 0) throw new ProviderRpcError(INVALID_PARAMS, 'Name the chain to switch to as a hex chain id.');
         if (asked !== chainId) {
           chainId = asked;
+          options.onChain?.(chainId);
           emit('chainChanged', toHexChainId(chainId));
         }
         return null;
@@ -155,7 +173,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         if (!typedData || typeof typedData !== 'object')
           throw new ProviderRpcError(INVALID_PARAMS, 'No typed data to sign. Nothing was signed.');
         const signed = await client.signTypedData(walletId, typedData);
-        if (!signed.ok) throw failureError(signed.failure);
+        if (!signed.ok) throw failureError(signed.failure, signed.nothingSent);
         if (!sameAddress(signed.data.address, address))
           throw new ProviderRpcError(INTERNAL, 'The wallet provider signed with another address. The signature was not used.');
         return signed.data.signature;
@@ -164,7 +182,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         requireAccount(args[1]);
         if (!isHex(args[0])) throw new ProviderRpcError(INVALID_PARAMS, 'The message must be hex-encoded. Nothing was signed.');
         const signed = await client.signMessage(walletId, utf8Of(args[0]));
-        if (!signed.ok) throw failureError(signed.failure);
+        if (!signed.ok) throw failureError(signed.failure, signed.nothingSent);
         if (!sameAddress(signed.data.address, address))
           throw new ProviderRpcError(INTERNAL, 'The wallet provider signed with another address. The signature was not used.');
         return signed.data.signature;
@@ -186,7 +204,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         if ((tx.data !== undefined && !isHex(tx.data)) || (tx.value !== undefined && !isHex(tx.value)))
           throw new ProviderRpcError(INVALID_PARAMS, 'The data and value must be hex. Nothing was sent.');
         await onConnectionChain('transaction');
-        const count = quantity(await client.read('eth_getTransactionCount', [address, 'pending']));
+        const count = quantity(await client.read('eth_getTransactionCount', [address, 'pending'], chainId));
         if (count === null) throw new ProviderRpcError(DISCONNECTED, "The wallet's nonce could not be read. Nothing was sent.");
         const sent = await client.sendTransaction(walletId, {
           chainId,
@@ -195,13 +213,13 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
           value: (tx.value as string | undefined) ?? '0x0',
           nonce: count,
         });
-        if (!sent.ok) throw failureError(sent.failure);
+        if (!sent.ok) throw failureError(sent.failure, sent.nothingSent);
         return sent.data.hash;
       }
       default: {
         if (!READS.has(method)) throw new ProviderRpcError(UNSUPPORTED_METHOD, `This wallet does not offer ${method}.`);
         await onConnectionChain('read');
-        const result = await client.read(method as ChainReadMethod, args);
+        const result = await client.read(method as ChainReadMethod, args, chainId);
         if (result === null) throw new ProviderRpcError(DISCONNECTED, `The wallet provider could not answer ${method}.`);
         return result;
       }

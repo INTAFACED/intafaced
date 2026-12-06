@@ -915,7 +915,7 @@ export const controlledOperationSchema = z.discriminatedUnion('service', [
   z
     .object({
       service: z.literal('svc-pay'),
-      kind: z.enum(['payment.create', 'payment.authorize', 'payment.capture', 'payout']),
+      kind: z.enum(['payment.create', 'payment.authorize', 'payment.capture', 'payment.refund', 'payout']),
       userId: id,
       merchantId: id,
     })

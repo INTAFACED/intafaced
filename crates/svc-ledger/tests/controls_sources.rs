@@ -11,10 +11,12 @@ use std::sync::{Arc, Mutex};
 
 use service_kit::http::{Fetch, FetchError, HttpRequest, HttpResponse};
 use service_kit::json::{self, Json};
+use service_kit::schema::{Outcome, Value, issues_json};
 use service_kit::time::js_date;
 use svc_ledger::controls::sources::{
-    Http, OpenItemsRead, OpenItemsSource, Signer, SnapshotRead, Sources,
+    Http, OpenItemsRead, OpenItemsSource, ReportRead, Signer, SnapshotRead, Sources,
 };
+use svc_ledger::door;
 
 type Answer = Box<dyn Fn(&HttpRequest) -> Result<HttpResponse, FetchError> + Send + Sync>;
 
@@ -582,4 +584,151 @@ fn rejects_open_items_whose_sum_disagrees_past_i128_saturation() {
     );
     let fetch = Fake::new(move |_| json_answer(&body, 200));
     assert_eq!(open_read(&fetch), OpenItemsRead::Unavailable);
+}
+
+const DUPLICATE_BALANCES: &str =
+    r#"[{"assetId":"USDC","amount":"-900"},{"assetId":"USDC","amount":"-100"}]"#;
+const DISTINCT_BALANCES: &str =
+    r#"[{"assetId":"USDC","amount":"-900"},{"assetId":"USDT","amount":"-100"}]"#;
+
+#[test]
+fn outside_balance_refuses_duplicate_asset_ids() {
+    let snap_dup = format!(
+        r#"{{"source":"rail","asOf":"2026-10-29T11:59:00.000Z","balances":{DUPLICATE_BALANCES}}}"#
+    );
+    let snap_dup_for_fetch = snap_dup.clone();
+    let fetch = Fake::new(move |_| json_answer(&snap_dup_for_fetch, 200));
+    let s = sources(Some("http://127.0.0.1:9/book"), &[], &fetch, None);
+    assert_eq!(
+        s.outside_balance(read_at()),
+        SnapshotRead::Unavailable,
+        "outside_balance must refuse duplicate assetId as Unavailable"
+    );
+
+    let parsed_snap = door::parse(
+        "railSnapshot",
+        Value::from_json(&json::parse(&snap_dup).unwrap()),
+    )
+    .unwrap();
+    let Outcome::Issues(issues) = parsed_snap else {
+        panic!("railSnapshot schema must refuse duplicate assetId");
+    };
+    assert!(
+        issues_json(&issues)
+            .compact()
+            .contains("\"asset ids must be unique\""),
+        "unexpected railSnapshot issues: {}",
+        issues_json(&issues).compact()
+    );
+
+    let snap_ok = format!(
+        r#"{{"source":"rail","asOf":"2026-10-29T11:59:00.000Z","balances":{DISTINCT_BALANCES}}}"#
+    );
+    let fetch = Fake::new(move |_| json_answer(&snap_ok, 200));
+    let s = sources(Some("http://127.0.0.1:9/book"), &[], &fetch, None);
+    assert_eq!(
+        s.outside_balance(read_at()),
+        SnapshotRead::Snapshot {
+            as_of: Some("2026-10-29T11:59:00.000Z".to_owned()),
+            balances: pairs(&[("USDC", "-900"), ("USDT", "-100")]),
+        }
+    );
+}
+
+#[test]
+fn rail_statement_refuses_duplicate_asset_ids() {
+    let stmt_dup = statement(&[("balances", DUPLICATE_BALANCES)]);
+    let stmt_dup_for_fetch = stmt_dup.clone();
+    let fetch = Fake::new(move |_| json_answer(&stmt_dup_for_fetch, 200));
+    let s = sources(None, &[("test", "http://127.0.0.1:9/rails")], &fetch, None);
+    assert_eq!(
+        s.rail_statement(read_at(), "test"),
+        SnapshotRead::Unavailable,
+        "rail_statement must refuse duplicate assetId as Unavailable"
+    );
+
+    let parsed_stmt = door::parse(
+        "railStatement",
+        Value::from_json(&json::parse(&stmt_dup).unwrap()),
+    )
+    .unwrap();
+    let Outcome::Issues(issues) = parsed_stmt else {
+        panic!("railStatement schema must refuse duplicate assetId");
+    };
+    assert!(
+        issues_json(&issues)
+            .compact()
+            .contains("\"asset ids must be unique\""),
+        "unexpected railStatement issues: {}",
+        issues_json(&issues).compact()
+    );
+
+    let stmt_ok = statement(&[("balances", DISTINCT_BALANCES)]);
+    let fetch = Fake::new(move |_| json_answer(&stmt_ok, 200));
+    let s = sources(None, &[("test", "http://127.0.0.1:9/rails")], &fetch, None);
+    assert_eq!(
+        s.rail_statement(read_at(), "test"),
+        SnapshotRead::Snapshot {
+            as_of: Some("2026-10-29T11:59:00.000Z".to_owned()),
+            balances: pairs(&[("USDC", "-900"), ("USDT", "-100")]),
+        }
+    );
+}
+
+#[test]
+fn report_refuses_duplicate_asset_ids() {
+    let rep_dup = format!(
+        r#"{{"source":"report","reporter":"venue","place":"hl-main","asOf":"2026-10-29T11:59:00.000Z","balances":{DUPLICATE_BALANCES}}}"#
+    );
+    let rep_dup_for_fetch = rep_dup.clone();
+    let fetch = Fake::new(move |_| json_answer(&rep_dup_for_fetch, 200));
+    let s = Http {
+        outside_snapshot_url: None,
+        rail_statement_urls: Vec::new(),
+        fetch: Arc::new(fetch),
+        timeout_ms: 1000,
+        open_items: None,
+        report_urls: pairs(&[("venue", "http://127.0.0.1:9/report")]),
+    };
+    assert_eq!(
+        s.report(read_at(), "venue", "hl-main"),
+        ReportRead::Unavailable,
+        "report must refuse duplicate assetId as Unavailable"
+    );
+
+    let parsed_rep = door::parse(
+        "outsideReport",
+        Value::from_json(&json::parse(&rep_dup).unwrap()),
+    )
+    .unwrap();
+    let Outcome::Issues(issues) = parsed_rep else {
+        panic!("outsideReport schema must refuse duplicate assetId");
+    };
+    assert!(
+        issues_json(&issues)
+            .compact()
+            .contains("\"asset ids must be unique\""),
+        "unexpected outsideReport issues: {}",
+        issues_json(&issues).compact()
+    );
+
+    let rep_ok = format!(
+        r#"{{"source":"report","reporter":"venue","place":"hl-main","asOf":"2026-10-29T11:59:00.000Z","balances":{DISTINCT_BALANCES}}}"#
+    );
+    let fetch = Fake::new(move |_| json_answer(&rep_ok, 200));
+    let s = Http {
+        outside_snapshot_url: None,
+        rail_statement_urls: Vec::new(),
+        fetch: Arc::new(fetch),
+        timeout_ms: 1000,
+        open_items: None,
+        report_urls: pairs(&[("venue", "http://127.0.0.1:9/report")]),
+    };
+    assert_eq!(
+        s.report(read_at(), "venue", "hl-main"),
+        ReportRead::Reported {
+            as_of: "2026-10-29T11:59:00.000Z".to_owned(),
+            balances: pairs(&[("USDC", "-900"), ("USDT", "-100")]),
+        }
+    );
 }

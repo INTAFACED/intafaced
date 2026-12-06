@@ -14,8 +14,8 @@ use service_kit::time::{Instant, js_date};
 use super::allocation::{Allocation, allocate};
 use super::candles::{CloseSeries, CloseSource};
 use super::history::{
-    HistoryError, Holdings, HoldingsChange, HoldingsHistory, ValueInputs, ValueOverTime, bucket_of,
-    choose_interval, coins_of, grid_of, holdings_change, value_over_time,
+    Grid, HistoryError, Holdings, HoldingsChange, HoldingsHistory, ValueInputs, ValueOverTime,
+    bucket_of, choose_interval, coins_of, grid_of, holdings_change, value_over_time,
 };
 use super::tickers::TickerSource;
 use super::valuation::{
@@ -47,6 +47,21 @@ pub trait SpaceLister {
 pub trait FeeReads {
     fn fees_for(&self, user_id: &str, tx_ids: &[String])
     -> Result<HashMap<String, String>, String>;
+}
+
+/// The partner bank, for a person whose money it holds: their holdings history from its own figures and record
+/// (`history::partner_holdings`). `None`: the partner does not hold this person's money, so the ledger's history is read.
+pub trait PartnerHoldings {
+    fn holdings(&self, user_id: &str, from_ms: i64) -> Option<Result<Holdings, String>>;
+}
+
+/// No partner holds anyone's money.
+pub struct NotHeld;
+
+impl PartnerHoldings for NotHeld {
+    fn holdings(&self, _: &str, _: i64) -> Option<Result<Holdings, String>> {
+        None
+    }
 }
 
 /// How a call failed: a refusal, or `balanceEntries`' own two (`ActivityLookupBoundedError`,
@@ -116,6 +131,7 @@ pub struct Service<'a> {
     pub history: &'a dyn HoldingsHistory,
     pub closes: &'a dyn CloseSource,
     pub fees: &'a dyn FeeReads,
+    pub partner: &'a dyn PartnerHoldings,
     pub now: Instant,
 }
 
@@ -377,8 +393,8 @@ impl Service<'_> {
         Ok(Json::obj([("assets", Json::Array(out))]))
     }
 
-    /// `replayInputs`: the ledger's holdings history for every account the person owns and the candles of every coin
-    /// in it, over a range.
+    /// `replayInputs`: the holdings history for every account the person owns (the partner's, when it holds their
+    /// money; else the ledger's) and the candles of every coin in it, over a range.
     fn replay_inputs(
         &self,
         user_id: &str,
@@ -421,16 +437,31 @@ impl Service<'_> {
         let start = grid.samples.first().copied().unwrap_or_default();
         let end = grid.samples.last().copied().unwrap_or_default();
 
+        let from_iso = Instant(start).iso();
+        let bucket = bucket_of(interval);
+        let histories = match self.partner.holdings(user_id, start) {
+            // The partner holds this person's money: the ledger holds none of it (#11940).
+            Some(held) => vec![held.map_err(|_| history_unavailable())?],
+            None => self.ledger_histories(user_id, &from_iso, bucket)?,
+        };
+        self.priced(histories, interval, grid, start, end, prices_optional)
+    }
+
+    /// The ledger's holdings history of the person's main account and every named Space they have owned.
+    fn ledger_histories(
+        &self,
+        user_id: &str,
+        from_iso: &str,
+        bucket: i64,
+    ) -> Result<Vec<Holdings>, Refusal> {
         let mut owners = vec![("user", user_id.to_owned())];
         owners.extend(
             self.every_named_of(user_id)?
                 .into_iter()
                 .map(|s| ("subaccount", s.id)),
         );
-        let from_iso = Instant(start).iso();
-        let bucket = bucket_of(interval);
         let answers = in_batches(&owners, |(t, id)| {
-            self.history.holdings_history(t, id, &from_iso, bucket)
+            self.history.holdings_history(t, id, from_iso, bucket)
         });
         let mut histories: Vec<Holdings> = Vec::new();
         for a in answers {
@@ -448,7 +479,19 @@ impl Service<'_> {
         if histories.len() != owners.len() {
             return Err(history_unavailable());
         }
+        Ok(histories)
+    }
 
+    /// The inputs of a replay: the histories and the candles of every coin in them.
+    fn priced(
+        &self,
+        histories: Vec<Holdings>,
+        interval: &'static str,
+        grid: Grid,
+        start: i64,
+        end: i64,
+        prices_optional: bool,
+    ) -> Result<ValueInputs, Refusal> {
         let coins = coins_of(&histories);
         let mut closes: HashMap<String, Option<CloseSeries>> = HashMap::new();
         if !coins.is_empty() {

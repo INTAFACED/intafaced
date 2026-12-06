@@ -132,6 +132,9 @@ const STATEMENTS: [&str; 9] = [
 /// The code a support agent's account freeze leaves on what it stopped (J-support-public-20 #7).
 pub const ACCOUNT_FROZEN_BY_SUPPORT: &str = "agents.identity.account_frozen_support";
 
+/// The code a founder's account freeze on the console leaves on what it stopped (J-ops-console-04 #1).
+pub const ACCOUNT_FROZEN_BY_STAFF: &str = "agents.identity.account_frozen_staff";
+
 /// `applySelfFreeze`: applies one freeze, once, in one transaction recorded under the freeze's id. The same freeze again
 /// returns what the first application changed (`repeated`) and changes nothing.
 pub fn apply_self_freeze(pool: &Pool, freeze: &Freeze<'_>) -> Result<(Applied, bool), OwnError> {
@@ -233,5 +236,25 @@ pub fn on_support_account_frozen(pool: &Pool, payload: &Json) -> Result<(Applied
             since: field("since"),
         },
         ACCOUNT_FROZEN_BY_SUPPORT,
+    )
+}
+
+/// The consumer of identity's `staffAccountFrozen` (J-ops-console-04 #1, durable
+/// `agents-identity-staff-account-freeze-frozen`): a founder froze the customer's account on the console. The same
+/// revokes as the owner's own freeze, applied once under the freeze's id, each stopped run left with
+/// [`ACCOUNT_FROZEN_BY_STAFF`].
+pub fn on_staff_account_frozen(pool: &Pool, payload: &Json) -> Result<(Applied, bool), OwnError> {
+    let field = |k: &str| match payload.get(k) {
+        Some(Json::String(s)) => s.as_str(),
+        _ => "",
+    };
+    apply_freeze(
+        pool,
+        &Freeze {
+            user_id: field("userId"),
+            freeze_id: field("freezeId"),
+            since: field("since"),
+        },
+        ACCOUNT_FROZEN_BY_STAFF,
     )
 }

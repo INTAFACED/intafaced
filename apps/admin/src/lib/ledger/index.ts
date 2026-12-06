@@ -6,4 +6,5 @@ import 'server-only';
  * server code: the treasury transport reads the console's token.
  */
 export { readLedgerLookup, type LedgerLookupOutcome } from './lookup-server';
-export { treasuryTransport } from './reconciliation-server';
+export { treasuryReadTransport, treasuryWriteTransport, type TreasuryWriteBlock } from './reconciliation-server';
+export { treasuryHolder } from './treasury-holder';

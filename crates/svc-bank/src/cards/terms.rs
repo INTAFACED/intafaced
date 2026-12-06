@@ -4,7 +4,6 @@
 //! default: blank stays `None` and refuses where it is read.
 
 use service_kit::json::{self, Json};
-use service_kit::money::{Amount, parse_amount};
 use service_kit::time::{Instant, js_date};
 
 /// `CARD_CUSTODY_MODES`.
@@ -676,11 +675,6 @@ pub fn parse_try_limit(raw: Option<&str>) -> Option<i64> {
     }
     let n: i64 = t.parse().ok()?;
     (1..=10).contains(&n).then_some(n)
-}
-
-/// A decimal string as an amount, for a partner figure already held to `is_decimal`.
-pub fn amount(s: &str) -> Result<Amount, String> {
-    parse_amount(s)
 }
 
 /// `parseDisputeCap`: `{"USDC":"100.00"}`, one to fifty assets, each a decimal above zero. Blank is `None` (not

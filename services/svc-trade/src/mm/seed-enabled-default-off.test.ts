@@ -5,6 +5,7 @@
  * Jobs and placeOrder seeded path share the same kill. Does not invent a mid.
  */
 import { describe, expect, it } from 'vitest';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { MemoryLedger } from '@intafaced/ledger-client';
 import type { EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import {
@@ -69,7 +70,7 @@ describe('TRADE_MM_SEED_ENABLED default OFF', () => {
 
     const matching = new SilentMatching();
     const dead = startMmSeedJobs({
-      ledger: new MemoryLedger(),
+      ledger: tradeLedgerOver(new MemoryLedger()),
       matching,
       midSource: () => {
         throw new Error('must not invent or read a mid while kill is off');

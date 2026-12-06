@@ -7,6 +7,9 @@ import { areaCopy, areaRooms } from './room';
 export const tradeCopy = areaCopy({
   en: {
     'Trading account': 'Trading account',
+    Journal: 'Journal',
+    'Your closed futures trades from the venue, and what you made beside keeping your own rules':
+      'Your closed futures trades from the venue, and what you made beside keeping your own rules',
     Vaults: 'Vaults',
     Staking: 'Staking',
     'Stake the venue’s coin with a validator, see your fee discount, and unstake through the venue’s queue':
@@ -19,6 +22,9 @@ export const tradeCopy = areaCopy({
     'Futures positions on every connected venue, with totals, leverage, close all and sub-accounts':
       'Futures positions on every connected venue, with totals, leverage, close all and sub-accounts',
     'Risk control': 'Risk control',
+    'Risk rules': 'Risk rules',
+    'A daily loss limit on your venue account that warns you or stops new trades, and never stops an exit':
+      'A daily loss limit on your venue account that warns you or stops new trades, and never stops an exit',
     'Cancel every open order, close positions and see platform incidents':
       'Cancel every open order, close positions and see platform incidents',
     News: 'News',
@@ -41,6 +47,8 @@ export const tradeCopy = areaCopy({
     Margin: 'Margin',
     'Isolated margin, health and collateral': 'Isolated margin, health and collateral',
     Futures: 'Futures',
+    Perpetuals: 'Perpetuals',
+    'Perpetual futures on your own venue account': 'Perpetual futures on your own venue account',
     'Perpetual and dated contracts': 'Perpetual and dated contracts',
     Options: 'Options',
     'Calls, strikes and puts': 'Calls, strikes and puts',
@@ -161,6 +169,15 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
   { path: '/trade', title: 'Markets', description: 'Prices for every market', door: 'Trade', area: 'trade', screen: 'trade/markets' },
   { path: '/exchange', title: 'Trade', description: 'Spot trading terminal', door: 'Trade', area: 'trade', alias: '/trade' },
   {
+    path: '/trade/spot',
+    title: 'Trade',
+    description: 'Linked chart, book and order ticket',
+    door: 'Trade',
+    area: 'trade',
+    hidden: true,
+    screen: 'trade/desk',
+  },
+  {
     path: '/trade/spot/:pair',
     title: 'Trade',
     description: 'Linked chart, book and order ticket',
@@ -230,6 +247,23 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
   },
   {
+    path: '/trade/perp',
+    title: 'Futures',
+    description: 'Perpetual and dated contracts',
+    door: 'Trade',
+    area: 'trade',
+    alias: '/trade/futures',
+  },
+  {
+    path: '/trade/perps',
+    title: 'Futures',
+    description: 'Perpetual and dated contracts',
+    door: 'Trade',
+    area: 'trade',
+    alias: '/trade/futures',
+    hidden: true,
+  },
+  {
     path: '/trade/options',
     title: 'Options',
     description: 'Calls, strikes and puts',
@@ -281,11 +315,29 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     area: 'trade',
   },
   {
+    path: '/trade/journal',
+    title: 'Journal',
+    description: 'Your closed futures trades from the venue, and what you made beside keeping your own rules',
+    door: 'Trade',
+    area: 'trade',
+    screen: 'trade/futures',
+  },
+  {
+    path: '/trade/risk/rules',
+    title: 'Risk rules',
+    description: 'A daily loss limit on your venue account that warns you or stops new trades, and never stops an exit',
+    door: 'Trade',
+    area: 'trade',
+    screen: 'trade/futures',
+  },
+  {
+    // The trading account is the desk's Account panel and its move-money sheet now: the old address opens the desk with both open.
     path: '/trade/account',
     title: 'Trading account',
     description: 'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them',
     door: 'Trade',
     area: 'trade',
+    alias: '/trade/futures?open=account',
   },
   {
     path: '/trade/staking',
@@ -307,6 +359,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     description: 'Futures positions on every connected venue, with totals, leverage, close all and sub-accounts',
     door: 'Trade',
     area: 'trade',
+    screen: 'trade/futures',
   },
   {
     path: '/trade/orders',

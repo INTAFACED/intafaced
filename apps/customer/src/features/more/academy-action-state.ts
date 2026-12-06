@@ -3,9 +3,11 @@
  * outcome checked again, and what the room shows. `useAcademyAction` (academy-action.tsx) draws it with the old parts;
  * `useKitAcademyAction` (academy-reader/academy-action-kit.tsx) draws the same states with the kit's. The logic is one.
  */
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ApiResult } from '../../shared/api';
+import { useEventListener, useMounted } from '../../shared/outside';
+import { pageWindow } from '../../shared/page-window';
 import { usePreferences } from '../../shared/preferences';
 import { useSession } from '../session';
 import { actionFailurePresentation } from './action-state';
@@ -24,7 +26,8 @@ export function useAcademyActionState() {
   if (owner.current.userId !== userId || owner.current.api !== api || owner.current.href !== location.href)
     owner.current = { userId, api, href: location.href, epoch: owner.current.epoch + 1 };
   const context = owner.current;
-  const lifetime = useRef({ context, mounted: true });
+  const shownNow = useMounted(true);
+  const lifetime = useRef({ context });
   lifetime.current.context = context;
   const model = useRef({ api, userId, value: createAcademyGrantApi(api, userId ?? 'anonymous') });
   if (model.current.api !== api || model.current.userId !== userId)
@@ -33,7 +36,7 @@ export function useAcademyActionState() {
   const live = () =>
     Boolean(
       userId &&
-      lifetime.current.mounted &&
+      shownNow.current &&
       lifetime.current.context === context &&
       owner.current === context &&
       location.href === context.href &&
@@ -68,43 +71,31 @@ export function useAcademyActionState() {
     setMissing(null);
     redraw();
   }
-  useLayoutEffect(() => {
-    lifetime.current.mounted = true;
-    const departed = () => {
-      if (owner.current.href === location.href) return;
-      owner.current = { ...owner.current, href: location.href, epoch: owner.current.epoch + 1 };
-      lifetime.current.context = owner.current;
-      flushSync(() => {
-        retire();
-        setState({ context: owner.current, result: null, success: '', recorded: null });
-      });
-    };
-    window.addEventListener('popstate', departed);
-    window.addEventListener('hashchange', departed);
-    return () => {
-      lifetime.current.mounted = false;
-      interaction.current++;
-      admitted.current = null;
-      original.current = null;
-      window.removeEventListener('popstate', departed);
-      window.removeEventListener('hashchange', departed);
-    };
-  }, []);
-  useLayoutEffect(() => {
+  const departed = () => {
+    if (owner.current.href === location.href) return;
+    owner.current = { ...owner.current, href: location.href, epoch: owner.current.epoch + 1 };
+    lifetime.current.context = owner.current;
+    flushSync(() => {
+      retire();
+      setState({ context: owner.current, result: null, success: '', recorded: null });
+    });
+  };
+  useEventListener(pageWindow(), 'popstate', departed);
+  useEventListener(pageWindow(), 'hashchange', departed);
+  const [seenContext, setSeenContext] = useState(context);
+  if (seenContext !== context) {
+    setSeenContext(context);
     interaction.current++;
     admitted.current = null;
     original.current = null;
     operation.current = null;
-    const changed = (event: StorageEvent) => {
-      if (event.key === `intafaced:more:pending:${userId}:academy` || event.key === null) {
-        retire();
-        update({ result: null, success: '', recorded: null });
-      }
-    };
-    window.addEventListener('storage', changed);
-    redraw();
-    return () => window.removeEventListener('storage', changed);
-  }, [context]);
+  }
+  useEventListener<StorageEvent>(pageWindow(), 'storage', (event) => {
+    if (event.key === `intafaced:more:pending:${userId}:academy` || event.key === null) {
+      retire();
+      update({ result: null, success: '', recorded: null });
+    }
+  });
   const changed = () => ({ ok: false as const, reason: 'aborted' as const, code: 'academy.original_changed', message: copy.t('changed') });
   function stage(input: Stage) {
     const saved = grantApi.inspect(live);
@@ -198,7 +189,6 @@ export function useAcademyActionState() {
     },
     /** What the drawing shows: the send in flight, its failure and success, a journal left behind, and the review open. */
     view: {
-      userId,
       language,
       running: Boolean(operation.current),
       failure,

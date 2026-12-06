@@ -44,10 +44,9 @@ import {
   signalWebhookSchema,
   studioListSchema,
   studioStrategySchema,
-  venueFollowCheckSchemaOf,
 } from '@intafaced/contracts/trade-copy-room';
-import { parsesAs, type ApiClient } from '../../../shared/api';
-import { copyFollowSchema, createToolApi } from '../../../features/trade/tool-api';
+import { parsesAs, type ApiClient, callAs } from '../../../shared/api';
+import { createToolApi } from '../../../features/trade/tool-api';
 import {
   TRADE_COPY_MY_LEAD,
   TRADE_COPY_LEADER_TRADES,
@@ -64,8 +63,17 @@ import {
   TRADE_COPY_LEAD_TRADES,
   TRADE_COPY_LEAD_COPIERS,
   TRADE_COPY_PLATFORM_PAUSES,
+  TRADE_COPY_DESK_STATUS,
+  TRADE_COPY_STOP,
+  TRADE_COPY_LIST_LEADERS,
+  TRADE_COPY_LEADER_PROFILE,
+  TRADE_COPY_FOLLOW_POSITIONS,
+  TRADE_COPY_COPIED_POSITIONS,
+  TRADE_COPY_FLATTEN,
+  TRADE_COPY_SET_PROFIT_SHARE,
+  TRADE_COPY_SET_MAX_RATIO,
 } from '@intafaced/contracts/trade-copy-records';
-import { TRADE_SIGNALS_WEBHOOKS_CREATE } from '@intafaced/contracts/trade-signals-procedures';
+import { TRADE_SIGNALS_WEBHOOKS_CREATE, TRADE_SIGNALS_WEBHOOKS_LIST } from '@intafaced/contracts/trade-signals-procedures';
 import {
   TRADE_BOTS_GRID_SETUP,
   TRADE_BOTS_GRID_PRESETS,
@@ -74,32 +82,12 @@ import {
   TRADE_BOTS_GRID_TOP_UP,
   TRADE_BOTS_GRID_MODIFY,
   TRADE_BOTS_GRID_WITHDRAW_PROFIT,
+  TRADE_BOTS_GRID_CREATE,
+  TRADE_BOTS_GRID_GET,
+  TRADE_BOTS_GRID_LIST,
 } from '@intafaced/contracts/trade-bots-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { TRADE_ALGO_POLICY, TRADE_ALGO_CREATE_TWAP, TRADE_ALGO_LIST } from '@intafaced/contracts/trade-algo-procedures';
-
-export {
-  copyDeskSchema,
-  signalWebhookSchema,
-  platformPausesSchema,
-  algoPolicySchema,
-  botListRowSchema,
-  studioStrategySchema,
-  LEADER_MODES,
-  leaderRowSchema,
-  leaderProfileSchema,
-  leaderTradeSchema,
-  copyPositionSchema,
-  gridBotSchema,
-  gridWithdrawalSchema,
-  gridTopUpSchema,
-  gridSetupSchema,
-  copiedPositionSchema,
-  copiedMarketSchema,
-  leadEarningsSchema,
-  leadLevelSchema,
-  copySkipSchema,
-} from '@intafaced/contracts/trade-copy-room';
 
 export type CopyDesk = z.infer<typeof copyDeskSchema>;
 
@@ -118,7 +106,7 @@ export type SignalPublishRequest = {
   periodSeconds: number | null;
 };
 /** Signals a list read asks for at a time; the service refuses a read without a limit and lists at most 50. */
-export const SIGNAL_PAGE = 50;
+const SIGNAL_PAGE = 50;
 
 export type PlatformPauses = ProcedureOutput<typeof TRADE_COPY_PLATFORM_PAUSES>;
 
@@ -170,7 +158,7 @@ export type CopiedPosition = z.infer<typeof copiedPositionSchema>;
 export type CopiedMarket = z.infer<typeof copiedMarketSchema>;
 
 export type LeadEarnings = ProcedureOutput<typeof TRADE_COPY_LEAD_EARNINGS>;
-export const LEAD_EARNINGS_PAGE = 50;
+const LEAD_EARNINGS_PAGE = 50;
 
 export type LeadLevel = ProcedureOutput<typeof TRADE_COPY_LEAD_LEVEL>;
 
@@ -187,8 +175,8 @@ export type LeadCopier = ProcedureOutput<typeof TRADE_COPY_LEAD_COPIERS>[number]
 export type CopySkip = z.infer<typeof copySkipSchema>;
 
 /** Leaders per directory page and trades per lead page. The service refuses a read without one. */
-export const LEADER_PAGE = 50;
-export const LEADER_TRADES_PAGE = 20;
+const LEADER_PAGE = 50;
+const LEADER_TRADES_PAGE = 20;
 
 export type FollowRequest = {
   leaderId?: string;
@@ -224,17 +212,16 @@ export type TwapRequest = {
   participationBps?: number;
 };
 
-export const venueFollowCheckSchema = venueFollowCheckSchemaOf(copyFollowSchema);
 export type VenueFollowCheck = ProcedureOutput<typeof TRADE_COPY_CHECK_VENUE_FOLLOW>;
 
 export function createRoomApi(api: ApiClient) {
   const tools = createToolApi(api);
   return {
-    copyDesk: (signal?: AbortSignal) => api.query('trade', 'copy.deskStatus', undefined, copyDeskSchema, { signal }),
+    copyDesk: (signal?: AbortSignal) => callAs(api, TRADE_COPY_DESK_STATUS, undefined, copyDeskSchema, { signal }),
     leaders: (query: { marketMode?: LeaderMode; q?: string; cursor?: string }, signal?: AbortSignal) =>
-      api.query(
-        'trade',
-        'copy.listLeaders',
+      callAs(
+        api,
+        TRADE_COPY_LIST_LEADERS,
         {
           limit: LEADER_PAGE,
           ...(query.marketMode ? { marketMode: query.marketMode } : {}),
@@ -246,9 +233,9 @@ export function createRoomApi(api: ApiClient) {
       ),
     /** A ranked category or the trending row. The service refuses every one; the room shows that refusal as it comes. */
     rankedLeaders: (ranking: { category: string } | { trending: true }) =>
-      api.query('trade', 'copy.listLeaders', { limit: LEADER_PAGE, ...ranking }, leaderPageSchema),
+      callAs(api, TRADE_COPY_LIST_LEADERS, { limit: LEADER_PAGE, ...ranking }, leaderPageSchema),
     leaderProfile: (leaderRef: string, signal?: AbortSignal) =>
-      api.query('trade', 'copy.leaderProfile', { leaderRef }, leaderProfileSchema, { signal }),
+      callAs(api, TRADE_COPY_LEADER_PROFILE, { leaderRef }, leaderProfileSchema, { signal }),
     leaderTrades: (leaderRef: string, cursor: string | null, signal?: AbortSignal) =>
       api.call(
         TRADE_COPY_LEADER_TRADES,
@@ -270,20 +257,20 @@ export function createRoomApi(api: ApiClient) {
     grantCopying: (followId: string) => api.call(TRADE_COPY_GRANT_SESSION_KEY, { followId }),
     stopCopying: (followId: string) => api.call(TRADE_COPY_KILL_SESSION_KEY, { followId }),
     followPositions: (followId: string, signal?: AbortSignal) =>
-      api.query('trade', 'copy.followPositions', { followId }, followPositionsSchema, { signal }),
+      callAs(api, TRADE_COPY_FOLLOW_POSITIONS, { followId }, followPositionsSchema, { signal }),
     /** Stop is close-only: new trades are fenced, the leader's closes still close what was copied (CB-copy-09). */
-    stop: (followId: string) => api.mutate('trade', 'copy.stop', { followId, closeOnly: true }, copyAckSchema.passthrough()),
+    stop: (followId: string) => callAs(api, TRADE_COPY_STOP, { followId, closeOnly: true }, copyAckSchema.passthrough()),
     copiedPositions: (followId: string, signal?: AbortSignal) =>
-      api.query('trade', 'copy.copiedPositions', { followId }, copiedPositionsSchema, { signal }),
+      callAs(api, TRADE_COPY_COPIED_POSITIONS, { followId }, copiedPositionsSchema, { signal }),
     /** Closes one copied position, whole or by an amount. The service runs one close per position and amount. */
     closePosition: (followId: string, positionId: string, qty?: string) =>
       api.call(TRADE_COPY_CLOSE_COPIED_POSITION, { followId, positionId, ...(qty ? { qty } : {}) }),
     skipLog: (followId: string, signal?: AbortSignal) => api.call(TRADE_COPY_SKIP_LOG, { followId }, { signal }),
     /** Close-all needs identity's step-up for exactly this follow and request (`trade.step_up.copy.flatten`). */
     flatten: (input: { followId: string; requestId: string; stepUpApprovalId: string | null }) =>
-      api.mutate('trade', 'copy.flatten', input, copyAckSchema.passthrough()),
+      callAs(api, TRADE_COPY_FLATTEN, input, copyAckSchema.passthrough()),
     algoPolicy: (signal?: AbortSignal) => api.call(TRADE_ALGO_POLICY, undefined, { signal }),
-    webhooks: (signal?: AbortSignal) => api.query('trade', 'signals.webhooks.list', undefined, z.array(signalWebhookSchema), { signal }),
+    webhooks: (signal?: AbortSignal) => callAs(api, TRADE_SIGNALS_WEBHOOKS_LIST, undefined, z.array(signalWebhookSchema), { signal }),
     createWebhook: (input: { symbol: string; venueOwner: string; clientRequestId: string }) =>
       api.call(TRADE_SIGNALS_WEBHOOKS_CREATE, input),
     signalCriteria: (signal?: AbortSignal) => api.call(MARKET_SIGNALS_CRITERIA, undefined, { signal }),
@@ -298,10 +285,10 @@ export function createRoomApi(api: ApiClient) {
     leadMissions: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_MISSIONS, undefined, { signal }),
     leadTrades: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_TRADES, undefined, { signal }),
     leadCopiers: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_COPIERS, undefined, { signal }),
-    /** Always refused `trade.copy_pnl_fee_forbidden`: a profit share is never offered. */
-    setProfitShare: (percent: string) => api.mutate('trade', 'copy.setProfitShare', { percent }, z.unknown()),
-    /** Always refused `trade.copy_pnl_fee_forbidden`: the platform sets no maximum ratio. */
-    setMaxRatio: (ratio: string) => api.mutate('trade', 'copy.setMaxRatio', { ratio }, z.unknown()),
+    /** Always refused `trade.copy_pnl_fee_forbidden`, whatever the person typed: a profit share is never offered, so nothing is sent. */
+    setProfitShare: () => api.call(TRADE_COPY_SET_PROFIT_SHARE, undefined),
+    /** Always refused `trade.copy_pnl_fee_forbidden`, whatever the person typed: the platform sets no maximum ratio. */
+    setMaxRatio: () => api.call(TRADE_COPY_SET_MAX_RATIO, undefined),
     platformPauses: (signal?: AbortSignal) => api.call(TRADE_COPY_PLATFORM_PAUSES, undefined, { signal }),
     createTwap: (input: TwapRequest) => api.call(TRADE_ALGO_CREATE_TWAP, input),
     algoList: (limit: number, signal?: AbortSignal) => api.call(TRADE_ALGO_LIST, { limit }, { signal }),
@@ -310,9 +297,10 @@ export function createRoomApi(api: ApiClient) {
     algoAction: tools.algoAction,
     gridSetup: (signal?: AbortSignal) => api.call(TRADE_BOTS_GRID_SETUP, undefined, { signal }),
     gridPresets: (signal?: AbortSignal) => api.call(TRADE_BOTS_GRID_PRESETS, undefined, { signal }),
-    gridCreate: (input: GridRequest) => api.mutate('trade', 'bots.grid.create', input, gridBotSchema),
-    gridGet: (botId: string, signal?: AbortSignal) => api.query('trade', 'bots.grid.get', { botId }, gridBotSchema, { signal }),
-    gridList: (signal?: AbortSignal) => api.query('trade', 'bots.grid.list', undefined, z.array(gridBotSchema), { signal }),
+    gridCreate: (input: GridRequest) => callAs(api, TRADE_BOTS_GRID_CREATE, input, gridBotSchema),
+    gridGet: (botId: string, signal?: AbortSignal) => callAs(api, TRADE_BOTS_GRID_GET, { botId }, gridBotSchema, { signal }),
+    gridPrepare: (botId: string) => callAs(api, TRADE_BOTS_GRID_GET, { botId, prepare: true }, gridBotSchema),
+    gridList: (signal?: AbortSignal) => callAs(api, TRADE_BOTS_GRID_LIST, undefined, z.array(gridBotSchema), { signal }),
     gridStop: (botId: string) => api.call(TRADE_BOTS_GRID_STOP, { botId }),
     gridSubmitPermission: (input: {
       botId: string;
@@ -329,6 +317,7 @@ export function createRoomApi(api: ApiClient) {
     recurringCreate: (input: z.input<typeof RECURRING_CREATE.input>) => api.call(RECURRING_CREATE, input),
     recurringSubmitPermission: (input: z.input<typeof RECURRING_SUBMIT_PERMISSION.input>) => api.call(RECURRING_SUBMIT_PERMISSION, input),
     recurringGet: (ruleId: string, signal?: AbortSignal) => api.call(RECURRING_GET, { ruleId }, { signal }),
+    recurringPrepare: (ruleId: string) => api.call(RECURRING_GET, { ruleId, prepare: true }),
     recurringList: (signal?: AbortSignal) => api.call(RECURRING_LIST, {}, { signal }),
     recurringUpdate: (input: z.input<typeof RECURRING_UPDATE.input>) => api.call(RECURRING_UPDATE, input),
     recurringTerminate: (ruleId: string) => api.call(RECURRING_TERMINATE, { ruleId }),

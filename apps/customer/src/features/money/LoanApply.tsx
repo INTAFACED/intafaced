@@ -24,7 +24,7 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const DECIMAL = /^\d+(\.\d{1,18})?$/;
 
 /** What a refused application read says, by the bank's code, with the code as a reference. */
-export function applyRefusal(t: Copy, failure: Pick<Failed, 'code' | 'message'>): string {
+function applyRefusal(t: Copy, failure: Pick<Failed, 'code' | 'message'>): string {
   const words: Record<string, string> = {
     'bank.loans_disabled': t('disabled'),
     'bank.mark_missing': t('markMissing'),
@@ -325,9 +325,14 @@ export function LoanApply({ productId, open }: { productId: string | null; open:
             </label>
           ))}
         {products.resource.status === 'ready' && products.resource.data.length > 0 && !chosen && (
-          <p className="lt-muted" data-testid="loan-apply-hint">
-            {t('chooseHint')}
-          </p>
+          <>
+            <p className="lt-muted" data-testid="loan-apply-hint">
+              {t('chooseHint')}
+            </p>
+            <p className="lt-muted" data-testid="loan-apply-terms-unset">
+              {t('termsUnset')}
+            </p>
+          </>
         )}
       </DepthPanel>
       {chosen && <ProductApplication key={chosen} productId={chosen} open={open} />}

@@ -317,4 +317,21 @@ describe('venue.ownActivity against the TEST simulator', () => {
     expect(reward).toMatchObject({ kind: 'reward', asset: 'HYPE', amount: '0.5' });
     expect(account.balances.find((b) => b.asset === 'HYPE')?.total).toBe('50.5');
   });
+
+  it('succeeds when the venue refuses arrivals with not_offered (strict real-venue mode, #12367)', async () => {
+    const prevArrivals = sim.arrivals.bind(sim);
+    sim.arrivals = async () => {
+      throw new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail: 'does not offer arrivals' });
+    };
+    try {
+      const answer = await read(USER);
+      expect(answer.state).toBe('read');
+      if (answer.state !== 'read') throw new Error(answer.state);
+      const account = answer.accounts.find((x) => x.subAccount === null)!;
+      expect(account.balances.length).toBeGreaterThan(0);
+      expect(account.arrivals).toBeUndefined();
+    } finally {
+      sim.arrivals = prevArrivals;
+    }
+  });
 });

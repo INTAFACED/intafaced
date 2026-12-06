@@ -8,6 +8,7 @@ import { reviewSheet, signIn, signUp, verify } from './desk.mjs';
 import { TEST_WALLET, installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { CHAIN_ID, TOKEN_USD, connectWhenAsked } from './dex.mjs';
 import { chainReceipt, payFault, rewardFunds, usdTransfers } from './reward-funds.mjs';
+import { rebateAccrualProgress } from './rebate-coupon.mjs';
 import { ageRecord } from './test-age.mjs';
 import {
   continueInWallet,
@@ -646,8 +647,14 @@ test(`${J} #5 trades with a rebate coupon: each eligible fill accrues; redeliver
   const firstFees = first.fills.reduce((t, f) => t + rebateOf(f.builderFee), 0n);
   expect(firstFees, 'the first sell earns less than the face, so the coupon has room left after it').toBeLessThan(toUnits(REBATE.face));
   await expect
-    .poll(async () => (await rebateCoupon(account, rebateCode)).feeRebate.accruals.length, { timeout: 60_000 })
-    .toBe(first.fills.length);
+    .poll(
+      async () => {
+        const s = rebateAccrualProgress(await rebateCoupon(account, rebateCode));
+        return { accruals: s.accruals, redemptionsMatched: s.redemptionsMatched, pending: s.pending };
+      },
+      { timeout: 60_000 },
+    )
+    .toEqual({ accruals: first.fills.length, redemptionsMatched: true, pending: [] });
   const once = await rebateCoupon(account, rebateCode);
   for (const f of first.fills) {
     const a = once.feeRebate.accruals.find((x) => x.fillId === f.fillId);
@@ -663,9 +670,19 @@ test(`${J} #5 trades with a rebate coupon: each eligible fill accrues; redeliver
   const before = accrualsOf(once);
   await restartService('campaigns');
 
-  // The next sell accrues only what is left: the total stops at the face value exactly.
+  // The next sell accrues only what is left: the total stops at the face value exactly. Wait until every accrued
+  // redemption has also finished posting to `owed`: `FeeRebateService.accrue()` updates `remaining` before
+  // `PayoutSaga.attempt()` records the ledger answer.
   const second = await filledMarket(page, owner, 'sell');
-  await expect.poll(async () => (await rebateCoupon(account, rebateCode)).remaining, { timeout: 60_000 }).toBe('0');
+  await expect
+    .poll(
+      async () => {
+        const s = rebateAccrualProgress(await rebateCoupon(account, rebateCode));
+        return { remaining: s.remaining, redemptionsMatched: s.redemptionsMatched, pending: s.pending };
+      },
+      { timeout: 60_000 },
+    )
+    .toEqual({ remaining: '0', redemptionsMatched: true, pending: [] });
   const full = await rebateCoupon(account, rebateCode);
   expect(full).toMatchObject({ state: 'used', used: REBATE.face, remaining: '0' });
   let left = toUnits(REBATE.face);

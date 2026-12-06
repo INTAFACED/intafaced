@@ -4,12 +4,13 @@ import type { Principal } from '@intafaced/auth';
 import type { dailyLossViewSchema } from '@intafaced/contracts/trade-daily-loss-procedures';
 import {
   isTestVenue,
+  venueClientOrderId,
   type PlaceUserOrderIntent,
   type UserVenue,
   type UserVenueAccount,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
-import { dailyLossOf, startOfUtcDay } from './daily-loss.js';
+import { dailyLossOf, nextUtcDay, startOfUtcDay } from './daily-loss.js';
 import type { DailyLossLimitStore, DailyLossRecord, DailyLossTerms } from './daily-loss-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
@@ -30,8 +31,9 @@ import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
  * partly looser counts as looser) waits 24 hours from when it was asked, then applies; until then the terms in force
  * stay. Asking again for the terms in force cancels a waiting loosening.
  *
- * Fail closed: with a blocking limit in force and the venue's fills unreadable, an opening order is refused
- * `trade.daily_loss_unreadable`; an advisory one is prepared with a warning that today's loss could not be read.
+ * Fail closed: with a blocking limit in force and the venue's fills unreadable, or a fill today whose fee can't be valued
+ * (`dailyLossOf` is null), an opening order is refused `trade.daily_loss_unreadable`; an advisory one is prepared with a
+ * warning that today's loss can't be checked.
  */
 
 export const LOOSENING_WAIT_MS = 24 * 60 * 60 * 1000;
@@ -142,9 +144,19 @@ export class VenueDailyLossLimits {
     return { account, venue };
   }
 
-  async get(principal: Principal, owner: string): Promise<DailyLossView> {
+  async get(principal: Principal, owner: string, opts: { terms?: boolean } = {}): Promise<DailyLossView> {
     const { account, venue } = await this.read(owner);
     const rec = await this.deps.store.get({ userId: principal.userId, venueId: venue.venue.id, owner: account.owner });
+    // The desk's read of an account that never set a limit: our record says it is off, and the venue is not asked.
+    if (!rec && opts.terms)
+      return {
+        venue: { id: venue.venue.id, name: venue.venue.displayName, test: isTestVenue(venue.venue) },
+        owner: account.owner,
+        asset: null,
+        active: null,
+        pending: null,
+        today: null,
+      };
     const asset = rec?.asset ?? (await this.assetOf(venue, account));
     return this.view({ venue, account, asset, rec: rec ? inForce(rec, this.deps.now()) : null });
   }
@@ -183,8 +195,11 @@ export class VenueDailyLossLimits {
   }): Promise<DailyLossView> {
     const since = startOfUtcDay(this.deps.now());
     let loss: Amount | null = null;
+    let asOf: string | null = null;
     try {
-      loss = dailyLossOf((await venue.fills(account, since)).value, asset);
+      const fills = await venue.fills(account, since);
+      loss = dailyLossOf(fills.value, asset);
+      asOf = fills.asOf.toISOString();
     } catch {
       loss = null;
     }
@@ -198,6 +213,8 @@ export class VenueDailyLossLimits {
       today: {
         loss: loss === null ? null : formatAmount(loss),
         since: since.toISOString(),
+        asOf,
+        resetsAt: nextUtcDay(since).toISOString(),
         reached: active !== null && loss !== null && compare(loss, active.limit) >= 0,
       },
     };
@@ -239,16 +256,24 @@ export class DailyLossGuard {
     if (!rec || active === null) return [];
     const since = startOfUtcDay(now);
     const limit = formatAmount(active.limit);
-    let loss: Amount;
+    let loss: Amount | null;
+    let why: string;
+    let status = 422;
     try {
       loss = dailyLossOf((await venue.fills(account, since)).value, rec.asset);
+      why = `today's loss on this account can't be counted in ${rec.asset}: a fill today paid its fee in an asset with no ${rec.asset} price here`;
     } catch {
-      const message = `today's loss on this account could not be read from ${venue.venue.displayName} just now, so your daily loss limit of ${limit} ${rec.asset} can't be checked`;
+      loss = null;
+      status = 503;
+      why = `today's loss on this account could not be read from ${venue.venue.displayName} just now`;
+    }
+    if (loss === null) {
+      const message = `${why}, so your daily loss limit of ${limit} ${rec.asset} can't be checked`;
       if (active.mode === 'blocking') {
         throw new UserVenueDoorError(
           `${message}; this opening order is refused. Closing (reduce-only) orders still go through`,
           'trade.daily_loss_unreadable',
-          503,
+          status,
         );
       }
       return [{ code: 'trade.daily_loss_unreadable', message, asset: rec.asset, limit, loss: null, since: since.toISOString() }];
@@ -257,11 +282,23 @@ export class DailyLossGuard {
     const lost = formatAmount(loss);
     if (active.mode === 'blocking') {
       throw new UserVenueDoorError(
-        `this account has lost ${lost} ${rec.asset} today (UTC), reaching your daily loss limit of ${limit} ${rec.asset}, so no new opening order is placed today; reduce-only orders that close a position still go through`,
+        `this account has lost ${lost} ${rec.asset} today (UTC), reaching your daily loss limit of ${limit} ${rec.asset}, so no new opening order is placed until the day resets at ${nextUtcDay(since).toISOString()} (00:00 UTC); nothing was sent, and reduce-only orders that close a position still go through`,
         'trade.daily_loss_limit_reached',
         422,
       );
     }
+    // Each warned opening order is kept before the venue prepares it, so a trade it opens is known to have been opened past
+    // the limit (J-portfolio-19 #4). Kept first: a crash after this and before the venue prepares leaves a row with no fill.
+    await this.deps.store.noteWarned(
+      { userId: principal.userId, venueId: venue.venue.id, owner: account.owner },
+      orders.map((o) => ({
+        venueClientOrderId: venueClientOrderId(venue.venue.id, o.clientOrderKey),
+        asset: rec.asset,
+        limit: active.limit,
+        loss,
+        warnedAt: now,
+      })),
+    );
     return [
       {
         code: 'trade.daily_loss_limit_reached',

@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -155,7 +156,7 @@ if (!db) {
       ]);
       book = new MemoryLedger();
       clock = null;
-      saga = new PayoutSaga({ sql: db.sql, ledger: book, reconcileAfterSeconds: 1 });
+      saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(book), reconcileAfterSeconds: 1 });
       tasks = new TaskService({
         sql: db.sql,
         participants,
@@ -374,6 +375,26 @@ if (!db) {
       await campaigns().transition({ id: c.id, action: 'resume', revision: c.revision, actor: A });
       expect((await vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 1, accountId: ME })).redemption.reward.state).toBe('posted');
       await reconciles(parseAmount('50'));
+    });
+
+    it('on a campaign with participation rules, a frozen account’s redemption is still withheld, and the rules still refuse one they leave out (#10262)', async () => {
+      await fundPot('50');
+      const c = await live({ participation: { exclusions: ['business'], regionScope: 'platform', restrictedRegions: null } });
+      await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-FROZEN-RULES', actor: A });
+      const v = await vouchers.claim({ code: 'TEST-FROZEN-RULES', accountId: ME, source: ADDRESS });
+      people.set(ME, person(ME, { status: 'frozen' }));
+      const answer = await vouchers.redeem({ voucherId: v.id, amount: '4', sequence: 1, accountId: ME }).then(
+        (held) => ({ refused: null, held }),
+        (e: CampaignsError) => ({ refused: e.code, held: null }),
+      );
+      expect(answer.refused).toBeNull();
+      const held = answer.held!;
+      expect(held.redemption.reward).toMatchObject({ state: 'withheld', reason: 'account.frozen', ledgerTxId: null });
+      expect(held.voucher).toMatchObject({ remaining: '10', state: 'claimed' });
+      expect(await book.getTxByKey(`reward:${held.redemption.reward.rewardKey}`)).toBeNull();
+      // Frozen and of a kind the rules leave out: the rules refuse first, and nothing is recorded.
+      people.set(ME, person(ME, { status: 'frozen', accountType: 'business' }));
+      expect(await code(vouchers.redeem({ voucherId: v.id, amount: '1', sequence: 2, accountId: ME }))).toBe('campaigns.not_eligible');
     });
 
     it('a frozen account’s redemption is withheld before any ledger call and uses nothing of the voucher', async () => {

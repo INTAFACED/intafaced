@@ -179,7 +179,8 @@ async function webauthn() {
 /**
  * A TEST passkey saved on `session`'s account through identity's own doors, standing in for a device: a P-256 key
  * held here, attestation "none", for the stack's relying party (localhost) and the customer app's localhost origin. A
- * passkey, unlike an authenticator app, leaves password sign-in as it was, so api() sessions keep working.
+ * passkey, unlike an authenticator app, leaves password sign-in as it was. A first passkey ends the
+ * account's other sessions: sign in again for them.
  */
 export async function testPasskey(session) {
   const w = await webauthn();
@@ -370,13 +371,13 @@ export async function verifiedName(session, who, name = holderOf(who)) {
 }
 
 /** A TEST bank transfer destination for `who`, held in their verified TEST legal name, so their sell ads can be taken. */
-export async function testInstrument(client, who) {
+export async function testInstrument(client, who, fiatCurrency = 'EUR') {
   const holder = await verifiedName(client.session, who);
   return client.mutate('instruments.create', {
     instrumentId: randomUUID(),
     methodId: METHOD,
     country: 'DE',
-    fiatCurrency: 'EUR',
+    fiatCurrency,
     label: 'TEST account',
     details: { account_holder: holder, iban: TEST_IBAN },
   });
@@ -516,4 +517,54 @@ export async function browserHoldsPasskey(page, saved) {
       signCount: saved.signCount + 1,
     },
   });
+}
+
+let sweepCtx;
+/**
+ * One whole pass of svc-p2p's sweeps, begun after this call, through its signed job door (`/internal/jobs/sweep`): what
+ * the timer's next pass does, without waiting for it. Answers what that pass handed over again (`handed`); anything but
+ * a 200 fails the step with the answer.
+ */
+export async function sweepP2p() {
+  sweepCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
+  const ctx = await sweepCtx;
+  const raw = '{}';
+  const res = await fetch(`${ctx.url('p2p')}/internal/jobs/sweep`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'content-type': 'application/json',
+      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+    },
+    body: raw,
+    signal: AbortSignal.timeout(60_000),
+  });
+  const answer = await res.json().catch(() => null);
+  if (res.status !== 200) throw new Error(`svc-p2p sweep door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
+  return answer;
+}
+
+/**
+ * Publishes a TEST reference price for one pair on svc-p2p, or none (`price` null), through its signed TEST reference
+ * door (svc-p2p `test-reference-door.ts`, open on the local stack only). Anything but a 200 fails the step with the answer.
+ */
+export async function testReference(pair, price) {
+  gates ??= await import('../../../../tooling/scripts/local-test-gates.mjs');
+  operatorCtx ??= await gates.makeContext({ log: () => {} });
+  const ctx = operatorCtx;
+  const raw = JSON.stringify({ pair, price });
+  const res = await fetch(`${ctx.url('p2p')}/internal/test/p2p-reference`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'content-type': 'application/json',
+      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+    },
+    body: raw,
+    signal: AbortSignal.timeout(30_000),
+  });
+  const answer = await res.json().catch(() => null);
+  if (res.status !== 200)
+    throw new Error(`svc-p2p TEST reference door refused ${pair}: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
+  return answer;
 }

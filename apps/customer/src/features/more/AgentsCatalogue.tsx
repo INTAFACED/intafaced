@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
-import { Button, Field, Select, Tag } from '@intafaced/ui/lit';
-import { Checkbox } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
 import { Details } from './catalogue-parts';
 import { EmptyNote, KitRead as Read, ScrollTable, Section, Waiting } from './volt-parts';
 import {
@@ -31,6 +30,7 @@ import type { UiLocale } from '../../shared/i18n';
 import { AGENTS_ROUTES_LIST } from '@intafaced/contracts/agents-routes-procedures';
 import { AGENTS_AGENT_GET, AGENTS_AGENT_CATALOGUE } from '@intafaced/contracts/agents-agent-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const KINDS: readonly (AgentKind | 'all')[] = ['all', 'session', 'room', 'staff', 'unwired'];
 const SORTS: readonly CatalogueSort[] = ['catalogue', 'name'];
@@ -117,14 +117,14 @@ export function AgentsCatalogue({
                   </Button>
                   {agent.kind === 'session' ? (
                     <Checkbox
-                      label={<Copy k="compare" />}
                       checked={comparing.includes(agent.id)}
-                      onChange={(event) => {
-                        const { checked } = event.target;
+                      onCheckedChange={(checked) => {
                         setComparing((ids) => (checked ? [...ids, agent.id] : ids.filter((id) => id !== agent.id)));
                         if (!checked) setCompared((ids) => ids && ids.filter((id) => id !== agent.id));
                       }}
-                    />
+                    >
+                      <Copy k="compare" />
+                    </Checkbox>
                   ) : null}
                   {agent.kind === 'session' ? (
                     <Button tone="primary" disabled={!usable} onClick={() => onSession(agent.id)}>
@@ -395,8 +395,7 @@ function MyAgents({ log, reload }: { log: Resource<ActionRow[]>; reload: () => v
   const { Copy, t } = agentsCatalogueCopy.useCopy();
   const preferences = usePreferences();
   const [exported, setExported] = useState<'done' | 'fail' | 'none' | null>(null);
-  const when = (at: string) =>
-    new Intl.DateTimeFormat(preferences.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at));
+  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   return (
     <Section className="lt-region" title={t('mineTitle')}>
       <p className="lt-muted">

@@ -16,7 +16,6 @@ export interface MerchantRow {
 
 export type SortKey = 'merchantId' | 'displayName' | 'status' | 'kybStatus' | 'volume' | 'revenue' | 'openFlags';
 export type SortDir = 'asc' | 'desc';
-export const SORT_KEYS: readonly SortKey[] = ['merchantId', 'displayName', 'status', 'kybStatus', 'volume', 'revenue', 'openFlags'];
 
 /** Case-insensitive match on the name, id, status and KYB text. Applies to the rows already loaded. */
 export function filterRows(rows: readonly MerchantRow[], query: string): MerchantRow[] {
@@ -70,7 +69,7 @@ export function assetsIn(rows: readonly MerchantRow[]): string[] {
 
 const perAsset = (rows: readonly AssetAmount[]): string => rows.map((r) => `${r.amount} ${r.assetCode}`).join('; ');
 
-export const CSV_HEADER = [
+const CSV_HEADER = [
   'merchant_id',
   'merchant_name',
   'status',

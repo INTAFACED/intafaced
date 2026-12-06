@@ -164,7 +164,7 @@ export function PermissionsPage({ title }: { title: string }) {
                   <th scope="row" data-valign="top">
                     <code className="lt-mono lt-nowrap">{row.scope}</code>
                   </th>
-                  <td data-align="start" data-valign="top">
+                  <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
                     <ul>
                       {row.routes.map((route) => (
                         <li key={routeLine(route)}>
@@ -180,7 +180,7 @@ export function PermissionsPage({ title }: { title: string }) {
                   <th scope="row" data-valign="top">
                     <code className="lt-mono lt-nowrap">{row.scope}</code>
                   </th>
-                  <td data-align="start" data-valign="top">
+                  <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
                     {row.routes.length > 0 ? t('neverOnKeyStaff') : t('neverOnKey')}
                     {row.routes.length > 0 ? (
                       <ul>
@@ -240,7 +240,7 @@ type ClockState =
   | { status: 'ready'; reading: ServerClockReading; window: PublishedWindow };
 
 /** The clock check: a button, then the offset and round trip, and whether this clock is inside the published signing window. */
-export function ClockCheck({ testId }: { testId: string }) {
+function ClockCheck({ testId }: { testId: string }) {
   const { t } = docsCopy.useCopy();
   const { api } = useSession();
   const [state, setState] = useState<ClockState>({ status: 'idle' });

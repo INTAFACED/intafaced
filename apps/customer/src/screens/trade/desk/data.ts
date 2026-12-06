@@ -1,10 +1,10 @@
 /**
- * The desk's reads, all through the tab's one scheduler (`data/poll.ts`): identical requests are shared, polling
- * pauses while the tab is hidden, and the whole tab stays inside the request budget. Cadence (UI-SPEC 4.2):
- * book 2 s, trades 3 s (only while that tab shows), ticker 5 s, candles 10 s, open orders 10 s, balances 15 s, order history 15 s
- * (only while that tab shows), fills 60 s (15 s while Trade history shows or just after an order). Measured in desk.pw.mjs.
+ * The desk's reads: the order book is pushed live from svc-ws (`useLiveBook`, `features/trade/live-book.ts`), and the
+ * rest run through the tab's one scheduler (`data/poll.ts`) so identical requests are shared and polling pauses while
+ * the tab is hidden. Cadence (UI-SPEC 4.2): trades 3 s (only while that tab shows), ticker 5 s, candles 10 s, open
+ * orders 10 s, balances 15 s, order history 15 s (only while that tab shows), fills 60 s (15 s while Trade history
+ * shows or just after an order).
  *
- * The WebSocket the old desk tries (`useLinkedBook`) answers 503 on the local stack, so the desk polls.
  * Orders are never read or written from here; `OrderForm` owns that path.
  */
 import { useMemo } from 'react';
@@ -17,15 +17,15 @@ import type { Fetcher } from '../../../data/poll';
 import type { BalanceEntry } from '../../../data/derive';
 import type { Loadable } from '../../../data/types';
 import { useSession } from '../../../features/session/session';
+import { useLiveBook } from '../../../features/trade';
 import { createTradeApi, type Order, type QueuePosition, type TradeApi } from '../../../features/trade/trade-api';
-import { decimalSchema } from '../../../shared/money';
 import type { OrderBook, Trade } from '@intafaced/exchange-contract/schemas';
 import { deskListingSchema, toDeskMarkets, type DeskMarket } from './market';
 import { feeTokenFetcher, type FeeToken } from './fee-token';
+import { feesSchema } from '@intafaced/contracts/customer-screens-trade-desk-data';
 
 export const DESK_INTERVALS = {
   markets: 300_000,
-  book: 2_000,
   tape: 3_000,
   /** My place in the queue for each of my resting orders in the DOM. */
   queue: 3_000,
@@ -70,15 +70,24 @@ export function useDeskMarkets(enabled = true): Loadable<DeskMarket[]> {
   return useSource(source);
 }
 
+/** Live order book from svc-ws's `book` channel (`useLiveBook`), never a REST poll. */
 export function useBook(symbol: string): Loadable<OrderBook> {
-  const env = useDataEnv();
-  const api = useDeskApi();
-  return useSource(
-    useMemo(
-      () => env.poller.source<OrderBook>(`desk-book:${symbol}`, (signal) => api.book(symbol, signal), { intervalMs: DESK_INTERVALS.book }),
-      [env, api, symbol],
-    ),
-  );
+  const live = useLiveBook(symbol);
+  return useMemo(() => {
+    if (live.status !== 'ready') return live;
+    return {
+      status: 'ready',
+      asOf: live.asOf,
+      data: {
+        symbol: live.data.symbol,
+        bids: live.data.bids,
+        asks: live.data.asks,
+        timestamp: live.data.timestamp,
+        datetime: new Date(live.data.timestamp).toISOString(),
+        nonce: live.data.sequence,
+      },
+    };
+  }, [live]);
 }
 
 /** Public trades. `enabled` false (the tab is not showing) stops the polling entirely. */
@@ -175,7 +184,6 @@ export function useFills(fast: boolean): Loadable<Trade[]> {
   );
 }
 
-const feesSchema = z.record(z.string(), z.object({ maker: decimalSchema, taker: decimalSchema }).passthrough());
 export type MyFees = Record<string, { maker: string; taker: string }>;
 
 /** The caller's own fee rates for each pair (maker and taker, as ratios), at its fee tier and after its rank discount; the order check has the rate this order pays. */
@@ -219,11 +227,16 @@ export function useFeeToken(): Loadable<FeeToken> {
   );
 }
 
+/** The paper options reads' keys (screens/trade/options/data.ts): an order placed or cancelled moves their figures. */
+export const PAPER_ACCOUNT_KEY = 'paper-options-account';
+export const PAPER_POSITIONS_KEY = 'paper-options-positions';
+
 /** Ask the scheduler to fetch the private lists now (after an order is placed or cancelled). */
 export function useRefreshPrivate(): () => void {
   const env = useDataEnv();
   return () => {
     if (!env.userId) return;
-    for (const key of ['desk-open', 'desk-closed', 'desk-fills', 'balance']) env.poller.refresh(`${key}:${env.userId}`);
+    for (const key of ['desk-open', 'desk-closed', 'desk-fills', 'balance', PAPER_ACCOUNT_KEY, PAPER_POSITIONS_KEY])
+      env.poller.refresh(`${key}:${env.userId}`);
   };
 }

@@ -1,9 +1,10 @@
 import { uiDirection } from '../../shared/locale';
 import { tradeCopy as copy, CopyText, choiceNode } from './copy';
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useApi, useSession } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { navigate } from '../../app/location';
+import { screens } from '../../app/screens';
 import { hiddenFeatureFor } from '../../app/feature-registry';
 import { useResource } from '../../shared/resource';
 import { createTradeApi } from './trade-api';
@@ -12,8 +13,6 @@ import { BotsRoom } from '../../screens/trade/copybots/BotsRoom';
 import { CopyRoom } from '../../screens/trade/copybots/CopyRoom';
 import { CalendarRoom, NewsRoom } from './news/NewsRooms';
 import { RiskControl } from './risk/RiskControl';
-import { PositionsRoom } from './positions/PositionsRoom';
-import { TradingAccountRoom } from './account/TradingAccountRoom';
 import { VaultsRoom } from './vaults/VaultsRoom';
 import { StakingRoom } from './staking/StakingRoom';
 import { OrderDetailRoom } from './orders/OrderDetailRoom';
@@ -23,7 +22,9 @@ import { MarketAnalyticsRoom } from './market-analytics/MarketAnalyticsRoom';
 import { DataDownloadsRoom } from './data-downloads/DataDownloadsRoom';
 import { ScreenerRoom } from './screener/ScreenerRoom';
 import { FuturesOrderDetail } from './orders/FuturesOrderDetail';
-import { VENUE_ORDER_ID, VenueOrderDetail, VenueOrdersRoom } from './orders/VenueOrders';
+import { VENUE_ORDER_ID, VenueOrdersRefusal } from './orders/VenueOrders';
+import { useVenueMode } from './use-venue-mode';
+import { Skeleton } from '@intafaced/ui/lit/templates';
 import { FuturesOrdersRoom } from './orders/FuturesOrdersRoom';
 import './trade.css';
 
@@ -60,8 +61,6 @@ export function TradeRoutes({ path }: { path: string }) {
   if (pathname === '/trade/news') return <NewsRoom />;
   if (pathname === '/trade/calendar') return <CalendarRoom />;
   if (pathname === '/trade/risk') return <RiskControl />;
-  if (pathname === '/trade/positions') return <PositionsRoom path={path} />;
-  if (pathname === '/trade/account') return <TradingAccountRoom />;
   if (pathname === '/trade/vaults') return <VaultsRoom />;
   if (pathname === '/trade/staking') return <StakingRoom />;
   if (pathname === '/trade/screener') return <ScreenerRoom />;
@@ -69,22 +68,48 @@ export function TradeRoutes({ path }: { path: string }) {
   if (pathname === '/copy/lead/apply') return <LeadApplyRoom />;
   const analytics = /^\/trade\/analytics\/([^/]+)$/.exec(pathname);
   if (analytics) return <MarketAnalyticsRoom pair={decodedSegment(analytics[1]!)} />;
-  // Spot and futures orders are two halves of one room; `?product=futures` picks the futures half and its order pages.
-  // `?product=venue` is the person's own venue account (J-cex-spot-06); a venue order's page is its venue client order id.
   const product = new URL(path, location.origin).searchParams.get('product');
   const futures = product === 'futures';
   if (pathname === '/trade/orders') {
-    if (product === 'venue') return <VenueOrdersRoom path={path} />;
-    return futures ? <FuturesOrdersRoom path={path} /> : <OrderHistoryRoom path={path} />;
+    if (product === 'venue') return <OrdersOnDesk path={path} />;
+    if (futures) return <FuturesOrdersRoom path={path} />;
+    if (product === 'spot') return <OrderHistoryRoom path={path} />;
+    return <OrdersOnDesk path={path} off={<OrderHistoryRoom path={path} />} />;
   }
   const orderMatch = /^\/trade\/orders\/([^/]+)$/.exec(pathname);
   if (orderMatch) {
     const orderId = decodedSegment(orderMatch[1]!);
-    if (!futures && VENUE_ORDER_ID.test(orderId)) return <VenueOrderDetail clientOrderId={orderId} />;
+    if (!futures && VENUE_ORDER_ID.test(orderId)) return <OrdersOnDesk path={path} />;
     return futures ? <FuturesOrderDetail orderId={orderId} /> : <OrderDetailRoom orderId={orderId} />;
   }
   return <TradeModeRoutes path={path} />;
 }
+const PerpsDesk = screens['trade/futures'];
+
+/**
+ * The desk, on its Orders place, while venue trading is on for a signed-in person. Signed out with it on, the orders
+ * address asks them to sign in, as the venue room did; with it off, `off`, else it says why it holds nothing. A
+ * skeleton that takes no order while the door is read.
+ */
+function OrdersOnDesk({ path, off }: { path: string; off?: ReactNode }) {
+  const venue = useVenueMode();
+  const { userId } = useSession();
+  const url = new URL(path, location.origin);
+  const waiting = (
+    <div role="status" aria-busy="true">
+      <Skeleton shape="chart" />
+    </div>
+  );
+  if (venue.mode === 'checking') return waiting;
+  if (venue.mode === 'on' && userId)
+    return (
+      <Suspense fallback={waiting}>
+        <PerpsDesk path={url.pathname} search={url.search} params={{}} />
+      </Suspense>
+    );
+  return off && venue.mode !== 'on' ? off : <VenueOrdersRefusal />;
+}
+
 function TradeModeRoutes({ path }: { path: string }) {
   const route = new URL(path, location.origin),
     pathname = route.pathname;

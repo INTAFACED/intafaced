@@ -36,6 +36,7 @@ const messages = {
   Puts: 'Puts',
   Both: 'Both',
   Paper: 'Paper',
+  'TEST figure': '{value} TEST',
   Live: 'Live',
   Open: 'Open',
   Closed: 'Closed',
@@ -60,6 +61,8 @@ const messages = {
   Kind: 'Kind',
   Quantity: 'Quantity',
   'in {time}': 'in {time}',
+  'Expiry days left': '{date} ({days}d)',
+  'Expiry today': '{date} (Today)',
   'Price {value}': 'Price {value}',
 
   // Chain
@@ -74,6 +77,7 @@ const messages = {
   IV: 'IV',
   'No quote feed hint': 'Bid, Ask, IV and Delta show — because no options quote feed is published.',
   'No option contract is listed': 'No option contract is listed',
+  'Live options closed': 'Live options are closed.',
   'Blocker settlement': 'The rule for which asset settles an option is not published.',
   'Blocker fixing': 'The source of the expiry price is not set up.',
   'Blocker terms': 'A contract also needs complete terms (strike, expiry and style) before it can be listed.',
@@ -174,6 +178,9 @@ const messages = {
   'Block price': 'Enter a limit price above zero.',
   'Block sizeStep': 'The size must be a whole number of steps.',
   'Block priceStep': 'The price must be a whole number of steps.',
+  'Block paperShort':
+    'You don’t have enough paper buying power to place this order. Paper buying power is a practice amount, so a deposit does not add to it: lower the size or the price, cancel an open paper order, or sell a paper position.',
+  'Block paperUnset': 'Paper option orders are unavailable: the paper starting balance is not set.',
   'Check the order': 'Check the order',
   'Review order': 'Review order',
   'Place order': 'Place order',
@@ -189,11 +196,16 @@ const messages = {
     'Premium is price × size × contract size. Selling requires full collateral: a sold call holds the underlying asset, and a sold put holds strike × size. A dash means the amount is unavailable.',
   'Confirm order title': 'Place this order?',
   'Confirm order body': '{kind} order: {side} {size} of {contract} at {price}. Total to commit {total}.',
-  'Confirm paper body': '{kind} order: {side} {size} of {contract} at {price}. Paper: nothing is held.',
-  'Paper nothing held': 'Paper: nothing is held',
+  'Confirm paper body': '{kind} order: {side} {size} of {contract} at {price}. It uses {use} of your paper buying power.',
+  'Paper buying power': 'Paper buying power',
+  'Paper order uses': 'This order uses',
+  'Paper buying power after': 'Buying power after',
+  'Paper total cost': 'Total cost',
+  'Paper total received': 'Total received',
   'Paper cost note':
-    'Premium is price × size × contract size, shown for practice sizing. Practice orders hold no funds and never touch your real balance.',
+    'Premium is price × size × contract size. A paper buy holds its cost from your paper buying power while it is open and gives it back if cancelled. Paper figures never touch your real balance.',
   'Go back': 'Go back',
+  Close: 'Close',
   'Numbers changed': 'The numbers changed since your review. Nothing was sent. Check the new cost and place it again.',
 
   // Orders
@@ -213,9 +225,11 @@ const messages = {
   'Keep order': 'Keep order',
   'Cancel all orders': 'Cancel all open orders',
   'Cancel all title': 'Cancel all open option orders',
-  'Cancel all body':
-    'Cancels {count} open option orders, one at a time. Each row shows its own answer. Anything already filled stays filled.',
-  'Cancel all go': 'Cancel {count} orders',
+  'Cancel all body': {
+    one: 'Cancels {count} open option order. Its row shows its own answer. Anything already filled stays filled.',
+    other: 'Cancels {count} open option orders, one at a time. Each row shows its own answer. Anything already filled stays filled.',
+  },
+  'Cancel all go': { one: 'Cancel {count} order', other: 'Cancel {count} orders' },
   'Cancelled row': 'Cancelled',
   'Cancel all result title': 'Cancel all: result',
   'Cancel all summary cancelled': '{count} of {total} cancelled.',

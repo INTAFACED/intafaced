@@ -34,6 +34,7 @@ import {
   requestMarketRefund,
   REVIEW_COPY,
 } from '../market-room/market-calls';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** A price exactly as the service stores it, with its asset; the figure scrolls by keyboard rather than being cut. */
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
@@ -88,8 +89,7 @@ export function MarketStrategyRoom() {
     `refund-requests:${userId}:false:true`,
   );
   const preferences = usePreferences();
-  const when = (at: string) =>
-    new Intl.DateTimeFormat(preferences.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at));
+  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   const vendor = useResource(
       (signal) => api.call(MARKET_MINE, undefined, { signal, accept: (row) => !row || row.userId === userId }),
       `vendor:${userId}:false:true`,

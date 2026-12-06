@@ -6,9 +6,14 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   ISSUE_LABELS,
   LOST_SHARD_TITLE,
+  MONEY_WORKFLOW_FILE,
+  browserCheckSteps,
+  failingBrowserChecks,
+  moneyBisectDispatch,
   breakingCommitLines,
   checkRedShas,
   commitLines,
@@ -36,6 +41,8 @@ import {
   timedOutJobNames,
   untrackedRedBody,
 } from './post-merge-trust.mjs';
+// Read off the module, not imported by name, so the code before #8838 fails these tests by their asserts, not at load.
+import * as trust from './post-merge-trust.mjs';
 
 // Equal as JSON, the comparison every case here was written against.
 const eq = (got, want, m) => assert.equal(JSON.stringify(got), JSON.stringify(want), m);
@@ -283,7 +290,7 @@ test('set-aside and flaky step issues', () => {
         { title: flakyIssueTitle({ step: 'J-a-05#3' }), state: 'closed' },
         { title: 'Flaky money step on main: J-a-05 #4', state: 'open' },
       ],
-    ).map((r) => r.step),
+    ).open?.map((r) => r.step),
     ['J-a-05#1', 'J-a-05#3'],
     'a flaky step gets one issue while none is open (an older money-flaky title counts): once per step, again after its last one closed',
   );
@@ -317,6 +324,44 @@ test('set-aside and flaky step issues', () => {
     true,
     'set-aside issue names owner, end date and file',
   );
+});
+
+test('#8838: a step that passes only on its retry again comments once per run on its open flaky issue', () => {
+  const row = { step: 'J-merchant-01#4', file: 'J-merchant-01.pw.mjs', owner: 'the merchant area' };
+  const other = { ...row, step: 'J-merchant-01#5' };
+  const fresh = { ...row, step: 'J-merchant-01#6' };
+  const acts = flakyIssueActions(
+    [row, other, fresh, row],
+    [
+      { number: 7962, title: flakyIssueTitle(row), state: 'open' },
+      { number: 7000, title: 'Flaky money step on main: J-merchant-01 #5', state: 'open' },
+    ],
+  );
+  eq(
+    acts.comment?.map((c) => [c.row.step, c.issue.number]),
+    [
+      ['J-merchant-01#4', 7962],
+      ['J-merchant-01#5', 7000],
+    ],
+    'an open issue under either title gets one comment action, once per step',
+  );
+  eq(
+    acts.open.map((r) => r.step),
+    ['J-merchant-01#6'],
+    'only the step with no open issue opens one, as today',
+  );
+  eq(typeof trust.flakyAgainBody, 'function', 'a comment body is written for a recurrence');
+  eq(typeof trust.flakyAgainPosted, 'function', 'a recurrence already written is found');
+  const body = trust.flakyAgainBody({ row, runId: 6894, runUrl: 'https://github.com/o/r/actions/runs/6894', attempt: 2 });
+  eq(
+    body.split('\n')[0],
+    '`J-merchant-01 #4` failed, then passed on its retry, on main in [run 6894](https://github.com/o/r/actions/runs/6894), attempt 2.',
+    'the comment names the step, the run and its attempt',
+  );
+  eq(trust.flakyAgainPosted([], row, 6894), false, 'not yet commented: comment');
+  eq(trust.flakyAgainPosted([{ body }], row, 6894), true, 'the same run read twice comments once');
+  eq(trust.flakyAgainPosted([{ body }], row, 6895), false, 'a later run comments again');
+  eq(trust.flakyAgainPosted([{ body }], other, 6894), false, 'another step of the same run is its own comment');
 });
 
 test('lost shard reports: the issue, and the one re-run of a shard that sent no report', () => {
@@ -525,4 +570,96 @@ test('#11160: a flaky issue names its steps and where it was filed', () => {
   assert.deepEqual(flakyIssueSteps({ body: mine }), ['J-x-01#2']);
   assert.deepEqual(flakyIssueBase({ body: mine }), { sha: 'abcdef1234567' });
   assert.deepEqual(flakyIssueBase({ body: 'no mark', created_at: '2026-11-27T14:00:30Z' }), { at: '2026-11-27T14:00:30Z' });
+});
+
+test('#12784: a red or lost-shard run superseded by a newer finished green main run opens no break issue and asks no re-run', () => {
+  // 3 Dec 2026: run 47120319720 on e8148738ab (created 13:52:26Z) finished attempt 3 at 15:43:02Z with 90 lost shards,
+  // after newer main runs 47127349099 (14:29:59Z) and 47132233214 (14:54:58Z) had already finished green.
+  const newerGreen = trustRun(10, 'success', '2026-11-20T01:00:00Z');
+  const olderGreen = trustRun(8, 'success', '2026-11-19T00:00:00Z');
+  const newerPrGreen = { ...newerGreen, id: 11, event: 'pull_request' };
+  const newerRed = trustRun(12, 'failure', '2026-11-20T02:00:00Z');
+  const newerRunning = { ...newerGreen, id: 13, status: 'in_progress', conclusion: null };
+  eq(typeof trust.newerGreenRun, 'function', 'newerGreenRun is exported');
+  eq(
+    trust.newerGreenRun([olderGreen, newerPrGreen, newerRed, newerRunning], 9, '2026-11-20T00:00:00Z'),
+    null,
+    'no newer completed main green',
+  );
+  eq(trust.newerGreenRun([olderGreen, newerGreen, newerRed], 9, '2026-11-20T00:00:00Z')?.id, 10, 'finds newer completed main green');
+
+  const withWorkflowRuns = (runs, extra = {}) =>
+    trustRoutes({ previous: olderGreen, ...extra }).map((r) =>
+      r.path === '^/repos/o/r/actions/workflows/1/runs' ? { ...r, json: { workflow_runs: runs } } : r,
+    );
+
+  // Superseded lost-shard run (attempt 3, and attempt 1): no re-run, no lost-shard or time-limit issue.
+  for (const attempt of ['1', '3']) {
+    const res = mainTrust(
+      { WORKFLOW_NAME: 'Real-app journeys', CONCLUSION: 'failure', RUN_ATTEMPT: attempt },
+      withWorkflowRuns([newerGreen, olderGreen], {
+        jobs: [{ id: 5, name: 'Journeys (shard 1 of 1)', conclusion: 'failure' }],
+        annotations: [{ message: 'The job has exceeded the maximum execution time of 30m0s' }],
+      }),
+    );
+    eq(res.status, 0, `superseded journeys attempt ${attempt} exits clean: ${res.stderr}`);
+    eq(res.writes, [], `superseded journeys attempt ${attempt} writes nothing (no re-run, no issue): ${res.stdout}`);
+    assert.match(res.stdout, /Superseded by newer green \[run 10\]/);
+  }
+
+  // Superseded whole-run check (attempt 1 and 2): no re-run, no break issue.
+  for (const attempt of ['1', '2']) {
+    const res = mainTrust(
+      { WORKFLOW_NAME: 'PR checks', CONCLUSION: 'failure', RUN_ATTEMPT: attempt },
+      withWorkflowRuns([newerGreen, olderGreen]),
+    );
+    eq(res.status, 0, `superseded whole-run attempt ${attempt} exits clean: ${res.stderr}`);
+    eq(res.writes, [], `superseded whole-run attempt ${attempt} writes nothing: ${res.stdout}`);
+  }
+
+  // Planted fault: with only a newer red run or newer PR green run (no newer main green), the lost-shard issue STILL opens.
+  const unsuperseded = mainTrust(
+    { WORKFLOW_NAME: 'Real-app journeys', CONCLUSION: 'failure', RUN_ATTEMPT: '2' },
+    withWorkflowRuns([newerPrGreen, newerRed, olderGreen], {
+      jobs: [{ id: 5, name: 'Journeys (shard 1 of 1)', conclusion: 'failure' }],
+    }),
+  );
+  eq(
+    opened(unsuperseded),
+    [[LOST_SHARD_TITLE, ['regression']]],
+    `without a newer main green, lost-shard issue still opens: ${unsuperseded.stdout}`,
+  );
+});
+
+test("a money check break is bisected on its failed steps' configs, read from the workflow itself (intafaced#13596)", () => {
+  const steps = browserCheckSteps(readFileSync(MONEY_WORKFLOW_FILE, 'utf8'));
+  assert.ok(steps.size >= 6, `every harness step of the money check is found (${steps.size})`);
+  for (const [name, cfg] of steps) assert.ok(existsSync(cfg), `${name}: ${cfg} exists`);
+  const coin = steps.get('Coin room in the harness');
+  assert.equal(coin, 'apps/customer/src/features/coin/screen/coin.playwright.config.mjs');
+  const job = (...failed) => [
+    {
+      name: 'Money browser checks',
+      steps: [...steps.keys(), 'Install', 'Build the packages the customer app imports'].map((name) => ({
+        name,
+        conclusion: failed.includes(name) ? 'failure' : 'success',
+      })),
+    },
+  ];
+  assert.deepEqual(failingBrowserChecks(job('Coin room in the harness'), steps), [coin], 'only the failed step is probed');
+  assert.deepEqual(
+    failingBrowserChecks(job('Build the packages the customer app imports'), steps),
+    [...new Set(steps.values())],
+    'a build red probes every config (the probe builds first)',
+  );
+  assert.deepEqual(failingBrowserChecks(job(), steps), [...new Set(steps.values())], 'no step marked failed (a time limit): every config');
+  assert.deepEqual(
+    moneyBisectDispatch({ good: 'a'.repeat(40), bad: 'b'.repeat(40), configs: [coin], runId: 47 }),
+    { ref: 'main', inputs: { good: 'a'.repeat(40), bad: 'b'.repeat(40), tests: coin, red_run: '47' } },
+    "main-bisect's own inputs: no new input, the configs ride `tests`",
+  );
+  const quoted = browserCheckSteps(
+    "      - name: 'A step'\n        run: pnpm exec playwright test --config apps/customer/src/a.playwright.config.mjs\n",
+  );
+  assert.equal(quoted.get('A step'), 'apps/customer/src/a.playwright.config.mjs', 'a quoted step name');
 });

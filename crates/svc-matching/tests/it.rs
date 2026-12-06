@@ -30,6 +30,8 @@ mod journal_codec;
 mod journal_file;
 #[path = "journal_replay.rs"]
 mod journal_replay;
+#[path = "journal_snapshot.rs"]
+mod journal_snapshot;
 #[path = "liquidity_book.rs"]
 mod liquidity_book;
 #[path = "liquidity_doors.rs"]
@@ -107,6 +109,8 @@ mod wire_replay;
 
 // The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.
 mod ported_c_common;
+mod snapshot_oracle;
+mod spawned;
 
 /// A `tests/*.rs` or `tests/*/main.rs` file this root does not list would never run.
 #[test]

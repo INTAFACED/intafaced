@@ -1,11 +1,11 @@
 import { Children, isValidElement, useId, type ReactElement, type ReactNode } from 'react';
-import { Button } from '@intafaced/ui';
+import { Button, ButtonLink } from '@intafaced/ui/lit';
 import { FirstState } from '@intafaced/ui/lit/templates';
 import { Store } from 'lucide-react';
 import { chromeCopy } from '../chrome/copy';
 
 /** Where a person with no business account goes to make one. */
-export const ONBOARDING_HREF = '/pay/onboarding';
+const ONBOARDING_HREF = '/pay/onboarding';
 
 /**
  * What every business page shows to a signed-in person who has no business account: one calm state and one way
@@ -23,9 +23,9 @@ export function NoBusiness({ children }: { children?: ReactNode }) {
         body={t('noBusinessBody')}
         points={[t('noBusinessPointLinks'), t('noBusinessPointPayments'), t('noBusinessPointTeam')]}
       >
-        <Button variant="primary" nativeButton={false} role="link" render={<a href={ONBOARDING_HREF} />}>
+        <ButtonLink tone="primary" href={ONBOARDING_HREF}>
           {t('noBusinessStart')}
-        </Button>
+        </ButtonLink>
         {children}
       </FirstState>
     </section>
@@ -43,7 +43,7 @@ export function DisabledAction({ action, reason }: { action: ReactNode; reason?:
   const label = Children.toArray((action as ReactElement<{ children?: ReactNode }>).props.children);
   return (
     <div className="pfo-action-off">
-      <Button variant="secondary" disabled aria-describedby={reasonId}>
+      <Button tone="secondary" disabled aria-describedby={reasonId}>
         {label}
       </Button>
       <small id={reasonId}>{reason ?? t('noBusinessActionOff')}</small>

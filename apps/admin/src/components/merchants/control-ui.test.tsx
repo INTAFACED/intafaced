@@ -403,7 +403,7 @@ describe('halt panels', () => {
   it('pending clears: none waiting is an empty state, a failed read is an error with Try again, and neither says "not available yet"', () => {
     const empty = html(<PendingClearsPanel result={{ kind: 'ok', data: { proposals: [], nextCursor: null } }} retryHref="/x" />);
     expect(empty).toContain('No clear is waiting for a second founder');
-    const failed = html(<PendingClearsPanel result={{ kind: 'unavailable', requestId: 'r-9' }} retryHref="/x" />);
+    const failed = html(<PendingClearsPanel result={{ kind: 'unavailable', uncertain: false, requestId: 'r-9' }} retryHref="/x" />);
     expect(failed).toContain('Try again');
     expect(failed).toContain('r-9');
     for (const out of [empty, failed]) {
@@ -560,6 +560,6 @@ describe('browser client for controls', () => {
     );
     const down = await postControl({ action: 'decline', requestId: REQ, ...shown, reason: 'no' });
     expect(down.ok).toBe(false);
-    if (!down.ok) expect(down.refusal.body).toContain('nothing was changed');
+    if (!down.ok) expect(down.refusal.body).toBe('This may or may not have been saved.');
   });
 });

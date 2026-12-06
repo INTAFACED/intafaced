@@ -69,3 +69,8 @@ test('the screening list reaches every service, not only the edge', () => {
   for (const name of ['INTAFACED_SANCTIONS_REGIONS', 'INTAFACED_SANCTIONS_LIST_SOURCE'])
     assert.match(block, new RegExp(`\\n  ${name}: \\$\\{${name}:-\\}`));
 });
+
+test('svc-bank money-out step-up defaults to required in compose and is required in rehearsal posture', () => {
+  assert.match(compose, /BANK_STEP_UP_MONEY_OUT:\s*\$\{BANK_STEP_UP_MONEY_OUT:-required\}/);
+  assert.equal(env.get('BANK_STEP_UP_MONEY_OUT'), 'required');
+});

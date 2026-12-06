@@ -1,15 +1,14 @@
-import { z } from 'zod';
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from './auth/auth-service.js';
 import { SecurityStepUpError, toSecurityStepUpTrpc, type SecurityStepUp } from './auth/security-step-up.js';
 import { TotpLifecycleError, type TotpLifecycle } from './auth/totp-lifecycle.js';
 import { userCopy } from './user-copy.js';
-import { requestId, approvalId, code } from '@intafaced/contracts/identity-call-schemas';
 import {
   IDENTITY_TOTP_MANAGE_STATUS,
   IDENTITY_TOTP_MANAGE_REPLACE_START,
   IDENTITY_TOTP_MANAGE_DISABLE,
   IDENTITY_TOTP_MANAGE_RENAME,
+  IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
 } from '@intafaced/contracts/identity-totp-manage-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
@@ -97,27 +96,9 @@ export function createTotpLifecycleRouter(lifecycle: TotpLifecycle, stepUp: Secu
         },
         codedRefusal,
       ),
-      replaceConfirm: scopedProcedure('identity:write')
-        .input(
-          z
-            .object({
-              secret: z.string().min(16).max(128),
-              newCode: z.string().regex(/^\d{6}$/),
-              currentCode: code,
-              clientRequestId: requestId,
-              stepUpApprovalId: approvalId,
-            })
-            .strict(),
-        )
-        .output(
-          z.object({
-            replaced: z.literal(true),
-            recoveryCodeSpent: z.boolean(),
-            recoveryCodes: z.array(z.string()),
-            sessionsEnded: z.number().int().min(0),
-          }),
-        )
-        .mutation(async ({ ctx, input }) => {
+      replaceConfirm: mountRecord(
+        IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
+        async ({ ctx, input }) => {
           try {
             await stepUp.require(
               ctx.principal,
@@ -129,7 +110,9 @@ export function createTotpLifecycleRouter(lifecycle: TotpLifecycle, stepUp: Secu
           } catch (err) {
             return mapError(err);
           }
-        }),
+        },
+        codedRefusal,
+      ),
     }),
   });
 }

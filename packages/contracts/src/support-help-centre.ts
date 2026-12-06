@@ -139,6 +139,9 @@ export const supportHelpCentreSetInputSchema = z
     published: z.boolean().nullable().optional(),
     expectedRevision: z.number().int().min(0).max(2_147_483_646),
     reason: z.string().trim().min(1).max(SUPPORT_HELP_CENTRE_REASON_MAX),
+    /** Dual control: identity-issued second-person approval consumed by svc-support until `support:admin` exists. */
+    approvalId: z.string().max(128).nullish(),
+    operationId: z.string().max(128).nullish(),
   })
   .strict()
   .refine(
@@ -212,6 +215,9 @@ export const supportHelpCentreTranslationSetInputSchema = z
       .max(200)
       .refine((value) => !/[\p{C}]/u.test(value), { message: SUPPORT_HELP_CENTRE_SETTING_INVALID }),
     reason: z.string().trim().min(1).max(SUPPORT_HELP_CENTRE_REASON_MAX),
+    /** Dual control: identity-issued second-person approval consumed by svc-support until `support:admin` exists. */
+    approvalId: z.string().max(128).nullish(),
+    operationId: z.string().max(128).nullish(),
   })
   .strict();
 export type SupportHelpCentreTranslationSetInput = z.infer<typeof supportHelpCentreTranslationSetInputSchema>;

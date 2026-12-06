@@ -37,3 +37,16 @@ export type KycCase = z.infer<typeof kycCaseSchema>;
 
 export const kycHistoryOutputSchema = z.object({ cases: z.array(kycCaseSchema) });
 export type KycHistory = z.infer<typeof kycHistoryOutputSchema>;
+
+/**
+ * Staff view of one verification case (`kyc.historyFor`, `admin:compliance`): the case plus staff-only
+ * screening hold state. Never returned on customer-facing `kyc.history`.
+ */
+export const kycStaffCaseSchema = kycCaseSchema.extend({
+  /** True when the account has an undecided sanctions match holding this case from approval. */
+  screeningHeld: z.boolean(),
+});
+export type KycStaffCase = z.infer<typeof kycStaffCaseSchema>;
+
+export const kycHistoryForOutputSchema = z.object({ cases: z.array(kycStaffCaseSchema) });
+export type KycHistoryFor = z.infer<typeof kycHistoryForOutputSchema>;

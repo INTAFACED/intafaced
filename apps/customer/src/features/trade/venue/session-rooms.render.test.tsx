@@ -129,9 +129,11 @@ function rest(path: string, _schema: unknown, options: { body?: unknown } = {}):
 vi.mock('../../session/session', () => ({ useSession: () => ({ userId: USER, api: { rest, call: () => Promise.resolve(refused) } }) }));
 
 import { freshKey } from '../../protocol';
-import { VenueOrdersRoom } from '../orders/VenueOrders';
+import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
+import { VenueOrdersPanel } from '../orders/VenueOrders';
+import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
 import { VenueRisk } from '../risk/VenueRisk';
-import { OrdersPanel } from '../../../screens/money/TradeTabs';
+import { loadOrdersPanel } from '../../money';
 
 const STATUS = {
   enabled: true,
@@ -148,7 +150,7 @@ const STATUS = {
 let host: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
-  sessionStorage.clear();
+  forgetDeviceSessionKeys();
   world.status = STATUS;
   world.current = null;
   world.calls = [];
@@ -164,13 +166,13 @@ afterEach(() => {
 });
 
 /** This tab holds the session key, and svc-trade's record says the venue lists it live. */
-function liveSession() {
-  const held = freshKey(USER, sessionStorage, () => KEY);
+function liveSession(validUntil: string | null = null) {
+  const held = freshKey(USER, undefined, () => KEY);
   world.current = {
     sessionId: 's1',
     actionKey: 'session:test:1',
     agentAddress: held.address,
-    validUntil: null,
+    validUntil,
     state: 'live',
     replacedBy: null,
     refusal: null,
@@ -212,10 +214,17 @@ async function refusedNamingTheSession() {
   expect(document.body.querySelector('[data-testid="venue-session-start"]')).not.toBeNull();
 }
 
+const OrdersPanel = await loadOrdersPanel();
 const rooms = [
   {
-    room: 'the orders room (open orders)',
-    node: () => <VenueOrdersRoom path="/trade/orders?product=venue&view=open" />,
+    // The desk's Orders panel, inside the desk's own trading session and its session line, as the desk holds it.
+    room: "the desk's Orders panel (open orders)",
+    node: () => (
+      <DeskSessionProvider owner={OWNER} status={STATUS as never}>
+        <DeskSessionLine />
+        <VenueOrdersPanel path="/trade/orders?product=venue&view=open" owner={OWNER} status={STATUS as never} />
+      </DeskSessionProvider>
+    ),
     act: () => press('Cancel'),
   },
   { room: "Activity's Orders tab", node: () => <OrdersPanel />, act: () => press('Cancel') },
@@ -228,6 +237,16 @@ const rooms = [
     },
   },
 ] as const;
+
+it("the session line says when it ends in the trader's own time, not as a UTC code (#13366)", async () => {
+  liveSession('2026-12-05T00:08:30.184Z');
+  await show(rooms[0].node());
+  const line = () => document.body.querySelector('[data-testid="venue-session-line"]')?.textContent;
+  // The person's setting is "this device": the line once failed on exactly that and showed the raw code.
+  const local = new Date('2026-12-05T00:08:30.184Z');
+  const clock = [local.getHours(), local.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
+  await vi.waitFor(() => expect(line()).toMatch(new RegExp(`^Trading session on until ${local.getDate()} Dec( 2026)?, ${clock}\\.`)));
+});
 
 describe.each(rooms)('$room on a session-key venue', ({ node, act: cancel }) => {
   it('a cancel is prepared for the live session key and signed by it, with no wallet prompt', async () => {

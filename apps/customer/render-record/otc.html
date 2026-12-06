@@ -59,15 +59,13 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -91,8 +89,8 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div data-slot="page" data-width="full" data-density="dense" class="w-full min-w-0 px-(--if-gutter) text-fg py-4 max-w-none">
-<div class="lt-stack">
+<p class="room-blocker" role="note" data-room-blocker="execution-quote">Waits for: a later release: scheduled execution and the quote desk are not part of the first one</p>
+<div class="lt-room">
 <nav class="lt-tabs" aria-label="Trading rooms" data-region="section-tabs">
 <a href="/trade/spot/BTC-USDT" class="lt-tab">Spot</a>
 <a href="/trade/margin" class="lt-tab">Margin</a>
@@ -104,240 +102,138 @@
 <a href="/execution" class="lt-tab">Execution</a>
 <a href="/otc" class="lt-tab" aria-current="page">Quote desk</a>
 </nav>
-<header data-slot="page-header" data-density="dense" class="flex flex-col gap-2 pb-3">
-<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-<div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-<h1 data-slot="page-header-title" class="m-0 text-xl font-semibold text-fg">Quote desk</h1>
-<p data-slot="page-header-description" class="m-0 text-fg-2 text-sm">Ask the desk for a firm price on a size, accept it before it runs out, then settle it.</p>
-<div data-slot="page-header-meta" class="flex flex-wrap items-center gap-2 pt-1 text-xs text-fg-2">
-<span role="status" data-slot="status-chip" data-freshness="unknown" data-density="comfortable" class="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-fg-2">
-<svg data-shape="dashed" aria-hidden="true" viewBox="0 0 12 12" class="size-3 shrink-0" fill="none" stroke="currentColor" stroke-width="1.5">
-<circle cx="6" cy="6" r="4.5" stroke-dasharray="2 2">
-</circle>
-<path d="M4.9 4.9a1.15 1.15 0 1 1 1.6 1.05c-.35.2-.5.4-.5.8" stroke-linecap="round" stroke-width="1">
-</path>
-<circle cx="6" cy="8.6" r="0.55" fill="currentColor" stroke="none">
-</circle>
-</svg>
+<header class="lt-title-row">
+<div class="lt-stack">
+<div>
+<h1 class="lt-title">Quote desk</h1>
+<p class="lt-description">Ask the desk for a firm price on a size, accept it before it runs out, then settle it.</p>
+</div>
+<div class="lt-toolbar">
+<span class="lt-chip" role="status" data-freshness="unknown">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>
 <span>
 <span data-part="word">Unknown</span>
 </span>
 </span>
 </div>
 </div>
-</div>
 </header>
-</div>
-<div data-slot="page-body" data-density="dense" class="flex min-w-0 flex-col gap-4 pt-3">
+<div class="lt-body">
 <div class="lt-stack">
-<div class="flex items-center gap-3 text-sm text-fg-2">We couldn’t read the desk status.<button type="button" tabindex="0" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-7 px-3 text-sm rounded-pill">Try again</button>
+<div class="lt-note flex items-center gap-3">We couldn’t read the desk status.<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Try again</button>
 </div>
 <div class="lt-stack" aria-live="polite">
 </div>
 <div class="grid grid-cols-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
-<section aria-label="Request a price" class="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
-<h2 class="m-0 text-md font-medium text-fg">Request a price</h2>
-<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-1.5" data-dirty="" data-filled="">
-<div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_3_" for="base-ui-_r_4_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-sm" data-dirty="" data-filled="">Pair</label>
-</div>
-<div class="min-w-0">
-<button type="button" tabindex="0" id="base-ui-_r_4_" role="combobox" aria-expanded="false" aria-haspopup="listbox" data-slot="select-trigger" aria-label="Pair" class="inline-flex min-w-0 select-none items-center justify-between gap-2 whitespace-nowrap rounded-sm bg-field px-3 text-base text-fg transition-colors duration-(--if-t-fast) ease-if hover:bg-raised data-popup-open:bg-raised data-disabled:cursor-not-allowed data-disabled:opacity-40 h-10 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus w-full" aria-labelledby="base-ui-_r_3_" data-dirty="" data-filled="">
-<span data-slot="select-value" class="truncate">BTC-USDT</span>
-<span aria-hidden="true" class="shrink-0 text-fg-2 transition-transform duration-(--if-t-fast) ease-if data-popup-open:rotate-180">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
+<section aria-label="Request a price" class="lt-panel">
+<h2 class="lt-panel-title">Request a price</h2>
+<div class="lt-field">
+<span id="_r_3_">Pair</span>
+<div class="lt-select">
+<button type="button" role="combobox" class="lt-select-button" aria-labelledby="_r_3_" aria-haspopup="listbox" aria-expanded="false" aria-controls="_r_4_-list">
+<span>BTC-USDT</span>
+<span class="lt-select-mark" aria-hidden="true">
 </span>
 </button>
-<input id="base-ui-_r_4_-hidden-input" style="clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0px; padding: 0px; width: 1px; height: 1px; margin: 0px; position: fixed; top: 0px; left: 0px;" tabindex="-1" aria-hidden="true" value="BTC-USDT">
 </div>
 </div>
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Side" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-full h-10 text-base" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-up">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-on-up outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Buy</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-on-down outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Sell</button>
+<div class="lit-segmented" role="group" aria-label="Side">
+<button type="button" aria-pressed="true">Buy</button>
+<button type="button" aria-pressed="false">Sell</button>
 </div>
-<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-1.5">
-<div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_5_" for="base-ui-_r_6_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-sm">Quantity</label>
+<div class="lt-field" data-unit="">
+<label for="_r_5_">Quantity</label>
+<div class="lt-field-row lt-field-row-decimal">
+<input placeholder="0" id="_r_5_" dir="ltr" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="" aria-describedby="_r_5_-hint">
+<span class="lt-field-unit">BTC</span>
 </div>
-<div class="min-w-0">
-<div data-slot="input" data-kind="decimal" data-density="comfortable" class="flex w-full min-w-0 items-center gap-2 rounded-sm border bg-field text-fg transition-colors duration-(--if-t-fast) ease-if h-(--if-ctl-h) text-base px-3 border-transparent hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
-<input id="base-ui-_r_6_" placeholder="0" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" data-slot="input-control" class="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-3 disabled:cursor-not-allowed text-end tabular-nums" type="text" value="" aria-labelledby="base-ui-_r_5_" aria-describedby="_r_7_-hint">
-<span data-slot="input-trailing" class="flex shrink-0 items-center font-medium text-fg-2 [&amp;_svg]:shrink-0">BTC</span>
-</div>
-</div>
-<p id="_r_7_-hint" data-slot="field-hint" class="text-xs text-fg-2">Size in BTC. Must be above zero.</p>
+<small id="_r_5_-hint">Size in BTC. Must be above zero.</small>
 </div>
 <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
-<legend class="text-sm text-fg">Providers</legend>
-<button type="button" tabindex="0" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-8 px-4 text-sm rounded-pill">Couldn’t load providers. Retry</button>
+<legend class="lt-small">Providers</legend>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Couldn’t load providers. Retry</button>
 </fieldset>
 <p class="lt-hint">You don’t name a price. The desk names it, and it is firm until it expires.</p>
-<button type="button" data-disabled="" tabindex="0" disabled="" data-slot="button" data-variant="primary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-lime text-on-lime hover:bg-lime-hover active:bg-lime-press h-10 px-5 text-base rounded-pill">Request price</button>
+<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Request price</button>
 <p class="lt-hint" data-testid="request-block">The desk status couldn’t be read, so the desk is treated as closed.</p>
 </section>
-<div data-orientation="horizontal" data-activation-direction="none" data-slot="tabs" class="flex flex-col">
-<div data-orientation="horizontal" data-activation-direction="none" role="tablist" data-slot="tabs-list" class="relative flex items-stretch gap-6 [scrollbar-width:none] border-b border-line overflow-x-auto">
-<button type="button" data-active="" data-orientation="horizontal" data-activation-direction="none" aria-disabled="false" tabindex="0" role="tab" aria-selected="true" id="base-ui-_r_8_" data-composite-item-active="" data-slot="tabs-tab" class="relative inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap text-base font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-active:text-fg data-disabled:pointer-events-none data-disabled:opacity-40 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" aria-controls="base-ui-_r_9_">Quotes</button>
-<button type="button" data-orientation="horizontal" data-activation-direction="none" aria-disabled="false" tabindex="-1" role="tab" aria-selected="false" id="base-ui-_r_10_" data-slot="tabs-tab" class="relative inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap text-base font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-active:text-fg data-disabled:pointer-events-none data-disabled:opacity-40 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Request history export</button>
-<button type="button" data-orientation="horizontal" data-activation-direction="none" aria-disabled="false" tabindex="-1" role="tab" aria-selected="false" id="base-ui-_r_11_" data-slot="tabs-tab" class="relative inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap text-base font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-active:text-fg data-disabled:pointer-events-none data-disabled:opacity-40 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Allocation and give-up</button>
-<button type="button" data-orientation="horizontal" data-activation-direction="none" aria-disabled="false" tabindex="-1" role="tab" aria-selected="false" id="base-ui-_r_12_" data-slot="tabs-tab" class="relative inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap text-base font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-active:text-fg data-disabled:pointer-events-none data-disabled:opacity-40 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Rules</button>
-<span data-orientation="horizontal" data-activation-direction="none" role="presentation" hidden="" data-slot="tabs-indicator" class="pointer-events-none absolute bottom-0 left-(--active-tab-left) h-0.5 w-(--active-tab-width) transition-[left,width] duration-(--if-t-tab) ease-if bg-fg" style="--active-tab-left: 0px; --active-tab-right: 0px; --active-tab-top: 0px; --active-tab-bottom: 0px; --active-tab-width: 0px; --active-tab-height: 0px;">
-</span>
+<div class="lt-stack min-w-0">
+<div class="lt-tabs" role="tablist">
+<button type="button" role="tab" id="_r_6_-tab-quotes" aria-controls="_r_6_-panel-quotes" aria-selected="true" tabindex="0" class="lt-tab">Quotes</button>
+<button type="button" role="tab" id="_r_6_-tab-export" aria-controls="_r_6_-panel-export" aria-selected="false" tabindex="-1" class="lt-tab">Request history export</button>
+<button type="button" role="tab" id="_r_6_-tab-allocation" aria-controls="_r_6_-panel-allocation" aria-selected="false" tabindex="-1" class="lt-tab">Allocation and give-up</button>
+<button type="button" role="tab" id="_r_6_-tab-rules" aria-controls="_r_6_-panel-rules" aria-selected="false" tabindex="-1" class="lt-tab">Rules</button>
 </div>
-<div data-orientation="horizontal" data-activation-direction="none" id="base-ui-_r_9_" role="tabpanel" tabindex="0" data-index="0" data-slot="tabs-panel" class="flex-1 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus flex flex-col gap-4 pt-3" aria-labelledby="base-ui-_r_8_">
+<div class="lt-tab-panel lt-stack" role="tabpanel" id="_r_6_-panel-quotes" aria-labelledby="_r_6_-tab-quotes">
 <div class="lt-stack">
-<div data-slot="table" data-density="dense" data-status="ready" class="relative w-full">
-<div data-slot="table-scroll" role="region" aria-label="Quotes" class="w-full overflow-x-auto">
-<table role="grid" style="min-width: 1016px;" class="w-full table-fixed border-separate border-spacing-0 text-fg">
-<caption class="sr-only">Quotes</caption>
-<colgroup>
-<col style="width: 132px;">
-<col style="width: 104px;">
-<col style="width: 56px;">
-<col style="width: 92px;">
-<col style="width: 116px;">
-<col style="width: 88px;">
-<col style="width: 112px;">
-<col style="width: 140px;">
-<col style="width: 104px;">
-<col style="width: 72px;">
-</colgroup>
+<div class="lt-table-scroll" tabindex="0" role="region" aria-label="Quotes">
+<table class="lt-table lt-table-dense" data-mode="simple" role="grid">
+<caption class="lt-sr">Quotes</caption>
 <thead>
-<tr class="h-(--if-table-head-h-dense)">
-<th scope="col" data-align="start" aria-sort="none" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 left-0 z-20">
-<button type="button" data-slot="table-sort" class="inline-flex max-w-full items-center gap-1 rounded-xs text-xs font-normal transition-colors duration-(--if-t-fast) ease-if hover:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-<span class="overflow-hidden text-ellipsis">Quote reference</span>
-<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down shrink-0 text-fg-3" aria-hidden="true">
-<path d="m21 16-4 4-4-4">
-</path>
-<path d="M17 20V4">
-</path>
-<path d="m3 8 4-4 4 4">
-</path>
-<path d="M7 4v16">
-</path>
-</svg>
+<tr>
+<th scope="col" data-align="start" aria-sort="none">
+<button type="button" class="lt-sort">Quote reference<span class="lt-sort-mark" aria-hidden="true">
+</span>
 </button>
 </th>
-<th scope="col" data-align="start" aria-sort="none" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">
-<button type="button" data-slot="table-sort" class="inline-flex max-w-full items-center gap-1 rounded-xs text-xs font-normal transition-colors duration-(--if-t-fast) ease-if hover:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-<span class="overflow-hidden text-ellipsis">Pair</span>
-<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down shrink-0 text-fg-3" aria-hidden="true">
-<path d="m21 16-4 4-4-4">
-</path>
-<path d="M17 20V4">
-</path>
-<path d="m3 8 4-4 4 4">
-</path>
-<path d="M7 4v16">
-</path>
-</svg>
+<th scope="col" data-align="start" aria-sort="none">
+<button type="button" class="lt-sort">Pair<span class="lt-sort-mark" aria-hidden="true">
+</span>
 </button>
 </th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Side</th>
-<th scope="col" data-align="end" aria-sort="none" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-right overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">
-<button type="button" data-slot="table-sort" class="inline-flex max-w-full items-center gap-1 rounded-xs text-xs font-normal transition-colors duration-(--if-t-fast) ease-if hover:text-fg flex-row-reverse outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-<span class="overflow-hidden text-ellipsis">Quantity</span>
-<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down shrink-0 text-fg-3" aria-hidden="true">
-<path d="m21 16-4 4-4-4">
-</path>
-<path d="M17 20V4">
-</path>
-<path d="m3 8 4-4 4 4">
-</path>
-<path d="M7 4v16">
-</path>
-</svg>
+<th scope="col" data-align="start">Side</th>
+<th scope="col" data-align="end" aria-sort="none">
+<button type="button" class="lt-sort">Quantity<span class="lt-sort-mark" aria-hidden="true">
+</span>
 </button>
 </th>
-<th scope="col" data-align="end" aria-sort="none" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-right overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">
-<button type="button" data-slot="table-sort" class="inline-flex max-w-full items-center gap-1 rounded-xs text-xs font-normal transition-colors duration-(--if-t-fast) ease-if hover:text-fg flex-row-reverse outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-<span class="overflow-hidden text-ellipsis">Quoted price</span>
-<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down shrink-0 text-fg-3" aria-hidden="true">
-<path d="m21 16-4 4-4-4">
-</path>
-<path d="M17 20V4">
-</path>
-<path d="m3 8 4-4 4 4">
-</path>
-<path d="M7 4v16">
-</path>
-</svg>
+<th scope="col" data-align="end" aria-sort="none">
+<button type="button" class="lt-sort">Quoted price<span class="lt-sort-mark" aria-hidden="true">
+</span>
 </button>
 </th>
-<th scope="col" data-align="end" aria-sort="none" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-right overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">
-<button type="button" data-slot="table-sort" class="inline-flex max-w-full items-center gap-1 rounded-xs text-xs font-normal transition-colors duration-(--if-t-fast) ease-if hover:text-fg flex-row-reverse outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-<span class="overflow-hidden text-ellipsis">Value</span>
-<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down shrink-0 text-fg-3" aria-hidden="true">
-<path d="m21 16-4 4-4-4">
-</path>
-<path d="M17 20V4">
-</path>
-<path d="m3 8 4-4 4 4">
-</path>
-<path d="M7 4v16">
-</path>
-</svg>
+<th scope="col" data-align="end" aria-sort="none">
+<button type="button" class="lt-sort">Value<span class="lt-sort-mark" aria-hidden="true">
+</span>
 </button>
 </th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Counterparty</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Expires / accepted</th>
-<th scope="col" data-align="start" aria-sort="none" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">
-<button type="button" data-slot="table-sort" class="inline-flex max-w-full items-center gap-1 rounded-xs text-xs font-normal transition-colors duration-(--if-t-fast) ease-if hover:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-<span class="overflow-hidden text-ellipsis">Status</span>
-<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down shrink-0 text-fg-3" aria-hidden="true">
-<path d="m21 16-4 4-4-4">
-</path>
-<path d="M17 20V4">
-</path>
-<path d="m3 8 4-4 4 4">
-</path>
-<path d="M7 4v16">
-</path>
-</svg>
+<th scope="col" data-align="start">Counterparty</th>
+<th scope="col" data-align="start">Expires / accepted</th>
+<th scope="col" data-align="start" aria-sort="none">
+<button type="button" class="lt-sort">Status<span class="lt-sort-mark" aria-hidden="true">
+</span>
 </button>
 </th>
-<th scope="col" data-align="end" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-2 text-right overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Actions</th>
+<th scope="col" data-align="end">Actions</th>
 </tr>
 </thead>
 <tbody>
-<tr data-slot="table-empty-row">
-<td colspan="10" class="p-0">
-<p class="m-0 p-3 text-sm text-fg-2">No quotes. Request a price, or open one by id.</p>
+<tr data-empty="">
+<td colspan="10">
+<p class="lt-note p-3">No quotes. Request a price, or open one by id.</p>
 </td>
 </tr>
 </tbody>
 </table>
 </div>
-</div>
 <p class="lt-hint">Quotes this browser knows. Each is read from the desk again before it is shown; the device keeps only the ids.</p>
 <form class="lt-field-row">
-<div data-slot="field" data-density="dense" data-orientation="vertical" class="flex flex-col gap-1.5 min-w-64 flex-1">
-<div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_13_" for="base-ui-_r_14_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-xs">Open a quote that isn’t listed</label>
+<div class="lit-field-control min-w-64 flex-1">
+<label for="_r_7_">Open a quote that isn’t listed</label>
+<input autocomplete="off" spellcheck="false" id="_r_7_" data-slot="input" value="">
 </div>
-<div class="min-w-0">
-<div data-slot="input" data-kind="text" data-density="dense" class="flex w-full min-w-0 items-center gap-2 rounded-sm border bg-field text-fg transition-colors duration-(--if-t-fast) ease-if h-(--if-ctl-h-dense) text-sm px-2 border-transparent hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
-<input id="base-ui-_r_14_" autocomplete="off" spellcheck="false" data-slot="input-control" class="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-3 disabled:cursor-not-allowed text-start" type="text" value="" aria-labelledby="base-ui-_r_13_">
-</div>
-</div>
-</div>
-<button type="submit" data-disabled="" tabindex="0" disabled="" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-8 px-4 text-sm rounded-pill">Open quote</button>
+<button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Open quote</button>
 <p class="lt-hint basis-full">Your quotes are listed above. Paste the reference of one that isn’t to look it up. Only your own quotes open.</p>
 </form>
 </div>
 </div>
 </div>
 </div>
-<section aria-label="Your requests" class="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
-<h2 class="m-0 text-md font-medium text-fg">Your requests</h2>
+<section aria-label="Your requests" class="lt-panel">
+<h2 class="lt-panel-title">Your requests</h2>
 <p class="lt-hint">Each request with every quote it collected, best price first; equal prices go to the quote asked earlier.</p>
-<div class="flex items-center gap-3 text-sm text-fg-2">We couldn’t read your requests.<button type="button" tabindex="0" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-7 px-3 text-sm rounded-pill">Try again</button>
+<div class="lt-note flex items-center gap-3">We couldn’t read your requests.<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Try again</button>
 </div>
 </section>
 </div>
@@ -389,5 +285,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

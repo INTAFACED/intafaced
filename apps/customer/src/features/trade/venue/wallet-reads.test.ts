@@ -22,6 +22,7 @@ const NAMED = { baseUrl: 'https://api.hyperliquid-testnet.xyz', perpDexs: [] };
 const VENUE: Record<string, unknown> = {
   clearinghouseState: {
     marginSummary: { accountValue: '125.5', totalNtlPos: '0', totalRawUsd: '125.5', totalMarginUsed: '0' },
+    crossMaintenanceMarginUsed: '12.55',
     withdrawable: '100.25',
     assetPositions: [],
     time: 1795435200000,
@@ -73,12 +74,54 @@ const VENUE: Record<string, unknown> = {
       },
     },
   },
+  /** Three orders as the venue keeps them, oldest first here: the reader lists them newest placed first. */
+  historicalOrders: [
+    { n: 11, side: 'B', status: 'canceled', at: 1795435100000 },
+    { n: 12, side: 'A', status: 'filled', at: 1795435150000 },
+    { n: 13, side: 'B', status: 'filled', at: 1795435180000 },
+  ].map(({ n, side, status, at }) => ({
+    status,
+    statusTimestamp: at + 1000,
+    order: {
+      coin: 'ZZZ',
+      side,
+      limitPx: '2',
+      sz: '0',
+      origSz: '3',
+      oid: n,
+      cloid: `0x0000000000000000000000000000${n === 11 ? '00ab' : `00${n}`}`,
+      orderType: 'Limit',
+      tif: 'Gtc',
+      reduceOnly: false,
+      timestamp: at,
+    },
+  })),
+  portfolio: ['perpDay', 'perpAllTime'].map((range, i) => [
+    range,
+    {
+      accountValueHistory: [
+        [1795348800000, '120'],
+        [1795435200000, '125.5'],
+      ],
+      pnlHistory: [
+        [1795348800000, '0'],
+        [1795435200000, i === 0 ? '5.5' : '25.5'],
+      ],
+      vlm: '0',
+    },
+  ]),
   meta: { universe: [] },
   spotMeta: { universe: [], tokens: [] },
+  userFunding: [],
 };
 
 /** The person's own labels, as the door's record answers them (TEST). */
 const LABELS = [{ venueClientOrderId: '0x000000000000000000000000000000ab', label: 'my-dip-buy' }];
+/** The type the person placed each order as, from the door's record: the venue recorded 0x…13, a market order, as a limit. */
+const TYPES = [
+  { venueClientOrderId: '0x000000000000000000000000000000ab', type: 'limit' },
+  { venueClientOrderId: '0x00000000000000000000000000000013', type: 'market' },
+];
 
 /** A door that answers its status and counts every other read it is asked. */
 function door(status: unknown) {
@@ -89,7 +132,7 @@ function door(status: unknown) {
       if (path === '/venue/status') return Response.json(status);
       if (path === '/venue/submit') return Response.json({});
       asked.push(path);
-      if (path === '/api/trade/trpc/venueOrderLabels.list') return Response.json({ result: { data: { labels: LABELS } } });
+      if (path === '/api/trade/trpc/venueOrderLabels.list') return Response.json({ result: { data: { labels: LABELS, types: TYPES } } });
       return Response.json({ venueId: 'hyperliquid-testnet', value: [], asOf: new Date(0).toISOString() });
     },
   });
@@ -139,6 +182,64 @@ describe("the desk's own-wallet reads", () => {
       perps: [{ asset: 'USDC', free: '100.25', locked: '25.25', total: '125.5' }],
       actions: null,
     });
+  });
+
+  it("the account's margin summary, from this browser and none through the door (#12857)", async () => {
+    const sent = testNetwork();
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const read = await venueApi(api).accountSummary(OWNER);
+    expect(asked).toEqual([]);
+    expect(sent.map((s) => s.body)).toEqual([
+      { type: 'clearinghouseState', user: OWNER.toLowerCase() },
+      { type: 'userAbstraction', user: OWNER.toLowerCase() },
+    ]);
+    expect(read.ok && read.data.value).toMatchObject({ equity: '125.5', free: '100.25', usedMargin: '0', maintenanceMargin: '12.55' });
+    const plain = door(STATUS);
+    await venueApi(plain.api).accountSummary(OWNER);
+    expect(plain.asked).toEqual(['/venue/account-summary']);
+  });
+
+  it("the account's value history, every range from one read in this browser and none through the door (#12839)", async () => {
+    const sent = testNetwork();
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const venue = venueApi(api);
+    const [day, all] = await Promise.all([venue.accountHistory(OWNER, 'day'), venue.accountHistory(OWNER, 'all')]);
+    expect(asked).toEqual([]);
+    expect(sent.map((s) => s.body)).toEqual([{ type: 'portfolio', user: OWNER.toLowerCase() }]);
+    expect(day.ok && day.data.value).toMatchObject({
+      range: 'day',
+      asset: 'USDC-PERP',
+      accountValue: { known: true, value: [{ value: '120' }, { value: '125.5' }] },
+      pnl: { known: true, value: [{ value: '0' }, { value: '5.5' }] },
+    });
+    expect(all.ok && all.data.value).toMatchObject({ range: 'all', pnl: { known: true, value: [{ value: '0' }, { value: '25.5' }] } });
+    const plain = door(STATUS);
+    await venueApi(plain.api).accountHistory(OWNER, 'day');
+    expect(plain.asked).toEqual(['/venue/account-history']);
+  });
+
+  it('funding payments come from this browser, asked from the hour so polls share one read; leverage, isolated margin and fee tier too', async () => {
+    const sent = testNetwork();
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const venue = venueApi(api);
+    const since = '2026-11-20T10:17:42.000Z';
+    const read = await venue.fundingPayments(OWNER, since);
+    expect(asked).toEqual([]);
+    expect(sent.map((s) => s.body)).toEqual([
+      { type: 'userFunding', user: OWNER.toLowerCase(), startTime: Date.parse('2026-11-20T10:00:00.000Z') },
+    ]);
+    expect(read.ok && read.data.value).toEqual([]);
+    // With no market named, each is refused in the door's words before anything is read; none goes through the door.
+    for (const r of [await venue.leverage(OWNER, ''), await venue.isolatedMargin(OWNER, { symbol: '' })])
+      expect(r).toMatchObject({ ok: false, code: 'trade.venue_request_invalid', status: 400 });
+    expect(asked).toEqual([]);
+    const plain = door(STATUS);
+    const throughDoor = venueApi(plain.api);
+    await throughDoor.fundingPayments(OWNER, since);
+    await throughDoor.leverage(OWNER, 'ETH-PERP');
+    await throughDoor.isolatedMargin(OWNER, { symbol: 'ETH-PERP' });
+    await throughDoor.feeTier(OWNER);
+    expect(plain.asked).toEqual(['/venue/funding-payments', '/venue/leverage', '/venue/isolated-margin', '/venue/fee-tier']);
   });
 
   it('read through the door for a sub-account, another venue, or a door that names no wallet reads', async () => {
@@ -206,13 +307,80 @@ describe("the desk's own-wallet reads", () => {
     expect(sent).toEqual([]);
   });
 
+  it("the order history comes from this browser, paged and filtered as the door pages it, with the door's labels", async () => {
+    const sent = testNetwork();
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const venue = venueApi(api);
+    const first = await venue.orderHistory(OWNER, { limit: '20' });
+    expect(sent.map((s) => s.body)).toContainEqual({ type: 'historicalOrders', user: OWNER.toLowerCase() });
+    // Each order in the type the person placed it as, from the door's record; one placed elsewhere keeps the venue's word.
+    expect(
+      first.ok && first.data.orders.map((r) => [r.order.venueClientOrderId, r.order.status, r.order.type, r.order.label, r.placedAt]),
+    ).toEqual([
+      ['0x00000000000000000000000000000013', 'filled', 'market', null, new Date(1795435180000).toISOString()],
+      ['0x00000000000000000000000000000012', 'filled', 'limit', null, new Date(1795435150000).toISOString()],
+      ['0x000000000000000000000000000000ab', 'canceled', 'limit', 'my-dip-buy', new Date(1795435100000).toISOString()],
+    ]);
+    expect(first.ok && first.data.next).toBeNull();
+    // A filter, and a page marker naming the order the page before ended on.
+    const buys = await venue.orderHistory(OWNER, { side: 'buy', before: '0x00000000000000000000000000000013', limit: '20' });
+    expect(buys.ok && buys.data.orders.map((r) => r.order.venueClientOrderId)).toEqual(['0x000000000000000000000000000000ab']);
+    // Only the labels went through the door: the venue's history was read from this browser.
+    expect(asked).toEqual(['/api/trade/trpc/venueOrderLabels.list']);
+  });
+
+  it("an order-history filter or page marker that can't be used is refused 400 in the door's words, reading nothing", async () => {
+    const sent = testNetwork();
+    const { api, asked } = door({ ...STATUS, walletReads: NAMED });
+    const venue = venueApi(api);
+    expect(await venue.orderHistory(OWNER, { side: 'up' })).toMatchObject({
+      ok: false,
+      code: 'trade.invalid_filter',
+      status: 400,
+      message: 'side “up” isn’t a choice we know: buy or sell',
+    });
+    expect(sent).toEqual([]);
+    expect(await venue.orderHistory(OWNER, { before: '0x000000000000000000000000000000ff' })).toMatchObject({
+      ok: false,
+      code: 'trade.invalid_cursor',
+      status: 400,
+    });
+    expect(asked).toEqual(['/api/trade/trpc/venueOrderLabels.list']);
+  });
+
+  it('the order history reads through the door for a door that names no wallet reads', async () => {
+    const sent = testNetwork();
+    const plain = door(STATUS);
+    await venueApi(plain.api).orderHistory(OWNER, { limit: '20' });
+    expect(plain.asked).toEqual(['/venue/orders/history']);
+    expect(sent).toEqual([]);
+  });
+
   it("a venue's refusal is the door's refusal: venue down is unreachable, with its code", async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('down', { status: 503 })),
+    );
+    const { api } = door({ ...STATUS, walletReads: NAMED });
+    const read = await venueApi(api).positions(OWNER);
+    expect(read).toMatchObject({ ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', status: 503 });
+  });
+
+  it("a read the venue's rate limit holds is held, not down, and names none of the venue's reads (#13357)", async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('busy', { status: 429 })),
     );
     const { api } = door({ ...STATUS, walletReads: NAMED });
-    const read = await venueApi(api).positions(OWNER);
-    expect(read).toMatchObject({ ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', status: 503 });
+    // The refused read is tried once more when the venue's rate-limit hold ends (at most a minute).
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const reading = venueApi(api).positions(OWNER);
+      await vi.advanceTimersByTimeAsync(60_000);
+      const read = await reading;
+      expect(read).toEqual({ ok: false, reason: 'unreachable', code: 'trade.venue.reads_held', message: '', status: 429 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

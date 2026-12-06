@@ -34,22 +34,24 @@ import {
   TRADE_OTC_SETTLE,
   TRADE_OTC_CONVERT_BOUNDS,
   TRADE_OTC_CONVERT_QUOTE,
+  TRADE_OTC_DESK_STATUS,
 } from '@intafaced/contracts/trade-otc-procedures';
-import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE } from '@intafaced/contracts/trade-rfq-procedures';
+import {
+  TRADE_RFQ_GET,
+  TRADE_RFQ_ACCEPT,
+  TRADE_RFQ_EXPIRE,
+  TRADE_RFQ_QUOTE,
+  TRADE_RFQ_BOARD,
+} from '@intafaced/contracts/trade-rfq-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { callAs } from '../../../shared/api';
+import {
+  TRADE_OPTIONS_CATALOGUE,
+  TRADE_OPTIONS_PAPER_ACCOUNT,
+  TRADE_OPTIONS_PAPER_POSITIONS,
+  TRADE_OPTIONS_POLICY,
+} from '@intafaced/contracts/trade-options-procedures';
 
-export { otcFillSchema, otcQuoteSchema };
-export {
-  algoListSchema,
-  algoPolicySchema,
-  deskStatusSchema,
-  rfqBoardSchema,
-  optionsPolicySchema,
-  greeksSchema,
-  batchItemSchema,
-  batchSchema,
-  icebergAnswerSchema,
-} from '@intafaced/contracts/trade-rooms';
 export type {
   AlgoResult,
   AlgoListPage,
@@ -63,10 +65,16 @@ export type {
   BatchItem,
 } from '@intafaced/contracts/trade-rooms';
 
+/** One contract's figures. An unpublished figure is null; `test` marks illustrative ones. */
+export type OptionQuote = ProcedureOutput<typeof TRADE_OPTIONS_CATALOGUE>['rows'][number];
+/** The caller's paper options balance (paper figures only, never a real balance). */
+export type PaperOptionsAccount = ProcedureOutput<typeof TRADE_OPTIONS_PAPER_ACCOUNT>;
+/** One paper option position, open or settled at expiry. */
+export type PaperOptionPosition = ProcedureOutput<typeof TRADE_OPTIONS_PAPER_POSITIONS>[number];
 export type PovBasis = 'traded_volume' | 'opposite_liquidity';
 
 /** Schedules the room lists at a time. The service refuses a list read without a limit. */
-export const ALGO_LIST_PAGE = 50;
+const ALGO_LIST_PAGE = 50;
 /** A schedule as `algo.createTwap` answers it; `algo.get` also sends its children and planned slice sizes. */
 export type AlgoParent = ProcedureOutput<typeof TRADE_ALGO_CREATE_TWAP> &
   Partial<Pick<ProcedureOutput<typeof TRADE_ALGO_GET>, 'children' | 'plannedSliceQtys'>>;
@@ -161,21 +169,25 @@ export function createRoomApi(api: ApiClient) {
         : action === 'resume'
           ? api.call(TRADE_ALGO_RESUME, { algoId })
           : api.call(TRADE_ALGO_CANCEL, { algoId }),
-    deskStatus: (signal?: AbortSignal) => api.query('trade', 'otc.deskStatus', undefined, deskStatusSchema, { signal }),
+    deskStatus: (signal?: AbortSignal) => callAs(api, TRADE_OTC_DESK_STATUS, undefined, deskStatusSchema, { signal }),
     otcMakers: (signal?: AbortSignal) => api.call(TRADE_OTC_MAKERS_LIST, undefined, { signal }),
     otcConvertBounds: (signal?: AbortSignal) => api.call(TRADE_OTC_CONVERT_BOUNDS, undefined, { signal }),
     otcConvertQuote: (input: { flow: 'convert'; side: 'buy' | 'sell'; baseAsset: string; quoteAsset: string; qty: string }) =>
       api.call(TRADE_OTC_CONVERT_QUOTE, input),
     rfqQuote: (input: { side: 'buy' | 'sell'; baseAsset: string; quoteAsset: string; qty: string; makerIds: string[]; makerId?: string }) =>
-      api.mutate('trade', 'rfq.quote', input, otcQuoteSchema),
+      callAs(api, TRADE_RFQ_QUOTE, input, otcQuoteSchema),
     rfqGet: (quoteId: string, signal?: AbortSignal) => api.call(TRADE_RFQ_GET, { quoteId }, { signal }),
     rfqBoard: (window: { from: string; to: string; limit: number }, signal?: AbortSignal) =>
-      api.query('trade', 'rfq.board', window, rfqBoardSchema, { signal }),
+      callAs(api, TRADE_RFQ_BOARD, window, rfqBoardSchema, { signal }),
     /** `assertedPrice` can only cause a refusal (last look is forbidden); it never sets the fill price. */
     rfqAccept: (quoteId: string, assertedPrice: string) => api.call(TRADE_RFQ_ACCEPT, { quoteId, assertedPrice }),
     rfqExpire: (quoteId: string) => api.call(TRADE_RFQ_EXPIRE, { quoteId }),
     otcSettle: (quoteId: string) => api.call(TRADE_OTC_SETTLE, { quoteId }),
-    optionsPolicy: (signal?: AbortSignal) => api.query('trade', 'options.policy', undefined, optionsPolicySchema, { signal }),
+    optionsCatalogue: (underlying: string, signal?: AbortSignal) =>
+      api.call(TRADE_OPTIONS_CATALOGUE, { underlying, limit: 500 }, { signal }),
+    optionsPolicy: (signal?: AbortSignal) => callAs(api, TRADE_OPTIONS_POLICY, undefined, optionsPolicySchema, { signal }),
+    paperOptionsAccount: (signal?: AbortSignal) => api.call(TRADE_OPTIONS_PAPER_ACCOUNT, undefined, { signal }),
+    paperOptionsPositions: (signal?: AbortSignal) => api.call(TRADE_OPTIONS_PAPER_POSITIONS, undefined, { signal }),
     markets: (signal?: AbortSignal) => api.rest('/markets', z.array(listedMarketSchema), { query: { limit: 500 }, signal }),
     greeks: (input: GreeksInput, signal?: AbortSignal) =>
       api.rest('/greeks/what-if', greeksSchema, { method: 'POST', body: input, signal }),

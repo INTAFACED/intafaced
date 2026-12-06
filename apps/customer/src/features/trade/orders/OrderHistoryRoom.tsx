@@ -34,8 +34,14 @@ const FILTER_CODES: Record<string, 'filter' | 'from' | 'to' | 'range' | 'cursor'
   'trade.invalid_cursor': 'cursor',
 };
 
+/** The spot half's address: `?product=spot` once the plain address may open the venue half. */
+function spotAddress(path: string, query: string): string {
+  if (new URL(path, location.origin).searchParams.get('product') !== 'spot') return `/trade/orders${query}`;
+  return query === '' ? '/trade/orders?product=spot' : `/trade/orders?product=spot&${query.slice(1)}`;
+}
+
 /**
- * Order history (`/trade/orders`): the orders that have ended, filtered by side, state, type and dates by the service
+ * Order history (`/trade/orders`, `/trade/orders?product=spot`): the orders that have ended, filtered by side, state, type and dates by the service
  * itself, a page at a time. The filters live in the address, so a link keeps them and a mistyped one is refused in words.
  */
 export function OrderHistoryRoom({ path }: { path: string }) {
@@ -77,7 +83,7 @@ export function OrderHistoryRoom({ path }: { path: string }) {
   }, [key]);
 
   function setParams(next: HistoryParams) {
-    navigate(`/trade/orders${writeParams(next)}`, true);
+    navigate(spotAddress(path, writeParams(next)), true);
   }
 
   async function older() {

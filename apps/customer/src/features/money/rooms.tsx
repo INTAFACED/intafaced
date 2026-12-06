@@ -17,11 +17,13 @@ import { BusinessPayoutsRoom, ContractorJoinRoom } from './business-payouts/Busi
 import { BusinessCardsRoom } from './business-cards/BusinessCardsRoom';
 import { BusinessBooksRoom } from './business-books/BusinessBooksRoom';
 import { CardOrderRoom } from './CardOrder';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useWhenSet } from '../../shared/outside';
 import { Button, EmptyState, Page } from '../../shared/ui';
 import { decimalSchema } from '../../shared/money';
 import { useSession } from '../session';
 import { validateTransfer, type Space } from './client';
+import { LinkLine } from './link-line';
 import {
   amount,
   funds,
@@ -87,6 +89,7 @@ import { StatementLetters, TaxStatements } from './StatementExtras';
 import { statementCentreCopy } from './statement-centre-copy';
 import { bankLabels } from './bank-frame/bank-rooms';
 import { BankTabs } from './bank-frame/BankFrame';
+import { bankPath, bankRoomAt, type BankRoomId } from '../../app/rooms/money';
 import {
   BANK_TRANSFERS_CANCEL,
   BANK_TRANSFERS_LIST_SCHEDULES,
@@ -127,8 +130,10 @@ function BankPage({
         ) : undefined
       }
     >
-      <BankTabs where={false} />
-      {children}
+      <div className="lt-stack">
+        <BankTabs where={false} />
+        {children}
+      </div>
     </Page>
   );
 }
@@ -142,7 +147,7 @@ function spaceName(space: Space) {
     value4: space.lockedUntil && Date.parse(space.lockedUntil) > Date.now() ? copyText('rooms.locked.suffix') : '',
   });
 }
-/** The review a named space's archive opens (`/bank/spaces`, spaces/SpacesRoom.tsx). */
+/** The review a named space's archive opens (the `spaces` room, spaces/SpacesRoom.tsx). */
 export function archiveSpaceSpec(space: Space): ActionSpec {
   return {
     title: copyText('rooms.archive.space'),
@@ -156,7 +161,7 @@ export function archiveSpaceSpec(space: Space): ActionSpec {
     submit: copyText('rooms.archive.label'),
   };
 }
-/** The review Create space opens (`/bank/spaces`, spaces/SpacesRoom.tsx), with the asset picker of what the person holds. */
+/** The review Create space opens (the `spaces` room, spaces/SpacesRoom.tsx), with the asset picker of what the person holds. */
 export function createSpaceSpec(assetField: ReturnType<typeof assetSelectField>): ActionSpec {
   return {
     title: copyText('rooms.create.space'),
@@ -310,9 +315,9 @@ function Schedules({ open }: { open: (spec: ActionSpec) => void }) {
     element?.focus({ preventScroll: true });
     element?.scrollIntoView({ block: 'start' });
   };
-  useLayoutEffect(() => {
+  useWhenSet(selected?.serial ?? 0, () => {
     if (selected) arrive(heading.current);
-  }, [selected?.serial]);
+  });
   return (
     <div className="money-standing-orders" lang={languageFor('instructions')} dir={directionFor('instructions')}>
       {selected && (
@@ -695,16 +700,9 @@ function Transfers({ open, search }: { open: (spec: ActionSpec) => void; search:
 /** The way into the direct debits room from Transfers. */
 function DirectDebitsLink() {
   const { t } = directDebitsCopy.useCopy();
-  return (
-    <p className="lt-muted">
-      <a className="lt-link" href="/bank/direct-debits">
-        {t('open')}
-      </a>{' '}
-      {t('openHint')}
-    </p>
-  );
+  return <LinkLine href={bankPath('direct-debits')} label={t('open')} hint={t('openHint')} />;
 }
-/** `/bank/recovery` (RC-identity-08): where a person named to receive someone's account claims it with their keys. */
+/** The `recovery` room (RC-identity-08): where a person named to receive someone's account claims it with their keys. */
 function RecoveryClaimRoom() {
   const { t } = recoveryClaimCopy.useCopy();
   return (
@@ -717,28 +715,14 @@ function RecoveryClaimRoom() {
 /** The way into the money calendar from Transfers. */
 function CalendarLink() {
   const { t } = calendarCopy.useCopy();
-  return (
-    <p className="lt-muted">
-      <a className="lt-link" href="/bank/calendar">
-        {t('open')}
-      </a>{' '}
-      {t('openHint')}
-    </p>
-  );
+  return <LinkLine href={bankPath('calendar')} label={t('open')} hint={t('openHint')} />;
 }
 /** The way into reminders, failure notices and notification choices from Transfers. */
 function RulesLink() {
   const { t } = rulesCopy.useCopy();
-  return (
-    <p className="lt-muted">
-      <a className="lt-link" href="/bank/rules">
-        {t('open')}
-      </a>{' '}
-      {t('openHint')}
-    </p>
-  );
+  return <LinkLine href={bankPath('rules')} label={t('open')} hint={t('openHint')} />;
 }
-/** `/bank/loans/apply?product=<id>`: choose a loan, work out its collateral, check what applies and open it (J-bank-09). */
+/** The `loans-apply` room, `?product=<id>`: choose a loan, work out its collateral, check what applies and open it (J-bank-09). */
 function LoanApplyRoom({ search, open }: { search: string; open: (spec: ActionSpec) => void }) {
   const { t } = loanApplyCopy.useCopy();
   const productId = new URLSearchParams(search).get('product');
@@ -748,12 +732,12 @@ function LoanApplyRoom({ search, open }: { search: string; open: (spec: ActionSp
     </BankPage>
   );
 }
-/** `/bank/loans/detail?loan=<id>`: one loan's payoff quote, projection and statement, inside the Loans room (J-bank-11 #1). */
+/** The `loans-detail` room, `?loan=<id>`: one loan's payoff quote, projection and statement, inside the Loans room (J-bank-11 #1). */
 function LoanDetailPage({ search }: { search: string }) {
   const loanId = new URLSearchParams(search).get('loan');
   return <LoanDetailRoom loanId={loanId && loanId.trim() !== '' ? loanId : null} />;
 }
-/** `/bank/salary`: salary paid in by direct deposit, inside the Overview room (J-bank-30). */
+/** The `salary` room: salary paid in by direct deposit, inside the Overview room (J-bank-30). */
 function SalaryPage({ open }: { open: (spec: ActionSpec) => void }) {
   return (
     <BankPage room="Overview" title={salaryCopy.t('title')} description={salaryCopy.t('description')}>
@@ -762,7 +746,7 @@ function SalaryPage({ open }: { open: (spec: ActionSpec) => void }) {
   );
 }
 
-/** `/bank/statements`: the statement and export centre, inside the Analytics room (J-portfolio-11, PF-statements-01). */
+/** The `statements` room: the statement and export centre, inside the Analytics room (J-portfolio-11, PF-statements-01). */
 function StatementsRoom() {
   const { t } = statementCentreCopy.useCopy();
   return (
@@ -773,7 +757,7 @@ function StatementsRoom() {
     </BankPage>
   );
 }
-/** `/bank/ramps/cash-out`: cash out to a linked bank account, inside the Ramps room. */
+/** The `ramps-cash-out` room: cash out to a linked bank account, inside the Ramps room. */
 function CashOutRoom() {
   const { t } = cashOutCopy.useCopy();
   return (
@@ -782,112 +766,70 @@ function CashOutRoom() {
     </BankPage>
   );
 }
+type BankScreen = (props: { search: string; open: (spec: ActionSpec) => void }) => React.ReactNode;
+/** The screen each Bank room draws: a key for every room of the one table (app/rooms/money.ts), and no other. */
+const bankScreens: Record<BankRoomId, BankScreen> = {
+  overview: () => <BankOverview />,
+  spaces: ({ open, search }) => <SpacesRoom open={open} search={search} />,
+  transfers: ({ open, search }) => <Transfers open={open} search={search} />,
+  'direct-debits': () => <DirectDebitsRoom />,
+  calendar: () => <CalendarRoom />,
+  'safety-complaint': () => <ComplaintRoom />,
+  'safety-scam': () => <ScamReportRoom />,
+  'safety-lost-phone': () => <LostPhoneRoom />,
+  'business-team': () => <BusinessTeamRoom part="team" />,
+  'business-spend': () => <BusinessTeamRoom part="spend" />,
+  'business-payment': ({ search }) => <BusinessPaymentRoom search={search} />,
+  'business-join': () => <BusinessJoinRoom />,
+  'business-bills': () => <BusinessBillsRoom />,
+  'business-bill': ({ search }) => <BusinessBillRoom search={search} />,
+  'business-payouts': () => <BusinessPayoutsRoom />,
+  'business-cards': () => <BusinessCardsRoom />,
+  'business-books': () => <BusinessBooksRoom />,
+  'business-contractor-join': ({ search }) => <ContractorJoinRoom search={search} />,
+  'safety-bereavement': () => <BereavementRoom />,
+  recovery: () => <RecoveryClaimRoom />,
+  rules: () => <RulesRoom />,
+  earn: ({ open }) => <EarnRoom open={open} />,
+  'earn-pool': ({ open, search }) => <EarnPoolRoom search={search} open={open} />,
+  loans: ({ open }) => <LoansRoom open={open} />,
+  'loans-detail': ({ search }) => <LoanDetailPage search={search} />,
+  'loans-apply': ({ open, search }) => <LoanApplyRoom search={search} open={open} />,
+  'loans-overdraft': () => <OverdraftPreviewRoom />,
+  'loans-personal': () => <PersonalLoanPreviewRoom />,
+  'loans-schedule': () => <LoanSchedulePreviewRoom />,
+  'cards-credit-card': () => <CreditCardPreviewRoom />,
+  'cards-credit': () => <RevolvingCreditPreviewRoom />,
+  'business-loan': () => <BusinessLoanPreviewRoom />,
+  cards: ({ open }) => <CardsRoom open={open} />,
+  'cards-new': () => <CardOrderRoom />,
+  ramps: ({ open }) => <RampsRoom open={open} />,
+  'ramps-new': () => <AddMoneyRoom />,
+  'ramps-accounts': () => <LinkedAccountsRoom />,
+  'ramps-cash-out': () => <CashOutRoom />,
+  analytics: () => <AnalyticsRoom />,
+  statements: () => <StatementsRoom />,
+  limits: () => <LimitsPage />,
+  account: () => <BankAccountPage />,
+  salary: ({ open }) => <SalaryPage open={open} />,
+  business: ({ open }) => <BusinessBankRoom open={open} />,
+};
 export function BankRoutes({ path, search, open }: { path: string; search: string; open: (spec: ActionSpec) => void }) {
-  switch (path) {
-    case '/bank':
-      return <BankOverview />;
-    case '/bank/spaces':
-      return <SpacesRoom open={open} search={search} />;
-    case '/bank/transfers':
-      return <Transfers open={open} search={search} />;
-    case '/bank/direct-debits':
-      return <DirectDebitsRoom />;
-    case '/bank/calendar':
-      return <CalendarRoom />;
-    case '/bank/safety/complaint':
-      return <ComplaintRoom />;
-    case '/bank/safety/scam':
-      return <ScamReportRoom />;
-    case '/bank/safety/lost-phone':
-      return <LostPhoneRoom />;
-    case '/bank/business/team':
-      return <BusinessTeamRoom part="team" />;
-    case '/bank/business/spend':
-      return <BusinessTeamRoom part="spend" />;
-    case '/bank/business/payment':
-      return <BusinessPaymentRoom search={search} />;
-    case '/bank/business/join':
-      return <BusinessJoinRoom />;
-    case '/bank/business/bills':
-      return <BusinessBillsRoom />;
-    case '/bank/business/bill':
-      return <BusinessBillRoom search={search} />;
-    case '/bank/business/payouts':
-      return <BusinessPayoutsRoom />;
-    case '/bank/business/cards':
-      return <BusinessCardsRoom />;
-    case '/bank/business/books':
-      return <BusinessBooksRoom />;
-    case '/bank/business/contractor-join':
-      return <ContractorJoinRoom search={search} />;
-    case '/bank/safety/bereavement':
-      return <BereavementRoom />;
-    case '/bank/recovery':
-      return <RecoveryClaimRoom />;
-    case '/bank/rules':
-      return <RulesRoom />;
-    case '/bank/earn':
-      return <EarnRoom open={open} />;
-    case '/bank/earn/pool':
-      return <EarnPoolRoom search={search} open={open} />;
-    case '/bank/loans':
-      return <LoansRoom open={open} />;
-    case '/bank/loans/detail':
-      return <LoanDetailPage search={search} />;
-    case '/bank/loans/apply':
-      return <LoanApplyRoom search={search} open={open} />;
-    case '/bank/loans/overdraft':
-      return <OverdraftPreviewRoom />;
-    case '/bank/loans/personal':
-      return <PersonalLoanPreviewRoom />;
-    case '/bank/loans/schedule':
-      return <LoanSchedulePreviewRoom />;
-    case '/bank/cards/credit-card':
-      return <CreditCardPreviewRoom />;
-    case '/bank/cards/credit':
-      return <RevolvingCreditPreviewRoom />;
-    case '/bank/business/loan':
-      return <BusinessLoanPreviewRoom />;
-    case '/bank/cards':
-      return <CardsRoom open={open} />;
-    case '/bank/cards/new':
-      return <CardOrderRoom />;
-    case '/bank/ramps':
-      return <RampsRoom open={open} />;
-    case '/bank/ramps/new':
-      return <AddMoneyRoom />;
-    case '/bank/ramps/accounts':
-      return <LinkedAccountsRoom />;
-    case '/bank/ramps/cash-out':
-      return <CashOutRoom />;
-    case '/bank/analytics':
-      return <AnalyticsRoom />;
-    case '/bank/statements':
-      return <StatementsRoom />;
-    case '/bank/limits':
-      return <LimitsPage />;
-    case '/bank/account':
-      return <BankAccountPage />;
-    case '/bank/salary':
-      return <SalaryPage open={open} />;
-    case '/bank/business':
-      return <BusinessBankRoom open={open} />;
-    case '/uc/record':
-      return <MoneyActivity />;
-    default:
-      return (
-        <Page eyebrow={copyText('rooms.money.bank')} title={copyText('rooms.bank.room.unavailable')}>
-          <EmptyState
-            title={copyText('rooms.this.bank.address.is.not.registered')}
-            action={
-              <a className="lt-button lt-button-secondary" href="/bank">
-                <Text k="rooms.bank.overview" />
-              </a>
-            }
-          >
-            <Text k="rooms.choose.a.registered.bank.room" />
-          </EmptyState>
-        </Page>
-      );
-  }
+  if (path === '/uc/record') return <MoneyActivity />;
+  const room = bankRoomAt(path);
+  if (room) return bankScreens[room]({ search, open });
+  return (
+    <Page eyebrow={copyText('rooms.money.bank')} title={copyText('rooms.bank.room.unavailable')}>
+      <EmptyState
+        title={copyText('rooms.this.bank.address.is.not.registered')}
+        action={
+          <a className="lt-button lt-button-secondary" href="/bank">
+            <Text k="rooms.bank.overview" />
+          </a>
+        }
+      >
+        <Text k="rooms.choose.a.registered.bank.room" />
+      </EmptyState>
+    </Page>
+  );
 }

@@ -78,6 +78,9 @@ const STATUS = {
   'support.verification_attempts_exhausted': 'TOO_MANY_REQUESTS',
   'support.read_grant_required': 'PRECONDITION_FAILED',
   'support.read_withdrawal_unlinked': 'PRECONDITION_FAILED',
+  'action_approval.missing': 'PRECONDITION_FAILED',
+  'action_approval.consume_failed': 'PRECONDITION_FAILED',
+  'action_approval.identity_unwired': 'PRECONDITION_FAILED',
 } as const satisfies Record<string, RefusalStatus>;
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
@@ -378,7 +381,7 @@ export const SUPPORT_DESK_SET_ATTACHMENT_SETTINGS = defineProcedure({
   kind: 'mutation',
   path: 'setAttachmentSettings',
   access: DESK,
-  refusals: refuse(),
+  refusals: refuse('action_approval.missing', 'action_approval.consume_failed', 'action_approval.identity_unwired'),
   input: supportAttachmentSettingsSetInputSchema,
   output: supportAttachmentLimitsSchema,
   checks: {
@@ -391,8 +394,20 @@ export const SUPPORT_DESK_SET_ATTACHMENT_SETTINGS = defineProcedure({
   },
   accept: TYPES_ONCE,
   samples: [
-    { verdict: 'accept', input: { maxCount: 5, expectedRevision: 0, reason: 'Five files a request.' } },
-    { verdict: 'accept', input: { allowedTypes: ['image/png', 'application/pdf'], expectedRevision: 3, reason: 'Pictures and PDFs.' } },
+    {
+      verdict: 'accept',
+      input: { maxCount: 5, expectedRevision: 0, reason: 'Five files a request.', approvalId: 'apr-1', operationId: 'op-1' },
+    },
+    {
+      verdict: 'accept',
+      input: {
+        allowedTypes: ['image/png', 'application/pdf'],
+        expectedRevision: 3,
+        reason: 'Pictures and PDFs.',
+        approvalId: 'apr-2',
+        operationId: 'op-2',
+      },
+    },
     { verdict: 'refuse', input: { maxCount: 0, expectedRevision: 0, reason: 'Five files a request.' } },
     { verdict: 'refuse', by: 'oneSetting', input: { expectedRevision: 0, reason: 'Nothing changes.' } },
     { verdict: 'refuse', by: 'typesOnce', input: { allowedTypes: ['image/png', 'image/png'], expectedRevision: 0, reason: 'Twice.' } },
@@ -418,7 +433,7 @@ export const SUPPORT_DESK_SET_CONTACT_CHANNELS = defineProcedure({
   kind: 'mutation',
   path: 'setContactChannels',
   access: DESK,
-  refusals: refuse(),
+  refusals: refuse('action_approval.missing', 'action_approval.consume_failed', 'action_approval.identity_unwired'),
   input: supportContactSetInputSchema,
   output: supportContactChannelsSchema,
   checks: {
@@ -429,8 +444,20 @@ export const SUPPORT_DESK_SET_CONTACT_CHANNELS = defineProcedure({
     },
   },
   samples: [
-    { verdict: 'accept', input: { chatHours: 'Mon to Fri, 09:00 to 17:00 UTC', expectedRevision: 0, reason: 'Chat opens.' } },
-    { verdict: 'accept', input: { email: null, expectedRevision: 2, reason: 'The address is retired.' } },
+    {
+      verdict: 'accept',
+      input: {
+        chatHours: 'Mon to Fri, 09:00 to 17:00 UTC',
+        expectedRevision: 0,
+        reason: 'Chat opens.',
+        approvalId: 'apr-1',
+        operationId: 'op-1',
+      },
+    },
+    {
+      verdict: 'accept',
+      input: { email: null, expectedRevision: 2, reason: 'The address is retired.', approvalId: 'apr-2', operationId: 'op-2' },
+    },
     { verdict: 'refuse', input: { chatHours: 'Mon to Fri', expectedRevision: -1, reason: 'Chat opens.' } },
     { verdict: 'refuse', by: 'oneChannel', input: { expectedRevision: 0, reason: 'Nothing changes.' } },
     { verdict: 'refuse', by: 'channelReads', input: { phone: '12', expectedRevision: 0, reason: 'A short number.' } },

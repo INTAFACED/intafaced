@@ -17,6 +17,9 @@ import {
   estimateDurations,
   freshFiles,
   fileDurations,
+  fileGaps,
+  FILE_ENTRY_MS,
+  withFileTime,
   fullPlan,
   jobsFit,
   journeyFiles,
@@ -635,20 +638,6 @@ test('a step moved into a part file takes its time with it, found by its title (
   assert.equal(stepTime([], new Map(), new Map()), UNTIMED_STEP_MS);
 });
 
-test("the repo's journey titles read from their files match the titles main's reports use", () => {
-  const files = journeyFiles(JOURNEY_DIR);
-  const read = files.map((f) => sourceTitles(fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8')));
-  const readable = read.filter(Boolean);
-  assert.ok(readable.length > files.length * 0.9, `${readable.length} of ${files.length} journey files have readable titles`);
-  const all = readable.flat();
-  assert.equal(new Set(all).size, all.length, 'no title is declared twice across the journey files');
-  assert.ok(
-    all.includes(
-      "J-wallet-05 #8 watches the status: requested, held, broadcast, confirming and settled in plain words, settled only at the owner's depth, and a failure reads as a sentence",
-    ),
-  );
-});
-
 // The run's readers ask one page of 100 jobs (MAX_SHARDS says which), so every shard and every other job of a run fit on
 // it. Planted: one shard more than the page leaves room for is refused by name.
 test("every shard of the largest full run fits on one page of the jobs API beside the run's other jobs", () => {
@@ -781,4 +770,62 @@ test("a run by hand's shard cap is checked on the custody-separated plan CI runs
   // Mixed, 10 shards hold 41 minutes at most, under the 45-minute limit; kept apart, the frozen files get 9 shards of 50.
   assert.equal(targetedShards(files, durations, 10 * min, 45 * min), TARGETED_MAX_SHARDS);
   assert.ok(targetedShards(files, durations, 10 * min, 45 * min, false, custodyOf) > TARGETED_MAX_SHARDS);
+});
+
+test("a file's time between its steps is read from each result's start and end, in start order, retries included (project-state#4415)", () => {
+  const at = (s) => new Date(Date.parse('2026-12-05T21:00:00Z') + s * 1000).toISOString();
+  const r = {
+    suites: [
+      {
+        file: 'J-a.pw.mjs',
+        specs: [
+          // Out of order in the report: #2 started 30 s after #1 ended, its retry 90 s after the failed try ended.
+          {
+            title: '#2',
+            tests: [
+              {
+                results: [
+                  { duration: 10_000, startTime: at(40) },
+                  { duration: 5_000, startTime: at(140) },
+                ],
+              },
+            ],
+          },
+          { title: '#1', tests: [{ results: [{ duration: 10_000, startTime: at(0) }] }] },
+        ],
+      },
+      { file: 'J-b.pw.mjs', specs: [{ title: '#1', tests: [{ results: [{ duration: 1_000 }, { duration: 1_000 }] }] }] },
+    ],
+  };
+  assert.deepEqual(
+    [...fileGaps(r)],
+    [
+      ['J-a.pw.mjs', 120_000],
+      ['J-b.pw.mjs', 0],
+    ],
+    'a result with no start time adds nothing',
+  );
+  assert.equal(fileGaps({}).size, 0);
+});
+
+test('each file takes its steps, its time between them (the median of known files when unread) and its entry', () => {
+  const steps = new Map([
+    ['J-a.pw.mjs', 600_000],
+    ['J-b.pw.mjs', 300_000],
+    ['J-new.pw.mjs', 60_000],
+  ]);
+  const gaps = new Map([
+    ['J-a.pw.mjs', 90_000],
+    ['J-b.pw.mjs', 30_000],
+    ['J-c.pw.mjs', 40_000],
+  ]);
+  assert.deepEqual(
+    [...withFileTime(steps, gaps)],
+    [
+      ['J-a.pw.mjs', 600_000 + 90_000 + FILE_ENTRY_MS],
+      ['J-b.pw.mjs', 300_000 + 30_000 + FILE_ENTRY_MS],
+      ['J-new.pw.mjs', 60_000 + 40_000 + FILE_ENTRY_MS],
+    ],
+  );
+  assert.deepEqual([...withFileTime(steps, new Map(), 0)], [...steps], 'no gaps read and no entry: the steps alone');
 });

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { devicesCopy as copy } from './devices-copy';
 import { byFamily, deviceName } from './devices-api';
@@ -12,6 +12,7 @@ import { idleSince } from './identity-session-guards';
 import { IDENTITY_REVOKE_SESSION_FAMILY } from '@intafaced/contracts/identity-revoke-session-family-procedures';
 import { IDENTITY_REVOKE_OTHER_SESSIONS } from '@intafaced/contracts/identity-revoke-other-sessions-procedures';
 import { IDENTITY_LIST_SESSIONS } from '@intafaced/contracts/identity-list-sessions-procedures';
+import { useMounted } from '../../shared/outside';
 
 const LIMIT = 100;
 
@@ -29,13 +30,7 @@ export function Devices({ onChanged }: { onChanged?: () => void }) {
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [showIdle, setShowIdle] = useState(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const { resource, reload } = useResource(
     (signal) =>
       userId ? api.call(IDENTITY_LIST_SESSIONS, { userId, limit: LIMIT }, { signal }) : Promise.resolve({ ok: true as const, data: null }),

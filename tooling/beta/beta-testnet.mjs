@@ -2,7 +2,7 @@
  * TEST USDC on Hyperliquid's TEST network for the beta's invited testers, once, with nobody in the loop (#10842; the
  * invited pass, beta-invited.mjs, calls `testnetStep` on every pass; docs/runbooks/beta-link.md).
  *
- * An invited account (beta-invited.mjs invitedOwner) that holds Full and has made its own embedded wallet (svc-protocol's
+ * An invited account (beta-invited.mjs invitedOwner) cleared to trade, by the trading checks or any level, that has made its own embedded wallet (svc-protocol's
  * `protocol.embeddedWallet.status` record, read as that person), or connected its own browser wallet on /wallet/venue
  * (testnetAddress), gets TESTNET_GRANT sent to that wallet's address by the
  * dispatch-only workflow `hl-testnet-send.yml` on main, the only place the platform's funded testnet key is used
@@ -109,7 +109,8 @@ export function units(text) {
 const holdsGrant = (amount) => units(amount) >= units(TESTNET_GRANT.amount);
 
 /**
- * The accounts that may get a testnet send now: owned by a recorded token, holding Full (or institutional), with no
+ * The accounts that may get a testnet send now: owned by a recorded token, cleared to trade (the trading checks' clear or
+ * any approved level; a full verification is not needed, J-wallet-22), with no
  * send record of their own, and under the per-person cap counting every send record that person's accounts already
  * have. Candidates themselves take no place under the cap: one with no wallet yet would otherwise keep that person's
  * later account from ever being sent (testnetStep checks the cap again as it picks the one to send).
@@ -126,8 +127,7 @@ export function testnetCandidates({ users, approved, tokens, accounts, now = Dat
   for (const u of users) {
     const token = invitedOwner(u.email, tokens);
     if (!token || has.has(u.id)) continue;
-    const tiers = approved.get(u.id) ?? new Set();
-    if (!(tiers.has('full') || tiers.has('institutional'))) continue;
+    if (!approved.get(u.id)?.size) continue;
     // Only send records count: an account with no wallet yet takes no place under the cap (testnetStep holds it as
     // it sends, one send per pass, each recorded before its dispatch).
     const judge = judgeAccount(u.email, token);
@@ -190,6 +190,8 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
       if (run.conclusion === 'success') {
         doc.funder = (await deps.funderAddress(r.runId).catch(() => null)) ?? doc.funder;
         sent(r, `run ${r.runId}`);
+      } else if (deps.runAccepted ? await deps.runAccepted(r.runId).catch(() => false) : false) {
+        sent(r, `run ${r.runId} ended ${run.conclusion}, but the venue accepted the send`);
       } else if (await held(r.address)) sent(r, `run ${r.runId} ended ${run.conclusion}, but the address holds it`);
       else failed(r, `run ${r.runId} ended ${run.conclusion}`);
     } else if (r.state === 'dispatching') {
@@ -204,8 +206,10 @@ export async function testnetStep({ file, candidates, deps, log, now = () => Dat
   // 2. The next send: a failed one due again first, then a new account with a wallet.
   let next = Object.values(doc.accounts).find((r) => r.state === 'failed' && r.tries < MAX_TRIES && age(r) >= RETRY_AFTER_MS);
   if (!next) {
+    const existing = new Set(Object.values(doc.accounts).map((r) => r.userId));
     const records = (token) => Object.values(doc.accounts).filter((r) => r.token === token).length;
     for (const c of candidates) {
+      if (existing.has(c.userId)) continue;
       if (!judgeAccount(c.email, c.token) && records(c.token) >= MAX_FUNDED_PER_PERSON) continue;
       const address = await deps.walletOf(c.userId);
       if (!address) continue;
@@ -336,6 +340,10 @@ export function liveDeps({ fetchImpl = fetch } = {}) {
     async runOf(runId) {
       const r = gh(['run', 'view', String(runId), '-R', SEND_REPO, '--json', 'status,conclusion']);
       return r.status === 0 ? JSON.parse(r.stdout) : null;
+    },
+    async runAccepted(runId) {
+      const r = gh(['run', 'view', String(runId), '-R', SEND_REPO, '--log'], 90_000);
+      return r.status === 0 && /\b(?:spotSend|usdSend|sendAsset) \(nonce \d+\): ok\r?$/m.test(r.stdout ?? '');
     },
   };
 }

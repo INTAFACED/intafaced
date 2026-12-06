@@ -1,4 +1,3 @@
-// hand-declared-ok: the subAccounts.getFeatures, setFeatures and assets answers are declared in svc-identity, not in packages/contracts yet
 import { z } from 'zod';
 
 export const FEATURES = ['spot', 'convert', 'futures', 'algo', 'copy'] as const;

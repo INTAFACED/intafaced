@@ -49,7 +49,6 @@ export const PAY_MANDATE_LIST = defineProcedure({
     to: z.string().datetime({ offset: true }).optional(),
   }),
   output: z.object({ items: z.array(mandateView), nextCursor: z.string().nullable() }),
-  outputChecks: { amount_holds: { at: ['output.items[].amount', 'output.items[].ceiling'], says: 'scientific notation refused' } },
   samples: [
     { verdict: 'accept', input: { merchantId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
@@ -69,7 +68,6 @@ export const PAY_MANDATE_CANCEL = defineProcedure({
   refusals: {},
   input: z.object({ mandateId: z.string().guid() }),
   output: mandateView,
-  outputChecks: { amount_holds: { at: ['output.amount', 'output.ceiling'], says: 'scientific notation refused' } },
   samples: [
     { verdict: 'accept', input: { mandateId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
@@ -85,9 +83,48 @@ export const PAY_MANDATE_GET = defineProcedure({
   refusals: {},
   input: z.object({ mandateId: z.string().guid() }),
   output: mandateView,
-  outputChecks: { amount_holds: { at: ['output.amount', 'output.ceiling'], says: 'scientific notation refused' } },
   samples: [
     { verdict: 'accept', input: { mandateId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/**
+ * Store a recurring mandate. Does not charge. Card mandate rail still
+ * refuses at fire time (`pay.mandate_rail_absent`); crypto is invoice-and-watch.
+ */
+export const PAY_MANDATE_CREATE = defineProcedure({
+  ...base,
+  name: 'pay.mandate.create',
+  kind: 'mutation',
+  path: 'mandate.create',
+  access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
+  refusals: { 'pay.mandate_inactive': 'CONFLICT' },
+  input: z.object({
+    merchantId: z.string().guid(),
+    customerId: z.string().min(1).max(128),
+    assetId: assetIdSchema.min(1).max(16),
+    amount: amountSchema,
+    ceiling: amountSchema.optional(),
+    cadence: z.enum(['daily', 'weekly', 'monthly']),
+    startsAt: z.string().datetime({ offset: true }),
+    endsAt: z.string().datetime({ offset: true }).optional(),
+    railAdapter: z.string().min(1).max(64).optional(),
+    railMandateRef: z.string().min(1).max(256).optional(),
+  }),
+  output: mandateView,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        customerId: 'customer-1',
+        assetId: 'USDC',
+        amount: '25',
+        cadence: 'monthly',
+        startsAt: '2026-12-01T00:00:00.000Z',
+      },
+    },
     { verdict: 'refuse', input: 42 },
   ],
 });

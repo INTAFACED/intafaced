@@ -3,12 +3,14 @@
  * inputs, colour and the intervals it shows on). Apply is disabled while an input is blank: nothing is filled in for it.
  */
 import { useMemo, useState } from 'react';
-import { Button, Dialog, DialogContent, DialogTitle } from '../deps';
+import { Button, Checkbox, Dialog, Field, SearchField, Select } from '../deps';
 import { ALL_INTERVALS, intervalLabel } from '../workbench';
 import type { ChartInterval } from '../../trade/chart/candles';
 import {
-  PALETTE,
+  COLOUR_NAMES,
+  colourVar,
   RATING_SIGNALS,
+  weightKey,
   groupByCategory,
   searchStudies,
   studyDef,
@@ -40,6 +42,7 @@ export function IndicatorDialog({
   onOpenChange,
   onAdd,
   groupSize = 0,
+  leftOut,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -47,28 +50,32 @@ export function IndicatorDialog({
   onAdd: (kind: StudyKind, toGroup: boolean) => void;
   /** Charts in this chart's sync group, this one included; the group option shows only above one. */
   groupSize?: number;
+  /** The studies this chart does not offer: left out of the list. */
+  leftOut?: readonly StudyKind[];
 }) {
   const { t, word } = useWords();
   const [query, setQuery] = useState('');
   const [toGroup, setToGroup] = useState(false);
-  const groups = useMemo(() => groupByCategory(searchStudies(query)), [query]);
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="st-dialog" closeLabel={t('Cancel')}>
-        <DialogTitle>{t('Add an indicator')}</DialogTitle>
-        <input
-          type="search"
+  const groups = useMemo(
+    () => groupByCategory(searchStudies(query).filter((def) => !(leftOut ?? []).includes(def.kind))),
+    [query, leftOut],
+  );
+  return open ? (
+    <Dialog title={t('Add an indicator')} closeLabel={t('Cancel')} onClose={() => onOpenChange(false)}>
+      <div className="st-dialog">
+        {/* The kit's search box is a text box; the role keeps it the searchbox the dialog's readers ask for. */}
+        <SearchField
           className="st-search"
-          aria-label={t('Search indicators')}
+          role="searchbox"
+          label={t('Search indicators')}
           placeholder={t('Search indicators')}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
         {groupSize > 1 && (
-          <label className="st-check">
-            <input type="checkbox" checked={toGroup} onChange={(event) => setToGroup(event.target.checked)} />
-            <span>{t('Add to every chart in this sync group ({n})', { n: String(groupSize) })}</span>
-          </label>
+          <Checkbox className="st-check" checked={toGroup} onCheckedChange={setToGroup}>
+            {t('Add to every chart in this sync group ({n})', { n: String(groupSize) })}
+          </Checkbox>
         )}
         {groups.length === 0 && <p className="st-note">{t('No indicator matches {query}.', { query })}</p>}
         {groups.map((group) => (
@@ -80,7 +87,7 @@ export function IndicatorDialog({
                   <span>{word(def.name)}</span>
                   <Button
                     type="button"
-                    variant="secondary"
+                    tone="secondary"
                     aria-label={t('Add {name}', { name: word(def.name) })}
                     onClick={() => {
                       onAdd(def.kind, toGroup && groupSize > 1);
@@ -94,9 +101,9 @@ export function IndicatorDialog({
             </ul>
           </section>
         ))}
-      </DialogContent>
+      </div>
     </Dialog>
-  );
+  ) : null;
 }
 
 export interface StudyChanges {
@@ -130,15 +137,14 @@ export function StudySettings({
   const toggle = (interval: ChartInterval) =>
     setHidden((now) => (now.includes(interval) ? now.filter((i) => i !== interval) : [...now, interval]));
 
-  const fieldLabel = (input: { key: string; label: string }) =>
-    input.key.startsWith('w.')
-      ? t('Weight for {signal}', { signal: RATING_SIGNALS.find((s) => `w.${s.id}` === input.key)?.label ?? input.key })
-      : word(input.label);
+  const fieldLabel = (input: { key: string; label: string }) => {
+    const signal = RATING_SIGNALS.find((s) => weightKey(s.id) === input.key);
+    return signal ? t('Weight for {signal}', { signal: signal.label }) : word(input.label);
+  };
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="st-dialog" closeLabel={t('Cancel')}>
-        <DialogTitle>{word(def.name)}</DialogTitle>
+    <Dialog title={word(def.name)} closeLabel={t('Cancel')} onClose={onClose}>
+      <div className="st-dialog">
         <form
           className="lt-stack"
           onSubmit={(event) => {
@@ -150,29 +156,25 @@ export function StudySettings({
           {def.inputs.map((input) => {
             if (input.kind === 'source')
               return (
-                <label key={input.key} className="st-field">
-                  <span>{t('Source')}</span>
-                  <select value={inputs[input.key] ?? ''} onChange={(event) => setInputs({ ...inputs, [input.key]: event.target.value })}>
-                    {SOURCES.map((name) => (
-                      <option key={name} value={name}>
-                        {word(name)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Select
+                  key={input.key}
+                  className="st-field"
+                  label={t('Source')}
+                  value={inputs[input.key] ?? ''}
+                  onChange={(value) => setInputs({ ...inputs, [input.key]: value })}
+                  options={SOURCES.map((name) => ({ value: name, label: word(name) }))}
+                />
               );
             if (input.kind === 'interval')
               return (
-                <label key={input.key} className="st-field">
-                  <span>{t('Interval')}</span>
-                  <select value={inputs[input.key] ?? ''} onChange={(event) => setInputs({ ...inputs, [input.key]: event.target.value })}>
-                    {ALL_INTERVALS.map((id) => (
-                      <option key={id} value={id}>
-                        {intervalLabel(id)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Select
+                  key={input.key}
+                  className="st-field"
+                  label={t('Interval')}
+                  value={inputs[input.key] ?? ''}
+                  onChange={(value) => setInputs({ ...inputs, [input.key]: value })}
+                  options={ALL_INTERVALS.map((id) => ({ value: id, label: intervalLabel(id) }))}
+                />
               );
             const invalid =
               input.kind === 'period'
@@ -181,40 +183,42 @@ export function StudySettings({
                   ? readValue(inputs[input.key]) === null
                   : false;
             return (
-              <label key={input.key} className="st-field">
-                <span>{fieldLabel(input)}</span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={inputs[input.key] ?? ''}
-                  aria-invalid={invalid || undefined}
-                  onChange={(event) => setInputs({ ...inputs, [input.key]: event.target.value })}
-                />
-              </label>
+              <Field
+                key={input.key}
+                className="st-field"
+                label={fieldLabel(input)}
+                type="text"
+                inputMode="decimal"
+                value={inputs[input.key] ?? ''}
+                aria-invalid={invalid || undefined}
+                onChange={(event) => setInputs({ ...inputs, [input.key]: event.target.value })}
+              />
             );
           })}
-          <label className="st-field">
-            <span>{t('Colour')}</span>
-            <select value={color} onChange={(event) => setColor(event.target.value as PaletteToken)}>
-              {PALETTE.map((token, n) => (
-                <option key={token} value={token}>
-                  {t('Colour {n}', { n: String(n + 1) })}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            className="st-field st-colours"
+            label={t('Colour')}
+            style={{ color: `var(${colourVar(color)})` }}
+            value={color === 'lime' ? 'fg' : color}
+            onChange={(value) => setColor(value as PaletteToken)}
+            options={Object.entries(COLOUR_NAMES).map(([token, name]) => ({
+              value: token,
+              label: t(name),
+              style: { color: `var(${colourVar(token)})` },
+            }))}
+          />
           <fieldset className="st-shown">
             <legend>{t('Shown on')}</legend>
             {ALL_INTERVALS.map((id) => (
-              <label key={id} className="st-check">
-                <input
-                  type="checkbox"
-                  checked={!hidden.includes(id)}
-                  onChange={() => toggle(id)}
-                  aria-label={t('Shown on {interval}', { interval: intervalLabel(id) })}
-                />
-                <span>{intervalLabel(id)}</span>
-              </label>
+              <Checkbox
+                key={id}
+                className="st-check"
+                checked={!hidden.includes(id)}
+                onCheckedChange={() => toggle(id)}
+                aria-label={t('Shown on {interval}', { interval: intervalLabel(id) })}
+              >
+                {intervalLabel(id)}
+              </Checkbox>
             ))}
           </fieldset>
           {refusal !== null && (
@@ -223,15 +227,15 @@ export function StudySettings({
             </p>
           )}
           <div className="st-actions">
-            <Button type="button" variant="ghost" onClick={onRemove}>
+            <Button type="button" tone="quiet" onClick={onRemove}>
               {t('Remove study')}
             </Button>
-            <Button type="submit" variant="primary" disabled={refusal !== null}>
+            <Button type="submit" tone="primary" disabled={refusal !== null}>
               {t('Apply')}
             </Button>
           </div>
         </form>
-      </DialogContent>
+      </div>
     </Dialog>
   );
 }

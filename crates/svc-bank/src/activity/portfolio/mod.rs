@@ -34,7 +34,10 @@ use crate::door::Ctx;
 use crate::errors::{Refusal, to_trpc};
 use crate::spaces::ports::Ledger;
 use crate::spaces::space::{self, Money, pg};
-use service::{EntriesInput, Fail, FeeReads, Named, Service, SpaceLister, SummaryInput};
+use history::Holdings;
+use service::{
+    EntriesInput, Fail, FeeReads, Named, PartnerHoldings, Service, SpaceLister, SummaryInput,
+};
 
 /// What the door holds for this part (`index.ts`'s `portfolio` options): svc-trade's tickers and candles, and
 /// svc-ledger's holdings history. The balances and the asset registry are svc-ledger's reads slice `spaces` holds;
@@ -100,6 +103,22 @@ impl SpaceLister for StoreSpaces<'_> {
             .into_iter()
             .map(named)
             .collect())
+    }
+}
+
+/// The partner bank's figures and record for a person whose money it holds (#11940).
+struct PartnerHeld<'a>(&'a Money<'a>);
+
+impl PartnerHoldings for PartnerHeld<'_> {
+    fn holdings(&self, user_id: &str, from_ms: i64) -> Option<Result<Holdings, String>> {
+        let held = self.0.held(user_id)?;
+        let balances = held.balances(user_id, self.0.now);
+        Some(history::partner_holdings(
+            user_id,
+            &balances,
+            &held.record(user_id),
+            from_ms,
+        ))
     }
 }
 
@@ -199,6 +218,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, TrpcError>> {
         money: &money,
     };
     let fees = StoreFees(store);
+    let partner = PartnerHeld(&money);
     let p = &d.w.portfolio;
     let svc = Service {
         ledger,
@@ -208,6 +228,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, TrpcError>> {
         history: p.history.as_ref(),
         closes: p.closes.as_ref(),
         fees: &fees,
+        partner: &partner,
         now: ctx.now,
     };
     let out = match path {

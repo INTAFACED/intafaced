@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { paymentListPrivacySchema } from '@intafaced/contracts/pay-payment-views';
 import {
   PAY_CAP_KINDS,
-  payoutApprovalSchema,
   type MerchantControlProfile,
   type PayCapKind,
   type PayControlUsage,
@@ -25,13 +24,7 @@ import {
   payPricingSnapshotViewSchema,
 } from '@intafaced/contracts/pay-merchant-reads';
 import { type PayExportJob, type PayExportKind } from '@intafaced/contracts/pay-portal-reads';
-import {
-  amount,
-  asset,
-  paymentEventSchema,
-  paymentSchema as basePaymentSchema,
-  settlementSchema as baseSettlementSchema,
-} from '../schemas';
+import { paymentEventSchema, paymentSchema as basePaymentSchema, settlementSchema as baseSettlementSchema } from '../schemas';
 import {
   teamRoles,
   memberRoleSchema,
@@ -39,7 +32,6 @@ import {
   timestamp,
   evidenceSchema,
   customerSummarySchema,
-  kybStatusSchema,
   kybCurrentSchema,
   invitationSchema,
   memberSchema,
@@ -49,7 +41,16 @@ import {
   teamEventSchema,
   notificationSchema,
   preferenceChangeSchema,
+  disputeSummarySchema,
+  disputeStatuses,
+  disputeSchema,
+  disputeDetailSchema,
+  customerSchema,
+  customerDetailSchema,
+  permissionCatalogueSchema,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
+import { onboardingDraftFieldsSchema, merchantRecordSchema } from '@intafaced/contracts/customer-pay-portal-schemas';
+export { page } from '@intafaced/contracts/customer-pay-portal-schemas';
 
 export { paymentEventSchema };
 
@@ -57,10 +58,8 @@ export { paymentEventSchema };
 // Authorities: packages/contracts/src/merchant-metrics.ts, svc-pay/src/merchant-ops/*.
 // Money is always a decimal string here. Nothing in this folder converts it to a JS number.
 
-export const page = <T extends z.ZodTypeAny>(item: T) => z.object({ items: z.array(item), nextCursor: z.string().nullable() });
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
-// ---- fields added to payments, settlements and approvals (all optional: an older service simply omits them) -----------
 // Authorities: packages/contracts/src/pay-merchant-reads.ts and merchant-control.ts. Foundation only parses them;
 // the pages decide how to show them.
 export const paymentSchema = basePaymentSchema.extend({
@@ -71,7 +70,7 @@ export const paymentSchema = basePaymentSchema.extend({
   /** payment.get only: while an open payment waits for confirmations (svc-pay router `payment.get`). */
   confirmations: payPaymentConfirmationsSchema.nullable().optional(),
 });
-export const settlementSchema = baseSettlementSchema.extend({
+const settlementSchema = baseSettlementSchema.extend({
   createdAt: timestamp.nullable().optional(),
   sentAt: timestamp.nullable().optional(),
   settledAt: timestamp.nullable().optional(),
@@ -91,19 +90,7 @@ export type Snapshot = MerchantMetricsSnapshot;
 export type Series = MerchantMetricsSeries;
 
 export type KybEvent = z.infer<typeof kybEventSchema>;
-export const merchantCreatedSchema = z.object({ id: z.string(), userId: z.string(), mode: z.string(), feeBps: z.number().nullable() });
-export const destinationSchema = z.object({ kind: z.string(), ref: z.string(), railId: z.string() });
 
-/** svc-pay `merchant.onboardingDraft`: the business step's saved fields, or null when nothing is saved. */
-const onboardingDraftFieldsSchema = z.object({
-  legalName: z.string(),
-  displayName: z.string(),
-  country: z.string(),
-  businessType: z.string(),
-  website: z.string(),
-  contactEmail: z.string(),
-  expectedVolume: z.string(),
-});
 export type OnboardingDraftFields = z.infer<typeof onboardingDraftFieldsSchema>;
 
 export type TeamRole = (typeof teamRoles)[number];
@@ -112,100 +99,15 @@ export type Member = z.infer<typeof memberSchema>;
 export type TeamEvent = z.infer<typeof teamEventSchema>;
 export type Invitation = z.infer<typeof invitationSchema>[number];
 
-/**
- * `merchantOps.permissions.catalogue`: the built-in roles and every permission, read from the service's role table. An
- * area is any string, so one the service adds later still shows (under its key) instead of failing the whole page.
- */
-export const permissionCatalogueSchema = z.object({
-  roles: z.array(
-    z.object({
-      role: memberRoleSchema,
-      builtIn: z.literal(true),
-      editable: z.literal(false),
-      description: z.string(),
-      grants: z.array(z.string()),
-    }),
-  ),
-  areas: z.array(
-    z.object({
-      area: z.string(),
-      permissions: z.array(
-        z.object({
-          key: z.string(),
-          area: z.string(),
-          kind: z.enum(['read', 'write']),
-          requires: z.array(z.string()),
-          heldBy: z.array(memberRoleSchema),
-          unheld: z.boolean(),
-        }),
-      ),
-    }),
-  ),
-});
 export type PermissionCatalogue = z.infer<typeof permissionCatalogueSchema>;
 
-export const disputeStatuses = ['open', 'contested', 'accepted', 'won', 'lost'] as const;
 export type DisputeStatus = (typeof disputeStatuses)[number];
-export const disputeSchema = z.object({
-  disputeId: z.string(),
-  paymentId: z.string(),
-  amount,
-  assetId: asset,
-  reasonCode: z.string().nullable(),
-  status: z.enum(disputeStatuses),
-  openedAt: timestamp,
-  contestedAt: timestamp.nullable(),
-  closedAt: timestamp.nullable(),
-  responseDueAt: timestamp.nullable(),
-  ledgerWire: z.enum(['posted', 'refused']),
-  ledgerRefuseCode: z.string().nullable(),
-});
 export type Dispute = z.infer<typeof disputeSchema>;
-export const disputeSummarySchema = z.object({
-  total: z.number().int().min(0),
-  byStatus: z.object({
-    open: z.number().int(),
-    contested: z.number().int(),
-    accepted: z.number().int(),
-    won: z.number().int(),
-    lost: z.number().int(),
-  }),
-  amountAtRisk: z.array(z.object({ assetId: asset, amount })),
-});
 export type EvidenceKind = (typeof evidenceKinds)[number];
 export type Evidence = z.infer<typeof evidenceSchema>;
-export const disputeDetailSchema = disputeSchema.extend({
-  canRespond: z.boolean(),
-  evidence: z.array(evidenceSchema),
-  responses: z.array(
-    z.object({
-      responseId: z.string(),
-      action: z.enum(['contest', 'accept_liability']),
-      note: z.string().nullable(),
-      resultingStatus: z.string(),
-      evidenceCount: z.number().int(),
-      respondedBy: z.string(),
-      createdAt: timestamp,
-    }),
-  ),
-  payment: z.object({ paymentId: z.string(), status: z.string(), assetId: asset, amount, createdAt: timestamp }).nullable(),
-});
 export type DisputeDetail = z.infer<typeof disputeDetailSchema>;
 
-const totalsSchema = z.object({ assetId: asset, capturedAmount: amount, refundedAmount: amount, paymentCount: z.number().int() });
-export const customerSchema = z.object({
-  customerRef: z.string(),
-  paymentCount: z.number().int(),
-  subscriptionCount: z.number().int(),
-  mandateCount: z.number().int(),
-  firstSeenAt: timestamp,
-  lastSeenAt: timestamp,
-  totals: z.array(totalsSchema),
-});
 export type Customer = z.infer<typeof customerSchema>;
-export const customerDetailSchema = customerSchema.extend({
-  recentPayments: z.array(z.object({ paymentId: z.string(), status: z.string(), assetId: asset, amount, createdAt: timestamp })),
-});
 export type CustomerDetail = z.infer<typeof customerDetailSchema>;
 
 export type ExportKind = PayExportKind;
@@ -216,26 +118,10 @@ export type Notification = z.infer<typeof notificationSchema>;
 export type Preference = z.infer<typeof preferenceSchema>;
 export type PreferenceChange = z.infer<typeof preferenceChangeSchema>;
 
-const merchantRecordSchema = z
-  .object({
-    id: z.string(),
-    userId: z.string(),
-    mode: z.enum(['gateway', 'psp', 'payfac']),
-    status: z.enum(['pending', 'active', 'suspended', 'closed']),
-    kybStatus: kybStatusSchema,
-    kybRef: z.string().nullable(),
-    feeBps: z.number().nullable(),
-    starterFee: z
-      .object({ bps: z.number().int().min(0).max(10_000), source: z.literal('local_test') })
-      .nullable()
-      .optional(),
-  })
-  .nullable();
 export type MerchantRecord = NonNullable<z.infer<typeof merchantRecordSchema>>;
 /** The fee INTAFACED has published for new accounts, exactly as the service states it. `local_test` marks a TEST value. */
 export type StarterFee = { bps: number; source: 'local_test' };
 
-// ---- payments, settlements and payouts (W3b) -----------------------------------------------------------
 // `payment.*` and `settlement.*` are the pay service's own reads; both are checked on the server against the signed session.
 export type Payment = z.infer<typeof paymentSchema>;
 export type PaymentEvent = z.infer<typeof paymentEventSchema>;
@@ -243,7 +129,6 @@ export type Settlement = z.infer<typeof settlementSchema>;
 export type SettlementStatus = Settlement['status'];
 export const settlementStatuses = ['pending', 'posted', 'paid_out', 'failed'] as const;
 
-// ---- control room (W1) ----------------------------------------------------------------------------------
 // Authority: packages/contracts/src/merchant-control.ts and svc-pay/src/control/schemas.ts. Every number here comes from
 // an operator; a null section is "not configured" and is shown as such, never as a default.
 export const capKinds = PAY_CAP_KINDS;
@@ -256,19 +141,11 @@ export type Quote = PayPricingQuote;
 
 export const approvalStatuses = ['pending', 'approved', 'rejected', 'voided', 'expired', 'consumed'] as const;
 export type ApprovalStatus = (typeof approvalStatuses)[number];
-export const approvalSchema = payoutApprovalSchema;
 export type Approval = PayoutApproval;
 
 export type HaltScope = PayHaltScope;
 export type HaltStatus = PayHaltStatus;
-export {
-  teamRoles,
-  memberRoleSchema,
-  evidenceKinds,
-  evidenceSchema,
-  customerSummarySchema,
-  kybCurrentSchema,
-  notificationKinds,
-  preferenceSchema,
-};
+export { teamRoles, evidenceKinds, customerSummarySchema, kybCurrentSchema, notificationKinds, preferenceSchema };
 export { preferenceChangeSchema };
+export { disputeSummarySchema, disputeStatuses };
+export { permissionCatalogueSchema };

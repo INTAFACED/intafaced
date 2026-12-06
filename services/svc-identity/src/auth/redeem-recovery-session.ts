@@ -8,7 +8,7 @@
  * used twice, and a success clears the counter.
  */
 import type { Sql } from 'postgres';
-import { assertOwnLiveSession, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
+import { assertOwnLiveSession, assertOwnLiveSessionLocked, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
 
 export class RedeemRecoverySessionError extends Error {
   constructor(
@@ -35,5 +35,16 @@ export async function openLiveSessionAfterRecoveryCode(
 ): Promise<{ id: string; userId: string }> {
   recoveryCodeOpensSession(input.code);
   const live = await assertOwnLiveSession(sql, input.userId, input.sessionId);
-  return redeemRecoveryCode(sql, { userId: input.userId, code: input.code, make }, async () => live);
+  return redeemRecoveryCode(
+    sql,
+    {
+      userId: input.userId,
+      code: input.code,
+      make,
+      beforeCode: async (tx) => {
+        await assertOwnLiveSessionLocked(tx, input.userId, live.id);
+      },
+    },
+    async () => live,
+  );
 }

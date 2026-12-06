@@ -18,6 +18,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
+import { TRADING_CHECKS_REVIEWER } from '../kyc/trading-checks.js';
 import { AffiliateProgrammeDepthUnsetError } from './programme-depth.js';
 import { PARTNER_REJECT_CATEGORIES } from '@intafaced/contracts/identity-call-schemas';
 
@@ -158,12 +159,13 @@ export class PartnerApplicationService {
     return n;
   }
 
-  /** People this account introduced directly whose verification was approved at any level. */
+  /** People this account introduced directly whose verification was approved at any level; clearing the trading checks is not one. */
   private async qualifiedCount(sql: Sql, userId: string): Promise<number> {
     const [row] = await sql<Array<{ n: number }>>`
       SELECT count(DISTINCT e.user_id)::int AS n
       FROM referral_edges e
       JOIN kyc_records k ON k.user_id = e.user_id AND k.status = 'approved' AND k.tier <> 'none'
+        AND k.reviewed_by IS DISTINCT FROM ${TRADING_CHECKS_REVIEWER}
       WHERE e.referrer_id = ${userId}
     `;
     return row?.n ?? 0;

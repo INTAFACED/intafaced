@@ -20,26 +20,28 @@ import {
   formatAmount,
   parseAmount,
   positionCollateralAccount,
-  recipes,
+  refusedWith,
   SCALE,
   type Amount,
   type LedgerClient,
-  type PostRequest,
 } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { callKey, futuresLossCall } from './close-calls.js';
 import { type LiquidationPosition } from './liquidation-planner.js';
 import { gateLiquidationRecipe } from './sub-account-loss.js';
 import { planLiquidationFee } from './liquidation-fee.js';
 
+/** Names one leg on the ledger's `postRecipe` door, once the post the door builds for it passes the liquidation gate. */
 async function postGuarded(
-  ledger: Pick<LedgerClient, 'post'>,
+  ledger: RecipePoster,
   row: { readonly userId: string; readonly subAccountId?: string | null },
-  recipe: PostRequest,
+  call: PostRecipeCall,
 ): Promise<void> {
-  const gate = gateLiquidationRecipe(row, recipe);
+  const gate = gateLiquidationRecipe(row, postRecipeRequest(call).request);
   if (!gate.ok) {
     throw Object.assign(new Error(gate.reason), { code: gate.code });
   }
-  await ledger.post(recipe);
+  await ledger.postRecipe(call);
 }
 import {
   DEPTH_UNKNOWN,
@@ -62,7 +64,13 @@ import { INSURANCE_UNDERFUNDED, checkInsuranceBound } from './insurance-bound.js
 import { parkUnderfundedWithAdl, type LiquidationAdlDeps } from './liquidation-adl-gate.js';
 import { ADL_PAIR_REPLAYED } from './adl-pairing.js';
 export type { LiquidationAdlDeps } from './liquidation-adl-gate.js';
-import type { LiquidationRungStore, RungIdFactory, RungPlan, RungRecord } from './liquidation-rungs.js';
+import {
+  RUNG_BODY_NOT_A_CALL,
+  type LiquidationRungStore,
+  type RungIdFactory,
+  type RungPlan,
+  type RungRecord,
+} from './liquidation-rungs.js';
 import { driveMatchedRung, type MatchedLiquidationPort } from './matched-liquidation.js';
 export type { MatchedLiquidationPort } from './matched-liquidation.js';
 
@@ -280,7 +288,7 @@ export interface LiquidationTickDeps {
    * any bankrupt rung that would credit `house:insurance-fund`. A ledger that
    * can post but cannot answer balances is not enough for the money path.
    */
-  ledger: Pick<LedgerClient, 'post' | 'balance'>;
+  ledger: Pick<LedgerClient, 'balance'> & RecipePoster;
   /**
    * The rung state machine (see `liquidation-rungs.ts`). Production passes
    * `sqlLiquidationRungStore`. Omitted → the CLAIM-BASED path every rung used
@@ -482,9 +490,6 @@ export interface LiquidationTickResult {
   items: LiquidationTickItemResult[];
 }
 
-/**
- * "The source handed back something that is not a price."
- *
 /**
  * Scan open positions once; liquidate those the planner says are underwater
  * given external marks only.
@@ -917,7 +922,7 @@ async function planAndDrive(
       fromMargin: row.margin,
       plan: {
         // Nothing posts under the rung itself: the IOC's fills and the ADL pairs post under their own keys.
-        recipes: [],
+        calls: [],
         sizeClosed,
         // Informational only for a matched rung: what is left depends on the book.
         marginRemaining: 0n,
@@ -970,7 +975,7 @@ async function planAndDrive(
       fromSize: row.size,
       fromMargin: row.margin,
       plan: {
-        recipes: decision.recipes as PostRequest[],
+        calls: [...decision.calls],
         sizeClosed: decision.sizeClosed,
         marginRemaining: decision.marginRemaining,
         marginTaken: decision.fromMargin,
@@ -1013,8 +1018,8 @@ async function planAndDrive(
     }
   }
 
-  for (const recipe of decision.recipes) {
-    await postGuarded(deps.ledger, row, recipe as PostRequest);
+  for (const call of decision.calls) {
+    await postGuarded(deps.ledger, row, call);
   }
 
   if (decision.closesPosition) {
@@ -1117,10 +1122,8 @@ async function driveRung(
       if (!fresh || depth >= 3) throw new Error(`rung ${rung.rungId} changed under a concurrent amendment — replayed next tick`);
       return driveRung(deps, rungs, row, fresh, depth + 1);
     };
-    const replace = (key: string, recipe: PostRequest | null): PostRequest[] => {
-      const legs = current.recipes; // named local: the live-path scanner reads `recipes.<name>` as a recipe-book call
-      return legs.flatMap((r) => (r.idempotencyKey !== key ? [r] : recipe ? [recipe] : []));
-    };
+    const replace = (key: string, call: PostRecipeCall | null): PostRecipeCall[] =>
+      current.calls.flatMap((c) => (callKey(c) !== key ? [c] : call ? [call] : []));
     const underfundedItem = async (fromInsurance: Amount, why: string): Promise<LiquidationTickItemResult> => {
       const parked = await parkUnderfundedWithAdl({
         adl: deps.adl,
@@ -1137,12 +1140,22 @@ async function driveRung(
       };
     };
 
-    for (const stored of plan.recipes) {
+    if (plan.bodiesNotCalls?.length) {
+      return {
+        positionId: row.positionId,
+        outcome: 'errored',
+        reason: RUNG_BODY_NOT_A_CALL,
+        summary: `${label}: stored before rungs kept door calls, and no door call rebuilds ${plan.bodiesNotCalls.join(', ')} exactly — not replayed; an operator reconciles the rung`,
+      };
+    }
+    for (const storedCall of plan.calls) {
+      const stored = postRecipeRequest(storedCall).request;
       try {
-        await postGuarded(deps.ledger, row, stored);
+        await postGuarded(deps.ledger, row, storedCall);
       } catch (err) {
-        const code = (err as { code?: unknown } | null)?.code;
-        if (code !== 'ledger.insufficient_funds') throw err;
+        // Only a shortfall that proves nothing booked may be amended under the same key: a refusal of a retried call
+        // may follow an earlier attempt that still books the stored body, so it errors and the next tick replays it.
+        if (!refusedWith(err, ['ledger.insufficient_funds'])) throw err;
         // WHICH ACCOUNT IS SHORT? The ledger's refusal is not reliable about it over HTTP
         // (`accountId` arrives as 'unknown' or a ledger uuid, not an account ref), so the
         // balances are read instead.
@@ -1164,10 +1177,10 @@ async function driveRung(
           const pot = (await deps.ledger.balance(potEntry.account)).amount;
           if (pot >= potEntry.amount) throw err; // the pot is not short: this refusal is something else
           const amended = pot > 0n ? pot : 0n;
-          const recipe: PostRequest | null =
-            amended > 0n ? { ...stored, entries: stored.entries.map((e) => ({ ...e, amount: amended })) } : null;
+          const recipe: PostRecipeCall | null =
+            amended > 0n ? ({ ...storedCall, input: { ...storedCall.input, amount: formatAmount(amended) } } as PostRecipeCall) : null;
           releaseShort += potEntry.amount - amended;
-          if (!(await amend({ ...current, recipes: replace(stored.idempotencyKey, recipe), releaseShort }))) return rereadAndDrive();
+          if (!(await amend({ ...current, calls: replace(stored.idempotencyKey, recipe), releaseShort }))) return rereadAndDrive();
           if (recipe) await postGuarded(deps.ledger, row, recipe);
         } else if (
           stored.reason === 'futures.loss.realized' &&
@@ -1192,7 +1205,7 @@ async function driveRung(
           const potLegNow = pot > 0n ? pot : 0n;
           const shift = potEntry.amount - potLegNow;
           const lossId = stored.idempotencyKey.slice('futures.loss:'.length);
-          let recipe: PostRequest | null;
+          let recipe: PostRecipeCall | null;
           let next: RungPlan;
           if (closing) {
             const fromInsurance = current.fromInsurance + shift;
@@ -1203,7 +1216,7 @@ async function driveRung(
             });
             if (!bound.ok)
               return underfundedItem(fromInsurance, 'the position pot shrank and the insurance fund cannot cover the grown leg of');
-            recipe = recipes.futuresRealizeLoss({
+            recipe = futuresLossCall({
               positionId: row.positionId,
               userId: row.userId,
               assetId: plan.marginAsset,
@@ -1211,11 +1224,11 @@ async function driveRung(
               fromInsurance,
               lossId,
             });
-            next = { ...current, recipes: replace(stored.idempotencyKey, recipe), fromInsurance, marginTaken: potLegNow };
+            next = { ...current, calls: replace(stored.idempotencyKey, recipe), fromInsurance, marginTaken: potLegNow };
           } else {
             recipe =
               potLegNow > 0n
-                ? recipes.futuresRealizeLoss({
+                ? futuresLossCall({
                     positionId: row.positionId,
                     userId: row.userId,
                     assetId: plan.marginAsset,
@@ -1230,7 +1243,7 @@ async function driveRung(
             lossShort += shift + current.fromInsurance;
             next = {
               ...current,
-              recipes: replace(stored.idempotencyKey, recipe),
+              calls: replace(stored.idempotencyKey, recipe),
               marginTaken: potLegNow,
               fromInsurance: 0n,
               lossShort,
@@ -1270,9 +1283,9 @@ async function driveRung(
           const gap = current.fromInsurance;
           const lossId = stored.idempotencyKey.slice('futures.loss:'.length);
           const marginLeg = potEntry?.amount ?? 0n;
-          const recipe: PostRequest | null =
+          const recipe: PostRecipeCall | null =
             marginLeg > 0n
-              ? recipes.futuresRealizeLoss({
+              ? futuresLossCall({
                   positionId: row.positionId,
                   userId: row.userId,
                   assetId: plan.marginAsset,
@@ -1282,7 +1295,7 @@ async function driveRung(
                 })
               : null;
           lossShort += gap;
-          if (!(await amend({ ...current, recipes: replace(stored.idempotencyKey, recipe), fromInsurance: 0n, lossShort }))) {
+          if (!(await amend({ ...current, calls: replace(stored.idempotencyKey, recipe), fromInsurance: 0n, lossShort }))) {
             return rereadAndDrive();
           }
           if (recipe) await postGuarded(deps.ledger, row, recipe);

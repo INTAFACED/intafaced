@@ -18,8 +18,8 @@ vi.mock('../../data/favorites', async (original) => {
 import { WatchlistAlert } from './WatchlistAlert';
 
 const markets = [
-  { id: 'm1', label: 'BTC/USDT', quote: 'USDT' },
-  { id: 'm2', label: 'ETH/USDT', quote: 'USDT' },
+  { id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' },
+  { id: 'm2', symbol: 'ETH/USDT', label: 'ETH/USDT', quote: 'USDT', tickSize: '0.01' },
 ];
 let host: HTMLDivElement, root: Root;
 

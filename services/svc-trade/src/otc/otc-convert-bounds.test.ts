@@ -3,6 +3,7 @@
  * Bounds, spread, stake and mid below are TEST fixtures, not owner values.
  */
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import type { OtcDeskLaw } from './desk-law.js';
@@ -44,7 +45,7 @@ function codeOf(fn: () => unknown): OtcErrorCode {
 
 function desk(convertBoundsJson: string, law: OtcDeskLaw = TEST_LAW) {
   const now = () => new Date('2026-10-22T03:00:00.000Z');
-  return new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('9999')), {
+  return new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('9999')), {
     law,
     midSource: createObservedOtcMidSource('BTC/USDT:200', now),
     convertBounds: parseOtcConvertBoundsJson(convertBoundsJson),

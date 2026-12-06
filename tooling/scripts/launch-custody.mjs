@@ -47,6 +47,9 @@ export const LAUNCH_ORDER = 1;
  * own line; today's custodial Deposit and Withdraw pickers moved to J-wallet-01-custodial.pw.mjs (CUSTODIAL_PART).
  * J-derivatives-04 left it once its one custody-on file, three custodial Later tests on our own book that fund a trader
  * through our ledger, became J-derivatives-04-custodial.pw.mjs; all seven steps are proven in J-derivatives-04-venue.pw.mjs.
+ * J-derivatives-06 left it the same way: J-derivatives-06.pw.mjs, three custodial Later tests on our own futures engine
+ * with a trader funded through our ledger, became J-derivatives-06-custodial.pw.mjs; all seven steps are proven in
+ * J-derivatives-06-venue.pw.mjs.
  * J-derivatives-01 left it the same way: J-derivatives-01.pw.mjs, every test on our own futures book with a trader funded
  * through our ledger, became J-derivatives-01-custodial.pw.mjs; every live step is proven in J-derivatives-01-venue.pw.mjs.
  * J-charts-desk-01 left it the same way: J-charts-desk-01.pw.mjs, every test on our own engine's chart, which has no TEST
@@ -54,27 +57,57 @@ export const LAUNCH_ORDER = 1;
  * J-support-public-20-venue left it once #7 stopped funding the customer through our ledger and trading on our own book:
  * their resting order and the refused new one are venue orders through our door, which now refuses a new order while
  * identity holds the account's trading restriction (svc-trade venue/trading-restriction.ts).
+ * J-home-ia-11 left it once the stack's status table named the TEST market maker off by design on a custody-off stack
+ * (local-test-market.mjs MARKET_OFF_CUSTODY_OFF) and #1 read that row exactly, where it read "not started" as a fault.
+ * J-identity-01 left it once #8's trade room became the launch desk, the person's own venue account, and svc-trade's
+ * user-venue door held a new order until the email is proved (`trade.email_proof_required`), as our own book does.
+ * J-cex-spot-18 left it once its Later steps #3 and #4, a reconcile sweep and a trade bust on our own book with a customer
+ * funded through our ledger, moved to J-cex-spot-18-custodial.pw.mjs; #1, #2 and #5 read a routed order on the customer's
+ * own venue account, and the customer holds nothing on our ledger.
+ * J-cex-spot-10's checks of today's custodial desk moved to J-cex-spot-10-custodial.pw.mjs, and #5 and #8 are proven on
+ * the person's own venue account in J-cex-spot-10-venue.pw.mjs. J-cex-spot-10.pw.mjs, which holds only #7, then left it
+ * once My tier showed our VIP programme's part with our own book off: the benefits tier the person is on (a VIP trial's,
+ * or the regular one) and the benefits table, beside the venue's tier.
+ * J-charts-desk-14 left it once #8's check of today's engine queue read, whose other person is the TEST market maker's
+ * taker account (made only with our own book on), moved to J-charts-desk-14-custodial.pw.mjs; every step reads the
+ * person's own venue account.
+ * J-ops-console-02-customer-record left it once #3's customer held their bank money at the TEST partner bank and traded
+ * from their own venue account, and the customer record read both: the partner's balances on the money tab
+ * (ops.customerPartnerBalances) and the venue's orders on the trade tab (admin.venueAccounts.orders).
+ * J-derivatives-02 left it once J-derivatives-02.pw.mjs, four custodial Later tests on our own futures book with a trader
+ * funded through our ledger, became J-derivatives-02-custodial.pw.mjs; all eight steps are proven in J-derivatives-02-venue.pw.mjs.
+ * J-portfolio-01 left it once its custodial branch's tests, on our own ledger with a trader funded through it, became
+ * J-portfolio-01-custodial.pw.mjs, and #8 moved to J-portfolio-01-venue.pw.mjs: with the published prices unreadable
+ * (svc-ops stopped), Assets refuses in words with its reference and values nothing.
+ * J-agents-01 left it once its start stopped funding the person with 100 TEST USDT through our ledger, which no step used:
+ * its person is verified and holds TEST USDT only at the TEST partner bank (agents.mjs launchAgentsRun), and #5's
+ * research read the market its question names from the launch desk's venue, where our own book has no trade (svc-agents
+ * navigator/ports.rs TradeHttp::quote).
+ * J-agents-08 left it once its start stopped funding the person with 100 TEST USDT through our ledger, which no step used:
+ * its person is verified and holds TEST USDT only at the TEST partner bank (agents.mjs launchAgentsRun), and the venue's
+ * TEST USDC its agent trades is on their own venue account.
+ * J-home-ia-01 left it once #4, #5, #6, #8 and #9 moved to a person whose bank money is at the TEST partner bank: Recent
+ * activity is the partner's own record (and svc-bank's TEST activity fault fails that read too), and Get started counts a
+ * fill the venue reports on the person's trading account as their first trade. Its tests of Home on our own ledger moved
+ * to J-home-ia-01-custodial.pw.mjs (CUSTODIAL_PART).
+ * J-p2p-21 left it once its seller held nothing in our ledger and svc-p2p followed the custody switch: custody off, a
+ * sell ad's total is not checked against a ledger balance (there is none), and the ledger escrow is refused by name
+ * (`p2p.ledger_escrow_off`), so the contract is the escrow.
+ * J-portfolio-03 left it once J-portfolio-03.pw.mjs, its custodial branch on our own ledger with a person funded through
+ * it, became J-portfolio-03-custodial.pw.mjs; all eight steps are proven in J-portfolio-03-venue.pw.mjs. Its tests keep
+ * their pass on main across the rename (journey-verdict.mjs testOfKey).
+ * J-cex-spot-15-api left it once #10's files came from the venue's public prints and book on a market we list, as
+ * svc-trade reads them (spot/venue-history.ts), with our own book off. Today's files of our own matching sequence are
+ * checked in J-cex-spot-15-custodial.pw.mjs (CUSTODIAL_PART).
+ * J-cex-spot-15-algo left it once #6's algo order ran on the person's own venue account: a TWAP our engine holds and
+ * would send slice by slice under the person's agent permission (svc-trade venue/venue-algo.ts), nothing on our ledger.
+ * Its check of the algo order on our own book moved to J-cex-spot-15-algo-custodial.pw.mjs (CUSTODIAL_PART).
+ * J-support-public-20, the last, left it once #1 linked the records that hold the customer's money on the launch model:
+ * an order and a withdrawal their own wallet signed on their venue account and a deposit the venue credited into it,
+ * each checked with svc-trade (support/venue-reads.ts venueLinks), and ranked by an order whose outcome is not known.
+ * J-support-public-20.pw.mjs's check of today's custodial desk moved to J-support-public-20-custodial.pw.mjs.
  */
-export const NOT_YET_OFF = new Set([
-  'J-agents-01',
-  'J-agents-02',
-  'J-agents-08',
-  'J-cex-spot-10',
-  'J-cex-spot-15-algo',
-  'J-cex-spot-15-api',
-  'J-cex-spot-18',
-  'J-charts-desk-14',
-  'J-derivatives-02',
-  'J-derivatives-06',
-  'J-home-ia-01',
-  'J-home-ia-11',
-  'J-identity-01',
-  'J-ops-console-02-customer-record',
-  'J-p2p-21',
-  'J-portfolio-01',
-  'J-portfolio-03',
-  'J-support-public-20',
-]);
+export const NOT_YET_OFF = new Set([]);
 
 /** A launch-desk part file of custodial checks (custody on by design): `<journey>-custodial.pw.mjs` keeps today's switch. */
 export const CUSTODIAL_PART = /-custodial\.pw\.mjs$/;

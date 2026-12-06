@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
 import { passwordProblem, type PasswordIssue, type PasswordProblem } from '../../shared/password';
+import { limitsSchema } from '@intafaced/contracts/customer-public-password-recovery';
+export { requestedSchema, completedSchema } from '@intafaced/contracts/customer-public-password-recovery';
 
 /**
  * Password recovery, as a journey: ask for a code, enter the code with a new password, done.
@@ -10,9 +12,6 @@ import { passwordProblem, type PasswordIssue, type PasswordProblem } from '../..
 export const RECOVERY_STEPS = ['request', 'reset', 'done'] as const;
 export type RecoveryStep = (typeof RECOVERY_STEPS)[number];
 
-export const requestedSchema = z.object({ accepted: z.literal(true) });
-/** The owner's request cap (`auth.passwordResetLimits`), or null while the reset is unwired: then no number is named. */
-const limitsSchema = z.object({ requestMax: z.number().int().positive(), windowSeconds: z.number().int().positive() }).nullable();
 export type ResetLimits = z.infer<typeof limitsSchema>;
 
 /** A window in words, as the service names it: "an hour", "2 hours", "15 minutes", "30 seconds". */
@@ -23,7 +22,6 @@ export function windowWords(seconds: number): string {
   if (seconds % 60 === 0) return `${seconds / 60} minutes`;
   return `${seconds} seconds`;
 }
-export const completedSchema = z.object({ ok: z.literal(true) });
 
 export type StepState = 'current' | 'upcoming' | 'done';
 

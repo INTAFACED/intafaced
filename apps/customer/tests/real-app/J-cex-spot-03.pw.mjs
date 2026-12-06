@@ -144,7 +144,8 @@ async function notOfferedSignsNothing(page, wallet) {
     }
     const option = page.getByRole('option', { name: `${TIF_NAMES[x]} · not offered by this venue`, exact: true });
     await expect(option).toHaveAttribute('aria-disabled', 'true');
-    await option.click({ force: true });
+    // Pressed on itself, never a forced click on a point of a desk that may still move.
+    await option.dispatchEvent('click');
   }
   await page.keyboard.press('Escape');
   await expect(tifTrigger(page)).toHaveText(before);
@@ -616,6 +617,7 @@ test(`${J} #7 picks good-till-date with an expiry, then a past time: the review 
   // and the venue's lock is released, once.
   await expect.poll(async () => (await openOrders(owner)).length, { timeout: 180_000, intervals: [2000] }).toBe(0);
   expect(Date.now(), 'it left the venue no earlier than its expiry').toBeGreaterThanOrEqual(at);
+  await expect.poll(async () => (await orderOf(owner, order.venueClientOrderId))?.status, { timeout: 20_000 }).toBe('canceled');
   const ended = await orderOf(owner, order.venueClientOrderId);
   expect(ended).toMatchObject({ status: 'canceled' });
   expect(toUnits(ended.filled)).toBe(0n);
@@ -645,7 +647,8 @@ test(`${J} #8 chooses the self-trade mode and crosses their own resting order: t
   for (const name of ['Cancel the new order', 'Cancel both']) {
     const option = page.getByRole('option', { name: `${name} · not offered by this venue`, exact: true });
     await expect(option).toHaveAttribute('aria-disabled', 'true');
-    await option.click({ force: true });
+    // Pressed on itself, never a forced click on a point of a desk that may still move.
+    await option.dispatchEvent('click');
   }
   await page.keyboard.press('Escape');
   await expect(stpTrigger(page)).toHaveText('Cancel my resting order');

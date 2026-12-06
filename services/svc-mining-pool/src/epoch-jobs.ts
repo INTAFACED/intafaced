@@ -1,5 +1,5 @@
 import { transaction } from '@intafaced/db';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { Sql } from 'postgres';
 import { createJobHost, type JobHost } from './job-host.js';
 import { postPayouts } from './ledger.js';
@@ -24,7 +24,7 @@ type ShareRow = { share_id: string; miner_id: string; weight: string | null; sol
 
 export interface MiningJobsDeps {
   sql: Sql;
-  ledger: Pick<LedgerClient, 'post'>;
+  ledger: RecipePoster;
   intervalMs: number;
   setIntervalFn?: typeof setInterval;
   clearIntervalFn?: typeof clearInterval;
@@ -45,7 +45,7 @@ export interface EpochPayoutTickResult {
  * pooled split; their credit is refused on its own (`mining.emission_unpublished`, workers.soloCredit), so a paid window
  * credits its pooled shares only. A window of solo work alone refuses `mining.no_pooled_shares` and stays open.
  */
-export async function payWindow(sql: Sql, ledger: Pick<LedgerClient, 'post'>, windowId: string): Promise<void> {
+export async function payWindow(sql: Sql, ledger: RecipePoster, windowId: string): Promise<void> {
   const outcome = await transaction(sql, async (tx): Promise<'paid' | 'no_credit' | 'none'> => {
     const [window] = await tx<WindowRow[]>`
       SELECT window_id, epoch, asset_id, reward, fee_bps, status
@@ -88,11 +88,7 @@ export async function payWindow(sql: Sql, ledger: Pick<LedgerClient, 'post'>, wi
   if (outcome === 'no_credit') throw new Error(TESTNET_NO_CREDIT);
 }
 
-export async function runEpochPayoutTick(deps: {
-  sql: Sql;
-  ledger: Pick<LedgerClient, 'post'>;
-  now?: () => number;
-}): Promise<EpochPayoutTickResult> {
+export async function runEpochPayoutTick(deps: { sql: Sql; ledger: RecipePoster; now?: () => number }): Promise<EpochPayoutTickResult> {
   const nowMs = (deps.now ?? Date.now)();
   // A miner-door window is paid only once its time is over: rigs are still mining in the current one.
   const open = (

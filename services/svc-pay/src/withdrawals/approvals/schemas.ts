@@ -16,6 +16,10 @@ import {
  */
 const amount = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18 decimal places');
 const assetId = z.string().min(1).max(32);
+/** A send's network: the registry's lower-case id, as `withdrawal.create` takes it. */
+const networkId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+/** The fee quote the person accepted, as `withdrawal.create` takes it. */
+const quoteRef = z.string().regex(/^[A-Za-z0-9:_.-]{1,64}$/);
 
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
@@ -26,6 +30,9 @@ export const proposeInputSchema = z
     railId: z.string().min(1),
     destination: z.object({ kind: z.string().min(1), ref: z.string().min(1) }).strict(),
     clientRef: z.string().min(1).max(64),
+    /** A send out of the platform names its network and the quote the person accepted, frozen with the other terms. */
+    networkId: networkId.optional(),
+    quoteRef: quoteRef.optional(),
   })
   .strict();
 export type ProposeInput = z.infer<typeof proposeInputSchema>;

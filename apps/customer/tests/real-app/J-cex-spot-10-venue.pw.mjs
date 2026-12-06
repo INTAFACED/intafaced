@@ -24,11 +24,11 @@ import {
   venueWrites,
 } from './venue.mjs';
 
-// J-cex-spot-10 #1 #2 #3 #4 #6 #9 #10 #11 on the venue model (docs/roadmap/journeys.json): a person sees what they pay on
-// their own venue account, the venue's maker or taker fee and our builder fee named apart, what tier the venue placed
-// them in, and how to get cheaper. One test per step, titled "J-cex-spot-10 #<n>", run in order on one TEST account.
-// J-cex-spot-10.pw.mjs keeps the steps that are ours alone (our tier programme, VIP benefits, fee currency on our own
-// desk) and the custodial desk's checks of these eight, titled "part of", which count for no step.
+// J-cex-spot-10 #1 #2 #3 #4 #5 #6 #8 #9 #10 #11 on the venue model (docs/roadmap/journeys.json): a person sees what they
+// pay on their own venue account, the venue's maker or taker fee and our builder fee named apart, what tier the venue
+// placed them in, and how to get cheaper. One test per step, titled "J-cex-spot-10 #<n>", run in order on one TEST
+// account. J-cex-spot-10.pw.mjs keeps #7, ours alone (VIP benefits and applications), and J-cex-spot-10-custodial.pw.mjs
+// the custodial desk's checks of these ten, titled "part of", which count for no step.
 //
 // INTAFACED holds none of this person's money: with svc-trade's user-venue door on for this file (venueForThisFile),
 // every rate, fee, fill, tier and volume is read from the stack's TEST venue simulator (packages/venue-sim) itself,
@@ -252,38 +252,42 @@ test(`${J} #1 previews a maker limit and a taker market: the venue's maker and t
   test.setTimeout(420_000);
   await startsLine(browser);
   const s = state();
-  const market = await stepMarket('A', s, '10');
-  run.write({ marketA: market });
-  // The other side: a bid at 99.8 the market sell meets, and an ask at 100.2 (a spread inside the owner's TEST spread
-  // limit, so a market order may be prepared), so a sell at 150 can only rest.
-  await traderOrder(MAKER, market.symbol, 'buy', '99.8', '5', 'GTC');
-  await traderOrder(MAKER, market.symbol, 'sell', '100.2', '5', 'GTC');
-  const listed = await venueMarket(market.symbol);
-  expect(listed).toMatchObject({ makerFeeBps: { known: true }, takerFeeBps: { known: true } });
-
-  // The desk reads the venue's market list once, as it opens: its header names the rates listed then.
-  const wallet = await openVenueDesk(page, s.account, desk(market.symbol), s.walletKey);
-  const sent = venueWrites(page);
-  const asked = wallet.requests.length;
-  const listedWords = `maker ${listed.makerFeeBps.value} bps, taker ${listed.takerFeeBps.value} bps`;
-  await expect(page.getByTestId('venue-header')).toContainText(listedWords);
-  const ledgerBefore = await ledgerOf(s);
-  const coinBefore = await balanceOf(s.owner, market.base);
-  // Every read of the market list from here on: a review that took its rates from a list read again as it opens would
-  // show the venue's new rates too, so the list must not be read at all while the reviews are drawn.
-  const listReads = [];
-  page.on('request', (r) => {
-    if (new URL(r.url()).pathname === '/api/v1/venue/markets') listReads.push(r.url());
-  });
-
-  // Then the venue changes this market's TEST rates (its own control, as a venue publishes a new schedule): the list the
-  // page holds is now out of date, and only a preview of this order can carry the rates the venue charges now.
-  const makerRate = '2.5';
-  const takerRate = '6.5';
-  expect([makerRate, takerRate]).not.toEqual([listed.makerFeeBps.value, listed.takerFeeBps.value]);
-  const changed = await testVenue('/test/market-fees', { symbol: market.symbol, makerFeeBps: makerRate, takerFeeBps: takerRate });
-  expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+  const prevSwitches = (await testVenue('/test/switches', {})).body;
+  if (prevSwitches.ratesByTier) expect((await testVenue('/test/switches', { ratesByTier: false })).status).toBe(200);
+  let market = null;
+  let listed = null;
   try {
+    market = await stepMarket('A', s, '10');
+    run.write({ marketA: market });
+    // The other side: a bid at 99.8 the market sell meets, and an ask at 100.2 (a spread inside the owner's TEST spread
+    // limit, so a market order may be prepared), so a sell at 150 can only rest.
+    await traderOrder(MAKER, market.symbol, 'buy', '99.8', '5', 'GTC');
+    await traderOrder(MAKER, market.symbol, 'sell', '100.2', '5', 'GTC');
+    listed = await venueMarket(market.symbol);
+    expect(listed).toMatchObject({ makerFeeBps: { known: true }, takerFeeBps: { known: true } });
+
+    // The desk reads the venue's market list once, as it opens: its header names the rates listed then.
+    const wallet = await openVenueDesk(page, s.account, desk(market.symbol), s.walletKey);
+    const sent = venueWrites(page);
+    const asked = wallet.requests.length;
+    const listedWords = `maker ${listed.makerFeeBps.value} bps, taker ${listed.takerFeeBps.value} bps`;
+    await expect(page.getByTestId('venue-header')).toContainText(listedWords);
+    const ledgerBefore = await ledgerOf(s);
+    const coinBefore = await balanceOf(s.owner, market.base);
+    // Every read of the market list from here on: a review that took its rates from a list read again as it opens would
+    // show the venue's new rates too, so the list must not be read at all while the reviews are drawn.
+    const listReads = [];
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === '/api/v1/venue/markets') listReads.push(r.url());
+    });
+
+    // Then the venue changes this market's TEST rates (its own control, as a venue publishes a new schedule): the list the
+    // page holds is now out of date, and only a preview of this order can carry the rates the venue charges now.
+    const makerRate = '2.5';
+    const takerRate = '6.5';
+    expect([makerRate, takerRate]).not.toEqual([listed.makerFeeBps.value, listed.takerFeeBps.value]);
+    const changed = await testVenue('/test/market-fees', { symbol: market.symbol, makerFeeBps: makerRate, takerFeeBps: takerRate });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
     // The person's own rates as the venue reports them for their account now (the base tier: the market's own ones).
     const own = (await venueRecord(s.owner, '/fee-status')).value.account;
     expect(own.tierName).toBe('TEST base');
@@ -360,11 +364,14 @@ test(`${J} #1 previews a maker limit and a taker market: the venue's maker and t
     expect(await ledgerOf(s)).toEqual(ledgerBefore);
   } finally {
     // This step's own market goes back to the rates it listed, for #3 and #9, which trade on it.
-    await testVenue('/test/market-fees', {
-      symbol: market.symbol,
-      makerFeeBps: listed.makerFeeBps.value,
-      takerFeeBps: listed.takerFeeBps.value,
-    });
+    if (market && listed) {
+      await testVenue('/test/market-fees', {
+        symbol: market.symbol,
+        makerFeeBps: listed.makerFeeBps.value,
+        takerFeeBps: listed.takerFeeBps.value,
+      });
+    }
+    if (prevSwitches.ratesByTier) await testVenue('/test/switches', { ratesByTier: true });
   }
 });
 
@@ -373,91 +380,99 @@ test(`${J} #2 opens the public fee page: the venue's schedule and our builder fe
 }) => {
   test.setTimeout(240_000);
   const s = state();
-  // A market whose venue publishes no fee: its blank rates must read "not set", never zero or a guess.
-  const blank = await stepMarket('B', s);
-  const unpublished = await testVenue('/test/market-fees', { symbol: blank.symbol, makerFeeBps: null, takerFeeBps: null });
-  expect(unpublished.status).toBe(200);
+  // This step proves a venue whose markets carry per-market fees (a blank market reads "not set" on /fees, rather than
+  // inheriting Tier 0 from `ratesByTier`), so switch `ratesByTier` off for this step only and put it back in finally.
+  const prevSwitches = (await testVenue('/test/switches', {})).body;
+  if (prevSwitches.ratesByTier) expect((await testVenue('/test/switches', { ratesByTier: false })).status).toBe(200);
+  try {
+    // A market whose venue publishes no fee: its blank rates must read "not set", never zero or a guess.
+    const blank = await stepMarket('B', s);
+    const unpublished = await testVenue('/test/market-fees', { symbol: blank.symbol, makerFeeBps: null, takerFeeBps: null });
+    expect(unpublished.status).toBe(200);
 
-  // Signed out: the page is public.
-  await page.goto('/fees');
-  await expect(page.getByRole('heading', { level: 1, name: 'Trading fees', exact: true })).toBeVisible();
-  const section = page.locator('[data-fees="venue"]');
-  await expect(section).toContainText('our builder fee is added on top, as its own line');
+    // Signed out: the page is public.
+    await page.goto('/fees');
+    await expect(page.getByRole('heading', { level: 1, name: 'Trading fees', exact: true })).toBeVisible();
+    const section = page.locator('[data-fees="venue"]');
+    await expect(section).toContainText('our builder fee is added on top, as its own line');
 
-  // The venue's tiers, row for row as the venue's own record publishes them (one schedule, whichever account reads it).
-  const schedule = (await venueRecord(s.owner, '/fee-status')).value.schedule;
-  expect(schedule.tiers.length).toBeGreaterThan(1);
-  for (const tier of schedule.tiers) {
-    const row = section.locator(`[data-fees="venue-tiers"] tr[data-tier="${tier.name}"]`);
-    await expect(row.locator('[data-cell="from"]')).toHaveText(tier.fromVolume);
-    await expect(row.locator('[data-cell="spot-maker"]')).toHaveText(pct(tier.spot.makerFeeBps.value));
-    await expect(row.locator('[data-cell="spot-taker"]')).toHaveText(pct(tier.spot.takerFeeBps.value));
-    await expect(row.locator('[data-cell="perp-maker"]')).toHaveText(pct(tier.perpetual.makerFeeBps.value));
-    await expect(row.locator('[data-cell="perp-taker"]')).toHaveText(pct(tier.perpetual.takerFeeBps.value));
-  }
+    // The venue's tiers, row for row as the venue's own record publishes them (one schedule, whichever account reads it).
+    const schedule = (await venueRecord(s.owner, '/fee-status')).value.schedule;
+    expect(schedule.tiers.length).toBeGreaterThan(1);
+    for (const tier of schedule.tiers) {
+      const row = section.locator(`[data-fees="venue-tiers"] tr[data-tier="${tier.name}"]`);
+      await expect(row.locator('[data-cell="from"]')).toHaveText(tier.fromVolume);
+      await expect(row.locator('[data-cell="spot-maker"]')).toHaveText(pct(tier.spot.makerFeeBps.value));
+      await expect(row.locator('[data-cell="spot-taker"]')).toHaveText(pct(tier.spot.takerFeeBps.value));
+      await expect(row.locator('[data-cell="perp-maker"]')).toHaveText(pct(tier.perpetual.makerFeeBps.value));
+      await expect(row.locator('[data-cell="perp-taker"]')).toHaveText(pct(tier.perpetual.takerFeeBps.value));
+    }
 
-  // Each listed market: the venue's own rates, our builder fee and the venue's cap on it, each read from the venue.
-  const ours = await (await fetch(`${EDGE}/api/v1/venue/fees`)).json();
-  const listedOnVenue = (await venueRecord(s.owner, '/markets')).value;
-  expect(ours.value.markets.length).toBeGreaterThan(0);
-  const builderPct = pct(s.builder.feeBps);
-  for (const m of ours.value.markets) {
-    const venue = listedOnVenue.find((v) => v.symbol === m.symbol);
-    const row = section.locator(`[data-fees="venue-markets"] tr[data-market="${m.symbol}"]`);
-    // A rate below zero is the venue's rebate, never a negative fee.
-    const rate = (r) =>
-      !r.known
-        ? 'not set'
-        : toUnits(r.value) === 0n
-          ? 'Zero fee'
-          : toUnits(r.value) < 0n
-            ? `Venue rebate ${pct(r.value).slice(1)}`
-            : pct(r.value);
-    await expect(row.locator('[data-cell="venue-maker"]')).toHaveText(rate(venue.makerFeeBps));
-    await expect(row.locator('[data-cell="venue-taker"]')).toHaveText(rate(venue.takerFeeBps));
-    await expect(row.locator('[data-cell="builder-cap"]')).toHaveText(pct(venue.builderFeeCapBps.value));
-    // Ours, a sell's on spot, never above the venue's own cap on that market.
-    await expect(row.locator('[data-cell="builder-fee"]')).toHaveText(`${builderPct}${venue.kind === 'spot' ? ' on a sell' : ''}`);
-    expect(toUnits(s.builder.feeBps)).toBeLessThanOrEqual(toUnits(venue.builderFeeCapBps.value));
+    // Each listed market: the venue's own rates, our builder fee and the venue's cap on it, each read from the venue.
+    const ours = await (await fetch(`${EDGE}/api/v1/venue/fees`)).json();
+    const listedOnVenue = (await venueRecord(s.owner, '/markets')).value;
+    expect(ours.value.markets.length).toBeGreaterThan(0);
+    const builderPct = pct(s.builder.feeBps);
+    for (const m of ours.value.markets) {
+      const venue = listedOnVenue.find((v) => v.symbol === m.symbol);
+      const row = section.locator(`[data-fees="venue-markets"] tr[data-market="${m.symbol}"]`);
+      // A rate below zero is the venue's rebate, never a negative fee.
+      const rate = (r) =>
+        !r.known
+          ? 'not set'
+          : toUnits(r.value) === 0n
+            ? 'Zero fee'
+            : toUnits(r.value) < 0n
+              ? `Venue rebate ${pct(r.value).slice(1)}`
+              : pct(r.value);
+      await expect(row.locator('[data-cell="venue-maker"]')).toHaveText(rate(venue.makerFeeBps));
+      await expect(row.locator('[data-cell="venue-taker"]')).toHaveText(rate(venue.takerFeeBps));
+      await expect(row.locator('[data-cell="builder-cap"]')).toHaveText(pct(venue.builderFeeCapBps.value));
+      // Ours, a sell's on spot, never above the venue's own cap on that market.
+      await expect(row.locator('[data-cell="builder-fee"]')).toHaveText(`${builderPct}${venue.kind === 'spot' ? ' on a sell' : ''}`);
+      expect(toUnits(s.builder.feeBps)).toBeLessThanOrEqual(toUnits(venue.builderFeeCapBps.value));
+    }
+    const blankRow = section.locator(`[data-fees="venue-markets"] tr[data-market="${blank.symbol}"]`);
+    await expect(blankRow.locator('[data-cell="venue-maker"]')).toHaveText('not set');
+    await expect(blankRow.locator('[data-cell="venue-taker"]')).toHaveText('not set');
+    // The cap line names the venue's caps by kind, as the venue publishes them: 1% on spot, 0.1% on perpetuals.
+    const caps = (kind) => [
+      ...new Set(
+        ours.value.markets
+          .filter((m) => m.kind === kind)
+          .map((m) => pct(listedOnVenue.find((v) => v.symbol === m.symbol).builderFeeCapBps.value)),
+      ),
+    ];
+    expect(caps('spot')).toEqual(['1%']);
+    await expect(section.locator('[data-fees="builder-cap"]')).toContainText('1% on spot');
+    if (caps('perpetual').length) {
+      expect(caps('perpetual')).toEqual(['0.1%']);
+      await expect(section.locator('[data-fees="builder-cap"]')).toContainText('0.1% on perpetuals');
+    }
+    // What taking USDC out of the venue costs, as the venue publishes it before anything is signed, beside the rates. Its
+    // network fee is the step's separate line: its own row in the withdrawal list, never inside a trading rate. Our own
+    // custodial "Network fee on withdrawals" line shows only while our own book runs (fees-page.render.test.tsx), and
+    // this file's person holds their money on the venue, so the venue's line is the one they pay.
+    const terms = (await testVenue('/withdrawal-terms', { asset: 'USDC' })).body.value;
+    const out = section.locator('[data-fees="withdrawal"]');
+    await expect(out.locator('h3')).toHaveText('Taking USDC out to your wallet');
+    await expect(out.locator('[data-cell="withdrawal-fee"]')).toHaveText(
+      terms.fee.known
+        ? `The venue’s withdrawal fee: ${terms.fee.value} USDC`
+        : 'The venue’s withdrawal fee: not published before you send. Each withdrawal shows the fee the venue took.',
+    );
+    await expect(out.locator('[data-cell="withdrawal-network-fee"]')).toHaveText(
+      terms.networkFee.known ? `Network fee: ${terms.networkFee.value} USDC` : 'Network fee: not published by the venue.',
+    );
+    await expect(section.locator('[data-fees="venue-markets"]').getByText('Network fee', { exact: false })).toHaveCount(0);
+    await expect(out.locator('[data-cell="withdrawal-arrival"]')).toHaveText(
+      terms.arrivalSeconds === null
+        ? 'Arrival time: not published by the venue.'
+        : `Arrives in about ${Math.max(1, Math.ceil(terms.arrivalSeconds / 60))} min, as the venue says.`,
+    );
+  } finally {
+    if (prevSwitches.ratesByTier) await testVenue('/test/switches', { ratesByTier: true });
   }
-  const blankRow = section.locator(`[data-fees="venue-markets"] tr[data-market="${blank.symbol}"]`);
-  await expect(blankRow.locator('[data-cell="venue-maker"]')).toHaveText('not set');
-  await expect(blankRow.locator('[data-cell="venue-taker"]')).toHaveText('not set');
-  // The cap line names the venue's caps by kind, as the venue publishes them: 1% on spot, 0.1% on perpetuals.
-  const caps = (kind) => [
-    ...new Set(
-      ours.value.markets
-        .filter((m) => m.kind === kind)
-        .map((m) => pct(listedOnVenue.find((v) => v.symbol === m.symbol).builderFeeCapBps.value)),
-    ),
-  ];
-  expect(caps('spot')).toEqual(['1%']);
-  await expect(section.locator('[data-fees="builder-cap"]')).toContainText('1% on spot');
-  if (caps('perpetual').length) {
-    expect(caps('perpetual')).toEqual(['0.1%']);
-    await expect(section.locator('[data-fees="builder-cap"]')).toContainText('0.1% on perpetuals');
-  }
-  // What taking USDC out of the venue costs, as the venue publishes it before anything is signed, beside the rates. Its
-  // network fee is the step's separate line: its own row in the withdrawal list, never inside a trading rate. Our own
-  // custodial "Network fee on withdrawals" line shows only while our own book runs (fees-page.render.test.tsx), and
-  // this file's person holds their money on the venue, so the venue's line is the one they pay.
-  const terms = (await testVenue('/withdrawal-terms', { asset: 'USDC' })).body.value;
-  const out = section.locator('[data-fees="withdrawal"]');
-  await expect(out.locator('h3')).toHaveText('Taking USDC out to your wallet');
-  await expect(out.locator('[data-cell="withdrawal-fee"]')).toHaveText(
-    terms.fee.known
-      ? `The venue’s withdrawal fee: ${terms.fee.value} USDC`
-      : 'The venue’s withdrawal fee: not published before you send. Each withdrawal shows the fee the venue took.',
-  );
-  await expect(out.locator('[data-cell="withdrawal-network-fee"]')).toHaveText(
-    terms.networkFee.known ? `Network fee: ${terms.networkFee.value} USDC` : 'Network fee: not published by the venue.',
-  );
-  await expect(section.locator('[data-fees="venue-markets"]').getByText('Network fee', { exact: false })).toHaveCount(0);
-  await expect(out.locator('[data-cell="withdrawal-arrival"]')).toHaveText(
-    terms.arrivalSeconds === null
-      ? 'Arrival time: not published by the venue.'
-      : `Arrives in about ${Math.max(1, Math.ceil(terms.arrivalSeconds / 60))} min, as the venue says.`,
-  );
 });
 
 test(`${J} #3 trades where our builder fee is not set: refused "builder fee not set" before signing`, async ({ page }) => {
@@ -566,11 +581,11 @@ test(`${J} #4 fills where the venue charges no fee, and where the venue pays a r
   await expect(page.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
   // The wallet comes back on its own after the load (no prompt): the desk is the person's before its history is read.
   await expect(page.getByTestId('venue-wallet-address')).toHaveText(s.owner, { timeout: 20_000 });
-  // And its reads of the person's account have answered: the rested order is listed, Filled, under Open orders.
-  await expect(page.getByTestId('venue-open-orders').locator(`a[href="/trade/orders/${rested.venueClientOrderId}"]`)).toBeVisible({
+  // And its reads of the person's account have answered: the rested order is listed, Filled, under Trade history.
+  await bottomTab(page, 'Trade history');
+  await expect(page.getByTestId('venue-finished-orders').locator(`a[href="/trade/orders/${rested.venueClientOrderId}"]`)).toBeVisible({
     timeout: 20_000,
   });
-  await bottomTab(page, 'Trade history');
   const rebateRow = page.getByTestId('venue-fills').locator(`tr[data-fill="${rebateFill.fillId}"]`);
   await expect(rebateRow.locator('[data-cell="venue-fee"]')).toHaveText('Venue rebate 0.01');
   await expect(rebateRow.locator('[data-cell="venue-fee"] [data-fee="rebate"]')).toHaveAttribute('data-rebate', '0.01');
@@ -581,6 +596,47 @@ test(`${J} #4 fills where the venue charges no fee, and where the venue pays a r
     .toBe(true);
   // The ledger posts nothing for the person: the money is on their own venue account.
   expect(await ledgerOf(s)).toEqual(ledgerBefore);
+});
+
+test(`${J} #5 opens My tier: the venue's tier, the volume and the stake it counts, what our own tiers leave out, and the next threshold`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  const s = state();
+  const { chainId } = await venueInfo();
+  // The venue has placed the account at its own update (its TEST control): the tier, and the volume it counted from the
+  // person's fills of #1 to #4, below its first threshold.
+  const updated = await testVenue('/test/fee-tier-update', { owner: s.owner });
+  expect(updated.status, JSON.stringify(updated.body)).toBe(200);
+  const { schedule, account } = (await venueRecord(s.owner, '/fee-status')).value;
+  const [base, tier1] = schedule.tiers;
+  expect(account.tierName).toBe(base.name);
+  expect(account.volume.known).toBe(true);
+  expect(toUnits(account.volume.value)).toBeLessThan(toUnits(tier1.fromVolume));
+  // The asset input the venue counts: the person's stake, and the discount it gives on the venue's fee.
+  const staking = account.stakingDiscount;
+  expect(staking).toMatchObject({ asset: expect.any(String), countedStake: expect.any(String) });
+
+  await installTestWallet(page, { chainId, privateKey: s.walletKey });
+  await signIn(page, s.account);
+  const tier = await openMyTier(page, s);
+  await expect(tier.locator('[data-cell="tier"]')).toHaveText(account.tierName);
+  await expect(tier.getByText(`Volume the venue counted (${schedule.volumeDays} days)`, { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => sameDecimal((await tier.locator('[data-cell="volume"]').innerText()).replace(/\s*USDC$/, ''), account.volume.value))
+    .toBe(true);
+  await expect(tier.locator('[data-cell="next"]')).toHaveText(`${tier1.name} from ${tier1.fromVolume} ${schedule.volumeAsset}`);
+  const stake = tier.getByTestId('tier-staking-line');
+  await expect(stake).toHaveAttribute('data-counted', staking.countedStake);
+  await expect(stake).toHaveAttribute('data-discount', String(staking.discountBps));
+  await expect(stake).toContainText(`The venue counts ${staking.countedStake} ${staking.asset} staked`);
+  // What is left out: our own volume tiers count trades on our own order book, which is off.
+  const excluded = page.locator('[data-tier-page="own-book-off"]');
+  await expect(excluded.getByRole('heading', { level: 2, name: 'Your tier is the venue’s', exact: true })).toBeVisible();
+  await expect(excluded).toContainText('Our own volume tiers count trades on our own order book, which is off, so they count nothing.');
+  // The step's picture: the venue's tier, what it counted, and the next threshold.
+  await stepPicture();
 });
 
 test(`${J} #6 crosses a venue tier: the venue's tier read from the venue at its next update, with the figures the venue reports`, async ({
@@ -659,6 +715,56 @@ test(`${J} #6 crosses a venue tier: the venue's tier read from the venue at its 
   expect(preview.body.value.rates).toEqual({ makerFeeBps: tier1.spot.makerFeeBps, takerFeeBps: tier1.spot.takerFeeBps });
 });
 
+/**
+ * The writes the page sends while `act` runs and over a short while after it, less the ticket's own venue preview: a
+ * method and path each. Proving nothing is sent needs the wait.
+ */
+async function sentWhile(page, act) {
+  const sent = [];
+  const record = (r) => {
+    if (r.method() !== 'GET') sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
+  };
+  page.on('request', record);
+  try {
+    await act();
+    // oxlint-disable-next-line garden/no-wait-for-timeout -- proving nothing is sent over a short while after the act
+    await page.waitForTimeout(1_000);
+  } finally {
+    page.off('request', record);
+  }
+  return sent.filter((r) => !r.endsWith('/api/v1/venue/preview'));
+}
+
+test(`${J} #8 looks at the fee currency row: disabled with its reason; no request sent`, async ({ page, stepPicture }) => {
+  test.setTimeout(180_000);
+  const s = state();
+  const market = run.read().marketA;
+  const wallet = await openVenueDesk(page, s.account, desk(market.symbol), s.walletKey);
+  const row = page.getByTestId('venue-fee-currency');
+  const asked = wallet.requests.length;
+  // Looking at the row, the pointer on it and on its choice, sends nothing and asks the wallet nothing.
+  const ifc = row.getByRole('button', { name: 'IFC', exact: true });
+  const sent = await sentWhile(page, async () => {
+    await row.scrollIntoViewIfNeeded();
+    await row.hover();
+    await ifc.hover({ force: true });
+  });
+  // What the venue charges in, and the one other choice disabled with its reason.
+  await expect(row.getByRole('heading', { level: 2, name: 'Pay trading fees in', exact: true })).toBeVisible();
+  await expect(row.locator('[data-line="fee-currency-venue"]')).toHaveText(
+    'What the venue charges in: the coin you receive on a buy, the quote coin on a sell',
+  );
+  await expect(ifc).toBeDisabled();
+  await expect(ifc).toHaveAccessibleDescription(
+    'Not at launch: the venue charges its fee in the fill’s own coin, and INTAFACED holds no coin of yours to pay it with in IFC.',
+  );
+  expect(sent).toEqual([]);
+  expect(wallet.requests.length).toBe(asked);
+  expect(await openOn(s.owner, market.symbol)).toEqual([]);
+  // The step's picture: the fee currency row, disabled with its reason.
+  await stepPicture();
+});
+
 test(`${J} #9 chooses to pay trading fees in IFC: at launch the row is disabled with its reason; nothing sent`, async ({ page }) => {
   test.setTimeout(180_000);
   const s = state();
@@ -672,17 +778,13 @@ test(`${J} #9 chooses to pay trading fees in IFC: at launch the row is disabled 
     'Not at launch: the venue charges its fee in the fill’s own coin, and INTAFACED holds no coin of yours to pay it with in IFC.',
   );
   // Chosen anyway: nothing is sent, to our door or anywhere, and the wallet is asked nothing.
-  const requests = [];
-  page.on('request', (r) => {
-    if (r.method() !== 'GET') requests.push(`${r.method()} ${new URL(r.url()).pathname}`);
-  });
   const asked = wallet.requests.length;
-  await ifc.click({ force: true });
-  await ifc.focus();
-  await page.keyboard.press('Enter');
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- proving nothing is sent over a short while after the press
-  await page.waitForTimeout(1_000);
-  expect(requests.filter((r) => !r.endsWith('/api/v1/venue/preview'))).toEqual([]);
+  const sent = await sentWhile(page, async () => {
+    await ifc.click({ force: true });
+    await ifc.focus();
+    await page.keyboard.press('Enter');
+  });
+  expect(sent).toEqual([]);
   expect(wallet.requests.length).toBe(asked);
   expect(await openOn(s.owner, market.symbol)).toEqual([]);
 });
@@ -835,10 +937,10 @@ test(`${J} #10 receives a fee-change notice before a new schedule version takes 
 
     // On the desk: Trade history shows fill1's placement builder fee, and a new order previews and signs under v2 (3 bps).
     await openVenueDesk(page, s.account, desk(market.symbol), s.walletKey);
-    await expect(page.getByTestId('venue-open-orders').locator(`a[href="/trade/orders/${order1.venueClientOrderId}"]`)).toBeVisible({
+    await bottomTab(page, 'Trade history');
+    await expect(page.getByTestId('venue-finished-orders').locator(`a[href="/trade/orders/${order1.venueClientOrderId}"]`)).toBeVisible({
       timeout: 20_000,
     });
-    await bottomTab(page, 'Trade history');
     const fill1Row = page.getByTestId('venue-fills').locator(`tr[data-fill="${fill1.fillId}"]`);
     await expect.poll(async () => sameDecimal(await fill1Row.locator('[data-cell="builder-fee"]').innerText(), fee1Builder)).toBe(true);
     await expect.poll(async () => sameDecimal(await fill1Row.locator('[data-cell="venue-fee"]').innerText(), fee1Venue)).toBe(true);

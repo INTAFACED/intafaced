@@ -67,7 +67,6 @@ pub struct PayeeAsk<'a> {
 #[derive(Debug, Clone)]
 pub struct PayeeRow {
     pub id: String,
-    pub user_id: String,
     pub nickname: String,
     pub country: String,
     pub rail: String,
@@ -84,7 +83,6 @@ fn row(r: &postgres::Row) -> Result<PayeeRow, Refusal> {
     let s = |i: usize| -> Result<String, Refusal> { r.try_get::<_, String>(i).map_err(|e| pg(&e)) };
     Ok(PayeeRow {
         id: s(0)?,
-        user_id: s(1)?,
         nickname: s(2)?,
         country: s(3)?,
         rail: s(4)?,

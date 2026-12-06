@@ -11,6 +11,7 @@
  */
 import * as React from 'react';
 import { clsx } from 'clsx';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export type DateInputProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> & {
   /** A day (`2026-11-23`) or a day and a time (`2026-11-23T14:05`). */
@@ -28,9 +29,9 @@ const dayOptions = (type: 'date' | 'datetime-local'): Intl.DateTimeFormatOptions
 
 function formatter(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   try {
-    return new Intl.DateTimeFormat(locale || undefined, { ...options, timeZone: 'UTC' });
+    return dateTimeFormatter({ ...options, timeZone: 'UTC' }, locale || undefined);
   } catch {
-    return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' });
+    return dateTimeFormatter({ ...options, timeZone: 'UTC' });
   }
 }
 
@@ -117,5 +118,5 @@ const isDayType = (type: string | undefined): type is 'date' | 'datetime-local' 
  */
 export function DateOrInput({ ref, type, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> }) {
   if (isDayType(type)) return <DateInput {...props} type={type} ref={ref} />;
-  return <input {...props} type={type} ref={ref} />;
+  return <input {...props} data-slot="input" type={type} ref={ref} />;
 }

@@ -59,15 +59,13 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -118,45 +116,52 @@
 <section class="lt-region" data-region="filters">
 <form aria-label="Screen filters">
 <label class="lt-field">
-<span id="_r_3_-label">Screen over</span>
+<span id="_r_3_-label">Market kind</span>
 <select aria-labelledby="_r_3_-label">
+<option value="spot">Spot</option>
+<option value="perpetual">Perpetuals</option>
+</select>
+</label>
+<label class="lt-field">
+<span id="_r_4_-label">Screen over</span>
+<select aria-labelledby="_r_4_-label">
 <option value="all">All markets</option>
 </select>
 </label>
 <label class="lt-field">
-<span id="_r_4_-label">Quote</span>
-<select aria-labelledby="_r_4_-label">
+<span id="_r_5_-label">Quote</span>
+<select aria-labelledby="_r_5_-label">
 <option value="">Any quote</option>
 <option value="USDC">USDC</option>
 <option value="USDT">USDT</option>
 </select>
 </label>
 <div class="lit-field-control">
-<label for="_r_5_">Change 24h above (%)</label>
-<input aria-label="Change 24h above (%)" id="_r_5_" value="">
+<label for="_r_6_">Change 24h above (%)</label>
+<input aria-label="Change 24h above (%)" id="_r_6_" data-slot="input" value="">
 </div>
 <div class="lit-field-control">
-<label for="_r_6_">Change 24h below (%)</label>
-<input aria-label="Change 24h below (%)" id="_r_6_" value="">
+<label for="_r_7_">Change 24h below (%)</label>
+<input aria-label="Change 24h below (%)" id="_r_7_" data-slot="input" value="">
 </div>
 <div class="lit-field-control">
-<label for="_r_7_">Volume 24h above</label>
-<input aria-label="Volume 24h above" id="_r_7_" value="">
+<label for="_r_8_">Volume 24h above</label>
+<input aria-label="Volume 24h above" id="_r_8_" data-slot="input" value="">
 </div>
 <div class="lit-field-control">
-<label for="_r_8_">Last price from</label>
-<input aria-label="Last price from" id="_r_8_" value="">
+<label for="_r_9_">Last price from</label>
+<input aria-label="Last price from" id="_r_9_" data-slot="input" value="">
 </div>
 <div class="lit-field-control">
-<label for="_r_9_">Last price to</label>
-<input aria-label="Last price to" id="_r_9_" value="">
+<label for="_r_10_">Last price to</label>
+<input aria-label="Last price to" id="_r_10_" data-slot="input" value="">
 </div>
 <button type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Apply</button>
 <p data-testid="screener-applied">Over all markets · Quote not set · Change 24h above not set · Change 24h below not set · Volume 24h above not set · Last price from not set · Last price to not set</p>
 </form>
 </section>
 <section class="lt-region" data-region="tools">
-<div>
+<div class="lt-stack">
 <div class="lt-stack" role="group" aria-labelledby="screener-columns">
 <span id="screener-columns" class="lt-hint">Columns</span>
 <label class="lt-field">
@@ -181,8 +186,8 @@
 </label>
 </div>
 <label class="lt-field">
-<span id="_r_10_-label">Change timeframe</span>
-<select aria-labelledby="_r_10_-label">
+<span id="_r_11_-label">Change timeframe</span>
+<select aria-labelledby="_r_11_-label">
 <option value="24h">24 hours</option>
 <option value="4h">4 hours</option>
 <option value="1h">1 hour</option>
@@ -190,22 +195,31 @@
 </select>
 </label>
 <p>A 1 hour, 4 hour or 1 day change is the last price against the close of the bar before the open one.</p>
+<label class="lt-field">
+<span id="_r_12_-label">Order rows by</span>
+<select aria-labelledby="_r_12_-label">
+<option value="">Listing order</option>
+<option value="gainers">Biggest gainers</option>
+<option value="losers">Biggest losers</option>
+<option value="volume">Highest volume</option>
+</select>
+</label>
 <div role="group" aria-label="View">
 <button aria-pressed="true" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Table</button>
 <button aria-pressed="false" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Chart</button>
 </div>
 <div>
 <label class="lt-field">
-<span id="_r_11_-label">Saved screens</span>
-<select aria-labelledby="_r_11_-label" disabled="">
+<span id="_r_13_-label">Saved screens</span>
+<select aria-labelledby="_r_13_-label" disabled="">
 <option value="">No saved screens</option>
 </select>
 </label>
 <p role="alert">Your saved screens couldn’t be read, so saving is off until they are. <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </p>
 <div class="lit-field-control">
-<label for="_r_12_">Screen name</label>
-<input aria-label="Screen name" maxlength="60" id="_r_12_" value="">
+<label for="_r_14_">Screen name</label>
+<input aria-label="Screen name" maxlength="60" id="_r_14_" data-slot="input" value="">
 </div>
 <button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Save screen</button>
 </div>
@@ -226,9 +240,9 @@
 <thead>
 <tr>
 <th scope="col">Market</th>
-<th scope="col">Last</th>
-<th scope="col">Change 24h</th>
-<th scope="col">Volume 24h</th>
+<th scope="col" data-align="end">Last</th>
+<th scope="col" data-align="end">Change 24h</th>
+<th scope="col" data-align="end">Volume 24h</th>
 </tr>
 </thead>
 <tbody>
@@ -236,57 +250,57 @@
 <th scope="row">
 <a href="/charts/BTC-USDT">BTC-USDT</a>
 </th>
-<td data-column="last" data-label="Last">67,812.40</td>
-<td data-column="change" data-state="value" data-label="Change 24h">+2.75%</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
+<td data-column="last" data-align="end" data-label="Last">67,812.40</td>
+<td data-column="change" data-align="end" data-state="value" data-label="Change 24h">+2.75%</td>
+<td data-column="volume" data-align="end" data-label="Volume 24h">no history</td>
 </tr>
 <tr data-symbol="ETH-USDT">
 <th scope="row">
 <a href="/charts/ETH-USDT">ETH-USDT</a>
 </th>
-<td data-column="last" data-label="Last">3,200.10</td>
-<td data-column="change" data-state="value" data-label="Change 24h">+1.59%</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
+<td data-column="last" data-align="end" data-label="Last">3,200.10</td>
+<td data-column="change" data-align="end" data-state="value" data-label="Change 24h">+1.59%</td>
+<td data-column="volume" data-align="end" data-label="Volume 24h">no history</td>
 </tr>
 <tr data-symbol="IFC-USDT">
 <th scope="row">
 <a href="/charts/IFC-USDT">IFC-USDT</a>
 </th>
-<td data-column="last" data-label="Last">0.4120</td>
-<td data-column="change" data-state="value" data-label="Change 24h">−2.14%</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
+<td data-column="last" data-align="end" data-label="Last">0.4120</td>
+<td data-column="change" data-align="end" data-state="value" data-label="Change 24h">−2.14%</td>
+<td data-column="volume" data-align="end" data-label="Volume 24h">no history</td>
 </tr>
 <tr data-symbol="SOL-USDT">
 <th scope="row">
 <a href="/charts/SOL-USDT">SOL-USDT</a>
 </th>
-<td data-column="last" data-label="Last">142.55</td>
-<td data-column="change" data-state="value" data-label="Change 24h">+1.75%</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
+<td data-column="last" data-align="end" data-label="Last">142.55</td>
+<td data-column="change" data-align="end" data-state="value" data-label="Change 24h">+1.75%</td>
+<td data-column="volume" data-align="end" data-label="Volume 24h">no history</td>
 </tr>
 <tr data-symbol="BTC-USDC">
 <th scope="row">
 <a href="/charts/BTC-USDC">BTC-USDC</a>
 </th>
-<td data-column="last" data-label="Last">no history</td>
-<td data-column="change" data-state="no-history" data-label="Change 24h">no history</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
+<td data-column="last" data-align="end" data-label="Last">no history</td>
+<td data-column="change" data-align="end" data-state="no-history" data-label="Change 24h">no history</td>
+<td data-column="volume" data-align="end" data-label="Volume 24h">no history</td>
 </tr>
 <tr data-symbol="XRP-USDT">
 <th scope="row">
 <a href="/charts/XRP-USDT">XRP-USDT</a>
 </th>
-<td data-column="last" data-label="Last">0.5230</td>
-<td data-column="change" data-state="value" data-label="Change 24h">+2.15%</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
+<td data-column="last" data-align="end" data-label="Last">0.5230</td>
+<td data-column="change" data-align="end" data-state="value" data-label="Change 24h">+2.15%</td>
+<td data-column="volume" data-align="end" data-label="Volume 24h">no history</td>
 </tr>
 <tr data-symbol="DOGE-USDT">
 <th scope="row">
 <a href="/charts/DOGE-USDT">DOGE-USDT</a>
 </th>
-<td data-column="last" data-label="Last">0.12345</td>
-<td data-column="change" data-state="value" data-label="Change 24h">−4.94%</td>
-<td data-column="volume" data-label="Volume 24h">no history</td>
+<td data-column="last" data-align="end" data-label="Last">0.12345</td>
+<td data-column="change" data-align="end" data-state="value" data-label="Change 24h">−4.94%</td>
+<td data-column="volume" data-align="end" data-label="Volume 24h">no history</td>
 </tr>
 </tbody>
 </table>
@@ -342,5 +356,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

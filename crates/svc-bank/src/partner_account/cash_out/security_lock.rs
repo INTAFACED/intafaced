@@ -64,15 +64,6 @@ impl SecurityLock for Unconfigured {
     }
 }
 
-/// A lock that answers as set (tests and the TEST stack).
-pub struct Fixed(pub LockState);
-
-impl SecurityLock for Fixed {
-    fn read(&self, _user_id: &str) -> Result<LockState, Refusal> {
-        Ok(self.0.clone())
-    }
-}
-
 /// `createIdentitySecurityLock`: svc-identity's two reads, signed as svc-bank, three seconds each.
 pub struct Identity {
     pub base_url: String,

@@ -36,9 +36,6 @@ pub const CRYPTO_LEDGER: Programme = Programme {
     crypto_rail: Some(BANK_CRYPTO_LEDGER_RAIL),
 };
 
-/// `RAMP_SETTINGS`.
-pub const SETTINGS: [&str; 2] = ["none", "crypto-ledger"];
-
 /// `rampProgrammeFor`: silence (and anything the environment check let through but `crypto-ledger`) is `none`.
 pub fn programme_for(setting: Option<&str>) -> Programme {
     if setting == Some("crypto-ledger") {

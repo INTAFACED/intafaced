@@ -1,10 +1,11 @@
 // World: restart
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { agentsRun, createOwnAgent, openOwnAgent, tableIn } from './agents.mjs';
+import { createOwnAgent, launchAgentsRun, openOwnAgent, tableIn } from './agents.mjs';
 import { signIn } from './desk.mjs';
 import { api, toUnits } from './stack.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
+import { fundAtPartner, holdAtPartner, partnerMainBalance } from './partner.mjs';
 import { continueInWallet, testDeposit, testVenue, venueAccount, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
 
 // J-agents-08, in the running app (docs/roadmap/journeys.json): give an agent an allowance and access I can revoke, and
@@ -23,8 +24,10 @@ import { continueInWallet, testDeposit, testVenue, venueAccount, venueForThisFil
 // The start's two sub-accounts are opened, and A is funded with TEST USDC, by the person's own wallet signing the venue's
 // actions on the TEST venue directly: a customer cannot open plain sub-accounts in the app yet, so this is the journey's
 // starting state, not a step.
+// Custody off, as launch runs it: nothing of the person's is on our ledger. The TEST USDT their agent's runs are paid
+// from is held at the TEST partner bank (the launch money model), and the venue's TEST USDC is on their own venue account.
 const J = 'J-agents-08';
-const agents = agentsRun(J);
+const agents = launchAgentsRun(J);
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
@@ -143,11 +146,19 @@ async function ask(page, words) {
   await askForm(page).getByRole('button', { name: 'Run' }).click();
 }
 
-test(`${J} starts: a verified TEST account, a TEST wallet with TEST USDC in its own venue account and two venue sub-accounts, and an agent of its own`, async ({
+test(`${J} starts: a verified TEST account holding TEST USDT at the TEST partner bank, a TEST wallet with TEST USDC in its own venue account and two venue sub-accounts, and an agent of its own`, async ({
   page,
 }) => {
   test.setTimeout(240_000);
-  const who = await agents.start(page, 'ag08', '100');
+  const who = await agents.start(page, 'ag08');
+  await holdAtPartner(who);
+  await fundAtPartner(who, `${J}-${who.email}`.slice(0, 64), 'USDT', '100');
+  const session = await api(who);
+  expect(toUnits(await partnerMainBalance(session.userId, 'USDT')), 'the person holds 100 TEST USDT at the TEST partner bank').toBe(
+    toUnits('100'),
+  );
+  const onLedger = Object.values((await session.balances()) ?? {}).filter((b) => toUnits(b.total) !== 0n);
+  expect(onLedger, 'nothing of theirs is on our ledger').toEqual([]);
   agents.run.write({ walletKey: testWalletKey() });
   expect(await testDeposit(owner(), 'USDC', '100', `j-agents-08:${who.handle}:usdc`)).toBe(true);
   for (const [n, name] of ['Sub-account A', 'Sub-account B'].entries())

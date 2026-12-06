@@ -83,23 +83,24 @@ async function persistShares(sql: Sql, input: StoredWindowInput): Promise<void> 
     .map((share) => ({ id: workerIdOf(share.minerId, share.name), user_id: share.minerId, name: share.name }))
     .sort((a, b) => (a.user_id < b.user_id ? -1 : a.user_id > b.user_id ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   await transaction(sql, async (tx) => {
-    const written = await tx<{ window_id: string }[]>`
+    await tx`
       INSERT INTO mining_pool.windows (window_id, epoch, asset_id, reward, fee_bps, status)
       VALUES (${input.windowId}, ${input.epoch}, ${input.assetId}, ${input.reward}, ${input.feeBps}, 'open')
-      ON CONFLICT (window_id) DO UPDATE SET epoch = mining_pool.windows.epoch
-      WHERE mining_pool.windows.status = 'open'
-        AND mining_pool.windows.asset_id = EXCLUDED.asset_id
-        AND mining_pool.windows.reward IS NOT DISTINCT FROM EXCLUDED.reward
-        AND mining_pool.windows.fee_bps IS NOT DISTINCT FROM EXCLUDED.fee_bps
-        AND mining_pool.windows.epoch IS NOT DISTINCT FROM EXCLUDED.epoch
-      RETURNING window_id
+      ON CONFLICT DO NOTHING
     `;
-    if (written.length === 0) {
-      const [row] = await tx<{ status: string }[]>`SELECT status FROM mining_pool.windows WHERE window_id = ${input.windowId}`;
-      if (!row) throw new Error(PG_UNAVAILABLE);
-      if (row.status !== 'open') throw new Error(WINDOW_PAID);
-      throw new Error(WINDOW_CONFLICT);
-    }
+    const [row] = await tx<{ status: string; same: boolean }[]>`
+      SELECT status,
+        (asset_id = ${input.assetId}
+          AND reward IS NOT DISTINCT FROM ${input.reward}::numeric
+          AND fee_bps IS NOT DISTINCT FROM ${input.feeBps}::integer
+          AND epoch IS NOT DISTINCT FROM ${input.epoch}::integer) AS same
+      FROM mining_pool.windows WHERE window_id = ${input.windowId}
+      FOR UPDATE
+    `;
+    const epochHeldByAnotherWindow = !row;
+    if (epochHeldByAnotherWindow) throw new Error(WINDOW_CONFLICT);
+    if (row.status !== 'open') throw new Error(WINDOW_PAID);
+    if (!row.same) throw new Error(WINDOW_CONFLICT);
     // The worker only labels the rig: miner_id stays the account the payout credits.
     for (const part of chunks(pairs)) {
       await tx`INSERT INTO mining_pool.workers ${tx(part, 'id', 'user_id', 'name')} ON CONFLICT DO NOTHING`;

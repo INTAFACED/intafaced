@@ -6,6 +6,7 @@ import { formatAsOf } from '@/lib/as-of';
 import { requireFounderPage } from '@/lib/founder-page';
 import { loadIncident } from '@/lib/incidents/server';
 import { requireModulePage } from '@/lib/module-page-guard';
+import { endSentence } from '@/lib/sentence';
 import '@/components/desk.css';
 
 export const dynamic = 'force-dynamic';
@@ -34,7 +35,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ incid
           </p>
         ) : (
           <p className="dk-why" role="alert" data-state="unavailable">
-            Could not read this incident from svc-ops: {read.kind === 'unknown' ? read.message : 'it has no incident storage'}.
+            Could not read this incident from svc-ops: {endSentence(read.kind === 'unknown' ? read.message : 'it has no incident storage')}
           </p>
         )}
       </main>

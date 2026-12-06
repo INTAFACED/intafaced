@@ -14,13 +14,18 @@ import { useExitSigner, useSignPrepared } from './VenueProtect';
 
 const submit = vi.fn();
 const walletSign = vi.fn();
+const walletState: { address?: string; guard?: { ok: boolean } } = {};
+vi.mock('../../../features/protocol/venue-wallet/connect-wallet', async (original) => ({
+  ...(await original<typeof import('../../../features/protocol/venue-wallet/connect-wallet')>()),
+  useConnectWallet: () => async () => ({ ok: true }),
+}));
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../../features/trade/venue/VenueKit')>();
   return { ...real, useVenueApi: () => ({ submit }) };
 });
 vi.mock('../../../features/protocol/wallet/WalletProvider', async (original) => {
   const real = await original<typeof import('../../../features/protocol/wallet/WalletProvider')>();
-  return { ...real, useWallet: () => ({ sign: walletSign }) };
+  return { ...real, useWallet: () => ({ sign: walletSign, ...walletState }) };
 });
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -54,6 +59,8 @@ beforeEach(() => {
     data: { outcome: { definite: true, accepted: true, order: { status: 'open' } } },
   });
   walletSign.mockReset();
+  delete walletState.address;
+  delete walletState.guard;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -118,5 +125,21 @@ describe("a position's exit order on a session-key venue", () => {
     await h.sign(prepared({ role: 'owner', address: OWNER }));
     expect(walletSign).toHaveBeenCalledTimes(1);
     expect(submit.mock.calls[0]![1]).toEqual({ digest: `0x${'cd'.repeat(32)}`, signature: '0xsig', signedBy: OWNER });
+  });
+
+  it('with the wallet on another network, or another address than the owner, signs nothing and sends nothing', async () => {
+    walletState.address = OWNER;
+    walletState.guard = { ok: false };
+    let h = render(null);
+    expect(await h.sign(prepared({ role: 'owner', address: OWNER }))).toEqual({
+      kind: 'wallet_failed',
+      message: 'Connect the wallet that owns this account, on this venue’s network, then try again. Nothing was signed or sent.',
+    });
+    walletState.address = '0x2222222222222222222222222222222222222222';
+    walletState.guard = { ok: true };
+    h = render(null);
+    expect(await h.sign(prepared({ role: 'owner', address: OWNER }))).toMatchObject({ kind: 'wallet_failed' });
+    expect(walletSign).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
   });
 });

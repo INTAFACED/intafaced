@@ -217,28 +217,47 @@ if (!(await postgresAvailable(TEST_URL))) {
       expect(status).toMatchObject({
         state: 'restricted',
         reasonCode: null,
-        cannot: [{ action: 'request_level_with_switched_off_capability', kind: 'capability_off' }],
+        cannot: [
+          { action: 'trade', kind: 'capability_off' },
+          { action: 'request_level_with_switched_off_capability', kind: 'capability_off' },
+        ],
       });
+      expect(status.canStill).not.toContain('trade');
       expect(status.canStill).not.toContain('request_level_with_switched_off_capability');
-      // Trading crypto is granted by full, so a request for full is refused; custody of crypto is on no level, so it blocks
-      // nothing (`assertRequestable` reads only the requested level's own list).
+      // Trading crypto is granted by full and read by svc-trade, so it blocks trading and a request for full; custody
+      // of crypto is on no level and custody is off at launch, so it blocks nothing.
       expect(status.restrictions.map((r) => [r.kind, r.capability, r.owner, r.blocks, r.lift])).toEqual([
         ['capability_off', 'custody_crypto', { code: 'no_longer_listed', text: null, guidance: null }, [], { by: 'none' }],
         [
           'capability_off',
           'trade_crypto',
           { code: 'compliance_hold', text: 'TEST: switched off after a review.', guidance: 'TEST: ask Support.' },
-          ['request_level_with_switched_off_capability'],
+          ['trade', 'request_level_with_switched_off_capability'],
           { by: 'none' },
         ],
       ]);
       expect(status.restrictions.every((r) => r.since !== null)).toBe(true);
-      // With no level map published, no request is refused for it: the account reads active, the switch-off still listed,
-      // and asking for a level is something it can still do.
+      // With no level map published, no level request is refused, but trade_crypto still blocks trading in svc-trade;
+      // an unmapped custody_crypto switch-off alone leaves the account active.
       const unmapped = accountStatusSchema.parse(await new AccountStatusDesk(db.sql, 3600, REASONS, new Map()).read(userId, 'staff'));
-      expect(unmapped).toMatchObject({ state: 'active', cannot: [] });
-      expect(unmapped.restrictions.map((r) => r.blocks)).toEqual([[], []]);
+      expect(unmapped).toMatchObject({
+        state: 'restricted',
+        cannot: [{ action: 'trade', kind: 'capability_off' }],
+      });
+      expect(unmapped.restrictions.map((r) => r.blocks)).toEqual([[], ['trade']]);
       expect(unmapped.canStill).toContain('request_level_with_switched_off_capability');
+
+      // A switched-off transfer capability blocks withdrawals/transfers too.
+      const transferUser = await person();
+      await db.sql`
+        INSERT INTO kyc_capabilities (user_id, capability, state, decided_by, reason_code)
+        VALUES (${transferUser}, 'transfer_crypto', 'inactive', 'reviewer', 'compliance_hold')`;
+      const transferStatus = await read(transferUser);
+      expect(transferStatus).toMatchObject({
+        state: 'restricted',
+        cannot: [{ action: 'withdraw_to_address', kind: 'capability_off' }],
+      });
+      expect(transferStatus.restrictions[0]?.blocks).toEqual(['withdraw_to_address']);
     });
 
     it('a closed account names the closure code staff recorded', async () => {

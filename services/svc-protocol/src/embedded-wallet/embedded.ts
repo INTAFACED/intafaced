@@ -142,6 +142,22 @@ export async function recordProviderOutcome(
   return true;
 }
 
+/** The adapter that makes this person's wallet: the TEST provider when svc-identity routes them there, else the setting's. */
+async function adapterFor(setting: EmbeddedWalletSetting, forwarded: Record<string, string> | undefined) {
+  const adapter = readyAdapter(setting);
+  if (setting.kind !== 'ready' || !setting.testRoute) return adapter;
+  try {
+    return (await setting.testRoute.route(forwarded)) === 'test' ? setting.testRoute.adapter : adapter;
+  } catch (err) {
+    if (err instanceof ProviderUnavailableError)
+      throw new EmbeddedWalletRefusedError(
+        EMBEDDED_PROVIDER_DOWN,
+        `Your wallet provider (${err.providerName}) ${err.detail}, so no wallet was made. Nothing was made or recorded.`,
+      );
+    throw err;
+  }
+}
+
 function readyAdapter(setting: EmbeddedWalletSetting) {
   if (setting.kind === 'unset')
     throw new EmbeddedWalletRefusedError(
@@ -161,10 +177,11 @@ export async function createEmbeddedWallet(
   input: { userId: string; passkey: EmbeddedWalletPasskey; forwarded?: Record<string, string> },
   now: Date = new Date(),
 ): Promise<{ row: EmbeddedWalletRow; created: boolean }> {
-  const adapter = readyAdapter(deps.setting());
+  readyAdapter(deps.setting());
   // One wallet per person: the one already recorded comes back, and the provider is not asked again.
   const existing = await deps.store.find(input.userId);
   if (existing) return { row: existing, created: false };
+  const adapter = await adapterFor(deps.setting(), input.forwarded);
   const idempotencyKey = embeddedWalletKey(input.userId);
   let wallet;
   try {

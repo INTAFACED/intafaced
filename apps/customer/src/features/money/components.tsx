@@ -1,10 +1,13 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { z, type ZodType } from 'zod';
+import { useRef, useState, type ReactNode } from 'react';
+import { useNativeFields } from '../../shared/native-fields';
+import { useMounted } from '../../shared/outside';
+import { type ZodType } from 'zod';
 import { currentPreferences } from '../../shared/preferences';
 import { amount, date } from './money-format';
 import { useSession } from '../session';
-import { useResource, type Resource } from '../../shared/resource';
+import { held, useResource, type Resource } from '../../shared/resource';
+import { useKept } from '../../shared/kept';
 import { authoredRefusal, callAs, type ApiResult, type AppProcedure } from '../../shared/api';
 import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
 import { Button, Dialog, EmptyState, Failure, Field, Loading } from '../../shared/ui';
@@ -22,11 +25,28 @@ import { settleRefusal } from './money-refusal-copy';
 import { StepUpConfirm } from './StepUpConfirm';
 import type { StepUpBegin } from '../account';
 
-export const PAGE_SIZE = 50;
+const identities = new WeakMap<object, number>();
+let lastIdentity = 0;
+/** A number for one object, the same for as long as it lives: a read keyed by the very request it was made for. */
+function identity(value: object): number {
+  let id = identities.get(value);
+  if (id === undefined) {
+    id = ++lastIdentity;
+    identities.set(value, id);
+  }
+  return id;
+}
+
+const PAGE_SIZE = 50;
 export { amount, date };
 export const funds = (value: string | null | undefined, asset: string) =>
   currentPreferences().hideBalances && value != null ? `•••• ${asset}` : amount(value, asset);
 export const bps = (value: number) => `${value / 100}%`;
+/** True while `input` carries the profile and the stored choice is not proved yet: the read holds, never asking as Personal. */
+function useProfileWait(input: unknown): boolean {
+  const { profiles } = useSession();
+  return profiles?.unproved === true && typeof input === 'object' && input !== null && 'profile' in input;
+}
 /**
  * One bank read through its record: the path and input type come from the record, and the answer is parsed by
  * `record.output` and the record's `accept` checks.
@@ -37,13 +57,15 @@ export function useBankRecord<R extends AppProcedure & { readonly module: 'bank'
   enabled = true,
 ) {
   const { api, userId } = useSession();
+  const waits = useProfileWait(input);
   return useResource<ProcedureOutput<R>>(
     async (signal) => {
       if (!enabled) return { ok: false, reason: 'not_supported', message: copyText('components.select.a.record.to.load.its.details') };
       if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('components.sign.in.to.read.your.bank.information') };
+      if (waits) return held();
       return api.call(record, input, { signal });
     },
-    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}`,
+    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}:${waits}`,
   );
 }
 /**
@@ -57,13 +79,15 @@ export function useBankRecordAs<R extends AppProcedure & { readonly module: 'ban
   enabled = true,
 ) {
   const { api, userId } = useSession();
+  const waits = useProfileWait(input);
   return useResource<T>(
     async (signal) => {
       if (!enabled) return { ok: false, reason: 'not_supported', message: copyText('components.select.a.record.to.load.its.details') };
       if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('components.sign.in.to.read.your.bank.information') };
+      if (waits) return held();
       return callAs(api, record, input, schema, { signal });
     },
-    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}`,
+    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}:${waits}`,
   );
 }
 /** The person's spaces, by the `spaces.list` record and Money's row check (`readSpaces`). */
@@ -202,11 +226,6 @@ export const positiveMoney = (asset: string | undefined, name = 'amount', label 
     decimalSchema.safeParse(value).success && parseAmount(value) > 0n
       ? null
       : copyText('components.enter.an.exact.decimal.amount.greater.than'),
-});
-export const uuidField = (name: string, label: string): ActionField => ({
-  name,
-  label,
-  validate: (value) => (z.string().guid().safeParse(value).success ? null : copyText('components.enter.a.valid.id')),
 });
 export const startsField: ActionField = {
   name: 'startsAt',
@@ -384,7 +403,7 @@ export function MutationDialog({
   const { api, userId, session } = useSession();
   const token = session?.accessToken ?? null;
   const sending = useRef<object | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted(true);
   const body = useRef<HTMLDivElement | null>(null);
   const original = useRef({ api, userId, token, spec, context });
   const actor = useRef({ api, userId, token });
@@ -405,21 +424,20 @@ export function MutationDialog({
   );
   const reviewed = useRef(reviewInput);
   // The service's terms for the request under review. Kept with the request they were read for, so a stale answer never shows.
-  const [terms, setTerms] = useState<{ for: Record<string, unknown>; rows: [string, string][]; blocked: string | null } | null>(null);
+  const reading = spec.reviewTerms && stage === 'review' && reviewInput ? { terms: spec.reviewTerms, input: reviewInput } : null;
+  const termsRead = useResource(
+    (signal): Promise<ApiResult<{ for: Record<string, unknown>; rows: [string, string][]; blocked: string | null }>> =>
+      reading
+        ? reading.terms
+            .read(reading.input, signal)
+            .catch(() => ({ rows: [] as [string, string][], blocked: copyText('components.review.check.failed.no.request.sent') }))
+            .then((read) => ({ ok: true, data: { for: reading.input, ...read } }))
+        : held(),
+    reading ? `review-terms:${identity(spec)}:${identity(reading.input)}` : 'review-terms:none',
+  );
+  const terms = useKept(termsRead.resource.status === 'ready' ? termsRead.resource.data : null);
   const termsFor = spec.reviewTerms && reviewInput ? (terms?.for === reviewInput ? terms : null) : null;
   const termsHold = Boolean(spec.reviewTerms) && (termsFor === null || termsFor.blocked !== null);
-  useEffect(() => {
-    if (!spec.reviewTerms || stage !== 'review' || !reviewInput) return;
-    const controller = new AbortController();
-    const input = reviewInput;
-    spec.reviewTerms
-      .read(input, controller.signal)
-      .catch(() => ({ rows: [], blocked: copyText('components.review.check.failed.no.request.sent') }))
-      .then((read) => {
-        if (!controller.signal.aborted) setTerms({ for: input, ...read });
-      });
-    return () => controller.abort();
-  }, [spec, stage, reviewInput]);
   const staged = useRef({ reviewInput, values });
   staged.current = { reviewInput, values };
   const rendering = {};
@@ -437,23 +455,9 @@ export function MutationDialog({
     actor.current.token === token &&
     context.current() &&
     api.canWrite();
-  useLayoutEffect(() => {
-    mounted.current = true;
-    // StrictMode replays setup after cleanup. Restore the current controlled
-    // state and initial fieldless review only within the original context.
-    if (current()) {
-      reviewed.current = staged.current.reviewInput;
-      for (const field of body.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select') ?? [])
-        field.value = staged.current.values[field.name] ?? '';
-    }
-    return () => {
-      mounted.current = false;
-      sending.current = null;
-      reviewed.current = null;
-      if (!context.current()) staged.current = { reviewInput: null, values: {} };
-      for (const field of body.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select') ?? []) field.value = '';
-    };
-  }, []);
+  // StrictMode replays setup after cleanup: the fields take back the current controlled values only within the original
+  // context, and are blanked when the dialog leaves.
+  useNativeFields(body, () => (current() ? staged.current.values : null));
   const admitted = () => current() && rendered.current === rendering;
   function edit() {
     if (!admitted() || sending.current) return;

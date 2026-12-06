@@ -117,7 +117,10 @@ export function approvalRoutes(core: QuantCore) {
           const { found, member } = await approvalStrategy(callerId, input.strategyId);
           const row = await approvals.get(input.approvalId);
           if (!row || row.strategyId !== found.id) throw new QuantError(QUANT_APPROVAL_NOT_FOUND, 'approval request not found');
-          if (callerId === row.requester || callerId === found.accountId) {
+          // `requester` holds the person (the principal's user id), so the caller is matched as a person too: the same
+          // user on a second sub-account is still the requester.
+          const callerPerson = ctx.principal?.userId ?? callerId;
+          if (callerId === row.requester || callerPerson === row.requester || callerId === found.accountId) {
             throw new QuantError(
               QUANT_APPROVAL_SELF_REVIEW,
               'a different member must review this version; you cannot approve your own request',

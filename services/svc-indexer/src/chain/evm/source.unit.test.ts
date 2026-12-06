@@ -364,3 +364,34 @@ describe('EvmChainSource · the chain id is re-asked every pass, never latched',
     }
   }, 30_000);
 });
+
+/**
+ * `status.chain` is public, and an RPC URL often carries its key in the
+ * path, the query or the user part. The probe answer, its `reason` included,
+ * names the endpoint only by its credential-free form (scheme and host).
+ */
+describe('EvmChainSource · the probe answer never carries the RPC key (#7469)', () => {
+  const KEY = 'sk_live_probe_7469';
+  const keyed = (origin: string) => origin.replace('http://', `http://user:${KEY}@`) + `/v2/${KEY}?apikey=${KEY}`;
+
+  it('a reachable node: rpcUrl and reason name scheme and host only', async () => {
+    const rpc = await missingVenueRpc();
+    try {
+      const source = new EvmChainSource({ chainId: 31337, rpcUrl: keyed(rpc.url), venue: VENUE, requestTimeoutMs: 5_000 });
+      const probe = await source.probe();
+      expect(probe).toMatchObject({ reachable: true, refusalCode: 'indexer.venue_not_deployed', rpcUrl: rpc.url });
+      expect(JSON.stringify(probe)).not.toContain(KEY);
+    } finally {
+      await rpc.close();
+    }
+  }, 30_000);
+
+  it('a dead node: the refusal reason does not repeat the key from the transport error', async () => {
+    const port = await closedPort();
+    const origin = `http://127.0.0.1:${port}`;
+    const source = new EvmChainSource({ chainId: 31337, rpcUrl: keyed(origin), venue: VENUE, requestTimeoutMs: 2_000 });
+    const probe = await source.probe();
+    expect(probe).toMatchObject({ reachable: false, refusalCode: 'indexer.chain_unreachable', rpcUrl: origin });
+    expect(JSON.stringify(probe)).not.toContain(KEY);
+  }, 30_000);
+});

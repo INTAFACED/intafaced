@@ -9,7 +9,7 @@ import { InputSection } from './sections/InputSection.js';
 import { PageSection } from './sections/PageSection.js';
 import { TableSection } from './sections/TableSection.js';
 
-export const KIT_SECTIONS = [
+const KIT_SECTIONS = [
   { id: 'table', label: 'Table', Component: TableSection },
   { id: 'input', label: 'Input and Field', Component: InputSection },
   { id: 'page', label: 'Page and EmptyState', Component: PageSection },

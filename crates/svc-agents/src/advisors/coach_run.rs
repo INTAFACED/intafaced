@@ -30,19 +30,6 @@ pub const COACH_MAX_CITATIONS: usize = 3;
 /// A running row younger than this is another request's live run, never a crashed one.
 pub const COACH_RUN_LEASE_MS: i64 = 300_000;
 
-/// `COACH_REFUSAL_CODES`.
-pub const COACH_REFUSAL_CODES: [&str; 9] = [
-    "agents.advice_forbidden",
-    "agents.positions_not_decided",
-    "agents.coach_curriculum_empty",
-    "agents.coach_engine_unavailable",
-    "agents.price_unset",
-    "agents.spend_limit",
-    "agents.funds_insufficient",
-    "agents.request_id_replay",
-    "agents.run_in_progress",
-];
-
 /// `coachAgentGuardrail`: no tools, the one Coach task, and a spend cap (`'0'` as shipped: no Coach rate or cap is
 /// published, so a priced Coach route refuses rather than bill an amount nobody set).
 pub fn coach_guardrail(max_spend_per_session: &str) -> Result<Guardrail, String> {

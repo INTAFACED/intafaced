@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Download } from 'lucide-react';
 import { Button } from '../../shared/ui';
 import { useSession } from '../session';
-import { decodeBase64, lastFullMonth, monthIsOver, monthRange, saveFile, shortFingerprint } from '../../screens/money/statement-model';
+import { decodeBase64, lastFullMonth, monthIsOver, monthRange, saveFile, shortFingerprint } from './screen/statement-model';
 import { type LineTotal } from './contracts';
 import { LineTotals } from './LineTotals';
 import { DepthPanel } from './DepthParts';

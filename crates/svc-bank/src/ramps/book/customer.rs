@@ -514,6 +514,37 @@ pub fn sendable(
     network: &str,
     r: &str,
 ) -> Result<Json, Refusal> {
+    let s = sendable_state(b, user_id, asset_id, network, r)?;
+    Ok(Json::obj([
+        ("state", Json::str(s.state)),
+        (
+            "destinationId",
+            s.destination_id.map_or(Json::Null, Json::str),
+        ),
+        (
+            "coolingOffEndsAt",
+            s.cooling_off_ends_at.map_or(Json::Null, Json::str),
+        ),
+    ]))
+}
+
+/// What `sendable` answers: the saved address's state (`ready`, or what stands in the way first), its id and the end
+/// of its cooling-off while it cools.
+pub struct Sendable {
+    pub state: &'static str,
+    pub destination_id: Option<String>,
+    pub cooling_off_ends_at: Option<String>,
+}
+
+/// `sendable`, typed: the one readiness check every send out to an outside address passes (svc-pay's withdrawal and
+/// the partner's send out): saved for this asset on this network, approved, past its cooling-off, and not blocked.
+pub fn sendable_state(
+    b: &Book<'_>,
+    user_id: &str,
+    asset_id: &str,
+    network: &str,
+    r: &str,
+) -> Result<Sendable, Refusal> {
     let asset_id = js_trim(asset_id).to_uppercase();
     let network = js_trim(network).to_lowercase();
     let sent = js_trim(r);
@@ -534,12 +565,12 @@ pub fn sendable(
                 && same_address(&row.r#ref)
         })
         .collect();
-    let answer = |state: &str, id: Option<String>, ends: Option<String>| {
-        Json::obj([
-            ("state", Json::str(state)),
-            ("destinationId", id.map_or(Json::Null, Json::str)),
-            ("coolingOffEndsAt", ends.map_or(Json::Null, Json::str)),
-        ])
+    let answer = |state: &'static str,
+                  destination_id: Option<String>,
+                  cooling_off_ends_at: Option<String>| Sendable {
+        state,
+        destination_id,
+        cooling_off_ends_at,
     };
     let Some(m) = saved
         .iter()

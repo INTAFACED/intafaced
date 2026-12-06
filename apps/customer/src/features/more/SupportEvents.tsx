@@ -6,6 +6,7 @@ import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { supportEventsCopy } from './support-events-copy';
 import { EmptyNote, FailureNote, Waiting } from './volt-parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 export type SupportEvent = SupportTicketEvent;
 
@@ -90,7 +91,7 @@ export function SupportEvents({ ticketId, ticketUpdatedAt }: { ticketId: string;
                         <Copy k={event.actorRole === 'operator' ? 'operator' : event.actorId === userId ? 'you' : 'user'} />
                         {' · '}
                         <time dateTime={event.occurredAt} lang={requestedLocale}>
-                          {new Date(event.occurredAt).toLocaleString(requestedLocale)}
+                          {localeDateTime(new Date(event.occurredAt), undefined, requestedLocale)}
                         </time>
                       </p>
                       {event.kind === 'status_changed' && event.fromStatus && event.toStatus && (

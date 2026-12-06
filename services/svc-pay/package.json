@@ -16,7 +16,7 @@
     "clean": "rimraf dist .turbo"
   },
   "dependencies": {
-    "@fastify/swagger": "^9.9.3",
+    "@fastify/swagger": "^9.9.5",
     "@intafaced/auth": "workspace:*",
     "@intafaced/config": "workspace:*",
     "@intafaced/contracts": "workspace:*",
@@ -28,11 +28,11 @@
     "@intafaced/venue-adapter": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
     "@opentelemetry/api": "^1.10.0",
-    "@trpc/server": "^11.28.0",
+    "@trpc/server": "^11.32.0",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
     "postgres": "^3.4.5",
-    "viem": "^2.57.18",
+    "viem": "^2.58.8",
     "zod": "^4.6.7"
   },
   "devDependencies": {

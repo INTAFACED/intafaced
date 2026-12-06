@@ -5,7 +5,7 @@ import { OverviewTemplate } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences, savePreferences } from '../../../shared/preferences';
 import { ReadFailure, ReadView } from '../../../shared/read-state';
-import { useResource } from '../../../shared/resource';
+import { held, useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { BankSection, BankTabs, Continuation, NoRows } from '../bank-frame/BankFrame';
 import { createMoneyClient, type MoneyOverview } from '../client';
@@ -16,23 +16,24 @@ import { recoveryClaimCopy } from '../recovery-claim-copy';
 import { AccountHome } from './AccountHome';
 import { OnboardingBanner } from './OnboardingBanner';
 import { isHiddenPath } from '../../../app/feature-registry';
+import { bankPath } from '../../../app/rooms/money';
 
 const bankServices = [
-  { href: '/bank/spaces', label: 'nav.spaces', note: 'overview.spaces.note' },
-  { href: '/bank/transfers', label: 'nav.transfers', note: 'overview.transfers.note' },
-  { href: '/bank/earn', label: 'nav.earn', note: 'overview.earn.note' },
-  { href: '/bank/loans', label: 'nav.loans', note: 'overview.loans.note' },
-  { href: '/bank/cards', label: 'nav.cards', note: 'overview.cards.note' },
-  { href: '/bank/ramps', label: 'nav.ramps', note: 'overview.ramps.note' },
-  { href: '/bank/analytics', label: 'nav.analytics', note: 'overview.analytics.note' },
-  { href: '/bank/business', label: 'nav.business', note: 'overview.business.note' },
+  { href: bankPath('spaces'), label: 'nav.spaces', note: 'overview.spaces.note' },
+  { href: bankPath('transfers'), label: 'nav.transfers', note: 'overview.transfers.note' },
+  { href: bankPath('earn'), label: 'nav.earn', note: 'overview.earn.note' },
+  { href: bankPath('loans'), label: 'nav.loans', note: 'overview.loans.note' },
+  { href: bankPath('cards'), label: 'nav.cards', note: 'overview.cards.note' },
+  { href: bankPath('ramps'), label: 'nav.ramps', note: 'overview.ramps.note' },
+  { href: bankPath('analytics'), label: 'nav.analytics', note: 'overview.analytics.note' },
+  { href: bankPath('business'), label: 'nav.business', note: 'overview.business.note' },
   { href: '/uc/record', label: 'index.money.activity', note: 'overview.activity.note' },
-  { href: '/bank/account', label: 'nav.bank.account', note: 'overview.bank.account.note' },
-  { href: '/bank/salary', label: 'nav.salary', note: 'overview.salary.note' },
-  { href: '/bank/safety/scam', label: 'nav.scam', note: 'overview.scam.note' },
-  { href: '/bank/safety/lost-phone', label: 'nav.lostPhone', note: 'overview.lostPhone.note' },
-  { href: '/bank/safety/complaint', label: 'nav.complaint', note: 'overview.complaint.note' },
-  { href: '/bank/safety/bereavement', label: 'nav.bereavement', note: 'overview.bereavement.note' },
+  { href: bankPath('account'), label: 'nav.bank.account', note: 'overview.bank.account.note' },
+  { href: bankPath('salary'), label: 'nav.salary', note: 'overview.salary.note' },
+  { href: bankPath('safety-scam'), label: 'nav.scam', note: 'overview.scam.note' },
+  { href: bankPath('safety-lost-phone'), label: 'nav.lostPhone', note: 'overview.lostPhone.note' },
+  { href: bankPath('safety-complaint'), label: 'nav.complaint', note: 'overview.complaint.note' },
+  { href: bankPath('safety-bereavement'), label: 'nav.bereavement', note: 'overview.bereavement.note' },
 ] as const;
 
 /** The way into a recovery claim from the Bank's services. */
@@ -40,7 +41,7 @@ function RecoveryClaimLink() {
   const { t } = recoveryClaimCopy.useCopy();
   return (
     <li>
-      <a className="lt-row-link" data-span="row" href="/bank/recovery">
+      <a className="lt-row-link" data-span="row" href={bankPath('recovery')}>
         <span className="lt-lines">
           <strong>{t('open')}</strong>
           <small className="lt-hint">{t('openHint')}</small>
@@ -57,15 +58,17 @@ function RecoveryClaimLink() {
  * yet still reads as a place.
  */
 export function BankOverview() {
-  const { api, userId, mode } = useSession();
+  const { api, userId, mode, profiles } = useSession();
   const { hideBalances } = usePreferences();
   const [limit, setLimit] = useState(50);
   const { resource, reload } = useResource<MoneyOverview>(async (signal) => {
     if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('index.sign.in.to.see.your.money') };
+    // A stored business choice not proved yet shows no personal money in its place (J-bank-01 #7).
+    if (profiles.unproved) return held();
     if (mode === 'Business')
       return { ok: false, reason: 'not_supported', message: copyText('index.a.verified.company.ledger.owner.and.company') };
     return { ok: true, data: await createMoneyClient(api).overview(userId, limit, signal) };
-  }, `${userId}:${mode}:bank-overview:${limit}`);
+  }, `${userId}:${mode}:${profiles.unproved}:bank-overview:${limit}`);
   return (
     <OverviewTemplate
       title={copyText('index.bank')}
@@ -74,10 +77,10 @@ export function BankOverview() {
       section={<BankTabs />}
       actions={
         <div className="lt-actions">
-          <a className="lt-button lt-button-primary" href="/bank/spaces">
+          <a className="lt-button lt-button-primary" href={bankPath('spaces')}>
             <Text k="index.create.space" />
           </a>
-          <a className="lt-button lt-button-secondary" href="/bank/transfers">
+          <a className="lt-button lt-button-secondary" href={bankPath('transfers')}>
             <Text k="index.transfer" />
           </a>
           <a className="lt-button lt-button-secondary" href="/uc/withdraw">
@@ -227,7 +230,7 @@ export function BankOverview() {
           <BankSection
             title={copyText('index.your.spaces')}
             actions={
-              <a className="lt-link" href="/bank/spaces">
+              <a className="lt-link" href={bankPath('spaces')}>
                 <Text k="index.manage.spaces" />
               </a>
             }
@@ -244,7 +247,7 @@ export function BankOverview() {
                               data-testid="money-space-row"
                               className="lt-row-link"
                               data-span="row"
-                              href={`/bank/spaces?space=${encodeURIComponent(space.id)}`}
+                              href={`${bankPath('spaces')}?space=${encodeURIComponent(space.id)}`}
                             >
                               <span className="lt-lines">
                                 <strong lang="und">{space.name}</strong>

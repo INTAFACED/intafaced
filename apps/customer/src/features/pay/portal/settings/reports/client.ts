@@ -5,6 +5,7 @@ import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import {
   PAY_MERCHANT_OPS_EXPORTS_CREATE,
   PAY_MERCHANT_OPS_EXPORTS_DOWNLOAD,
+  PAY_MERCHANT_OPS_EXPORTS_EXPIRE,
   PAY_MERCHANT_OPS_EXPORTS_LIST,
   PAY_MERCHANT_OPS_TEAM_LIST,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
@@ -13,7 +14,7 @@ type ExportListInput = ProcedureInput<typeof PAY_MERCHANT_OPS_EXPORTS_LIST>;
 
 export type ExportFilter = { kind?: string; status?: string; from?: string; to?: string; search?: string };
 
-export const reportsApi = ({ mutate, mutateRecord, queryRecord }: SettingsBTools) => ({
+export const reportsApi = ({ mutateRecord, queryRecord }: SettingsBTools) => ({
   reportJobs: async (cursor: string | undefined, f: ExportFilter, signal?: AbortSignal) =>
     pagedResult(
       await queryRecord(
@@ -38,7 +39,7 @@ export const reportsApi = ({ mutate, mutateRecord, queryRecord }: SettingsBTools
     columns?: string[];
   }) => mutateRecord(PAY_MERCHANT_OPS_EXPORTS_CREATE, input),
   reportDownload: (jobId: string) => queryRecord(PAY_MERCHANT_OPS_EXPORTS_DOWNLOAD, { jobId }),
-  reportDelete: (jobId: string) => mutate('merchantOps.exports.expire', { jobId }, s.exportJobSchema),
+  reportDelete: (jobId: string) => mutateRecord(PAY_MERCHANT_OPS_EXPORTS_EXPIRE, { jobId }),
   /** Names for "requested by": the team list gives a label per person. */
   reportPeople: async (signal?: AbortSignal) => pagedResult(await queryRecord(PAY_MERCHANT_OPS_TEAM_LIST, { limit: 100 }, signal)),
 });

@@ -31,7 +31,7 @@ import https from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import type { Sql } from 'postgres';
 
-export const NOTIFY_ALERT_WEBHOOK_PORTS_UNSET = 'notify.alert_webhook_ports_unset' as const;
+const NOTIFY_ALERT_WEBHOOK_PORTS_UNSET = 'notify.alert_webhook_ports_unset' as const;
 
 export type AlertWebhookRefusal =
   | typeof NOTIFY_ALERT_WEBHOOK_PORTS_UNSET
@@ -84,8 +84,6 @@ export function webhookTestLoopback(raw: string | undefined, appEnv: string | un
   }
   return on;
 }
-
-// ── Addresses ────────────────────────────────────────────────────────────────
 
 const blocked = new BlockList();
 for (const [net, prefix] of [
@@ -175,7 +173,7 @@ function hostOf(url: URL): string {
  * The address this endpoint is posted to: every address its name resolves to must be allowed, so a name that answers with one
  * public and one private address is refused rather than raced. Throws `alert.webhook_private_address` or `.._unresolvable`.
  */
-export async function resolveAllowed(url: URL, policy: AlertWebhookPolicy, resolve: Resolve): Promise<{ address: string; family: 4 | 6 }> {
+async function resolveAllowed(url: URL, policy: AlertWebhookPolicy, resolve: Resolve): Promise<{ address: string; family: 4 | 6 }> {
   const host = hostOf(url);
   const literal = isIP(host);
   let addresses: readonly { address: string; family: number }[];
@@ -235,8 +233,6 @@ function isLoopbackHost(host: string): boolean {
   return family !== 0 && loopback.check(host, family === 4 ? 'ipv4' : 'ipv6');
 }
 
-// ── One attempt ──────────────────────────────────────────────────────────────
-
 /**
  * Why an attempt ended as it did. The page explains each one in words; the code is what is stored.
  *
@@ -270,7 +266,7 @@ export function causeOfStatus(status: number): WebhookCause {
   return 'refused';
 }
 
-export const isResendable = (cause: WebhookCause): boolean => cause === 'unavailable' || cause === 'unreachable';
+const isResendable = (cause: WebhookCause): boolean => cause === 'unavailable' || cause === 'unreachable';
 
 export type PostWebhook = (url: string, body: string, idempotencyKey: string) => Promise<{ status: number | null; cause: WebhookCause }>;
 
@@ -327,8 +323,6 @@ export function httpPostWebhook(policy: AlertWebhookPolicy, resolve: Resolve = s
     });
   };
 }
-
-// ── The delivery record ──────────────────────────────────────────────────────
 
 export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'failed';
 
@@ -505,8 +499,6 @@ export class PostgresAlertWebhookStore implements AlertWebhookStore {
     return rows.map(mapDelivery);
   }
 }
-
-// ── The worker ───────────────────────────────────────────────────────────────
 
 /** How often the worker looks for due deliveries. A constant: the owner sets the schedule, not the polling. */
 export const ALERT_WEBHOOK_TICK_MS = 1_000;

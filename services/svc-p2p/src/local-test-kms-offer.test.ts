@@ -14,6 +14,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { createP2pRouter } from './router.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * Offers and sealed instruments on the shared test database.
@@ -94,7 +95,7 @@ describe('local-test key: offers and sealed instruments', () => {
     await db.truncateAll();
     instruments = new InstrumentService(sql, { retentionDays: 30, keyProvider: key });
     bus = new MemoryEventBus('svc-p2p');
-    p2p = new P2pService(sql, new MemoryLedger(), bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(new MemoryLedger()), bus, {
       instruments,
       feeBps: 0,
       deadlines: {
@@ -239,7 +240,7 @@ describe('local-test key: offers and sealed instruments', () => {
   it('seals the trade snapshot and purgeExpiredSnapshots still clears it', async () => {
     await storeInstrument();
     const ledger = new MemoryLedger();
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 0,
       deadlines: {

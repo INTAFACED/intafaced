@@ -14,21 +14,22 @@ test('launch-desk leaves off what the launch desk does not use and keeps what it
   for (const name of PROFILES['launch-desk']) assert.equal(profileOff(name, desk), false, name);
   // Help works on the beta: a tester's request reaches the reports pass (#11218).
   assert.equal(profileOff('support', desk), false);
+  // Profit and loss works on the beta: its lot book and missing-cost list are svc-tax's (#11940).
+  assert.equal(profileOff('tax', desk), false);
+  // Agents (/agents*) and contract-escrow P2P (/p2p, /uc/order) are live on the beta (#12371).
+  assert.equal(profileOff('agents', desk), false);
+  assert.equal(profileOff('p2p', desk), false);
   for (const name of [
     'matching',
     'token',
-    'p2p',
     'academy',
     'market',
-    'agents',
     'blueprint',
     'quant',
     'execution',
-    'tax',
     'mining-pool',
     'dex',
     'campaigns',
-    'fix',
     'video-store',
     'invitation',
     'apex',
@@ -45,7 +46,7 @@ test('an unknown profile refuses, naming the ones there are', () => {
 });
 
 test("edge is told each off service's route, and only those", () => {
-  const upstreams = { IDENTITY_URL: 'identity', P2P_URL: 'p2p', BANK_URL: 'bank', DEX_URL: 'dex' };
-  assert.deepEqual(edgeUpstreamsOff(upstreams, desk), ['P2P_URL', 'DEX_URL']);
+  const upstreams = { IDENTITY_URL: 'identity', ACADEMY_URL: 'academy', BANK_URL: 'bank', DEX_URL: 'dex' };
+  assert.deepEqual(edgeUpstreamsOff(upstreams, desk), ['ACADEMY_URL', 'DEX_URL']);
   assert.deepEqual(edgeUpstreamsOff(upstreams, {}), []);
 });

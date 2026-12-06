@@ -1,11 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+
+// The venue header's email notice reads the session; a static render runs no effect, so identity is never asked.
+vi.mock('../../../features/session', async (actual) => ({
+  ...(await actual<typeof import('../../../features/session')>()),
+  useSession: () => ({ api: {}, userId: 'u1' }),
+}));
 import { OrdersTable } from '../../../features/trade/venue/VenueKit';
 import { builderApproved, requiredBuilderFeeBps } from '../../../features/trade/venue/VenueReview';
 import type { AsOf, OrderIntent, VenueMarket, VenueOrder, VenuePreview, VenueUp } from '../../../features/trade/venue-api';
+import { finishedSpotOrders } from './venue-order-reads';
 import { VenueReviewRows } from './VenueReviewRows';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
 import { WithdrawalLine } from './VenueAccountPanel';
+import { onVenuePriceRule } from '@intafaced/contracts/venue-price';
 import {
   deskTif,
   gtdClientId,
@@ -519,23 +527,52 @@ describe('an order the desk placed that filled (J-cex-spot-01 #8)', () => {
     reduceOnly: false,
   });
 
-  it('stays listed as the venue reads it, Filled, with nothing to cancel; an open one keeps Cancel', () => {
+  const rowsOf = (html: string) =>
+    [...html.matchAll(/<tr[^>]*data-client-order-id="(0x\w+)"[^>]*>(.*?)<\/tr>/g)].map((m) => ({ id: m[1], body: m[2]! }));
+  const open = (value: VenueOrder[]) => ({ value, asOf: '2026-11-12T00:00:00.000Z' }) as AsOf<VenueOrder[]>;
+
+  it('is listed as a finished order, Filled, with nothing to cancel; a cancelled one keeps Cancel again', () => {
     const html = renderToStaticMarkup(
       <OrdersTable
-        orders={{ value: [order('0xopen', 'open', '0', '60')], asOf: '2026-11-12T00:00:00.000Z' } as AsOf<VenueOrder[]>}
+        orders={null}
         test
         onCancel={() => undefined}
-        cancelled={[]}
-        filled={[order('0xdone', 'filled', '0.001', '0'), order('0xopen', 'filled', '0.001', '0'), order('0xpart', 'open', '0', '60')]}
+        finished={[order('0xdone', 'filled', '0.001', '0'), order('0xgone', 'canceled', '0', '0')]}
       />,
     );
-    const row = (id: string) => /<tr[^>]*data-client-order-id="(0x\w+)"[^>]*>(.*?)<\/tr>/g;
-    const rows = [...html.matchAll(row(''))].map((m) => ({ id: m[1], body: m[2] }));
-    // The open order once (its open record wins), the filled one once; a non-filled read-back is never listed here.
-    expect(rows.map((r) => r.id)).toEqual(['0xopen', '0xdone']);
-    expect(rows[1]!.body).toMatch(/data-cell="status"[^>]*><bdi>Filled<\/bdi>/);
-    expect(rows[1]!.body).not.toContain('<button');
-    expect(rows[0]!.body).toContain('Cancel');
+    expect(html).toContain('data-testid="venue-finished-orders"');
+    const rows = rowsOf(html);
+    expect(rows.map((r) => r.id)).toEqual(['0xdone', '0xgone']);
+    expect(rows[0]!.body).toMatch(/data-cell="status"[^>]*><bdi>Filled<\/bdi>/);
+    expect(rows[0]!.body).not.toContain('<button');
+    expect(rows[1]!.body).toContain('Cancel again');
+  });
+
+  it('only finished spot orders are kept, each once: no working order and no perpetual one (#13538)', () => {
+    const markets = [
+      { symbol: 'BTC-USDC', kind: 'spot' },
+      { symbol: 'BTC-PERP', kind: 'perpetual' },
+    ] as VenueMarket[];
+    const read = [
+      order('0xgone', 'canceled', '0', '0'),
+      order('0xdone', 'filled', '0.001', '0'),
+      order('0xdone', 'filled', '0.001', '0'),
+      order('0xpart', 'partially_filled', '0.0005', '30'),
+      { ...order('0xperp', 'filled', '0.001', '0'), symbol: 'BTC-PERP' },
+    ];
+    expect(finishedSpotOrders(read, markets).map((o) => o.venueClientOrderId)).toEqual(['0xgone', '0xdone']);
+  });
+
+  it('Open orders names an open perpetual order as one (#13538)', () => {
+    const html = renderToStaticMarkup(
+      <OrdersTable
+        orders={open([order('0xspot', 'open', '0', '60'), { ...order('0xperp', 'open', '0', '60'), symbol: 'BTC-PERP' }])}
+        test
+        onCancel={() => undefined}
+        isPerpetual={(symbol) => symbol === 'BTC-PERP'}
+      />,
+    );
+    expect(rowsOf(html).map((r) => r.body.includes('Perpetual'))).toEqual([false, true]);
   });
 });
 
@@ -599,5 +636,25 @@ describe('J-cex-spot-02: placing safely on the venue desk', () => {
     } finally {
       Object.defineProperty(globalThis, 'sessionStorage', { value: before, configurable: true });
     }
+  });
+});
+
+describe('a price the venue refuses for its significant figures is refused on the ticket', () => {
+  const CAPPED = { ...MARKET, tickSize: '0.001', priceSignificantFigures: 5 } as VenueMarket;
+  const buy = (price: string): TicketFields => ({ side: 'buy', type: 'limit', price, amount: '0.1' });
+  const venueTakes = (price: string) => onVenuePriceRule(price, CAPPED.tickSize, 'down') === price;
+
+  it('95000.001 is off the step at that price, as the venue says; 95001 and 9500.1 are on it', () => {
+    expect(venueTakes('95000.001')).toBe(false);
+    expect(ticketProblem(buy('95000.001'), CAPPED, null)).toBe('price_step');
+    expect(ticketProblem(buy('95001'), CAPPED, null)).toBeNull();
+    expect(ticketProblem(buy('95001.000'), CAPPED, null)).toBeNull();
+    expect(ticketProblem(buy('9500.1'), CAPPED, null)).toBeNull();
+    expect(ticketProblem(buy('9500.12'), CAPPED, null)).toBe('price_step');
+    expect(ticketProblem(buy('123456'), CAPPED, null)).toBeNull();
+  });
+
+  it('a market that publishes no cap keeps its tick alone', () => {
+    expect(ticketProblem(limitBuy, MARKET, null)).toBeNull();
   });
 });

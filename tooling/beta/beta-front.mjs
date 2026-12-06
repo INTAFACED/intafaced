@@ -23,10 +23,16 @@
  *     TEST addresses that start with it, so each person sees only the codes for the accounts they created (owner
  *     decision project-state#3903). No Access token, no mailbox. The tunnel already refused any request whose Access
  *     token its app did not sign (cloudflared's `originRequest.access`), so the token's email is read, not re-checked.
- *   - A sign-up (`auth.signUpStart`) from a viewer the Access token names, with any address but one of that viewer's
- *     TEST addresses (the token, or the token, a dot and more, at local-test.invalid), is refused here, before the stack
- *     sees it: no other address's code ever reaches the viewer's mailbox, and no other account is approved or funded
- *     (beta-invited.mjs invitedOwner). The refusal names the address to use and the mailbox (#11217).
+ *     A service token (the automated public walk's) names no email; it is the one walker viewer SERVICE_VIEWER (#11637).
+ *   - Every identity call a viewer the Access token names makes for their own account that names an address (sign-up,
+ *     code and password sign-in, the password reset, an email change: ADDRESS_CALLS, which the test checks against
+ *     svc-identity's router), with any address but one of that viewer's TEST addresses (the token, or the token, a dot
+ *     and more, at local-test.invalid), is refused here, before the stack sees it: no other address's code ever reaches
+ *     the viewer's mailbox, no other account is approved or funded (beta-invited.mjs invitedOwner), and nobody is told a
+ *     code is on its way that never comes. The refusal names the address to use and the mailbox (#11217, #11578).
+ *   - Refused before anything else (#12398): a viewer removed with `beta-host.mjs revoke`, a request whose raw path is
+ *     not its normal form (normalPath: Edge would forward another path than the one checked here), and the code-less
+ *     `auth.register` door (REFUSED_CALLS), so every sign-up takes the mailed code.
  * Only the public name and this front's own loopback names are served (DNS rebinding stays closed).
  *
  * While the beta updates (beta-host.mjs writes `updating` to its status file from before the checkout moves until the new
@@ -34,6 +40,14 @@
  * reads /__beta/state every 15 s through a script this front adds to the app's page, reloads onto it (#10299). The same
  * read names when the viewer's account was last approved or funded (`changed`), and the tab reloads once when that
  * moves, so a tester sees their new level and TEST funds with no sign-out (#11217).
+ *
+ * What a tester's trouble leaves behind (#12399), all on this machine, private: every identity call that answers 400 or
+ * more, signed out included (the edge's own line names only a signed-in account), and the front's own refusals, is one
+ * line in EVENTS_FILE by viewer, call name and typed code, never an address or a body; the same script sends each
+ * uncaught error and rejected promise of the app's own code to BEACON_PATH, logged there by viewer with its words (any
+ * address in them blanked) and the room it happened in. beta-testers.mjs reads that file and beta-reports.mjs files
+ * what a builder must fix. Every request a viewer makes marks them seen in SEEN_FILE, which the round counts, so a tester
+ * who signs in by passkey and never opens the mailbox holds the beta too.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -72,14 +86,29 @@ export function viewerToken(email) {
   return `${readable}-${createHash('sha256').update(e).digest('hex').slice(0, 10)}`;
 }
 
-/** The Access-verified viewer's token, from Cf-Access-Jwt-Assertion or the CF_Authorization cookie; null without one. */
+/**
+ * The viewer token of every Access service token (#11637): the automated public-link walk (project-state
+ * beta-public.mjs probe-open) gets in with a service token minted for that one run, whose Access token names no
+ * `email`, only the token's Client ID as `common_name`. One fixed token, not one per Client ID, so a later run's
+ * `trade` or `walk` (a new service token) still reads the device codes of the account an earlier run signed up. It
+ * starts with AGENTS_INVITE_PREFIX (beta-invited.mjs): the walk is the agents' own, so its wallets stay at the TEST
+ * provider (#11567). No email's token is this one: an email's readable part always holds its domain.
+ */
+const SERVICE_VIEWER = `zenyoda-service-walk-${createHash('sha256').update('beta-front service token').digest('hex').slice(0, 10)}`;
+
+/**
+ * The Access-verified viewer's token, from Cf-Access-Jwt-Assertion or the CF_Authorization cookie: a person's from
+ * their email, a service token's SERVICE_VIEWER; null without a token, or with one that names neither.
+ */
 export function viewerFromAccess(headers) {
   const fromCookie = /(?:^|;\s*)CF_Authorization=([^;]+)/i.exec(String(headers.cookie ?? ''))?.[1];
   const jwt = String(headers['cf-access-jwt-assertion'] ?? fromCookie ?? '');
   const payload = jwt.split('.')[1];
   if (!payload) return null;
   try {
-    return viewerToken(JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')).email);
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (claims?.email) return viewerToken(claims.email);
+    return typeof claims?.common_name === 'string' && claims.common_name.trim() ? SERVICE_VIEWER : null;
   } catch {
     return null;
   }
@@ -87,9 +116,61 @@ export function viewerFromAccess(headers) {
 
 /** The only domain a viewer's TEST addresses use (beta-invited.mjs INVITED_DOMAIN). */
 const TEST_DOMAIN = 'local-test.invalid';
-const SIGN_UP_PATH = '/api/identity/trpc/auth.signUpStart';
-/** The most of a sign-up body the front reads to check its address; a longer one is refused by size. */
-const SIGN_UP_MAX_BYTES = 16 * 1024;
+const IDENTITY_TRPC = '/api/identity/trpc/';
+/**
+ * Every svc-identity call a viewer makes for their own account that names an address, and how its refusal words it
+ * (beta-front.test.mjs reads svc-identity's router and fails when one is missing). Scoped and service calls name
+ * someone else (a payee search), not the viewer's own account, and are not here.
+ */
+export const ADDRESS_CALLS = Object.freeze({
+  'auth.signUpFinish': 'sign-up',
+  'auth.register': 'sign-up',
+  'auth.registerFounder': 'sign-up',
+  'auth.loginCodeRequest': 'code',
+  'auth.login': 'sign-in',
+  'webauthn.authOptions': 'sign-in',
+  'webauthn.authVerify': 'sign-in',
+  'auth.requestPasswordReset': 'other',
+  'auth.completePasswordReset': 'other',
+  'auth.requestHandleRecovery': 'other',
+  'mfaReset.start': 'other',
+  'accountAppeal.submitSignedOut': 'other',
+  'account.email.begin': 'other',
+  'waitlist.enroll': 'other',
+});
+/**
+ * Calls the front refuses outright, whoever asks (#12398): `auth.register` is the stack's code-less sign-up door, open on
+ * a dev stack (svc-identity `directRegister`), which the beta runs. A tester signs up through `auth.loginCodeRequest` and the
+ * mailed code; the beta's own tools reach the stack on its loopback port, never through this front.
+ */
+export const REFUSED_CALLS = Object.freeze(['auth.register']);
+const REGISTER_REFUSAL = JSON.stringify({
+  error: {
+    message: `On the beta, sign up on the sign-up page: its code arrives in your TEST mailbox, ${MAILBOX_URL}`,
+    code: -32600,
+    data: { code: 'beta.register_refused', httpStatus: 400 },
+  },
+});
+
+/**
+ * Whether a request's raw path is exactly the path the stack is sent after normalising (#12398): Edge reads the path
+ * with `new URL`, which removes `.` and `..` segments (their `%2e` forms too) and turns `\` into `/`, so a raw path that
+ * differs names one call to this front's checks and another to the stack. Such a request is refused, never forwarded.
+ */
+function normalPath(url) {
+  const raw = String(url ?? '').split(/[?#]/)[0];
+  if (!raw.startsWith('/')) return false;
+  try {
+    return new URL(raw, 'http://front.invalid').pathname === raw;
+  } catch {
+    return false;
+  }
+}
+
+/** The input fields, at any depth, that hold an address. An `identifier` with no @ is a handle, not an address. */
+export const ADDRESS_FIELDS = Object.freeze(['email', 'newEmail', 'identifier']);
+/** The most of a body the front reads to check its address; a longer one is refused by size. */
+const ADDRESS_CALL_MAX_BYTES = 16 * 1024;
 
 /** Whether `email` is one of `token`'s TEST addresses: the token, or the token, a dot and more, at local-test.invalid. */
 function viewerAddress(email, token) {
@@ -103,21 +184,73 @@ function viewerAddress(email, token) {
 }
 
 /**
- * The front's refusal of a sign-up body from `token`'s viewer, as the stack's tRPC refusals are shaped (the app shows
- * its message), or null when it may pass: a body that is not JSON, or names no email, is left to the stack to answer.
+ * The address-taking calls a request names, in order, or [] when it names none: a batch names each call it carries
+ * (`a,b?batch=1`), and a name is read decoded, as tRPC reads it.
  */
-function signUpRefusal(text, token) {
+function addressCallsOf(method, url) {
+  if (method !== 'POST') return [];
+  return identityCallsOf(url).filter((name) => name === 'unreadable' || Object.hasOwn(ADDRESS_CALLS, name));
+}
+
+/**
+ * Every identity tRPC call a request names, read decoded as tRPC reads it; ['unreadable'] when it cannot be read. The
+ * whole path is decoded before its prefix is read, so an escaped separator (`/api/identity%2Ftrpc/...`) names its calls too.
+ */
+function identityCallsOf(url) {
+  const [raw] = String(url ?? '').split('?');
+  let pathname;
+  try {
+    pathname = decodeURIComponent(raw);
+  } catch {
+    return raw.toLowerCase().includes('identity') ? ['unreadable'] : [];
+  }
+  if (!pathname.startsWith(IDENTITY_TRPC)) return [];
+  return pathname.slice(IDENTITY_TRPC.length).split(',');
+}
+
+/** Whether a request names a call the front refuses outright (REFUSED_CALLS). */
+const refusedCall = (url) => identityCallsOf(url).some((name) => REFUSED_CALLS.includes(name));
+
+/** Whether any address field anywhere in `input` names an address other than `token`'s TEST addresses. */
+function namesOtherAddress(input, token) {
+  if (!input || typeof input !== 'object') return false;
+  if (!Array.isArray(input) && input.channel === 'email' && input.email == null) return true;
+  return Object.entries(input).some(([key, value]) => {
+    if (ADDRESS_FIELDS.includes(key) && value != null) {
+      const handle = key === 'identifier' && typeof value === 'string' && !value.includes('@');
+      if (!handle && !viewerAddress(value, token)) return true;
+    }
+    return namesOtherAddress(value, token);
+  });
+}
+
+const REFUSAL_COPY = {
+  'sign-up': (token) =>
+    `On the beta, sign up with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+  code: (token) =>
+    `On the beta, sign in or sign up with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+  'sign-in': (token) =>
+    `On the beta, sign in with the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}) or your handle, not your own email. Your codes arrive only in your TEST mailbox, ${MAILBOX_URL}`,
+  other: (token) =>
+    `On the beta, use the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: every code and link arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+};
+
+/**
+ * The front's refusal of an address-taking call's body from `token`'s viewer, as the stack's tRPC refusals are shaped
+ * (the app shows its message), or null when it may pass. A body the front cannot read is refused too: the stack reads
+ * some bodies JSON.parse does not (a byte-order mark), so passing it on would let an address past the check.
+ */
+function addressRefusal(calls, text, token) {
   let input;
   try {
-    input = JSON.parse(text);
+    input = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
-    return null;
+    input = undefined;
   }
-  const email = input && typeof input === 'object' ? input.email : undefined;
-  if (input?.channel !== 'email' && email === undefined) return null;
-  if (viewerAddress(email, token)) return null;
-  const message = `On the beta, sign up with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`;
-  return JSON.stringify({ error: { message, code: -32600, data: { code: 'beta.signup_address_not_yours', httpStatus: 400 } } });
+  if (input !== undefined && !namesOtherAddress(input, token)) return null;
+  const kind = ADDRESS_CALLS[calls[0]] ?? 'other';
+  const code = kind === 'sign-up' ? 'beta.signup_address_not_yours' : 'beta.address_not_yours';
+  return JSON.stringify({ error: { message: REFUSAL_COPY[kind](token), code: -32600, data: { code, httpStatus: 400 } } });
 }
 
 function withoutAccessCookie(cookie) {
@@ -197,8 +330,125 @@ function refuse(res, status, body) {
 const STATUS_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'status.json');
 /** When each viewer's account was last approved or funded (beta-invited.mjs markChanged). */
 const CHANGED_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'changed.json');
+/** The invite list (beta-invited.mjs): its `revoked` tokens are testers removed with `beta-host.mjs revoke` (#12398). */
+const INVITED_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'invited.json');
 const STATE_PATH = '/__beta/state';
 const WATCH_PATH = '/__beta/watch.js';
+/** When the front last saw each viewer on any request (beta-invited.mjs readInvited `seen`); only the front writes it. */
+const SEEN_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'seen.json');
+/** The front's record of failed identity calls and app crashes, one JSON line each (beta-testers.mjs readFrontEvents). */
+const EVENTS_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'front-events.log');
+/** Where the app's page sends an uncaught error or rejected promise. */
+export const BEACON_PATH = '/__beta/error';
+/**
+ * The beta's closing question (project-state decision PR #4265; apps/customer BetaMoveQuestion.tsx): "Would you move your trading
+ * here?". A viewer's POST to ANSWER_PATH keeps their answer (yes, not-yet or no) and their why in ANSWERS_FILE, one per
+ * viewer, the newest; their GET reads it back. The why is the tester's own words: it stays in this private file on the
+ * box, never in an issue (beta-testers.mjs counts the answers).
+ */
+export const ANSWER_PATH = '/__beta/answer';
+const ANSWERS_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'answers.json');
+export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
+const WHY_MAX = 1000;
+/** The `msg` of each line in EVENTS_FILE. */
+export const FRONT_EVENT = Object.freeze({ identity: 'front.identity_failure', client: 'front.client_error' });
+/** A viewer's repeat request rewrites their seen time at most this often. */
+const SEEN_EVERY_MS = 10 * 60_000;
+/** EVENTS_FILE past this size moves to `.1` (one kept), so the record never fills the disk. */
+const EVENTS_MAX_BYTES = 5 * 1024 * 1024;
+const BEACON_MAX_BYTES = 4 * 1024;
+/** The most beacons one viewer is logged for per minute; past it they are answered 429 and dropped. */
+const BEACONS_PER_MINUTE = 20;
+const WORDS_MAX = 300;
+
+function writePrivate(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(value)}\n`, { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+/** Marks a viewer seen in `file`, at most once per SEEN_EVERY_MS each. The front is the file's only writer. */
+function seenRecorder(file) {
+  let doc = null;
+  return (token, now = Date.now()) => {
+    if (!token) return;
+    if (!doc) {
+      try {
+        doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+      } catch {}
+      if (!doc || typeof doc.tokens !== 'object' || doc.tokens === null)
+        doc = { kind: 'intafaced-beta-seen', label: 'TEST beta: when the front last saw each viewer', tokens: {} };
+    }
+    if (now - Date.parse(doc.tokens[token] ?? '') < SEEN_EVERY_MS) return;
+    doc.tokens[token] = new Date(now).toISOString();
+    try {
+      writePrivate(file, doc);
+    } catch {}
+  };
+}
+
+/** Appends one event line to `file`, privately; a record, never a gate: a failed write changes no reply. */
+function eventLogger(file) {
+  return (event) => {
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      if ((fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0) > EVENTS_MAX_BYTES) fs.renameSync(file, `${file}.1`);
+      fs.appendFileSync(file, `${JSON.stringify({ time: Date.now(), ...event })}\n`, { mode: 0o600 });
+    } catch {}
+  };
+}
+
+/**
+ * Words with every address blanked, and every run that may be a secret (a code of 6 or more digits, a token, a session
+ * id or key: 16 or more hex, base64 or base64url characters, a digit among them, so a long error name stays), on one line, cut to WORDS_MAX: they go into public issues.
+ */
+const blanked = (text) =>
+  String(text ?? '')
+    .replace(/[^\s@<>"'`]+@[^\s@<>"'`]+/g, '<address>')
+    .replace(/(?=[A-Za-z+/_=-]*\d)[A-Za-z0-9+/_=-]{16,}/g, '<secret>')
+    .replace(/\d{6,}/g, '<code>')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, WORDS_MAX);
+
+/** The room a page path names: its first segment only, never a query, an id or a handle further on. */
+const roomOf = (where) =>
+  `/${
+    String(where ?? '')
+      .split(/[?#]/)[0]
+      .split('/')
+      .filter(Boolean)[0] ?? ''
+  }`;
+
+/** The typed code a tRPC error reply names (one call or a batch), as the edge reads it (svc-edge replyErrorCode); else null. */
+function errorCodeOf(text) {
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  for (const one of [].concat(body)) {
+    const data = one?.error?.data ?? one?.error?.json?.data;
+    const code = [data?.cause?.code, data?.intafacedCode, data?.appCode, data?.code, one?.code].find(
+      (c) => typeof c === 'string' && /^[\w.-]{1,80}$/.test(c),
+    );
+    if (code) return code;
+  }
+  return null;
+}
+
+/** The identity calls a request names, joined as tRPC names them (`a,b` for a batch), never its query; null for others. */
+function identityCallOf(url) {
+  const [pathname] = String(url ?? '').split('?');
+  if (!pathname.startsWith(IDENTITY_TRPC)) return null;
+  try {
+    return decodeURIComponent(pathname.slice(IDENTITY_TRPC.length)).slice(0, 200);
+  } catch {
+    return 'unreadable';
+  }
+}
 
 /**
  * What a tester is shown instead of the app, from the status file: 'updating' while a round moves the stack to main or
@@ -240,7 +490,12 @@ p{color:#a2a2ac;margin:0}.dot{display:inline-block;width:.5rem;height:.5rem;bord
  * reloads once when the viewer's account is approved or funded (`changed`, #11217), so the app reads the new level and
  * balance with no sign-out. The first answer, read at once, is the page's own; only a later, different one reloads.
  */
-export const WATCH_SCRIPT = `(()=>{let seen;const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n`;
+export const WATCH_SCRIPT =
+  `(()=>{let seen;const look=async()=>{try{const s=await(await fetch('${STATE_PATH}',{cache:'no-store'})).json();if(s.hold){clearInterval(t);location.reload();return}if(seen===undefined)seen=s.changed??null;else if((s.changed??null)!==seen){clearInterval(t);location.reload()}}catch{}};const t=setInterval(look,15000);look()})();\n` +
+  // Each uncaught error and rejected promise of the app's own code (not an extension's), at most 5 a page (#12399).
+  `(()=>{if(typeof addEventListener!=='function')return;let sent=0;const report=(kind,message)=>{if(sent>=5)return;sent++;try{navigator.sendBeacon('${BEACON_PATH}',JSON.stringify({kind,message:String(message).slice(0,${WORDS_MAX}),where:location.pathname}))}catch{}};` +
+  `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
+  `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n`;
 
 /** The app's HTML with the watch script added in its head; anything else unchanged (null). */
 function withWatch(html) {
@@ -277,14 +532,138 @@ function statusReader(file, cacheMs) {
   };
 }
 
-export function frontApp({ upstream = APP.upstream, statusFile = STATUS_FILE, changedFile = CHANGED_FILE, cacheMs = 1000 } = {}) {
+/** The answers file, or an empty one. */
+export function readAnswers(file = ANSWERS_FILE) {
+  try {
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (doc && typeof doc.viewers === 'object' && doc.viewers !== null) return doc;
+  } catch {}
+  return { kind: 'intafaced-beta-answers', label: 'TEST beta: each viewer\'s answer to "Would you move your trading here?"', viewers: {} };
+}
+
+/** An answer's body as `{ answer, why }`, or null when it names no known answer. */
+function answerOf(text) {
+  let b;
+  try {
+    b = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!b || typeof b !== 'object' || !MOVE_ANSWERS.includes(b.answer)) return null;
+  return {
+    answer: b.answer,
+    why: String(b.why ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, WHY_MAX),
+  };
+}
+
+const REVOKED_COPY = 'Your beta invite was removed. Ask the person who invited you if you think this is a mistake.';
+const ODD_PATH_COPY = 'refused: the request path is not in its normal form (no "." or ".." segments, no backslashes)';
+
+/** The beacon's body as one event line, or null when it is not a JSON object. */
+function beaconEvent(text, viewer) {
+  let b;
+  try {
+    b = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
+  return {
+    msg: FRONT_EVENT.client,
+    viewer,
+    kind: b.kind === 'rejection' ? 'rejection' : 'error',
+    message: blanked(b.message),
+    where: roomOf(b.where),
+  };
+}
+
+export function frontApp({
+  upstream = APP.upstream,
+  statusFile = STATUS_FILE,
+  changedFile = CHANGED_FILE,
+  invitedFile = INVITED_FILE,
+  cacheMs = 1000,
+  eventsFile = EVENTS_FILE,
+  seenFile = SEEN_FILE,
+  answersFile = ANSWERS_FILE,
+} = {}) {
   const status = statusReader(statusFile, cacheMs);
   const changes = statusReader(changedFile, cacheMs);
+  const invited = statusReader(invitedFile, cacheMs);
+  const markSeen = seenRecorder(seenFile);
+  const record = eventLogger(eventsFile);
+  const beacons = new Map();
+  /** Why the front refuses this request before reading it further, or null: a removed tester, an odd path, a refused call. */
+  const refusalOf = (req) => {
+    const viewer = viewerFromAccess(req.headers);
+    if (viewer && Object.hasOwn(invited()?.revoked ?? {}, viewer)) return [403, 'text/plain; charset=utf-8', REVOKED_COPY];
+    if (!normalPath(req.url)) return [400, 'text/plain; charset=utf-8', ODD_PATH_COPY];
+    if (refusedCall(req.url)) return [400, 'application/json; charset=utf-8', REGISTER_REFUSAL];
+    return null;
+  };
   const server = http.createServer((req, res) => {
     if (!APP_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
+    const refused = refusalOf(req);
+    if (refused) {
+      req.resume();
+      return send(res, ...refused);
+    }
     const pathname = String(req.url ?? '').split('?')[0];
+    const who = viewerFromAccess(req.headers);
+    markSeen(who);
+    if (pathname === BEACON_PATH && req.method === 'POST') {
+      if (!who) return refuse(res, 403, 'no viewer');
+      const minute = Math.floor(Date.now() / 60_000);
+      const count = beacons.get(who)?.minute === minute ? beacons.get(who).count + 1 : 1;
+      beacons.set(who, { minute, count });
+      if (count > BEACONS_PER_MINUTE) return void (req.resume(), refuse(res, 429, 'too many'));
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => {
+        size += c.length;
+        if (size <= BEACON_MAX_BYTES) chunks.push(c);
+      });
+      return void req.on('end', () => {
+        if (size > BEACON_MAX_BYTES) return refuse(res, 413, 'request too large');
+        const event = beaconEvent(Buffer.concat(chunks).toString('utf8'), who);
+        if (!event) return refuse(res, 400, 'not a report');
+        record(event);
+        res.writeHead(204, { 'cache-control': 'no-store' });
+        res.end();
+      });
+    }
+    if (pathname === ANSWER_PATH) {
+      if (!who) return void (req.resume(), refuse(res, 403, 'no viewer'));
+      if (req.method === 'GET') {
+        const kept = readAnswers(answersFile).viewers[who] ?? { answer: null };
+        return send(res, 200, 'application/json; charset=utf-8', JSON.stringify(kept));
+      }
+      if (req.method !== 'POST') return void (req.resume(), refuse(res, 405, 'GET or POST'));
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => {
+        size += c.length;
+        if (size <= BEACON_MAX_BYTES) chunks.push(c);
+      });
+      return void req.on('end', () => {
+        if (size > BEACON_MAX_BYTES) return refuse(res, 413, 'request too large');
+        const answer = answerOf(Buffer.concat(chunks).toString('utf8'));
+        if (!answer) return refuse(res, 400, 'not an answer');
+        const doc = readAnswers(answersFile);
+        doc.viewers[who] = { ...answer, at: new Date().toISOString() };
+        try {
+          writePrivate(answersFile, doc);
+        } catch {
+          return refuse(res, 500, 'answer not kept');
+        }
+        send(res, 200, 'application/json; charset=utf-8', JSON.stringify(doc.viewers[who]));
+      });
+    }
     if (pathname === STATE_PATH) {
-      const viewer = viewerFromAccess(req.headers);
+      const viewer = who;
       const changed = (viewer && changes()?.tokens?.[viewer]) || null;
       return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed }));
     }
@@ -292,7 +671,10 @@ export function frontApp({ upstream = APP.upstream, statusFile = STATUS_FILE, ch
     const page = wantsPage(req);
     const hold = holdOf(status());
     if (page && hold) return sendHold(req, res, hold);
-    const viewer = req.method === 'POST' && pathname === SIGN_UP_PATH ? viewerFromAccess(req.headers) : null;
+    const calls = addressCallsOf(req.method, req.url);
+    const viewer = calls.length > 0 ? who : null;
+    const identityCall = who ? identityCallOf(req.url) : null;
+    const failed = (status, code) => record({ msg: FRONT_EVENT.identity, viewer: who, call: identityCall, status, code });
     const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress });
     if (page) delete headers['accept-encoding']; // the page comes back plain, so the watch script can be added
     const forward = () => {
@@ -303,6 +685,18 @@ export function frontApp({ upstream = APP.upstream, statusFile = STATUS_FILE, ch
           ur.statusCode === 200 &&
           /^text\/html\b/i.test(String(ur.headers['content-type'] ?? '')) &&
           !ur.headers['content-encoding'];
+        if (identityCall && (ur.statusCode ?? 502) >= 400) {
+          // A failed identity call, signed in or out: its typed code, read from the reply as it passes, is recorded.
+          const seenBytes = [];
+          let size = 0;
+          ur.on('data', (c) => {
+            size += c.length;
+            if (size <= ADDRESS_CALL_MAX_BYTES) seenBytes.push(c);
+          });
+          ur.on('end', () =>
+            failed(ur.statusCode, size <= ADDRESS_CALL_MAX_BYTES ? errorCodeOf(Buffer.concat(seenBytes).toString('utf8')) : null),
+          );
+        }
         if (!html) {
           res.writeHead(ur.statusCode ?? 502, out);
           return void ur.pipe(res);
@@ -318,24 +712,29 @@ export function frontApp({ upstream = APP.upstream, statusFile = STATUS_FILE, ch
         });
       });
       up.on('error', () => {
+        if (identityCall) failed(502, 'beta.app_unreachable');
         if (res.headersSent) return res.destroy();
         return page ? sendHold(req, res, 'closed') : refuse(res, 502, 'beta app unreachable');
       });
       return up;
     };
     if (!viewer) return void req.pipe(forward());
-    // A viewer's sign-up: read the body whole, check its address, then send it on unchanged or refuse it here.
+    // A viewer's address-taking call: read the body whole, check its addresses, then send it on unchanged or refuse it.
     const chunks = [];
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size <= SIGN_UP_MAX_BYTES) chunks.push(c);
+      if (size <= ADDRESS_CALL_MAX_BYTES) chunks.push(c);
     });
     req.on('end', () => {
-      if (size > SIGN_UP_MAX_BYTES) return refuse(res, 413, 'sign-up too large');
+      if (size > ADDRESS_CALL_MAX_BYTES) {
+        failed(413, 'beta.request_too_large');
+        return refuse(res, 413, 'request too large');
+      }
       const body = Buffer.concat(chunks);
-      const refusal = signUpRefusal(body.toString('utf8'), viewer);
+      const refusal = addressRefusal(calls, body.toString('utf8'), viewer);
       if (!refusal) return void forward().end(body);
+      failed(400, errorCodeOf(refusal));
       send(res, 400, 'application/json; charset=utf-8', refusal);
     });
   });
@@ -343,6 +742,7 @@ export function frontApp({ upstream = APP.upstream, statusFile = STATUS_FILE, ch
     socket.on('error', () => socket.destroy());
     if (!APP_HOSTS.has(req.headers.host ?? ''))
       return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    if (refusalOf(req)) return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     const upSocket = net.connect(upstream, '127.0.0.1', () => {
       const headers = appRequestHeaders(req.headers, { upgrade: true, peer: req.socket.remoteAddress });
       const lines = [`${req.method} ${req.url} HTTP/1.1`];
@@ -360,7 +760,7 @@ export function frontApp({ upstream = APP.upstream, statusFile = STATUS_FILE, ch
 
 const LOOPBACK_ORIGIN_RE = /http:\/\/(?:localhost|127\.0\.0\.1):6210/g;
 
-function frontMail() {
+export function frontMail({ upstream = MAIL.upstream } = {}) {
   return http.createServer((req, res) => {
     if (!MAIL_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
     const viewer = viewerFromAccess(req.headers);
@@ -378,7 +778,7 @@ function frontMail() {
       if (c) headers.cookie = c;
       else delete headers.cookie;
     }
-    const up = http.request({ host: '127.0.0.1', port: MAIL.upstream, method: req.method, path: req.url, headers }, (ur) => {
+    const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
       const out = responseHeaders(ur);
       const html = /^text\/html\b/i.test(String(ur.headers['content-type'] ?? '')) && !ur.headers['content-encoding'];
       if (!html) {
