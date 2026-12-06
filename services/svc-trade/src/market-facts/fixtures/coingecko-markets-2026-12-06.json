@@ -1,0 +1,52 @@
+[
+  {
+    "id": "bitcoin",
+    "symbol": "btc",
+    "name": "Bitcoin",
+    "market_cap": 869813279979,
+    "circulating_supply": 20119925,
+    "total_supply": 20119925,
+    "max_supply": 21000000,
+    "last_updated": "2026-12-06T00:36:52.000Z"
+  },
+  {
+    "id": "ethereum",
+    "symbol": "eth",
+    "name": "Ethereum",
+    "market_cap": 163773082087,
+    "circulating_supply": 122277553.08647557,
+    "total_supply": 122277553.08647557,
+    "max_supply": null,
+    "last_updated": "2026-12-06T00:36:52.000Z"
+  },
+  {
+    "id": "solana",
+    "symbol": "sol",
+    "name": "Solana",
+    "market_cap": 34052436738,
+    "circulating_supply": 593057074.0225887,
+    "total_supply": 638771010.2265097,
+    "max_supply": null,
+    "last_updated": "2026-12-06T00:36:52.000Z"
+  },
+  {
+    "id": "hyperliquid",
+    "symbol": "hype",
+    "name": "Hyperliquid",
+    "market_cap": 14146827161,
+    "circulating_supply": 237593997.59616256,
+    "total_supply": 949725456.1361625,
+    "max_supply": 1000000000,
+    "last_updated": "2026-12-06T00:36:52.000Z"
+  },
+  {
+    "id": "pepe",
+    "symbol": "pepe",
+    "name": "Pepe",
+    "market_cap": 1273410472,
+    "circulating_supply": 420690000000000,
+    "total_supply": 420690000000000,
+    "max_supply": 420690000000000,
+    "last_updated": "2026-12-06T00:36:52.000Z"
+  }
+]

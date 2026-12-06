@@ -41,6 +41,7 @@ import {
   keepsDraft,
   ReadBack,
   useVenueApi,
+  partialEnd,
   word,
   type ActionResult,
   type RunAction,
@@ -206,6 +207,7 @@ export function Blotter({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const narrowed = usePanelMarket();
   const positions = onMarket(account.positions.data, narrowed?.symbol);
+  const shownOrders = onMarket(account.openOrders.data, narrowed?.symbol);
   const v = venueCopy.useCopy().t;
   const headKeys = usePanelKeys();
   const venuesKey = desk.allVenues ? (
@@ -274,7 +276,7 @@ export function Blotter({
       ) : tab === 'orders' ? (
         <>
           <OrdersTable
-            orders={onMarket(account.openOrders.data, narrowed?.symbol)}
+            orders={shownOrders}
             test={status.test}
             hidden={hideBalances}
             tagOf={tagOf}
@@ -318,7 +320,7 @@ export function Blotter({
             run={run}
             spotOnly={false}
             labelOf={tagOf}
-            selected={open.filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
+            selected={(shownOrders?.value ?? []).filter((o) => o.venueClientOrderId && selected.has(o.venueClientOrderId))}
             onDone={() => {
               setSelected(new Set());
               account.reload();
@@ -404,6 +406,7 @@ function PositionsTable({
   const closeOf = (row: VenuePosition) => (
     <CloseControl
       position={row}
+      figuresAsOf={positions?.asOf ?? null}
       market={marketOf(row.symbol)}
       owner={owner}
       run={run}
@@ -478,14 +481,14 @@ function PositionsTable({
       key: 'mark',
       label: t('Mark'),
       align: 'end',
-      cell: (row) => row.markPrice,
+      cell: (row) => <MarketPrice value={row.markPrice} tick={tickOf(row.symbol)} />,
       cellMarks: () => ({ 'data-cell': 'mark' }),
     },
     {
       key: 'entry',
       label: t('Average price'),
       align: 'end',
-      cell: (row) => shown(row.entryPrice),
+      cell: (row) => <MarketPrice value={row.entryPrice} tick={tickOf(row.symbol)} hide={shown} />,
       cellMarks: () => ({ 'data-cell': 'entry' }),
     },
     {
@@ -521,7 +524,9 @@ function PositionsTable({
       key: 'liquidation',
       label: t('Liquidation price'),
       align: 'end',
-      cell: (row) => <Known value={row.liquidationPrice} render={shown} />,
+      cell: (row) => (
+        <Known value={row.liquidationPrice} render={(value) => <MarketPrice value={value} tick={tickOf(row.symbol)} hide={shown} />} />
+      ),
       cellMarks: () => ({ 'data-cell': 'liquidation' }),
     },
     { key: 'keys', label: '', cell: keysOf, cellMarks: () => ({ 'data-cell': 'keys' }) },
@@ -580,6 +585,16 @@ function PositionsTable({
   );
 }
 
+/**
+ * A price on a position's row at its market's own digits, the venue's exact figure on hover (J-derivatives-01 #9). `hide`
+ * is privacy mode's mask: while it masks, the exact figure is not on hover either.
+ */
+function MarketPrice({ value, tick, hide }: { value: string; tick: string | null; hide?: (text: string) => string }) {
+  const text = fmtPrice(value, tick);
+  const seen = hide ? hide(text) : text;
+  return <span title={seen === text ? value : undefined}>{seen}</span>;
+}
+
 /** The last trade the venue publishes for a contract; a dash where it publishes none (a perpetual's ticker has no last print). */
 function LastPrice({ symbol, tick }: { symbol: string; tick: string | null }) {
   const read = useVenueTickers();
@@ -604,6 +619,12 @@ const POSITION_SORT: DeskColumnKeys<VenuePosition> = {
   liquidation: { type: 'decimal', value: (row) => (row.liquidationPrice.known ? row.liquidationPrice.value : null) },
 };
 
+/**
+ * How long a close waits in all for the venue's request limit before its review opens from the last figures instead:
+ * longer than one hold the venue names (a few seconds), far shorter than a trader should wait with a position open.
+ */
+const CLOSE_HOLD_WAIT_MAX_MS = 15_000;
+
 function closePart(percent: string): number | null {
   if (!/^\d+$/.test(percent.trim())) return null;
   const part = Number(percent);
@@ -616,9 +637,12 @@ function closePart(percent: string): number | null {
  * every order passes before it is sent). The id is held until the venue answers definitely, so a double press or a lost
  * answer is the same close, sent once: an answer that is not definite is read back by its client id and Close waits for
  * it. After a definite answer (filled, or a refused or cancelled IOC) the next press is a new close with a new id.
+ * Closing never needs a fresh read it can't get: when the venue's request limit still holds its reads after
+ * `CLOSE_HOLD_WAIT_MAX_MS`, the review opens from the last figures, marked with their time, its fees not known.
  */
 function CloseControl({
   position,
+  figuresAsOf,
   market,
   owner,
   run,
@@ -626,6 +650,8 @@ function CloseControl({
   onDone,
 }: {
   position: VenuePosition;
+  /** When the position's figures were read: the time a review from the last figures is marked with. */
+  figuresAsOf: string | null;
   /** The position's own contract; null while the venue's list does not name it, and then nothing is sent. */
   market: VenueMarket | null;
   owner: string;
@@ -640,7 +666,13 @@ function CloseControl({
   const [percent, setPercent] = useState('40');
   const part = closePart(percent);
   const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
-  const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview>; asset: string; quote: string } | null>(null);
+  const [review, setReview] = useState<{
+    intent: OrderIntent;
+    /** svc-trade's preview; null when the venue's request limit held it, and the review is from the last figures. */
+    preview: AsOf<VenuePreview> | null;
+    asset: string;
+    quote: string;
+  } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
   const waitStop = useRef<AbortController | null>(null);
@@ -690,12 +722,12 @@ function CloseControl({
     waitStop.current?.abort();
     const stop = new AbortController();
     waitStop.current = stop;
-    const preview = await venue.preview(owner, intent, { onWait: setWaiting, signal: stop.signal });
+    const preview = await venue.preview(owner, intent, { onWait: setWaiting, signal: stop.signal, maxMs: CLOSE_HOLD_WAIT_MAX_MS });
     if (stop.signal.aborted) return;
     setWaiting(null);
-    if (!preview.ok)
-      return setProblem(heldReadSeconds(preview) !== null ? t('Close still waiting') : t('Close refused', { detail: preview.message }));
-    setReview({ intent, preview: preview.data, asset: market.baseAsset, quote: market.quoteAsset });
+    const held = !preview.ok && heldReadSeconds(preview) !== null;
+    if (!preview.ok && !held) return setProblem(t('Close refused', { detail: preview.message }));
+    setReview({ intent, preview: preview.ok ? preview.data : null, asset: market.baseAsset, quote: market.quoteAsset });
   }
 
   async function confirm() {
@@ -709,8 +741,8 @@ function CloseControl({
     onDone();
   }
 
-  const fee = (value: AsOf<VenuePreview>['value']['venueFee']) =>
-    value.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
+  const fee = (value: AsOf<VenuePreview>['value']['venueFee'] | undefined) =>
+    value?.known ? `${shown(displayAmount(value.value.amount))} ${value.value.asset}` : v('Not known');
 
   return (
     <div className="lt-stack" data-testid="venue-close" ref={leaves}>
@@ -765,17 +797,22 @@ function CloseControl({
               <div>
                 <dt>{v('Venue fee')}</dt>
                 <dd className="lt-num" data-line="venue-fee">
-                  {fee(review.preview.value.venueFee)}
+                  {fee(review.preview?.value.venueFee)}
                 </dd>
               </div>
               <div>
                 <dt>{v('Our builder fee')}</dt>
                 <dd className="lt-num" data-line="builder-fee">
-                  {fee(review.preview.value.builderFee)}
+                  {fee(review.preview?.value.builderFee)}
                 </dd>
               </div>
             </dl>
-            <AsOfLine asOf={review.preview.asOf} />
+            {review.preview ? null : (
+              <p className="lt-quiet" role="status" data-testid="venue-close-last-figures">
+                {t('Close review last figures')}
+              </p>
+            )}
+            <AsOfLine asOf={review.preview ? review.preview.asOf : figuresAsOf} />
             <p className="lt-quiet">{t('Close review note')}</p>
             <div className="lt-actions">
               <Button tone="secondary" onClick={() => setReview(null)}>
@@ -980,7 +1017,10 @@ export function RecentOrders({
           {
             key: 'status',
             label: v('Status'),
-            cell: (r) => word(v, 'status', r.order.status),
+            cell: (r) => {
+              const part = partialEnd(r.order);
+              return part ? v('Status part filled', { unfilled: shown(displayAmount(part.unfilled)) }) : word(v, 'status', r.order.status);
+            },
             cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
           },
           {

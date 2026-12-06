@@ -33,6 +33,7 @@ import {
   type ConvertQuote,
 } from '../../../features/trade/venue-convert-api';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
+import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import {
   BalancesPanel,
   TestMark,
@@ -153,6 +154,7 @@ export function VenueConvertRoom({
       form: (
         <div data-testid="cvt-card" className="lt-stack" data-mode="venue">
           <KitState kind="error" title={t('Venue unavailable')} onRetry={mode.reload} retryLabel={ct('Retry')} />
+          <VenueReconnecting mode={mode} />
         </div>
       ),
       side: null,
@@ -289,6 +291,7 @@ function VenueCard({
   const now = useNow(500);
   const sending = useRef(false);
   const limitKey = useRef<string | null>(null);
+  const priceTurn = useRef(0);
   const venue = useVenueApi();
 
   if (!chosen)
@@ -337,6 +340,7 @@ function VenueCard({
     });
 
   function reset() {
+    priceTurn.current += 1;
     setQuote({ state: 'idle' });
     setReviewing(false);
     setMessage(null);
@@ -357,9 +361,11 @@ function VenueCard({
 
   async function getPrice(): Promise<ConvertQuote | null> {
     if (!ready) return null;
+    const turn = ++priceTurn.current;
     setQuote({ state: 'asking' });
     setMessage(null);
     const answer = await convert.quote({ owner, from, to, amount: formatAmount(typed!), quoteKey: `cq-${draftId()}` });
+    if (priceTurn.current !== turn) return null;
     if (!answer.ok) {
       setQuote({ state: 'refused', detail: answer.message });
       return null;

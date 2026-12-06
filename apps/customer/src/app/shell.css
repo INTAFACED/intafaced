@@ -372,8 +372,9 @@
     color: var(--lit-text-2);
   }
 
-  /* Old screens inside the new shell */
-  .legacy-room {
+  /* Old screens inside the new shell, and rooms that left the old element sheet */
+  .legacy-room,
+  .desk-room {
     min-inline-size: 0;
   }
 
@@ -392,6 +393,16 @@
     color: var(--lit-text-1);
     font-size: var(--lit-type-micro-size);
     line-height: var(--lit-type-micro-line);
+  }
+  /* A blocked room: what it waits for, above the room (its feature row's reason) */
+  .room-blocker {
+    margin: var(--if-space-2) var(--if-space-6) 0;
+    padding: var(--if-space-1-5) var(--if-space-3);
+    overflow-wrap: anywhere;
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--if-space-1);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-label-size);
   }
   .tb-dev {
     max-inline-size: calc(var(--if-space-1) * 306);

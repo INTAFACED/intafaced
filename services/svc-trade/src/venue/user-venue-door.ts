@@ -69,6 +69,7 @@ import {
   triggerChangeRule,
   type VenueOrderType,
   VENUE_ORDER_FINAL,
+  withdrawalAssetOf,
 } from '@intafaced/venue-contracts';
 import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
@@ -384,6 +385,8 @@ export type UserVenueDoorCode =
   | 'trade.venue_session_signed_out'
   | 'trade.venue_own_key_misused'
   | 'trade.venue_sub_account_not_own'
+  | 'trade.venue_send_not_own'
+  | 'trade.pq_account_check_unavailable'
   // J-derivatives-12 #4 #5: the eligibility level for the venue's perpetuals (venue-eligibility.ts), and the builder-fee read.
   | 'trade.venue_eligibility_level_unset'
   | 'trade.venue_eligibility_level_insufficient'
@@ -449,6 +452,12 @@ export interface PrepareOptions extends DoorCaller {
    * owner's agent bound, own-agent-trading.ts): the owner's spot protection is not applied.
    */
   readonly ownWorstPrice?: boolean;
+  /**
+   * Set only by a stop move (protections.ts `create` with `replaces`): the venue's client id of the resting stop or take
+   * profit the new one replaces, checked there as resting, of the same role, symbol and side. The one-whole-close rule
+   * judges the new one without it, as it judges a `replace_order`.
+   */
+  readonly replacesClose?: string;
 }
 
 export class UserVenueDoorError extends Error {
@@ -498,6 +507,12 @@ const ORDER_RETRY_INFIX = ':retry:';
  */
 const cancelNotTaken = (row: StoredVenueAction): boolean =>
   row.signature !== null && !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
+/**
+ * A move of a stop or take profit the venue definitely answered: that move is done. The next press to the same trigger
+ * (a stop dragged away and back) is a new move under its own try, never the old one replayed while the venue holds
+ * another trigger. An unsigned or unanswered move is still the same action, sent at most once.
+ */
+const moveAnswered = (row: StoredVenueAction): boolean => row.signature !== null && row.lastOutcome?.definite === true;
 /**
  * A press by the person, not one of our own senders (an agent account, a live run, Convert, the protection engine), which
  * prepare and submit a cancel under the key they chose and read its stored answer themselves.
@@ -753,6 +768,11 @@ export interface UserVenueDoorDeps {
    * stops), before the venue is asked or anything is stored. Outside APP_ENV dev/test, an absent gate fails closed.
    */
   readonly walletConnection?: VenueWalletConnectionGate;
+  /**
+   * svc-protocol's answer to which post-quantum account a wallet owns: a `usd_send` goes only there (J-wallet-27 #3).
+   * Separate from `walletConnection`, so the send's check is on wherever svc-protocol is reachable; absent, every send refuses.
+   */
+  readonly pqAccounts?: Pick<VenueWalletConnectionGate, 'ownPqAccount'>;
 }
 
 /**
@@ -2413,10 +2433,14 @@ export class UserVenueDoor {
    * together; a part one doesn't count. A new resting order that would close the whole position is refused when a
    * whole-position order of its own role already rests, and a resting whole close that is neither (a reduce-only limit)
    * is refused when both rest. An immediate close (IOC, a market close) is never refused here: it rests nothing. A
-   * replacement is judged without the order it replaces. In a batch, each order is judged as if the batch's earlier
+   * replacement, or a stop move's new stop (`replacesClose`), is judged without the order it replaces. In a batch, each order is judged as if the batch's earlier
    * orders already rest beside what the venue holds. Nothing is prepared or stored when refused.
    */
-  private async assertOneWholeClose(venue: UserVenue, account: UserVenueAccount, intent: VenueIntent): Promise<void> {
+  private async assertOneWholeClose(
+    venue: UserVenue,
+    account: UserVenueAccount,
+    { intent, replacesClose }: { intent: VenueIntent; replacesClose: string | null },
+  ): Promise<void> {
     const orders =
       intent.kind === 'place_order'
         ? [intent]
@@ -2442,7 +2466,7 @@ export class UserVenueDoor {
       // Closing only: the order is on the other side of the position, and covers all of it.
       if (!position || (position.side === 'long') === (order.side === 'buy') || order.amount < position.size) continue;
       resting ??= (await venue.openOrders(account)).value;
-      const replaced = intent.kind === 'replace_order' ? intent.venueClientOrderId : null;
+      const replaced = intent.kind === 'replace_order' ? intent.venueClientOrderId : replacesClose;
       const whole = resting.filter(
         (o) =>
           o.symbol === order.symbol &&
@@ -2484,6 +2508,7 @@ export class UserVenueDoor {
     if (intent.kind === 'place_order') key = intent.clientOrderKey;
     else if (intent.kind === 'place_orders') key = intent.actionKey;
     else if (intent.kind === 'withdraw') key = intent.withdrawalKey;
+    else if (intent.kind === 'usd_send') key = intent.sendKey;
     else if (intent.kind === 'cancel_order') key = actionKey ?? `cancel:${intent.clientOrderKey}`;
     else if (intent.kind === 'sub_account_transfer' || intent.kind === 'market_margin_transfer') key = intent.moveKey;
     else if (intent.kind === 'create_sub_account') key = intent.subAccountKey;
@@ -2507,6 +2532,31 @@ export class UserVenueDoor {
       );
     }
     return k;
+  }
+
+  /** The send's destination when it is the owner's own post-quantum account; refused otherwise, before anything is prepared. */
+  private async ownPqAccount(owner: string, rawDestination: string): Promise<string> {
+    const destination = (rawDestination ?? '').trim().toLowerCase();
+    if (!ADDRESS_RE.test(destination)) invalid('destination must be the address of your post-quantum account (0x and 40 hex)');
+    const gate = this.deps.pqAccounts;
+    if (!gate) {
+      throw new UserVenueDoorError(
+        'the post-quantum account check is not configured (PROTOCOL_PQ_ACCOUNT_URL and PROTOCOL_URL are unset), so nothing was prepared or sent',
+        'trade.pq_account_check_unavailable',
+        503,
+      );
+    }
+    const own = await gate.ownPqAccount(owner);
+    if (own === null || own.toLowerCase() !== destination) {
+      throw new UserVenueDoorError(
+        own === null
+          ? 'this wallet has no post-quantum account, and money is sent only to your own; nothing was prepared or sent'
+          : `${destination} is not your post-quantum account (${own.toLowerCase()}); money is sent only to your own, so nothing was prepared or sent`,
+        'trade.venue_send_not_own',
+        403,
+      );
+    }
+    return destination;
   }
 
   private async assertWalletConnectionLive(req: {
@@ -2659,7 +2709,9 @@ export class UserVenueDoor {
         ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), refusedOrder)
         : (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders') && personPresses(caller)
           ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), cancelNotTaken)
-          : this.businessKey(intent, req.actionKey);
+          : intent.kind === 'move_trigger' && personPresses(caller)
+            ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
+            : this.businessKey(intent, req.actionKey);
     const deadlineAt = parseRequestDeadline(req.requestDeadline);
     // J-cex-spot-04 #7: a fresh action whose request deadline has passed is refused before any step-up, venue call or
     // hold. A replay of an already-stored key is waived so retries still see their stored action.
@@ -2733,6 +2785,7 @@ export class UserVenueDoor {
       intent = { ...intent, destination };
     }
     await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
+    if (intent.kind === 'usd_send') intent = { ...intent, destination: await this.ownPqAccount(ownerAddress, intent.destination) };
 
     // A withdrawal spends identity's step-up first: nothing is read, prepared or stored before it passes.
     if (intent.kind === 'withdraw') {
@@ -2762,6 +2815,7 @@ export class UserVenueDoor {
     const venue = await this.venue();
     const account = await this.account(req.owner, req.subAccount);
     const signer: VenueSigner = { role: req.signer.role, address: req.signer.address.toLowerCase() };
+    if (intent.kind === 'usd_send') intent = { ...intent, asset: withdrawalAssetOf(venue.venue, intent.asset) };
     // A move between spot and perps and a mode switch depend on the account's mode (J-derivatives-29 #11): while the venue
     // does not report it, each is refused here, naming the unknown mode, before anything is signed.
     if (intent.kind === 'spot_perps_transfer' || intent.kind === 'set_account_mode') {
@@ -2821,7 +2875,10 @@ export class UserVenueDoor {
     // account's, whose funding is held to the person's cap.
     if (finalIntent.kind === 'move_position') await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     if (finalIntent.kind === 'amend_order' || finalIntent.kind === 'replace_order') await this.assertNoRaise(venue, account, finalIntent);
-    await this.assertOneWholeClose(venue, account, finalIntent);
+    await this.assertOneWholeClose(venue, account, {
+      intent: finalIntent,
+      replacesClose: finalIntent.kind === 'place_order' ? (opts.replacesClose ?? null) : null,
+    });
     const identityGates = await this.assertIdentityAdmits(principal.userId, finalIntent);
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     // The person's own daily loss limit, on a fresh opening order of theirs. An agent account's orders keep its own

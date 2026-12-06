@@ -35,13 +35,22 @@
  * `TEST_ADL_RANKING` exists for the test rig and says so in its label.
  */
 import { claimRow } from '@intafaced/db';
-import { div, formatAmount, mul, parseAmount, positionCollateralAccount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import {
+  div,
+  formatAmount,
+  mul,
+  parseAmount,
+  positionCollateralAccount,
+  refusedWith,
+  type Amount,
+  type LedgerClient,
+} from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { Sql, TransactionSql } from 'postgres';
 import type { AdlBankruptPosition, AdlCandidate, AdlReducePort } from './adl-last-resort.js';
 import { unrealizedPnl } from './liquidation-planner.js';
 import { callKey, futuresLossCall, futuresReleaseCall } from './close-calls.js';
-import { isInsufficientFunds, payOrOweProfit } from './futures-payouts.js';
+import { payOrOweProfit } from './futures-payouts.js';
 
 export const ADL_PAIR_REPLAYED = 'trade.adl_pair_replayed' as const;
 
@@ -339,7 +348,7 @@ export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'balance'
           try {
             await ledger.postRecipe(loss);
           } catch (err) {
-            if (!isInsufficientFunds(err)) throw err;
+            if (!refusedWith(err, ['ledger.insufficient_funds'])) throw err;
             if (!(await ledger.getTxByKey(lossKey))) {
               await tx`
                 UPDATE trade.futures_adl_pairs SET state = 'abandoned', abandoned_at = now() WHERE pair_id = ${pair.pair_id}

@@ -70,6 +70,7 @@ import { fileURLToPath } from 'node:url';
 import { PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
 import {
   AGENTS_INVITE_PREFIX,
+  agentsInvite,
   INVITED_RECENT_MS,
   TOKEN_RE,
   invitedPaths,
@@ -863,10 +864,11 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
 /**
  * How many invited testers are on now: seen in the last INVITED_RECENT_MS on the mailbox or, on any request, through the
  * public front (beta-front.mjs seen.json), so a tester who signs in by passkey and never opens the mailbox holds the
- * beta too (#12399).
+ * beta too (#12399). The agents' own invite (agentsInvite: every walk and ready check signs in under it) is never a
+ * tester, so their walks never hold main to the daily slot (#13948).
  */
 export function testersOn(paths, now = Date.now()) {
-  return readInvited(paths.invited, { seenSince: now - INVITED_RECENT_MS, seen: paths.seen }).size;
+  return [...readInvited(paths.invited, { seenSince: now - INVITED_RECENT_MS, seen: paths.seen })].filter((t) => !agentsInvite(t)).length;
 }
 
 function log(paths, line) {

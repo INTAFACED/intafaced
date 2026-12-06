@@ -1124,17 +1124,21 @@ export function screeningStatus(
   const sourceSet = screening.declaration !== 'unset' && !fromRows && screening.source !== `env:${SANCTIONS_REGIONS_ENV}`;
   const sourceNote = sourceSet ? `source set in ${SANCTIONS_SOURCE_ENV}` : `no source set in ${SANCTIONS_SOURCE_ENV}`;
   const valuesNote = 'Region codes and the source are not logged.';
+  // On dev/test the unsigned rows are added to an env list (screening.ts configuredScreeningList).
+  const rowsAdded = fromRows ? 0 : screening.regions.filter((r) => r.source === SANCTIONED_ROWS_SOURCE_UNSIGNED).length;
+  const fromEnv = blockedRegions.length - rowsAdded;
+  const rowsNote = rowsAdded === 0 ? '' : ` Plus ${rowsAdded} from the config rows (SANCTIONED_LIST_ROWS, UNSIGNED: dev/test only).`;
   const summary =
     moneyGrade === 'fixture'
       ? `sanctions screening: FIXTURE / TEST LIST — not counsel. Must not be read as screened clean. ` +
-        `${blockedRegions.length} region(s) on the list from ${SANCTIONS_REGIONS_ENV}, ${sourceNote}. ${valuesNote}` +
+        `${fromEnv} region(s) on the list from ${SANCTIONS_REGIONS_ENV}, ${sourceNote}.${rowsNote} ${valuesNote}` +
         businessNote
       : fromRows
         ? `sanctions screening: ${blockedRegions.length} region(s) blocked from the config rows (SANCTIONED_LIST_ROWS, ` +
           `${screening.source === SANCTIONED_ROWS_SOURCE_SIGNED ? 'signed' : 'UNSIGNED: dev/test only'}).` +
           businessNote
         : screening.declaration === 'listed'
-          ? `sanctions screening: ${blockedRegions.length} region(s) blocked from ${SANCTIONS_REGIONS_ENV}, ${sourceNote}. ${valuesNote}` +
+          ? `sanctions screening: ${fromEnv} region(s) blocked from ${SANCTIONS_REGIONS_ENV}, ${sourceNote}.${rowsNote} ${valuesNote}` +
             businessNote
           : screening.declaration === 'reviewed-empty'
             ? `sanctions screening: REVIEWED, DELIBERATELY EMPTY — 0 regions screened out, on the authority of ` +
