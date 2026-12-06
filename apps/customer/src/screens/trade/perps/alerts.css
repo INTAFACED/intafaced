@@ -121,7 +121,7 @@
 
 /* Each field one row: its words in the redesign's column, its control filling the rest (208 by 32 in the dialog's 400).
    The kit's fields take it from data-lit-fields='beside' on the form; the select is the older kit's. A native select
-   never wraps, so the control keeps room for the longest trigger ("Crosses down through target price", 12rem). */
+   never wraps, so each trigger's words stay short enough to show whole in it (desk-fit/alert-trigger-select-*.pw.mjs). */
 .pda-form .lt-field {
   display: grid;
   grid-template-columns: 10rem minmax(0, 1fr);
