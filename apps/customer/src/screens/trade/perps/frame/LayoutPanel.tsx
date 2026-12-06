@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   DESK_GRID_COLUMNS,
   DESK_LINK_COLOURS,
@@ -39,6 +39,7 @@ import { dropAt, type Drag } from './panel-drag';
 import { isRecent, usePanelName, wordsOf } from './panel-names';
 import { PanelBody, totalsHost } from './PanelBody';
 import { WhenNear } from './WhenNear';
+import { newChartId, type ChartOwn } from '../desk-chart-record';
 
 export type PanelProps = {
   parts: DeskParts;
@@ -60,6 +61,8 @@ export type PanelProps = {
   ordersAt: string | null;
   /** The venue order whose side sheet the address opens over the Orders panel. */
   orderShown: string | null;
+  /** Every chart id a layout still names, so a full record of charts' own settings drops only the ones nobody uses. */
+  liveCharts: () => ReadonlySet<string>;
 };
 
 /** The least chart panel, in pixels, that holds the candles and the book side by side. */
@@ -88,6 +91,7 @@ export function LayoutPanel({
   openAlert,
   ordersAt,
   orderShown,
+  liveCharts,
   panel,
 }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
@@ -108,6 +112,26 @@ export function LayoutPanel({
       setDesk(withSettings(desk, panel.id, settingsOfView(next)));
     },
   ];
+  // The chart's own id: none until it first keeps an indicator, a comparison or a drawing of its own, then made once and
+  // written into this panel's settings, so it follows the layout to every device. Two writes before the layout redraws
+  // take the same id.
+  const pendingChart = useRef<string | null>(null);
+  const keptChart = typeof panel.settings.chartId === 'string' ? panel.settings.chartId : null;
+  if (keptChart !== null) pendingChart.current = null;
+  const chartId = keptChart ?? pendingChart.current;
+  const live = () => new Set([...liveCharts(), ...(chartId === null ? [] : [chartId])]);
+  const own: ChartOwn = {
+    id: chartId,
+    claim: () => {
+      if (chartId !== null) return { id: chartId, live: live() };
+      const made = (pendingChart.current ??= newChartId(panel.id, Date.now()));
+      updateDesk((now) => {
+        const held = now.panels.find((one) => one.id === panel.id);
+        return held && typeof held.settings.chartId !== 'string' ? withSettings(now, panel.id, { chartId: made }) : now;
+      });
+      return { id: made, live: new Set([...live(), made]) };
+    },
+  };
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const [keys, setKeys] = useState<HTMLElement | null>(null);
   const placeName = usePanelName(desk, panel);
@@ -206,6 +230,7 @@ export function LayoutPanel({
           {(layers) => (
             <PerpsChart
               view={chartView}
+              own={own}
               market={shown}
               test={parts.status.test}
               venueId={parts.status.venue.id}

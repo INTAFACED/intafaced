@@ -71,6 +71,14 @@ import { TopBar } from './frame/TopBar';
  * order ticket, the book, the positions and orders, the markets, the options: those the layout has), the chart first, and
  * one Long and Short is always in reach: the chart's own, the ticket's, or a bar at the window's foot.
  */
+/** The chart ids the person's layouts name (each chart panel's `settings.chartId`). */
+function liveChartIds(state: PerpLayouts): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const layout of state.layouts)
+    for (const panel of layout.desk.panels) if (typeof panel.settings.chartId === 'string') ids.add(panel.settings.chartId);
+  return ids;
+}
+
 export function PerpsFrame(parts: DeskParts) {
   const { t } = perpsCopy.useCopy();
   const options = useDeskOptions();
@@ -263,6 +271,7 @@ export function PerpsFrame(parts: DeskParts) {
     openAlert: (symbol: string, price?: string) => setAlertDialog({ mode: 'create', symbol, price }),
     ordersAt: ordersPlace ? path : null,
     orderShown: ordersPlace?.order ?? null,
+    liveCharts: () => liveChartIds(state),
   };
   return (
     <RoomFrame
