@@ -66,6 +66,9 @@ export const postQuantumCopy = defineCopy('post-quantum', {
   sendTitle: 'It was not moved',
   sendUnknownTitle: 'Not confirmed yet',
   sendUnknownBody: 'The venue has not said whether it moved. Press Move into it again: it is the same move, never a second one.',
+  keyUnkeptTitle: 'Not sent',
+  keyUnkeptBody:
+    'This browser could not keep a note of the move, so a retry could not be matched to it. Nothing moved. Allow this site to store data and try again.',
   signTitle: 'Signing page',
   signDescription: 'This page is separate from the app. Your private post-quantum keys are made here, on your device, and never leave it.',
   signWhat: 'You are turning on your post-quantum account. Nothing moves.',
