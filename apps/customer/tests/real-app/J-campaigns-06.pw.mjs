@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { aboutYou, reachAboutYou, readHandle, sheet } from './way-in.mjs';
-import { actedAs, api, fund, journeyState, restartWithSetting, signOutBrowser, tool } from './stack.mjs';
+import { actedAs, api, fund, journeyState, restartService, restartWithSetting, signOutBrowser, tool } from './stack.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, TEST_WALLET, testWalletKey } from './test-wallet.mjs';
@@ -26,7 +26,7 @@ import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
 // TEST wallet to their account in the venue room and signs a real TEST chain transfer from it into their venue account,
 // which the stack's TEST venue credits; svc-trade's user-venue door is on for that moment only and off after. The bus is
 // then read to show that no deposit of the friend's was announced for it.
-// #3: each side's reward is INTAFACED's own TEST money (launch money model, OWNER 226 and 288): owed from the programme's
+// #3: each side's reward is INTAFACED's own TEST money (the launch money model: we hold none of a customer's): owed from the programme's
 // budget once the friend qualified, and paid in TEST USDC from our TEST rewards wallet on the stack's TEST chain to that
 // side's own connected wallet, never to a balance. The pot is funded by the founders from builder fees the TEST venue
 // credited us on this file's own sells, and those fees are claimed to our rewards wallet (reward-funds.mjs); the venue
@@ -391,11 +391,12 @@ const funds = rewardFunds({ J, RUN, operators });
 async function connectOwnWallet(page, who, privateKey) {
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl: GATE_URL });
   await signIn(page, who);
-  await page.goto('/wallet/venue');
-  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}` }).click();
-  await page.getByRole('button', { name: 'Connect to my account' }).click();
-  await page.locator('[data-sheet="sign"]').getByRole('button', { name: 'Continue in wallet' }).click();
-  await expect(page.getByRole('heading', { name: 'Connected' })).toBeVisible();
+  await page.goto('/wallet');
+  await page.getByRole('button', { name: 'Venue account', exact: true }).click();
+  await page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true }).click();
+  await page.getByRole('button', { name: 'Connect to my account', exact: true }).click();
+  await page.locator('[data-sheet="sign"]').getByRole('button', { name: 'Continue in wallet', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Connected', exact: true })).toBeVisible();
 }
 
 /** The person's own rewards, as svc-campaigns answers their own session (which notes their connected wallet on them). */
@@ -448,7 +449,7 @@ test(`${J} #3 the reward is paid: a reward for me and one for my invitee, each r
   const page = await (await browser.newContext()).newPage();
   const referrerKey = testWalletKey();
   const referrerWallet = privateKeyToAccount(referrerKey).address.toLowerCase();
-  restartWithSetting('trade', 'LOCAL_STACK_USER_VENUE', 'on');
+  await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
   try {
     // INTAFACED's own TEST money: builder fees on this file's own sells fund the USDC reward pot (A asks, B approves),
     // and the claim of those fees moves them to our TEST rewards wallet on the TEST chain.
@@ -469,7 +470,7 @@ test(`${J} #3 the reward is paid: a reward for me and one for my invitee, each r
       )
       .toBe('paid/paid');
   } finally {
-    restartWithSetting('trade', 'LOCAL_STACK_USER_VENUE', 'off');
+    await restartService('trade', { LOCAL_STACK_USER_VENUE: 'off' });
   }
 
   // Each side, on its own account: owed once in the ledger and paid once to its own wallet, with its chain transaction.

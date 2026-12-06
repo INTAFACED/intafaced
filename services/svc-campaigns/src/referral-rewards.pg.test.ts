@@ -317,8 +317,8 @@ if (!db) {
       const programme = await live();
       await attach(FRIEND);
       const again = await qualify(FRIEND);
-      const mine = referralRewardKey(programme.id, FRIEND, 'referrer', REFERRER);
-      const theirs = referralRewardKey(programme.id, FRIEND, 'referee', FRIEND);
+      const mine = referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referrer', accountId: REFERRER });
+      const theirs = referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referee', accountId: FRIEND });
       expect((await intents()).map((r) => [r.reward_key, r.account_id, r.amount, r.state])).toEqual(
         [
           [mine, REFERRER, '1.000000000000000000', 'owed'],
@@ -369,8 +369,8 @@ if (!db) {
       await attach(FRIEND);
       await qualify(FRIEND);
       const keys = [
-        referralRewardKey(programme.id, FRIEND, 'referrer', REFERRER),
-        referralRewardKey(programme.id, FRIEND, 'referee', FRIEND),
+        referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referrer', accountId: REFERRER }),
+        referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referee', accountId: FRIEND }),
       ];
       expect((await intents()).map((r) => [r.state, r.reason])).toEqual([
         ['pending_funding', 'ledger.insufficient_funds'],
@@ -404,8 +404,8 @@ if (!db) {
       const programme = await live();
       await attach(FRIEND);
       await qualify(FRIEND);
-      const mine = referralRewardKey(programme.id, FRIEND, 'referrer', REFERRER);
-      const theirs = referralRewardKey(programme.id, FRIEND, 'referee', FRIEND);
+      const mine = referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referrer', accountId: REFERRER });
+      const theirs = referralRewardKey({ campaignId: programme.id, inviteeId: FRIEND, side: 'referee', accountId: FRIEND });
       await eachOpensTheirPage();
       people.set(FRIEND, person(FRIEND, 'frozen'));
       await payer.pass();
@@ -436,9 +436,13 @@ if (!db) {
       await qualify(FRIEND);
       await qualify(SECOND);
       // 1 + 0.5 for the first invitee leaves 0.5: the second invitee's own reward fits, the referrer's second does not.
-      const refused = await intent(referralRewardKey(programme.id, SECOND, 'referrer', REFERRER));
+      const refused = await intent(
+        referralRewardKey({ campaignId: programme.id, inviteeId: SECOND, side: 'referrer', accountId: REFERRER }),
+      );
       expect(refused).toMatchObject({ state: 'withheld', reason: 'campaigns.budget_exhausted' });
-      expect(await intent(referralRewardKey(programme.id, SECOND, 'referee', SECOND))).toMatchObject({ state: 'owed' });
+      expect(
+        await intent(referralRewardKey({ campaignId: programme.id, inviteeId: SECOND, side: 'referee', accountId: SECOND })),
+      ).toMatchObject({ state: 'owed' });
       expect(wire.posts.some((k) => k.includes(SECOND) && k.includes('referrer'))).toBe(false);
       expect((await referrals.myInvitees({ referrerId: REFERRER })).invitees[1]!.rewards.mine).toMatchObject({
         state: 'withheld',
