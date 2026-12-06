@@ -173,6 +173,13 @@ export function seededAccount(calls, { now, venueId }) {
     // The venue's own fee schedule and a fresh account's rates on it, as the recorder read them from the venue (no volume
     // yet, so every account's): null where the recording has none, and the call is then refused as unanswered.
     ...(calls['GET /api/v1/venue/fee-tier'] ? { '/api/v1/venue/fee-tier': calls['GET /api/v1/venue/fee-tier'] } : {}),
+    // The paper options book (svc-trade options.paperAccount and options.paperPositions): the stacks' TEST paper starting
+    // amount, untouched, and no paper option held, so the desk's positions show none and its option ticket its buying power.
+    '/api/trade/trpc/options.paperAccount': {
+      status: 200,
+      json: { result: { data: { asset: 'USDC', startBalance: '100000', cash: '100000', held: '0', buyingPower: '100000', paper: true } } },
+    },
+    '/api/trade/trpc/options.paperPositions': { status: 200, json: { result: { data: [] } } },
     // No conversion made yet: the Convert room's recent list says so.
     '/api/v1/venue/convert/history': { status: 200, json: { conversions: [], asOf: at(0) } },
     // No trading session started on this device yet: the desk offers to start one.

@@ -87,7 +87,7 @@ export const venueStatusSchema = z.union([
     // J-cex-spot-05: whether the venue lowers an order in place, and how many it cancels in one signed action (0: one each).
     amendsInPlace: z.boolean().optional(),
     replacesCarryBuilderFee: z.boolean().optional(),
-    // J-derivatives-32: whether a resting stop or target moves in place, so its chart line can be dragged.
+    // J-derivatives-32: whether a resting stop or target moves in place; where none does, a move places it anew, then cancels the old.
     movesTriggersInPlace: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
     // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key the wallet approved
@@ -98,7 +98,11 @@ export const venueStatusSchema = z.union([
     // J-cex-spot-07: the venue's own scheduled cancel with the owner's published timeouts (null: blank); null where the
     // venue offers none.
     scheduledCancel: z
-      .object({ minLeadMs: z.number().int().min(0), timeoutsSec: z.array(z.number().int().positive()).nullable() })
+      .object({
+        minLeadMs: z.number().int().min(0),
+        timeoutsSec: z.array(z.number().int().positive()).nullable(),
+        firesPerDay: z.number().int().positive().optional(),
+      })
       .nullable()
       .optional(),
     // The owner's close tolerance in bps (svc-trade TRADE_CLOSE_SLIPPAGE_BPS): how far a reduce-only close crosses from
@@ -701,8 +705,6 @@ export type VenueAccountMode = NonNullable<VenueAccountModeRead['mode']>;
 export const venuePositionModeSchema = z.enum(['one_way', 'hedge']);
 export type VenuePositionMode = z.infer<typeof venuePositionModeSchema>;
 
-// ── J-derivatives-31: the venue's vaults, a position in one, and its lock-up, each the venue's own figure ──────────
-
 /**
  * One vault the venue lists (J-derivatives-31 #1): its lock-up in seconds, the leader's profit share in basis points, what
  * it holds and its past return over `days` (basis points, negative a loss); each `null` where the venue does not publish it.
@@ -740,8 +742,6 @@ export const venueVaultHoldingsSchema = z.object({
   ),
 });
 export type VenueVaultHoldings = z.infer<typeof venueVaultHoldingsSchema>;
-
-// ── J-cex-spot-21: staking on the venue, each figure the venue's own ──────────────────────────────────────────────
 
 /**
  * The venue's staking terms (J-cex-spot-21 #1): its validators with their commission (basis points), stake and status, its
@@ -782,8 +782,6 @@ export const venueStakingAccountSchema = z.object({
   }),
 });
 export type VenueStakingAccount = z.infer<typeof venueStakingAccountSchema>;
-
-// ── J-derivatives-07: a liquidation and its aftermath, each the venue's own figure ────────────────────────────────
 
 /** One part of a liquidation the venue carried out, with its own id, size, price and fee. */
 export const venueLiquidationPartSchema = z.object({
@@ -1083,8 +1081,6 @@ export const venuePreviewSchema = z.object({
 });
 export type VenuePreview = z.infer<typeof venuePreviewSchema>;
 
-// ── Routing over several venues (J-derivatives-28) ───────────────────────────────────────────────────────────────
-
 export const health = z.object({ state: z.enum(['up', 'down']), since: isoTime, reason: z.string().nullable(), checkedAt: isoTime });
 export type VenueHealth = z.infer<typeof health>;
 export const level = z.object({ price: decimalSchema, amount: decimalSchema });
@@ -1246,6 +1242,11 @@ export const protectionViewSchema = z.object({
   agentPermission: z.object({ agentAddress: z.string() }).nullable(),
   clientOrderId: z.string(),
   actionKey: z.string().nullable(),
+  /**
+   * When our record of it was stored (the order signed for the venue, or the engine's stop armed); `null` where no record
+   * says. The desk reads it to tell a stop the open position had from one an earlier position had.
+   */
+  placedAt: isoTime.nullable(),
 });
 export type ProtectionView = z.infer<typeof protectionViewSchema>;
 
@@ -1312,8 +1313,9 @@ export interface BreakevenRequest {
 }
 
 /**
- * `POST /api/v1/venue/protections/move` (svc-trade src/venue/protections.ts `move`, J-derivatives-32): the one action
- * that moves a resting stop or take profit in place to `triggerPrice`, to sign and send through `/api/v1/venue/submit`.
+ * `POST /api/v1/venue/protections/move` (svc-trade src/venue/protections.ts `move`, J-derivatives-32): the next action
+ * that moves a resting stop or take profit to `triggerPrice`, to sign and send through `/api/v1/venue/submit`; while
+ * `next` is `call_again`, the same request is made again once it is taken.
  */
 export const triggerMoveAnswerSchema = z.object({
   symbol: z.string(),
@@ -1325,6 +1327,10 @@ export const triggerMoveAnswerSchema = z.object({
   actionKey: z.string(),
   prepared: preparedAnswerSchema.shape.prepared,
   reused: z.boolean(),
+  // The move in place; or, on a venue that moves none in place, the new order placed, then (on the next call) the old
+  // one cancelled.
+  does: z.enum(['move', 'place', 'cancel']),
+  next: z.enum(['call_again', 'done']),
 });
 export type TriggerMoveAnswer = z.infer<typeof triggerMoveAnswerSchema>;
 
@@ -1352,13 +1358,17 @@ export interface ProtectionRequest {
   /** The entry order's own client order key, for a take profit or stop loss attached to it. */
   attachTo?: string;
   /**
+   * A stop move: the venue's client id of the resting stop or take profit of the same role this one replaces. The new one
+   * is placed while the old one still rests, and the old one is cancelled once the venue took it, so a move never leaves
+   * the position unprotected; the one-whole-close rule judges the new one without the one it replaces.
+   */
+  replaces?: string;
+  /**
    * Who signs a trigger order that rests on the venue: the owner's wallet when absent, or the trading session's key on a
    * venue whose trades only a session key signs (status `tradesSignedBy: session_key`).
    */
   signer?: { role: 'owner' | 'agent'; address: string };
 }
-
-// ── Conditional spot orders (J-cex-spot-08; svc-trade src/venue/spot-conditionals.ts) ─────────────────────────────
 
 export const SPOT_CONDITIONAL_KINDS = ['stop_limit', 'stop_market', 'oco', 'bracket', 'oto'] as const;
 export type SpotConditionalKind = (typeof SPOT_CONDITIONAL_KINDS)[number];
@@ -1622,10 +1632,8 @@ export const venueConversionSchema = z.object({
     .optional(),
 });
 
-/** `/venue/convert/history`. */
 export const venueConvertHistorySchema = z.object({ conversions: z.array(venueConversionSchema), asOf: isoTime.nullable() });
 
-// ── The person's agent accounts and their assistant's connection (`/venue/agent-accounts/*`, J-agents-21) ───────────
 // These follow `services/svc-trade/src/venue/agent-account.ts`, `agent-orders.ts` and `agent-order-calls.ts`.
 
 /** The person's own caps on the assistant's orders on one agent account (#16); null is not set. */

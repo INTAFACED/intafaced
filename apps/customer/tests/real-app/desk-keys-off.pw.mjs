@@ -8,7 +8,7 @@ import { openVenueDesk, venueForThisFile } from './venue.mjs';
 // the comma opens Settings) can be turned off. The switch is in Keyboard shortcuts (and Settings → Display), is kept
 // with the account (the `ui.view` record's `deskKeys`), and Keyboard shortcuts says the keys are off. Off, B, S and F
 // open nothing and send nothing; a reload keeps them off. Nothing here places an order.
-const DESK = '/trade/perps?symbol=BTC-PERP';
+const DESK = '/trade/futures?symbol=BTC-PERP';
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
@@ -88,7 +88,7 @@ test('the desk’s single keys turned off in Keyboard shortcuts: B, S and F open
   await saved;
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByTestId('perps-shortcuts-keys-off')).toHaveText(
-    'Single-key shortcuts are off: B, S, F, Shift+Q, comma and slash do nothing. The keys with Ctrl, ⌘ or Option, the arrows and Esc still work.',
+    'Desk keys are off: only Ctrl or ⌘ with / works, to open this list. Esc still closes a menu or dialog, and the chart’s own keys work while it has focus.',
   );
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('perps-shortcuts')).toHaveCount(0);

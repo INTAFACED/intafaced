@@ -1136,7 +1136,7 @@ test('main-trust.yml runs the held pass after each Money browser checks run on m
     ),
   );
   assert.ok(job.includes("MODE: ${{ github.event.workflow_run.name == 'Real-app journeys' && 'held' || 'held-checks' }}"));
-  assert.ok(job.includes('run: node tooling/ci/journeys-revive.mjs "$MODE"'));
+  assert.ok(job.includes('run: node tooling/ci/journeys-revive.mjs "$MODE" "$CHECK"'));
   const money = readFileSync(new URL(`../../.github/workflows/${HELD_CHECKS[0].file}`, import.meta.url), 'utf8');
   assert.match(money, new RegExp(`^name: ${HELD_CHECKS[0].workflow}$`, 'm'));
   assert.match(money, new RegExp(`\\n    name: ${HELD_CHECKS[0].job}\\n`));
@@ -1170,6 +1170,302 @@ test("GPT's read of #13196: a dispatch, a seal still running, another base or a 
   assert.match((await heldChecksTick({ repo: REPO, now: C_NOW, io: holds.io }))[0], /already holds main's recovery in run 7370/);
   assert.deepEqual(holds.calls.updated, []);
   assert.deepEqual(holds.calls.contains, [[C_MAIN[4][0].head_sha, C_SHA]]);
+});
+
+// ── heldChecksTick: a Money browser checks job stopped by its time limit is a red on the step it was stopped in ──
+// 5-6 Dec 2026 replayed (project-state#2548): every Money browser checks run on main from 8923 (created 23:52 UTC) to 9001
+// stopped at its 20-minute limit, all tests so far green, on the perp desk step or the one after it; #13883's run 8942
+// stopped there too, its seal failed "cancelled" and every other workflow on its head was green. GitHub calls a job stopped
+// by its limit and one stopped by a newer run both `cancelled`. Recorded from GitHub at 01:45 UTC on 6 Dec; run 9010, main
+// green again once #13961 put the perp desk's tests on two workers, is planted.
+const T_LIMIT = 20;
+const PHONE = 'Phone menus clear of the bottom dock on the demo world';
+const D_NOW = Date.parse('2026-12-06T02:30:00Z');
+/** A Money browser checks job stopped at `stopped` in step `step` (its later steps skipped), from `started`. */
+const stoppedJobs = (step, started, stopped) => [
+  {
+    id: 1,
+    name: 'Money browser checks',
+    conclusion: 'cancelled',
+    started_at: started,
+    completed_at: stopped,
+    steps: [
+      { name: 'Money screen in the harness', conclusion: 'success' },
+      { name: PERP, conclusion: step === PERP ? 'cancelled' : 'success' },
+      { name: PHONE, conclusion: step === PHONE ? 'cancelled' : 'skipped' },
+    ],
+  },
+  { id: 2, name: 'Start the seal', conclusion: 'success', steps: [] },
+];
+const timedMain = (id, n, created, conclusion, started, updated) => ({
+  ...moneyMain(id, n, created, conclusion),
+  run_started_at: started,
+  updated_at: updated,
+});
+const D_MAIN = [
+  [timedMain(47579752688, 8912, '2026-12-05T22:57:25Z', 'success', '2026-12-05T23:20:17Z', '2026-12-05T23:59:40Z'), moneyJobs([])],
+  [
+    timedMain(47584706759, 8923, '2026-12-05T23:52:13Z', 'cancelled', '2026-12-06T00:20:13Z', '2026-12-06T01:00:35Z'),
+    stoppedJobs(PERP, '2026-12-06T00:40:19Z', '2026-12-06T01:00:34Z'),
+  ],
+  // Stopped a minute in by a newer push: no verdict, and never read.
+  [timedMain(47589661803, 8964, '2026-12-06T00:47:42Z', 'cancelled', '2026-12-06T00:47:42Z', '2026-12-06T00:48:58Z'), null],
+  [
+    timedMain(47589767573, 8972, '2026-12-06T00:48:57Z', 'cancelled', '2026-12-06T00:48:57Z', '2026-12-06T01:21:54Z'),
+    stoppedJobs(PHONE, '2026-12-06T01:01:36Z', '2026-12-06T01:21:53Z'),
+  ],
+  [
+    timedMain(47591951714, 9001, '2026-12-06T01:13:28Z', 'cancelled', '2026-12-06T01:13:28Z', '2026-12-06T01:42:12Z'),
+    stoppedJobs(PERP, '2026-12-06T01:21:55Z', '2026-12-06T01:42:12Z'),
+  ],
+  [timedMain(47600000000, 9010, '2026-12-06T01:50:00Z', 'success', '2026-12-06T01:50:00Z', '2026-12-06T02:04:00Z'), moneyJobs([])],
+];
+const D_SHA = '76968e67393dfce64950f81a51d7e63025c7ba57';
+/** #13883 at 76968e6739: its runs as GitHub listed them at 01:45 UTC. */
+const d13883Runs = (money = {}) => [
+  headRun(47586888930, 22953, 'CI review', '2026-12-06T00:16:41Z', 'skipped'),
+  headRun(47586888995, 22340, 'CI merge seal', '2026-12-06T00:16:41Z', 'failure'),
+  headRun(47586718711, 31576, 'CI', '2026-12-06T00:14:51Z', 'success'),
+  headRun(47586718714, 19723, 'Real-app journeys', '2026-12-06T00:14:51Z', 'success'),
+  {
+    ...headRun(47586718715, 8942, 'Customer Money browser checks', '2026-12-06T00:14:51Z', 'cancelled'),
+    run_attempt: 2,
+    run_started_at: '2026-12-06T00:45:16Z',
+    updated_at: '2026-12-06T01:10:13Z',
+    ...money,
+  },
+  headRun(47586718686, 22148, 'PR checks', '2026-12-06T00:14:50Z', 'success'),
+  headRun(47586718577, 22335, 'CI merge seal', '2026-12-06T00:14:50Z', 'success'),
+  headRun(47586718672, 9325, 'Model check', '2026-12-06T00:14:50Z', 'success'),
+  headRun(47586718620, 22948, 'CI review', '2026-12-06T00:14:50Z', 'success'),
+];
+const d13883 = () => heldPull({ number: 13883, base: { ref: 'main' }, head: { ref: 'fix/13879', sha: D_SHA, repo: { full_name: REPO } } });
+/** checksIo with D_MAIN's jobs, the time limit read as the workflow sets it, and #13883's job `prJobs`. */
+function timeoutIo({
+  main = D_MAIN,
+  runs = d13883Runs(),
+  prJobs = stoppedJobs(PERP, '2026-12-06T00:45:19Z', '2026-12-06T01:05:36Z'),
+} = {}) {
+  const c = checksIo({ main: main.map(([r]) => [r, []]), prs: [{ pr: d13883(), runs, jobs: prJobs }] });
+  const jobs = new Map(main.map(([r, j]) => [r.id, j]));
+  const own = c.io.jobs;
+  c.io.jobs = async (r) =>
+    jobs.has(r.id) ? (c.calls.jobsRead.push(r.id), jobs.get(r.id) ?? assert.fail(`run ${r.run_number} is read`)) : own(r);
+  return c;
+}
+
+test("6 Dec replayed: a pull request whose Money browser checks job its time limit stopped, as main's did, gets a fresh head once main runs inside it", async () => {
+  const { io, calls } = timeoutIo();
+  const lines = await heldChecksTick({ repo: REPO, now: D_NOW, io });
+  assert.deepEqual(calls.updated, [13883]);
+  assert.deepEqual(lines, [
+    `#13883: Customer Money browser checks run 8942 red only on ${PERP}, which main was red on until run 9010; branch updated from main, a fresh head`,
+  ]);
+  // Main is read back to the stopped runs alone: the run a newer push stopped a minute in, and the green one before, are not.
+  assert.deepEqual(calls.jobsRead.filter((id) => id !== 47586718715).sort(), [47584706759, 47589767573, 47591951714]);
+});
+
+test('the time limit is read from the workflow, and only a job that ran that long counts as stopped by it', () => {
+  assert.equal(revive.checkLimitMinutes?.(HELD_CHECKS[0]), T_LIMIT);
+  assert.equal(revive.checkLimitMinutes?.(HELD_CHECKS[1]), null, "CI's held pass reads test files, not stopped steps");
+  const money = readFileSync(new URL(`../../.github/workflows/${HELD_CHECKS[0].file}`, import.meta.url), 'utf8');
+  assert.equal(revive.jobLimitMinutes?.(money, HELD_CHECKS[0].job), T_LIMIT);
+  assert.equal(revive.jobLimitMinutes?.(money, 'Start the seal'), 70, "the next job's limit is its own");
+  assert.equal(revive.jobLimitMinutes?.(money, 'No such job'), null);
+  const stopped = stoppedJobs(PERP, '2026-12-06T00:45:19Z', '2026-12-06T01:05:36Z');
+  assert.equal(revive.timedOut?.(stopped[0], T_LIMIT), true);
+  assert.equal(revive.timedOut?.({ ...stopped[0], completed_at: '2026-12-06T00:47:00Z' }, T_LIMIT), false, 'a newer run stopped it');
+  assert.equal(revive.timedOut?.(stopped[0], null), false);
+  assert.deepEqual(failedStepsOf(stopped, 'Money browser checks', T_LIMIT), [PERP]);
+  assert.deepEqual(failedStepsOf(stopped, 'Money browser checks'), [], 'with no limit a cancelled step is no red, as before');
+});
+
+test('planted: a run a newer push stopped, main still stopped by its limit, or a stop on a step main never stopped on stays as it is', async () => {
+  // #13883's run stopped by a newer push after two minutes: no verdict, nothing said, nothing updated.
+  const pushed = timeoutIo({ prJobs: stoppedJobs(PERP, '2026-12-06T00:45:19Z', '2026-12-06T00:47:19Z') });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: D_NOW, io: pushed.io }), []);
+  assert.deepEqual(pushed.calls.updated, []);
+  // A short cancelled run on the head is never read at all.
+  const short = timeoutIo({ runs: d13883Runs({ run_started_at: '2026-12-06T00:45:16Z', updated_at: '2026-12-06T00:47:30Z' }) });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: D_NOW, io: short.io }), []);
+  assert.ok(!short.calls.jobsRead.includes(47586718715));
+  // Main's newest run still stopped by its limit (before #13961): main has not recovered, no pull request is read.
+  const still = timeoutIo({ main: D_MAIN.slice(0, 5) });
+  still.io.openPulls = async () => assert.fail('no pull request is read while main is still stopped by its limit');
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: D_NOW, io: still.io }), [
+    "main's newest Customer Money browser checks run is not green, or none was red in the window: nothing read",
+  ]);
+  // Main stopped only on the phone menus step: the pull request's stop on the perp desk step is its own.
+  const own = timeoutIo({ main: D_MAIN.filter(([r]) => ![47584706759, 47591951714].includes(r.id)) });
+  assert.match((await heldChecksTick({ repo: REPO, now: D_NOW, io: own.io }))[0], new RegExp(`its own red \\(${PERP}\\)`));
+  assert.deepEqual(own.calls.updated, []);
+});
+
+// ── heldChecksTick on CI: pull requests held by a CI test file main has since lost ──
+// 5 Dec 2026 replayed (project-state#2548): main red on the perp desk's live book test (and the /login render record) from
+// #12953 at 14:56 UTC, in CI runs 31273 (16:03) to 31312 (17:49); #13823 fixed it at 18:54. #13816 at a03a158 had CI run
+// 31260 (15:52) red on those two files alone, every other workflow on its head green and the seal red after it; it and
+// 10 more armed pull requests stayed red after the fix, each waiting for its builder. Recorded from GitHub at 19:10 UTC;
+// main's green run 31340 is planted (main's CI runs from the fix to 19:10 were all cancelled by newer merges).
+const CI_CHECK = HELD_CHECKS.find((c) => c.workflow === 'CI');
+const T_NOW = Date.parse('2026-12-05T19:40:00Z');
+const BOOK = 'src/screens/trade/perps/live-book-column.render.test.tsx';
+const LOGIN = 'src/app/render-record/render.compare.tsx';
+const failingStep = (files) =>
+  `Failing:  Failed:    customer#test; ${files.map((f) => `FAIL  ${f} > the perp desk's book > opens one live stream`).join('; ')};`;
+/** A CI run's jobs: `files` failing in Tests (shard) and a year ahead there; `ahead` false: a year ahead green. */
+const ciJobs = (files = [], { shard = '1/16', ahead = files.length > 0, other, named = true } = {}) => [
+  {
+    id: 1,
+    name: `Tests (${shard})`,
+    conclusion: files.length ? 'failure' : 'success',
+    steps: [
+      { name: 'Run pnpm test --continue', conclusion: files.length ? 'failure' : 'success' },
+      ...(files.length && named ? [{ name: failingStep(files), conclusion: 'success' }] : []),
+    ],
+  },
+  { id: 2, name: `Tests a year ahead (${shard})`, conclusion: ahead ? 'failure' : 'success', steps: [] },
+  { id: 3, name: 'Doctrine gates', conclusion: other ?? 'success', steps: [] },
+  { id: 4, name: 'CI jobs', conclusion: files.length || ahead || other ? 'failure' : 'success', steps: [] },
+];
+const ciMain = (id, n, created, conclusion) => ({
+  ...heldMainRun(id, n, created, conclusion),
+  name: 'CI',
+  path: '.github/workflows/ci.yml',
+});
+const T_MAIN = [
+  [ciMain(47536790000, 31250, '2026-12-05T14:40:00Z', 'success'), []],
+  [ciMain(47539804232, 31273, '2026-12-05T16:03:57Z', 'failure'), [LOGIN, BOOK]],
+  [ciMain(47549623973, 31310, '2026-12-05T17:44:53Z', 'failure'), [LOGIN, BOOK]],
+  [ciMain(47550101305, 31312, '2026-12-05T17:49:52Z', 'failure'), [LOGIN, BOOK]],
+  [ciMain(47556418784, 31318, '2026-12-05T18:54:02Z', 'cancelled'), []],
+  [ciMain(47558000000, 31340, '2026-12-05T19:20:00Z', 'success'), []],
+];
+const T_SHA = 'a03a1580f8a2c61e473a240f8f1311c2a963afb2';
+/** #13816 at a03a158: its runs as GitHub listed them. */
+const t13816Runs = () => [
+  headRun(47541442097, 21802, 'CI merge seal', '2026-12-05T16:20:28Z', 'failure'),
+  headRun(47538671466, 21760, 'PR checks', '2026-12-05T15:52:04Z', 'success'),
+  headRun(47538671397, 9064, 'Model check', '2026-12-05T15:52:04Z', 'success'),
+  headRun(47538671463, 19346, 'Real-app journeys', '2026-12-05T15:52:04Z', 'success'),
+  headRun(47538671155, 22349, 'CI review', '2026-12-05T15:52:04Z', 'success'),
+  headRun(47538671545, 8691, 'Customer Money browser checks', '2026-12-05T15:52:04Z', 'success'),
+  headRun(47538671379, 31260, 'CI', '2026-12-05T15:52:04Z', 'failure'),
+];
+const t13816 = (over = {}) =>
+  heldPull({
+    number: 13816,
+    base: { ref: 'main' },
+    head: { ref: 'test/13244-chart-keeps-candles', sha: T_SHA, repo: { full_name: REPO } },
+    ...over,
+  });
+function ciHeldIo({ main = T_MAIN, runs = t13816Runs(), jobs = ciJobs([LOGIN, BOOK], { shard: 'changed' }), pr = t13816() } = {}) {
+  const calls = { updated: [], jobsRead: [] };
+  const jobsOf = new Map(main.map(([r, files]) => [r.id, ciJobs(files)]));
+  for (const r of runs) if (r.name === 'CI') jobsOf.set(r.id, jobs);
+  return {
+    calls,
+    io: {
+      openPulls: async () => [pr],
+      allHeadRuns: async (sha) => (sha === pr.head.sha ? runs : []),
+      workflowRuns: async (file, page, event) => (
+        assert.deepEqual([file, event], ['ci.yml', 'pull_request']),
+        page === 1 ? runs.filter((r) => r.name === 'CI').map((r) => ({ head_sha: pr.head.sha, ...r })) : []
+      ),
+      checkRuns: async (file) => (assert.equal(file, 'ci.yml'), main.map(([r]) => r)),
+      jobs: async (r) => (calls.jobsRead.push(r.id), jobsOf.get(r.id)),
+      pull: async (n) => ({ number: n, mergeable: true }),
+      contains: async () => false,
+      updateBranch: async (p) => (calls.updated.push(p.number), { ok: true, status: 202 }),
+      rebaseBranch: async () => assert.fail('no revert here'),
+    },
+  };
+}
+
+test('5 Dec replayed: a pull request red only on CI test files main has since lost gets a fresh head', async () => {
+  assert.ok(CI_CHECK, 'HELD_CHECKS holds CI');
+  const { io, calls } = ciHeldIo();
+  const lines = await heldChecksTick({ repo: REPO, now: T_NOW, io, check: CI_CHECK });
+  assert.deepEqual(calls.updated, [13816]);
+  assert.equal(
+    lines[0],
+    `#13816: CI run 31260 red only on ${LOGIN}, ${BOOK}, which main was red on until run 31340; branch updated from main, a fresh head`,
+  );
+});
+
+test("failedTestFiles: CI's red as test files, or null when a red there names none", () => {
+  const files = revive.failedTestFiles;
+  assert.deepEqual(files(ciJobs([BOOK, LOGIN])), [LOGIN, BOOK]);
+  assert.deepEqual(files(ciJobs([])), []);
+  // Recorded: #13816's CI run 31260 job by job, its Tests (changed) step names as GitHub gave them.
+  const recorded = [
+    { name: 'Tests a year ahead (changed)', conclusion: 'failure', steps: [{ name: 'Run pnpm test a year ahead', conclusion: 'failure' }] },
+    {
+      name: 'Tests (changed)',
+      conclusion: 'failure',
+      steps: [
+        { name: 'Failures main already has', conclusion: 'failure' },
+        {
+          name: "Failing:  Failed:    customer#test; FAIL  src/app/render-record/render.compare.tsx > the Customer app renders what main recorded, part by part > ; FAIL  src/screens/trade/perps/live-book-column.render.test.tsx > the perp desk's book > opens one live stream; FAIL  src/screens/trade/perps/live-book-column.render.test.tsx > the perp desk's book > when the stream drops;",
+          conclusion: 'success',
+        },
+      ],
+    },
+    { name: 'CI jobs', conclusion: 'failure', steps: [{ name: 'Require needed jobs', conclusion: 'failure' }] },
+    { name: 'Typecheck & build', conclusion: 'success', steps: [] },
+  ];
+  assert.deepEqual(files(recorded), [LOGIN, BOOK]);
+  // Planted: another job red, a shard that names no file, a year ahead red while today passed.
+  assert.equal(files(ciJobs([BOOK], { other: 'failure' })), null);
+  assert.equal(files(ciJobs([BOOK], { named: false })), null);
+  assert.equal(files(ciJobs([], { ahead: true })), null);
+  assert.equal(files([{ name: 'CI jobs', conclusion: 'failure', steps: [] }, ...ciJobs([BOOK], { shard: '2/16' }).slice(0, 2)]).length, 1);
+});
+
+test("planted on CI: a file main was never red on, another job, a run after main's recovery, or main still red stays the pull request's", async () => {
+  const own = ciHeldIo({ jobs: ciJobs([BOOK, 'src/own.test.ts'], { shard: 'changed' }) });
+  assert.match((await heldChecksTick({ repo: REPO, now: T_NOW, io: own.io, check: CI_CHECK }))[0], /its own red \(src\/own\.test\.ts\)/);
+  const gates = ciHeldIo({ jobs: ciJobs([BOOK], { shard: 'changed', other: 'failure' }) });
+  assert.match(
+    (await heldChecksTick({ repo: REPO, now: T_NOW, io: gates.io, check: CI_CHECK }))[0],
+    /its own red \(another job, or a red no failing test file explains\)/,
+  );
+  const ahead = ciHeldIo({ jobs: ciJobs([], { shard: 'changed', ahead: true }) });
+  assert.match((await heldChecksTick({ repo: REPO, now: T_NOW, io: ahead.io, check: CI_CHECK }))[0], /its own red/);
+  const later = ciHeldIo({ runs: t13816Runs().map((r) => (r.name === 'CI' ? { ...r, created_at: '2026-12-05T19:25:00Z' } : r)) });
+  assert.match(
+    (await heldChecksTick({ repo: REPO, now: T_NOW, io: later.io, check: CI_CHECK }))[0],
+    /started after main recovered in run 31340/,
+  );
+  const still = ciHeldIo({ main: T_MAIN.slice(0, 5) });
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: T_NOW, io: still.io, check: CI_CHECK }), [
+    "main's newest CI run is not green, or none was red in the window: nothing read",
+  ]);
+  for (const c of [own, gates, ahead, later, still]) assert.deepEqual(c.calls.updated, []);
+});
+
+test("a recovery over RECOVERY_HOURS old reads no run's jobs and no pull request", async () => {
+  const { io, calls } = ciHeldIo();
+  io.openPulls = async () => assert.fail('no pull request is read');
+  const late = Date.parse('2026-12-05T19:20:00Z') + 6 * 3600_000 + 60_000;
+  assert.deepEqual(await heldChecksTick({ repo: REPO, now: late, io, check: CI_CHECK }), [
+    'main recovered in run 31340, over 6 h ago: nothing read',
+  ]);
+  assert.deepEqual(calls.jobsRead, []);
+});
+
+test('main-trust.yml runs the CI held pass after each green CI run on main, naming its workflow', () => {
+  const trust = readFileSync(new URL('../../.github/workflows/main-trust.yml', import.meta.url), 'utf8');
+  const job = trust.slice(trust.indexOf('\n  held:\n'), trust.indexOf('\n  revive:\n'));
+  assert.ok(job.includes("(github.event.workflow_run.name == 'CI' && github.event.workflow_run.conclusion == 'success')"));
+  assert.ok(job.includes('CHECK: ${{ github.event.workflow_run.name }}'));
+  assert.ok(job.includes('run: node tooling/ci/journeys-revive.mjs "$MODE" "$CHECK"'));
+  const ci = readFileSync(new URL(`../../.github/workflows/${CI_CHECK.file}`, import.meta.url), 'utf8');
+  assert.match(ci, /^name: CI$/m);
+  assert.ok(ci.includes('    name: Tests (${{ matrix.shard }})\n'));
+  assert.ok(ci.includes('    name: Tests a year ahead (${{ matrix.shard }})\n'));
+  assert.ok(ci.includes("'CI jobs' }}"));
+  assert.ok(ci.includes("- name: 'Failing: ${{ env.FAILED_SHORT }}'"));
 });
 
 // ── #13393: the passes read what many pull requests share once ────────────

@@ -1,6 +1,6 @@
 /*
  * Trading and alerts on the chart (J-charts-desk-15, J-charts-desk-09), on the chart workbench and the venue desk's chart.
- * Only --if-* tokens. In `@layer components`, with the layer order declared again so it holds in any bundle order.
+ * Only --lit-* roles (and the --if-space-* steps). In `@layer components`, with the layer order declared again so it holds in any bundle order.
  */
 @layer theme, base, components, utilities;
 @layer components {
@@ -15,25 +15,17 @@
     inset-inline-start: 0.5rem;
     transform: translateY(-50%);
     padding: 0.125rem 0.5rem;
-    border-radius: var(--if-r-sm);
-    font-size: 0.75rem;
-    background: var(--if-bg);
-    color: var(--if-fg);
-    border: thin solid var(--if-line);
+    border-radius: var(--lit-radius-control);
+    font-size: var(--lit-type-label-size);
+    background: var(--lit-page);
+    color: var(--lit-text-1);
+    border: thin solid var(--lit-line-strong);
   }
   .ct-line--preview {
     border-style: dashed;
     opacity: 0.85;
   }
   .ct-line--order {
-    pointer-events: auto;
-    cursor: ns-resize;
-    touch-action: none;
-  }
-  .ct-line--alert {
-    inset-inline-start: auto;
-    inset-inline-end: 4.5rem;
-    border-style: dotted;
     pointer-events: auto;
     cursor: ns-resize;
     touch-action: none;
@@ -45,13 +37,13 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: 0.75rem;
+    font-size: var(--lit-type-label-size);
   }
   .ct-line[data-side='buy'] {
-    border-color: var(--if-up);
+    border-color: var(--cw-up);
   }
   .ct-line[data-side='sell'] {
-    border-color: var(--if-down);
+    border-color: var(--cw-down);
   }
   .ct-plus {
     position: absolute;
@@ -60,19 +52,19 @@
     pointer-events: auto;
     inline-size: 1.25rem;
     block-size: 1.25rem;
-    border-radius: var(--if-r-sm);
-    background: var(--if-bg);
-    color: var(--if-fg);
-    border: thin solid var(--if-line);
+    border-radius: var(--lit-radius-control);
+    background: var(--lit-page);
+    color: var(--lit-text-1);
+    border: thin solid var(--lit-line-strong);
   }
   .ct-menu {
     position: absolute;
     pointer-events: auto;
     display: flex;
     flex-direction: column;
-    background: var(--if-bg);
-    border: thin solid var(--if-line);
-    border-radius: var(--if-r-sm);
+    background: var(--lit-page);
+    border: thin solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-control);
   }
   .ct-bar {
     display: flex;

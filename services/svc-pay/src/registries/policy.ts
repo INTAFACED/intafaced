@@ -61,7 +61,6 @@ export function normalizeWalletRoute(s: WalletRouteState): WalletRouteState {
   };
 }
 
-// ── "fully configured" ──────────────────────────────────────────────────────
 export function venueMissing(s: VenueState): string[] {
   const out: string[] = [];
   if (s.mode !== 'testnet') out.push('mode');
@@ -88,7 +87,6 @@ export function walletRouteMissing(s: WalletRouteState): string[] {
 }
 export const isWalletRouteRoutable = (s: WalletRouteState): boolean => s.payoutAllowed && walletRouteMissing(s).length === 0;
 
-// ── which changes need a second founder ─────────────────────────────────────
 /**
  * Rule of thumb, stated once:
  *   - turning an entry on or off ALWAYS needs a second founder, as does a venue
@@ -159,7 +157,6 @@ export function walletRouteDualReasons(before: WalletRouteState | null, after: W
   return out;
 }
 
-// ── payout decision (used by the reader; pure so it can be tested alone) ────
 export type PayoutRefusalCode =
   | 'registries.payout_no_route'
   | 'registries.payout_network_not_routable'

@@ -496,7 +496,7 @@ test(`${J} #4 presses Buy on the strategy: the charge into the held account once
   await listing.getByRole('button', { name: 'Buy' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm purchase' }).click();
   // The page also carries the stack's own TEST banner as a status, so the outcome is read where the buyer is: the listing.
-  await expect(listing.getByRole('status')).toContainText('Held until the refund window ends');
+  await expect(listing.getByRole('status').filter({ hasText: 'Held until the refund window ends' })).toBeVisible();
   expect(toUnits((await usdt(who)).free)).toBe(toUnits(before.free) - toUnits(price));
   // The record, read back from the service, is held with its refund window; the seller's balance has not moved.
   const [bought, ...more] = await purchasesOf(who);

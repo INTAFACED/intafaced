@@ -11,7 +11,6 @@ import { assertCategoryApprovable } from '../onboarding-policy/category.js';
 import type { KybActor, MerchantRecord, MerchantRow, PayServiceInternal } from '../payment-service.js';
 import { PayError, assertFeeBps, kybDecisionReason, recordKybEvent, toMerchant } from './internal.js';
 
-// ── Merchants ──────────────────────────────────────────────────────────────
 export async function createMerchant(
   svc: PayServiceInternal,
   input: {

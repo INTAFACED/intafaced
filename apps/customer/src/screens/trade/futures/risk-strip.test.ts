@@ -141,6 +141,10 @@ describe('sizeFromRisk', () => {
     expect(sizeFromRisk({ ...base, risk: 'abc' })).toEqual({ ok: false, reason: 'no_risk' });
     expect(sizeFromRisk({ ...base, fees: { ...fees, builderBps: null } })).toEqual({ ok: false, reason: 'fee_unpublished' });
     expect(sizeFromRisk({ ...base, fees: { ...fees, venueOutBps: null } })).toEqual({ ok: false, reason: 'fee_unpublished' });
+    // A venue rate still to be read is a wait; a builder fee not set is not published however the read stands.
+    const unread = { ...fees, venueUnread: true };
+    expect(sizeFromRisk({ ...base, fees: { ...unread, venueOutBps: null } })).toEqual({ ok: false, reason: 'fee_unread' });
+    expect(sizeFromRisk({ ...base, fees: { ...unread, builderBps: null } })).toEqual({ ok: false, reason: 'fee_unpublished' });
   });
 });
 

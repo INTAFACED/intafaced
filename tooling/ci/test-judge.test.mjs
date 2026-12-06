@@ -562,6 +562,33 @@ test("B8: the input carries the code's set-aside facts and, when changed, the se
   assert.equal(closed.setAside.days, null);
 });
 
+test('the must parts go in before optional ones: large own journey files never push the set-aside readers over the cap (#13269)', async () => {
+  const verdictFile = 'tooling/ci/journey-verdict.mjs';
+  const own = 'apps/customer/tests/real-app/J-x-01.pw.mjs';
+  const pad = `// ${'x'.repeat(700_000)}\n`;
+  const reader = `export const stepStates = 1;\n// ${'r'.repeat(150_000)}\n`;
+  const base = fakeSrc();
+  const src = {
+    ...base,
+    read: async (sha, p) =>
+      p === verdictFile
+        ? 'export const SET_ASIDE_DAYS = 7;\n'
+        : p === 'tooling/ci/post-merge-trust.mjs'
+          ? reader
+          : p === own
+            ? `${await base.read(sha, p)}${pad}`
+            : base.read(sha, p),
+  };
+  const loadWords = async () => ({ words: parseStepWords(WORDS_MD), ref: 'r' });
+  const got = await buildInputs({ src, base: BASE, head: HEAD, pr: 1, brief: 'B', loadWords });
+  assert.equal(got.tooLarge, undefined, got.tooLarge);
+  assert.match(
+    got.prompt,
+    /BEGIN UNTRUSTED FILE after \(head [0-9a-f]{10}\) tooling\/ci\/post-merge-trust\.mjs\nexport const stepStates = 1;/,
+  );
+  assert.match(got.prompt, /Left out for size \(judge these from the diff\): [^\n]*J-x-01\.pw\.mjs after/);
+});
+
 /** A fake repository: the diff above, the files at the merge base and the head, and the default branch's journeys. */
 const fakeSrc = (diff = DIFF) => {
   const files = {

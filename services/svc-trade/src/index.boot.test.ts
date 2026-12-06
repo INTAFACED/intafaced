@@ -30,7 +30,6 @@ const SPY = {
   './spot/email-proof.js': ['createEmailProofClient'],
   './spot/affiliate-accrue.js': ['createAffiliateAccrueClient'],
   './spot/affiliate-payout.js': ['createAffiliatePayoutClient'],
-  './spot/drop-copy-ingest.js': ['createDropCopyIngestClient'],
   './spot/order-preview-rest.js': ['registerSpotOrderPreviewRest'],
   './algo/algo-jobs.js': ['startAlgoJobs'],
   './mm/seed-jobs.js': ['startMmSeedJobs'],
@@ -46,7 +45,6 @@ const ON = {
   TRADE_OPTIONS_SETTLEMENT_FIXING: 'TEST owner fixing source',
   TRADE_CONVERT_QUOTE_TTL_MS: '15000',
   TRADE_FEE_SCHEDULE: FEE_SCHEDULE,
-  TRADE_FIX_DROPCOPY_INGEST_URL: 'http://drop-copy.test',
   TEST_AGE_DOOR: 'on',
   TRADE_LOCAL_TEST_TAPE_RETIME: 'on',
   APP_ENV: 'test',
@@ -60,7 +58,6 @@ const OFF = {
   TRADE_OPTIONS_SETTLEMENT_FIXING: undefined,
   TRADE_CONVERT_QUOTE_TTL_MS: undefined,
   TRADE_FEE_SCHEDULE: undefined,
-  TRADE_FIX_DROPCOPY_INGEST_URL: undefined,
   TEST_AGE_DOOR: undefined,
   TRADE_LOCAL_TEST_TAPE_RETIME: undefined,
   APP_ENV: 'test',
@@ -260,12 +257,6 @@ describe('the booted entry hands TradeService its parts', () => {
       expect(tradeOptions(boot).affiliateAccrue).toBe(made(boot, 'createAffiliateAccrueClient'));
       expect(tradeOptions(boot).affiliatePayout).toBe(made(boot, 'createAffiliatePayoutClient'));
     }
-  });
-
-  it('builds the drop-copy ingest client from TRADE_FIX_DROPCOPY_INGEST_URL and hands it to TradeService', () => {
-    expect(only(on, 'createDropCopyIngestClient').slice(0, 2)).toEqual(['http://drop-copy.test', SECRET]);
-    expect(only(off, 'createDropCopyIngestClient').slice(0, 2)).toEqual(['', SECRET]);
-    for (const boot of [on, off]) expect(tradeOptions(boot).dropCopyIngest).toBe(made(boot, 'createDropCopyIngestClient'));
   });
 });
 

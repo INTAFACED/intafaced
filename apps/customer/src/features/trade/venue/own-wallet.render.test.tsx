@@ -15,23 +15,8 @@ const state = {
   status: 'disconnected' as string,
   wallets: [] as (typeof own)[],
   problem: null as string | null,
-  connected: null as typeof own | null,
-  address: null as string | null,
-  chainId: null as number | null,
-  guard: null as { ok: boolean } | null,
   connect: vi.fn(async () => {}),
-  switchNetwork: vi.fn(async () => {}),
 };
-const ADDRESS = '0x00000000000000000000000000000000000000aa';
-const APP_CHAIN = 84532;
-/** Connected to `entry` on `chainId`, where the desk signs on 421614. */
-function connectedTo(entry: typeof own, chainId: number) {
-  state.status = 'connected';
-  state.connected = entry;
-  state.address = ADDRESS;
-  state.chainId = chainId;
-  state.guard = chainId === 421614 ? { ok: true } : { ok: false };
-}
 vi.mock('../../protocol', () => ({ EMBEDDED_WALLET_RDNS: 'com.intafaced.wallet', useWallet: () => state }));
 
 let host: HTMLDivElement;
@@ -49,12 +34,7 @@ beforeEach(async () => {
   state.status = 'disconnected';
   state.wallets = [];
   state.problem = null;
-  state.connected = null;
-  state.address = null;
-  state.chainId = null;
-  state.guard = null;
   state.connect.mockClear();
-  state.switchNetwork.mockClear();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -107,39 +87,5 @@ describe('the person’s own made wallet on a desk', () => {
     state.problem = 'The wallet refused.';
     render();
     expect(state.connect).not.toHaveBeenCalled();
-  });
-
-  // A new tab starts the own wallet on the app's network, where the desk hides the trader's open position until they
-  // press Switch network.
-  it('puts the own wallet on the desk’s network once it is connected on another, with no press', () => {
-    state.wallets = [own];
-    render();
-    expect(state.connect).toHaveBeenCalledTimes(1);
-    connectedTo(own, APP_CHAIN);
-    render();
-    expect(state.switchNetwork).toHaveBeenCalledTimes(1);
-    connectedTo(own, 421614);
-    render();
-    render();
-    expect(state.switchNetwork).toHaveBeenCalledTimes(1);
-  });
-
-  it('puts it on the desk’s network when it came back connected on another, and asks once per network found on', () => {
-    state.wallets = [own];
-    connectedTo(own, APP_CHAIN);
-    render();
-    render();
-    expect(state.connect).not.toHaveBeenCalled();
-    expect(state.switchNetwork).toHaveBeenCalledTimes(1);
-  });
-
-  it('leaves another wallet’s network to the person, and does nothing on the desk’s network', () => {
-    state.wallets = [other, own];
-    connectedTo(other, APP_CHAIN);
-    render();
-    expect(state.switchNetwork).not.toHaveBeenCalled();
-    connectedTo(own, 421614);
-    render();
-    expect(state.switchNetwork).not.toHaveBeenCalled();
   });
 });

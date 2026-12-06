@@ -1,70 +1,37 @@
-import { DeskTemplate, Skeleton } from '@intafaced/ui/lit/templates';
+import { DeskTemplate } from '@intafaced/ui/lit/templates';
 import type { ScreenProps } from '../../../app/screen-types';
 import { useSession } from '../../../features/session/session';
 import { useVenueMode, type VenueMode } from '../../../features/trade/use-venue-mode';
+import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
-import { DeskViewProvider } from '../futures/desk-view';
-import { usePreferences } from '../../../shared/preferences';
-import { useMemo, useState } from 'react';
-import { ChartLookContext, chartLookOf } from '../../charts/chart-look';
-import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
-import { deskSounds } from './desk-sounds';
-import { PerpLayoutsProvider, usePerpLayouts } from './layouts-book';
-import { deviceChartSettings } from './PerpsChart';
+// The frame first, so the shell's touch.css comes after every sheet the frame loads and its phone press areas win.
 import { PerpsFrame } from './PerpsFrame';
-import { perpsCopy, presetNames } from './copy';
-import './frame.css';
-import './perps.css';
-import './blotter.css';
-import './ticket.css';
-import './pnl.css';
+import { DeskShell } from './DeskShell';
+import { perpsCopy } from './copy';
 
 /**
  * The perp desk /trade/futures opens with the venue on, built around the futures widgets in Desk 1's docked columns and
  * Lime A's colours, which its root scopes (`data-palette='lime-a'`). /trade/perps forwards there. Venue gating as /trade/futures: while the venue door is read, a skeleton that takes
  * no order, as while the account's layouts are; on, the venue desk; off, an honest refusal. There is no house desk here. The desk's settings (DeskSettings.tsx)
- * reach the venue widgets through `DeskViewProvider`: privacy mode masks their balances, and the account's perpetual
+ * reach the venue widgets through `DeskViewProvider` (DeskShell.tsx, the shell Spot shares): privacy mode masks their balances, and the account's perpetual
  * order defaults set the ticket's time in force and size unit; each table's columns, sort and filters are kept with the layout (table-views.ts). Accessible colours re-value the loss colour (desk-settings.css).
  */
 export default function PerpsScreen({ search, venue: readByOpener }: ScreenProps & { venue?: VenueMode }) {
   const ownRead = useVenueMode(readByOpener !== undefined);
   const venue = readByOpener ?? ownRead;
-  const { hideBalances, accessibleColours } = usePreferences();
-  const settings = useDeskSettings();
-  const { t } = perpsCopy.useCopy();
-  const layouts = usePerpLayouts(presetNames(t), deviceChartSettings);
-  const kept = settings.record.status === 'ready' ? settings.record.value : null;
-  const orders = keptSettings(settings.record).orders?.perpetual ?? {};
-  const [events] = useState(() => deskSounds());
-  const look = useMemo(() => chartLookOf(kept ?? {}), [kept]);
   return (
-    <div
-      data-screen="perps"
-      data-palette="lime-a"
-      data-lit-segmented="fold"
-      data-lit-react="layer"
-      data-lit-down="dark"
-      className="pd"
-      data-accessible-colours={accessibleColours ? 'on' : undefined}
+    <DeskShell
+      list="perps"
+      checking={venue.mode === 'checking'}
+      off={venue.mode === 'off' ? <Off /> : undefined}
+      waiting={<VenueReconnecting mode={venue} />}
     >
-      <DeskSettingsProvider value={settings}>
-        <ChartLookContext.Provider value={look}>
-          <DeskViewProvider value={{ hideBalances, orders, events }}>
-            {venue.mode === 'checking' || (venue.mode === 'on' && layouts.waiting) ? (
-              <div role="status" aria-busy="true">
-                <Skeleton shape="chart" />
-              </div>
-            ) : venue.mode === 'on' ? (
-              <PerpLayoutsProvider value={layouts}>
-                <VenueFuturesDesk mode={venue} symbol={new URLSearchParams(search).get('symbol') ?? layouts.opening} frame={PerpsFrame} />
-              </PerpLayoutsProvider>
-            ) : (
-              <Off />
-            )}
-          </DeskViewProvider>
-        </ChartLookContext.Provider>
-      </DeskSettingsProvider>
-    </div>
+      {(opening) =>
+        venue.mode === 'on' ? (
+          <VenueFuturesDesk mode={venue} symbol={new URLSearchParams(search).get('symbol') ?? opening} frame={PerpsFrame} />
+        ) : null
+      }
+    </DeskShell>
   );
 }
 

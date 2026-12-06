@@ -14,7 +14,7 @@ test('desk at 1440x900: with nine indicators on, the Indicators menu brings its 
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await routeDeskSettings(page);
-  await page.goto('/trade/perps');
+  await page.goto('/trade/futures');
   await connectDemoWallet(page, { signedIn: true });
   await page.getByTestId('perps-chart').getByTestId('perps-chart-studies').click();
   const menu = page.getByTestId('perps-fly-studies');

@@ -14,7 +14,7 @@ import { APP_CHAIN_ID, shortAddress } from './eip1193';
 import { RepresentationPanel } from './RepresentationPanel';
 import { readSent, recordSent, type SentRecord } from './sent-store';
 import { signingGate, type SigningGate } from './signing-gate';
-import { toHexValue } from './transfer';
+import { tokenAmount, toHexValue } from './transfer';
 import { transfersCopy } from './transfers-copy';
 import { usePolled } from './use-polled';
 import { useWallet } from './WalletProvider';
@@ -55,13 +55,13 @@ export function activityRows(
   lookups: readonly Lookup[],
   me: string,
   listed: ReadonlySet<string> | null,
-  words: { sent: string; received: string; call: string },
+  words: { sent: string; received: string; call: string; rawUnits: (amount: string) => string },
 ): ActivityRow[] {
   const byHash = new Map(lookups.map((lookup) => [lookup.hash.toLowerCase(), lookup]));
   const rows: ActivityRow[] = indexed.map((row) => {
     const local = sent.find((record) => same(record.hash, row.hash));
     const transfers = row.transfers.map((transfer) => {
-      const amount = transfer.token.decimals === null ? transfer.amount : formatUnits(BigInt(transfer.amount), transfer.token.decimals);
+      const amount = tokenAmount(transfer.amount, transfer.token.decimals, words.rawUnits);
       const token = transfer.token.symbol ?? shortAddress(transfer.token.address);
       return `${transfer.direction === 'in' ? words.received : words.sent} ${amount} ${token}`;
     });
@@ -176,6 +176,7 @@ export function ActivityPanel() {
         sent: t('activitySent'),
         received: t('activityReceived'),
         call: t('activityCall'),
+        rawUnits: (amount) => t('rawUnitsOf', { amount }),
       })
     : [];
   const visible = rows.filter((row) => (showFailed || row.status !== 'failed') && (showSpam || !row.spam));

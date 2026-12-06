@@ -36,7 +36,8 @@ test.beforeAll(async ({ browser }) => {
   test.setTimeout(300_000);
   const page = await browser.newPage();
   try {
-    const account = await signUp(page, 'h04');
+    // Home reads the venue's prices, which this file's recording does not hold.
+    const account = await signUp(page, 'h04', { landing: '/verification' });
     await verify(page, account);
     run.reset({ account, walletKey: venue.key ? null : testWalletKey() });
   } finally {
@@ -85,9 +86,16 @@ test(`${J} #3 types an amount below the smallest order, or finer than the lot or
   await amountBox.pressSequentially(finer(own.lotSize, own.lotSize));
   await expect(amountBox).toHaveValue(own.lotSize);
 
+  // A fractional price past the venue's significant figures is off its step there, so "Too small" is read at a price
+  // the venue takes: the tick's figure cut to the market's significant figures.
+  const figures = own.priceSignificantFigures ?? null;
+  const priceTaken = figures && tickPlaces >= figures ? `1.${'1'.repeat(figures - 1)}` : priceOnTick;
+  await priceBox.fill(priceTaken);
+  await expect(priceBox).toHaveValue(priceTaken);
+
   // One lot at that price is below the venue's smallest order value: "Too small" in words, Buy disabled.
   const one = toUnits('1');
-  expect((toUnits(priceOnTick) * toUnits(own.lotSize)) / one).toBeLessThan(toUnits(own.minOrderNotional));
+  expect((toUnits(priceTaken) * toUnits(own.lotSize)) / one).toBeLessThan(toUnits(own.minOrderNotional));
   const note = buyForm(page).getByTestId('venue-ticket-below-min');
   await expect(note).toHaveText(`Too small: the smallest order is ${own.minOrderNotional} USDC. Nothing was previewed or sent.`);
   await expect(buyForm(page).getByRole('button', { name: `Buy ${BASE}`, exact: true })).toBeDisabled();

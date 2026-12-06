@@ -14,9 +14,7 @@
  * `index.ts` owns `MaintainedBook` lifecycle and this file mids the servable
  * top — it still does not invent a feed.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * OPEN, UNFIXED: THIS FILE POLLS A CONTRACT THAT REFUSES TO OFFER POLLING
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * The sentence that used to stand here — "a single REST snapshot is enough for a
  * mark tick" — was not this file's call to make.
@@ -45,9 +43,7 @@
  * only control there is: a book that stops updating now ages out of the
  * liquidation gate instead of being re-stamped fresh on every read.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THIS MID USED TO BE SIZE-BLIND TOO
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `midFromVenueBook` and the `readBook` below both read `snap.bids[0][0]` — the
  * PRICE at each best level — and discarded `[1]`, the QUANTITY, entirely. It is
@@ -291,7 +287,7 @@ export function markSourceFromMaintainedVenueBook(input: {
  * DIFFERENTLY, so a dropped stake would not fail, it would silently prefer the
  * venue's unsized answer over the matching book's sized one.
  *
- * ── NON-NULL IS NOT THE SAME AS USABLE, AND THIS IS WHERE THAT BIT ───────────
+ * ── NON-NULL IS NOT THE SAME AS USABLE, AND THIS IS WHERE THAT BIT
  *
  * `quote()` used to fall through on `null` ALONE. That was indistinguishable
  * from correct while the only way a source could refuse was by returning null —
