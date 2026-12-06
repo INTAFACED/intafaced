@@ -37,10 +37,11 @@ test('desk at 1710x985: each panel head holds its link square and its market sea
           tile: { left: box(panel).left },
           head: { top: box(head).top, bottom: box(head).bottom, inner: head.clientHeight },
           link: { left: box(link).left, width: box(link).width, top: box(link).top, bottom: box(link).bottom, divider: divider(link) },
+          // The square itself, whether the cell holds it alone or inside the key that opens its groups (#13829).
           chip: {
-            left: box(link.firstElementChild).left,
-            width: box(link.firstElementChild).width,
-            mid: (box(link.firstElementChild).top + box(link.firstElementChild).bottom) / 2,
+            left: box(link.querySelector('.color-chip')).left,
+            width: box(link.querySelector('.color-chip')).width,
+            mid: (box(link.querySelector('.color-chip')).top + box(link.querySelector('.color-chip')).bottom) / 2,
           },
           search: search
             ? {

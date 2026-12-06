@@ -110,7 +110,7 @@ describe('/trade/perps, the new perp desk', () => {
       expect(field?.value).toBe('BTC-PERP');
       expect(labelOf(field!)).toBe('Search markets');
       expect(head.querySelector('[data-part="before"] svg')).not.toBeNull();
-      const more = head.querySelector('button[aria-haspopup="menu"]');
+      const more = head.querySelector('button[aria-haspopup="menu"]:not(.pd-link-key)');
       expect(more?.getAttribute('aria-label')).toBe('Panel menu');
       expect(more?.querySelector('svg')).not.toBeNull();
     }
@@ -138,7 +138,7 @@ describe('/trade/perps, the new perp desk', () => {
     const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
     act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(frame.style.gridTemplateColumns).not.toBe(start);
-    act(() => heads()[0]!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
+    act(() => heads()[0]!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]:not(.pd-link-key)')!.click());
     const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Reset layout');
     expect(reset?.closest('[data-palette="lime-a"]')).not.toBeNull();
     act(() => reset!.click());
@@ -152,7 +152,7 @@ describe('/trade/perps, the new perp desk', () => {
     const panels = () => [...frame.querySelectorAll('section.pd-panel')].map((el) => el.getAttribute('data-testid')).sort();
     const preset = panels();
     const menuOf = (testId: string) => {
-      act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-haspopup="menu"]`)!.click());
+      act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-haspopup="menu"]:not(.pd-link-key)`)!.click());
       return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
     };
     // A border moved, then the recent orders removed from their own menu.

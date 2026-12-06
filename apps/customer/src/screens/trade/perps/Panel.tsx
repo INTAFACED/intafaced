@@ -30,10 +30,15 @@ export type PanelHead = {
   linkItems?: readonly MenuItemSpec[];
 };
 
+/** How far, in CSS pixels, a press on the link key moves before it drags the panel instead of opening the groups. */
+const DRAG_FROM_KEY = 4;
+
 /**
  * The head's first cell: the link group's square. Where the panel can change its group, the square is the redesign's key
  * (a 44 by 43 cell, its fill changing under the pointer and while pressed) opening the groups to join; otherwise it only
- * shows the group.
+ * shows the group. The square stays part of the row that drags the panel: the cell holds the press (so the menu, which
+ * would open on the press itself, opens on the click), and a press that moves past `DRAG_FROM_KEY` drags the panel, as a
+ * press on the rest of the row does; one that doesn't is a click and opens the groups.
  */
 export function LinkKey({ head, className = 'color-chip' }: { head: PanelHead; className?: string }) {
   const { t } = perpsCopy.useCopy();
@@ -41,7 +46,45 @@ export function LinkKey({ head, className = 'color-chip' }: { head: PanelHead; c
   const chip = <span className={className} role="img" aria-label={label} data-group={head.link?.group ?? '1'} />;
   if (!head.linkItems?.length) return <span className="pd-head-cell pd-head-link">{chip}</span>;
   return (
-    <span className="pd-head-cell pd-head-link" data-key="">
+    <span
+      className="pd-head-cell pd-head-link"
+      data-key=""
+      onPointerDownCapture={(e) => {
+        if (e.button !== 0 || !head.grip) return;
+        e.stopPropagation();
+        // What drags the panel: the row itself, or on the chart its name's grip.
+        const rowOf = e.currentTarget.closest('.pd-panel-head');
+        const row = rowOf?.matches('[data-grip]') ? rowOf : rowOf?.querySelector('[data-grip]');
+        const from = { x: e.clientX, y: e.clientY };
+        const stop = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', stop);
+          window.removeEventListener('pointercancel', stop);
+        };
+        // Moved far enough: the press becomes the row's own, which drags the panel and holds the pointer from here on.
+        const move = (ev: PointerEvent) => {
+          if (Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < DRAG_FROM_KEY) return;
+          stop();
+          row?.dispatchEvent(
+            new PointerEvent('pointerdown', {
+              bubbles: true,
+              pointerId: ev.pointerId,
+              pointerType: ev.pointerType,
+              button: 0,
+              buttons: 1,
+              clientX: ev.clientX,
+              clientY: ev.clientY,
+            }),
+          );
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', stop);
+        window.addEventListener('pointercancel', stop);
+      }}
+      onMouseDownCapture={(e) => {
+        if (e.button === 0 && head.grip) e.stopPropagation();
+      }}
+    >
       <Menu
         tone="bare"
         className="pd-link-key"
