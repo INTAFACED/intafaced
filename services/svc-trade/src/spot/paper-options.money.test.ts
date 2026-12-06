@@ -256,10 +256,13 @@ describe('the paper options book (PG-hard)', () => {
 
   it('a contract in another quote asset than the paper balance is refused, never mixed', async () => {
     const trade = service('100000');
-    await trade.paperOptionsAccount(alice); // opens the balance in USDC
     await db.sql`UPDATE trade.markets SET quote_asset = 'USDT' WHERE id = ${ids[CALL]!}`;
+    // Refused before the balance exists, so it never opens in USDT and the next USDC order still places.
     await expect(place(trade, CALL, 'buy', '1890', '1', 'usdt')).rejects.toMatchObject({ code: 'trade.paper_option_asset_mismatch' });
-    expect(await trade.paperOptionsAccount(alice)).toMatchObject({ cash: '100000', held: '0' });
+    expect(await db.sql`SELECT user_id FROM trade.paper_option_accounts`).toHaveLength(0);
+    expect((await place(trade, PUT, 'buy', '1730', '1', 'usdc')).status).toBe('filled');
+    await db.sql`UPDATE trade.markets SET quote_asset = 'USDC' WHERE id = ${ids[CALL]!}`;
+    expect(await trade.paperOptionsAccount(alice)).toMatchObject({ asset: 'USDC', cash: String(100000 - 1730), held: '0' });
   });
 
   it('two identical submissions at once are one order, even when it spends the whole balance', async () => {

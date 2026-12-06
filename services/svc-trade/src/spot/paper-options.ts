@@ -27,6 +27,8 @@ const PAPER_OPTION_NOT_MARKETABLE = 'trade.paper_option_not_marketable' as const
 const PAPER_OPTION_POST_ONLY = 'trade.paper_option_post_only' as const;
 const PAPER_OPTION_ASSET_MISMATCH = 'trade.paper_option_asset_mismatch' as const;
 /** The time-in-force a paper option order takes: rest (GTC), fill now or refuse (IOC, FOK: no depth, so the same), rest only (PO). */
+/** The one quote asset the paper options balance is kept in; a contract quoted in another is refused, never mixed. */
+const PAPER_OPTIONS_ASSET = 'USDC';
 const PAPER_OPTION_TIFS: readonly TimeInForce[] = ['GTC', 'IOC', 'FOK', 'PO'];
 
 /** Where the underlying's mark at an expiry comes from. Null: not known (yet); the position waits, nothing is invented. */
@@ -152,8 +154,8 @@ export interface PaperOptionPlace {
   readonly price: Amount;
   readonly qty: Amount;
   readonly tif: TimeInForce;
-  /** The service's clock: a contract at or past its expiry takes no new paper order. */
-  readonly now: Date;
+  /** The service's clock, read under the account's lock: a contract at or past its expiry takes no new paper order. */
+  readonly now: () => Date;
   /** Writes the order's `trade.orders` row in the place's transaction; false when it was already there. */
   readonly insertOrder: (tx: TransactionSql) => Promise<boolean>;
 }
@@ -202,6 +204,11 @@ export function paperOptionMatch(
 /** A paper order is recorded open and closes filled, cancelled or expired: only these hold. */
 const OPEN_STATUSES = ['pending', 'open'];
 
+function assertSameAsset(symbol: string, asset: string, accountAsset: string): void {
+  if (asset === accountAsset) return;
+  throw new TradeError(`${symbol} is priced in ${asset}; the paper options balance is in ${accountAsset}`, PAPER_OPTION_ASSET_MISMATCH);
+}
+
 export class PaperOptionsBook {
   constructor(
     private readonly sql: Sql,
@@ -241,8 +248,8 @@ export class PaperOptionsBook {
   }
 
   /** The account's paper figures. The paper contracts all settle in one quote asset (USDC on the test stacks). */
-  async account(userId: string, asset = 'USDC'): Promise<PaperOptionsAccount> {
-    await this.ensureAccount(this.sql, userId, asset);
+  async account(userId: string): Promise<PaperOptionsAccount> {
+    await this.ensureAccount(this.sql, userId, PAPER_OPTIONS_ASSET);
     // Cash and the open orders' holds in one statement, so one snapshot: a fill and a cancel between two reads never
     // show buying power that never existed.
     const [row] = AccountViewRow.array().parse(
@@ -276,7 +283,9 @@ export class PaperOptionsBook {
     if (!PAPER_OPTION_TIFS.includes(input.tif)) {
       throw new TradeError(`a paper option order takes GTC, IOC, FOK or post-only, not ${input.tif}`, 'trade.invalid_tif');
     }
-    await this.ensureAccount(this.sql, input.userId, terms.asset);
+    // Refused before the account exists, so a contract in another asset never opens the balance in that asset.
+    if (terms.asset !== PAPER_OPTIONS_ASSET) assertSameAsset(input.market.symbol, terms.asset, PAPER_OPTIONS_ASSET);
+    await this.ensureAccount(this.sql, input.userId, PAPER_OPTIONS_ASSET);
     const cost = paperOptionCost(input.price, input.qty, terms.contractSize);
     const match = paperOptionMatch(input.side, input.price, this.config.quotes.get(input.market.symbol));
     return claimRow(this.sql, {
@@ -311,18 +320,13 @@ export class PaperOptionsBook {
     input: PaperOptionPlace,
     { terms, accountAsset, match }: { readonly terms: Terms; readonly accountAsset: string; readonly match: PaperOptionOutcome },
   ): void {
-    if (terms.expiryAt.getTime() <= input.now.getTime()) {
+    if (terms.expiryAt.getTime() <= input.now().getTime()) {
       throw new TradeError(
         `${input.market.symbol} expired at ${terms.expiryAt.toISOString()} and takes no new paper order`,
         PAPER_OPTION_EXPIRED,
       );
     }
-    if (terms.asset !== accountAsset) {
-      throw new TradeError(
-        `${input.market.symbol} is priced in ${terms.asset}; the paper options balance is in ${accountAsset}`,
-        PAPER_OPTION_ASSET_MISMATCH,
-      );
-    }
+    assertSameAsset(input.market.symbol, terms.asset, accountAsset);
     if (match.kind === 'resting' && (input.tif === 'IOC' || input.tif === 'FOK')) {
       throw new TradeError(
         `this ${input.tif} paper order would not fill now (${match.reason === 'no_quote' ? 'the contract has no quote' : 'its price does not reach the quote'}); nothing was placed`,
