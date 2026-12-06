@@ -4,7 +4,14 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
-import { InsufficientFundsError, MemoryLedger, houseFees, parseAmount as amt, userAvailable } from '@intafaced/ledger-client';
+import {
+  InsufficientFundsError,
+  stampPostAttempts,
+  MemoryLedger,
+  houseFees,
+  parseAmount as amt,
+  userAvailable,
+} from '@intafaced/ledger-client';
 import { parseFeeScheduleJson } from './fee-schedule.js';
 import { UNWIRED_IFC_DISCOUNT, type IfcDiscountSource } from './fee-ifc.js';
 import { principalFor, StubMatching } from './testing.js';
@@ -20,6 +27,12 @@ import {
   resetAndListMarket,
   tradeOver,
 } from './__tests__/saga-trade-fixture.js';
+
+/** The ledger's refusal of one first attempt, as the HTTP client stamps it: it proves nothing booked. */
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
 
 const schedule = (ifcFee: unknown) =>
   parseFeeScheduleJson(
@@ -179,7 +192,7 @@ describe('settling a fill whose taker pays in the token', () => {
         if (req.reason === 'trade.fill.fee_ifc' && ++charges === 1) {
           reached();
           await gate;
-          throw new InsufficientFundsError('user:test', 'IFC', '80', '0');
+          throw firstAttempt(new InsufficientFundsError('user:test', 'IFC', '80', '0'));
         }
         return ledger.post(req);
       },

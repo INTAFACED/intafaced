@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react';
-import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
+import { Pencil, Search, Trash2 } from 'lucide-react';
+import { Button, ButtonLink, Field, Popover, PortalContainer, Select } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Resource } from '../../../shared/resource';
 import { usePreferences } from '../../../shared/preferences';
-import { stamp } from '../../../shared/time';
+import { clockTime, dayHeading, dayIn } from '../../../shared/time';
 import { Failure } from '../../../shared/ui';
 import { useSession } from '../../../features/session/session';
 import type { VenueMarket } from '../../../features/trade/venue-api';
@@ -22,7 +22,9 @@ import { isOff } from '../../notifications/use-triggers';
 import { alertSymbolOf as symbolOf, isOpenPriceAlert } from '../../charts/alerts/chart-alerts';
 import { tabKeys } from '../../../shared/tab-keys';
 import { deskAlertsCopy } from './alerts-copy';
-import { conditionOf, firingsOf, useDeskAlerts, useDeskTriggers } from './desk-alerts-read';
+import { conditionOf, firingsOf, useDeskAlerts, useDeskTriggers, type Firing } from './desk-alerts-read';
+import { MarketSearch } from './market-search';
+import { readRecent } from './markets-logic';
 import { CloseKey, OverlayIcon } from './overlay-parts';
 import { useLeaving, type Leaving } from './leaving';
 import { usePopover } from './popover';
@@ -44,6 +46,8 @@ export type AlertDialogState = { mode: 'create'; symbol?: string; price?: string
 export function DeskAlerts({
   market,
   perps,
+  listing,
+  venue,
   panel,
   closePanel,
   dialog,
@@ -53,6 +57,10 @@ export function DeskAlerts({
   market: VenueMarket;
   /** The venue's listed perps, so an alert named on another of them shows that market's mark and tick. */
   perps: readonly VenueMarket[];
+  /** Every market the venue lists, spot included: the alert's market is chosen from these, with the desk's market search. */
+  listing: readonly VenueMarket[];
+  /** The venue's name, as the market search says it. */
+  venue: string;
   panel: boolean;
   closePanel: () => void;
   dialog: AlertDialogState | null;
@@ -68,6 +76,7 @@ export function DeskAlerts({
   };
   const { id, key } = usePopover(panel || dialog !== null, dialog ? closeDialog : closePanel, '[data-testid="perps-alerts-bell"]');
   const leave = useLeaving(panel || null);
+  const layer = useRef<HTMLDivElement | null>(null);
   if (!leave.shown && !dialog) return null;
   return (
     <div
@@ -75,23 +84,28 @@ export function DeskAlerts({
       className="pda"
       data-testid="perps-alerts-layer"
       ref={(el) => {
+        layer.current = el;
         key.current = bell?.current ?? null;
         hangFrom(el, key.current);
       }}
     >
       {userId ? (
-        <SignedIn
-          api={api}
-          userId={userId}
-          market={market}
-          perps={perps}
-          panel={leave.shown !== null}
-          leave={leave}
-          dialog={dialog}
-          setDialog={setDialog}
-          closeDialog={closeDialog}
-          hub={hub}
-        />
+        <PortalContainer container={layer}>
+          <SignedIn
+            api={api}
+            userId={userId}
+            market={market}
+            perps={perps}
+            listing={listing}
+            venue={venue}
+            panel={leave.shown !== null}
+            leave={leave}
+            dialog={dialog}
+            setDialog={setDialog}
+            closeDialog={closeDialog}
+            hub={hub}
+          />
+        </PortalContainer>
       ) : (
         <SignedOut leave={leave} />
       )}
@@ -129,6 +143,8 @@ function SignedIn({
   userId,
   market,
   perps,
+  listing,
+  venue,
   panel,
   leave,
   dialog,
@@ -140,6 +156,8 @@ function SignedIn({
   userId: string;
   market: VenueMarket;
   perps: readonly VenueMarket[];
+  listing: readonly VenueMarket[];
+  venue: string;
   panel: boolean;
   /** The panel's way out: while it leaves it stays drawn, inert, until its motion has played. */
   leave: Leaving;
@@ -178,6 +196,8 @@ function SignedIn({
           userId={userId}
           market={market}
           perps={perps}
+          listing={listing}
+          venue={venue}
           state={dialog}
           beside={panel}
           onClose={closeDialog}
@@ -335,19 +355,26 @@ function AlertsPanel({
             </div>
           ) : null}
           {fired.length > 0 ? (
-            <ul className="pda-list" aria-label={t('Activity list')}>
-              {fired.map((one) => (
-                <li key={one.key} className="pda-row" data-testid="perps-alert-fired">
-                  <span className="pda-row-market">{one.symbol}</span>
-                  <span className="pda-row-rule">
-                    {t(`fired ${one.condition}`)} <span className="lt-num">{one.targetPrice}</span>
-                  </span>
-                  <time className="pda-row-time" dateTime={one.firedAt}>
-                    {stamp(one.firedAt, timeZone)}
-                  </time>
-                </li>
+            <div className="pda-list" role="group" aria-label={t('Activity list')}>
+              {byDay(fired, timeZone).map((day) => (
+                <section key={day.day} className="pda-day" aria-label={day.heading} data-testid="perps-alert-day">
+                  <h3 className="pda-day-head">{day.heading}</h3>
+                  <ul className="pda-day-rows">
+                    {day.rows.map((one) => (
+                      <li key={one.key} className="pda-row" data-testid="perps-alert-fired">
+                        <span className="pda-row-market">{one.symbol}</span>
+                        <span className="pda-row-rule">
+                          {t(`fired ${one.condition}`)} <span className="lt-num">{one.targetPrice}</span>
+                        </span>
+                        <time className="pda-row-time" dateTime={one.firedAt}>
+                          {clockTime(Date.parse(one.firedAt), timeZone)}
+                        </time>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </div>
           ) : unread ? null : (
             <p className="lo-alerts-empty">{t('None fired')}</p>
           )}
@@ -408,6 +435,8 @@ function AlertDialog({
   userId,
   market,
   perps,
+  listing,
+  venue,
   state,
   beside,
   onClose,
@@ -417,6 +446,8 @@ function AlertDialog({
   userId: string;
   market: VenueMarket;
   perps: readonly VenueMarket[];
+  listing: readonly VenueMarket[];
+  venue: string;
   state: AlertDialogState;
   beside: boolean;
   onClose: () => void;
@@ -427,7 +458,14 @@ function AlertDialog({
   const start = state.mode === 'create' ? (state.symbol ?? market.symbol) : market.symbol;
   const [symbol, setSymbol] = useState(editing ? symbolOf(editing) : start);
   const [condition, setCondition] = useState<AlertCondition>(editing ? conditionOf(editing) : 'greater_than');
-  const listed = (name: string) => (name === market.symbol ? market : perps.find((m) => m.symbol === name));
+  const listed = (name: string) =>
+    name === market.symbol ? market : (perps.find((m) => m.symbol === name) ?? listing.find((m) => m.symbol === name));
+  const [searching, setSearching] = useState(false);
+  const marketKey = useRef<HTMLButtonElement | null>(null);
+  const chooseMarket = (next: string) => {
+    setSymbol(next);
+    if (!targetSetByPerson) setPrice(markOf(next) ?? '');
+  };
   const markOf = (name: string) => {
     const mark = listed(name)?.mark;
     return mark?.known ? mark.value : null;
@@ -490,15 +528,45 @@ function AlertDialog({
         {editing ? (
           <Field label={t('Market')} value={symbol} readOnly />
         ) : (
-          <Select
-            label={t('Market')}
-            value={symbol}
-            options={[...new Set([symbol, market.symbol, ...perps.map((m) => m.symbol)])].sort()}
-            onChange={(next) => {
-              setSymbol(next);
-              if (!targetSetByPerson) setPrice(markOf(next) ?? '');
-            }}
-          />
+          <Popover open={searching} onOpenChange={setSearching}>
+            <div className="pda-market">
+              <span className="pda-market-words" aria-hidden="true">
+                {t('Market')}
+              </span>
+              <Button
+                ref={marketKey}
+                tone="bare"
+                className="pda-market-key"
+                aria-label={t('Choose market', { symbol })}
+                aria-haspopup="dialog"
+                aria-expanded={searching}
+                data-testid="perps-alert-market"
+                onClick={() => setSearching(!searching)}
+              >
+                <Search aria-hidden="true" />
+                <span>{symbol}</span>
+              </Button>
+            </div>
+            {searching ? (
+              <MarketSearch
+                anchor={marketKey}
+                listing={listing}
+                kind={null}
+                recent={readRecent()}
+                venue={venue}
+                listName={null}
+                adding={false}
+                onList={() => false}
+                pick={(hit) => {
+                  setSearching(false);
+                  chooseMarket(hit.symbol);
+                  marketKey.current?.focus({ preventScroll: true });
+                }}
+                add={() => undefined}
+                close={() => setSearching(false)}
+              />
+            ) : null}
+          </Popover>
         )}
         <Select
           label={t('Trigger')}
@@ -580,6 +648,18 @@ function AlertDialog({
       </form>
     </section>
   );
+}
+
+/** The alerts that fired, under a heading for each day in the person's zone, newest day first; each day keeps its order. */
+function byDay(fired: readonly Firing[], zone: ReturnType<typeof usePreferences>['timeZone']) {
+  const days: { day: string; heading: string; rows: Firing[] }[] = [];
+  for (const one of fired) {
+    const day = dayIn(one.firedAt, zone);
+    const last = days[days.length - 1];
+    if (last?.day === day) last.rows.push(one);
+    else days.push({ day, heading: dayHeading(one.firedAt, zone), rows: [one] });
+  }
+  return days;
 }
 
 /** A panel takes the focus as it opens, so the keyboard is in it and Escape closes it. */

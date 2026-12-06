@@ -75,6 +75,12 @@ const PAGE_KEYS: Record<ChartPage, { switches: readonly ChartSwitch[]; look: rea
   'chart-trading': { switches: [], look: ['openOrders', 'orderKinds', 'openPositions', 'pnlUnit', 'stackLabels', 'optionOrders'] },
 };
 
+/** What Reset settings puts back of the chart: every page's switches and drawing settings at once. */
+export const ALL_CHART_KEYS: { switches: readonly ChartSwitch[]; look: readonly (keyof ChartLook)[] } = {
+  switches: Object.values(PAGE_KEYS).flatMap((keys) => keys.switches),
+  look: Object.values(PAGE_KEYS).flatMap((keys) => keys.look),
+};
+
 const MODE_LABELS = { candles: 'Type candles', bars: 'Type bars', line: 'Type line', area: 'Type area' } as const;
 const COLOUR_LABELS = {
   lime: 'Colour lime',

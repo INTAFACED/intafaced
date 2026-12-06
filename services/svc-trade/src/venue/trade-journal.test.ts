@@ -1194,3 +1194,65 @@ describe('trade journal: the "keeping my rules" line (J-portfolio-19)', () => {
     expect(j.totals).toMatchObject({ netPnl: '17.27', rulesNetPnl: '0' });
   });
 });
+
+/*
+ * As seen on the beta's test network: six ETH round trips, flat to flat, several opened or closed in pieces
+ * filled in one millisecond. The venue's trade ids are not in the order it filled those pieces, so they reach the journal
+ * in any order; each still names the position before it. Every round trip is a row.
+ */
+describe('one order filled in pieces in one millisecond', () => {
+  const t = (hhmmss: string) => new Date(`2026-12-05T${hhmmss}.000Z`);
+  let n = 0;
+  const piece = (side: 'buy' | 'sell', amount: string, price: string, when: string) =>
+    fill({ fillId: `f${++n}`, symbol: 'ETH-PERP', side, price: a(price), amount: a(amount), filledAt: t(when) });
+  const executed = sequence(
+    piece('sell', '0.03', '1303.9', '19:46:51'),
+    piece('buy', '0.0092', '1296.4', '19:51:00'),
+    piece('buy', '0.0208', '1297.2', '19:51:00'),
+    piece('sell', '0.03', '1315.1', '20:24:02'),
+    piece('buy', '0.0061', '1316.9', '20:24:28'),
+    piece('buy', '0.0091', '1317.1', '20:24:28'),
+    piece('buy', '0.0148', '1317.5', '20:24:28'),
+    piece('buy', '0.03', '1315.0', '20:50:38'),
+    piece('sell', '0.03', '1322.9', '21:03:33'),
+    piece('buy', '0.009', '1328.0', '21:14:40'),
+    piece('buy', '0.015', '1328.8', '21:14:40'),
+    piece('buy', '0.006', '1329.0', '21:14:40'),
+    piece('sell', '0.009', '1329.3', '21:20:29'),
+    piece('sell', '0.021', '1329.2', '21:20:29'),
+    piece('buy', '0.03', '1334.7', '21:30:12'),
+    piece('sell', '0.009', '1332.2', '21:58:40'),
+    piece('sell', '0.021', '1331.9', '21:58:40'),
+    piece('buy', '0.0089', '1343.0', '22:03:14'),
+    piece('buy', '0.0211', '1343.3', '22:03:14'),
+    piece('sell', '0.03', '1341.7', '22:03:34'),
+  );
+  // Each millisecond's pieces handed over last first, as trade ids out of execution order may sort them.
+  const shuffled = [...executed].sort(
+    (x, y) => x.filledAt.getTime() - y.filledAt.getTime() || Number(y.fillId.slice(1)) - Number(x.fillId.slice(1)),
+  );
+  const flat = new Map([['ETH-PERP', a('0')]]);
+
+  it('pairs every round trip, whatever order the pieces arrive in', () => {
+    const trips = roundTrips(shuffled, flat);
+    expect(trips.map((r) => [r.side, r.openedAt.toISOString().slice(11, 19), r.closedAt.toISOString().slice(11, 19)])).toEqual([
+      ['short', '19:46:51', '19:51:00'],
+      ['short', '20:24:02', '20:24:28'],
+      ['long', '20:50:38', '21:03:33'],
+      ['long', '21:14:40', '21:20:29'],
+      ['long', '21:30:12', '21:58:40'],
+      ['long', '22:03:14', '22:03:34'],
+    ]);
+    expect(trips.map((r) => r.largest)).toEqual(trips.map(() => a('0.03')));
+    expect(trips.flatMap((r) => r.parts.map((p) => p.fillId)).sort()).toEqual(executed.map((f) => f.fillId).sort());
+  });
+
+  it('pairs them the same as in the order they filled', () => {
+    expect(roundTrips(shuffled, flat)).toEqual(roundTrips(executed, flat));
+  });
+
+  it('keeps the order given where a piece names no position before it', () => {
+    const unnamed = shuffled.map(({ positionBefore: _p, ...f }) => f);
+    expect(roundTrips(unnamed, flat).length).toBeGreaterThan(0);
+  });
+});

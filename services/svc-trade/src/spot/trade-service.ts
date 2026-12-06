@@ -33,7 +33,7 @@ import type { BotVerificationPolicy } from '../algo/bots-verification.js';
 import type { Timeframe } from '@intafaced/exchange-contract';
 import type { EventBus } from '@intafaced/events';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { formatAmount, InsufficientFundsError, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, refusedWith, type Amount } from '@intafaced/ledger-client';
 import type { TradeLedger } from '../trade-ledger.js';
 import { queryTakerVolumeFromFills } from './candles.js';
 import { listAlgoParents, type AlgoListQuery } from '../algo/algo-list.js';
@@ -42,6 +42,13 @@ import { type AlgoSchedulerView } from '../algo/scheduler-heartbeat.js';
 import { describeAlgoPolicy, type AlgoPolicySummary } from '../algo/algo-policy.js';
 import { listOptionsCatalogue, type OptionsCatalogueQuery } from './options-catalogue.js';
 import type { OptionTestQuotes } from './options-test-quotes.js';
+import {
+  NO_PAPER_OPTION_MARKS,
+  PaperOptionsBook,
+  type PaperOptionMarkSource,
+  type PaperOptionPosition,
+  type PaperOptionsAccount,
+} from './paper-options.js';
 import {
   optionsExercises as optionsExercisesDoor,
   optionsMarginPreview as optionsMarginPreviewDoor,
@@ -196,6 +203,13 @@ export interface TradeServiceOptions {
   optionsSettlementAssetLaw?: string;
   /** TEST figures for the paper option contracts (`TRADE_OPTIONS_TEST_QUOTES`). Absent: no figures. */
   optionsTestQuotes?: OptionTestQuotes;
+  /**
+   * The paper options starting amount (`TRADE_PAPER_OPTIONS_START_BALANCE`, paper-options.ts). Absent or null: unset, so
+   * every paper option order and read refuses `trade.paper_options_balance_unset`.
+   */
+  paperOptionsStartBalance?: Amount | null;
+  /** The underlyings' marks paper option positions settle against at expiry. Absent: none, so they wait. */
+  paperOptionMarks?: PaperOptionMarkSource;
   /**
    * Opaque D7 settlement-fixing config (`TRADE_OPTIONS_SETTLEMENT_FIXING`).
    *
@@ -572,6 +586,7 @@ export type TradeServiceInternal = { [K in keyof TradeService]: TradeService[K] 
   spotEnabled: TradeService['spotEnabled'];
   futuresEnabled: TradeService['futuresEnabled'];
   optionsSettlementAssetLaw: TradeService['optionsSettlementAssetLaw'];
+  paperOptions: TradeService['paperOptions'];
   optionsSettlementFixing: TradeService['optionsSettlementFixing'];
   futuresSettlementFixing: TradeService['futuresSettlementFixing'];
   futuresSettleAssets: TradeService['futuresSettleAssets'];
@@ -685,6 +700,8 @@ export class TradeService {
   /** Opaque P0-05 ADR stamp; empty refuses options listing (SOCKET §13). */
   private readonly optionsSettlementAssetLaw: string;
   private readonly optionsTestQuotes: OptionTestQuotes | undefined;
+  /** Paper option balances, holds, fills and positions: svc-trade's own practice figures, never posted. */
+  private readonly paperOptions: PaperOptionsBook;
   /** Opaque D7 fixing stamp; empty refuses options listing (after P0-05). */
   private readonly optionsSettlementFixing: string;
   /** Opaque dated-futures fixing stamp; empty refuses style=dated listing. */
@@ -750,6 +767,11 @@ export class TradeService {
     // Empty defaults — P0-05 / D7 unset means refuse options listing, never invent law.
     this.optionsSettlementAssetLaw = options.optionsSettlementAssetLaw ?? '';
     this.optionsTestQuotes = options.optionsTestQuotes;
+    this.paperOptions = new PaperOptionsBook(sql, {
+      startBalance: options.paperOptionsStartBalance ?? null,
+      quotes: options.optionsTestQuotes ?? new Map(),
+      marks: options.paperOptionMarks ?? NO_PAPER_OPTION_MARKS,
+    });
     this.optionsSettlementFixing = options.optionsSettlementFixing ?? '';
     this.futuresSettlementFixing = options.futuresSettlementFixing ?? '';
     this.futuresSettleAssets = options.futuresSettleAssets ?? [];
@@ -820,7 +842,8 @@ export class TradeService {
             );
             return { orderId: order.id };
           } catch (err) {
-            if (err instanceof InsufficientFundsError) {
+            // Named the schedule's refusal only when the child's hold provably booked nothing.
+            if (refusedWith(err, ['ledger.insufficient_funds']) && err instanceof Error) {
               throw new TradeError(err.message, 'trade.algo_insufficient_balance');
             }
             throw err;
@@ -1174,6 +1197,23 @@ export class TradeService {
 
   optionsExercises(principal: Principal, jobsEnabled: boolean) {
     return optionsExercisesDoor(principal, { ...this.optionsDoorConfig(), jobsEnabled });
+  }
+
+  /** The caller's paper options balance: starting amount, cash, what open paper orders hold, and buying power. */
+  async paperOptionsAccount(principal: Principal): Promise<PaperOptionsAccount> {
+    requireScope(principal, 'trade:read');
+    return this.paperOptions.account(principal.userId);
+  }
+
+  /** The caller's paper option positions, open and settled, marked at each contract's bid. */
+  async paperOptionsPositions(principal: Principal): Promise<PaperOptionPosition[]> {
+    requireScope(principal, 'trade:read');
+    return this.paperOptions.positions(principal.userId);
+  }
+
+  /** Expires open paper option orders and settles paper positions on contracts past expiry (a job, not a request). */
+  settlePaperOptions(now: Date = this.now()) {
+    return this.paperOptions.settleExpired(now);
   }
 
   optionsMarginPreview(principal: Principal) {

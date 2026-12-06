@@ -1,6 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 import type { ApiResult } from '../../../shared/api';
-import { READ_STALE } from './poll';
+import { READ_STALE, READS_HELD } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
 import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
 
@@ -16,7 +16,8 @@ import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from '
  * read's refusal (cleared by a good one), a load that answers null clears the data, and `reload` reads again now (for
  * every panel on that key). The last good answer stays only as long as `data/poll.ts` keeps one: past
  * max(30 s, 3 intervals) with no good answer, the data goes and the failure stays (READ_STALE when no read has failed
- * yet: a read that hangs, or a laptop that slept), so a figure on screen is never older than that. A key names one read: two call sites that pass the same key must load the same thing. A
+ * yet: a read that hangs, or a laptop that slept), so a figure on screen is never older than that. A read the venue's rate
+ * limit holds (READS_HELD) is no answer at all: nothing is published, and the next tick reads again. A key names one read: two call sites that pass the same key must load the same thing. A
  * load only reads: only one subscriber's load runs, so a load that sets its caller's state or calls back its caller acts for
  * one panel alone, and such a read keeps `usePolled`.
  *
@@ -46,7 +47,7 @@ export interface LiveRead<T> {
 }
 
 type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
-type Subscriber = { current: { load: Load<unknown>; everyMs: number; live: LiveRead<unknown> | undefined } };
+type Subscriber = { current: { load: Load<unknown>; everyMs: number; retryMs: number; live: LiveRead<unknown> | undefined } };
 type Entry = {
   subscribers: Set<Subscriber>;
   listeners: Set<() => void>;
@@ -85,10 +86,14 @@ export function setLiveMarketForTests(next: LiveMarket): LiveMarket {
   return was;
 }
 
-/** Reads `load` under `key` once per `everyMs` for every panel that passes the same key, and from `live` while it streams. */
-export function useVenueRead<T>(load: Load<T>, key: string, everyMs: number, live?: LiveRead<T>): SharedRead<T> {
-  const latest = useRef({ load: load as Load<unknown>, everyMs, live: live as LiveRead<unknown> | undefined });
-  latest.current = { load: load as Load<unknown>, everyMs, live: live as LiveRead<unknown> | undefined };
+/**
+ * Reads `load` under `key` once per `everyMs` for every panel that passes the same key, and from `live` while it streams.
+ * A read that was refused is tried again after `retryMs`: a slow read passes a shorter one, so a short hold at the venue
+ * does not last a whole interval.
+ */
+export function useVenueRead<T>(load: Load<T>, key: string, everyMs: number, live?: LiveRead<T>, retryMs = everyMs): SharedRead<T> {
+  const latest = useRef({ load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined });
+  latest.current = { load: load as Load<unknown>, everyMs, retryMs, live: live as LiveRead<unknown> | undefined };
   const subscribe = useCallback((listener: () => void) => attach(key, latest, listener), [key]);
   const snapshot = useCallback(() => (entries.get(key)?.snapshot ?? NOTHING_YET) as SharedRead<T>, [key]);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
@@ -144,7 +149,7 @@ function start(entry: Entry) {
       entry.parked = true;
       return;
     }
-    entry.timer = setTimeout(() => void loop(), every(entry));
+    entry.timer = setTimeout(() => void loop(), every(entry, entry.snapshot.failure === null ? 'everyMs' : 'retryMs'));
   };
   void loop();
 }
@@ -171,10 +176,10 @@ export function reloadVenueReads(...keys: string[]) {
   }
 }
 
-/** The shortest interval any subscriber asked for. */
-function every(entry: Entry): number {
+/** The shortest interval any subscriber asked for: between reads, or after a refused one. */
+function every(entry: Entry, wait: 'everyMs' | 'retryMs' = 'everyMs'): number {
   let shortest = Infinity;
-  for (const subscriber of entry.subscribers) shortest = Math.min(shortest, subscriber.current.everyMs);
+  for (const subscriber of entry.subscribers) shortest = Math.min(shortest, subscriber.current[wait]);
   return Number.isFinite(shortest) ? shortest : 0;
 }
 
@@ -198,6 +203,8 @@ async function read(entry: Entry, signal: AbortSignal) {
         entry.live.early = null;
         takeLive(entry, entry.live, early);
       }
+    } else if (result.code === READS_HELD) {
+      return;
     } else publish(entry, fresh(entry) ? entry.snapshot.data : null, result);
   } catch {
     return;

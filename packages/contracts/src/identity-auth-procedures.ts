@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
+import { withdrawTokenApprovalSchema } from './device-signature.js';
 import { signInChallengeSchema, signInChallengeProofSchema } from './identity-signin-challenge.js';
 import { loggedOutEverywhereSchema } from './identity-account-room.js';
 import {
@@ -690,6 +691,8 @@ export const IDENTITY_AUTH_STEP_UP = defineProcedure({
           clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
         })
         .optional(),
+      /** Required when this session's trusted device holds a signing key. */
+      deviceApproval: withdrawTokenApprovalSchema.optional(),
     })
     .refine((v) => Boolean(v.totpCode) !== Boolean(v.webauthn), {
       message: 'Provide exactly one of totpCode or webauthn',

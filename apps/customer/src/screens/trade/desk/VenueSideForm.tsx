@@ -42,6 +42,7 @@ import {
   draftSignature,
   gtdClientId,
   intentOf,
+  newOrdersStopped,
   venueTifOf,
   lockShortfall,
   previewMoved,
@@ -49,6 +50,7 @@ import {
   ticketProblem,
   valuedAt,
   type DeskTif,
+  type NewOrdersStopped,
   type TicketFields,
   type VenueOrderType,
   type VenueSide,
@@ -105,6 +107,15 @@ const BUILDER_FEE_BLANK = 'trade.venue.builder_fee_not_published';
 
 /** How long the ticket waits after the last keystroke before it asks the venue for its preview. */
 const PREVIEW_DEBOUNCE_MS = 250;
+
+/** The ticket's words for a market that takes no new order (J-cex-spot-02 #8, J-cex-spot-14 #4). */
+const STOPPED_WORDS = {
+  delisted_here: 'Stopped delisted here',
+  routing_stopped: 'Stopped routing stopped',
+  close_only: 'Stopped close only',
+  delisted: 'Stopped delisted',
+  halted: 'Stopped halted',
+} as const satisfies Record<NewOrdersStopped, string>;
 
 /** One side's ticket; its order key is held while the order is unchanged, so a reopened review names the same order. */
 export function VenueSideForm({
@@ -187,7 +198,13 @@ export function VenueSideForm({
   const [ownId, setOwnId] = useState('');
   const [sent, setSent] = useState<OrderIntent | null>(null);
   const [live, setLive] = useState<Live | null>(null);
-  const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview>; unsold?: string | null } | null>(null);
+  type Review = { intent: OrderIntent; preview: AsOf<VenuePreview>; unsold?: string | null };
+  const [review, setShownReview] = useState<Review | null>(null);
+  const reviewTurn = useRef(0);
+  function setReview(next: Review | null) {
+    reviewTurn.current += 1;
+    setShownReview(next);
+  }
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -289,8 +306,10 @@ export function VenueSideForm({
   const spotOffer = side === 'buy' && market.kind === 'spot' && (spotRows !== null || accountMode.state === 'unknown');
   const tagBad = tagProblem(tag);
   const cancelOnly = market.status === 'cancel_only';
+  const stopped = newOrdersStopped(market);
   const sessionClosed = market.session.known && market.session.value.state === 'closed';
   const canSend =
+    stopped === null &&
     !cancelOnly &&
     !sessionClosed &&
     access === 'verified' &&
@@ -444,9 +463,14 @@ export function VenueSideForm({
     if (!review || sending.current || !owner) return;
     sending.current = true;
     const sent = review.intent;
+    const turn = reviewTurn.current;
     // The venue is asked again at Confirm: numbers that moved since the review are shown and asked again, never sent
     // (J-cex-spot-02 #7). A refusal now is said in the review; nothing is signed.
     const now = await venue.preview(owner, sent);
+    if (reviewTurn.current !== turn) {
+      sending.current = false;
+      return;
+    }
     if (!now.ok) {
       sending.current = false;
       setReviewProblem(t('Not placeable', { detail: now.message }));
@@ -459,7 +483,7 @@ export function VenueSideForm({
       return;
     }
     // The review closes on Confirm: what follows is the wallet's, then the venue's answer under the ticket.
-    if (gtd) return placeGoodTillDate(sent);
+    if (gtd) return placeGoodTillDate(sent, turn);
     await send(sent);
   }
 
@@ -468,7 +492,7 @@ export function VenueSideForm({
    * itself (or the desk's trading session key, where the venue needs one), a good-till-cancelled limit on the venue. A refusal (an expiry now past, no agent permission yet) is said in
    * the review, and nothing is signed. `sending` is already held.
    */
-  async function placeGoodTillDate(order: OrderIntent) {
+  async function placeGoodTillDate(order: OrderIntent, turn: number) {
     if (!owner || !expireAt) {
       sending.current = false;
       return setReviewProblem(t('Expiry past'));
@@ -493,6 +517,14 @@ export function VenueSideForm({
         clientOrderId: gtdClientId(order.clientOrderKey),
       }),
     );
+    if (reviewTurn.current !== turn) {
+      sending.current = false;
+      if (created.ok && created.data.restsOn === 'engine') {
+        const withdrawn = await venue.cancelSpotOrder(created.data.conditional.id);
+        if (!withdrawn.ok) setProblem(withdrawn.message);
+      }
+      return;
+    }
     if (!created.ok || created.data.restsOn !== 'engine' || !created.data.entry) {
       sending.current = false;
       return setReviewProblem(t('Not placeable', { detail: created.ok ? t('Expiry past') : created.message }));
@@ -635,7 +667,12 @@ export function VenueSideForm({
         </Button>
       </div>
       <div className="lt-stack-tight lt-tight" id={`dk-reason-${side}`} aria-live="polite">
-        {cancelOnly ? (
+        {/* The venue's own refusal of a typed order names the state in its words; until then the ticket names it. */}
+        {stopped && !refusedNow ? (
+          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-stopped" data-stopped={stopped}>
+            {t(STOPPED_WORDS[stopped], { symbol: market.symbol, venue: status.venue.displayName })}
+          </p>
+        ) : cancelOnly ? (
           <p className="lt-note lt-note-bad" role="alert">
             {t('Mode cancel only ticket')}
           </p>
