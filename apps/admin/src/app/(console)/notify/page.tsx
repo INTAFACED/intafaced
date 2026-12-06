@@ -40,9 +40,6 @@ export default async function NotifyPage() {
         <Link href="/notify/notices" className="adm-link">
           Announcements
         </Link>
-        <Link href="/notify/changelog" className="adm-link">
-          Developer changelog
-        </Link>
         <Link href="/notify/subscribers" className="adm-link">
           Status subscribers
         </Link>
