@@ -85,7 +85,7 @@ describe('DateInput', () => {
 
 describe('every field draws a day through DateInput', () => {
   it('DateOrInput leaves any other box plain', () => {
-    expect(html(<DateOrInput type="text" value="x" onChange={none} />)).toBe('<input type="text" value="x"/>');
+    expect(html(<DateOrInput type="text" value="x" onChange={none} />)).toBe('<input data-slot="input" type="text" value="x"/>');
     expect(html(<DateOrInput type="date" value="2026-11-23" onChange={none} />)).toContain('class="lit-date"');
   });
 
