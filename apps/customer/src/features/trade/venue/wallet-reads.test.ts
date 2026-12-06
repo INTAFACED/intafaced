@@ -359,6 +359,16 @@ describe("the desk's own-wallet reads", () => {
   it("a venue's refusal is the door's refusal: venue down is unreachable, with its code", async () => {
     vi.stubGlobal(
       'fetch',
+      vi.fn(async () => new Response('down', { status: 503 })),
+    );
+    const { api } = door({ ...STATUS, walletReads: NAMED });
+    const read = await venueApi(api).positions(OWNER);
+    expect(read).toMatchObject({ ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', status: 503 });
+  });
+
+  it("a read the venue's rate limit holds is held, not down, and names none of the venue's reads (#13357)", async () => {
+    vi.stubGlobal(
+      'fetch',
       vi.fn(async () => new Response('busy', { status: 429 })),
     );
     const { api } = door({ ...STATUS, walletReads: NAMED });
@@ -368,7 +378,7 @@ describe("the desk's own-wallet reads", () => {
       const reading = venueApi(api).positions(OWNER);
       await vi.advanceTimersByTimeAsync(60_000);
       const read = await reading;
-      expect(read).toMatchObject({ ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', status: 503 });
+      expect(read).toEqual({ ok: false, reason: 'unreachable', code: 'trade.venue.reads_held', message: '', status: 429 });
     } finally {
       vi.useRealTimers();
     }

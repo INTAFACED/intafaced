@@ -26,14 +26,14 @@ import {
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
 import { feeShown } from './fee-rates';
-import { READ_STALE, VENUE_POLL_MS } from './poll';
-import { useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
+import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
+import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../../../screens/trade/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, readAllVenueOrders };
-export { outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
+export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
 /** The TEST label every venue figure carries while the venue is a TEST one. */
@@ -60,7 +60,7 @@ export function Known({
 }) {
   const { t } = venueCopy.useCopy();
   if (value.known) return <>{render(value.value)}</>;
-  return <>{'none' in value && value.none ? t('Liquidation none') : t('Not known')}</>;
+  return <>{unknownText(t, value)}</>;
 }
 
 /**
@@ -288,6 +288,7 @@ export type RunAction = (
     instant?: boolean;
     /** Called once the action is signed and about to go to the venue: until then, nothing has been sent. */
     onSigned?: () => void;
+    resendLostWithSameSignature?: boolean;
   },
 ) => Promise<ActionResult>;
 
@@ -452,8 +453,14 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
         switch (next.step) {
           case 'outcome':
             return { kind: 'outcome', outcome: next.outcome, reused: true, clientOrderId: p.venueClientOrderId, nonce: p.nonce };
-          case 'unknown':
+          case 'unknown': {
+            const kept = signatures.current.get(answer.actionKey);
+            if (opts.resendLostWithSameSignature && kept) {
+              opts.onSigned?.();
+              return submitSigned(answer.actionKey, p, kept, cancel);
+            }
             return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce, ...(cancel ? { cancel } : {}) };
+          }
           case 'resend':
             opts.onSigned?.();
             return submitSigned(answer.actionKey, p, next.signature, cancel);
@@ -477,7 +484,11 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           return submitSigned(answer.actionKey, p, signature, cancel);
         }
         promptedHere.current.add(answer.actionKey);
-        const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(p.typedData) });
+        const signed = await wallet.sign({
+          kind: 'typedData',
+          typedData: walletTypedData(p.typedData),
+          ...(intent.kind === 'approve_builder_fee' ? { purpose: t('Approve our fee') } : {}),
+        });
         if (signed.status === 'rejected') return { kind: 'rejected' };
         if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };
         const signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
@@ -537,6 +548,12 @@ export function keepsDraft(result: ActionResult): boolean {
 export function ReadProblem({ failure, venueName }: { failure: { message: string; code?: string } | null; venueName: string }) {
   const { t } = venueCopy.useCopy();
   if (!failure) return null;
+  if (failure.code === READS_HELD)
+    return (
+      <p className="lt-quiet" role="status" data-testid="venue-read-held">
+        {t('Read held')}
+      </p>
+    );
   const down = failure.code === 'trade.venue.venue_down';
   return (
     <p className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">

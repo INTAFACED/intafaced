@@ -238,6 +238,8 @@ describe('prepare builds exactly what the wallet signs', () => {
     const cloid = venueClientOrderId(HL_TESTNET_VENUE_ID, 'order:test-user:desk:1');
     expect(prepared.venueClientOrderId).toBe(cloid);
     expect(prepared.nonce).toBe(String(NOW));
+    // The venue takes a nonce at most two days old: these bytes are never applied from then.
+    expect(prepared.expiresAtMs).toBe(NOW + 2 * 24 * 60 * 60 * 1000);
     const action = {
       type: 'order',
       orders: [{ a: 1, b: true, p: '2000', s: '0.5', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid }],
@@ -1550,6 +1552,14 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       if (m.kind === 'spot') expect(m.marginBalance).toBeNull();
       else expect(b.value.filter((row) => row.asset === m.marginBalance).map((row) => row.free)).toEqual([a('800.25')]);
     }
+  });
+
+  it("balances: an empty perp account is listed at zero, the venue's answer, so its margin never reads as unread (#13861)", async () => {
+    const fake = fakeVenue();
+    fake.info.clearinghouseState = () => ({ marginSummary: { accountValue: '0.0' }, withdrawable: '0.0', assetPositions: [], time: NOW });
+    fake.info.spotClearinghouseState = () => ({ balances: [] });
+    const b = await venueWith(fake).balances(account);
+    expect(b.value).toEqual([{ asset: PERP_COLLATERAL_ASSET, free: a('0'), locked: a('0'), total: a('0') }]);
   });
 
   it('accountSummary: the perp account value, the margin its positions hold and the cross maintenance, as the venue reports them', async () => {

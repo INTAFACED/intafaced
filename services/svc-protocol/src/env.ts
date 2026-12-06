@@ -206,6 +206,12 @@ const schema = serviceEnvSchema
       PROTOCOL_PQ_FACTORY_ADDRESS: evmAddressDefaultZero,
       PROTOCOL_PQ_RELAY_URL: blankIsUnset(z.string().url().optional()),
       /**
+       * The post-quantum account relayer's cap on sends in one UTC day, the platform's whole; one person may take a tenth of
+       * it (src/pq-account/relay-cap.ts). The owner's setting, NO DEFAULT: blank and the account is not set up
+       * (`protocol.pq_account_unset`); past the cap a send refuses `protocol.pq_relay_spent` and the relayer is not asked.
+       */
+      PROTOCOL_PQ_RELAY_SENDS_PER_DAY: blankIsUnset(z.string().max(16).optional()),
+      /**
        * Claim links (D-swap-12): the ClaimLinkEscrow contract on PROTOCOL_CHAIN_ID. Its expiry bounds are its own immutable
        * values, read from it. NO DEFAULT: zero refuses `protocol.claim_escrow_unset` and no link can be sent.
        */

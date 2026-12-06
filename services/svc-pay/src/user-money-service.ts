@@ -1,17 +1,19 @@
 import { checkPayLedgerReceipt, depositWire, postPayRecipe, withdrawWire } from './ledger-receipt.js';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import type { RampLedger } from './ledger-client.js';
+import type { ReversalUnsureWhy } from './custody/deposits/book.js';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { withPayoutLock, payoutTransaction } from './payout-admission.js';
 import { transaction } from '@intafaced/db';
 import {
+  classifyPostOutcome,
   formatAmount,
-  LedgerError,
   parseAmount,
   POST_IN_FLIGHT_BOUND_SECONDS,
   provesPostNotCommitted,
   recipes,
+  refusedWith,
   userAvailable,
   withdrawalHoldAccount,
   type Amount,
@@ -460,7 +462,8 @@ export class UserMoneyService {
    * first transaction. The deposit record decides WHEN (`custody/deposits/book.ts`); this posts nothing else. A balance that
    * can no longer cover it (the funds were spent) answers `unfunded` and posts nothing: never a negative balance, never a
    * partial take-back. That answer needs proof that nothing committed (`provesPostNotCommitted`: one attempt, the first post
-   * under the key). After a retried post an earlier attempt may still land, so the same refusal answers `unsure`. `again`
+   * under the key). Any other definite refusal answers `unsure` with what it proved (`ReversalUnsureWhy`): after a retried
+   * post an earlier attempt may still land, so even a funds refusal is only `retried`. `again`
    * (an earlier call may have posted, and the in-flight bound has passed) reads the key back first, and its post is then
    * the first that can still land.
    */
@@ -472,7 +475,7 @@ export class UserMoneyService {
     txHash: string;
     outputIndex: number;
     again: boolean;
-  }): Promise<{ state: 'reversed'; id: string } | { state: 'unfunded' } | { state: 'unsure' }> {
+  }): Promise<{ state: 'reversed'; id: string } | { state: 'unfunded' } | { state: 'unsure'; why: ReversalUnsureWhy }> {
     if (input.amount <= 0n) throw new PayError('Deposit amount must be positive', 'pay.invalid_amount');
     const rail = 'crypto-native';
     if (!this.rails.has(rail)) throw new PayError(`No rail adapter "${rail}"`, 'pay.rail_unknown');
@@ -501,11 +504,18 @@ export class UserMoneyService {
           const tx = await postPayRecipe(this.ledger, call);
           return { state: 'reversed' as const, id: tx.id };
         } catch (err) {
-          if (err instanceof LedgerError && err.code === 'ledger.insufficient_funds') {
-            // A first post: proof that nothing committed. `again`: the key read back absent after the in-flight bound, which
-            // is how the post-outcome contract decides that earlier attempts are dead, so this single-attempt refusal is the
-            // only post that could still land, and it did not.
-            return provesPostNotCommitted(err) ? { state: 'unfunded' as const } : { state: 'unsure' as const };
+          // A first post: proof that nothing committed. `again`: the key read back absent after the in-flight bound, which
+          // is how the post-outcome contract decides that earlier attempts are dead, so this single-attempt refusal is the
+          // only post that could still land, and it did not.
+          if (refusedWith(err, ['ledger.insufficient_funds'])) return { state: 'unfunded' as const };
+          // Any other definite refusal leaves the reversal started, and says what it proved. A freeze proven on the first
+          // post waits for the freeze to lift; another refusal proven on the first post (a bad or unbalanced entry) will
+          // be refused again and needs a person; a refusal of a retried post proves nothing, as an earlier attempt may
+          // still commit.
+          if (classifyPostOutcome(err) === 'refused') {
+            if (refusedWith(err, ['ledger.frozen'])) return { state: 'unsure' as const, why: 'frozen' as const };
+            if (provesPostNotCommitted(err)) return { state: 'unsure' as const, why: 'refused' as const };
+            return { state: 'unsure' as const, why: 'retried' as const };
           }
           throw err;
         }
@@ -1911,11 +1921,14 @@ export class UserMoneyService {
     await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`purchase-hold:${input.userId}:${input.assetId}`}, 0))`;
     const held = await this.purchaseHolds.held(input.userId, input.assetId);
     if (held.heldAmount === 0n) return;
-    const available = await this.availableBalance(input.userId, input.assetId);
+    // The claims are summed BEFORE the ledger is read. Another withdrawal turns `held` only after its hold is on
+    // the ledger, so one missed here because it already left `pending` is in the balance read next. Read the other way
+    // round, a withdrawal that books its hold and turns `held` between the two reads is counted by neither.
     const [claimed] = await tx<Array<{ total: string }>>`
       SELECT coalesce(sum(amount + coalesce(fee, 0)), 0)::text AS total FROM pay.withdrawals
        WHERE user_id = ${input.userId} AND asset_id = ${input.assetId} AND status = 'pending'
     `;
+    const available = await this.availableBalance(input.userId, input.assetId);
     const free = available - held.heldAmount - parseAmount(claimed?.total ?? '0');
     const withdrawable = free > 0n ? free : 0n;
     if (input.amount <= withdrawable) return;

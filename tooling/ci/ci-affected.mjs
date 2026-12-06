@@ -20,7 +20,7 @@
  *   node tooling/ci/ci-affected.mjs --filters
  *   node tooling/ci/ci-affected.mjs --seal
  *
- * `push:main` and a merge queue's commit (`merge_group`, what main becomes) always classify as full (the trunk seal).
+ * `push:main` always classifies as full (the trunk seal).
  */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -320,12 +320,9 @@ export function buildFilters(files, edges = readEdges(), base = 'origin/main') {
   return [...out];
 }
 
-/**
- * A run that tests everything whatever changed: a push to main, and a merge queue's commit (`merge_group`), which is the
- * next main itself, holding several pull requests at once, so the affected selection of any one of them says too little.
- */
+/** A run that tests everything whatever changed: a push to main. */
 export function runsEverything(env) {
-  return (env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push') || env.GITHUB_EVENT_NAME === 'merge_group';
+  return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push';
 }
 
 export const SHARD_COUNT = 16;
@@ -504,7 +501,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const rustCratesLine = `rust_crates=${flags.rust ? rustScope(files, { forceFull }) : ''}`;
   if (args.includes('--github-output') && process.env.GITHUB_OUTPUT)
     writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
-  // Only a pull request's run: main's look is the daily look gate, and a merge queue's commit was sealed on its pull requests.
+  // Only a pull request's run: main's look is the daily look gate.
   flags.look = process.env.GITHUB_EVENT_NAME === 'pull_request' && reachesLook(files);
   if (args.includes('--github-output')) {
     githubOutput(flags, flags.affected && !flags.full ? testedPackages(affectedFilters(files, readEdges(files), diffBase())) : []);

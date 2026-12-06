@@ -1,15 +1,16 @@
 // World: stack, restart
-import { readFileSync } from 'node:fs';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { uuidOf } from './merchant.mjs';
-import { api, EDGE, ORIGIN, restartService } from './stack.mjs';
+import { api, EDGE, mailedCodes, nextMailedCode, ORIGIN, restartService } from './stack.mjs';
 import { ADMIN } from './admin.mjs';
 import { chooseLayout, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
 import { venueForThisFile } from './venue.mjs';
+import { askCode, sheet, typeCode } from './way-in.mjs';
+import { asBeta, BETA, betaScreens } from './as-beta.mjs';
 import { findRoom, rooms } from '../../src/app/navigation.ts';
 import { isHiddenPath } from '../../src/app/feature-registry.ts';
-import { betaHides, betaRoomList, setBetaAccess } from '../../src/app/beta-volt.ts';
+import { betaHides, setBetaAccess } from '../../src/app/beta-volt.ts';
 
 // J-home-ia-02, in the running app (docs/roadmap/journeys.json): I find any room I need. Tests titled "J-home-ia-02 #<n>"
 // prove a whole step. One TEST person, signed up once; the signed-out step uses a fresh browser; #7 has a verified TEST
@@ -31,17 +32,7 @@ const RUN = Date.now().toString(36);
 // A published help article in the platform's own catalogue (svc-support kb-catalog, kb-account-access).
 const ARTICLE = 'Sign-in and account access';
 
-/** The hosted beta's rooms list, as vite.config.ts `betaVoltDefine` makes it for the beta's build. */
-const betaScreens = JSON.parse(readFileSync(new URL('../../src/app/beta-screens.json', import.meta.url), 'utf8'));
-const BETA = betaRoomList(betaScreens.rooms, rooms);
 const BETA_ROOMS = new Set(betaScreens.rooms);
-
-/** Runs the app as the hosted beta's build: the beta's rooms list is defined before any of the app's code runs. */
-async function asBeta(context) {
-  await context.addInitScript((list) => {
-    window.__BETA_VOLT_ROOMS__ = list;
-  }, BETA);
-}
 
 /**
  * What the beta's own code answers, here in the test, for an account that can use `access` (beta-volt.ts BetaNeed): the
@@ -603,23 +594,40 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   await page.goto('/trade');
   await expect(page).toHaveURL(/\/trade$/);
   const markets = page.getByRole('grid', { name: 'Markets', exact: true });
+  const marketRow = markets
+    .getByRole('row')
+    .filter({ has: page.getByTestId('mkt-name__ticker') })
+    .first();
   await expect(markets).toBeVisible();
-  await expect(
-    markets
-      .getByRole('row')
-      .filter({ has: page.getByTestId('mkt-name__ticker') })
-      .first(),
-  ).toBeVisible();
+  await expect(marketRow).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
+  // The public pages' own Markets door opens the same Markets list, not "Page not found". `/` is the live desk, so the
+  // door is read on the sign-in page's public header.
+  await page.goto('/login');
+  await page
+    .getByRole('navigation', { name: 'Public navigation', exact: true })
+    .first()
+    .getByRole('link', { name: 'Markets', exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/trade$/);
+  await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toHaveCount(0);
+  await expect(markets).toBeVisible();
+  await expect(marketRow).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
   // A private room, with its query, asks to sign in and then opens exactly that room.
   const target = '/money?asset=BTC';
   await page.goto(target);
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toBeVisible();
+  // Signed out, the private room draws nothing of its own: no Assets heading, no wallet region.
+  await expect(main.getByRole('heading', { level: 1, name: 'Assets', exact: true })).toHaveCount(0);
+  await expect(main.getByRole('region', { name: 'Your wallet', exact: true })).toHaveCount(0);
   await page.locator('main').getByRole('link', { name: 'Sign in', exact: true }).click();
-  await expect(page).toHaveURL(/\/login\?redirect=/);
-  await page.fill('input[name=identifier]', who.email);
-  await page.fill('input[name=password]', who.password);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
+  // The prompt opens the sign-in sheet over the room, and the code lands the person back in that same room.
+  await expect(page.getByRole('dialog', { name: 'Sign in or create your account', exact: true })).toBeVisible();
+  const seen = mailedCodes(who.email, 'login-code').length;
+  await askCode(page, who.email);
+  await typeCode(page, await nextMailedCode(who.email, seen, 20_000, 'login-code'));
+  await expect(sheet(page)).toHaveCount(0, { timeout: 20_000 });
   await expect(page).toHaveURL(new RegExp(`${target.replace('?', '\\?')}$`));
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
   // It is the Money room itself (Assets on the launch model, WhereItSits), signed in: its own heading and wallet region,

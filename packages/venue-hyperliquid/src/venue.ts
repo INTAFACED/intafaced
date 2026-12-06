@@ -82,6 +82,12 @@ const MODE_READ_BACKS = 3;
 
 /** "The expiration can be at most 180 days in the future." */
 const AGENT_EXPIRY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
+/**
+ * How long after its millisecond nonce the venue may still apply a signed action: Hyperliquid's docs ("Nonces and API
+ * wallets") take a nonce only within (T - 2 days, T + 1 day) of the block time T, so bytes signed under nonce n are
+ * never applied from n + 2 days (`PreparedVenueAction.expiresAtMs`).
+ */
+export const NONCE_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
 /** Prepared typed data that approves an agent, as the wallet was asked to sign it. */
 function isApproveAgentTypedData(typed: unknown): typed is UserSignedTypedData {
   return (
@@ -750,6 +756,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       digest: typedDataDigest(built.typedData),
       builderFee: fee ? { builder: fee.builder.toLowerCase(), feeBps: fee.feeBps } : null,
       preparedAt: this.clock(),
+      expiresAtMs: Number(nonce) + NONCE_WINDOW_MS,
     };
   }
 

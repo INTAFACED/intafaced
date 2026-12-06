@@ -4,7 +4,7 @@
 // Playwright's own, or the machine's Chrome (GitHub's runners have one); with neither it says so and skips.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectDemoWallet } from '../../../apps/customer/tests/demo-world/page.mjs';
+import { DEMO_ROOMS, connectDemoWallet } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { decodePng } from './png.mjs';
 import {
   CLIPPED_COPY,
@@ -449,6 +449,16 @@ test('loading: a room still behind its loader after the wait fails as not settle
   // A part's own busy region that stays is the room's real state: noted, still judged.
   const busy = await run('<main><h1>Orders</h1><section aria-busy="true"></section></main>');
   assert.deepEqual([busy.loaded, busy.row.findings, busy.row.notes], [true, {}, ['still loading after 1 s']]);
+});
+
+// #13787: /trade/futures replaced /trade/perps, which only forwards there, so a /trade/perps room drew the same desk twice.
+test('the demo world draws the perp desk once, at /trade/futures, never at its old forwarded address', () => {
+  const paths = DEMO_ROOMS.map((r) => r.path);
+  assert.equal(paths.includes('/trade/perps'), false, `DEMO_ROOMS still opens /trade/perps: ${paths.join(', ')}`);
+  assert.deepEqual(
+    DEMO_ROOMS.filter((r) => r.path === '/trade/futures'),
+    [{ path: '/trade/futures', signedIn: true }],
+  );
 });
 
 // #13124: the signed-in desk as a new tester opens it (signed in, no wallet in the browser, as perps-fit's openNewTester).

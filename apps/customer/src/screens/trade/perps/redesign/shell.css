@@ -177,6 +177,29 @@
 .pd .rd th[data-align='end'] .lt-sort {
   justify-content: flex-end;
 }
+/* An arranged table's header is the redesign's 40px cell, its words, sort key or not, on one line in its lower 30px. A
+   free column's whole cell is its drag area: under the pointer, anywhere in the cell, the area takes the desk's layer, and
+   the press layer while it is pressed or its column is being moved. A phone hides the header row, so this holds from a
+   computer's width up. */
+@container room (min-width: 600px) {
+  .pd .rd .lt-table[data-view] > thead > tr > th {
+    box-sizing: border-box;
+    block-size: 2.8571rem;
+    padding-block-start: 0.7143rem;
+    vertical-align: middle;
+    align-content: center;
+  }
+  /* The table's settings key in the header's start corner sits on the words' line, the cell's lower 30px. */
+  .pd .rd .lt-table-tools[data-corner] {
+    inset-block-start: 0.7143rem;
+  }
+}
+.pd .rd .lt-table[data-view] th[data-col-free]:hover > .lt-col-drag {
+  background-image: var(--pd-over);
+}
+.pd .rd .lt-table[data-view] th[data-col-free]:is(:active, [data-moving]) > .lt-col-drag {
+  background-image: var(--pd-press);
+}
 :where(.rd) .svg-defs {
   position: absolute;
   width: 0;
@@ -417,7 +440,7 @@
 :where(.rd) .color-chip {
   width: 0.857142857rem;
   height: 0.857142857rem;
-  border-radius: 0.142857143rem;
+  border-radius: var(--lit-radius-mark);
   background: var(--chip);
   flex: 0 0 auto;
 }
@@ -456,7 +479,7 @@
 }
 :where(.rd) .account-head h2 {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   font-weight: 400;
   letter-spacing: -0.007142857rem;
 }
@@ -483,9 +506,10 @@
   display: flex;
   align-items: center;
   gap: 0.357142857rem;
-  margin-block-start: 0.428571429rem;
+  margin-block-start: 0;
   padding: 0 1rem;
-  font-size: 0.857142857rem;
+  font-size: 0.928571429rem;
+  line-height: 1.714285714rem;
 }
 :where(.rd) .account-change .pos {
   color: var(--green);
@@ -521,13 +545,12 @@
   margin-block-start: 0.142857143rem;
   padding: 0.142857143rem 1rem 0.714285714rem;
 }
+/* "Overview" as the redesign's options picture writes it (S02, issue 12921): 13px bold in the main text, not spaced capitals. */
 :where(.rd) .overview-title {
   margin: 0.428571429rem 0 0.285714286rem;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.035714286rem;
-  text-transform: uppercase;
+  color: var(--text);
+  font-size: 0.928571429rem;
+  font-weight: 700;
 }
 :where(.rd) .overview-row {
   display: flex;
@@ -665,7 +688,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--bg);
+  background: var(--panel);
 }
 :where(.rd) .chart-header {
   flex: 0 0 3.142857143rem;
@@ -760,7 +783,7 @@
   margin-inline-start: 0.428571429rem;
   overflow: hidden;
   color: var(--text);
-  font-size: 0.821428571rem;
+  font-size: var(--lit-type-readout-size);
   white-space: nowrap;
 }
 :where(.rd) .ohlc-k {
@@ -771,7 +794,7 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  background: var(--bg);
+  background: var(--panel);
 }
 :where(.rd) #chartSvg {
   position: absolute;
@@ -895,7 +918,7 @@
 }
 :where(.rd) .widget-title {
   margin: 1.142857143rem 1rem 0;
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   font-weight: 400;
   line-height: 1.928571429rem;
   letter-spacing: -0.007142857rem;
@@ -1078,7 +1101,7 @@
 :where(.rd) .search-group-title {
   padding: 0.571428571rem 0.285714286rem 0.285714286rem;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--lit-type-caption-size);
   font-weight: 600;
   letter-spacing: 0.028571429rem;
   text-transform: uppercase;

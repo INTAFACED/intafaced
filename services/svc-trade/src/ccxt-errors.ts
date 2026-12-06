@@ -1,6 +1,6 @@
 import { AuthError, type AuthErrorCode } from '@intafaced/auth';
 import { type ExchangeErrorCode } from '@intafaced/exchange-contract';
-import { InsufficientFundsError, LedgerError, MoneyError } from '@intafaced/ledger-client';
+import { LedgerError, MoneyError } from '@intafaced/ledger-client';
 import { MatchingNoBookError, MatchingUnavailableError, TRADE_QUEUE_UNAVAILABLE } from './spot/matching-client.js';
 import { TradeError, type TradeErrorCode } from './spot/types.js';
 import { TradingControlError } from './controls/trading-controls.js';
@@ -75,6 +75,14 @@ interface Arm {
  *     exists and its settlement is not confirmed, so this is an unknown outcome,
  *     never a refusal: 5xx, and the caller reads the order before resending.
  */
+/**
+ * The CCXT class for a ledger code that has one of its own; every other ledger code is `ExchangeError`. Words only,
+ * keyed by the ledger's code: whether a post committed is read through `post-outcome.ts`, never here.
+ */
+const LEDGER_CCXT_CLASS: Partial<Record<string, ExchangeErrorCode>> = {
+  'ledger.insufficient_funds': 'InsufficientFunds',
+};
+
 const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   /** No such listing. A bot should drop it from its rotation. */
   'trade.market_not_found': { ccxt: 'BadSymbol', status: 404 },
@@ -422,6 +430,20 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
    * the zero hold to make tradeFill succeed is the bug this refuses.
    */
   'trade.paper_fill_refused': { ccxt: 'NotSupported', status: 403 },
+  /** The owner's paper starting amount is blank: refused by name, never a made-up balance. */
+  'trade.paper_options_balance_unset': { ccxt: 'BadRequest', status: 400 },
+  /** Paper buying power is short. Paper figures only: no real balance was read. */
+  'trade.paper_options_buying_power': { ccxt: 'InsufficientFunds', status: 400 },
+  'trade.paper_option_no_position': { ccxt: 'InvalidOrder', status: 422 },
+  'trade.paper_option_terms_incomplete': { ccxt: 'BadSymbol', status: 400 },
+  /** The contract is at or past its expiry: it takes no new paper order. */
+  'trade.paper_option_expired': { ccxt: 'InvalidOrder', status: 400 },
+  /** An IOC or FOK paper order the contract's quote can't fill now: refused, nothing placed or held. */
+  'trade.paper_option_not_marketable': { ccxt: 'InvalidOrder', status: 400 },
+  /** A post-only paper order that would fill at once against the quote: refused, nothing placed. */
+  'trade.paper_option_post_only': { ccxt: 'InvalidOrder', status: 400 },
+  /** The contract's quote asset is not the paper options balance's: the two are never mixed. */
+  'trade.paper_option_asset_mismatch': { ccxt: 'BadSymbol', status: 400 },
   'trade.hold_uncovered': { ccxt: 'ExchangeError', status: 500 },
   /** Raised on the bus cancel path only, never on a request: the fill settles first, then the cancel is redelivered. */
   'trade.cancel_ahead_of_fill': { ccxt: 'ExchangeNotAvailable', status: 503 },
@@ -749,14 +771,6 @@ export function toCcxtError(err: unknown): CcxtErrorResponse | null {
     return { status: arm.status, body: { code: arm.ccxt, message: err.message, intafacedCode: err.code } };
   }
 
-  // Subclass before superclass: InsufficientFundsError extends LedgerError.
-  if (err instanceof InsufficientFundsError) {
-    return {
-      status: 400,
-      body: { code: 'InsufficientFunds', message: err.message, intafacedCode: err.code },
-    };
-  }
-
   if (err instanceof MoneyError) {
     // A malformed decimal on the wire — the caller's to fix.
     return { status: 400, body: { code: 'BadRequest', message: err.message, intafacedCode: 'money.invalid' } };
@@ -781,7 +795,7 @@ export function toCcxtError(err: unknown): CcxtErrorResponse | null {
     }
     // Any other ledger refusal. A client branches on `intafacedCode`, not on
     // the class name and not on message text.
-    return { status: 400, body: { code: 'ExchangeError', message: err.message, intafacedCode } };
+    return { status: 400, body: { code: LEDGER_CCXT_CLASS[err.code] ?? 'ExchangeError', message: err.message, intafacedCode } };
   }
 
   return null;

@@ -9,9 +9,9 @@ import {
   burnAccount,
   houseFees,
   tokenStakeAccount,
-  InsufficientFundsError,
   MoneyError,
   type Amount,
+  refusedWith,
 } from '@intafaced/ledger-client';
 import {
   STAKE_TIERS,
@@ -812,7 +812,7 @@ export class TokenService {
         // Claim-before-post: insert pending, or on conflict re-load and refuse
         // amount/user/tier mismatches (same class as pay.deposit_conflict).
         // Never post the caller's amount against another row's identity.
-        const claimed = await this.claimStakePending({
+        const { fresh, ...claimed } = await this.claimStakePending({
           stakeId,
           userId: input.userId,
           amount: input.amount,
@@ -838,10 +838,11 @@ export class TokenService {
             },
           });
         } catch (err) {
-          // Delete only on confirmed insufficient funds. Any other error may
-          // have applied under `token.stake:${id}` — keep the pending row so
-          // retry activates (M-02) instead of orphaning principal.
-          if (err instanceof InsufficientFundsError) {
+          // Delete only when the refusal proves nothing booked under `token.stake:${id}`: a single attempt refused for
+          // funds (`refusedWith`), on the first post ever made under the key (this call inserted the claim). A retried
+          // call, or a re-post of a claim an earlier call left pending, may still land, so it keeps the pending row and
+          // a retry activates it (M-02) instead of orphaning principal.
+          if (fresh && refusedWith(err, ['ledger.insufficient_funds'])) {
             await this.sql`
               DELETE FROM token.stakes WHERE id = ${claimed.id} AND status = 'pending'
             `;
@@ -915,7 +916,7 @@ export class TokenService {
     tier: StakeTier;
     startedAt: Date;
     unlocksAt: Date | null;
-  }): Promise<StakeRecord> {
+  }): Promise<StakeRecord & { fresh: boolean }> {
     const inserted = await this.sql<
       Array<{ id: string; user_id: string; amount: string; tier: StakeTier; started_at: Date; unlocks_at: Date | null; status: string }>
     >`
@@ -937,6 +938,7 @@ export class TokenService {
         startedAt: row.started_at,
         unlocksAt: row.unlocks_at,
         status: row.status as StakeRecord['status'],
+        fresh: true,
       };
     }
 
@@ -968,6 +970,7 @@ export class TokenService {
       startedAt: existing.started_at,
       unlocksAt: existing.unlocks_at,
       status: existing.status as StakeRecord['status'],
+      fresh: false,
     };
   }
 
@@ -2198,7 +2201,7 @@ export class TokenService {
         });
       }
     } catch (err) {
-      if (err instanceof InsufficientFundsError && claimed.fresh) {
+      if (claimed.fresh && refusedWith(err, ['ledger.insufficient_funds'])) {
         const buybackStampRow = z.object({
           status: z.enum(['pending', 'settled']),
           last_post_at: z.string().nullable(),

@@ -2,7 +2,8 @@
  * stack-log-window.mjs: a flaky step early in a shard leaves its own minutes of service log in the job output, and a shard
  * with no failed attempt prints what it printed before (#13083). The planted case is shard 78 of run 47277051667 (main,
  * 4 Dec 2026): J-academy-17 #1 timed out from 06:07:46 to 06:13:07 and passed on its retry; the logs printed at 06:27, and
- * their last 2000 lines began long after the failure. Run by tooling/scripts/tooling-tests.mjs.
+ * their last 2000 lines began long after the failure. Also planted: a step that failed in its beforeAll, which the report
+ * times at 0 ms (#13780). Run by tooling/scripts/tooling-tests.mjs.
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -184,6 +185,87 @@ test('a missing logs folder prints only the attempts', async () => {
   const { render } = await load();
   const out = render(FLAKY, join(tmpdir(), 'stack-log-window-none-such'));
   assert.equal(out.length, 2);
+});
+
+// Run 47618550369 (hl-venue-daily, main, 6 Dec 2026), cut to the tests around the one that failed in its beforeAll:
+// J-derivatives-01 #6 was reported at 06:49:04.637 for 0 ms, while the hook ran from 06:49:37 to 06:52:38 (#13780).
+const HOOK_FAILED = {
+  stats: { startTime: '2026-12-06T06:44:04.000Z', duration: 935_654 },
+  suites: [
+    {
+      title: 'J-cex-spot-04-hl-venue.pw.mjs',
+      specs: [
+        {
+          title: 'J-cex-spot-04 #3',
+          tests: [{ results: [{ status: 'passed', startTime: '2026-12-06T06:48:59.300Z', duration: 5300, retry: 0, parallelIndex: 0 }] }],
+        },
+      ],
+    },
+    {
+      title: 'J-derivatives-01-hl-orders-venue.pw.mjs',
+      specs: [
+        {
+          title: 'J-derivatives-01 #6',
+          tests: [{ results: [{ status: 'failed', startTime: '2026-12-06T06:49:04.637Z', duration: 0, retry: 0, parallelIndex: 0 }] }],
+        },
+        { title: 'J-derivatives-01 #8', tests: [{ results: [] }] },
+      ],
+    },
+    {
+      title: 'J-derivatives-01-hl-venue.pw.mjs',
+      specs: [
+        {
+          title: 'J-derivatives-01 #4',
+          tests: [{ results: [{ status: 'passed', startTime: '2026-12-06T06:53:50.000Z', duration: 5300, retry: 0, parallelIndex: 0 }] }],
+        },
+      ],
+    },
+  ],
+};
+/** The trade log of that shard: a line every 100 ms from 06:44 to 07:00, and the hook's refusal at 06:52:00. */
+function hookLog() {
+  const lines = [];
+  const hookAt = Date.parse('2026-12-06T06:52:00.000Z');
+  for (let t = Date.parse('2026-12-06T06:44:00.000Z'); t < Date.parse('2026-12-06T07:00:00.000Z'); t += 100) {
+    lines.push(`{"level":30,"time":${t},"msg":"request completed"}`);
+    if (t === hookAt) lines.push(`{"level":40,"time":${t},"msg":"venue session start refused"}`);
+  }
+  return lines;
+}
+
+test("planted: a step that failed in its beforeAll (timed at 0 ms) leaves the hook's minutes readable, not only its reported instant", async () => {
+  const { failedAttempts, render, lineTime } = await load();
+  const log = hookLog();
+  const hookLine = `{"level":40,"time":${Date.parse('2026-12-06T06:52:00.000Z')},"msg":"venue session start refused"}`;
+  assert.ok(!log.slice(-OLD_TAIL).includes(hookLine), 'the planted hook line must be out of the tail');
+  withLogs({ 'trade.log': log }, (dir) => {
+    const out = render(HOOK_FAILED, dir);
+    assert.ok(out.includes(hookLine), "the hook's own minutes are printed");
+    // It reaches the next test's start and a minute after it, and no further before the tail.
+    const tailFrom = lineTime(log.at(-OLD_TAIL));
+    const to = Date.parse('2026-12-06T06:54:50.000Z');
+    assert.ok(
+      out
+        .map(lineTime)
+        .filter((t) => t !== null)
+        .every((t) => t <= to || t >= tailFrom),
+    );
+    assert.ok(
+      out.some((l) =>
+        l.includes('2026-12-06T06:49:04.637Z → 2026-12-06T06:49:04.637Z (timed at 0 ms: a hook ran on until 2026-12-06T06:53:50.000Z)'),
+      ),
+    );
+  });
+  // The last test of a shard failing in its hook runs on to the shard's end.
+  const last = structuredClone(HOOK_FAILED);
+  last.suites.pop();
+  assert.equal(failedAttempts(last)[0].until, Date.parse('2026-12-06T06:59:39.654Z'));
+  // Another worker slot's next test does not end it.
+  const other = structuredClone(HOOK_FAILED);
+  other.suites[2].specs[0].tests[0].results[0].parallelIndex = 1;
+  assert.equal(failedAttempts(other)[0].until, Date.parse('2026-12-06T06:59:39.654Z'));
+  // A timed attempt keeps its own end.
+  assert.equal(failedAttempts(FLAKY)[0].until, failedAttempts(FLAKY)[0].end);
 });
 
 /** The "Stack logs on failure" step's own script, read from real-app-journeys.yml as CI runs it. */

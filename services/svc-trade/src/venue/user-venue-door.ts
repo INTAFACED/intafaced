@@ -276,8 +276,26 @@ function isOwnSubAccountKey(kind: VenueIntent['kind'], key: string): boolean {
   return false;
 }
 
-function assertDoorMay(kind: VenueIntent['kind'], caller: DoorCaller | undefined, key: string): void {
-  if (AGENT_ACCOUNT_INTENTS.has(kind) && !caller?.agentAccount && !isOwnSubAccountKey(kind, key)) {
+/**
+ * A live strategy run's funding move (`algo:fund:<strategy>:<run>:<seq>`, J-algo-dev-06 #8): the person's wallet moves the
+ * amount the deploy wizard stated from their main account into the run's own sub-account, once, before the run's agent
+ * permission is signed. Only the live run stores one (`assertLiveRunKey`), and only as a move into a sub-account.
+ */
+const LIVE_FUND_KEY_PREFIX = 'algo:fund:';
+
+function isLiveFundMove(intent: VenueIntent, caller: DoorCaller | undefined, key: string): boolean {
+  return (
+    intent.kind === 'sub_account_transfer' &&
+    intent.direction === 'into_sub_account' &&
+    intent.amount > 0n &&
+    caller?.liveRun === true &&
+    key.startsWith(LIVE_FUND_KEY_PREFIX)
+  );
+}
+
+function assertDoorMay(intent: VenueIntent, caller: DoorCaller | undefined, key: string): void {
+  const kind = intent.kind;
+  if (AGENT_ACCOUNT_INTENTS.has(kind) && !caller?.agentAccount && !isOwnSubAccountKey(kind, key) && !isLiveFundMove(intent, caller, key)) {
     throw new UserVenueDoorError(
       `a venue ${kind} is made only through the agent account (/api/v1/venue/agent-accounts), which holds it to the person's cap`,
       'trade.venue_agent_account_only',
@@ -378,6 +396,8 @@ export type UserVenueDoorCode =
   | 'trade.venue_action_key_reserved'
   | 'trade.venue_session_key_reused'
   | 'trade.venue_session_pending'
+  // Every named-agent place on the main account is held by another named agent, so the venue would refuse the approval.
+  | 'trade.venue_session_places_full'
   | 'trade.venue_session_none'
   | 'trade.venue_session_unavailable'
   | 'trade.public_agent_key_seed'
@@ -452,6 +472,13 @@ export interface PrepareOptions extends DoorCaller {
    * owner's agent bound, own-agent-trading.ts): the owner's spot protection is not applied.
    */
   readonly ownWorstPrice?: boolean;
+  /**
+   * Set only by a stop move (protections.ts `create` with `replaces`, or `move` on a venue that moves no trigger in place):
+   * the venue's client id of the resting stop or take profit the new one replaces, checked there as resting, of the same
+   * role, symbol and side. The one-whole-close rule
+   * judges the new one without it, as it judges a `replace_order`.
+   */
+  readonly replacesClose?: string;
 }
 
 export class UserVenueDoorError extends Error {
@@ -502,6 +529,12 @@ const ORDER_RETRY_INFIX = ':retry:';
 const cancelNotTaken = (row: StoredVenueAction): boolean =>
   row.signature !== null && !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
 /**
+ * A move of a stop or take profit the venue definitely answered: that move is done. The next press to the same trigger
+ * (a stop dragged away and back) is a new move under its own try, never the old one replayed while the venue holds
+ * another trigger. An unsigned or unanswered move is still the same action, sent at most once.
+ */
+const moveAnswered = (row: StoredVenueAction): boolean => row.signature !== null && row.lastOutcome?.definite === true;
+/**
  * A press by the person, not one of our own senders (an agent account, a live run, Convert, the protection engine), which
  * prepare and submit a cancel under the key they chose and read its stored answer themselves.
  */
@@ -515,6 +548,16 @@ const approvalBase = (key: string) => key.replace(/:\d+$/, '');
 export const IDEMPOTENCY_KEY_MAX = 255;
 /** How long one request may hold a key's send before another request can take it over (a crashed request). */
 const SEND_CLAIM_MS = 30_000;
+/**
+ * How far past a signed action's nonce window (`PreparedVenueAction.expiresAtMs`, on the venue's clock) our own clock
+ * must be before an action with no answer, which the venue has no record of, is read as refused: room for our clock
+ * running ahead of the venue's.
+ */
+const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
+
+/** An action withdrawn before it was signed (`UserVenueDoor.withdrawUnsent`): never signed, refused for good. */
+const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
+  row.signature === null && row.lastOutcome?.definite === true && !row.lastOutcome.accepted ? row.lastOutcome : null;
 /**
  * An agent approval sent while the venue still removes an agent ended moments before is refused `agent_removal_pending`
  * (Hyperliquid holds the removal a few seconds). The same signed approval is sent again after each pause, at most this
@@ -2421,10 +2464,14 @@ export class UserVenueDoor {
    * together; a part one doesn't count. A new resting order that would close the whole position is refused when a
    * whole-position order of its own role already rests, and a resting whole close that is neither (a reduce-only limit)
    * is refused when both rest. An immediate close (IOC, a market close) is never refused here: it rests nothing. A
-   * replacement is judged without the order it replaces. In a batch, each order is judged as if the batch's earlier
+   * replacement, or a stop move's new stop (`replacesClose`), is judged without the order it replaces. In a batch, each order is judged as if the batch's earlier
    * orders already rest beside what the venue holds. Nothing is prepared or stored when refused.
    */
-  private async assertOneWholeClose(venue: UserVenue, account: UserVenueAccount, intent: VenueIntent): Promise<void> {
+  private async assertOneWholeClose(
+    venue: UserVenue,
+    account: UserVenueAccount,
+    { intent, replacesClose }: { intent: VenueIntent; replacesClose: string | null },
+  ): Promise<void> {
     const orders =
       intent.kind === 'place_order'
         ? [intent]
@@ -2450,7 +2497,7 @@ export class UserVenueDoor {
       // Closing only: the order is on the other side of the position, and covers all of it.
       if (!position || (position.side === 'long') === (order.side === 'buy') || order.amount < position.size) continue;
       resting ??= (await venue.openOrders(account)).value;
-      const replaced = intent.kind === 'replace_order' ? intent.venueClientOrderId : null;
+      const replaced = intent.kind === 'replace_order' ? intent.venueClientOrderId : replacesClose;
       const whole = resting.filter(
         (o) =>
           o.symbol === order.symbol &&
@@ -2693,7 +2740,9 @@ export class UserVenueDoor {
         ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), refusedOrder)
         : (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders') && personPresses(caller)
           ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), cancelNotTaken)
-          : this.businessKey(intent, req.actionKey);
+          : intent.kind === 'move_trigger' && personPresses(caller)
+            ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
+            : this.businessKey(intent, req.actionKey);
     const deadlineAt = parseRequestDeadline(req.requestDeadline);
     // J-cex-spot-04 #7: a fresh action whose request deadline has passed is refused before any step-up, venue call or
     // hold. A replay of an already-stored key is waived so retries still see their stored action.
@@ -2707,7 +2756,7 @@ export class UserVenueDoor {
         );
       }
     }
-    assertDoorMay(intent.kind, caller, key);
+    assertDoorMay(intent, caller, key);
     assertLiveRunKey(key, caller);
     assertConvertKey(key, caller);
     // The person's own sub-account keys are for its two intents only, never another action's.
@@ -2850,14 +2899,19 @@ export class UserVenueDoor {
       const warned = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
       return warned.length > 0 ? { ...again, warnings: warned } : again;
     }
-    if (finalIntent.kind === 'sub_account_transfer' && key.startsWith(OWN_MOVE_PREFIX)) {
+    // A live run's funding move goes only into a sub-account the person opened as their own, never an agent account's,
+    // whose funding is held to the person's cap and counted there (agent-account.ts).
+    if (finalIntent.kind === 'sub_account_transfer' && (key.startsWith(OWN_MOVE_PREFIX) || key.startsWith(LIVE_FUND_KEY_PREFIX))) {
       await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     }
     // A position moves only to or from a sub-account the person opened as their own (J-derivatives-05 #7), never an agent
     // account's, whose funding is held to the person's cap.
     if (finalIntent.kind === 'move_position') await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     if (finalIntent.kind === 'amend_order' || finalIntent.kind === 'replace_order') await this.assertNoRaise(venue, account, finalIntent);
-    await this.assertOneWholeClose(venue, account, finalIntent);
+    await this.assertOneWholeClose(venue, account, {
+      intent: finalIntent,
+      replacesClose: finalIntent.kind === 'place_order' ? (opts.replacesClose ?? null) : null,
+    });
     const identityGates = await this.assertIdentityAdmits(principal.userId, finalIntent);
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     // The person's own daily loss limit, on a fresh opening order of theirs. An agent account's orders keep its own
@@ -3011,6 +3065,44 @@ export class UserVenueDoor {
   }
 
   /**
+   * Withdraws an action prepared under `actionKey` and never signed, so it is never signed and sent later: a definite
+   * refusal is recorded on it under the send claim, which a send holds from its last checks until the venue answers, so
+   * no send of it is past its checks then. `withdrawn` (or `refused`, already refused for good) once it can
+   * never reach the venue; `absent` when nothing is stored under the key; `signed` when it was signed (it may be on the
+   * venue: read it by its key); `busy` while a send of it holds the claim.
+   */
+  async withdrawUnsent(principal: Principal, actionKey: string): Promise<'withdrawn' | 'refused' | 'absent' | 'signed' | 'busy'> {
+    // A claim is taken on a stored action only (the store's claim is a column of its row).
+    if (!(await this.deps.store.find(principal.userId, actionKey))) return 'absent';
+    const at = this.deps.now();
+    if (!(await this.deps.store.claimSend(principal.userId, actionKey, at, new Date(at.getTime() + SEND_CLAIM_MS)))) return 'busy';
+    try {
+      const row = await this.deps.store.find(principal.userId, actionKey);
+      if (!row) return 'absent';
+      if (row.signature !== null) return 'signed';
+      if (row.lastOutcome?.definite === true && !row.lastOutcome.accepted) return 'refused';
+      await this.deps.store.recordOutcome(
+        principal.userId,
+        actionKey,
+        {
+          definite: true,
+          accepted: false,
+          refusal: {
+            venueId: row.prepared.venueId,
+            code: 'order_final',
+            detail: 'withdrawn before it was signed and sent: nothing reached the venue',
+          },
+          asOf: at,
+        },
+        at,
+      );
+      return 'withdrawn';
+    } finally {
+      await this.deps.store.releaseSend(principal.userId, actionKey);
+    }
+  }
+
+  /**
    * The key a fixed agent's approval (one address per person, derived, never a new one) is prepared under now: `base` the
    * first time; the same key while its approval is unsent, unanswered or accepted, so an accepted approval is never sent
    * twice; and a new key, `base:<n>`, once the venue definitely refused the latest one, which approved nothing (a passing
@@ -3125,7 +3217,7 @@ export class UserVenueDoor {
     const row = await this.deps.store.find(principal.userId, key);
     if (!row)
       throw new UserVenueDoorError(`no prepared action under ${JSON.stringify(key)}: prepare it first`, 'trade.venue_action_unknown', 404);
-    assertDoorMay(row.prepared.intent.kind, caller, key);
+    assertDoorMay(row.prepared.intent, caller, key);
     assertLiveRunKey(key, caller);
     assertConvertKey(key, caller);
     assertInteractive(principal, row.prepared.intent.kind);
@@ -3182,6 +3274,9 @@ export class UserVenueDoor {
     if (row.signature !== null && row.lastOutcome?.definite === true) {
       return { actionKey: key, outcome: row.lastOutcome, readBack: null, replayed: true };
     }
+    // One withdrawn before it was signed (`withdrawUnsent`) is never signed and sent: its refusal is the answer.
+    const withdrawn = withdrawnOutcome(row);
+    if (withdrawn) return { actionKey: key, outcome: withdrawn, readBack: null, replayed: true };
     // J-cex-spot-04 #7: an action never sent to the venue whose request deadline has passed is refused before storing
     // the signature or sending to the venue (replays and read-backs of bytes already sent are never refused here).
     if (!row.signature && deadlineAt !== null && deadlineAt <= this.deps.now().getTime()) {
@@ -3208,6 +3303,8 @@ export class UserVenueDoor {
       if (current.signature !== null && current.lastOutcome?.definite === true) {
         return { actionKey: key, outcome: current.lastOutcome, readBack: null, replayed: true };
       }
+      const withdrawnSince = withdrawnOutcome(current);
+      if (withdrawnSince) return { actionKey: key, outcome: withdrawnSince, readBack: null, replayed: true };
       return { ...(await this.send(principal, { key, row: current, signature, caller })), replayed: false };
     } finally {
       await this.deps.store.releaseSend(principal.userId, key);
@@ -3503,6 +3600,8 @@ export class UserVenueDoor {
       origin: orderOriginOf(row.businessKey),
     };
     const recorded = row.lastOutcome;
+    if (withdrawnOutcome(row) && recorded?.definite && !recorded.accepted)
+      return { ...base, state: 'refused', refusal: recorded.refusal, order: null, asOf: recorded.asOf };
     if (!row.signature) return { ...base, state: 'not_sent', order: null, asOf: null };
     if (recorded?.definite && !recorded.accepted)
       return { ...base, state: 'refused', refusal: recorded.refusal, order: null, asOf: recorded.asOf };
@@ -3538,7 +3637,46 @@ export class UserVenueDoor {
       return { ...base, state: 'accepted', order: read.value, asOf: read.asOf };
     }
     if (accepted) return { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf };
+    const lapsed = await this.lapsedUnanswered(userId, row);
+    if (lapsed) return { ...base, state: 'refused', refusal: lapsed.refusal, order: null, asOf: lapsed.asOf };
     return { ...base, state: 'unknown', reason: 'not_on_venue_yet', order: null, asOf: read.asOf };
+  }
+
+  /**
+   * A signed order with no answer, read just now as not on the venue, whose nonce window closed (with our margin) before
+   * that read: the venue never applies those bytes now, so they never landed and never will (a pass that
+   * crashed after signing, then a cancel). Its refusal is recorded under the send claim, so the key is final and nothing
+   * sends it again. `null` while the window is open, where the venue declares none, or while a send of it holds the claim.
+   */
+  private async lapsedUnanswered(
+    userId: string,
+    row: StoredVenueAction,
+  ): Promise<(VenueSubmitOutcome & { definite: true; accepted: false }) | null> {
+    const expiresAtMs = row.prepared.expiresAtMs;
+    if (typeof expiresAtMs !== 'number' || !Number.isFinite(expiresAtMs)) return null;
+    const at = this.deps.now();
+    if (at.getTime() < expiresAtMs + NONCE_WINDOW_MARGIN_MS) return null;
+    if (!(await this.deps.store.claimSend(userId, row.businessKey, at, new Date(at.getTime() + SEND_CLAIM_MS)))) return null;
+    try {
+      const outcome = await this.deps.store.recordOutcome(
+        userId,
+        row.businessKey,
+        {
+          definite: true,
+          accepted: false,
+          refusal: {
+            venueId: row.prepared.venueId,
+            code: 'nonce_rejected',
+            detail: `signed and never answered, and the venue has no record of it; its nonce window closed at ${new Date(expiresAtMs).toISOString()}, so the venue can never apply it`,
+          },
+          asOf: at,
+        },
+        at,
+      );
+      return outcome.definite && !outcome.accepted ? outcome : null;
+    } finally {
+      await this.deps.store.releaseSend(userId, row.businessKey);
+    }
   }
 }
 

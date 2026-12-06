@@ -2,20 +2,18 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
 import { api, fund, journeyState, signOutBrowser, STACK_PORTS, stackUrl, stepState } from './stack.mjs';
 import { installTestWallet, TEST_WALLET, testWalletKey } from './test-wallet.mjs';
-import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueBalance, venueRecord } from './venue.mjs';
-import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
-import { TEST_VENUE_DEPOSIT_ADDRESS } from '../../../../tooling/scripts/local-test-venue.mjs';
+import { testDeposit, venueBalance, venueRecord } from './venue.mjs';
 import { data, operatorPair, potFunding } from './campaign-desk.mjs';
 import { chainTransfers, chainUsd, mineBlocks, tokenUsdUnits as usdUnits } from './chain-node.mjs';
-import { sumDecimal } from './reward-funds.mjs';
-import { connectAndSign, connectedNow, connections, ownerDoor, sheet, userVenue, venueDoor } from './venue-room.mjs';
+import { rewardFunds, sumDecimal } from './reward-funds.mjs';
+import { ledgerRead } from './ledger-door.mjs';
+import { connectAndSign, connectedNow, connections, sheet, userVenue, venueDoor } from './venue-room.mjs';
 
 // J-campaigns-04, in the running app (docs/roadmap/journeys.json): finish the welcome checklist. One test per step, titled
 // "J-campaigns-04 #<n>", run in order. The welcome campaigns are this run's TEST campaigns, made by the stack's two LOCAL
@@ -100,112 +98,14 @@ async function endCampaign(id) {
 // ── Builder fees to fund the pot and our rewards wallet: a TEST trader of this file sells through our venue door ──────
 
 const RUN = process.env.JOURNEY_RUN_ID ?? 'local';
-const traderKey = privateKeyToAccount(keccak256(toHex(`intafaced TEST venue journey trader ${J} ${RUN}`)));
-const traderOwner = traderKey.address.toLowerCase();
-const door = ownerDoor(traderKey);
-
 /**
- * Builder fees the TEST venue credits us on this file's own sells: `who` approves our builder fee, sells SELL_SIZE BTC
- * into a TEST bid `sells` times, and the venue's own fills say what each earned us. Returns their sum. At the stack's
- * TEST 0.5 bps, seven sells of 0.5 BTC earn about 10.5 TEST USDC: enough for the pot to owe PAID_IN_ALL, and, above the
- * TEST float (2) and the TEST venue's withdrawal fee (1), for the sweep to move it to our rewards wallet.
+ * The file's TEST trader, its sells and the claim of our fees are reward-funds.mjs's: the claim covers every unclaimed
+ * fee, a retry's earlier attempt included (claim-cover.mjs), never a fixed amount. At the stack's TEST 0.5 bps, seven
+ * sells of 0.5 BTC earn about 10.5 TEST USDC: enough for the pot to owe PAID_IN_ALL, and, above the TEST float (2) and
+ * the TEST venue's withdrawal fee (1), for the sweep to move it to our rewards wallet.
  */
-const SELL_SIZE = 0.5;
+const funds = rewardFunds({ J, RUN, operators });
 const SELLS = 7;
-let orders = 0;
-async function earnBuilderFees(who, sells) {
-  const since = new Date(Date.now() - 1000);
-  const account = { venueId: (await testVenue('/venue')).body.venue.id, owner: traderOwner, subAccount: null };
-  for (const [asset, amount] of [
-    ['USDC', '10000'],
-    ['BTC', String(SELL_SIZE * sells + 0.5)],
-  ]) {
-    const ref = `84532:${keccak256(toHex(`${J} ${RUN} ${traderOwner} ${asset}`))}:0`;
-    const funded = await testVenue('/test/deposit', { account, asset, amount, depositRef: ref });
-    expect(funded.status, JSON.stringify(funded.body)).toBe(200);
-  }
-  const status = (await (await api(who)).get('/api/v1/venue/status')).body;
-  expect(status, JSON.stringify(status).slice(0, 300)).toMatchObject({ enabled: true, test: true });
-  run.write({ builder: status.builder.address });
-  const markets = await testVenue('/markets', { account: null });
-  const cap = markets.body.value.find((m) => m.symbol === 'BTC-USDC').builderFeeCapBps.value;
-  await door(who, { kind: 'approve_builder_fee', builder: status.builder.address, maxFeeBps: cap }, `approve-builder:${traderOwner}:${J}`);
-  const buyer = `${J}-buyer-${RUN}`;
-  await testDeposit(otherTraderKey(buyer).address, 'USDC', '400000', `seed:${buyer}:USDC`);
-  const bid = await otherTraderRun(buyer, {
-    kind: 'place_order',
-    symbol: 'BTC-USDC',
-    side: 'buy',
-    type: 'limit',
-    amount: String(SELL_SIZE * sells),
-    price: '59990',
-    timeInForce: 'GTC',
-    reduceOnly: false,
-    clientOrderKey: `order:${buyer}:bid:${Date.now()}`,
-    builderFee: null,
-  });
-  expect(bid, JSON.stringify(bid).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
-  for (let i = 0; i < sells; i += 1) {
-    await door(who, {
-      kind: 'place_order',
-      symbol: 'BTC-USDC',
-      side: 'sell',
-      type: 'limit',
-      amount: String(SELL_SIZE),
-      price: '59990',
-      timeInForce: 'GTC',
-      reduceOnly: false,
-      clientOrderKey: `order:${J}:${RUN}:${(orders += 1)}`,
-      builderFee: null,
-    });
-  }
-  let fees = [];
-  await expect
-    .poll(
-      async () => {
-        const body = await venueRecord(traderOwner, '/fills', { since: since.toISOString() });
-        fees = body.value.filter((f) => f.feeAsset === ASSET && !/^0(\.0+)?$/.test(f.builderFee)).map((f) => f.builderFee);
-        return fees.length;
-      },
-      { timeout: 30_000 },
-    )
-    .toBeGreaterThanOrEqual(sells);
-  return sumDecimal(fees);
-}
-
-const TRANSFER_FN = 'function transfer(address to, uint256 value) returns (bool)';
-/**
- * Pays INTAFACED's TEST rewards wallet from our own TEST builder fees, as the launch money model moves them: this file's
- * TEST trader sends 20 TEST USD to the TEST venue's deposit address on the chain (so the venue holds tokens to pay a
- * withdrawal from), then the TEST venue records a claim of our unclaimed builder fees (its TEST claim control). svc-trade
- * books the claim collected and sweeps what our builder account holds above the TEST float to the rewards wallet; nothing
- * here moves our money itself.
- */
-async function claimOurBuilderFees() {
-  const { builder } = state('builder');
-  fundOnTestChain(traderOwner, 'venue');
-  const { createWalletClient, encodeFunctionData, http, parseAbiItem } = await import('viem');
-  const chain = {
-    id: CHAIN_ID,
-    name: 'TEST chain',
-    nativeCurrency: { name: 'TEST ETH', symbol: 'ETH', decimals: 18 },
-    rpcUrls: { default: { http: [GATE_URL] } },
-  };
-  const before = await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS);
-  const wallet = createWalletClient({ account: traderKey, chain, transport: http(GATE_URL) });
-  await wallet.sendTransaction({
-    to: TOKEN_USD.address,
-    data: encodeFunctionData({
-      abi: [parseAbiItem(TRANSFER_FN)],
-      functionName: 'transfer',
-      args: [TEST_VENUE_DEPOSIT_ADDRESS, 20_000_000n],
-    }),
-  });
-  await mineBlocks(4);
-  expect(await chainUsd(TEST_VENUE_DEPOSIT_ADDRESS)).toBe(before + 20_000_000n);
-  const claimed = await testVenue('/test/builder-claim', { builder });
-  expect(claimed.status, JSON.stringify(claimed.body)).toBe(200);
-}
 
 /** The door on (it starts the TEST venue), as #2 turns it on when it is off. */
 async function doorOn(who) {
@@ -597,7 +497,7 @@ test(`${J} #3 deposits only the rewards INTAFACED paid to the wallet: the deposi
   // Our money for every reward this file pays: builder fees from this file's own routed sells fund the USDC pot, and,
   // claimed from the venue, are swept to our TEST rewards wallet on the chain.
   await doorOn(other.who);
-  const fees = await earnBuilderFees(other.who, SELLS);
+  const fees = await funds.earnBuilderFees(other.who, SELLS);
   expect(Number(fees), `builder fees ${fees}`).toBeGreaterThan(Number(PAID_IN_ALL) + 3);
   await fundPotFromFees(`TEST-${J}-3-${tag}`, PAID_IN_ALL);
 
@@ -609,7 +509,7 @@ test(`${J} #3 deposits only the rewards INTAFACED paid to the wallet: the deposi
     created: true,
     reward: { amount: PAID_BACK, asset: ASSET, owed: { txId: expect.any(String) } },
   });
-  await claimOurBuilderFees();
+  await funds.claimOurBuilderFees();
   await expect.poll(async () => taskOf(await checklistOf(other.who), 'identity.verified').record?.state, { timeout: 180_000 }).toBe('paid');
   // Our payout record to that wallet: this reward, paid, to the wallet the person connected, with its chain transaction.
   const paid = taskOf(await checklistOf(other.who), 'identity.verified').record;
@@ -702,6 +602,33 @@ test(`${J} #3 deposits only the rewards INTAFACED paid to the wallet: the deposi
   await endCampaign(back.id);
 });
 
+/**
+ * A ledger transaction's two legs as svc-ledger holds them: one source and one destination, each `amount` of the reward
+ * asset exactly. Answers their account ids.
+ */
+function ledgerLegs(tx, amount) {
+  expect(tx.postings, JSON.stringify(tx).slice(0, 400)).toHaveLength(2);
+  for (const p of tx.postings) expect(p).toMatchObject({ assetId: ASSET, amount });
+  const source = tx.postings.filter((p) => p.side === 'source');
+  const destination = tx.postings.filter((p) => p.side === 'destination');
+  expect(source).toHaveLength(1);
+  expect(destination).toHaveLength(1);
+  return { source: source[0].accountId, destination: destination[0].accountId };
+}
+
+/**
+ * The one ledger account at `address` (svc-ledger's account read), with its balance. The read takes an owner type and at
+ * most the first 128 characters of the owner id as its prefix; the exact address is matched here.
+ */
+async function ledgerAccount(address) {
+  const [type, ...owner] = address.split(':');
+  const prefix = `${type}:${owner.join(':').slice(0, 128)}`;
+  const page = await ledgerRead(`/operator/accounts?prefix=${encodeURIComponent(prefix)}`);
+  const rows = page.accounts.filter((r) => r.address === address && r.assetId === ASSET && r.kind === 'available');
+  expect(rows, `the ledger has one ${ASSET} account at ${address}`).toHaveLength(1);
+  return rows[0];
+}
+
 test(`${J} #4 claims after all tasks are done: one reward per task, each recorded owed once and paid once to the connected wallet`, async ({
   browser,
   stepPicture,
@@ -737,6 +664,7 @@ test(`${J} #4 claims after all tasks are done: one reward per task, each recorde
   const claimed = await checklistOf(me);
   const chainTxs = new Set();
   const owedTxs = new Set();
+  const owedKeys = new Set();
   for (const t of claimed.tasks) {
     expect(t.record.rewardKey).toBe(`task:${fullId}:${client.userId.toLowerCase()}:welcome:${t.event}`);
     expect(t.record).toMatchObject({ asset: ASSET, amount: REWARDS[t.event], form: 'paid' });
@@ -749,6 +677,20 @@ test(`${J} #4 claims after all tasks are done: one reward per task, each recorde
     expect(await chainTransfers(t.record.payout.chainTx)).toEqual([
       { token: TOKEN_USD.address, to: address, value: usdUnits(REWARDS[t.event]) },
     ]);
+    // svc-ledger's own record (read on its operator door, not through svc-campaigns): owed once from this campaign's
+    // budget, then paid once from what is owed, each to the reward's exact amount, so what is owed comes back to nothing.
+    const owe = await ledgerRead(`/operator/transactions/${encodeURIComponent(t.record.owed.txId)}`);
+    expect(owe).toMatchObject({ txId: t.record.owed.txId, module: 'campaigns', reason: 'campaigns.reward.owed', reversedBy: null });
+    const rewardId = owe.businessKey.replace(/^campaigns:owe:/, '');
+    expect(rewardId.startsWith(`campaign:${fullId}:`), owe.businessKey).toBe(true);
+    const budget = await ledgerAccount(`module:campaigns:budget:${fullId}`);
+    const owedAccount = await ledgerAccount(`module:campaigns:owed:${rewardId.replaceAll(':', '.')}`);
+    expect(ledgerLegs(owe, t.record.amount)).toEqual({ source: budget.accountId, destination: owedAccount.accountId });
+    const paid = await ledgerRead(`/operator/trace?businessKey=${encodeURIComponent(`campaigns:reward-paid:${t.record.payout.chainTx}`)}`);
+    expect(paid).toMatchObject({ found: true, module: 'campaigns', reason: 'campaigns.reward.paid_out' });
+    expect(ledgerLegs(paid, t.record.amount).source).toBe(owedAccount.accountId);
+    expect(owedAccount.balance).toMatch(/^0(\.0+)?$/);
+    owedKeys.add(owe.businessKey);
     // A second claim returns the first: nothing new is owed, sent or paid.
     const again = await client.post('/api/campaigns/trpc/tasks.welcome.claim', { event: t.event });
     expect(again.body?.result?.data, JSON.stringify(again.body).slice(0, 300)).toMatchObject({
@@ -758,6 +700,7 @@ test(`${J} #4 claims after all tasks are done: one reward per task, each recorde
   }
   // One owed record and one chain payment per task, and the wallet received exactly the three rewards.
   expect(owedTxs.size).toBe(3);
+  expect(owedKeys.size).toBe(3);
   expect(chainTxs.size).toBe(3);
   const total = sumDecimal(Object.values(REWARDS));
   expect(await chainUsd(address)).toBe(walletBefore + usdUnits(total));

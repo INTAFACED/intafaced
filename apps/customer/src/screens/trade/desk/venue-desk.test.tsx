@@ -6,6 +6,12 @@ vi.mock('../../../features/session', async (actual) => ({
   ...(await actual<typeof import('../../../features/session')>()),
   useSession: () => ({ api: {}, userId: 'u1' }),
 }));
+// The trading access identity's kyc.status gives; a static render reads none, so each test sets the one it draws.
+const access = vi.hoisted(() => ({ now: 'loading' as 'loading' | 'unread' | 'verified' | 'verify' | 'review' }));
+vi.mock('./venue-access', async (actual) => ({
+  ...(await actual<typeof import('./venue-access')>()),
+  useTradeAccess: () => access.now,
+}));
 import { OrdersTable } from '../../../features/trade/venue/VenueKit';
 import { builderApproved, requiredBuilderFeeBps } from '../../../features/trade/venue/VenueReview';
 import type { AsOf, OrderIntent, VenueMarket, VenueOrder, VenuePreview, VenueUp } from '../../../features/trade/venue-api';
@@ -240,7 +246,10 @@ describe('the review’s lines are the venue’s', () => {
     expect(shown).toMatch(/Our builder fee None: the venue charges no builder fee on a spot buy/);
     expect(shown).toContain('Fee role Maker');
     expect(shown).toContain('Time in force Good till cancelled');
-    expect(html).toContain('data-testid="client-order-id">order:0xowner:btc-usdc:abc1<');
+    // The key carries the wallet address: held on the line for the order it sends, never drawn.
+    expect(html).toContain('data-order-key="order:0xowner:btc-usdc:abc1"');
+    expect(shown).not.toContain('order:0xowner');
+    expect(shown).toContain('Sent once Held under one order id: a retry can’t place it twice');
     expect(shown).toMatch(/As of \S+ \S+ 2026, \d{1,2}:\d{2}/);
     expect(shown).toContain('TEST');
   });
@@ -505,6 +514,29 @@ describe('a person not verified for trading', () => {
     expect(html).not.toContain('data-cell="free"');
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Deposit<\/button>/);
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Withdraw<\/button>/);
+  });
+
+  it('held by the checks (J-cex-spot-01 #2 and #3): each order button off with "under review", never the way to Verify or why', () => {
+    access.now = 'review';
+    try {
+      const status = { available: true, venue: { id: 'test-venue', displayName: 'TEST venue' }, test: true, builder: null } as VenueUp;
+      const html = renderToStaticMarkup(<VenueVerifyDesk status={status} symbol="BTC-USDC" />);
+      const shown = text(html);
+      expect(html).toContain('data-testid="if-desk" data-market="BTC-USDC" data-venue="on" data-access="review"');
+      expect(html).toMatch(
+        /<button[^>]*disabled[^>]*aria-describedby="dk-reason-buy"[^>]*>|<button[^>]*aria-describedby="dk-reason-buy"[^>]*disabled/,
+      );
+      expect(shown.match(/Your account is under review/g)).toHaveLength(2);
+      expect(shown).toContain('Orders wait until the review is done. Nothing was sent.');
+      expect(shown).not.toContain('Verify your identity first');
+      expect(shown).not.toContain('Verify now');
+      expect(html).not.toContain('href="/verification"');
+      expect(shown).not.toMatch(/screen|sanction|watch ?list/i);
+      expect(html).toMatch(/<section[^>]*aria-label="Your venue account"[^>]*data-access="review"/);
+      expect(shown).toContain('open once the review is done');
+    } finally {
+      access.now = 'loading';
+    }
   });
 });
 
