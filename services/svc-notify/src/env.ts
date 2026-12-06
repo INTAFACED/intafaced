@@ -124,7 +124,6 @@ const schema = serviceEnvSchema
       NOTIFY_EMAIL_GATEWAY_URL: blankAsAbsent(z.string().url().optional()),
       NOTIFY_EMAIL_GATEWAY_TOKEN: blankAsAbsent(z.string().min(16).optional()),
 
-      /** Push gateway. */
       NOTIFY_PUSH_GATEWAY_URL: blankAsAbsent(z.string().url().optional()),
       NOTIFY_PUSH_GATEWAY_TOKEN: blankAsAbsent(z.string().min(16).optional()),
       /**
@@ -139,7 +138,6 @@ const schema = serviceEnvSchema
           .optional(),
       ),
 
-      /** SMS gateway. */
       NOTIFY_SMS_GATEWAY_URL: blankAsAbsent(z.string().url().optional()),
       NOTIFY_SMS_GATEWAY_TOKEN: blankAsAbsent(z.string().min(16).optional()),
 

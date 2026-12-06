@@ -67,12 +67,17 @@ export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   /** sm: a dense desk or table control. */
   size?: 'sm' | 'md' | 'lg';
   block?: boolean;
+  /**
+   * flush: a quiet button standing alone under a section's text (a "Show more") starts its words at the text's edge:
+   * it moves back by its own side padding, so the press area keeps its size and only its place changes.
+   */
+  flush?: boolean;
   /** Working: the button stays in focus order, says it is busy and takes no click (no second submit, no second action). */
   busy?: boolean;
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { tone = 'secondary', size = 'md', block, busy = false, className, type = 'button', onClick, ...rest },
+  { tone = 'secondary', size = 'md', block, flush, busy = false, className, type = 'button', onClick, ...rest },
   ref,
 ) {
   return (
@@ -97,6 +102,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       data-tone={tone}
       data-size={size}
       data-block={block || undefined}
+      data-flush={flush || undefined}
     />
   );
 });
@@ -202,6 +208,8 @@ export type FieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
   before?: React.ReactNode;
   /** A control inside the box after the text (a Paste key). */
   after?: React.ReactNode;
+  /** The box itself, so the room can move focus to it. */
+  ref?: React.Ref<HTMLInputElement>;
 };
 
 export function Field({ label, hint, error, before, after, id, className, ...rest }: FieldProps) {
@@ -241,13 +249,18 @@ export function Field({ label, hint, error, before, after, id, className, ...res
   );
 }
 
-export type SelectOption = string | { value: string; label: string };
+/** `style`: the option's own look where the option is a value to see (a line colour drawn in its colour). */
+export type SelectOption = string | { value: string; label: string; lang?: string; dir?: 'ltr' | 'rtl'; style?: React.CSSProperties };
 
 export type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'children'> & {
-  label: string;
+  /** The words over the select (or, in a row, at its start); words a room marks with their language stay marked. */
+  label: React.ReactNode;
+  /** Each choice, with its own `lang` and `dir` where its words are in another language than the page. */
   options: readonly SelectOption[];
   onChange?: (value: string) => void;
-  hint?: string;
+  hint?: React.ReactNode;
+  /** `row`: one settings row, its words and hint at the start and the select at the end (the desk's settings page). */
+  layout?: 'row';
 };
 
 /**
@@ -255,17 +268,21 @@ export type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'o
  * through `aria-labelledby` (unless the caller names it with `aria-label`): a select inside its label would otherwise be named by the label and its chosen option
  * ("Status All statuses").
  */
-export function Select({ label, options, onChange, hint, className, ...rest }: SelectProps) {
+export function Select({ label, options, onChange, hint, layout, className, ...rest }: SelectProps) {
   const labelId = `${React.useId()}-label`;
   return (
-    <label className={clsx('lt-field', className)}>
+    <label className={clsx('lt-field', className)} data-layout={layout}>
       <span id={labelId}>{label}</span>
       <select aria-labelledby={rest['aria-label'] ? undefined : labelId} {...rest} onChange={(e) => onChange?.(e.target.value)}>
         {options.map((o) => {
           const value = typeof o === 'string' ? o : o.value;
-          return (
+          return typeof o === 'string' ? (
             <option key={value} value={value}>
-              {typeof o === 'string' ? o : o.label}
+              {o}
+            </option>
+          ) : (
+            <option key={value} value={value} lang={o.lang} dir={o.dir} style={o.style}>
+              {o.label}
             </option>
           );
         })}
@@ -279,12 +296,14 @@ export type CheckboxProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 't
   /** The words beside the box. A box whose words don't name it alone (a column of "Allowed" ticks) also takes an `aria-label`. */
   children: React.ReactNode;
   onCheckedChange?: (checked: boolean) => void;
+  /** `row`: one settings row, its words at the start and the box at the end, drawn as an on and off switch (still a tick box to the reader). */
+  layout?: 'row';
 };
 
 /** A tick box and its words, one row, the browser's own control in the kit's accent. */
-export function Checkbox({ children, onCheckedChange, className, ...rest }: CheckboxProps) {
+export function Checkbox({ children, onCheckedChange, layout, className, ...rest }: CheckboxProps) {
   return (
-    <label className={clsx('lt-field', className)}>
+    <label className={clsx('lt-field', className)} data-layout={layout}>
       <input {...rest} type="checkbox" onChange={(e) => onCheckedChange?.(e.target.checked)} />
       <span>{children}</span>
     </label>
@@ -313,6 +332,8 @@ export type TextAreaProps = Omit<React.TextareaHTMLAttributes<HTMLTextAreaElemen
   /** The line under the box: a hint, or why what was typed is refused (with `aria-invalid`). */
   hint?: string;
   onChange?: (value: string) => void;
+  /** The box itself, so the room can move focus to it (a chat's box after a ready-made reply). */
+  ref?: React.Ref<HTMLTextAreaElement>;
 };
 
 /** A few lines of free text: the browser's own text box, in the kit's field, its words above it and its hint below. */
@@ -433,7 +454,21 @@ export function RefusalBox({ refusal, className }: { refusal: Refusal; className
           </FinePrint>
         )}
         {refusal.action && (
-          <a className="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" href={refusal.action.href}>
+          <a
+            className="lit-button"
+            data-slot="button"
+            data-variant="ghost"
+            data-tone="quiet"
+            href={refusal.action.href}
+            onClick={
+              refusal.action.onPress
+                ? (event) => {
+                    event.preventDefault();
+                    refusal.action?.onPress?.();
+                  }
+                : undefined
+            }
+          >
             {refusal.action.label}
           </a>
         )}

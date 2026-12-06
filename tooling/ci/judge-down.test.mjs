@@ -444,7 +444,7 @@ test('the fix issue job holds issues: write, needs the review, and Start the sea
   assert.match(job, /\n      issues: write /);
   assert.doesNotMatch(job, /\n      (contents|actions|statuses|checks|id-token): write/);
   assert.match(job, /run: node tooling\/ci\/judge-down\.mjs merged "CI review" issue/);
-  assert.match(WF, /\n    needs: \[review, read, after-merge, notes\]\n/);
+  assert.match(WF, /\n    needs: \[review, read, after-merge\]\n/);
 });
 
 test('judgeDownNeed: a head whose CI review was down needs the judge, whatever it changes; a pass, a FAIL, a review never run do not', () => {
@@ -783,4 +783,134 @@ test('project-state#2962: readGoing reads the newest finished Model check run on
   assert.deepEqual(await readGoing({ get, repo: 'o/r', sha: HEAD, pulls: [] }), [
     'the Model check run 31 (judge down: a model could not be checked, no verdict; re-run it once the cause in its log is gone)',
   ]);
+});
+
+// intafaced#13276: every re-run attempt whose reviewer call answered scanned every open head (about 80 calls of the
+// workflow token's hourly budget), 17 times in the 6 minutes after the 14:42 UTC reset on 4 Dec 2026.
+const ciRun = (id, attempt, status, startedAt) => ({
+  id,
+  run_attempt: attempt,
+  status,
+  run_started_at: startedAt,
+  created_at: '2026-12-04T10:00:00Z',
+  event: 'pull_request_target',
+  path: REVIEW_WORKFLOW,
+});
+
+// The new names are imported in their tests, so this file still loads on the code before the fix and the whole-run test
+// below fails there by its own assertion (bug-test-base.mjs).
+const CATCH_UP_JOB = 'Start the seal';
+
+test('catch-up takers: only a later re-run attempt still going, newest first; never for the run that closed the issue', async () => {
+  const { catchUpTakers } = await import('./judge-down.mjs');
+  const runs = [
+    ciRun(10, 2, 'in_progress', '2026-12-04T14:43:00Z'), // this run
+    ciRun(11, 2, 'in_progress', '2026-12-04T14:44:00Z'), // later re-run, going
+    ciRun(12, 3, 'in_progress', '2026-12-04T14:45:00Z'), // later still
+    ciRun(13, 1, 'in_progress', '2026-12-04T14:46:00Z'), // a first attempt never scans: not a taker
+    ciRun(14, 2, 'completed', '2026-12-04T14:47:00Z'), // ended: its scan is done
+    ciRun(15, 2, 'queued', '2026-12-04T14:48:00Z'), // queued: may be replaced in its group, never relied on
+    ciRun(9, 2, 'in_progress', '2026-12-04T14:42:00Z'), // started before this one
+    { ...ciRun(16, 2, 'in_progress', '2026-12-04T14:49:00Z'), path: '.github/workflows/merge-seal.yml' },
+  ];
+  assert.deepEqual(
+    catchUpTakers(runs, { runId: 10 }).map((r) => r.id),
+    [12, 11],
+  );
+  // Same start: the higher id is the later one.
+  assert.deepEqual(
+    catchUpTakers([ciRun(10, 2, 'in_progress', '2026-12-04T14:43:00Z'), ciRun(17, 2, 'in_progress', '2026-12-04T14:43:00Z')], {
+      runId: 10,
+    }).map((r) => r.id),
+    [17],
+  );
+  assert.deepEqual(catchUpTakers(runs, { runId: 10, closedHere: true }), [], 'the run that closed the issue always scans');
+  assert.deepEqual(catchUpTakers(runs, { runId: 999 }), [], 'a run not in the list scans');
+  assert.deepEqual(catchUpTakers(runs, { runId: 12 }), [], 'the newest scans');
+  assert.deepEqual(catchUpTakers(null, { runId: 10 }), []);
+});
+
+test('catch-up ahead: a review that ran and a Start the seal job not yet started; anything else scans here', async () => {
+  const { catchUpAhead, CATCH_UP_JOB: job } = await import('./judge-down.mjs');
+  assert.equal(job, CATCH_UP_JOB, "ci-review.yml's seal-start job name");
+  const review = (conclusion) => ({ name: 'CI review', status: conclusion ? 'completed' : 'in_progress', conclusion });
+  const start = (status) => ({ name: CATCH_UP_JOB, status, conclusion: status === 'completed' ? 'success' : null });
+  assert.equal(catchUpAhead([review('success'), { name: 'Proof read', status: 'in_progress' }]), true, 'not listed yet: to come');
+  assert.equal(catchUpAhead([review(null)]), true, 'the review still running');
+  assert.equal(catchUpAhead([review('failure'), start('queued')]), true, 'a FAIL answered too, so its catch-up runs');
+  assert.equal(catchUpAhead([review('success'), start('in_progress')]), false, 'already scanning: it may read before this run');
+  assert.equal(catchUpAhead([review('success'), start('completed')]), false);
+  assert.equal(catchUpAhead([review('skipped')]), false, "an edit's run skips its catch-up");
+  assert.equal(catchUpAhead([{ name: 'Proof read', status: 'in_progress' }]), false, 'no review job listed');
+  assert.equal(catchUpAhead(null), false);
+});
+
+test('the catch-up step tells the script whether this run closed the issue', () => {
+  const step = WF.slice(WF.indexOf('- name: Judge back, catch up'));
+  assert.match(step, /CLOSED_HERE: \$\{\{ needs\.review\.outputs\.judge-closed \}\}/);
+  assert.match(step, /run: node tooling\/ci\/judge-down\.mjs back "CI review" catchup/);
+});
+
+/** Runs `judge-down.mjs back "CI review" catchup` against a planted API; returns its output and the paths it asked. */
+function runCatchUp({ runs, jobs = {}, pulls = [], env = {} }) {
+  const dir = mkdtempSync(join(tmpdir(), 'catchup-'));
+  const asked = join(dir, 'asked.txt');
+  const plant = join(dir, 'plant.mjs');
+  writeFileSync(
+    plant,
+    `import { appendFileSync } from 'node:fs';
+const data = ${JSON.stringify({ runs, jobs, pulls })};
+globalThis.fetch = async (url, init = {}) => {
+  const path = String(url).replace('https://api.github.com', '');
+  appendFileSync(${JSON.stringify(asked)}, (init.method ?? 'GET') + ' ' + path + '\\n');
+  const json = (b) => new Response(JSON.stringify(b), { status: 200, headers: { 'x-ratelimit-remaining': '100' } });
+  if (path.includes('/actions/workflows/ci-review.yml/runs')) return json({ workflow_runs: data.runs });
+  const m = /\\/actions\\/runs\\/(\\d+)\\/jobs/.exec(path);
+  if (m) return json({ total_count: (data.jobs[m[1]] ?? []).length, jobs: data.jobs[m[1]] ?? [] });
+  if (path.includes('/pulls?')) return json(path.includes('state=open') ? data.pulls : []);
+  if (path.includes('/statuses')) return json([]);
+  return new Response('{}', { status: 404 });
+};
+`,
+  );
+  try {
+    const r = spawnSync(
+      process.execPath,
+      ['--import', pathToFileURL(plant).href, 'tooling/ci/judge-down.mjs', 'back', 'CI review', 'catchup'],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, GH_TOKEN: 't', REPO: 'o/r', HEAD_SHA: HEAD, GITHUB_RUN_ID: '10', ...env },
+      },
+    );
+    let paths = [];
+    try {
+      paths = readFileSync(asked, 'utf8').trim().split('\n').filter(Boolean);
+    } catch {}
+    return { out: `${r.stdout}${r.stderr}`, paths };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('catch-up, run whole: a re-run leaves its scan to a later one still to come, in two calls, and scans when none is', () => {
+  const runs = [ciRun(10, 2, 'in_progress', '2026-12-04T14:43:00Z'), ciRun(11, 2, 'in_progress', '2026-12-04T14:44:00Z')];
+  const ahead = { 11: [{ name: 'CI review', status: 'completed', conclusion: 'success', steps: [{ name: 'Verdict' }] }] };
+  const left = runCatchUp({ runs, jobs: ahead });
+  assert.match(left.out, /No catch-up from this run: CI review run 11 .* its catch-up reads every head when it does/);
+  assert.deepEqual(left.paths, [
+    'GET /repos/o/r/actions/workflows/ci-review.yml/runs?event=pull_request_target&per_page=100',
+    'GET /repos/o/r/actions/runs/11/jobs?filter=latest&per_page=30&page=1',
+  ]);
+  // The later run is already in its Start the seal job: this run scans, as before.
+  const going = { 11: [...ahead[11], { name: CATCH_UP_JOB, status: 'in_progress' }] };
+  const scans = runCatchUp({ runs, jobs: going });
+  assert.match(scans.out, /No open PR head, and no PR merged while the judge was down, was left without a verdict/);
+  assert.ok(
+    scans.paths.some((p) => p.includes('/pulls?state=open')),
+    scans.paths.join('\n'),
+  );
+  // The run that closed the issue scans whatever runs after it.
+  const closer = runCatchUp({ runs, jobs: ahead, env: { CLOSED_HERE: 'true' } });
+  assert.match(closer.out, /No open PR head/);
+  assert.ok(!closer.paths.some((p) => p.includes('/actions/runs/11/jobs')), 'reads no taker');
 });

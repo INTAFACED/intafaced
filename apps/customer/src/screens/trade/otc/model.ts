@@ -13,7 +13,7 @@ export type Action = 'accept' | 'settle' | 'expire' | 'check';
 export type Operation = 'request' | 'accept' | 'settle' | 'expire';
 
 /** The platform OTC fee is zero basis points (verified in the service code), so it is stated, not computed. */
-export const FEE_BPS = '0';
+const FEE_BPS = '0';
 
 export function lifecycleOf(quote: Pick<RfqQuote, 'lifecycle' | 'status'>): Lifecycle {
   const word = (quote.lifecycle ?? quote.status).trim().toLowerCase();

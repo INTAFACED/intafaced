@@ -27,7 +27,7 @@ import type { TradeHub } from '../trade/hub.js';
 /**
  * THE SOCKET.
  *
- * ── No authentication, and no way to become one ─────────────────────────────
+ * ── No authentication, and no way to become one
  *
  * A price is not a secret and a public market's depth is the point of it being
  * public (§9). So this port takes no token, reads no cookie, and verifies no
@@ -62,7 +62,7 @@ import type { TradeHub } from '../trade/hub.js';
  * upgrades do check Origin (`customer-origin.ts`) because a session cookie
  * can be attached to those sockets.
  *
- * ── Channels ────────────────────────────────────────────────────────────────
+ * ── Channels
  *
  * `?market=<id>` alone is JSON L2 depth (snapshot + deltas), unchanged. Pass
  * `channel=trades` for the public trade tape. Pass `format=sbe` (or
@@ -80,7 +80,7 @@ import type { TradeHub } from '../trade/hub.js';
  * `/private/stream?channel=orders|positions` (see `private/gateway.ts`) —
  * deliberately not on this public port.
  *
- * ── Why not through svc-edge ────────────────────────────────────────────────
+ * ── Why not through svc-edge
  *
  * The edge proxy buffers with `response.text()` — its README lists streaming
  * under "Not built yet" — so it cannot carry a socket. Routing this through it

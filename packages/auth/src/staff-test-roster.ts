@@ -6,7 +6,7 @@
  * needs a support, compliance, risk or finance person cannot run. This module lets a local or test stack name a labelled
  * TEST roster instead, from `tooling/profiles/test-owner-values/identity.json`.
  *
- * ── The rules, stated once ──────────────────────────────────────────────────
+ * ── The rules, stated once
  *
  *   1. A roster is read only when `APP_ENV` is exactly `dev` or `test` (the raw value, never a schema default). Any other
  *      `APP_ENV` (unset, `staging`, `production`, a typo, a different case) with a non-blank roster refuses

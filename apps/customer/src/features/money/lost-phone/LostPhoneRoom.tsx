@@ -1,7 +1,7 @@
 // volt-room: /bank/safety/lost-phone
 import { useState, type FormEvent } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { FlowTemplate, type Refusal, type RoomState } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox } from '@intafaced/ui/lit';
+import { FlowTemplate, SelectField, TextField, type Refusal, type RoomState } from '@intafaced/ui/lit/templates';
 import {
   EXTRA_CONTROLS,
   EXTRA_CONTROLS_ASSETS,
@@ -12,7 +12,7 @@ import {
 import { defineCopy } from '../../../shared/i18n';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
-import { useSession } from '../../session';
+import { OwnerPasskey, useSession, type PasskeyAssertion } from '../../session';
 import {
   IDENTITY_ACCOUNT_SAFETY_READ,
   IDENTITY_ACCOUNT_SAFETY_SET_EXTRA_CONTROLS,
@@ -53,6 +53,7 @@ const copy = defineCopy('money.lost-phone', {
   allowanceLabel: 'Allowance',
   assetLabel: 'Asset',
   passwordLabel: 'Your password',
+  passkeyReady: 'Your passkey answered. Now save or remove the checks.',
   saveExtras: 'Save extra checks',
   removeExtras: 'Remove extra checks',
   extrasOn: 'On: a send to another person above {amount} {asset} waits.',
@@ -71,7 +72,7 @@ const copy = defineCopy('money.lost-phone', {
   locationTurnedOff: 'Location sharing is off, and the kept regions were deleted.',
   summaryTitle: 'What these do',
   summarySecure: 'Securing the account does not move money and is not undone by signing in again.',
-  summaryExtras: 'Changing or removing extra checks takes your password.',
+  summaryExtras: 'Changing or removing extra checks takes your password or a passkey.',
   summaryLocation: 'Only the region is kept, never your exact place.',
   signedOutTitle: 'Sign in to continue',
   signedOutBody: 'These settings belong to your account.',
@@ -127,6 +128,10 @@ export function LostPhoneRoom() {
   const [amount, setAmount] = useState<string | null>(null);
   const [asset, setAsset] = useState<(typeof EXTRA_CONTROLS_ASSETS)[number] | null>(null);
   const [password, setPassword] = useState('');
+  const [passkey, setPasskey] = useState<PasskeyAssertion | null>(null);
+  const proof = passkey ? { passkey } : { password };
+
+  const proven = passkey !== null || password !== '';
 
   const controls = picked ?? safety?.extraControls.controls ?? [];
   const allowance = amount ?? safety?.extraControls.allowance?.amount ?? '';
@@ -139,6 +144,7 @@ export function LostPhoneRoom() {
     setNotice('');
     const out = await callAs(api, procedure, body, safetyChangeOutputSchema);
     setBusy(false);
+    setPasskey(null);
     if (!out.ok) {
       setRefusal(refusalOf(out, t));
       return;
@@ -156,7 +162,7 @@ export function LostPhoneRoom() {
     e.preventDefault();
     void change(
       IDENTITY_ACCOUNT_SAFETY_SET_EXTRA_CONTROLS,
-      { controls, allowance: { amount: allowance.trim(), assetId: allowanceAsset }, password },
+      { controls, allowance: { amount: allowance.trim(), assetId: allowanceAsset }, ...proof },
       t('extrasSaved'),
     );
   }
@@ -220,55 +226,43 @@ export function LostPhoneRoom() {
             <form aria-label={t('extrasTitle')} onSubmit={saveExtras}>
               <fieldset>
                 {EXTRA_CONTROLS.map((control) => (
-                  <label key={control} className="lt-field">
-                    <input
-                      type="checkbox"
-                      name="controls"
-                      value={control}
-                      checked={controls.includes(control)}
-                      onChange={(e) => setPicked(e.target.checked ? [...controls, control] : controls.filter((c) => c !== control))}
-                    />
-                    <span>{t(`control_${control}`)}</span>
-                  </label>
+                  <Checkbox
+                    key={control}
+                    name="controls"
+                    value={control}
+                    checked={controls.includes(control)}
+                    onCheckedChange={(checked) => setPicked(checked ? [...controls, control] : controls.filter((c) => c !== control))}
+                  >
+                    {t(`control_${control}`)}
+                  </Checkbox>
                 ))}
               </fieldset>
-              <label className="lt-field">
-                <span>{t('allowanceLabel')}</span>
-                <input name="allowance" inputMode="decimal" value={allowance} onChange={(e) => setAmount(e.target.value)} />
-              </label>
-              <label className="lt-field">
-                <span>{t('assetLabel')}</span>
-                <select
-                  name="allowanceAsset"
-                  value={allowanceAsset}
-                  onChange={(e) => setAsset(e.target.value as (typeof EXTRA_CONTROLS_ASSETS)[number])}
-                >
-                  {EXTRA_CONTROLS_ASSETS.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="lt-field">
-                <span>{t('passwordLabel')}</span>
-                <input
-                  type="password"
-                  name="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </label>
-              <Button type="submit" tone="primary" aria-busy={busy || undefined} disabled={busy || !password || !allowance.trim()}>
+              <TextField label={t('allowanceLabel')} name="allowance" inputMode="decimal" value={allowance} onChange={setAmount} />
+              <SelectField
+                label={t('assetLabel')}
+                name="allowanceAsset"
+                value={allowanceAsset}
+                onChange={(value) => setAsset(value as (typeof EXTRA_CONTROLS_ASSETS)[number])}
+                options={EXTRA_CONTROLS_ASSETS}
+              />
+              <TextField
+                label={t('passwordLabel')}
+                type="password"
+                name="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={setPassword}
+              />
+              {passkey ? <p role="status">{t('passkeyReady')}</p> : <OwnerPasskey disabled={busy} onAnswer={setPasskey} />}
+              <Button type="submit" tone="primary" aria-busy={busy || undefined} disabled={busy || !proven || !allowance.trim()}>
                 {t('saveExtras')}
               </Button>
               {savedAllowance ? (
                 <Button
                   tone="primary"
                   type="button"
-                  disabled={busy || !password}
-                  onClick={() => void change(IDENTITY_ACCOUNT_SAFETY_CLEAR_EXTRA_CONTROLS, { password }, t('extrasRemoved'))}
+                  disabled={busy || !proven}
+                  onClick={() => void change(IDENTITY_ACCOUNT_SAFETY_CLEAR_EXTRA_CONTROLS, proof, t('extrasRemoved'))}
                 >
                   {t('removeExtras')}
                 </Button>
@@ -279,22 +273,20 @@ export function LostPhoneRoom() {
           <section aria-labelledby="lost-phone-location" data-testid="lost-phone__location">
             <h2 id="lost-phone-location">{t('locationTitle')}</h2>
             <p>{t('locationBody')}</p>
-            <label className="lt-field">
-              <input
-                type="checkbox"
-                name="locationConsent"
-                checked={location?.consent ?? false}
-                disabled={busy || !location}
-                onChange={(e) =>
-                  void change(
-                    IDENTITY_ACCOUNT_SAFETY_SET_LOCATION_CONSENT,
-                    { consent: e.target.checked },
-                    e.target.checked ? t('locationTurnedOn') : t('locationTurnedOff'),
-                  )
-                }
-              />
-              <span>{t('locationToggle')}</span>
-            </label>
+            <Checkbox
+              name="locationConsent"
+              checked={location?.consent ?? false}
+              disabled={busy || !location}
+              onCheckedChange={(checked) =>
+                void change(
+                  IDENTITY_ACCOUNT_SAFETY_SET_LOCATION_CONSENT,
+                  { consent: checked },
+                  checked ? t('locationTurnedOn') : t('locationTurnedOff'),
+                )
+              }
+            >
+              {t('locationToggle')}
+            </Checkbox>
             {location?.consent ? (
               <div data-testid="lost-phone__signals">
                 {location.changedAt ? (

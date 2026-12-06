@@ -18,8 +18,9 @@ import {
   OPS_REVERSAL_STORAGE_UNCONFIGURED,
   OpsError,
 } from '../codes.js';
+import { POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { consumeFounderApproval, type ApprovalConsumer } from '../operator-desks.js';
-import type { ReversalLedger, ReverseOutcome } from './ledger.js';
+import { refusalNeedsOnlySend, type ReversalLedger, type ReverseOutcome } from './ledger.js';
 import type { FirstReversal, ReversalPatch, ReversalRow, ReversalStore } from './store.js';
 
 export interface LedgerReversalDeskDeps {
@@ -35,6 +36,17 @@ export interface LedgerReversalDeskDeps {
 const IN_FLIGHT_MS = 60_000;
 /** The worker sends a `pending_retry` request again this long after its last send. */
 const RETRY_AFTER_MS = 30_000;
+/**
+ * An engine refusal (`refusalNeedsOnlySend`) answered to a send while an earlier send under the key may still land
+ * proves nothing: that request waits this long after its last send, so the next send is the only one that can land and
+ * its refusal settles it.
+ */
+const EARLIER_SENDS_DEAD_MS = POST_IN_FLIGHT_BOUND_SECONDS * 1000;
+
+/** How long after its last send an open request is sent again. */
+function retryAfterMs(row: ReversalRow): number {
+  return row.code !== null && refusalNeedsOnlySend(row.code) ? EARLIER_SENDS_DEAD_MS : RETRY_AFTER_MS;
+}
 
 const open = (row: ReversalRow) => row.state === 'posting' || row.state === 'pending_retry';
 
@@ -215,12 +227,16 @@ export class LedgerReversalDesk {
       const go =
         row.state === 'posting'
           ? (why === 'claimed' && row.attempts === 0) || stale
-          : why === 'asked_again' || row.lastAttemptAt === null || Date.parse(row.lastAttemptAt) + RETRY_AFTER_MS <= now;
+          : row.lastAttemptAt === null ||
+            Date.parse(row.lastAttemptAt) + retryAfterMs(row) <= now ||
+            (why === 'asked_again' && retryAfterMs(row) === RETRY_AFTER_MS);
       if (!go) return { result: null };
       return { patch: { state: 'posting', attempts: row.attempts + 1, lastAttemptAt: this.iso() }, result: row };
     });
     const row = sending?.result;
     if (!row) return false;
+    // No earlier send under the key can still land: this is the first, or the last one went out before the in-flight bound.
+    const onlySend = row.lastAttemptAt === null || Date.parse(row.lastAttemptAt) + EARLIER_SENDS_DEAD_MS <= now;
     const outcome: ReverseOutcome = await ledger
       .reverse({ originalTxId: row.originalTxId, ordinal: row.ordinal, reason: row.reason, caseRef: row.caseRef }, row.ledgerKey)
       .catch((): ReverseOutcome => ({ kind: 'retry', code: 'ledger.reply_lost' }));
@@ -230,7 +246,8 @@ export class LedgerReversalDesk {
       const at = this.iso();
       if (outcome.kind === 'posted')
         return { patch: { state: 'posted', reversingTxId: outcome.txId, code: null, settledAt: at }, result: null };
-      if (outcome.kind === 'refused')
+      // An engine refusal settles it only when this send was the only one that could land; else the key decides later.
+      if (outcome.kind === 'refused' && (onlySend || !refusalNeedsOnlySend(outcome.code)))
         return { patch: { state: 'refused', code: outcome.code, reversedBy: outcome.reversedBy, settledAt: at }, result: null };
       return { patch: { state: 'pending_retry', code: outcome.code }, result: null };
     });

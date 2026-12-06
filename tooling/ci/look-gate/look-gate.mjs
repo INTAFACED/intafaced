@@ -30,7 +30,8 @@
  *
  * The key rooms are shot a second time with the venue on, as the beta runs it (`venue /trade`, `venue signed-out /`;
  * venueTargets): answered by the demo world `pnpm shots` draws on (apps/customer/tests/demo-world/page.mjs), at the
- * recording's time, with the seeded trader's TEST wallet; their shots are `shots/venue-<room>/`.
+ * recording's time, with the seeded trader's TEST wallet; their shots are `shots/venue-<room>/`. The perp desk is shot
+ * once more as a new tester opens it, signed in with no wallet (`venue new-tester /trade/futures`, NEW_TESTER_ROOMS).
  *
  * The founder console (apps/admin) is shot too, signed in as a TEST founder against a stand-in Edge (admin.mjs), at a
  * phone and a computer with no variants. Rooms whose calls have no
@@ -61,6 +62,9 @@ import { crop, decodePng, encodePng } from './png.mjs';
 import * as policy from './policy.mjs';
 import { revertParent } from './revert.mjs';
 import * as gpu from './gpu-budget.mjs';
+import { KIT_CONFIG, judgeKit, measureKit, offKitSection } from './kit-set.mjs';
+
+export { KIT_CONFIG, judgeKit, measureKit, offKit, offKitSection } from './kit-set.mjs';
 import { sweepRoutes } from '../../../apps/customer/tests/real-app/routes.mjs';
 import * as world from '../../../apps/customer/tests/real-app/look-fixtures.mjs';
 import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
@@ -143,27 +147,42 @@ export const KIT_ROUTE = '/kit';
 export const roomName = policy.roomName;
 
 /**
+ * The signed-in desk as a new tester opens it (#13124): on the demo world, signed in, with no wallet in the browser, as
+ * the desk's fit checks open it (perps-fit.pw.mjs openNewTester). The seeded trader's desk alone never draws what a new
+ * tester sees there (the account panel's next step, and on a phone the order of the stack around it), so a change to it
+ * (#13111) reached no picture and the CI review never saw it.
+ */
+export const NEW_TESTER_ROOMS = ['/trade/futures'];
+
+/**
  * The key rooms again on the demo world (apps/customer/tests/demo-world), with the venue on as the beta runs it: the
  * TEST account's fixtures switch the venue off, so without these the beta's code path went unjudged. Each is
  * signed in or out as `pnpm shots` draws it; `routes` narrows them as it narrows the rooms. `node` is the demo chain's
  * node the signed-in TEST wallet reads (startDemoNode).
  */
 export function venueTargets(routes, node) {
-  return DEMO_ROOMS.filter((r) => !routes || routes.includes(r.path)).map((r) => {
-    const name = `venue ${r.signedIn ? '' : 'signed-out '}${r.path}`;
-    return {
-      name,
-      path: r.path,
-      room: policy.placeOf(name).room,
-      customer: true,
-      venue: { signedIn: r.signedIn, node },
-    };
-  });
+  const rooms = [
+    ...DEMO_ROOMS.map((r) => ({ ...r, kind: r.signedIn ? '' : 'signed-out ', wallet: r.signedIn })),
+    ...NEW_TESTER_ROOMS.map((path) => ({ path, signedIn: true, kind: 'new-tester ', wallet: false })),
+  ];
+  return rooms
+    .filter((r) => !routes || routes.includes(r.path))
+    .map((r) => {
+      const name = `venue ${r.kind}${r.path}`;
+      return {
+        name,
+        path: r.path,
+        room: policy.placeOf(name).room,
+        customer: true,
+        // A new tester has no wallet in the browser: none is installed, and none is connected on landing.
+        venue: { signedIn: r.signedIn, node: r.wallet ? node : null, wallet: r.wallet },
+      };
+    });
 }
 
 /** Signed in on the demo world, the room connects the TEST wallet where it asks, once it has loaded. */
 async function landed(page, target) {
-  if (target.venue) await connectDemoWallet(page, target.venue);
+  if (target.venue?.wallet) await connectDemoWallet(page, target.venue);
   await parkPointer(page);
 }
 
@@ -355,20 +374,56 @@ export function measure({ maxText }) {
     'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="switch"], [tabindex]:not([tabindex="-1"])';
   // The kit gallery's picture of a page (inert, marked data-look-gate-picture) can't be focused or pressed: it holds
   // no targets. Only that marker counts; inert content anywhere else is measured as usual.
+  // Where a control is drawn: its box cut to the padding box of every ancestor that clips it (overflow, on each axis,
+  // other than visible: clip, hidden, auto, scroll). Only ancestors on its containing-block chain clip it: a fixed
+  // control escapes all but a transformed, filtered or contained one, an absolute one every static one. A control
+  // scrolled out of its scroller is drawn nowhere (null), so it is no target and crowds nothing (#13422's chart logo,
+  // scrolled below its panel, over the orders panel's keys). The body's overflow clips only when the root's does not
+  // take it over (CSS Overflow 3, 3.3: the body's overflow propagates to the viewport).
+  const holdsFixed = (s) =>
+    s.transform !== 'none' || s.perspective !== 'none' || s.filter !== 'none' || /paint|layout|strict|content/.test(s.contain);
+  const rootClips = (() => {
+    const s = getComputedStyle(document.documentElement);
+    return s.overflowX !== 'visible' || s.overflowY !== 'visible';
+  })();
+  const drawnBox = (el) => {
+    const r = el.getBoundingClientRect();
+    let { left, top, right, bottom } = r;
+    let pos = getComputedStyle(el).position;
+    for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (pos === 'fixed' && !holdsFixed(s)) continue;
+      if (pos === 'absolute' && s.position === 'static' && !holdsFixed(s)) continue;
+      pos = s.position;
+      if (n === document.body && !rootClips) continue;
+      const b = n.getBoundingClientRect();
+      if (s.overflowX !== 'visible') {
+        left = Math.max(left, b.left + n.clientLeft);
+        right = Math.min(right, b.left + n.clientLeft + n.clientWidth);
+      }
+      if (s.overflowY !== 'visible') {
+        top = Math.max(top, b.top + n.clientTop);
+        bottom = Math.min(bottom, b.top + n.clientTop + n.clientHeight);
+      }
+    }
+    return right - left >= 1 && bottom - top >= 1 ? { left, top, right, bottom, width: right - left, height: bottom - top } : null;
+  };
+  // Its size is its whole box (scrolled into view it is that big); where it sits and what it crowds is its drawn box.
   const controls = [...document.querySelectorAll(CONTROL)]
     .filter((el) => visible(el) && !el.closest('[inert][data-look-gate-picture]'))
-    .map((el) => ({ el, r: el.getBoundingClientRect() }));
+    .map((el) => ({ el, r: el.getBoundingClientRect(), d: drawnBox(el) }))
+    .filter(({ d }) => d);
   const inText = (el) =>
     el.tagName === 'A' && [...el.parentElement.childNodes].some((n) => n !== el && n.nodeType === 3 && n.textContent.trim());
   const small = [];
-  for (const { el, r } of controls) {
+  for (const { el, r, d } of controls) {
     if (r.width >= 24 && r.height >= 24) continue;
     // A visually hidden input (1x1, the sr-only pattern) is not the target: its label is.
     if (r.width <= 2 || r.height <= 2) continue;
     if (inText(el)) continue;
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    const clash = controls.some(({ el: other, r: o }) => {
+    const cx = d.left + d.width / 2;
+    const cy = d.top + d.height / 2;
+    const clash = controls.some(({ el: other, d: o }) => {
       if (other === el || other.contains(el) || el.contains(other)) return false;
       const dx = Math.max(o.left - cx, 0, cx - o.right);
       const dy = Math.max(o.top - cy, 0, cy - o.bottom);
@@ -710,7 +765,7 @@ async function check(context, origin, target, vpName, opts) {
     ),
   );
   await prepare(page, target);
-  const row = { target: target.name, viewport: vpName, findings: {}, notes: [] };
+  const row = { target: target.name, viewport: vpName, findings: {}, notes: [], ...(target.customer ? { customer: true } : {}) };
   const add = (kind, items) => items.length && (row.findings[kind] = items);
   try {
     await page.goto(origin + target.path, { waitUntil: 'domcontentloaded', timeout: 30_000 });
@@ -719,7 +774,7 @@ async function check(context, origin, target, vpName, opts) {
     if (target.admin && target.path !== '/login' && new URL(page.url()).pathname === '/login')
       add('signin', ['landed on /login: the console refused the TEST founder session (admin.mjs seals it as founder-session.ts)']);
     row.lit = await page.evaluate(() => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction]'));
-    await page.addStyleTag({ content: FREEZE_CSS });
+    const freeze = await page.addStyleTag({ content: FREEZE_CSS });
     // A lazy room shows its loader first; measure what it settles on, or keep the shot of the loader and judge nothing.
     if (!(await roomLoaded(page, row))) {
       const shotPath = join(opts.out, 'shots', target.room, `${vpName}.png`);
@@ -782,6 +837,16 @@ async function check(context, origin, target, vpName, opts) {
     add('targets', m.small.slice(0, 20));
 
     add('font', await fontFindings(page, m));
+
+    // One design system (kit-set.mjs, #13834): a Customer page drawn off the desk's kit, kind by kind. Its durations are
+    // read with the freeze off for that one measurement.
+    if (target.customer) {
+      await freeze.evaluate((el) => (el.disabled = true));
+      const kit = judgeKit(await page.evaluate(measureKit, KIT_CONFIG));
+      await freeze.evaluate((el) => (el.disabled = false));
+      Object.assign(row.findings, kit.findings);
+      if (kit.note) row.notes.push(kit.note);
+    }
 
     // focus not obscured
     const focus = [];
@@ -1157,6 +1222,7 @@ function report(rows, opts) {
     `Not checked yet: rooms with no fixture in apps/customer/tests/real-app/look-fixtures.mjs show their refuse state.`,
     '',
     ...focusDebt(rows, litTargets),
+    ...offKitSection(rows),
     '## Every page',
     '',
     '| Page | Viewport | Findings | Notes |',
@@ -1596,6 +1662,19 @@ async function selfTestBrowser(eq) {
     eq((await page.evaluate(measure, { maxText: 50 })).small, [], 'inside the gallery picture of a page they are no targets');
     await page.setContent(`<body style="margin:40px"><div inert>${pair}</div></body>`);
     eq((await page.evaluate(measure, { maxText: 50 })).small.length, 2, 'inert buttons outside the picture marker are still measured');
+    // A small button scrolled out of view inside a scroller is drawn nowhere: what lies at its coordinates (a button
+    // below the scroller) is not crowded by it (#13422's chart logo over the orders panel). Scrolled into view, the
+    // same pair clashes again.
+    const scroller = (top) =>
+      `<body style="margin:40px"><div style="height:40px;overflow:auto"><div style="height:${top}px"></div><button style="display:block;width:20px;height:16px;padding:0">+</button></div><button style="display:block;width:20px;height:16px;padding:0">-</button></body>`;
+    await page.setContent(scroller(40));
+    eq((await page.evaluate(measure, { maxText: 50 })).small, [], 'a button scrolled out of its scroller crowds nothing');
+    await page.setContent(scroller(24));
+    eq((await page.evaluate(measure, { maxText: 50 })).small.length, 2, 'the same button visible at the scroller edge still clashes');
+    await page.setContent(
+      `<body style="margin:40px"><div style="height:40px;overflow:hidden"><div style="height:40px"></div><button style="position:fixed;top:96px;left:40px;width:20px;height:16px;padding:0">+</button></div><button style="display:block;width:20px;height:16px;padding:0">-</button></body>`,
+    );
+    eq((await page.evaluate(measure, { maxText: 50 })).small.length, 2, 'a fixed button escapes the clipping box around it');
 
     // Contrast: text inside a closed <details> (anything but its summary) is not drawn, so it is not measured, as it is
     // not for font; an open one, and the summary, still are.
@@ -1826,6 +1905,14 @@ async function selfTest() {
       ['venue /trade', 'venue-trade', true],
     ],
     'the key rooms run again venue-on, each named and placed as its own room',
+  );
+  eq(
+    venueTargets(['/trade/futures'], 'http://127.0.0.1:1/demo-node').map((t) => [t.name, t.room, t.venue.node !== null, t.venue.wallet]),
+    [
+      ['venue /trade/futures', 'venue-trade-futures', true, true],
+      ['venue new-tester /trade/futures', 'venue-new-tester-trade-futures', false, false],
+    ],
+    'the signed-in desk is drawn as the seeded trader and as a new tester with no wallet',
   );
   eq(roomName('/'), 'root', 'root room');
   // The TEST account: signed in, its fixtures wrapped as tRPC results, at the frozen time, and nothing it has no fixture for.

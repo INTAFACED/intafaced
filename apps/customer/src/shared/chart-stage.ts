@@ -46,6 +46,12 @@ export interface StageChart<S> {
   remove(): void;
 }
 
+/**
+ * Removes a chart after every part drawn on it has let go: a parent's cleanup runs before its children's, and the library
+ * throws "Object is disposed" from its next frame when a line, an option or a primitive reaches a chart already removed.
+ */
+export const removeAfterItsPartsLetGo = (chart: { remove(): void }) => queueMicrotask(() => chart.remove());
+
 export interface ChartStageSpec<L, C, S, H> {
   /** Loads the library and returns its engine, if it published one. */
   load: () => Promise<L | undefined>;
@@ -105,7 +111,7 @@ export function useChartStage<L, C extends StageChart<S>, S, H>(
       if (api) {
         api.unsubscribeCrosshairMove(onMove);
         api.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
-        api.remove();
+        removeAfterItsPartsLetGo(api);
       }
       chart.current = null;
       lib.current = null;
@@ -262,12 +268,17 @@ const CENTRE_WIDTH_MIN = 20;
 export function useCentredBar(
   chart: RefObject<{ timeScale(): StageTimeScale } | null>,
   focus: { index: number; nonce: number } | null | undefined,
+  /** The bar's number on the chart's scale, which counts from the earliest bar of any series on it. */
+  numberOf: (index: number) => number,
 ): void {
+  const latest = useRef(numberOf);
+  latest.current = numberOf;
   useEffect(() => {
     const api = chart.current;
     if (!focus || !api) return;
+    const at = latest.current(focus.index);
     const range = api.timeScale().getVisibleLogicalRange();
     const width = range ? Math.max(CENTRE_WIDTH_MIN, range.to - range.from) : CENTRE_WIDTH_DEFAULT;
-    api.timeScale().setVisibleLogicalRange({ from: focus.index - width / 2, to: focus.index + width / 2 });
+    api.timeScale().setVisibleLogicalRange({ from: at - width / 2, to: at + width / 2 });
   }, [chart, focus]);
 }

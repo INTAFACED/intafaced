@@ -36,13 +36,6 @@ export interface GuestVerificationDoor {
   erase(guestRequestId: string): Promise<GuestVerificationEraseReceipt | null>;
 }
 
-export const UNWIRED_GUEST_VERIFICATION: GuestVerificationDoor = {
-  configured: false,
-  send: async () => null,
-  get: async () => null,
-  erase: async () => null,
-};
-
 /** Exact-body, bounded call to the door on svc-support's own pairwise secret (or its per-service key). */
 export function createGuestVerificationClient(options: {
   notifyUrl?: string;

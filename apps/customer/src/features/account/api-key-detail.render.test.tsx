@@ -15,6 +15,8 @@ const world = vi.hoisted(() => ({
   mutate: [] as unknown[],
   asked: [] as Array<{ kind: string; procedure: string; input: unknown }>,
   assertions: 0,
+  // The usage panel's answer, when a test holds it back (otherwise: no calls counted yet).
+  usage: null as Promise<unknown> | null,
 }));
 const api = {
   query: (_service: string, procedure: string, input: unknown) => {
@@ -43,6 +45,7 @@ const api = {
   },
   // The usage panel's read of the edge (J-developer-06 #3): no calls counted yet for this key.
   plain: (_module: string, path: string) => {
+    if (world.usage) return world.usage;
     const keyId = /keys\/([^/]+)\/usage/.exec(path)?.[1] ?? '';
     return Promise.resolve({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:00.000Z', keyId } });
   },
@@ -55,6 +58,7 @@ vi.mock('../session/webauthn', () => ({
   },
 }));
 
+import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeys } from './ApiKeys';
 import { ApiKeyDetail, keyIdFromPath } from './ApiKeyDetail';
 import { apiKeysCopy } from './api-keys-copy';
@@ -120,10 +124,15 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   // No key has asked for its own rotation unless a test says so.
-  world.queries = { 'developerKeys.rotationRequest': [{ ok: true, data: { request: null } }] };
+  world.queries = {
+    'developerKeys.rotationRequest': [{ ok: true, data: { request: null } }],
+    // The account holds a passkey unless a test says otherwise (only such an account may hold a key).
+    'webauthn.list': [{ ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] }],
+  };
   world.mutate = [];
   world.asked = [];
   world.assertions = 0;
+  world.usage = null;
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -267,6 +276,82 @@ describe('the key list', () => {
   });
 });
 
+describe('an account that can hold no more keys', () => {
+  const described = (el: Element) => host.querySelector(`#${el.getAttribute('aria-describedby')}`)?.textContent;
+  const listed = (limit: number | null, used: number) => ({ ok: true, data: { keys: [], cap: { limit, live: used } } });
+  const form = async (limit: number | null, used: number) => {
+    world.queries['developerKeys.list'] = [listed(limit, used)];
+    world.queries['developerKeys.scopes'] = [{ ok: true, data: { scopes: [] } }];
+    world.queries['subAccounts.list'] = [{ ok: true, data: [] }];
+    await render(<ApiKeyCreate />);
+    await settleUntil(() => buttons(/^Create key$/).length > 0);
+    return [...buttons(/^Create key$/), ...buttons(/^Create with a passkey$/)];
+  };
+
+  it.each([
+    [null, 0, 'The number of keys an account may hold is not set, so new keys are refused.'],
+    [3, 3, 'This account holds as many keys as it may. Revoke one to make another.'],
+  ])('cap %s with %s in use: the list and the form hold Create back with the reason', async (limit, used, reason) => {
+    world.queries['developerKeys.list'] = [listed(limit, used)];
+    await render(<ApiKeys />);
+    await settleUntil(shows(reason));
+    expect(host.querySelector('a[href="/uc/safe/api-keys/new"]')).toBeNull();
+    const [create] = buttons(/^Create a key$/);
+    expect(create!.disabled).toBe(true);
+    expect(described(create!)).toContain(reason);
+    act(() => root?.unmount());
+
+    const submits = await form(limit, used);
+    expect(submits.map((b) => [b.disabled, described(b)])).toEqual([
+      [true, reason],
+      [true, reason],
+    ]);
+  });
+
+  it('offers Create while there is room', async () => {
+    world.queries['developerKeys.list'] = [listed(3, 2)];
+    await render(<ApiKeys />);
+    await settleUntil(shows('2 of 3'));
+    expect(host.querySelector('a[href="/uc/safe/api-keys/new"]')).not.toBeNull();
+    act(() => root?.unmount());
+    expect((await form(3, 2)).map((b) => b.disabled)).toEqual([false, false]);
+  });
+});
+
+describe('an account with no passkey (#13336)', () => {
+  const form = async (passkeys: unknown) => {
+    world.queries['developerKeys.list'] = [list([])];
+    world.queries['developerKeys.scopes'] = [{ ok: true, data: { scopes: [] } }];
+    world.queries['subAccounts.list'] = [{ ok: true, data: [] }];
+    world.queries['webauthn.list'] = [passkeys];
+    await render(<ApiKeyCreate />);
+    await settleUntil(() => buttons(/^Create key$/).length > 0);
+  };
+  const notice =
+    'This account has no passkey yet. Only an account with a passkey can hold API keys, so add one on Security before you make a key.';
+
+  it('is told before filling the form that a key needs a passkey, with the way to Security', async () => {
+    await form({ ok: true, data: [] });
+    const said = host.querySelector('[data-testid="api-keys__needs-passkey"]');
+    expect(said?.getAttribute('role')).toBe('status');
+    expect(said?.textContent).toContain(notice);
+    expect(said?.querySelector('a')?.getAttribute('href')).toBe('/uc/safe');
+    expect(said?.querySelector('a')?.textContent).toBe('Add a passkey on Security');
+    // The notice comes before the first field a trader fills.
+    const name = host.querySelector('input[name="name"]')!;
+    expect(said!.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says nothing when the account holds a passkey, or when its passkeys could not be read', async () => {
+    await form({ ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] });
+    expect(host.textContent).not.toContain(notice);
+    act(() => root?.unmount());
+    await form({ ok: false, reason: 'unavailable', code: 'unavailable', message: 'down' });
+    expect(host.textContent).not.toContain(notice);
+    expect(buttons(/^Create key$/)).toHaveLength(1);
+  });
+});
+
 describe('the key detail', () => {
   it('reads the key id from the path only when it is one', () => {
     expect(keyIdFromPath(`/uc/safe/api-keys/${KEY.toUpperCase()}`)).toBe(KEY);
@@ -389,6 +474,33 @@ describe('the key detail', () => {
       input: { requestId, factorProof: { webauthn: { id: 'cred' } } },
     });
     expect(world.asked).toContainEqual({ kind: 'query', procedure: 'developerKeys.rotationRequest', input: { keyId: KEY } });
+  });
+
+  it('nothing that loads after the key moves its Rotate button: the rotation request and usage arrive below it (#13486)', async () => {
+    const requestId = '2d8e4f3a-5b6c-4d7e-8f9a-0b1c2d3e4f5a';
+    let answerRequest!: (value: unknown) => void;
+    let answerUsage!: (value: unknown) => void;
+    world.queries['developerKeys.get'] = [detail(live)];
+    world.queries['developerKeys.rotationRequest'] = [new Promise((resolve) => (answerRequest = resolve))];
+    world.usage = new Promise((resolve) => (answerUsage = resolve));
+    await render(<ApiKeyDetail keyId={KEY} />);
+    const rotate = buttons(/^Rotate$/)[0]!;
+    expect(rotate).toBeDefined();
+    // Everything drawn before the button in the page, as it stands while the other reads are still out.
+    const above = () =>
+      [...host.querySelectorAll('*')]
+        .filter((el) => !el.contains(rotate) && el.compareDocumentPosition(rotate) & Node.DOCUMENT_POSITION_FOLLOWING)
+        .map((el) => el.outerHTML)
+        .join('');
+    const before = above();
+    await act(async () => {
+      answerRequest({ ok: true, data: { request: { requestId, keyId: KEY, overlapSeconds: 0, createdAt: '2026-11-07T10:00:00.000Z' } } });
+      answerUsage({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:00.000Z', keyId: KEY } });
+    });
+    await settleUntil(shows('Rotation request'));
+    expect(host.textContent).toContain('Rotation request');
+    expect(buttons(/^Rotate$/)[0]).toBe(rotate);
+    expect(above()).toBe(before);
   });
 
   it('asks for a day before sending anything', async () => {

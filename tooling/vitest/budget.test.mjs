@@ -11,13 +11,8 @@ import { TEST_BUDGET, nodeStorageOff } from './budget.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const AREAS = ['apps', 'packages', 'services', 'tooling'];
-const CONFIGS = ['vitest.config.ts', 'vitest.config.mts', 'vitest.config.mjs', 'vitest.config.js'];
-// Named, with the reason; nothing else is let off.
-const NOT_YET = {
-  // Its vitest reads vite.config.ts, the app's build config (no vitest.config of its own); giving it one would drop the
-  // build's plugins from its tests, so its budget is its own change.
-  'apps/customer': 'vitest reads the build config vite.config.ts',
-};
+// As vitest picks them: a package with no vitest config runs its tests on its vite.config.ts (apps/customer).
+const CONFIGS = ['vitest.config.ts', 'vitest.config.mts', 'vitest.config.mjs', 'vitest.config.js', 'vite.config.ts'];
 
 /** Each package (`<area>/<name>`) whose `test` script runs vitest. */
 export function vitestPackages(root = ROOT) {
@@ -58,10 +53,7 @@ export function missingBudget(pkg, root = ROOT) {
 test('every package whose tests run on vitest takes the shared budget', () => {
   const pkgs = vitestPackages();
   assert.ok(pkgs.length > 40, `found only ${pkgs.length} vitest packages: the walk is broken`);
-  const missing = pkgs
-    .filter((p) => !(p in NOT_YET))
-    .map((p) => [p, missingBudget(p)])
-    .filter(([, why]) => why);
+  const missing = pkgs.map((p) => [p, missingBudget(p)]).filter(([, why]) => why);
   assert.deepEqual(
     missing.map(([p, why]) => `${p}: ${why}`),
     [],
@@ -69,19 +61,14 @@ test('every package whose tests run on vitest takes the shared budget', () => {
   );
 });
 
-test('a let-off names a package that still runs vitest', () => {
-  const pkgs = new Set(vitestPackages());
-  for (const p of Object.keys(NOT_YET)) assert.ok(pkgs.has(p), `${p} is let off but no longer runs vitest: drop it from NOT_YET`);
-});
-
 test('the check refuses each way a config can lose the budget, and passes one that keeps it', () => {
   const root = mkdtempSync(join(tmpdir(), 'vitest-budget-'));
   try {
-    const plant = (name, config) => {
+    const plant = (name, config, file = 'vitest.config.ts') => {
       const dir = join(root, 'services', name);
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'vitest run' } }));
-      if (config !== null) writeFileSync(join(dir, 'vitest.config.ts'), config);
+      if (config !== null) writeFileSync(join(dir, file), config);
     };
     const imp = "import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';\n";
     plant('no-config', null);
@@ -91,6 +78,8 @@ test('the check refuses each way a config can lose the budget, and passes one th
     plant('before', `${imp}export default { test: { testTimeout: 60_000, ...TEST_BUDGET } };`);
     plant('longer', `${imp}export default { test: { ...TEST_BUDGET, testTimeout: 60_000 } };`);
     plant('kept', `${imp}export default { test: { ...TEST_BUDGET } };`);
+    plant('vite-without', 'export default { test: {} };', 'vite.config.ts');
+    plant('vite-kept', `${imp}export default { test: { ...TEST_BUDGET } };`, 'vite.config.ts');
     const why = Object.fromEntries(vitestPackages(root).map((p) => [p.split('/')[1], missingBudget(p, root)]));
     assert.match(why['no-config'], /no vitest config/u);
     assert.match(why['no-import'], /does not import/u);
@@ -99,6 +88,8 @@ test('the check refuses each way a config can lose the budget, and passes one th
     assert.match(why.before, /sets testTimeout before/u);
     assert.equal(why.longer, null);
     assert.equal(why.kept, null);
+    assert.match(why['vite-without'], /vite\.config\.ts does not import/u);
+    assert.equal(why['vite-kept'], null);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

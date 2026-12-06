@@ -1,7 +1,6 @@
 /**
  * What a desk around the venue widgets asks of them, set once by the desk that draws them: whether balances are hidden
- * (privacy mode) and the order defaults the account keeps for perpetuals. Today's /trade/futures sets nothing, so its
- * widgets draw as they always have; the new perp desk (/trade/perps) provides both.
+ * (privacy mode) and the order defaults the account keeps for perpetuals. The perp desk provides both.
  */
 import { createContext, useContext } from 'react';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
@@ -27,7 +26,6 @@ export type DeskView = {
   hideBalances: boolean;
   /** The account's perpetual order defaults; undefined on a desk that offers no choice (the ticket keeps its own). */
   orders?: DeskOrderDefaults;
-  perpDeskTicketBeforeCutover?: boolean;
   events?: DeskEvents;
 };
 
@@ -48,4 +46,16 @@ export function useBalance(): (text: string) => string {
 export function limitTimeInForce(chosen: DeskOrderDefaults | undefined, offered: readonly VenueTimeInForce[]): VenueTimeInForce {
   const pick = chosen?.timeInForce;
   return pick !== undefined && offered.includes(pick) ? pick : (offered[0] ?? 'GTC');
+}
+
+/**
+ * The time in force a limit on the ticket's market starts on, and so the price Shift+B and the book's Long limit key
+ * use: the one chosen on the ticket for itself when the market offers it, else the saved default (limitTimeInForce).
+ */
+export function ticketTimeInForce(
+  chosen: VenueTimeInForce | null,
+  defaults: DeskOrderDefaults | undefined,
+  offered: readonly VenueTimeInForce[],
+): VenueTimeInForce {
+  return chosen !== null && offered.includes(chosen) ? chosen : limitTimeInForce(defaults, offered);
 }

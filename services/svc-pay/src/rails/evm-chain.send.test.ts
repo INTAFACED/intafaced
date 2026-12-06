@@ -280,4 +280,8 @@ describe('CryptoNativeAdapter.queryPayout on a send the chain mined', () => {
   it('a mined success still reads sent', async () => {
     expect(await paidOut('success', 6)).toEqual({ status: 'sent', railRef: TX, amount: null, assetId: null });
   });
+
+  it('a mined success below the rail depth answers unknown, so the reconciler keeps the hold until a reorg cannot undo it (#14175)', async () => {
+    expect(await paidOut('success', 7)).toEqual({ status: 'unknown' });
+  });
 });

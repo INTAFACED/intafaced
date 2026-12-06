@@ -59,7 +59,7 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
@@ -77,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -89,7 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<div class="bank-room">
 <div lang="en" style="display: contents;">
 <div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
@@ -104,14 +104,14 @@
 <section class="lt-region" data-region="step" aria-label="This step">
 <div>
 <form aria-label="Report a death">
-<label class="lt-field">
-<span>Full name of the person who died</span>
-<input maxlength="200" autocomplete="off" value="" name="deceasedName">
-</label>
-<label class="lt-field">
-<span>Their email or handle, if you know it (optional)</span>
-<input maxlength="200" autocomplete="off" value="" name="deceasedContact">
-</label>
+<div class="lt-field">
+<label for="_r_3_">Full name of the person who died</label>
+<input maxlength="200" autocomplete="off" id="_r_3_" data-slot="input" value="" name="deceasedName">
+</div>
+<div class="lt-field">
+<label for="_r_4_">Their email or handle, if you know it (optional)</label>
+<input maxlength="200" autocomplete="off" id="_r_4_" data-slot="input" value="" name="deceasedContact">
+</div>
 <label class="lt-field">
 <span>Date of death</span>
 <span class="lit-date" data-empty="">
@@ -120,9 +120,9 @@
 </span>
 </span>
 </label>
-<label class="lt-field">
-<span>Your relation to them</span>
-<select name="relation">
+<div class="lt-field">
+<label for="_r_5_">Your relation to them</label>
+<select name="relation" id="_r_5_">
 <option value="spouse_or_partner">Spouse or partner</option>
 <option value="child">Child</option>
 <option value="parent">Parent</option>
@@ -131,21 +131,21 @@
 <option value="law_firm">Law firm acting for the estate</option>
 <option value="other">Other</option>
 </select>
-</label>
-<label class="lt-field">
-<span>Your full name</span>
-<input maxlength="200" autocomplete="name" value="" name="reporterName">
-</label>
-<label class="lt-field">
-<span>How we can reach you</span>
-<input maxlength="200" autocomplete="email" aria-describedby="bereavement-contact-hint" value="" name="reporterContact">
+</div>
+<div class="lt-field">
+<label for="_r_6_">Your full name</label>
+<input maxlength="200" autocomplete="name" id="_r_6_" data-slot="input" value="" name="reporterName">
+</div>
+<div class="lt-field">
+<label for="bereavement-contact">How we can reach you</label>
+<input maxlength="200" autocomplete="email" id="bereavement-contact" aria-describedby="bereavement-contact-hint" data-slot="input" value="" name="reporterContact">
 <small id="bereavement-contact-hint">An email address or phone number.</small>
-</label>
-<label class="lt-field">
-<span>Anything else we should know (optional)</span>
-<textarea name="details" maxlength="5000" rows="4">
+</div>
+<div class="lt-field">
+<label for="_r_7_">Anything else we should know (optional)</label>
+<textarea name="details" maxlength="5000" id="_r_7_" rows="4">
 </textarea>
-</label>
+</div>
 <button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Send report</button>
 </form>
 </div>

@@ -1,7 +1,7 @@
 // Illustrative data for the screen tests (Home, Money, the boot frame, the look pictures) only. Not real balances or prices: the numbers are invented but
 // consistent, so the test can check the hero against the sum of its parts. These are WIRE shapes: the
 // exact JSON the exchange REST API sends, so the real data layer (apps/customer/src/data) parses them.
-export const HOUR = 3_600_000;
+const HOUR = 3_600_000;
 
 const wireMarket = (base, quote, tickSize, lotSize = '0.0001') => ({
   id: `${base}-${quote}`,
@@ -138,24 +138,10 @@ export const holdings = [
   { asset: 'ETH', usdValue: '1600.05' },
 ];
 
-// --- New-user checklist and activity (tRPC answers: { result: { data } }) --------------------------------------------
 export const trpc = (data) => ({ result: { data } });
 
 /** identity kyc.status */
 export const kycAnswer = (tier = 'basic', records = []) => ({ tier, records });
-export const kycPending = () =>
-  kycAnswer('none', [
-    {
-      id: '00000000-0000-4000-8000-0000000000a1',
-      userId: '00000000-0000-4000-8000-000000000001',
-      tier: 'basic',
-      jurisdiction: 'ID',
-      status: 'pending',
-      reviewedAt: null,
-      expiresAt: null,
-      createdAt: '2026-10-13T11:00:00Z',
-    },
-  ]);
 /** identity webauthn.list */
 export const passkeyList = (count = 1) =>
   Array.from({ length: count }, (_, index) => ({ credentialId: `cred${index}`, createdAt: '2026-10-13T11:00:00Z' }));

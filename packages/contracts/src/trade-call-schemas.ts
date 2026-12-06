@@ -1143,12 +1143,19 @@ export const optionsCatalogueAnswer = z.object({
       /** Signed: a put's is below zero. */
       delta: z.string().nullable(),
       test: z.boolean(),
-      quoteReason: z.literal('no_quote_feed'),
+      /**
+       * The outside market that quoted the figures above, its instrument and when; null when none did. `stale`: its latest
+       * read failed, so these are the last good read's figures, as of `at`, and a paper order fills at them.
+       */
+      quoteSource: z.object({ name: z.string(), instrument: z.string(), url: z.string(), at: z.string(), stale: z.boolean() }).nullable(),
+      /** Why the figures are missing: no quote source set, no such contract outside, or not read just now. */
+      quoteReason: z.enum(['no_quote_feed', 'no_outside_contract', 'quote_unread']).nullable(),
     }),
   ),
   nextCursor: z.string().nullable(),
   reason: z.literal('trade.options_settlement_law_unset').nullable(),
-  quoteReason: z.literal('no_quote_feed'),
+  /** `no_quote_feed` while no outside quote source is set; null once one is. */
+  quoteReason: z.literal('no_quote_feed').nullable(),
 });
 
 export const optionsPolicyAnswer = z.object({

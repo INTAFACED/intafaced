@@ -26,7 +26,7 @@ export type ListingStatusMap = Readonly<Record<string, ListingStatus>>;
 
 type ListingRow = z.infer<typeof listingStatusSchema>;
 
-export const STATUS_INTERVAL_MS = 300_000;
+const STATUS_INTERVAL_MS = 300_000;
 
 export function toStatusMap(rows: readonly ListingRow[]): ListingStatusMap {
   const map: Record<string, ListingStatus> = {};

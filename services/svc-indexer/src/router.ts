@@ -55,7 +55,7 @@ import { INDEXER_BOOK_DEPTH_UNSET, INDEXER_POSITIONS_LIST_LIMIT_UNSET, isPublish
 /**
  * svc-indexer's API — the read path for `apps/web` (§17.5).
  *
- * ── Read the guards ────────────────────────────────────────────────────────
+ * ── Read the guards
  *
  * EVERY data procedure is `publicJurisdictionProcedure('indexer', 'protocol')`.
  * No login, no KYC tier, no account gate. That is §22 as code:
@@ -73,7 +73,7 @@ import { INDEXER_BOOK_DEPTH_UNSET, INDEXER_POSITIONS_LIST_LIMIT_UNSET, isPublish
  * The calls themselves (path, guard, input, output, named refusals) are svc-indexer's records,
  * `@intafaced/contracts/indexer-procedures`; this file holds only their handlers.
  *
- * ── Money on the wire ──────────────────────────────────────────────────────
+ * ── Money on the wire
  *
  * Decimal strings, always. `formatAmount` is the only thing that renders a
  * price in this file; nothing here constructs a `number` from an amount. A

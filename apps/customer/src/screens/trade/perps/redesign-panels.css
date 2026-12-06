@@ -31,17 +31,17 @@
   font-size: 0.928571429rem;
 }
 :where(.rd) .chain-tab {
-  height: 2rem;
+  height: 1.714285714rem;
   padding: 0 0.857142857rem;
   border-radius: 0.428571429rem;
   color: var(--muted);
   font-size: 0.928571429rem;
-  font-weight: 500;
+  font-weight: 400;
 }
 :where(.rd) .chain-tab.is-active {
   background: var(--lit-solid-bg-raised);
   color: var(--text);
-  font-weight: 600;
+  font-weight: 700;
 }
 :where(.rd) .chain-header .chart-change + .chain-tab {
   margin-inline-start: 1.142857143rem;
@@ -57,19 +57,21 @@
 :where(.rd) .chain-head,
 :where(.rd) .chain-row {
   display: grid;
-  grid-template-columns: 2.142857143rem 1.2fr 0.66fr 0.66fr 0.8fr 0.8fr 0.95fr;
+  column-gap: 0.571428571rem;
+  grid-template-columns: 2.285714286rem minmax(6.428571429rem, 0.52fr) repeat(4, minmax(0, 1fr)) minmax(3.571428571rem, 0.88fr);
   align-items: center;
-  padding: 0 1.142857143rem;
+  padding-inline: 1.142857143rem 1.857142857rem;
 }
 :where(.rd) .chain-head {
-  flex: 0 0 2.285714286rem;
-  height: 2.285714286rem;
+  flex: 0 0 2.857142857rem;
+  height: 2.857142857rem;
   border-block-end: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 0.821428571rem;
+  color: var(--lit-text-2);
+  font-size: 0.928571429rem;
+  font-weight: 700;
 }
 :where(.rd) .chain-head .chain-cell {
-  line-height: 2.285714286rem;
+  line-height: 2.857142857rem;
 }
 :where(.rd) .chain-cell {
   min-width: 0;
@@ -84,7 +86,7 @@
   font-size: 0.928571429rem;
 }
 :where(.rd) .chain-strike {
-  font-weight: 500;
+  font-weight: 700;
 }
 :where(.rd) .chain-expand {
   display: flex;
@@ -97,21 +99,21 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 4.428571429rem;
-  height: 2rem;
+  min-width: 3.571428571rem;
+  height: 2.285714286rem;
   padding: 0 0.714285714rem;
-  border-radius: 0.428571429rem;
+  border-radius: 0.285714286rem;
   background: var(--lit-solid-bg-raised);
   color: var(--green);
-  font-weight: 600;
+  font-weight: 700;
 }
 :where(.rd) .chain-atm {
   position: relative;
-  flex: 0 0 2.142857143rem;
+  flex: 0 0 2.857142857rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 2.142857143rem;
+  height: 2.857142857rem;
 }
 :where(.rd) .chain-atm::before {
   content: '';
@@ -119,17 +121,22 @@
   inset-inline-start: 1.142857143rem;
   inset-inline-end: 1.142857143rem;
   inset-block-start: 50%;
-  border-block-start: 1px dotted var(--lit-line-strong);
+  border-block-start: 2px dotted var(--lit-line-strong);
 }
 :where(.rd) .chain-atm-price {
   position: relative;
   z-index: 1;
-  padding: 0.285714286rem 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 4.714285714rem;
+  height: 1.857142857rem;
+  padding: 0 0.714285714rem;
   border-radius: 71.357142857rem;
   background: var(--lit-solid-bg-raised);
   color: var(--text);
   font-size: 0.928571429rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 :where(.rd) .scan-body {
   flex: 1;
@@ -139,14 +146,14 @@
 }
 :where(.rd) .scan-name {
   margin: 1.142857143rem 0 0;
-  font-size: 1.714285714rem;
-  font-weight: 500;
+  font-size: 1.5rem;
+  font-weight: 400;
   line-height: 2.071428571rem;
   letter-spacing: -0.014285714rem;
 }
 :where(.rd) .scan-price {
   margin-block-start: 0.142857143rem;
-  font-size: 2rem;
+  font-size: 1.5rem;
   font-weight: 500;
   line-height: 2.428571429rem;
   letter-spacing: -0.021428571rem;
@@ -170,7 +177,7 @@
   height: 1.714285714rem;
   border-radius: 0.428571429rem;
   font-size: 0.928571429rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 :where(.rd) .scan-trade-buy {
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
@@ -187,12 +194,16 @@
   margin: 1.428571429rem -1.214285714rem 0;
   border-block-start: 1px solid var(--border);
   border-block-end: 1px solid var(--border);
+  /* Five tabs on a narrow panel: each keeps its words whole and the row scrolls, never a word cut. */
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 :where(.rd) .scan-tab {
-  flex: 1;
-  color: var(--muted);
+  flex: 1 0 auto;
+  padding-inline: 1.142857143rem;
+  color: var(--lit-text-2);
   font-size: 0.928571429rem;
-  font-weight: 600;
+  font-weight: 400;
   border-inline-start: 1px solid var(--border);
 }
 :where(.rd) .scan-tab:first-child {
@@ -200,6 +211,7 @@
 }
 :where(.rd) .scan-tab.is-active {
   color: var(--text);
+  font-weight: 700;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 23%, var(--lit-solid-bg));
 }
 :where(.rd) .scan-section {
@@ -281,8 +293,8 @@
   gap: 0.5rem;
   margin: 1.142857143rem 1.142857143rem 0;
   color: var(--text);
-  font-size: 1.571428571rem;
-  font-weight: 500;
+  font-size: 1.5rem;
+  font-weight: 400;
   line-height: 1.928571429rem;
   letter-spacing: -0.014285714rem;
 }
@@ -316,7 +328,7 @@
   max-width: 18.571428571rem;
   margin: 0;
   color: var(--muted);
-  font-size: 0.928571429rem;
+  font-size: 1.071428571rem;
   line-height: 1.428571429rem;
 }
 :where(.rd) .scan-chips {
@@ -327,14 +339,14 @@
   margin-block-start: 0.428571429rem;
 }
 :where(.rd) .scan-chip {
-  height: 1.857142857rem;
+  height: 1.714285714rem;
   padding: 0 0.785714286rem;
   border: 1px solid color-mix(in srgb, var(--lit-line-strong) 28%, var(--lit-line));
   border-radius: 0.5rem;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 79%, var(--lit-solid-bg));
   color: color-mix(in srgb, var(--lit-text-1) 56%, var(--lit-text-2));
-  font-size: 0.821428571rem;
-  font-weight: 500;
+  font-size: 0.928571429rem;
+  font-weight: 700;
   white-space: nowrap;
 }
 :where(.rd) .lo-btn-primary {
@@ -480,8 +492,8 @@
   font-size: 0.821428571rem;
 }
 :where(.rd) .lo-chain-controls {
-  flex: 0 0 2.857142857rem;
-  height: 2.857142857rem;
+  flex: 0 0 3.428571429rem;
+  height: 3.428571429rem;
   display: flex;
   align-items: center;
   gap: 0.571428571rem;
@@ -489,28 +501,33 @@
   padding: 0 1rem;
 }
 :where(.rd) .lo-chain-seg {
-  flex: 1 1 0;
+  flex: 0 1 11.357142857rem;
+  width: 11.357142857rem;
   min-width: 0;
+  height: 2.285714286rem;
   display: flex;
-  gap: 0.142857143rem;
+  padding: 0.285714286rem;
+  border-radius: 0.428571429rem;
+  background: var(--lit-solid-bg-raised);
 }
 :where(.rd) .lo-chain-seg-btn {
   flex: 1 1 0;
   min-width: 0;
-  height: 2rem;
+  height: 1.714285714rem;
   padding: 0 0.428571429rem;
   border: 0;
   border-radius: 0.285714286rem;
-  background: var(--lit-solid-bg-raised);
+  background: transparent;
   color: color-mix(in srgb, var(--lit-text-1) 15%, var(--lit-text-2));
   font: inherit;
-  font-size: 0.892857143rem;
-  font-weight: 600;
+  font-size: 0.928571429rem;
+  font-weight: 400;
   cursor: pointer;
 }
 :where(.rd) .lo-chain-seg-btn.is-active {
-  background: var(--lo-green, var(--lit-up));
-  color: var(--lit-page);
+  background: color-mix(in srgb, var(--lit-text-1) 14%, var(--lit-solid-bg-raised));
+  color: var(--lit-text-1);
+  font-weight: 700;
 }
 :where(.rd) .chain-expand .icon {
   transform: rotate(-90deg);

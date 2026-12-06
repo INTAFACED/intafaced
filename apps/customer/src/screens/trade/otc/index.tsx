@@ -95,7 +95,7 @@ function Room({ linkedId }: { linkedId: string | null }) {
         <DeskStatusStrip desk={desk} />
         <WriteNotice writer={writer} onCheck={(id) => void check(id)} />
         {checkNote ? (
-          <p role="status" className="m-0 text-sm text-fg">
+          <p role="status" className="lt-text lt-small">
             {checkNote}
           </p>
         ) : null}
@@ -129,7 +129,7 @@ function Room({ linkedId }: { linkedId: string | null }) {
             />
             <TabPanel id={tabsId} value="quotes" current={tab} className="lt-stack">
               {kept ? null : (
-                <p role="alert" className="m-0 text-sm text-warn">
+                <p role="alert" className="lt-note lt-note-warn">
                   {t('Not remembered')}
                 </p>
               )}

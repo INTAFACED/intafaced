@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { z } from 'zod';
 import { localeDate } from '@intafaced/i18n/display';
+import { formatDateTime } from '@intafaced/i18n';
 import { Button, EmptyState, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
 import { direction, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../data';
 import { compareDecimal } from '../../../data/decimal';
@@ -9,7 +11,7 @@ import { isComplete, isOpen } from '../options/ChainTab';
 import { useCheckStatus } from '../options/check';
 import { optionsCopy } from '../options/copy';
 import { useOptionMarkets, useOptionOrders, useOptionQuotes, useOptionsPolicy } from '../options/data';
-import { analyse, policyGaps, timeLeft, type Right, type Side } from '../options/model';
+import { analyse, utcCalendarDaysUntil, policyGaps, timeLeft, type Right, type Side } from '../options/model';
 import { OrdersTab } from '../options/OrdersTab';
 import { PayoffResult } from '../options/PayoffResult';
 import { RefusedRegion, useFigure } from '../options/shared';
@@ -23,6 +25,7 @@ import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import { keptSettings, useDeskSettingsRecord } from './desk-settings';
 import { OptionTicket, switchSide, useContractName } from './OptionTicket';
+import { useLeaving } from './leaving';
 import { deskOptionsCopy } from './options-copy';
 import './redesign-panels.css';
 import './options.css';
@@ -58,6 +61,19 @@ function paperOnly(policy: Loadable<OptionsPolicy>): Loadable<OptionsPolicy> {
 }
 
 const VIEWS = ['Chain', 'Returns', 'Orders'] as const;
+/**
+ * What an options chain panel keeps in its own layout settings, so a layout switch or a reload draws it as it was left: its
+ * view, call or put, expiry and strike order. Each panel keeps its own; a value that does not read counts as absent.
+ */
+const chainKeptSchema = z
+  .object({ view: z.enum(VIEWS), right: z.enum(['call', 'put']), day: z.string().max(10).nullable(), falling: z.boolean() })
+  .partial()
+  .strict();
+export type ChainKept = z.infer<typeof chainKeptSchema>;
+const keptChain = (value: unknown): ChainKept => {
+  const read = chainKeptSchema.safeParse(value);
+  return read.success ? read.data : {};
+};
 const dayOf = (m: ListedMarket) => m.expiryDatetime?.slice(0, 10) ?? null;
 
 /**
@@ -72,6 +88,8 @@ export function OptionChain({
   choose,
   bar,
   layer,
+  kept,
+  keep,
 }: {
   options: DeskOptions;
   under: VenueMarket;
@@ -80,6 +98,10 @@ export function OptionChain({
   /** Where the panel's row takes the chain's views. */
   bar: HTMLElement | null;
   layer: React.RefObject<HTMLDivElement | null>;
+  /** The view and choices this panel kept in its layout settings (`keptChain` reads them); absent, it starts on the chain. */
+  kept?: unknown;
+  /** Keeps the view and choices in the panel's layout settings, on every change to them. */
+  keep?: (chain: ChainKept) => void;
 }) {
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();
@@ -91,7 +113,8 @@ export function OptionChain({
   const writer = useRoomWriter();
   const { record } = useDeskSettingsRecord();
   const { check, note } = useCheckStatus(writer, options.contract);
-  const [view, setView] = useState<(typeof VIEWS)[number]>('Chain');
+  const [view, setView] = useState<(typeof VIEWS)[number]>(() => keptChain(kept).view ?? 'Chain');
+  const keepChain = (next: ChainKept) => keep?.({ ...keptChain(kept), view, ...next });
   const bySymbol = useMemo(() => new Map((markets.status === 'ready' ? markets.data : []).map((m) => [m.symbol, m])), [markets]);
   const symbols = useMemo(() => new Set(bySymbol.keys()), [bySymbol]);
   const orders = useOptionOrders(symbols, view === 'Orders');
@@ -108,7 +131,7 @@ export function OptionChain({
       ) : null}
     </>
   );
-  const open = options.ticket && market !== null;
+  const ticket = useLeaving(options.ticket ? market : null);
   return (
     <div className="rd pd-own pdo">
       {bar
@@ -128,7 +151,10 @@ export function OptionChain({
                   tone="bare"
                   className={one === view ? 'chain-tab is-active' : 'chain-tab'}
                   aria-pressed={one === view}
-                  onClick={() => setView(one)}
+                  onClick={() => {
+                    setView(one);
+                    keepChain({ view: one });
+                  }}
                 >
                   {t(one)}
                 </Button>
@@ -137,7 +163,7 @@ export function OptionChain({
             bar,
           )
         : null}
-      {open ? null : notice}
+      {ticket.shown ? null : notice}
       {view === 'Returns' ? (
         <div className="pdo-page">
           <OptionPayoff options={options} />
@@ -147,12 +173,23 @@ export function OptionChain({
           <OrdersTab open={orders.open} closed={orders.closed} markets={bySymbol} writer={writer} />
         </div>
       ) : (
-        <Chain options={options} under={under} choose={choose} markets={markets} policy={policy} quotes={quotes} pick={pick} />
+        <Chain
+          options={options}
+          under={under}
+          choose={choose}
+          markets={markets}
+          policy={policy}
+          quotes={quotes}
+          pick={pick}
+          kept={keptChain(kept)}
+          keep={keepChain}
+        />
       )}
-      {open ? (
+      {ticket.shown ? (
         <OptionTicket
-          market={market}
-          quote={quotes.get(market.symbol)}
+          market={ticket.shown}
+          leave={ticket}
+          quote={quotes.get(ticket.shown.symbol)}
           policy={paperOnly(policy)}
           writer={writer}
           entry={options.entry}
@@ -174,6 +211,8 @@ function Chain({
   policy,
   quotes,
   pick,
+  kept = {},
+  keep = () => undefined,
 }: {
   options: DeskOptions;
   under: VenueMarket;
@@ -183,15 +222,28 @@ function Chain({
   /** Each contract's figures, by symbol, when the service has any. */
   quotes: ReadonlyMap<string, OptionQuote>;
   pick: (symbol: string) => void;
+  /** Call or put, expiry and strike order as the panel kept them. */
+  kept?: ChainKept;
+  keep?: (chain: ChainKept) => void;
 }) {
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();
   const now = useNow(30_000);
   const [{ side }, setEntry] = options.entry;
-  const [right, setRight] = useState<Right>('call');
-  const [day, setDay] = useState<string | null>(null);
-  const [falling, setFalling] = useState(true);
+  const [right, setRight] = useState<Right>(kept.right ?? 'call');
+  const [day, setDay] = useState<string | null>(kept.day ?? null);
+  const [falling, setFalling] = useState(kept.falling ?? true);
   const [shown, setShown] = useState<string | null>(null);
+  // Whether the expiry list was last reached by the pointer: Chromium rings a native list on a click as if by keyboard,
+  // where the redesign's list, a key, rings only from the keyboard (issue 13829). A key pressed in it brings the ring back.
+  const [byPointer, setByPointer] = useState(false);
+  // As the redesign's options picture (S02) names it, "Exp Dec 4 (5D)": the year only when it isn't this one's.
+  const expiryLabel = (one: string) => {
+    const date = formatListDay(one, now);
+    const left = utcCalendarDaysUntil(one, now);
+    if (left === null || left < 0) return t('Expiry list', { date });
+    return left === 0 ? t('Expiry list today', { date }) : t('Expiry list days left', { date, days: String(left) });
+  };
   if (markets.status === 'refused') return <RefusedRegion code={markets.code} />;
   if (markets.status === 'loading' || markets.status === 'empty') return <StateBlock kind="loading" rows={3} />;
   if (markets.status === 'error')
@@ -264,14 +316,26 @@ function Chain({
             ['call', o('Call')],
             ['put', o('Put')],
           ]}
-          onPick={setRight}
+          onPick={(next) => {
+            setRight(next);
+            keep({ right: next });
+          }}
         />
-        <span className="lo-select-wrap">
+        <span
+          className="lo-select-wrap"
+          data-pointer={byPointer || undefined}
+          onPointerDown={() => setByPointer(true)}
+          onKeyDown={() => setByPointer(false)}
+          onBlur={() => setByPointer(false)}
+        >
           <Select
             label={o('Expiry')}
             value={expiry ?? ''}
-            options={days.map((one) => ({ value: one, label: formatDay(one) }))}
-            onChange={setDay}
+            options={days.map((one) => ({ value: one, label: expiryLabel(one) }))}
+            onChange={(next) => {
+              setDay(next);
+              keep({ day: next });
+            }}
           />
           <span className="lo-select-chev">
             <DeskIcon name="chevron" />
@@ -287,16 +351,25 @@ function Chain({
               className="pdo-sort"
               data-falling={falling || undefined}
               aria-label={t('Sort strikes')}
-              onClick={() => setFalling(!falling)}
+              onClick={() => {
+                setFalling(!falling);
+                keep({ falling: !falling });
+              }}
             >
               {o('Strike')} <DeskIcon name="sortUp" />
             </Button>
           </span>
-          {(['Vol', 'OI', 'COP', 'Delta', side === 'buy' ? 'Ask' : 'Bid'] as const).map((head) => (
-            <span key={head} className="chain-cell" role="columnheader">
-              {t(head)}
+          {CHAIN_FIGURES.map(([short, full]) => (
+            <span key={short} className="chain-cell" role="columnheader">
+              <span className="pdo-head-full">{t(full)}</span>
+              <span className="pdo-head-short" aria-hidden="true">
+                {t(short)}
+              </span>
             </span>
           ))}
+          <span className="chain-cell" role="columnheader">
+            {t(side === 'buy' ? 'Ask' : 'Bid')}
+          </span>
         </div>
         {rows.slice(0, at).map(line)}
         {mark === null ? null : (
@@ -307,13 +380,53 @@ function Chain({
           </div>
         )}
         {rows.slice(at).map(line)}
-        <p className="pds-note pdo-note">{t(rows.some((m) => quotes.get(m.symbol)?.test) ? 'Test quotes' : 'No quotes')}</p>
+        <QuoteNote quoted={rows.map((m) => quotes.get(m.symbol))} />
       </div>
     </>
   );
 }
 
-const formatDay = (day: string) => localeDate(new Date(day), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/**
+ * The chain's figure columns, each named in full as the redesign's options picture (S02, issue 12921) names them, and by
+ * its short name only in a chain too narrow for the full one (options.css, `chain` container).
+ */
+const CHAIN_FIGURES = [
+  ['Vol', 'Volume'],
+  ['OI', 'Open interest'],
+  ['COP', 'Chance of profit'],
+  ['Delta', 'Delta'],
+] as const;
+
+/**
+ * Where the chain's figures come from: an outside market's quotes, named with the time of the latest read, and what any
+ * row it doesn't quote shows instead; TEST figures; or no feed at all.
+ */
+function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] }) {
+  const { t } = deskOptionsCopy.useCopy();
+  const outside = quoted.flatMap((q) => (q?.quoteSource ? [q.quoteSource] : []));
+  const first = outside[0];
+  if (first) {
+    const latest = outside.reduce((at, s) => (s.at > at ? s.at : at), first.at);
+    const missing = quoted.some((q) => q && !q.quoteSource);
+    return (
+      <p className="pds-note pdo-note" data-testid="perps-options-quote-source">
+        {t('Outside quotes', { source: first.name, time: formatDateTime(latest) })}
+        {missing ? ` ${t(quoted.some((q) => q?.test) ? 'Some test quotes' : 'Some unquoted', { source: first.name })}` : ''}
+        {outside.some((s) => s.stale) ? ` ${t('Some stale', { source: first.name })}` : ''}
+      </p>
+    );
+  }
+  return <p className="pds-note pdo-note">{t(quoted.some((q) => q?.test) ? 'Test quotes' : 'No quotes')}</p>;
+}
+
+/** An expiry in the chain's list: month and day, with the year only when it isn't the year now (UTC). */
+const formatListDay = (day: string, now: number) =>
+  localeDate(new Date(day), {
+    day: 'numeric',
+    month: 'short',
+    ...(new Date(day).getUTCFullYear() === new Date(now).getUTCFullYear() ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  });
 
 function Pair<V extends string>({
   label,
@@ -371,6 +484,9 @@ function ChainRow({
   const left = timeLeft(m.expiryDatetime, now);
   const price = side === 'buy' ? quote?.ask : quote?.bid;
   const priced = price ? figure(fmtAmount(price), quote?.test) : null;
+  // A price from the last good read, its latest read having failed, says how old it is.
+  const stale = priced && quote?.quoteSource?.stale ? quote.quoteSource : null;
+  const asOf = stale ? formatAsOf(Date.parse(stale.at), { now }) : null;
   const columns = [
     ['Vol', fmtAmount(quote?.volume)],
     ['OI', fmtAmount(quote?.openInterest)],
@@ -418,10 +534,21 @@ function ChainRow({
           <Button
             tone="bare"
             className="chain-ask"
-            aria-label={priced ? t('Open ticket at', { contract: name, price: priced }) : t('Open ticket', { contract: name })}
+            aria-label={
+              stale && asOf && priced
+                ? t('Open ticket stale', { contract: name, price: priced, source: stale.name, time: asOf })
+                : priced
+                  ? t('Open ticket at', { contract: name, price: priced })
+                  : t('Open ticket', { contract: name })
+            }
             onClick={() => pick(m.symbol)}
           >
             {priced ?? t('Trade')}
+            {stale && asOf ? (
+              <time className="pdo-asof" dateTime={stale.at} data-testid="perps-option-row-as-of">
+                {t('As of', { time: asOf })}
+              </time>
+            ) : null}
           </Button>
         </span>
       </div>

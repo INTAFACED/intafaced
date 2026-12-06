@@ -8,7 +8,7 @@ import { testChain, testPolicyLive } from '../options/fixtures';
 import { useRef, useState } from 'react';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { DeskSettingsProvider, type DeskSettingsValue } from './desk-settings';
-import { OptionChain, OptionPayoff, useDeskOptions } from './DeskOptions';
+import { OptionChain, OptionPayoff, useDeskOptions, type ChainKept } from './DeskOptions';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -42,7 +42,17 @@ vi.mock('../rooms/write', async (original) => ({
 const choose = vi.fn();
 const under = (base: string) =>
   ({ symbol: `${base}-PERP`, baseAsset: base, tickSize: '1', mark: { known: true, value: '61000' } }) as VenueMarket;
-function Desk({ base = 'BTC', kept = {} }: { base?: string; kept?: DeskSettingsValue }) {
+function Desk({
+  base = 'BTC',
+  kept = {},
+  chain,
+  keep,
+}: {
+  base?: string;
+  kept?: DeskSettingsValue;
+  chain?: unknown;
+  keep?: (next: ChainKept) => void;
+}) {
   const options = useDeskOptions();
   const layer = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
@@ -51,7 +61,7 @@ function Desk({ base = 'BTC', kept = {} }: { base?: string; kept?: DeskSettingsV
       <div ref={layer} data-testid="desk">
         <span ref={setBar} />
         <div data-testid="chain">
-          <OptionChain options={options} under={under(base)} choose={choose} bar={bar} layer={layer} />
+          <OptionChain options={options} under={under(base)} choose={choose} bar={bar} layer={layer} kept={chain} keep={keep} />
         </div>
         <div data-testid="payoff">
           <OptionPayoff options={options} />
@@ -176,6 +186,16 @@ describe("the perp desk's Options layout", () => {
     expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
   });
 
+  it('J-12921 names each expiry as the redesign\'s list does (S02, "Exp Dec 4 (5D)"): its date, the year only when it isn\'t this one, its days left, and Today on the day itself', () => {
+    const labels = () => [...part('chain').querySelector('select')!.options].map((one) => one.textContent);
+    expect(labels()).toEqual(['Exp Dec 25 (22D)', 'Exp Mar 26, 2027 (113D)']);
+    vi.setSystemTime(new Date('2026-12-25T01:00:00Z'));
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => root.render(<Desk />));
+    expect(labels()).toEqual(['Exp Dec 25 (Today)', 'Exp Mar 26, 2027 (91D)']);
+  });
+
   it('a contract with TEST figures shows each one labelled, for the side picked; without them it shows dashes', async () => {
     const contract = 'TEST-BTC-25DEC26-60000-C';
     const cells = () => [...row(contract)!.querySelectorAll('[role="cell"]')].slice(2).map((cell) => cell.textContent);
@@ -200,6 +220,74 @@ describe("the perp desk's Options layout", () => {
     expect(part('chain').textContent).toContain('Implied volatility 54% TEST');
   });
 
+  it("a contract an outside market quotes shows that market's figures unlabelled, and the chain names the market and the read (#13946)", () => {
+    const contract = 'TEST-BTC-25DEC26-60000-C';
+    const cells = () => [...row(contract)!.querySelectorAll('[role="cell"]')].slice(2).map((cell) => cell.textContent);
+    quotes.set(contract, {
+      bid: '1571.95',
+      ask: '1615.02',
+      iv: '0.7573',
+      openInterest: '1579.4',
+      volume: '1647.2',
+      chanceOfProfit: null,
+      delta: '0.24465',
+      test: false,
+      quoteSource: {
+        name: 'Deribit',
+        instrument: 'BTC-25DEC26-60000-C',
+        url: 'https://www.deribit.com/',
+        at: '2026-12-06T01:12:43.273Z',
+        stale: false,
+      },
+      quoteReason: null,
+    });
+    act(() => root.render(<Desk />));
+    expect(cells()).toEqual(['1,647.2', '1,579.4', '—', '0.2447', '1,615.02']);
+    const note = part('chain').querySelector('[data-testid="perps-options-quote-source"]')?.textContent ?? '';
+    expect(note).toMatch(/^Bid, ask, volatility, open interest, volume and delta are Deribit’s own quotes for the same contracts, read /);
+    expect(note).toContain('Orders here are paper: they fill nothing on Deribit.');
+    expect(note).not.toContain('TEST');
+  });
+
+  it("a row whose latest read failed shows its last good quote's own time, and the ticket shows it beside the price it fills at (#14064)", async () => {
+    const fresh = 'TEST-BTC-25DEC26-60000-C';
+    const held = 'TEST-BTC-25DEC26-70000-C';
+    const quote = (instrument: string, at: string, stale: boolean) => ({
+      bid: '1571.95',
+      ask: '1615.02',
+      iv: '0.7573',
+      openInterest: '1579.4',
+      volume: '1647.2',
+      chanceOfProfit: null,
+      delta: '0.24465',
+      test: false,
+      quoteSource: { name: 'Deribit', instrument, url: 'https://www.deribit.com/', at, stale },
+      quoteReason: null,
+    });
+    quotes.set(fresh, quote('BTC-25DEC26-60000-C', '2026-12-03T00:00:00.000Z', false));
+    quotes.set(held, quote('BTC-25DEC26-70000-C', '2026-12-02T23:56:10.000Z', true));
+    act(() => root.render(<Desk />));
+    const asOf = (symbol: string) => row(symbol)!.querySelector('[data-testid="perps-option-row-as-of"]');
+    // The fresh row shows its price alone; the held one says how old its price is, in its own words and to a reader.
+    expect(asOf(fresh)).toBeNull();
+    expect(asOf(held)?.getAttribute('datetime')).toBe('2026-12-02T23:56:10.000Z');
+    // Its time, with its date in front when that isn't today where the reader is.
+    expect(asOf(held)?.textContent).toMatch(/^as of (.+ )?\d\d:\d\d:\d\d$/);
+    expect(row(held)!.querySelector('.chain-ask')?.getAttribute('aria-label')).toMatch(/Deribit’s last good read, as of /);
+    expect(part('perps-options-quote-source').textContent).toContain('the latest read failed');
+    // Its ticket says the same beside the price a paper order fills at.
+    await click(row(held)!.querySelector('.chain-strike'));
+    const age = part('perps-option-quote-age');
+    expect(age.dataset.stale).toBe('true');
+    expect(age.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-02T23:56:10.000Z');
+    expect(age.textContent).toMatch(/^Deribit’s last good quote, as of .+: the latest read failed, and a paper order fills at it\.$/);
+    await click(host.querySelector('[aria-label="Close the option ticket"]'));
+    // A fresh quote's ticket names its read time too, and nothing stale.
+    await click(row(fresh)!.querySelector('.chain-strike'));
+    expect(part('perps-option-quote-age').dataset.stale).toBeUndefined();
+    expect(part('perps-option-quote-age').textContent).toMatch(/^Deribit’s quote, read /);
+  });
+
   it('shows Buy or Sell, Call or Put and the expiry above the chain, with no key to press first', () => {
     const controls = part('chain').querySelector('.lo-chain-controls')!;
     expect([...controls.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'))).toEqual([
@@ -208,8 +296,16 @@ describe("the perp desk's Options layout", () => {
     ]);
     expect(controls.querySelector('select')).not.toBeNull();
     expect(host.querySelector('[aria-label="Side, type and expiry"]')).toBeNull();
-    const heads = [...part('chain').querySelectorAll('[role="columnheader"]')].map((h) => h.textContent);
-    expect(heads).toEqual(['', 'Strike ', 'Vol', 'OI', 'COP', 'Delta', 'Ask']);
+  });
+
+  it('J-12921 names each figure column in full, as the redesign does, its short name drawn for a narrow chain only', () => {
+    const heads = [...part('chain').querySelectorAll('[role="columnheader"]')];
+    const full = heads.map((h) => h.querySelector('.pdo-head-full')?.textContent ?? h.textContent);
+    expect(full).toEqual(['', 'Strike ', 'Volume', 'Open interest', 'Chance of profit', 'Delta', 'Ask']);
+    const short = heads.map((h) => h.querySelector('.pdo-head-short'));
+    expect(short.map((s) => s?.textContent ?? null)).toEqual([null, null, 'Vol', 'OI', 'COP', 'Delta', null]);
+    // The short name is for the eye alone: a screen reader reads each column by its full name.
+    expect(short.filter(Boolean).every((s) => s!.getAttribute('aria-hidden') === 'true')).toBe(true);
   });
 
   it("pressing a row anywhere, or Enter or Space on it, opens its ticket on one contract at the ask; its chevron doesn't", async () => {
@@ -303,5 +399,65 @@ describe("the perp desk's Options layout", () => {
     expect(typed()).toEqual(['1', '500']);
     await trade('TEST-BTC-25DEC26-70000-C');
     expect(typed()).toEqual(['1', '']);
+  });
+});
+
+// ---- The chain's choices kept in the panel's own layout settings: the frame unmounts a panel on a layout switch and a reload.
+describe("the Options chain's choices, kept in its panel's settings", () => {
+  /** Each panel's layout settings, as the frame holds them: kept across a remount. */
+  let settings: Record<string, unknown>;
+  function Kept({ id }: { id: string }) {
+    const [held, setHeld] = useState(() => settings[id]);
+    const keep = (next: ChainKept) => {
+      settings[id] = JSON.parse(JSON.stringify(next));
+      setHeld(settings[id]);
+    };
+    return <Desk chain={held} keep={keep} />;
+  }
+  const remount = (id = 'option-chain') => {
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => root.render(<Kept id={id} />));
+  };
+  const view = () => host.querySelector('.chain-tab[aria-pressed="true"]')?.textContent;
+  const pickExpiry = (day: string) =>
+    act(async () => {
+      const expiry = part('chain').querySelector('select')!;
+      expiry.value = day;
+      expiry.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+
+  it('call or put, the expiry, the strike order and the view come back as they were when the panel is drawn again', async () => {
+    settings = {};
+    remount();
+    await click(button('Put', part('chain')));
+    await pickExpiry('2027-03-26');
+    await click(host.querySelector('[aria-label="Sort by strike"]'));
+    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    remount();
+    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+    expect(button('Put', part('chain'))!.getAttribute('aria-pressed')).toBe('true');
+    expect(part('chain').querySelector('select')!.value).toBe('2027-03-26');
+    await click(button('Orders', host));
+    remount();
+    expect(view()).toBe('Orders');
+    await click(button('Chain', host));
+    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
+  });
+
+  it('a second panel keeps its own; an expiry no longer listed, or settings that do not read, start as before', async () => {
+    settings = {};
+    remount();
+    await click(button('Put', part('chain')));
+    remount('option-chain-2');
+    expect(button('Call', part('chain'))!.getAttribute('aria-pressed')).toBe('true');
+    remount();
+    expect(button('Put', part('chain'))!.getAttribute('aria-pressed')).toBe('true');
+    settings = { 'option-chain': { right: 'put', day: '2026-06-26' }, 'option-chain-2': { right: 'sideways', view: 'Chain' } };
+    remount();
+    expect(part('chain').querySelector('select')!.value).toBe('2026-12-25');
+    expect(button('Put', part('chain'))!.getAttribute('aria-pressed')).toBe('true');
+    remount('option-chain-2');
+    expect(strikes()).toEqual(['80,000 TEST', '70,000 TEST', '65,000', '61,000', '60,000 TEST', 'TEST-BTC-NOTERMS-C']);
   });
 });

@@ -144,7 +144,7 @@ export function ScaledResult({
       cell: (l) => (
         <span className="whitespace-normal break-words">
           {l.detail ?? '—'}
-          {l.code ? <span className="block break-all text-xs text-fg-2">{l.code}</span> : null}
+          {l.code ? <span className="lt-label block break-all">{l.code}</span> : null}
         </span>
       ),
     },
@@ -159,11 +159,11 @@ export function ScaledResult({
   ];
 
   return (
-    <section aria-label={t('Ladder result')} className="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
+    <section aria-label={t('Ladder result')} className="lt-panel">
       <div className="lt-toolbar">
-        <h3 className="m-0 text-md font-medium text-fg">{t('Ladder result')}</h3>
+        <h3 className="lt-panel-title">{t('Ladder result')}</h3>
         {summary && run ? (
-          <span role="status" className="text-sm text-fg">
+          <span role="status" className="lt-small">
             {t('{k} of {n} placed', { k: String(summary.placed), n: String(run.rows.length) })}
             {summary.refused > 0 ? `, ${t('{n} refused', { n: String(summary.refused) })}` : ''}
             {summary.unknown > 0 ? `, ${t('{n} not confirmed', { n: String(summary.unknown) })}` : ''}
@@ -193,7 +193,7 @@ export function ScaledResult({
           { label: t('Open orders'), value: String(live.length) },
           { label: t('Market'), value: live[0]?.symbol ?? run?.symbol ?? null },
         ]}
-        confirmLabel={t('Cancel {n} orders', { n: String(live.length) })}
+        confirmLabel={t('Cancel ladder orders', { count: String(live.length) })}
         tone="secondary"
         busy={writer.busy}
         onConfirm={() => void cancelAll()}

@@ -23,7 +23,7 @@ export const MS = /^(?:0|[1-9][0-9]{0,14})$/;
 export const ROLE_USER = /^[A-Za-z0-9._:-]{1,128}$/;
 const HOUR = 3_600_000n;
 /** The longest delay or period svc-token stores: one year, in hours. */
-export const MAX_HOURS = 365 * 24;
+const MAX_HOURS = 365 * 24;
 
 export interface GovernanceSettings {
   readonly votingDelayMs: string | null;

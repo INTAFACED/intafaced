@@ -110,6 +110,8 @@ export const flat: RoleMap = {
   'radius-tile': v('r-md'),
   'radius-key': v('r-md'),
   'radius-control': v('r-sm'),
+  'radius-mark': v('r-2xs'),
+  'radius-chip': v('r-xs'),
   ease: v('ease'),
   'ease-spring': v('ease'),
   't-quick': v('t-fast'),
@@ -223,6 +225,9 @@ const litBase: RoleMap = {
   'radius-tile': '18px',
   'radius-key': '18px',
   'radius-control': '14px',
+  // In rem, as the desk draws its corners (14px to the rem).
+  'radius-mark': '0.142857143rem',
+  'radius-chip': '4px',
   ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
   'ease-spring': 'cubic-bezier(0.34, 1.4, 0.64, 1)',
   't-quick': '120ms',
@@ -552,6 +557,11 @@ const litBaseType: Record<TypeRole, { size: string; line: string; weight: string
   body: { size: '15px', line: '22px', weight: '400', tracking: '0' },
   label: { size: '13px', line: '18px', weight: '500', tracking: '0' },
   micro: { size: '11px', line: '14px', weight: '500', tracking: '0.08em' },
+  // The desk's own steps, in rem as the desk draws them (14px to the rem), so they grow with the reader's text size.
+  pane: { size: '1.5rem', line: '1.928571429rem', weight: '400', tracking: '-0.007142857rem' },
+  caption: { size: '0.75rem', line: '1rem', weight: '600', tracking: '0.035714286rem' },
+  readout: { size: '0.821428571rem', line: '1.5rem', weight: '400', tracking: '0' },
+  notice: { size: '1.071428571rem', line: '1.428571429rem', weight: '400', tracking: '0' },
 };
 
 /** Volt, the look (owner's pick, 2026-11-21): dark, the one the beta ships. */
@@ -568,6 +578,10 @@ export const flatTypeMap: Record<TypeRole, string> = {
   body: 'base',
   label: 'sm',
   micro: 'xs',
+  pane: 'xl',
+  caption: '2xs',
+  readout: 'xs',
+  notice: 'md',
 };
 
 const decl = (vars: Record<string, string>) =>
@@ -622,8 +636,8 @@ const todayInLookRoles: Record<string, string> = {
   '--if-fg-2': 'var(--lit-text-2)',
   '--if-fg-3': 'var(--lit-text-3)',
   '--if-fg-disabled': 'var(--lit-text-disabled)',
-  '--if-overlay-hover': 'color-mix(in srgb, var(--lit-text-1) 12%, transparent)',
-  '--if-overlay-press': 'color-mix(in srgb, var(--lit-text-1) 18%, transparent)',
+  '--if-overlay-hover': 'color-mix(in srgb, var(--lit-text-1) 10%, transparent)',
+  '--if-overlay-press': 'color-mix(in srgb, var(--lit-text-1) 15%, transparent)',
   '--if-overlay-disabled': 'color-mix(in srgb, var(--lit-text-1) 6%, transparent)',
   '--if-lime': 'var(--lit-accent-fill)',
   '--if-lime-hover': 'color-mix(in srgb, var(--lit-accent-fill) 85%, var(--lit-on-accent))',

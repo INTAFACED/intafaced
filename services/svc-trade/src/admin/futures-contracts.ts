@@ -197,8 +197,6 @@ export interface FuturesListingCreateInput {
 export class FuturesContractsAdmin {
   constructor(private readonly deps: FuturesContractsDeps) {}
 
-  // ── Listing ────────────────────────────────────────────────────────────────
-
   async listingCreate(principal: Principal, input: FuturesListingCreateInput): Promise<FuturesListingResult> {
     requireOperatorWrite(principal);
     const approvalId = requireApprovalId(input.approvalId);
@@ -315,8 +313,6 @@ export class FuturesContractsAdmin {
     return result;
   }
 
-  // ── Expiry-tenor table ─────────────────────────────────────────────────────
-
   async scheduleGet(principal: Principal): Promise<FuturesSchedule> {
     requireOperator(principal);
     return readSchedule(this.deps.sql);
@@ -386,8 +382,6 @@ export class FuturesContractsAdmin {
     }
     return readSchedule(this.deps.sql);
   }
-
-  // ── Pre-market ─────────────────────────────────────────────────────────────
 
   async premarketGet(principal: Principal, marketId: string): Promise<PremarketParamsView> {
     requireOperator(principal);
