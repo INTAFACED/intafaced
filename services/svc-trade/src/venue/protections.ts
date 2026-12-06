@@ -929,7 +929,8 @@ export class VenueProtections {
    * venue that refuses leaves it as it rested. Its worst price follows the new trigger at the owner's close tolerance (a
    * market exit), or a stop limit's limit moves by as much as its trigger. Nothing is sent here: the person signs the one
    * action and sends it through `/api/v1/venue/submit`, under `trigger-move:<owner>:<client id>:<trigger price>`, so the
-   * same move sent again is the same action. A trigger already crossed is refused before anything is prepared.
+   * same move sent again before the venue answers it is the same action; once the venue has answered, a move to that
+   * trigger is a new action under its own try. A trigger already crossed is refused before anything is prepared.
    *
    * Crash points: none strands funds (no value moves through INTAFACED). Before the signature nothing changes on the
    * venue; a move whose answer was lost is read back by the order's own client id.
