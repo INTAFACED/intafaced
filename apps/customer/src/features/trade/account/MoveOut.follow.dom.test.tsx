@@ -21,9 +21,12 @@ import type { ActionResult } from '../venue/VenueKit';
 const OWNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT: UserVenueAccount = { venueId: 'hyperliquid-testnet', owner: OWNER, subAccount: null };
 const NONCE = '1796338800000';
+const NONCE_2 = '1796338860000';
 const TOKEN = '0x3333333333333333333333333333333333333333';
 const PAY_IN = '0x2222222222222222222222222222222222222222';
 const SENT = `0x${'fe'.repeat(32)}`;
+const SENT_2 = `0x${'fd'.repeat(32)}`;
+const sentHash = (i: number) => (i === 0 ? SENT : SENT_2);
 const VENUE = { id: undefined, name: 'Hyperliquid TEST', withdrawalChainId: 84532 };
 
 const RECORDED_SUMMARY = join(
@@ -69,6 +72,9 @@ let stepUpFields: Record<string, unknown>[] = [];
 let withdrawal: VenueWithdrawal | null = null;
 let paidLater: VenueWithdrawal | null = null;
 let credited = true;
+/** The venue's record by nonce, when a test makes more than one withdrawal; else `withdrawal`. */
+let withdrawals: Record<string, VenueWithdrawal | null> = {};
+let nonces: string[] = [];
 let balances: bigint[] = [];
 let balanceReads = 0;
 let sends: { to: string; data: string }[] = [];
@@ -87,7 +93,7 @@ vi.mock('../../session', () => ({
         data: {
           payIn: { address: PAY_IN, token: TOKEN, tokenDecimals: 6, chainId: 84532 },
           partnerFee: null,
-          credits: sends.length && credited ? [{ txHash: SENT, status: 'available' }] : [],
+          credits: credited ? sends.map((_, i) => ({ txHash: sentHash(i), status: 'available' })) : [],
         },
       }),
     },
@@ -116,7 +122,8 @@ vi.mock('../venue/VenueKit', () => ({
       } catch (error) {
         return { kind: 'refused', code: 'not_offered', message: (error as Error).message, beforeWallet: false };
       }
-      return { kind: 'outcome', outcome: { definite: true, accepted: true } as never, reused: false, clientOrderId: null, nonce: NONCE };
+      const nonce = nonces[intents.length - 1] ?? NONCE;
+      return { kind: 'outcome', outcome: { definite: true, accepted: true } as never, reused: false, clientOrderId: null, nonce };
     },
   }),
 }));
@@ -129,9 +136,12 @@ vi.mock('../../protocol', async (original) => {
       reload: () => undefined,
     }),
     createVenueAccountApi: () => ({
-      withdrawal: async () => ({
+      withdrawal: async (_owner: string, nonce: string) => ({
         ok: true,
-        data: { asOf: '2026-12-04T00:00:00.000Z', value: sends.length && paidLater ? paidLater : withdrawal },
+        data: {
+          asOf: '2026-12-04T00:00:00.000Z',
+          value: nonce in withdrawals ? withdrawals[nonce] : sends.length && paidLater ? paidLater : withdrawal,
+        },
       }),
     }),
     useWallet: () => ({
@@ -141,7 +151,7 @@ vi.mock('../../protocol', async (original) => {
       },
       sign: async (request: { to: string; data: string }) => {
         sends.push({ to: request.to, data: request.data });
-        return { status: 'sent', hash: SENT };
+        return { status: 'sent', hash: sentHash(sends.length - 1) };
       },
     }),
   };
@@ -161,6 +171,8 @@ beforeEach(() => {
   withdrawal = null;
   paidLater = null;
   credited = true;
+  withdrawals = {};
+  nonces = [];
   balances = [];
   balanceReads = 0;
   sends = [];
@@ -276,6 +288,58 @@ describe("J-derivatives-25 #10 #11: the move out read from Hyperliquid's recorde
     expect(intents).toHaveLength(1);
     expect(sends).toHaveLength(1);
     expect(sends[0]!.data.endsWith((12_500_000).toString(16).padStart(64, '0'))).toBe(true);
+    await settle();
+  });
+
+  it('keeps a second move out beside one still on its way, and follows each to its own send, once (#13279)', async () => {
+    const recorded = (await recordedWithdrawal())!;
+    nonces = [NONCE, NONCE_2];
+    withdrawals = { [NONCE]: recorded, [NONCE_2]: { ...recorded, nonce: NONCE_2, amount: '10' } };
+    const units = (n: number) => (n * 1_000_000).toString(16).padStart(64, '0');
+    const onItsWay = () => [...host.querySelectorAll('[data-testid="move-out-on-its-way"]')].map((e) => e.getAttribute('data-nonce'));
+    const checkAgain = (nonce: string) =>
+      act(async () =>
+        [...host.querySelector(`[data-testid="move-out-on-its-way"][data-nonce="${nonce}"]`)!.querySelectorAll('button')]
+          .find((b) => b.textContent === 'Check again')!
+          .click(),
+      );
+    render(await recordedSummary());
+
+    // The first withdrawal, 12.5: nothing reaches the wallet in the room's wait, so it stays on its way.
+    balances = [3_000_000n];
+    await moveOut('12.5');
+    await vi.waitFor(() => expect(onItsWay()).toEqual([NONCE]), { timeout: 5_000 });
+
+    // The second, 10, while the first is on its way. The first's payout (11.5, its amount less the venue's 1.0 fee) lands
+    // meanwhile: that rise is the first's, so the second claims none of it and stays on its way beside it.
+    balances = [3_000_000n, 14_500_000n];
+    balanceReads = 0;
+    await moveOut('10');
+    await vi.waitFor(() => expect(onItsWay()).toEqual([NONCE, NONCE_2]), { timeout: 5_000 });
+    expect(intents).toMatchObject([
+      { kind: 'withdraw', amount: '12.5' },
+      { kind: 'withdraw', amount: '10' },
+    ]);
+    expect(sends).toEqual([]);
+
+    // The first, from its own Check again: what arrived, 11.5, is sent on, once; the second is still kept.
+    balances = [14_500_000n];
+    balanceReads = 0;
+    await checkAgain(NONCE);
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
+    expect(sends).toEqual([{ to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${units(11.5)}` }]);
+    expect(onItsWay()).toEqual([NONCE_2]);
+
+    // The second's payout (9.0) lands after the first was sent on: its own Check again sends 9.0, once.
+    balances = [12_000_000n];
+    balanceReads = 0;
+    await checkAgain(NONCE_2);
+    await vi.waitFor(() => expect(sends).toHaveLength(2), { timeout: 5_000 });
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="move-out-done"]')).not.toBeNull(), { timeout: 5_000 });
+    expect(sends[1]).toEqual({ to: TOKEN, data: `0xa9059cbb${PAY_IN.slice(2).padStart(64, '0')}${units(9)}` });
+    expect(onItsWay()).toEqual([]);
+    expect(intents).toHaveLength(2);
+    expect(localStorage.getItem(`intafaced:trading-move-out:w:${OWNER}`)).toBeNull();
     await settle();
   });
 });

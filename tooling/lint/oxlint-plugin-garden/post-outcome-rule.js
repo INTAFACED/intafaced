@@ -38,7 +38,8 @@ const FIX =
   "decide with '@intafaced/ledger-client': `refusedWith(err, ['ledger.<code>'])` to branch on a refusal (true only " +
   'when the failure proves nothing committed), `provesPostNotCommitted(err)` to release a claim; anything else is an ' +
   'unknown outcome: keep the claim and read the key (`getTxByKey`) once `POST_IN_FLIGHT_BOUND_SECONDS` have passed. ' +
-  'Choosing words or a status for a reply, not whether it booked? Key a table by the code (object keys are not counted)';
+  'Choosing words or a status for a reply, not whether it booked? Key a table by the code (object keys are not counted). ' +
+  'Site by site: tooling/lint/post-outcome/RECIPE.md';
 
 const REFUSAL_CLASSES = new Set(['InsufficientFundsError', 'InvalidEntryError', 'UnbalancedTransactionError', 'OwnerIdentitySpaceError']);
 const stringOf = (n) => {

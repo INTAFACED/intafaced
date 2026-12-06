@@ -11,12 +11,18 @@ const AccountRoutes = lazyRoom(preloadAccountRoutes);
 const MoreRoutes = lazyRoom(() => import('../features/more/MoreRoutes').then((module) => ({ default: module.MoreRoutes })));
 
 /**
- * A room drawn wholly from the desk's kit: it opens in its own frame, `.algo-room`, whose sheet is the room's
- * own (features/quant/algo.css, on the kit's `--lit-*` roles), never inside `.legacy-room` and its element styles.
+ * The Algo dev rooms: outside the old element sheet like the rooms below, and also `.algo-room`, which scopes the
+ * rooms' own baseline (features/quant/algo.css, on the kit's `--lit-*` roles) so it never reaches another desk room.
  */
-const onDeskKit = (path: string) => /^\/quant(?:[/?#]|$)/.test(path);
+const isAlgoRoom = (path: string) => /^\/quant(?:[/?#]|$)/.test(path);
 
 export type LegacyArea = 'money' | 'trade' | 'pay' | 'more' | 'person';
+
+/**
+ * Rooms in the other areas that draw only with the desk's kit parts (a kit template, kit tables and controls), so they
+ * sit outside the old element sheet too. Every `person` room does (the account and rewards rooms).
+ */
+const DESK_PATHS: ReadonlySet<string> = new Set(['/uc/assets', '/uc/innovation/myorders']);
 
 /**
  * Renders an old view inside the new shell. Its element selectors (`button`, `a`, `h1`, `table`, …)
@@ -37,8 +43,9 @@ export function LegacyRoom({ area, path }: { area: LegacyArea; path: string }) {
     ) : (
       <AccountRoutes path={path} />
     );
+  const desk = area === 'person' || DESK_PATHS.has(path.split('?')[0] ?? path);
   return (
-    <div className={onDeskKit(path) ? 'algo-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
+    <div className={isAlgoRoom(path) ? 'desk-room algo-room' : desk ? 'desk-room' : area === 'pay' ? 'if-business' : 'legacy-room'}>
       <Suspense fallback={<RoomLoading label={t('Opening room')} />}>{view}</Suspense>
     </div>
   );

@@ -372,9 +372,9 @@
     color: var(--lit-text-2);
   }
 
-  /* Old screens inside the new shell */
+  /* Old screens inside the new shell, and rooms that left the old element sheet */
   .legacy-room,
-  .algo-room {
+  .desk-room {
     min-inline-size: 0;
   }
 
