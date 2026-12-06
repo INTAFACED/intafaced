@@ -645,7 +645,7 @@ impl EngineJournal for Crash {
         }
         self.inner.append(command)
     }
-    fn read(&self) -> &[JournalRecord] {
+    fn read(&self) -> Result<Vec<JournalRecord>, JournalError> {
         self.inner.read()
     }
     fn len(&self) -> usize {
@@ -767,6 +767,7 @@ fn has_kind(engine: &MatchingEngine, kind: &str) -> bool {
     engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .any(|r| r.kind() == Some(kind))
 }
@@ -801,7 +802,7 @@ fn ifm_http_cancel_crash_after_in_flight_journal_refuses_further_mutation_and_do
     let engine = recovered(&path);
     assert_eq!(engine.journal().len(), length_before);
     assert!(!has_kind(&engine, "cancel"));
-    let records: Vec<JournalRecord> = engine.journal().read().to_vec();
+    let records: Vec<JournalRecord> = engine.journal().read().unwrap().to_vec();
 
     let door = door_over(engine);
 
@@ -1054,6 +1055,7 @@ fn journal_proofs(door: &MatchingDoor) -> Vec<Json> {
     door.engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .filter(|r| r.kind() == Some("submit"))
         .map(|r| {
@@ -1065,7 +1067,7 @@ fn journal_proofs(door: &MatchingDoor) -> Vec<Json> {
 }
 
 fn journal_len(door: &MatchingDoor) -> usize {
-    door.engine().journal().read().len()
+    door.engine().journal().read().unwrap().len()
 }
 
 fn invented_zero(body: &Json) -> bool {

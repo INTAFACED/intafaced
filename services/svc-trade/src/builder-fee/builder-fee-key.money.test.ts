@@ -4,6 +4,8 @@ import type { UserVenue, UserVenueAccount, UserVenueFill } from '@intafaced/venu
 import { BuilderFeePosterStopped, postBuilderFees } from './builder-fee-poster.js';
 import { builderFeeRecon } from './builder-fee-recon.js';
 import { InMemoryBuilderFeeStore, type BuilderFeeAccount, type BuilderFeeStop } from './builder-fee-store.js';
+import { tradeLedgerOver } from '../ledger-client.js';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
 /**
  * OWNER 288 changes 1a to 1c, acceptance tests 1, 2, 4, 5 and 6 of `changes/b1-launch-postings.md` (project-state). The
@@ -71,7 +73,7 @@ function ordersOf(sent: Record<string, string[]>) {
     new Set(ids.filter((id) => (sent[account.owner] ?? []).includes(id)));
 }
 
-let ledger: MemoryLedger;
+let ledger: MemoryLedger & RecipePoster;
 let store: InMemoryBuilderFeeStore;
 let stops: BuilderFeeStop[];
 const accounts = (): BuilderFeeAccount[] => [
@@ -79,7 +81,7 @@ const accounts = (): BuilderFeeAccount[] => [
   { userId: USER_B, account: B, since },
 ];
 beforeEach(() => {
-  ledger = new MemoryLedger({ idempotencyConflict: 'refuse' });
+  ledger = tradeLedgerOver(new MemoryLedger({ idempotencyConflict: 'refuse' }));
   store = new InMemoryBuilderFeeStore(accounts);
   stops = [];
 });

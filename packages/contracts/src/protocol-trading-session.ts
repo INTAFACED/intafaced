@@ -30,6 +30,8 @@ export const tradingSessionViewSchema = z
     sessionId: z.string(),
     actionKey: z.string(),
     agentAddress: z.string(),
+    /** The name the venue lists the key under (one per sign-in); absent from an older svc-trade. */
+    agentName: z.string().optional(),
     validUntil: z.string().nullable(),
     state: tradingSessionStateSchema,
     replacedBy: z.enum(['this_sign_in', 'another_sign_in']).nullable(),
@@ -37,10 +39,22 @@ export const tradingSessionViewSchema = z
   })
   .passthrough();
 export type TradingSessionView = z.infer<typeof tradingSessionViewSchema>;
+/** Another of the person's live sessions that a new start in this sign-in would end: every key name is taken. */
+export const tradingSessionReplacedSchema = z.object({
+  sessionId: z.string(),
+  startedAt: z.string(),
+  validUntil: z.string().nullable(),
+  startedIn: z.enum(['this_sign_in', 'another_sign_in']),
+});
+export type TradingSessionReplaced = z.infer<typeof tradingSessionReplacedSchema>;
 export const tradingSessionStatusSchema = z.object({
   venueId: z.string(),
   owner: z.string(),
   current: tradingSessionViewSchema.nullable(),
+  /** What a new start in this sign-in would do; absent from an older svc-trade. */
+  next: z.object({ replaces: tradingSessionReplacedSchema.nullable() }).optional(),
+  // The named-agent places a new session key would need: `full` means Start is refused, naming `heldBy`.
+  places: z.object({ limit: z.number().int().nullable(), heldBy: z.array(z.string()), full: z.boolean() }).optional(),
   asOf: z.string(),
 });
 export type TradingSessionStatus = z.infer<typeof tradingSessionStatusSchema>;
@@ -77,3 +91,17 @@ export const builderFeeApprovalSchema = z.object({ value: z.string() }).passthro
 export const tradingMarketsSchema = z
   .object({ value: z.array(z.object({ symbol: z.string(), kind: z.string(), orderTypes: z.array(z.string()) }).passthrough()) })
   .passthrough();
+
+/** `GET /venue/orders/by-key?actionKey=...`: one order sent through our door, read back by its business key. */
+export const tradingOrderByKeySchema = z
+  .object({
+    actionKey: z.string(),
+    venueClientOrderId: z.string().nullable().optional(),
+    state: z.enum(['accepted', 'unknown', 'refused', 'not_sent']),
+    reason: z.enum(['venue_down', 'not_on_venue_yet']).optional(),
+    order: z.object({ status: z.string() }).passthrough().nullable(),
+    refusal: z.object({ code: z.string(), detail: z.string() }).passthrough().optional(),
+    asOf: z.string().nullable().optional(),
+  })
+  .passthrough();
+export type TradingOrderByKey = z.infer<typeof tradingOrderByKeySchema>;

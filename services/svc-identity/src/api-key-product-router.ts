@@ -13,6 +13,7 @@ import {
 } from './auth/api-key-fresh-factor.js';
 import { bindApiKeyProductScope, requestProductAls } from './auth/auth-service-product.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { mintApiKeyWithProductScope } from './auth/mint-api-key-product.js';
 import { unbindApiKeyProductScope } from './auth/unbind-api-key-product.js';
 import type { ApiKeyMinter } from './auth/mint-api-key-ip.js';
@@ -154,6 +155,7 @@ export function createApiKeyProductRouter(sql: Sql, minter: ProductExchanger, ga
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
+          assertNotOrderKeyOnLegacyDoor(input.scopes);
           return await guardedApiKeyAction(gate, ctx.principal, input.factorProof, { action: 'create', scopes: input.scopes }, (scope) =>
             mintApiKeyWithProductScope(scope, scope.tx, {
               userId: ctx.principal.userId,

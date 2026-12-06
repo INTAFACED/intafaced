@@ -3,6 +3,7 @@
  * parses an amount into a JS number.
  */
 import { dec } from '../buy/trade-math';
+import { localeTime } from '@intafaced/i18n/display';
 
 /** The parts of a quote the breakdown needs. Loose on purpose: a reply may be missing a field. */
 export interface BreakdownQuote {
@@ -42,13 +43,11 @@ export function canAccept(quote: BreakdownQuote | null | undefined): boolean {
 export function validUntilClock(expiresAt: string, options: { timeZone?: string; locale?: string } = {}): string | null {
   const ms = Date.parse(expiresAt);
   if (!Number.isFinite(ms)) return null;
-  return new Date(ms).toLocaleTimeString(options.locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: options.timeZone,
-  });
+  return localeTime(
+    new Date(ms),
+    { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: options.timeZone },
+    options.locale,
+  );
 }
 
 /** Progress-bar numbers: whole seconds left against the length of the hold. Never outside 0..max. */

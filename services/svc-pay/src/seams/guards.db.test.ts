@@ -8,7 +8,7 @@ import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
 import { PayService } from '../payment-service.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
 import { memoryPayoutDestinations } from '../merchant-payout-destination.js';
-import { installPayoutDestinationShim } from '../payout-destination-test-shim.js';
+import { installPayoutDestinationShim } from '../payout-destination.testkit.js';
 import { RailRegistry } from '../rails/registry.js';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
 import { CryptoNativeAdapter } from '../rails/crypto-native.js';
@@ -17,6 +17,7 @@ import { MemoryChain } from '../rails/chain-port.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from '../routing/decide.js';
 import { composeGuards, PayGuardRefusal, type PartialPayGuards } from './guards.js';
 import { createCategoryGuards } from '../onboarding-policy/category.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * The seams are wired into the real money paths (not just defined).
@@ -89,7 +90,7 @@ describe('guard seams are called on the real money paths', () => {
   }, 30_000);
 
   const service = (parts: PartialPayGuards = {}) =>
-    new PayService(sql, ledger, rails, { payoutDestinations: memoryPayoutDestinations(), guards: composeGuards(parts) });
+    new PayService(sql, payLedgerOver(ledger), rails, { payoutDestinations: memoryPayoutDestinations(), guards: composeGuards(parts) });
 
   async function capturedCryptoPayment(pay: PayService, merchantId: string, amount = '10') {
     const created = await pay.createPayment({
@@ -165,7 +166,7 @@ describe('guard seams are called on the real money paths', () => {
 
   it('public checkout goes through beforePaymentAdmit; a raw guard error refuses closed and leaves no payment or session', async () => {
     const checkout = (parts: PartialPayGuards = {}) =>
-      new PayService(sql, ledger, rails, {
+      new PayService(sql, payLedgerOver(ledger), rails, {
         payoutDestinations: memoryPayoutDestinations(),
         guards: composeGuards(parts),
         checkoutRiskBand: 'low',
@@ -206,7 +207,7 @@ describe('guard seams are called on the real money paths', () => {
 
   it('RC-merchant-08: a prohibited category or a blank reserve opens no checkout session, and a restricted one takes no card payment', async () => {
     const checkout = () =>
-      new PayService(sql, ledger, rails, {
+      new PayService(sql, payLedgerOver(ledger), rails, {
         payoutDestinations: memoryPayoutDestinations(),
         guards: composeGuards(createCategoryGuards({ sql })),
         checkoutRails: [

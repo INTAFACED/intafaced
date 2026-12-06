@@ -26,9 +26,10 @@ import { DAY, MINUTE, dayStart, minuteStart, utcDay, utcMinuteOf } from './clock
 // is the TEST key signing the venue's own EIP-712 payloads, as the browser wallet does. The TEST venue's own record is
 // read directly on loopback for what the venue reports.
 //
-// Each step from #4 on also ends in the app on /agents/connect, where the person does or sees it: the agent account's
-// own controls (#4 #5 #13 #14 #16), the connection's Activity (#8 #9 #10 #11 #17 #18), Revoke with the TEST wallet in
-// the browser (#12) and the connection's end date (#19).
+// Each step on /agents/connect ends there with its step picture: ceiling-unset refusal (#1), overview (#2), create with
+// reach disclosure, rejected signature and wallet-signed funding (#3), the agent account's own controls (#4 #5 #13 #14
+// #16), connect with shown-once key and MCP setup (#6), the connection's Activity (#8 #9 #10 #11 #17 #18), Revoke with
+// the TEST wallet in the browser (#12) and the connection's end date (#19).
 //
 // The assistant (#8 #9 #10) is played by this test, calling Edge with the agent API key as an outside assistant would,
 // signing each request with the key's signing secret. Its key is made and connected to the agent account through the
@@ -170,6 +171,10 @@ async function stepUpFor(session, passkey, fields) {
   return id;
 }
 
+/** The create sent with a step-up confirmation: the room first sends it with none, which svc-trade answers before step-up. */
+const confirmedCreate = (res) =>
+  res.url().endsWith(BASE) && res.request().method() === 'POST' && Boolean(res.request().postDataJSON()?.stepUpApprovalId);
+
 const body200 = (res) => {
   expect(res.status, JSON.stringify(res.body).slice(0, 600)).toBe(200);
   return res.body;
@@ -182,6 +187,7 @@ const refused = (res, status, code) => {
 
 test(`${J} #1 With the owner's agent-account ceiling switched off for one restart, presses Create agent account: refused agents.account_ceiling_unset; no account made`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(420_000);
   const account = await signUp(page, 'jagents21');
@@ -198,25 +204,63 @@ test(`${J} #1 With the owner's agent-account ceiling switched off for one restar
   expect(same(await venueUsdc(owner()), '1000')).toBe(true);
 
   const subsBefore = (await record('/sub-accounts', { account: await acct(owner()) })).value;
+  const venueInfo = await venue('/venue');
   restartTrade({ LOCAL_STACK_USER_VENUE: 'on', LOCAL_STACK_AGENT_ACCOUNT_CEILING: 'off' });
   try {
+    await settleSockets();
     const { session } = await person();
     const terms = body200(await session.get(`${BASE}/terms`));
     expect(terms.ceiling).toBeNull();
-    const accountId = randomUUID();
-    const res = await session.post(BASE, { accountId, owner: owner(), asset: 'USDC', cap: '200', fund: '150' });
-    refused(res, 422, 'agents.account_ceiling_unset');
+    // In the app on /agents/connect: the ceiling-unset note is shown, and pressing Create agent account sends the
+    // request to svc-trade, which refuses agents.account_ceiling_unset before step-up, storage or the wallet.
+    const testWallet = await installTestWallet(page, { chainId: venueInfo.chainId, privateKey: state().walletKey });
+    await signIn(page, account);
+    await openConnectPage(page);
+    await expect(page.getByTestId('agent-connect__ceiling')).toHaveText(
+      'No ceiling for agent accounts is set yet, so no agent account can be made.',
+    );
+    const createRoom = page.getByTestId('agent-connect__create');
+    await createRoom.getByRole('button', { name: 'Connect TEST Wallet', exact: true }).click();
+    await expect(createRoom.getByTestId('venue-wallet-address')).toHaveText(owner());
+    await createRoom.getByRole('button', { name: 'Create agent account', exact: true }).click();
+    await page.getByLabel(`Cap (${terms.asset})`, { exact: true }).fill('200');
+    await page.getByLabel(`First move in (${terms.asset})`, { exact: true }).fill('150');
+    // Pressing Create sends the ask with no confirmation, and svc-trade refuses it before any step-up is asked for.
+    const createAnswer = page.waitForResponse((res) => res.url().endsWith(BASE) && res.request().method() === 'POST');
+    await createRoom.locator('form').getByRole('button', { name: 'Create agent account', exact: true }).click();
+    const answered = await createAnswer;
+    expect(answered.status()).toBe(422);
+    const shown = await answered.json();
+    expect(shown.intafacedCode).toBe('agents.account_ceiling_unset');
+    expect(answered.request().postDataJSON().stepUpApprovalId).toBeNull();
+    const accountId = answered.request().postDataJSON().accountId;
+    expect(accountId).toBeTruthy();
+    await expect(createRoom.getByRole('alert')).toHaveText(
+      'Refused: no ceiling for agent accounts is set yet, so no agent account can be made (agents.account_ceiling_unset). Nothing was made.',
+    );
+    await expect(page.getByTestId('step-up-confirm')).toHaveCount(0);
+    await expect(createRoom.getByRole('status')).toHaveCount(0);
+    await expect(page.getByTestId('agent-connect__accounts')).toContainText('You have no agent account yet.');
+    expect(testWallet.requests).toEqual([]);
     // No account made: none listed, nothing asked of the venue, nothing moved.
     expect(body200(await session.get(BASE)).accounts).toEqual([]);
     refused(await session.get(`${BASE}/${accountId}`), 404, 'agents.account_unknown');
     expect((await record('/sub-accounts', { account: await acct(owner()) })).value).toEqual(subsBefore);
     expect(same(await venueUsdc(owner()), '1000')).toBe(true);
+    await stepPicture();
   } finally {
     restartTrade({ LOCAL_STACK_USER_VENUE: 'on', LOCAL_STACK_AGENT_ACCOUNT_CEILING: null });
   }
+  await settleSockets();
   const { session } = await person();
   expect(body200(await session.get(`${BASE}/terms`)).ceiling).not.toBeNull();
 });
+
+/** Opens Connect your assistant and waits for its heading. */
+async function openConnectPage(page) {
+  await page.goto('/agents/connect');
+  await expect(page.getByRole('heading', { name: 'Connect your assistant', level: 1, exact: true })).toBeVisible();
+}
 
 test(`${J} #2 With the TEST ceiling back, opens Connect your assistant: what the assistant can do (trade spot and perps in its own account) and what it cannot (move money, withdraw, bank, pay, cards), and a Create agent account control`, async ({
   page,
@@ -225,8 +269,7 @@ test(`${J} #2 With the TEST ceiling back, opens Connect your assistant: what the
   const terms = body200(await session.get(`${BASE}/terms`));
   expect(terms.ceiling).not.toBeNull();
   await signIn(page, state().account);
-  await page.goto('/agents/connect');
-  await expect(page.getByRole('heading', { name: 'Connect your assistant', level: 1 })).toBeVisible();
+  await openConnectPage(page);
   // What it can do: trade spot and perps, in its own account.
   const can = page.getByTestId('agent-connect__can');
   await expect(can.getByRole('heading', { name: 'What your assistant can do' })).toBeVisible();
@@ -248,11 +291,12 @@ test(`${J} #2 With the TEST ceiling back, opens Connect your assistant: what the
 
 test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it with 150, with step-up: the agent's venue account (a venue sub-account, which the TEST venue offers); where the venue's agent permission would reach the person's other accounts, the app says so before the wallet is asked to sign (shown on the TEST venue switched to declare that reach), and where it reaches only the agent account the app says that; the wallet signs the move of 150 and the agent permission; balance 150.00 as the venue reports it, cap 200.00; the main venue account falls by exactly 150.00; a signature the wallet rejects moves nothing and makes no account`, async ({
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(600_000);
   const s = state();
   const { session } = await person();
-  let passkey = await testPasskey(session);
+  const passkey = await testPasskey(session);
   run.write({ passkey: passkey.saved() });
   const ledgerBefore = await session.balances();
   const mainBefore = await venueUsdc(owner());
@@ -269,8 +313,7 @@ test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it 
     const page = await context.newPage();
     const testWallet = await installTestWallet(page, { chainId: venueInfo.chainId, privateKey: s.walletKey });
     await browserHoldsPasskey(page, passkey.saved());
-    passkey = await restorePasskey({ ...passkey.saved(), signCount: passkey.saved().signCount + 1000 });
-    run.write({ passkey: passkey.saved() });
+    run.write({ passkey: { ...passkey.saved(), signCount: passkey.saved().signCount + 1000 } });
     await signIn(page, s.account);
     const createRoom = page.getByTestId('agent-connect__create');
     const reach = createRoom.getByTestId('agent-connect__reach');
@@ -321,14 +364,14 @@ test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it 
     await expect(reach).toHaveText(OWN);
     expect(testWallet.requests).toEqual([]);
     testWallet.rejectNext();
-    const createSent = page.waitForResponse((res) => res.url().endsWith('/venue/agent-accounts') && res.request().method() === 'POST');
+    const createSent = page.waitForResponse(confirmedCreate);
     await page.getByTestId('step-up-confirm').getByRole('button', { name: 'Use a passkey' }).click();
     const created = await (await createSent).json();
     // The account the create answers, before its first signature, says the same reach.
     expect(created.agentPermission).toEqual({ venue: venueName, reach: 'own_account_only' });
     expect(created.next).toMatchObject({ step: 'open_sub_account', signed: false });
-    const sheet = page.getByRole('dialog', { name: 'Check before you sign' });
-    await sheet.getByRole('button', { name: 'Continue in wallet' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Check before you sign', exact: true });
+    await sheet.getByRole('button', { name: 'Continue in wallet', exact: true }).click();
     await expect(createRoom.getByRole('alert').filter({ hasText: 'You rejected' })).toHaveText(
       'You rejected the signature. Nothing moved and no account was made.',
     );
@@ -348,78 +391,102 @@ test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it 
       'agents.account_not_open',
     );
     expect((await record('/sub-accounts', { account: await acct(owner()) })).value).toEqual(subsBefore);
+
+    // Without step-up: refused, nothing made.
+    const fields = (id) => ({ accountId: id, owner: owner(), asset: 'USDC', cap: '200', fund: '150' });
+    refused(await session.post(BASE, fields(randomUUID())), 403, 'identity.step_up_required');
+    expect(body200(await session.get(BASE)).accounts).toEqual([]);
+
+    // The account: cap 200, first funding 150, with step-up and the browser wallet signing each venue action on /agents/connect.
+    await expect(createRoom.getByTestId('venue-wallet-address')).toHaveText(owner());
+    const reqStart = testWallet.requests.length;
+    await createRoom.getByRole('button', { name: 'Create agent account', exact: true }).click();
+    await page.getByLabel('Cap (USDC)', { exact: true }).fill('200');
+    await page.getByLabel('First move in (USDC)', { exact: true }).fill('150');
+    await createRoom.locator('form').getByRole('button', { name: 'Create agent account', exact: true }).click();
+    await expect(reach).toHaveText(OWN);
+    const createReal = page.waitForResponse(confirmedCreate);
+    await page.getByTestId('step-up-confirm').getByRole('button', { name: 'Use a passkey', exact: true }).click();
+    const createRealRes = await createReal;
+    expect(createRealRes.status()).toBe(200);
+    let view = await createRealRes.json();
+    const accountId = view.accountId;
+    expect(accountId).toBeTruthy();
+
+    const signed = [];
+    for (let i = 0; view.next && i < 5; i += 1) {
+      signed.push(view.next);
+      const submitAnswer = answerTo(page, accountId, 'submit');
+      await sheet.getByRole('button', { name: 'Continue in wallet', exact: true }).click();
+      const answered = await submitAnswer;
+      expect(answered.status()).toBe(200);
+      view = await answered.json();
+    }
+    // The wallet signed, on its own main account: opening the sub-account, the agent permission for that sub-account (a
+    // key that is not the wallet), and the move of 150 from the main venue account into it, under agent:move:<moveId>.
+    expect(signed.map((step) => step.step)).toEqual(['open_sub_account', 'approve_agent', 'move_in']);
+    const signedRequests = testWallet.requests.slice(reqStart);
+    expect(signedRequests.map((r) => r.method)).toEqual(['eth_signTypedData_v4', 'eth_signTypedData_v4', 'eth_signTypedData_v4']);
+    expect(signedRequests.every((r) => Boolean(r.signature))).toBe(true);
+    expect(signed.every((step) => step.prepared.signer.role === 'owner' && step.prepared.signer.address === owner())).toBe(true);
+    const [open, approve, move] = signed.map((step) => step.prepared);
+    expect(open.intent.kind).toBe('create_sub_account');
+    expect(open.account.subAccount).toBeNull();
+    expect(approve.intent.kind).toBe('approve_agent');
+    expect(approve.account.subAccount).toBe(view.subAccount);
+    expect(approve.intent.agentAddress).not.toBe(owner());
+    expect(move.intent).toMatchObject({
+      kind: 'sub_account_transfer',
+      direction: 'into_sub_account',
+      asset: 'USDC',
+      subAccount: view.subAccount,
+    });
+    expect(same(move.intent.amount, '150')).toBe(true);
+    expect(signed[2].actionKey).toBe(`agent:move:${accountId}`);
+    expect(move.intent.moveKey).toBe(`agent:move:${accountId}`);
+
+    // A venue sub-account under the person's wallet, with the agent permission on it and not on the main account.
+    expect(view.status).toBe('open');
+    const subs = (await record('/sub-accounts', { account: await acct(owner()) })).value;
+    expect(subs.map((sub) => sub.subAccount)).toContain(view.subAccount);
+    expect((await record('/agents', { account: await acct(owner(), view.subAccount) })).value.map((a) => a.address)).toEqual([
+      approve.intent.agentAddress,
+    ]);
+    expect((await record('/agents', { account: await acct(owner()) })).value.map((a) => a.address)).not.toContain(
+      approve.intent.agentAddress,
+    );
+    // The agent account reads balance 150.00, as the venue reports it, and cap 200.00.
+    const venueSub = await venueUsdc(owner(), view.subAccount);
+    expect(same(venueSub, '150.00')).toBe(true);
+    const total = view.balances.value.find((b) => b.asset === 'USDC').total;
+    expect(same(total, venueSub)).toBe(true);
+    expect(same(view.cap, '200.00')).toBe(true);
+    // The main venue account falls by exactly 150.00, as the venue reports it.
+    expect(toUnits(mainBefore) - toUnits(await venueUsdc(owner()))).toBe(toUnits('150'));
+    // The move was sent once: its venue transfer record is one move of 150 under the signed nonce; sending the same signed
+    // bytes again moves nothing more.
+    const transfer = (await record('/transfer', { account: await acct(owner()), nonce: move.nonce })).value;
+    expect(transfer).toMatchObject({ subAccount: view.subAccount, direction: 'into_sub_account', asset: 'USDC', status: 'done' });
+    expect(same(transfer.amount, '150')).toBe(true);
+    refused(
+      await session.post(`${BASE}/${accountId}/submit`, { actionKey: `agent:move:${accountId}`, signature: await sign(move) }),
+      409,
+      'agents.account_not_open',
+    );
+    expect(same(await venueUsdc(owner(), view.subAccount), '150')).toBe(true);
+    // INTAFACED holds and moves nothing: our ledger posted nothing for any of it.
+    expect(await session.balances()).toEqual(ledgerBefore);
+    // On /agents/connect: the created account is open in the table with its venue balance 150.00 and cap 200.00.
+    await expect(createRoom.getByRole('status')).toHaveText(
+      `Agent account open: balance ${total} USDC, cap ${view.cap} USDC, as the venue reports it.`,
+    );
+    await expect(page.getByTestId('agent-connect__accounts').getByRole('table')).toBeVisible();
+    await rowShows(page, session, { accountId, subAccount: view.subAccount }, 'Open');
+    await stepPicture(page);
+    run.write({ accountId, subAccount: view.subAccount });
   } finally {
     await context.close();
   }
-
-  // Without step-up: refused, nothing made.
-  const fields = (accountId) => ({ accountId, owner: owner(), asset: 'USDC', cap: '200', fund: '150' });
-  refused(await session.post(BASE, fields(randomUUID())), 403, 'identity.step_up_required');
-  expect(body200(await session.get(BASE)).accounts).toEqual([]);
-
-  // The account: cap 200, first funding 150, with step-up.
-  const accountId = randomUUID();
-  let view = body200(
-    await session.post(BASE, { ...fields(accountId), stepUpApprovalId: await stepUpFor(session, passkey, fields(accountId)) }),
-  );
-  const signed = [];
-  for (let i = 0; view.next && i < 5; i += 1) {
-    signed.push(view.next);
-    view = body200(
-      await session.post(`${BASE}/${accountId}/submit`, { actionKey: view.next.actionKey, signature: await sign(view.next.prepared) }),
-    );
-  }
-  // The wallet signed, on its own main account: opening the sub-account, the agent permission for that sub-account (a
-  // key that is not the wallet), and the move of 150 from the main venue account into it, under agent:move:<moveId>.
-  expect(signed.map((s) => s.step)).toEqual(['open_sub_account', 'approve_agent', 'move_in']);
-  expect(signed.every((s) => s.prepared.signer.role === 'owner' && s.prepared.signer.address === owner())).toBe(true);
-  const [open, approve, move] = signed.map((s) => s.prepared);
-  expect(open.intent.kind).toBe('create_sub_account');
-  expect(open.account.subAccount).toBeNull();
-  expect(approve.intent.kind).toBe('approve_agent');
-  expect(approve.account.subAccount).toBe(view.subAccount);
-  expect(approve.intent.agentAddress).not.toBe(owner());
-  expect(move.intent).toMatchObject({
-    kind: 'sub_account_transfer',
-    direction: 'into_sub_account',
-    asset: 'USDC',
-    subAccount: view.subAccount,
-  });
-  expect(same(move.intent.amount, '150')).toBe(true);
-  expect(signed[2].actionKey).toBe(`agent:move:${accountId}`);
-  expect(move.intent.moveKey).toBe(`agent:move:${accountId}`);
-
-  // A venue sub-account under the person's wallet, with the agent permission on it and not on the main account.
-  expect(view.status).toBe('open');
-  const subs = (await record('/sub-accounts', { account: await acct(owner()) })).value;
-  expect(subs.map((s) => s.subAccount)).toContain(view.subAccount);
-  expect((await record('/agents', { account: await acct(owner(), view.subAccount) })).value.map((a) => a.address)).toEqual([
-    approve.intent.agentAddress,
-  ]);
-  expect((await record('/agents', { account: await acct(owner()) })).value.map((a) => a.address)).not.toContain(
-    approve.intent.agentAddress,
-  );
-  // The agent account reads balance 150.00, as the venue reports it, and cap 200.00.
-  const venueSub = await venueUsdc(owner(), view.subAccount);
-  expect(same(venueSub, '150.00')).toBe(true);
-  expect(same(view.balances.value.find((b) => b.asset === 'USDC').total, venueSub)).toBe(true);
-  expect(same(view.cap, '200.00')).toBe(true);
-  // The main venue account falls by exactly 150.00, as the venue reports it.
-  expect(toUnits(mainBefore) - toUnits(await venueUsdc(owner()))).toBe(toUnits('150'));
-  // The move was sent once: its venue transfer record is one move of 150 under the signed nonce; sending the same signed
-  // bytes again moves nothing more.
-  const transfer = (await record('/transfer', { account: await acct(owner()), nonce: move.nonce })).value;
-  expect(transfer).toMatchObject({ subAccount: view.subAccount, direction: 'into_sub_account', asset: 'USDC', status: 'done' });
-  expect(same(transfer.amount, '150')).toBe(true);
-  refused(
-    await session.post(`${BASE}/${accountId}/submit`, { actionKey: `agent:move:${accountId}`, signature: await sign(move) }),
-    409,
-    'agents.account_not_open',
-  );
-  expect(same(await venueUsdc(owner(), view.subAccount), '150')).toBe(true);
-  // INTAFACED holds and moves nothing: our ledger posted nothing for any of it.
-  expect(await session.balances()).toEqual(ledgerBefore);
-  run.write({ accountId, subAccount: view.subAccount });
 });
 
 // ── The person in the app, on Connect your assistant (#4 #5 #8 #9 #10 #11 #12 #13 #14 #16 #17 #18 #19) ─────────────
@@ -528,7 +595,7 @@ test(`${J} #4 Funds 100 more: refused agents.account_cap_exceeded naming 50.00 o
   expect(shown.intafacedCode).toBe('agents.account_cap_exceeded');
   expect(same(shown.room, '50.00')).toBe(true);
   expect(shown.message).toContain('50 USDC of room');
-  await expect(controls.getByRole('alert')).toHaveText(`Refused: agents.account_cap_exceeded: ${shown.message}`);
+  await expect(controls.getByRole('alert')).toHaveText(`Refused: ${shown.message} (agents.account_cap_exceeded)`);
 
   // Before the wallet is asked: after both asks there is nothing to sign, and no move kept under either's key.
   const view = body200(await session.get(`${BASE}/${accountId}`));
@@ -574,7 +641,7 @@ test(`${J} #5 Raises the cap above the owner's TEST ceiling: refused agents.acco
   expect(shown.intafacedCode).toBe('agents.account_cap_above_ceiling');
   expect(same(shown.ceiling, terms.ceiling)).toBe(true);
   expect(shown.message).toContain(`ceiling of ${terms.ceiling}`);
-  await expect(controls.getByRole('alert')).toHaveText(`Refused: agents.account_cap_above_ceiling: ${shown.message}`);
+  await expect(controls.getByRole('alert')).toHaveText(`Refused: ${shown.message} (agents.account_cap_above_ceiling)`);
 
   // The cap stays 200.00, as our API answers it and as the account's row shows it.
   const view = await rowShows(page, session, { accountId, subAccount }, 'Open');
@@ -584,6 +651,7 @@ test(`${J} #5 Raises the cap above the owner's TEST ceiling: refused agents.acco
 
 test(`${J} #6 Connects the assistant, first asking for a withdraw scope, then with the trade scopes: the withdraw scope is refused at create auth.agent_scope_forbidden; then a key tagged Agent, bound to the agent account, with trade scopes only, its secret and the MCP setup shown once`, async ({
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(240_000);
   const s = state();
@@ -653,6 +721,8 @@ test(`${J} #6 Connects the assistant, first asking for a withdraw scope, then wi
       expect.objectContaining({ keyId: made[0].id, accountId: s.accountId, subAccount: s.subAccount }),
     ]);
     run.write({ agentKey, agentKeyId: made[0].id, agentSecret });
+    // Take the step picture while the shown-once panel with the key, secret and MCP setup is on screen, before Done closes it.
+    await stepPicture(page);
 
     // Shown once: after Done, and after a fresh load, the page holds neither the key nor its secret.
     await shown.getByRole('checkbox', { name: 'I have saved the key and the setup' }).check();
@@ -1067,12 +1137,36 @@ test(`${J} #11 Opens the connection's Activity: one row per call so far, refused
   await stepPicture(page);
 });
 
+/** One call to Edge signed with a specific agent API key (without altering the primary assistant's call log). */
+async function callWithAgentKey({ agentKey, agentSecret }, method, route, body) {
+  const raw = body === undefined ? undefined : JSON.stringify(body);
+  const res = await fetch(`${EDGE}${route}`, {
+    method,
+    headers: {
+      origin: ORIGIN,
+      authorization: `Bearer ${agentKey}`,
+      ...VERSION_PIN,
+      ...(raw ? { 'content-type': 'application/json' } : {}),
+      ...(agentSecret ? signedHeaders(agentSecret, { method, path: route, body: raw ?? '' }) : {}),
+    },
+    body: raw,
+  });
+  const text = await res.text();
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = text;
+  }
+  return { status: res.status, body: parsed };
+}
+
 test(`${J} #12 Revokes the assistant while it has a resting TEST order: the next call with the key refuses auth.api_key_revoked; the resting order is cancelled once on the venue; our copy of the venue agent key is dropped and the wallet is asked to sign the venue's revoke; the perp position stays in the agent account`, async ({
   page,
   stepPicture,
 }) => {
-  test.setTimeout(300_000);
-  const { session } = await person();
+  test.setTimeout(360_000);
+  const { session, passkey } = await person();
   const { accountId, subAccount } = state();
   const { agentKeyId } = await assistantKey();
   const sub = await acct(owner(), subAccount);
@@ -1100,6 +1194,35 @@ test(`${J} #12 Revokes the assistant while it has a resting TEST order: the next
   const lockedBefore = toUnits(usdcOf((await record('/balances', { account: sub })).value).locked);
   // The venue lists the agent permission behind the assistant's key on the agent account.
   expect((await record('/agents', { account: sub })).value.map((x) => x.address.toLowerCase())).toContain(agentAddress);
+
+  // Connect a second live agent API key to the same agent account before revoke: after revoking the first assistant
+  // (and before the wallet signs the venue's revoke, while the venue still trusts agentAddress), this still-live key
+  // reaches svc-trade directly so the test proves our side can't sign with the dropped venue agent key.
+  const stepUpOpts = await session.post('/api/identity/trpc/auth.stepUpOptions', {});
+  const challenge = stepUpOpts.body?.result?.data?.challenge;
+  expect(challenge, JSON.stringify(stepUpOpts.body).slice(0, 300)).toBeTruthy();
+  const madeLive = await session.post('/api/identity/trpc/developerKeys.create', {
+    name: 'TEST assistant (revoke check)',
+    scopes: ['trade:read', 'trade:write'],
+    kind: 'agent',
+    requestId: `${J}:${accountId}:revoke-check-key`,
+    factorProof: { webauthn: await passkey.assertion(challenge) },
+  });
+  run.write({ passkey: passkey.saved() });
+  expect(madeLive.status, JSON.stringify(madeLive.body).slice(0, 300)).toBe(200);
+  const { record: liveRecord, key: liveAgentKey, signingSecret: liveAgentSecret } = madeLive.body.result.data;
+  const liveStepUp = await confirmStepUp(session, passkey, {
+    scope: 'trade.step_up.venue.agentConnect',
+    purpose: 'venue.agentConnect',
+    target: liveRecord.id,
+    fields: { keyId: liveRecord.id, accountId },
+  });
+  run.write({ passkey: passkey.saved() });
+  const liveConnected = body200(
+    await session.post(`${BASE}/${accountId}/connections`, { keyId: liveRecord.id, stepUpApprovalId: liveStepUp }),
+  );
+  expect(liveConnected).toMatchObject({ keyId: liveRecord.id, accountId, subAccount });
+  const liveKey = { keyId: liveRecord.id, agentKey: liveAgentKey, agentSecret: liveAgentSecret };
 
   // The person revokes the assistant in the app, their own TEST wallet connected in the room: they press Revoke on the
   // assistant's row. The page sends their two calls: identity switches the API key off, and the assistant is revoked on
@@ -1150,14 +1273,60 @@ test(`${J} #12 Revokes the assistant while it has a resting TEST order: the next
   expect(revoked.cancels).toEqual([
     { orderKey: `agent:order:${agentKeyId}:revoke-rest`, venueClientOrderId: cloid, symbol: 'BTC-USDC', state: 'cancelled' },
   ]);
-  expect((await record('/order-by-client-id', { account: sub, venueClientOrderId: cloid })).value).toMatchObject({ status: 'canceled' });
-  expect((await record('/open-orders', { account: sub })).value).toEqual([]);
+  await expect
+    .poll(async () => (await record('/order-by-client-id', { account: sub, venueClientOrderId: cloid })).value, { timeout: 15_000 })
+    .toMatchObject({ status: 'canceled' });
+  await expect.poll(async () => (await record('/open-orders', { account: sub })).value, { timeout: 15_000 }).toEqual([]);
   expect(toUnits(usdcOf((await record('/balances', { account: sub })).value).locked) < lockedBefore).toBe(true);
 
-  // Our copy of the venue agent key is dropped, and the wallet is asked to sign the venue's revoke of that agent: the
-  // person's own wallet, on the agent account.
+  // Our copy of the venue agent key is dropped (both memory and storage), and the wallet is asked to sign the venue's
+  // revoke of that agent: the person's own wallet, on the agent account.
   expect(revoked.agentKeyDropped).toBe(true);
   expect(revoked.agent).toEqual({ address: agentAddress, onVenue: true });
+  expect((await record('/agents', { account: sub })).value.map((x) => x.address.toLowerCase())).toContain(agentAddress);
+  // Prove our side can't sign with that agent key while the venue still trusts it (onVenue: true): the second, still-live
+  // API key on the same account reaches svc-trade and is refused agents.agent_revoked with nothing signed or placed,
+  // before and after a svc-trade restart, and no key can be connected to the account.
+  const orderAfterDrop = (clientOrderId) => ({
+    clientOrderId,
+    symbol: 'BTC-USDC',
+    side: 'buy',
+    type: 'limit',
+    amount: '0.0002',
+    price: '50000',
+    timeInForce: 'GTC',
+  });
+  refused(
+    await callWithAgentKey(liveKey, 'POST', '/api/v1/venue/agent/orders', orderAfterDrop('after-drop-live-key')),
+    409,
+    'agents.agent_revoked',
+  );
+  refused(
+    await session.get(`/api/v1/venue/orders/by-key?actionKey=${encodeURIComponent(`agent:order:${liveKey.keyId}:after-drop-live-key`)}`),
+    404,
+    'trade.venue_action_unknown',
+  );
+  expect((await record('/open-orders', { account: sub })).value).toEqual([]);
+  refused(await session.post(`${BASE}/${accountId}/connections`, { keyId: liveKey.keyId }), 409, 'agents.agent_revoked');
+  restartTrade({ LOCAL_STACK_USER_VENUE: 'on' });
+  await settleSockets();
+  refused(
+    await callWithAgentKey(liveKey, 'POST', '/api/v1/venue/agent/orders', orderAfterDrop('after-drop-restart')),
+    409,
+    'agents.agent_revoked',
+  );
+  refused(
+    await session.get(`/api/v1/venue/orders/by-key?actionKey=${encodeURIComponent(`agent:order:${liveKey.keyId}:after-drop-restart`)}`),
+    404,
+    'trade.venue_action_unknown',
+  );
+  expect((await record('/open-orders', { account: sub })).value).toEqual([]);
+  // Clean up the second key's connection before the wallet signs, so the page's post-revoke connections table stays empty.
+  body200(await session.post('/api/identity/trpc/developerKeys.revoke', { keyId: liveKey.keyId }));
+  const liveEnded = body200(await session.post(`${BASE}/connections/${liveKey.keyId}/revoke`, {}));
+  expect(liveEnded.agentKeyDropped).toBe(true);
+  expect(liveEnded.cancels).toEqual([]);
+
   expect(revoked.next).toMatchObject({ step: 'revoke_agent', actionKey: `agent:account:${accountId}:revoke`, signed: false });
   expect(revoked.next.prepared.intent).toEqual({ kind: 'revoke_agent', agentAddress });
   expect(revoked.next.prepared.signer).toEqual({ role: 'owner', address: owner() });
@@ -1175,6 +1344,7 @@ test(`${J} #12 Revokes the assistant while it has a resting TEST order: the next
   const asked = JSON.parse(testWallet.requests[0].params[1]);
   expect(asked.primaryType).toBe(revoked.next.prepared.typedData.primaryType);
   expect(asked.message).toEqual(revoked.next.prepared.typedData.message);
+  expect(signed.agentKeyDropped).toBe(true);
   expect(signed.agent).toEqual({ address: agentAddress, onVenue: false });
   expect(signed.next).toBeNull();
   expect((await record('/agents', { account: sub })).value.map((x) => x.address.toLowerCase())).not.toContain(agentAddress);
@@ -1188,6 +1358,7 @@ test(`${J} #12 Revokes the assistant while it has a resting TEST order: the next
   // Once: the revoke again sends nothing more, and still names the one cancel.
   const again = body200(await session.post(`${BASE}/connections/${agentKeyId}/revoke`, {}));
   expect(again.cancels).toEqual(revoked.cancels);
+  expect(again.agentKeyDropped).toBe(true);
   expect(again.next).toBeNull();
 
   // The perp position stays in the agent account, as the venue reports it, and the account's row still reads Open.
@@ -1225,7 +1396,7 @@ test(`${J} #13 Presses Close agent account while the perp is still open: refused
   expect(res).toMatchObject({ symbol: 'BTC-PERP', side: 'long' });
   expect(same(res.size, '0.001')).toBe(true);
   expect(res.message).toContain('BTC-PERP');
-  await expect(controls.getByRole('alert')).toHaveText(`Refused: agents.account_close_open_position: ${res.message}`);
+  await expect(controls.getByRole('alert')).toHaveText(`Refused: ${res.message} (agents.account_close_open_position)`);
   // Nothing changes: the account stays open, the position and both balances are as they were.
   expect(body200(await session.get(`${BASE}/${accountId}`)).status).toBe('open');
   expect((await record('/positions', { account: await acct(owner(), subAccount) })).value).toEqual(before.positions);
@@ -1672,7 +1843,7 @@ test(`${J} #19 Connects the assistant with an expiry longer than the venue allow
     expect(tooLong.body.message).toContain(`at most ${maxDays} days`);
     expect(tooLong.body.message).toContain(venueInfo.displayName);
     await expect(page.getByTestId('agent-connect__refusal')).toHaveText(
-      `Refused: agents.key_expiry_above_venue_max: ${tooLong.body.message}`,
+      `Refused: ${tooLong.body.message} (agents.key_expiry_above_venue_max)`,
     );
     // Refused before any step-up is spent: the same connect without one is refused the same way.
     const longRes = refused(

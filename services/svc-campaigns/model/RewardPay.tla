@@ -15,15 +15,16 @@ VARIABLES
   intent,   \* campaigns.reward_intents.state: "owed" | "paid"
   pay,      \* campaigns.reward_payments.state, "none" when there is no row
   txOf,     \* campaigns.reward_payments.chain_tx (UNIQUE), NULL when unset
-  base,     \* the chain's head read before the row was written (from_block): how many transfers existed then
+  base,     \* the chain's head read before the row was written (from_block): how many transfers were mined then
   late,     \* LOST_PAYMENT_AFTER_MS has passed since sent_at
-  chain,    \* every transfer the chain took, in order: [o |-> reward it was sent for, s |-> status]
+  chain,    \* every transfer the chain took, in order: [o |-> reward it was sent for, s |-> status, at |-> its block, 0 unmined]
   booked,   \* ledger rewardPayOut posts under campaigns:reward-paid:<chainTx>: set of <<hash, reward>>
   pc, job, hold, snap
 
 vars == <<intent, pay, txOf, base, late, chain, booked, pc, job, hold, snap>>
 Hashes == 1..Len(chain)
 SentFor(r) == {h \in Hashes : chain[h].o = r}   \* the transfers the chain took for reward r
+Tip == Cardinality({h \in Hashes : chain[h].s = "mined"})   \* one block per mined transfer
 
 Init == /\ intent = [r \in Rewards |-> "owed"] /\ pay = [r \in Rewards |-> "none"]
         /\ txOf = [r \in Rewards |-> NULL] /\ base = [r \in Rewards |-> 0] /\ late = [r \in Rewards |-> FALSE]
@@ -36,9 +37,12 @@ Idle(p) == /\ Go(p, "idle") /\ job' = [job EXCEPT ![p] = NULL] /\ hold' = [hold 
 
 \* ---- payDue (reward-payer.ts payDue) ----
 \* due(): owed, no payment row. Then head() and INSERT ... ON CONFLICT (reward_key) DO NOTHING: a row exists, skip.
+\* Under the lock on (our wallet, their wallet, units), no row is written while another such payment is 'sending' with no
+\* chain_tx: the reward waits (WAITS_ON_UNKNOWN_PAYMENT), so `find` never meets a transfer that is not its own.
 StartDue(p, r) ==
   /\ pc[p] = "idle" /\ intent[r] = "owed" /\ pay[r] = "none"
-  /\ pay' = [pay EXCEPT ![r] = "sending"] /\ base' = [base EXCEPT ![r] = Len(chain)]
+  /\ ~\E x \in Rewards \ {r} : pay[x] = "sending" /\ txOf[x] = NULL                   \* wait: one unknown at a time
+  /\ pay' = [pay EXCEPT ![r] = "sending"] /\ base' = [base EXCEPT ![r] = Tip]
   /\ Go(p, "send") /\ job' = [job EXCEPT ![p] = r]
   /\ UNCHANGED <<intent, txOf, late, chain, booked, hold, snap>>
 
@@ -47,7 +51,7 @@ SendRefused(p) == /\ pc[p] = "send" /\ Idle(p)
                   /\ UNCHANGED <<intent, pay, txOf, base, late, chain, booked, snap>>
 SendTaken(p) ==
   /\ pc[p] = "send"
-  /\ chain' = Append(chain, [o |-> job[p], s |-> "pending"])
+  /\ chain' = Append(chain, [o |-> job[p], s |-> "pending", at |-> 0])
   /\ \/ /\ hold' = [hold EXCEPT ![p] = Len(chain) + 1] /\ Go(p, "write_hash") /\ UNCHANGED job
      \/ Idle(p)                                                   \* the answer was lost: `catch { continue; }`
   /\ UNCHANGED <<intent, pay, txOf, base, late, booked, snap>>
@@ -71,19 +75,20 @@ StartSettle(p, r) ==
 \* fail(): UPDATE reward_payments SET state = 'failed' WHERE state = 'sending' (and the reward stays owed, for a person)
 FailCAS(r) == pay' = [pay EXCEPT ![r] = IF @ = "sending" THEN "failed" ELSE @]
 
-\* The hashes already claimed, then chain.find(from, to, units, from_block): mined transfers only, oldest first, the
-\* first one not claimed. None: the payment stays open, past LOST_PAYMENT_AFTER_MS too (`unconfirmed`, a reason only). Found: UPDATE chain_tx (UNIQUE: a hash
-\* another row holds throws, and this payment is looked at again next pass).
+\* The hashes already claimed, then chain.find(from, to, units, from_block): transfers mined in from_block or later,
+\* oldest first, the first one not claimed. None: the payment stays open, past LOST_PAYMENT_AFTER_MS too (`unconfirmed`, a
+\* reason only). Found: UPDATE chain_tx WHERE chain_tx IS NULL (UNIQUE: a hash another row holds throws; a hash this row
+\* got meanwhile updates nothing; either way this payment is looked at again next pass).
 Find(p) ==
   /\ pc[p] = "find"
   /\ LET r == job[p]
          claimed == {txOf[x] : x \in Rewards} \ {NULL}
-         found == {h \in Hashes : h > base[r] /\ chain[h].s = "mined" /\ h \notin claimed}
+         found == {h \in Hashes : chain[h].at >= base[r] /\ chain[h].s = "mined" /\ h \notin claimed}
      IN IF found = {}
         THEN /\ IF late[r] /\ FALSE THEN FailCAS(r) ELSE UNCHANGED pay                  \* fix: absence is not proof
              /\ Idle(p) /\ UNCHANGED txOf
-        ELSE LET h == CHOOSE h \in found : \A g \in found : h <= g IN
-             IF \E x \in Rewards : txOf[x] = h
+        ELSE LET h == CHOOSE h \in found : \A g \in found : chain[h].at <= chain[g].at IN
+             IF txOf[r] # NULL \/ \E x \in Rewards : txOf[x] = h
              THEN /\ Idle(p) /\ UNCHANGED <<txOf, pay>>
              ELSE /\ txOf' = [txOf EXCEPT ![r] = h] /\ hold' = [hold EXCEPT ![p] = h]
                   /\ Go(p, "receipt") /\ UNCHANGED <<job, pay>>
@@ -121,7 +126,8 @@ Tick(r) == /\ pay[r] # "none" /\ ~late[r] /\ late' = [late EXCEPT ![r] = TRUE]  
            /\ UNCHANGED <<intent, pay, txOf, base, chain, booked, pc, job, hold, snap>>
 \* A transfer the node took is mined (succeeds), reverts, or is dropped and never lands; any of them at any time.
 Land(h) == /\ h \in Hashes /\ chain[h].s = "pending"
-           /\ \E s \in {"mined", "reverted", "dropped"} : chain' = [chain EXCEPT ![h].s = s]
+           /\ \E s \in {"mined", "reverted", "dropped"} :
+                chain' = [chain EXCEPT ![h].s = s, ![h].at = IF s = "mined" THEN Tip + 1 ELSE 0]
            /\ UNCHANGED <<intent, pay, txOf, base, late, booked, pc, job, hold, snap>>
 
 Next == \/ \E p \in Procs : \/ SendRefused(p) \/ SendTaken(p) \/ WriteHash(p) \/ Find(p) \/ Receipt(p)
@@ -143,4 +149,7 @@ OneTransferOneReward == \A r, x \in Rewards : (r # x /\ intent[r] = "paid" /\ in
 \* Each booking is of a transfer that succeeded, under one key per transfer.
 BookedOnAMinedTransfer == \A b \in booked : chain[b[1]].s = "mined"
 BookedOnce == \A b, c \in booked : b[1] = c[1] => b = c
+\* A reward reads paid, and a payment is booked, only on the transfer sent for that reward.
+PaidByItsOwnSend == \A r \in Rewards : intent[r] = "paid" => chain[txOf[r]].o = r
+BookedOnItsOwnSend == \A b \in booked : chain[b[1]].o = b[2]
 =============================================================================

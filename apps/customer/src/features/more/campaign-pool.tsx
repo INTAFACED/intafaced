@@ -6,6 +6,7 @@ import { useResource } from '../../shared/resource';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignPoolCopy } from './campaign-pool-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * A reward pool paying daily (CM-airdrop-campaigns-02, J-campaigns-13 #4 #5): its slice, the per-user cap and the minimum
@@ -21,14 +22,17 @@ export function CampaignPool({ campaign, version }: { campaign: CampaignView; ve
     `pool-${campaign.id}-${version}`,
   );
   const when = useMemo(() => {
-    const format = new Intl.DateTimeFormat(renderedLocale, {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      timeZoneName: 'short',
-    });
+    const format = dateTimeFormatter(
+      {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return (iso: string) => format.format(new Date(iso));
   }, [renderedLocale]);
   if (board.resource.status === 'loading') {

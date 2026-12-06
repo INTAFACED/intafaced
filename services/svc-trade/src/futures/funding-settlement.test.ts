@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { parseAmount as amt, formatAmount } from '@intafaced/ledger-client';
 import { fundingAmount, notionalQuote, planFundingSettlement, summarizeFundingPlan } from './funding-settlement.js';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
+
+/**
+ * The key the tick actually posts: what the ledger's door books `leg.call` under. The planner's separate `leg.key`
+ * is a copy; a test that read it would pass while the posted key lost the payee id.
+ */
+const posted = (leg: { call: Parameters<typeof postRecipeRequest>[0] }): string => postRecipeRequest(leg.call).request.idempotencyKey;
 
 const pos = (positionId: string, side: 'long' | 'short', userId = A) => ({
   positionId,
@@ -29,7 +36,8 @@ describe('funding-settlement planner', () => {
       positions: [pos('L1', 'long'), pos('L2', 'long'), pos('S1', 'short', B), pos('S2', 'short', B)],
     });
     expect(legs).toHaveLength(4);
-    expect(new Set(legs.map((l) => l.recipe.idempotencyKey)).size).toBe(4);
+    expect(new Set(legs.map(posted)).size).toBe(4);
+    for (const l of legs) expect(l.key).toBe(posted(l));
   });
 
   it('the key does not depend on row order — a reordered book plans identically', () => {
@@ -40,7 +48,9 @@ describe('funding-settlement planner', () => {
     const forward = planFundingSettlement({ ...input, positions: [pos('L1', 'long'), pos('S1', 'short', B), pos('S2', 'short', B)] });
     const reversed = planFundingSettlement({ ...input, positions: [pos('S2', 'short', B), pos('S1', 'short', B), pos('L1', 'long')] });
 
-    expect(new Set(forward.map((l) => l.recipe.idempotencyKey))).toEqual(new Set(reversed.map((l) => l.recipe.idempotencyKey)));
+    expect(new Set(forward.map(posted))).toEqual(new Set(reversed.map(posted)));
+    // One posted key per leg, or a replay's "same keys" could be fewer payments than were planned.
+    expect(new Set(forward.map(posted)).size).toBe(forward.length);
   });
 
   it('refuses a plan whose legs would dedupe against each other', () => {
@@ -88,13 +98,11 @@ describe('funding-settlement planner', () => {
     });
     expect(first).toHaveLength(1);
     expect(afterOpen.length).toBeGreaterThan(first.length);
-    const firstKeys = new Set(first.map((l) => l.recipe.idempotencyKey));
-    const newKeys = afterOpen.map((l) => l.recipe.idempotencyKey).filter((k) => !firstKeys.has(k));
+    const firstKeys = new Set(first.map(posted));
+    const newKeys = afterOpen.map(posted).filter((k) => !firstKeys.has(k));
     expect(newKeys.length).toBeGreaterThan(0);
     // Original pair still present under the same key (replay-safe for that leg).
-    expect(firstKeys.has(afterOpen.find((l) => l.payerPositionId === 'L1' && l.payeePositionId === 'S1')!.recipe.idempotencyKey)).toBe(
-      true,
-    );
+    expect(firstKeys.has(posted(afterOpen.find((l) => l.payerPositionId === 'L1' && l.payeePositionId === 'S1')!))).toBe(true);
   });
 
   it('zero rate → no legs', () => {
@@ -154,7 +162,7 @@ describe('funding-settlement planner', () => {
     expect(legs[0]!.payerPositionId).toBe('plong');
     expect(legs[0]!.payeePositionId).toBe('pshort');
     expect(formatAmount(legs[0]!.amount)).toBe('5');
-    expect(legs[0]!.recipe.reason).toBe('futures.funding.paid');
+    expect(postRecipeRequest(legs[0]!.call).request.reason).toBe('futures.funding.paid');
     expect(summarizeFundingPlan(legs)).toContain('1 leg');
   });
 
@@ -232,5 +240,28 @@ describe('funding-settlement planner', () => {
         positions: [pos('L1', 'long'), pos('S1', 'short', B)],
       }),
     ).toThrow(expect.objectContaining({ code: 'trade.funding_rate_bound_unconfigured' }));
+  });
+
+  it('caps a payer share at its available margin pot and skips a zero-margin payer', () => {
+    // 1 BTC * 50k * 0.0001 = 5 USDT owed per long; L1 has 10, L2 has 2 (capped), L3 has 0 (skipped).
+    const legs = planFundingSettlement({
+      periodId: 'm1:margin-cap',
+      marketId: 'm1',
+      rate: '0.0001',
+      maxAbsRate: '1',
+      positions: [
+        { ...pos('L1', 'long'), margin: amt('10') },
+        { ...pos('L2', 'long'), margin: amt('2') },
+        { ...pos('L3', 'long'), margin: 0n },
+        { ...pos('S1', 'short', B), size: amt('2') },
+        { ...pos('S2', 'short', B), size: amt('1') },
+      ],
+    });
+    const sumFor = (payerId: string) => legs.filter((l) => l.payerPositionId === payerId).reduce((a, l) => a + l.amount, 0n);
+    expect(formatAmount(sumFor('L1'))).toBe('5');
+    expect(formatAmount(sumFor('L2'))).toBe('2');
+    expect(sumFor('L3')).toBe(0n);
+    const totalPaid = legs.reduce((a, l) => a + l.amount, 0n);
+    expect(formatAmount(totalPaid)).toBe('7');
   });
 });

@@ -4,14 +4,13 @@
  * `../VenueKit.tsx`, drawn only from the kit; the words and the logic are VenueKit's own, imported from it.
  */
 import { useEffect, type ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
-import { WalletProvider, usePolled, useWallet } from '../../../protocol';
-import type { MaybeKnown, VenueOrder } from '../../venue-api';
+import { WalletProvider, usePolled } from '../../../protocol';
+import type { LiquidationPrice, MaybeKnown, VenueOrder } from '../../venue-api';
 import type { VenueMode } from '../../use-venue-mode';
 import { venueCopy } from '../venue-copy';
 import { VENUE_POLL_MS } from '../poll';
-import { SETTLED_STATUSES, outcomeText, useAsOfText, useVenueApi, word } from '../venue-words';
+import { SETTLED_STATUSES, outcomeText, unknownText, useAsOfText, useVenueApi, word } from '../venue-words';
 import type { ActionResult } from '../VenueKit';
 
 /** The TEST label every venue figure carries while the venue is a TEST one. */
@@ -25,10 +24,19 @@ export function TestMark({ test }: { test: boolean }) {
   );
 }
 
-/** A figure the venue may not publish: its value, or "not known", never 0. */
-export function Known({ value, render = (v) => displayAmount(v) }: { value: MaybeKnown<string>; render?: (v: string) => ReactNode }) {
+/**
+ * A figure the venue may not publish: its value, or "not known", never 0; a liquidation price the venue gives none of
+ * says so in words (`unknownText`, as VenueKit's `Known`).
+ */
+export function Known({
+  value,
+  render = (v) => displayAmount(v),
+}: {
+  value: MaybeKnown<string> | LiquidationPrice;
+  render?: (v: string) => ReactNode;
+}) {
   const { t } = venueCopy.useCopy();
-  return <>{value.known ? render(value.value) : t('Not known')}</>;
+  return <>{value.known ? render(value.value) : unknownText(t, value)}</>;
 }
 
 export function AsOfLine({ asOf }: { asOf: string | null }) {
@@ -49,59 +57,6 @@ export function VenueFrame({ mode, children }: { mode: Extract<VenueMode, { mode
     <WalletProvider chainId={chainId} scope="venue-desk">
       {children}
     </WalletProvider>
-  );
-}
-
-/** Connect, the connected address and network, and the switch when the wallet is on another network. */
-export function WalletBar() {
-  const { t } = venueCopy.useCopy();
-  const wallet = useWallet();
-  return (
-    <section className="lt-stack" aria-label={t('Your wallet')} data-testid="venue-wallet">
-      <h2>{t('Your wallet')}</h2>
-      {wallet.status === 'connected' && wallet.address ? (
-        <>
-          <dl className="lt-kv">
-            <div>
-              <dt>{t('Connected address')}</dt>
-              <dd className="lt-mono" data-testid="venue-wallet-address">
-                {wallet.address.toLowerCase()}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('Network')}</dt>
-              <dd className="lt-mono">{wallet.chainId ?? ''}</dd>
-            </div>
-          </dl>
-          {wallet.guard && !wallet.guard.ok ? (
-            <p role="alert">
-              {t('Wrong network', { observed: String(wallet.guard.observed ?? ''), configured: String(wallet.guard.configured) })}{' '}
-              <Button onClick={() => void wallet.switchNetwork()}>{t('Switch network')}</Button>
-            </p>
-          ) : null}
-          <div className="lt-actions">
-            <Button tone="secondary" onClick={wallet.disconnect}>
-              {t('Disconnect')}
-            </Button>
-          </div>
-        </>
-      ) : wallet.wallets.length === 0 ? (
-        <p className="lt-hint">{t('No wallet')}</p>
-      ) : (
-        <div className="lt-actions">
-          {wallet.wallets.map((entry) => (
-            <Button key={entry.info.uuid} disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
-              {t('Connect wallet', { name: entry.info.name })}
-            </Button>
-          ))}
-        </div>
-      )}
-      {wallet.problem ? (
-        <p className="lt-refusal" role="alert">
-          {wallet.problem}
-        </p>
-      ) : null}
-    </section>
   );
 }
 
@@ -140,12 +95,23 @@ export function ReadBack({
   );
 }
 
-export function OutcomeLine({ result, owner, venueId }: { result: ActionResult | null; owner: string | null; venueId?: string }) {
+export function OutcomeLine({
+  result,
+  owner,
+  venueId,
+  approval,
+}: {
+  result: ActionResult | null;
+  owner: string | null;
+  venueId?: string;
+  /** The result is the builder fee approval asked before an order, whose `confirm` button sends it. */
+  approval?: { confirm?: string };
+}) {
   const { t } = venueCopy.useCopy();
   if (!result) return null;
   return (
-    <div role="status" data-testid="venue-outcome">
-      <p>{outcomeText(t, result)}</p>
+    <div role="status" data-testid="venue-outcome" data-code={result.kind === 'refused' ? (result.code ?? '') : undefined}>
+      <p>{outcomeText(t, result, approval)}</p>
       {result.kind === 'unknown' && result.clientOrderId && owner ? (
         <ReadBack owner={owner} clientOrderId={result.clientOrderId} {...(venueId ? { venueId } : {})} />
       ) : null}

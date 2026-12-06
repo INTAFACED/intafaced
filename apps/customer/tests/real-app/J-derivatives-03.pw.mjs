@@ -7,6 +7,8 @@ import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
   openVenueDesk,
+  otherTraderKey,
+  otherTraderRun,
   sameDecimal,
   testDeposit,
   testVenue,
@@ -106,7 +108,8 @@ const row = (page) => page.getByTestId('venue-positions').locator(`tr[data-symbo
 async function openLong(page, size, extra = async () => {}) {
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-  await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
   await ticket.getByRole('textbox', { name: 'Size (ETH)' }).fill(size);
   await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill('3100');
   await extra(ticket);
@@ -191,14 +194,13 @@ test(`${J} #1 sets a stop loss and a take profit for the whole position: both re
   await dialog.getByRole('button', { name: 'Take profit', exact: true }).click();
   await dialog.getByRole('button', { name: 'Mark', exact: true }).click();
   await expect(dialog.getByTestId('protection-where')).toHaveText(VENUE_LABEL);
-  const tp = await armOnVenue(page, dialog, 'Take profit', 'Mark', [
-    ['Size to close', '1'],
-    ['Trigger price', '3100'],
-  ]);
-  const sl = await armOnVenue(page, dialog, 'Stop loss', 'Mark', [
-    ['Size to close', '1'],
-    ['Trigger price', '2900'],
-  ]);
+  // For the whole position with no size typed: the size to close starts as the position's own size.
+  const sizeBox = dialog.getByRole('textbox', { name: 'Size to close', exact: true });
+  await expect.poll(async () => sameDecimal(await sizeBox.inputValue(), '1')).toBe(true);
+  await expect(dialog.getByTestId('protection-covers')).toHaveText('Closes the whole position');
+  const tp = await armOnVenue(page, dialog, 'Take profit', 'Mark', [['Trigger price', '3100']]);
+  await expect.poll(async () => sameDecimal(await sizeBox.inputValue(), '1')).toBe(true);
+  const sl = await armOnVenue(page, dialog, 'Stop loss', 'Mark', [['Trigger price', '2900']]);
   expect(tp).toMatchObject({ kind: 'take_profit', side: 'sell', quantity: '1', triggerPrice: '3100', triggerSource: 'mark' });
   expect(sl).toMatchObject({ kind: 'stop_loss', side: 'sell', quantity: '1', triggerPrice: '2900', triggerSource: 'mark' });
 
@@ -280,41 +282,132 @@ test(`${J} #3 sets a part take profit: the size it covers and the remainder show
 
 test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entry opens, then they arm on the filled size`, async ({
   page,
+  stepPicture,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const { owner } = await desk(page);
+  await setMark(MARK);
+  await ladderAt(MARK);
   const before = await positionOf(owner);
-  const sheet = await openLong(page, '0.5', async (ticket) => {
-    await ticket.getByRole('textbox', { name: 'Take profit (optional)' }).fill('3200');
-    await ticket.getByRole('textbox', { name: 'Stop loss (optional)' }).fill('2850');
-  });
-  // The entry opened first; then the person signs the two protections, attached to it, in their wallet.
+  const earlier = new Set((await openOrders(owner)).map((o) => o.venueOrderId));
+  // A limit long of 0.8 at 3000, between the TEST ladder's best bid (2999) and best ask (3001), so it rests unfilled,
+  // with a take profit at 3200 and a stop loss at 2850 attached to it.
+  const ticket = page.getByTestId('venue-ticket');
+  await ticket.getByRole('button', { name: 'Long', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Limit', exact: true }).click();
+  await ticket.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill('0.8');
+  await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('3000');
+  await ticket.getByRole('textbox', { name: 'Take profit (optional)', exact: true }).fill('3200');
+  await ticket.getByRole('textbox', { name: 'Stop loss (optional)', exact: true }).fill('2850');
+  await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
+  const sheet = page.getByTestId('venue-review');
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+  await continueInWallet(page);
+  // The entry opens on the venue, resting: nothing has filled, the position is as it was.
+  await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
+  // Then the person signs the two protections, attached to the resting entry, in their wallet.
   await continueInWallet(page);
   await continueInWallet(page);
-  await expect(sheet.getByTestId('venue-attached')).toHaveText('Take profit and stop loss set on the 0.5 this order filled', {
-    timeout: 15_000,
-  });
-  const after = await positionOf(owner);
-  expect(fromUnits(toUnits(after.size))).toBe(fromUnits(toUnits(before.size) + toUnits('0.5')));
-  // On the venue: two trigger orders attached to the entry, each sized to what it filled.
-  const { id: venueId } = await venueInfo();
-  const attached = (await openOrders(owner)).filter((o) => o.parentClientOrderId);
-  expect(attached.map((o) => [o.trigger.role, o.trigger.price]).sort()).toEqual([
-    ['stop_loss', '2850'],
-    ['take_profit', '3200'],
+  await expect(sheet.getByTestId('venue-attached')).toHaveText(
+    'Take profit and stop loss attached to this order: the venue arms them on what it fills',
+    { timeout: 15_000 },
+  );
+  const attached = (await openOrders(owner)).filter((o) => !earlier.has(o.venueOrderId) && o.parentClientOrderId);
+  expect(attached.map((o) => [o.trigger.role, o.trigger.price, o.trigger.state]).sort()).toEqual([
+    ['stop_loss', '2850', 'waiting'],
+    ['take_profit', '3200', 'waiting'],
   ]);
   const entryCloid = attached[0].parentClientOrderId;
-  expect(attached.every((o) => o.parentClientOrderId === entryCloid && sameDecimal(o.amount, '0.5'))).toBe(true);
-  const entry = (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: entryCloid })).value;
-  expect(entry).toMatchObject({ status: 'filled', reduceOnly: false, side: 'buy' });
-  expect(sameDecimal(entry.filled, '0.5')).toBe(true);
+  expect(attached.every((o) => o.parentClientOrderId === entryCloid)).toBe(true);
+  const entryOf = async () => (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: entryCloid })).value;
+  const resting = await entryOf();
+  expect(resting).toMatchObject({ status: 'open', reduceOnly: false, side: 'buy', price: '3000' });
+  expect(sameDecimal(resting.filled, '0')).toBe(true);
+  expect(sameDecimal((await positionOf(owner)).size, before.size)).toBe(true);
+  await sheet.getByRole('button', { name: 'Back', exact: true }).click();
+
+  // A second funded TEST wallet sells 0.5 into the resting bid at 3000: the entry fills 0.5 of its 0.8.
+  const seller = `j-derivatives-03-4-seller-${randomBytes(4).toString('hex')}`;
+  const sellerAddress = otherTraderKey(seller).address.toLowerCase();
+  const { chainId } = await venueInfo();
+  expect(await testDeposit(sellerAddress, 'USDC', '3000', `${chainId}:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  await otherTraderRun(seller, { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 50_000, marginMode: 'isolated' });
+  await otherTraderRun(seller, {
+    kind: 'place_order',
+    symbol: SYMBOL,
+    side: 'sell',
+    type: 'limit',
+    amount: '0.5',
+    price: '3000',
+    timeInForce: 'IOC',
+    reduceOnly: false,
+    clientOrderKey: `order:${sellerAddress}:${seller}:sell`,
+  });
+  const part = await until(entryOf, (o) => o && toUnits(o.filled) > 0n, 'the resting entry filled from the second TEST wallet');
+  expect(part.status).toBe('partially_filled');
+  expect(sameDecimal(part.filled, '0.5')).toBe(true);
+  expect(fromUnits(toUnits((await positionOf(owner)).size))).toBe(fromUnits(toUnits(before.size) + toUnits('0.5')));
+  // On the venue: the two trigger orders attached to the entry, armed on the 0.5 it filled, not the 0.8 it asked.
+  const armed = (await openOrders(owner)).filter((o) => o.parentClientOrderId === entryCloid && o.trigger);
+  expect(armed.map((o) => [o.trigger.role, o.trigger.price, o.trigger.state, o.reduceOnly]).sort()).toEqual([
+    ['stop_loss', '2850', 'waiting', true],
+    ['take_profit', '3200', 'waiting', true],
+  ]);
+  expect(armed.every((o) => sameDecimal(o.amount, part.filled))).toBe(true);
   // Ours read the same: attached to the entry, on the filled size.
   const ours = (await protections(owner)).filter((p) => p.parentClientOrderId === entryCloid);
   expect(ours.map((p) => [p.kind, p.status, p.quantity]).sort()).toEqual([
     ['stop_loss', 'armed', '0.5'],
     ['take_profit', 'armed', '0.5'],
   ]);
-  expect(venueId).toBeTruthy();
+
+  // The person cancels the 0.3 still resting from Open orders; the exits stay armed on the 0.5 it filled.
+  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
+  const entryRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${entryCloid}"]`);
+  await expect(entryRow).toBeVisible({ timeout: 20_000 });
+  await entryRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await continueInWallet(page);
+  const ended = await until(entryOf, (o) => o?.status === 'canceled', 'the rest of the entry cancelled');
+  expect(sameDecimal(ended.filled, '0.5')).toBe(true);
+  const kept = (await protections(owner)).filter((p) => p.parentClientOrderId === entryCloid);
+  expect(kept.map((p) => [p.kind, p.status, p.quantity]).sort()).toEqual([
+    ['stop_loss', 'armed', '0.5'],
+    ['take_profit', 'armed', '0.5'],
+  ]);
+
+  // The position's row reads the filled size, and its exit orders show both armed on the filled 0.5.
+  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Positions', exact: true }).click();
+  await expect
+    .poll(
+      async () => sameDecimal(await row(page).locator('[data-cell="size"]').innerText(), fromUnits(toUnits(before.size) + toUnits('0.5'))),
+      {
+        timeout: 20_000,
+      },
+    )
+    .toBe(true);
+  const dialog = await protect(page);
+  for (const p of kept) {
+    const li = item(dialog, p.clientOrderId);
+    await expect(li).toHaveAttribute('data-rests-on', 'venue');
+    await expect(li).toContainText(`${p.kind === 'take_profit' ? 'Take profit' : 'Stop loss'} for 0.5: Armed`);
+    await expect(li).toContainText(`triggers at ${p.kind === 'take_profit' ? '3200' : '2850'}, judged on the mark price`);
+  }
+  // The list also holds the earlier steps' exit orders, so the dialog is taller than the window: the later of the two
+  // 0.5 entries is brought to the end of what shows, and the dialog's title and both entries are on screen together
+  // (issue 12261: a sheet scrolled inside its own box had carried its title out of sight).
+  const [first, second] = kept.map((p) => item(dialog, p.clientOrderId));
+  const firstComesFirst = await first.evaluate(
+    (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING),
+    await second.elementHandle(),
+  );
+  await (firstComesFirst ? second : first).evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await expect(dialog.getByRole('heading', { level: 2, name: `Exit orders for ${SYMBOL}`, exact: true })).toBeInViewport({ ratio: 1 });
+  // Whole to the pixel: a sub-pixel of the scroll box's rounding (ratio 0.9977 on run 46741960322) is not a cut entry.
+  await expect(first).toBeInViewport({ ratio: 0.99 });
+  await expect(second).toBeInViewport({ ratio: 0.99 });
+  await stepPicture();
 });
 
 test(`${J} #5 places a stop market, a stop limit and a trailing stop with a trigger source: the venue's kinds rest there, the trailing stop and the index run on our engine under the agent permission, labelled so; a field a kind does not take and an exit that would enlarge are refused`, async ({
@@ -644,7 +737,8 @@ test(`${J} #8 uses reduce-only and a linked take profit and stop loss: reduce-on
   const ticket = page.getByTestId('venue-ticket');
   const reduce = async (size) => {
     await ticket.getByRole('button', { name: 'Short', exact: true }).click();
-    await ticket.getByRole('button', { name: 'Market', exact: true }).click();
+    await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+    await ticket.getByRole('option', { name: 'Market', exact: true }).click();
     await ticket.getByRole('textbox', { name: 'Size (ETH)' }).fill(size);
     await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)' }).fill('2900');
     // A reduce-only exit carries no take profit or stop loss of its own.

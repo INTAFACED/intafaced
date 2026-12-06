@@ -15,7 +15,7 @@ service-kit = { path = "../service-kit" }
 hmac = "0.12"
 sha2 = "0.10"
 base64 = "0.22"
-ed25519-dalek = { version = "2", features = ["pkcs8"] }
+ed25519-dalek = { version = "3", features = ["pkcs8"] }
 getrandom = "0.3"
 postgres = "0.19"
 signal-hook = "0.3"

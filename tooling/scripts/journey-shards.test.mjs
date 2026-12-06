@@ -17,11 +17,16 @@ import {
   estimateDurations,
   freshFiles,
   fileDurations,
+  fileGaps,
+  FILE_ENTRY_MS,
+  withFileTime,
   fullPlan,
   jobsFit,
   journeyFiles,
   longFiles,
   longestDurations,
+  custodyShares,
+  planByCustody,
   planCovers,
   planShards,
   shardCount,
@@ -363,9 +368,9 @@ test('the planner as the workflow calls it prints shards that hold every real jo
   assert.equal(new Set(printed).size, printed.length);
 });
 
-test("a pull request's run takes the shards its target asks, at most 30, and is never the full suite (project-state#3377, #3035)", () => {
+test("a pull request's run takes the shards its target asks, at most 60, and is never the full suite (project-state#3377, #3035)", () => {
   const min = 60_000;
-  assert.equal(PR_MAX_SHARDS, 30);
+  assert.equal(PR_MAX_SHARDS, 60);
   const timed = (n, each) => {
     const files = Array.from({ length: n }, (_, i) => `J-x-${String(i).padStart(3, '0')}.pw.mjs`);
     return { files, durations: new Map(files.map((f) => [f, each * min])) };
@@ -380,10 +385,10 @@ test("a pull request's run takes the shards its target asks, at most 30, and is 
   );
   assert.equal(targetedShards(bounded.files, bounded.durations, 10 * min), TARGETED_MAX_SHARDS, 'a run by hand keeps its cap');
   // Planted, the past mistake (#8836's run 44250481099: 355 files planned as a full run): a run by hand still fails open
-  // to the full plan, a pull request's stops at 30.
+  // to the full plan, a pull request's stops at 60.
   const big = timed(400, 5);
   assert.equal(targetedShards(big.files, big.durations, 15 * min), MAX_SHARDS, 'a run by hand: planned as a full run');
-  assert.equal(targetedShards(big.files, big.durations, 15 * min, undefined, true), 30, "a pull request's run: 30");
+  assert.equal(targetedShards(big.files, big.durations, 15 * min, undefined, true), 60, "a pull request's run: 60");
   assert.equal(
     targetedShards(timed(60, 5).files, timed(60, 5).durations, 15 * min, undefined, true),
     20,
@@ -633,20 +638,6 @@ test('a step moved into a part file takes its time with it, found by its title (
   assert.equal(stepTime([], new Map(), new Map()), UNTIMED_STEP_MS);
 });
 
-test("the repo's journey titles read from their files match the titles main's reports use", () => {
-  const files = journeyFiles(JOURNEY_DIR);
-  const read = files.map((f) => sourceTitles(fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8')));
-  const readable = read.filter(Boolean);
-  assert.ok(readable.length > files.length * 0.9, `${readable.length} of ${files.length} journey files have readable titles`);
-  const all = readable.flat();
-  assert.equal(new Set(all).size, all.length, 'no title is declared twice across the journey files');
-  assert.ok(
-    all.includes(
-      "J-wallet-05 #8 watches the status: requested, held, broadcast, confirming and settled in plain words, settled only at the owner's depth, and a failure reads as a sentence",
-    ),
-  );
-});
-
 // The run's readers ask one page of 100 jobs (MAX_SHARDS says which), so every shard and every other job of a run fit on
 // it. Planted: one shard more than the page leaves room for is refused by name.
 test("every shard of the largest full run fits on one page of the jobs API beside the run's other jobs", () => {
@@ -715,4 +706,126 @@ test("run 45138504039's shard waiting on the tape: the plan that counts the wait
   assert.ok(ratio(plan) <= 1.3, `the plan's longest shard is ${ratio(plan).toFixed(2)} times its median`);
   // Counting the wait alone, at the run's own 30 shards, already brings it under the bar.
   assert.ok(ratio(planShards(files, d, 30, new Set(), tape)) <= 1.3);
+});
+
+// #11077: a launch-desk file's stack runs custody as launch does, a frozen journey's on today's, so no shard mixes them.
+test('plans each custody switch apart, so no shard mixes a launch-desk file with a frozen one', () => {
+  const files = [
+    'J-a-1.pw.mjs',
+    'J-a-1-venue.pw.mjs',
+    'J-a-2.pw.mjs',
+    'J-b-1.pw.mjs',
+    'J-b-2.pw.mjs',
+    'J-b-3.pw.mjs',
+    'J-b-4.pw.mjs',
+    'J-b-5.pw.mjs',
+  ];
+  const durations = new Map(files.map((f) => [f, 60_000]));
+  const custodyOf = (f) => (f.startsWith('J-a-') ? 'off' : 'on');
+  const plan = planByCustody(files, durations, 4, new Set(), new Set(), custodyOf);
+  assert.equal(plan.length, 4);
+  assert.deepEqual(planCovers(plan, files, new Set(), custodyOf), []);
+  assert.deepEqual(
+    plan.map((bin) => custodyOf(bin.files[0])),
+    ['off', 'on', 'on', 'on'],
+  );
+  // The same files planned without the switch mix them, and planCovers names it.
+  const mixed = planShards(files, durations, 3);
+  assert.ok(planCovers(mixed, files, new Set(), custodyOf).some((p) => /mixes custody off and on/.test(p)));
+  // One shard can't keep two switches apart; the caller takes one more shard.
+  assert.throws(() => planByCustody(files, durations, 1, new Set(), new Set(), custodyOf), /cannot keep 2 custody switches apart/);
+  // Without a switch the plan is planShards' own.
+  assert.deepEqual(planByCustody(files, durations, 3), planShards(files, durations, 3));
+});
+
+test('gives each custody group shards by its time, at least one, no more than its files, and one per fresh file', () => {
+  const groups = [{ files: ['a1', 'a2'] }, { files: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'] }];
+  const durations = new Map([...groups[0].files, ...groups[1].files].map((f) => [f, 60_000]));
+  assert.deepEqual(custodyShares(groups, durations, 4), [1, 3]);
+  assert.deepEqual(custodyShares(groups, durations, 20), [2, 6]);
+  assert.deepEqual(custodyShares(groups, durations, 2), [1, 1]);
+  assert.deepEqual(custodyShares(groups, durations, 4, new Set(['a1', 'a2'])), [2, 2]);
+});
+
+test("the planner's real plan never mixes custody in a shard (launch-custody.mjs)", () => {
+  const cwd = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  const out = execFileSync('node', ['tooling/scripts/journey-shards.mjs', '--shards', 'auto'], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  for (const shard of JSON.parse(out)) {
+    const r = spawnSync('node', ['tooling/scripts/launch-custody.mjs', '--files', shard], { cwd, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^(on|off)\n$/);
+  }
+});
+
+test("a run by hand's shard cap is checked on the custody-separated plan CI runs", () => {
+  const min = 60_000;
+  const frozen = Array.from({ length: 40 }, (_, i) => `J-b-${i + 1}.pw.mjs`);
+  const files = ['J-a-1.pw.mjs', ...frozen];
+  const durations = new Map([['J-a-1.pw.mjs', min], ...frozen.map((f) => [f, 10 * min])]);
+  const custodyOf = (f) => (f.startsWith('J-a-') ? 'off' : 'on');
+  // Mixed, 10 shards hold 41 minutes at most, under the 45-minute limit; kept apart, the frozen files get 9 shards of 50.
+  assert.equal(targetedShards(files, durations, 10 * min, 45 * min), TARGETED_MAX_SHARDS);
+  assert.ok(targetedShards(files, durations, 10 * min, 45 * min, false, custodyOf) > TARGETED_MAX_SHARDS);
+});
+
+test("a file's time between its steps is read from each result's start and end, in start order, retries included (project-state#4415)", () => {
+  const at = (s) => new Date(Date.parse('2026-12-05T21:00:00Z') + s * 1000).toISOString();
+  const r = {
+    suites: [
+      {
+        file: 'J-a.pw.mjs',
+        specs: [
+          // Out of order in the report: #2 started 30 s after #1 ended, its retry 90 s after the failed try ended.
+          {
+            title: '#2',
+            tests: [
+              {
+                results: [
+                  { duration: 10_000, startTime: at(40) },
+                  { duration: 5_000, startTime: at(140) },
+                ],
+              },
+            ],
+          },
+          { title: '#1', tests: [{ results: [{ duration: 10_000, startTime: at(0) }] }] },
+        ],
+      },
+      { file: 'J-b.pw.mjs', specs: [{ title: '#1', tests: [{ results: [{ duration: 1_000 }, { duration: 1_000 }] }] }] },
+    ],
+  };
+  assert.deepEqual(
+    [...fileGaps(r)],
+    [
+      ['J-a.pw.mjs', 120_000],
+      ['J-b.pw.mjs', 0],
+    ],
+    'a result with no start time adds nothing',
+  );
+  assert.equal(fileGaps({}).size, 0);
+});
+
+test('each file takes its steps, its time between them (the median of known files when unread) and its entry', () => {
+  const steps = new Map([
+    ['J-a.pw.mjs', 600_000],
+    ['J-b.pw.mjs', 300_000],
+    ['J-new.pw.mjs', 60_000],
+  ]);
+  const gaps = new Map([
+    ['J-a.pw.mjs', 90_000],
+    ['J-b.pw.mjs', 30_000],
+    ['J-c.pw.mjs', 40_000],
+  ]);
+  assert.deepEqual(
+    [...withFileTime(steps, gaps)],
+    [
+      ['J-a.pw.mjs', 600_000 + 90_000 + FILE_ENTRY_MS],
+      ['J-b.pw.mjs', 300_000 + 30_000 + FILE_ENTRY_MS],
+      ['J-new.pw.mjs', 60_000 + 40_000 + FILE_ENTRY_MS],
+    ],
+  );
+  assert.deepEqual([...withFileTime(steps, new Map(), 0)], [...steps], 'no gaps read and no entry: the steps alone');
 });

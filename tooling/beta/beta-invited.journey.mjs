@@ -37,7 +37,10 @@ const watch = argv.includes('--watch');
 const tool = (rel) => import(pathToFileURL(path.join(checkout, rel)).href);
 const gates = await tool('tooling/scripts/local-test-gates.mjs');
 const { planRestingBuy } = await tool('tooling/scripts/local-test-world.mjs');
-const { localEmailOutboxPath } = await tool('tooling/scripts/local-test-state.mjs');
+const { localEmailOutboxPath, stackCustodyOff } = await tool('tooling/scripts/local-test-state.mjs');
+// Custody off (the beta's stack, as launch runs it, #11019): our own order book is off, so the minute ends on the grant
+// being recorded, kept at the TEST partner, not on a TEST order on our own book.
+const custodyOff = stackCustodyOff();
 const { LOCAL_TEST_DEVICE_KEY } = await tool('tooling/scripts/local-test-device.mjs');
 
 const t0 = Date.now();
@@ -85,22 +88,26 @@ async function codeFor(email, purpose) {
   throw new Error(`no ${purpose} code for ${email} in the TEST outbox`);
 }
 
-/** Sign up as the page does (auth.signUpStart, the mailed code, auth.signUpConfirm), then request Full. */
+/** Sign up as the app does (a code to the address, then the details), then request Full. */
 async function signUpAndRequestFull(p) {
-  const start = await ctx.edge.mutate('identity', 'auth.signUpStart', {
-    channel: 'email',
+  const start = await ctx.edge.mutate('identity', 'auth.loginCodeRequest', { identifier: p.email });
+  if (!data(start)?.flowId) throw new Error(`loginCodeRequest refused: ${gates.refusalText(start)}`);
+  const code = await codeFor(p.email, 'signup-code');
+  const proved = await ctx.edge.mutate('identity', 'auth.loginWithCode', { flowId: data(start).flowId, code });
+  if (!data(proved)?.ticket) throw new Error(`loginWithCode refused: ${gates.refusalText(proved)}`);
+  const done = await ctx.edge.mutate('identity', 'auth.signUpFinish', {
+    flowId: data(proved).flowId,
+    ticket: data(proved).ticket,
     handle: p.handle,
     email: p.email,
     password: p.password,
+    legalName: 'TEST Invited Person',
     country: 'DE',
     usPerson: false,
     dateOfBirth: '1990-05-01',
     accountType: 'individual',
   });
-  if (!data(start)?.flowId) throw new Error(`signUpStart refused: ${gates.refusalText(start)}`);
-  const code = await codeFor(p.email, 'signup-code');
-  const done = await ctx.edge.mutate('identity', 'auth.signUpConfirm', { flowId: data(start).flowId, code });
-  if (!data(done)?.accessToken) throw new Error(`signUpConfirm refused: ${gates.refusalText(done)}`);
+  if (!data(done)?.accessToken) throw new Error(`signUpFinish refused: ${gates.refusalText(done)}`);
   p.userId = data(done).userId;
   p.token = data(done).accessToken;
   const kyc = await ctx.edge.mutate('identity', 'kyc.submit', { tier: 'full', jurisdiction: 'ZZ' }, data(done).accessToken);
@@ -170,7 +177,8 @@ const paths = {
 let mailbox = null;
 let stopLoop = null;
 if (watch) {
-  mailbox = serveMailbox(paths, 0);
+  // The invited flow as it runs once invites open: on the TEST wallet provider the mailbox refuses a new invitee (#11092).
+  mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
   await new Promise((r) => mailbox.once('listening', r));
   stopLoop = invitedLoop(paths, { script: path.join(HERE, 'beta-invited.mjs') }); // this branch's pass, before it is on main
 }
@@ -200,9 +208,17 @@ try {
   mark(`uninvited ${uninvited.email} signed up and requested Full`);
 
   let order = null;
+  const grantedNow = () => {
+    try {
+      return Boolean(JSON.parse(fs.readFileSync(paths.granted, 'utf8'))[invited.userId]);
+    } catch {
+      return false;
+    }
+  };
   for (;;) {
     const s = tierOf(invited);
-    if (s.full) {
+    if (s.full && custodyOff && grantedNow()) break;
+    if (s.full && !custodyOff) {
       order = await placeOrder(invited);
       if (order.ok) break;
     }
@@ -211,13 +227,24 @@ try {
   }
   const took = Math.round((Date.now() - requested) / 100) / 10;
   check(tierOf(invited).full, `invited: Full approved by the stack's TEST approvers, no operator step`);
-  check(
-    Boolean(order?.ok),
-    `invited: a TEST order placed ${took} s after the Full request (order ${order?.order ?? `refused: ${order?.status} ${order?.why}`})`,
-  );
+  if (custodyOff) check(grantedNow(), `invited: the TEST grant recorded ${took} s after the Full request (custody off: no own-book order)`);
+  else
+    check(
+      Boolean(order?.ok),
+      `invited: a TEST order placed ${took} s after the Full request (order ${order?.order ?? `refused: ${order?.status} ${order?.why}`})`,
+    );
   check(took <= 60, `invited: within a minute (${took} s)`);
   const granted = JSON.parse(fs.readFileSync(paths.granted, 'utf8'));
   check(granted[invited.userId]?.amount === GRANT.amount, `invited: ${GRANT.amount} TEST ${GRANT.asset} granted once`);
+  // The public front reads this and reloads the person's open app once, so it shows Full and the grant (#11217).
+  const changedFor = (p) => {
+    try {
+      return JSON.parse(fs.readFileSync(paths.changed, 'utf8')).tokens?.[viewerToken(p.access)] ?? null;
+    } catch {
+      return null;
+    }
+  };
+  check(Boolean(changedFor(invited)), 'invited: the approval and grant are recorded for the front, which reloads their open app');
   // Home and Money read the person's TEST partner account (#10632): the grant is held there, as their own bank reads it.
   let held = null;
   const own = await login(invited);
@@ -244,10 +271,13 @@ try {
   while (Date.now() - uninvitedAt < 65_000) await sleep(1_000);
   mark(`uninvited: waited ${Math.round((Date.now() - uninvitedAt) / 1000)} s after its Full request`);
   const u = tierOf(uninvited);
+  check(changedFor(uninvited) === null, 'uninvited: nothing recorded for the front');
   check(!u.full && u.pending, 'uninvited: Full still waits, nobody approved it');
   check(!granted[uninvited.userId], 'uninvited: no TEST funds');
-  const refused = await placeOrder(uninvited).catch((e) => ({ ok: false, why: e.message }));
-  check(!refused.ok, `uninvited: the same TEST order is refused (${refused.status ?? ''} ${refused.why ?? ''})`.trim());
+  if (!custodyOff) {
+    const refused = await placeOrder(uninvited).catch((e) => ({ ok: false, why: e.message }));
+    check(!refused.ok, `uninvited: the same TEST order is refused (${refused.status ?? ''} ${refused.why ?? ''})`.trim());
+  }
 } catch (err) {
   check(false, `stopped: ${err.message}`);
 } finally {

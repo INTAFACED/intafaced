@@ -545,7 +545,7 @@ test(`${J} #7 Casts a vote on an approval, weighted or ranked ballot: A ballot w
   await virtualAuthenticator(page);
   const walletKey = testWalletKey();
   const wallet = await installTestWallet(page, { chainId: 1, privateKey: walletKey });
-  const client = await api(who);
+  let client = await api(who);
   const detail = async (proposalId) => {
     const res = await client.get(`/api/token/trpc/getProposal${trpcInput({ proposalId })}`);
     expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
@@ -623,6 +623,8 @@ test(`${J} #7 Casts a vote on an approval, weighted or ranked ballot: A ballot w
 
   // I link this wallet through Security: its own signature, then a confirmation with my passkey.
   await addPasskey(page);
+  // Adding a first passkey ends the account's other sessions, so the test signs in again for its own reads.
+  client = await api(who);
   const methods = page.getByTestId('security__signin-methods');
   const walletsRow = methods.getByRole('listitem', { name: 'Wallets', exact: true });
   await walletsRow.getByRole('button', { name: 'Link a wallet' }).click();

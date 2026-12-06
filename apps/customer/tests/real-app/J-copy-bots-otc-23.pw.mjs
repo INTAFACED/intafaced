@@ -15,8 +15,9 @@ import {
   tool,
   toUnits,
 } from './stack.mjs';
-import { free, fundedTrader, held, openOrders, signIn, signUp } from './desk.mjs';
+import { free, fundedTrader, held, openOrders, signIn, signUp, verifyBasic } from './desk.mjs';
 import { bodyRows, tableIn } from './tables.mjs';
+import { botPass } from './job-pass.mjs';
 
 // J-copy-bots-otc-23, in the running app (docs/roadmap/journeys.json): work a large order slowly with TWAP, chase or
 // iceberg on /execution. One test per step, titled "J-copy-bots-otc-23 #<n>", run in order. The trader starts signed
@@ -95,7 +96,7 @@ test(`${J} #1 opens Execution: five tabs render, and a blocked tab names its dep
   for (const name of TABS) await expect(tabs.getByRole('tab', { name, exact: true })).toBeVisible();
 
   // The stack runs the slice scheduler, so the algo form is open; Routing is blocked and says on what.
-  await expect(page.getByText('Scheduler running')).toBeVisible();
+  await expect(page.getByText('Scheduling active')).toBeVisible();
   await tabs.getByRole('tab', { name: 'Routing', exact: true }).click();
   const caps = tableIn(page, 'Capabilities');
   await expect(caps.getByText('Blocked').first()).toBeVisible();
@@ -137,13 +138,7 @@ test(`${J} #2 creates a TWAP below the owner's tier: refused as tier insufficien
   test.setTimeout(300_000);
   // Verified at basic, funded; the TEST bot verification level is full.
   const basic = await signUp(page, 'jeb');
-  await page.goto('/verification');
-  await page.getByLabel('Level to request').selectOption({ label: 'Basic' });
-  await page.getByLabel('Country code').fill('DE');
-  await page.getByRole('button', { name: 'Review request' }).click();
-  await page.getByRole('button', { name: 'Submit this request' }).click();
-  await expect(page.getByText('Your reviewed request')).toBeVisible();
-  tool('local-test-gates.mjs', 'verify');
+  await verifyBasic(basic);
   fund(basic.email, 'USDT', '1000');
   await signOutBrowser(page.context());
   await signIn(page, basic);
@@ -154,8 +149,9 @@ test(`${J} #2 creates a TWAP below the owner's tier: refused as tier insufficien
   await page.getByRole('button', { name: 'Review schedule' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Create schedule' }).click();
   const refused = await answer;
-  expect(refused.status()).toBe(403);
-  expect(codeOf(await refused.json())).toBe('trade.bots_verification_insufficient');
+  const refusal = await refused.json();
+  expect(refused.status(), JSON.stringify(refusal).slice(0, 300)).toBe(403);
+  expect(codeOf(refusal)).toBe('trade.bots_verification_insufficient');
   await expect(page.getByText('trade.bots_verification_insufficient', { exact: true })).toBeVisible();
 
   // Nothing was written or held: the service lists no schedule for this account, and the ledger is as it was.
@@ -172,7 +168,7 @@ test(`${J} #2 creates a TWAP below the owner's tier: refused as tier insufficien
     await signOutBrowser(page.context());
     await signIn(page, trader);
     await page.goto('/execution');
-    await expect(page.getByText('Scheduler off: new schedules will not slice')).toBeVisible();
+    await expect(page.getByText('Scheduling paused: new schedules will not run')).toBeVisible();
     await fillSchedule(page, { total: '0.002', seconds: 120, every: 30 });
     await expect(form(page).locator('[data-code="trade.algo_jobs_disabled"]')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Review schedule' })).toBeDisabled();
@@ -200,7 +196,7 @@ test(`${J} #2 creates a TWAP below the owner's tier: refused as tier insufficien
 test(`${J} #3 creates a TWAP with random size on, a fixed seed and a trigger price: slice sizes sum to the total to the decimal, a restart gives the same sizes, and the parent waits for the trigger`, async ({
   page,
 }) => {
-  // It watches one whole slice interval pass while the schedule waits, then restarts the trade service.
+  // It runs one whole scheduler pass while the schedule waits, then restarts the trade service.
   test.setTimeout(180_000);
   const trader = state('trader');
   await signIn(page, trader);
@@ -248,8 +244,13 @@ test(`${J} #3 creates a TWAP with random size on, a fixed seed and a trigger pri
   expect(await preview(2310)).toEqual(parent.plannedSliceQtys.map((q) => toUnits(q)));
   expect(await preview(2311)).not.toEqual(parent.plannedSliceQtys.map((q) => toUnits(q)));
 
-  // It waits: after more than one slice interval it is still active, awaiting the trigger, with no slice placed or missed.
-  await page.waitForTimeout(31_000);
+  // It waits: one whole scheduler pass ticks it and answers the trigger, ahead of whether its slice is due (an untriggered
+  // schedule's first slice is due at once), and it is still active, awaiting the trigger, with no slice placed or missed.
+  const pass = await botPass();
+  expect(
+    pass.algos.find((a) => a.id === id)?.result,
+    `the scheduler pass before the trigger: ${JSON.stringify(pass.algos).slice(0, 400)}`,
+  ).toEqual({ kind: 'idle', reason: 'awaiting_trigger' });
   const later = await parentOf(trader, id);
   expect(later.status).toBe('active');
   expect(later.awaitingTrigger).toBe(true);
@@ -303,9 +304,23 @@ test(`${J} #4 reviews, confirms and watches a TWAP run: partial fills; pause sto
   await expect(list.getByRole('button', { name: `Resume ${id}` })).toBeVisible({ timeout: 10_000 });
   const paused = await parentOf(trader, id);
   expect(paused.status).toBe('paused');
-  // Two intervals pass with no new child and no missed slice.
-  await page.waitForTimeout(31_000);
+  // The paused slice falls due: resume re-spaces only overdue slices (its end moves later only when the resume comes
+  // after the slice's due time), so the pause outlasts that due time, by its own value rather than a fixed span.
+  const dueIn = Date.parse(paused.nextDueAt) - Date.now() + 1_000;
+  // An expiry with no door yet: the TWAP engine keeps its parents in memory, so the TEST age door cannot move a paused
+  // slice's due time. The wait ends at that due time, at most one interval, not a fixed span.
+  if (dueIn > 0) await page.waitForTimeout(dueIn);
+  // With that slice due, two whole scheduler passes skip it (the scheduler ticks every active parent, so a parent left
+  // active would be in each pass's answer and take its due slice), and it takes no new child and no missed slice.
+  for (const n of [1, 2]) {
+    const pass = await botPass();
+    expect(
+      pass.algos.map((a) => a.id),
+      `scheduler pass ${n} after the pause: ${JSON.stringify(pass.algos).slice(0, 400)}`,
+    ).not.toContain(id);
+  }
   const stillPaused = await parentOf(trader, id);
+  expect(stillPaused.status).toBe('paused');
   expect(stillPaused.children).toEqual(paused.children);
   expect(stillPaused.misses).toEqual(paused.misses);
 
@@ -736,9 +751,7 @@ test(`${J} #6 places an iceberg with the display quantity equal to the total: re
 
     // The live venue door stays off while its port is unset, and says so.
     await expect(box.getByRole('button', { name: 'Send to a live venue' })).toBeDisabled();
-    await expect(
-      box.getByText('Sending an iceberg to a live venue needs an authorised venue submit port. It is switched off in this build.'),
-    ).toBeVisible();
+    await expect(box.getByText('Sending an iceberg to a live venue needs an authorised venue submit port.')).toBeVisible();
   } finally {
     await me.delete(`/api/v1/orders/${order.id}`);
   }
@@ -989,7 +1002,9 @@ test(`${J} #8 opens the algo list and blotter and cancels with one child failing
       // The status word, and the partial-misses badge exactly when the service's counts call for it.
       const partial = progress.missesRecorded > 0 && progress.childrenEmitted < parent.slicesPlanned;
       expect((await text('Status')).replace(/\s+/g, ' ')).toBe(
-        partial ? `${STATUS_WORD[progress.status]} Partial: ${progress.missesRecorded} misses` : STATUS_WORD[progress.status],
+        partial
+          ? `${STATUS_WORD[progress.status]} Partial: ${progress.missesRecorded} ${progress.missesRecorded === 1 ? 'miss' : 'misses'}`
+          : STATUS_WORD[progress.status],
       );
       const next = await text('Next slice');
       // A schedule that is not running has no next slice: the cell draws its blank as a dash.
@@ -1195,9 +1210,7 @@ test(`${J} #10 with the venue-submit port unset, opens the iceberg live door: th
   const door = box.getByRole('button', { name: 'Send to a live venue' });
   await expect(door).toBeVisible();
   await expect(door).toBeDisabled();
-  await expect(
-    box.getByText('Sending an iceberg to a live venue needs an authorised venue submit port. It is switched off in this build.'),
-  ).toBeVisible();
+  await expect(box.getByText('Sending an iceberg to a live venue needs an authorised venue submit port.')).toBeVisible();
   // Pressing it anyway sends nothing: the browser drops a click on a disabled button, and the page has no other route.
   await door.click({ force: true });
   await page.waitForTimeout(2_000);

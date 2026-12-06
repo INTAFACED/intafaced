@@ -24,9 +24,6 @@
 .public-signin {
   white-space: nowrap;
 }
-.public-header .brand-compact {
-  display: none;
-}
 .public-menu {
   display: none;
   position: relative;
@@ -154,17 +151,21 @@
 .home-detail-list p {
   color: var(--color-muted);
 }
+/* The footer stands inside the app's main when a signed-in person reads a public page (issue 13990): the kit's roles only.
+   It stands off whatever the room ends with by the kit's section gap: the frame owns that gap, so no
+   room keeps its own list. A room's own bottom margin collapses into it, so a room that already stands off keeps its gap. */
 .public-footer {
+  margin-block-start: var(--lit-gap-section);
   padding: var(--if-space-8) max(var(--if-space-7), calc((100vw - 1224px) / 2));
   display: flex;
   align-items: center;
   gap: var(--if-space-10);
-  border-top: 1px solid var(--color-divider);
-  color: var(--color-muted);
-  font-size: var(--if-text-xs);
+  border-block-start: 1px solid var(--lit-line-strong);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
 }
 .public-footer .brand {
-  color: var(--color-text);
+  color: var(--lit-text-1);
 }
 .public-footer div {
   display: flex;
@@ -185,7 +186,7 @@
 .auth-story-mark {
   display: block;
   margin-block-end: var(--if-space-8);
-  color: var(--if-text);
+  color: var(--lit-text-1);
 }
 .auth-story .eyebrow {
   font-size: var(--if-text-xs);
@@ -272,12 +273,6 @@
     flex-wrap: wrap;
     row-gap: var(--if-space-2-5);
     padding-block: var(--if-space-2-5);
-  }
-  .public-header .brand-full {
-    display: none;
-  }
-  .public-header .brand-compact {
-    display: block;
   }
   .public-header > nav {
     display: none;

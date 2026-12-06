@@ -19,6 +19,7 @@ import {
 } from './maintenance-ladder.js';
 import { DEFAULT_FUTURES_LADDER_POLICY } from './ladder-policy.test-harness.js';
 import type { LiquidationPosition } from './liquidation-planner.js';
+import { callKey } from './close-calls.js';
 
 /**
  * 1 500–2 000 fast-check runs. Five local runs peaked at 346 ms on
@@ -375,7 +376,7 @@ describe('planLadderLiquidation', () => {
     expect(decision.reason).toBe('ladder_partial');
     expect(decision.residualRelease).toBe(0n);
     expect(decision.marginRemaining).toBe(position().margin - decision.fromMargin);
-    expect(decision.recipes.map((r) => r.reason)).toEqual(['futures.loss.realized']);
+    expect(decision.calls.map((c) => c.recipe)).toEqual(['futuresRealizeLoss']);
   });
 
   it('releases residual margin only on a rung that closes the position', () => {
@@ -424,9 +425,9 @@ describe('planLadderLiquidation', () => {
     // liquidationId re-used across rungs would otherwise ledger-dedupe and
     // leave margin stranded while size shrinks. Full close keeps `:loss` alone.
     if (decision.closesPosition) {
-      expect(decision.recipes[0]!.idempotencyKey).toBe('futures.loss:liq:pos-1:2026-08-08T00:00:loss');
+      expect(callKey(decision.calls[0]!)).toBe('futures.loss:liq:pos-1:2026-08-08T00:00:loss');
     } else {
-      expect(decision.recipes[0]!.idempotencyKey).toBe(
+      expect(callKey(decision.calls[0]!)).toBe(
         `futures.loss:liq:pos-1:2026-08-08T00:00:loss:partial:${formatAmount(decision.sizeClosed)}:${formatAmount(position().size)}`,
       );
     }
@@ -438,7 +439,7 @@ describe('planLadderLiquidation', () => {
       policy: WIDE_POLICY,
     });
     if (!replay.liquidate) throw new Error('expected replay rung');
-    expect(replay.recipes[0]!.idempotencyKey).toBe(decision.recipes[0]!.idempotencyKey);
+    expect(callKey(replay.calls[0]!)).toBe(callKey(decision.calls[0]!));
   });
 
   it('summarises a skip and a rung distinguishably', () => {

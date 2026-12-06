@@ -250,7 +250,8 @@ contract IsolatedLendingMarket {
     }
 
     function _debtToShares(uint256 debt) private view returns (uint256) {
-        if (totalDebtShares == 0 || borrowIndex == WAD) return debt;
+        // Scaled even when no shares are left: borrowIndex keeps the interest it accrued, so an
+        // unscaled share would owe borrowIndex/WAD times the debt it was minted for.
         return (debt * WAD) / borrowIndex;
     }
 

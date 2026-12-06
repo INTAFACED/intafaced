@@ -210,6 +210,9 @@ const addressTxRowSchema = z.object({
   transfers: z.array(
     z.object({
       token: tokenSchema.omit({ name: true }),
+      /** The transfer's own parties, as its Transfer event names them (a token transfer's transaction is sent to the token). */
+      from: z.string(),
+      to: z.string(),
       /** Raw base units, decimal string. */
       amount: z.string(),
       direction: z.enum(['in', 'out', 'self']),

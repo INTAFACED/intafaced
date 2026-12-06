@@ -8,7 +8,7 @@
  * header (`Bearer undefined`, a caller's `githubToken()` with no token) is dropped.
  */
 import { execFile } from 'node:child_process';
-import { BUDGET_TITLE, isBudgetResponse, resetWait, waitLine } from './api-budget.mjs';
+import { afterReset } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 
 const API = 'https://api.github.com/';
@@ -26,20 +26,29 @@ function tokenOf(headers = {}) {
   return t && t !== 'undefined' && t !== 'null' ? t : null;
 }
 
+/** How long a read waits before each new try of a GitHub server error (5xx): two more tries, then its answer stands. */
+export const SERVER_ERROR_WAITS_MS = [2_000, 6_000];
+
 /**
- * One call. When GitHub answers that the hourly budget is spent and the step allows a wait (api-budget.mjs resetWait,
- * API_BUDGET_WAIT_MIN), it waits for the reset and asks once more; that answer is returned as it is, so a caller still
- * fails closed on a budget that stays spent or a reset too far off.
+ * One call. A read (GET or HEAD) that GitHub answers with a server error (5xx: its own 502 Bad Gateway) is asked again
+ * after each wait in `waits`, so one passing outage on one of a script's many reads does not turn its check red
+ * (project-state#2548: the merge seal on two PRs, 30 Nov). A write is never asked twice: its 5xx may have landed. When
+ * GitHub answers that the hourly budget is spent and the step allows a wait (api-budget.mjs resetWait,
+ * API_BUDGET_WAIT_MIN), it waits for the reset and asks once more. Either way the last answer is returned as it is, so a
+ * caller still fails closed on an outage or a budget that stays, or a reset too far off.
  */
-export async function githubFetch(url, init = {}, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now } = {}) {
-  const res = await fetchOnce(url, init);
-  if (!isBudgetResponse(res)) return res;
-  const reset = res.headers.get('x-ratelimit-reset');
-  const ms = resetWait(reset, { now: now() });
-  if (ms === null) return res;
-  console.log(`::notice title=${BUDGET_TITLE}::${waitLine(ms, reset)}`);
-  await sleep(ms);
-  return fetchOnce(url, init);
+export async function githubFetch(
+  url,
+  init = {},
+  { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, waits = SERVER_ERROR_WAITS_MS } = {},
+) {
+  const read = ['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase());
+  let res = await fetchOnce(url, init);
+  for (let i = 0; read && res.status >= 500 && i < waits.length; i++) {
+    await sleep(waits[i]);
+    res = await fetchOnce(url, init);
+  }
+  return afterReset(res, () => fetchOnce(url, init), { sleep, now });
 }
 
 async function fetchOnce(url, init) {

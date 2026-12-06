@@ -3,6 +3,7 @@
  * The tiers, asset, provider and numbers below are TEST fixtures, not an owner desk law.
  */
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
@@ -73,7 +74,7 @@ describe('a quote is for a caller at the desk level or above (CB-otc-08)', () =>
     const store = new CountingStore();
     const counts = { stakeReads: 0 };
     const svc = new OtcDeskService(
-      new MemoryLedger(),
+      tradeLedgerOver(new MemoryLedger()),
       {
         stakeOf: async () => {
           counts.stakeReads += 1;

@@ -60,6 +60,11 @@ where the ledger reconciles.
 | `orders.history` | `trade:read`                 | `{ limit, marketId? }`                                                             | `Order[]`  |
 | `fills.mine`     | `trade:read`                 | `{ limit }`                                                                        | `Fill[]`   |
 
+**Perps trade journal.** `journal.closedTrades` (`trade:read`, record `@intafaced/contracts/trade-journal-procedures`) lists every closed
+perpetual trade on one of the person's venue accounts since a time (at most 90 days back): entry, exit, size, fees, the stop and target
+planned at entry, the R-multiple, MAE and MFE from the venue's candles, and the result had it left at its planned stop or target. Read
+only, from the venue's own fills, order history and candles; nothing is stored. Code: `src/venue/trade-journal.ts`.
+
 **Dead-man switch.** `POST /api/v1/orders/cancel-all-after {timeout}` (seconds) arms a countdown for the caller; re-send it to push
 the deadline out, `timeout: 0` disarms. When the deadline passes, a sweep (every `TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS`) cancels
 every open order of that user through `cancelAllOrders`. Allowed timeouts are `TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC` (blank = arming
@@ -172,6 +177,10 @@ its worst price off the best price on the side it meets (blank: `trade.slippage_
 than that share of the best bid (blank: `trade.spread_limit_unset`; wider: `trade.venue.spread_too_wide`). Never a
 default; `GET /api/v1/venue/best-prices` answers both as known or unknown, so the desk closes market orders while either is
 blank (J-cex-spot-03 #2).
+A stop's market exit and a reduce-only close on a perpetual cross the market by at most the owner's close tolerance,
+`TRADE_CLOSE_SLIPPAGE_BPS` (`src/venue/close-slippage.ts`, its one home): blank refuses every such stop and close
+`trade.close_slippage_unset`. `GET /api/v1/venue/status` answers it as `closeSlippageBps` (null: blank), and the desk's
+closes, flatten and close-all price from it, never from a figure of their own.
 
 **The trader's account reads (J-derivatives-12).** `GET /api/v1/venue/eligible-instruments` lists every perpetual we
 show on the venue, each with its settle asset, when the account meets the owner's eligibility level
@@ -206,6 +215,11 @@ refused at accept and at submit (`trade.convert_quote_expired`). A limit convert
 partner is set). History reads each accepted order's fills from the venue by client id. The ledger posts nothing for the
 swap; a sell's builder fee is posted once per fill by the builder-fee poster. The older `convert.*` tRPC path settles on
 our own book and is the custodial layer, kept and switched off with it.
+
+**The launch desk's read, for svc-notify's Telegram alerts.** `venue.deskSnapshot` (record `TRADE_DESK_SNAPSHOT`,
+svc-notify only): the person's own venue accounts' perpetual positions, margin use (the venue's margin summary: margin
+used over account value, null where the venue reads none), perpetual fills since a time and the week's realised profit
+less fees, from Monday 00:00 UTC. Read at the moment of the call; nothing stored, nothing posted.
 
 **The person's own venue trading, for svc-tax (J-cex-spot-01 #11).** `venue.ownActivity` (tRPC mutation, svc-tax only,
 `serviceProcedureFor`; contract `packages/contracts/src/trade-venue-activity.ts`; code `src/venue/own-activity.ts`) answers
@@ -250,6 +264,11 @@ reaches the caller as its own code (`TradingControlError`, 403 `PermissionDenied
 
 ### Our builder fee in the ledger (D-venue-07, J-derivatives-17)
 
+The poster, Collect and the own-funds sweep name their recipe on svc-ledger's `postRecipe` door (`builderFeeEarn`,
+`builderFeeReceive`, `ownFundsMove`) and the ledger builds the post; their deps take a `RecipePoster`, so a raw post does
+not compile in `src/builder-fee/`. A fill or claim whose inputs the recipe refuses is refused `ledger.recipe_input_invalid`
+and listed, as an unknown fee asset is.
+
 The one money the door's orders move for us. With the door on, the builder-fee poster (`src/builder-fee/builder-fee-poster.ts`,
 job `venue.builder_fees`, every `TRADE_BUILDER_FEE_POSTER_INTERVAL_MS`; `TRADE_BUILDER_FEE_POSTER=off` stops it) reads the
 venue's fills for our users' accounts (those that sent an order carrying our builder fee) and posts `builderFeeEarn` for
@@ -271,7 +290,9 @@ venue's own unclaimed figure (`UserVenue.builderTotals`). The verdict is `matche
 and at least one fill was compared; no fill reads `nothing_to_compare`, and totals the venue can't give (a blank builder
 address, an adapter that reads none, the venue not knowing) read `totals_unknown`, never matched. Each result carries the
 fills compared and the time read through. Job `venue.builder_fee_recon` runs it over the last day every
-`TRADE_BUILDER_FEE_RECON_INTERVAL_MS` and logs the alert `trade.builder_fee_recon_break`. Read only: it never posts to make
+`TRADE_BUILDER_FEE_RECON_INTERVAL_MS` and logs the alert `trade.builder_fee_recon_break`; with
+`TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE` set, it reads that many accounts' fills a minute, evenly spaced, so a run
+over more accounts takes longer rather than weighing more at the venue. Read only: it never posts to make
 the two agree. Collect (`src/builder-fee/builder-fee-collect.ts`) posts one `builderFeeReceive` per claim the venue
 records for our builder address, keyed `builder-fee-payout:<venueId>:<claimId>`; a claim to any other address is never
 posted. It waits, posting nothing, until the venue adapter reads the builder's claim record (no `UserVenue` read does
@@ -338,7 +359,7 @@ A person's cancel waits the same way (#6874). When the engine answers with the r
 the fills read short of it. When the engine has no live order and no earlier answer is stored, it may have matched in
 full with the taker's settlement still on its way, or a second cancel may have overtaken the first one's answer; the
 order keeps its hold and its fill (`finalizeIfComplete`) or the engine's cancel event closes it. A miss never
-releases. After `HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS` from the first miss (`engine_absent_since`) with nothing heard
+releases. After `POST_IN_FLIGHT_BOUND_SECONDS` from the first miss (`engine_absent_since`) with nothing heard
 (a submit whose outcome was unknown may never have reached the engine), a cancel moves the order to
 `recovery_required` (`RECONCILIATION_REQUIRED`) with its hold, for the reconcile path to resolve; the scheduled
 engine ↔ ledger reconcile does the same on its next tick, without waiting for a second cancel (#7025).
@@ -364,6 +385,17 @@ the caller omits `clientOrderId` — and that order is the only live place a ret
 service UUID generation is used for paper place, OTC quote ids, copy follow ids, and futures position ids (position
 open has no client idempotency key — see audit residual).
 
+The house-maker quotes name their recipe on svc-ledger's `postRecipe` door, and the ledger builds the post: OTC
+settle (`otc/settle.ts`: `marketMakerOrderHold`, `orderHold`, `marketMakerMakerFill`, in that order) and the market
+maker's seed book (`mm/seed-market.ts`: `marketMakerOrderHold`, and `marketMakerOrderHoldRelease` under sequence 0).
+Their deps take a `RecipePoster` (`OtcLedger`, `SeedMarketDeps`, `CancelSeedDeps`, `MmSeedJobsDeps`), so a raw post
+does not compile there. The keys are the recipes' own: `order.hold.mm:<orderId>`, `order.hold:<orderId>`,
+`order.release.mm:<orderId>:<sequence>`, `trade.fill.mm-maker:<fillId>`.
+Convert settle (`convert/settle.ts`) names the same four and `orderHoldRelease` there: the customer's hold, then the
+house's, then the fill; a house shortfall releases the customer's hold under `order.release:<orderId>:0`. It takes a
+`ConvertLedger` (the door and `getTxByKey`), and `TradeService` takes the whole `TradeLedger` (`trade-ledger.ts`), so a
+raw post does not compile in `convert/`.
+
 ### Seed / mm honesty (Spec SD-2…SD-4)
 
 | Rule              | Behavior                                                                                                                             |
@@ -382,11 +414,11 @@ open has no client idempotency key — see audit residual).
 `POST /internal/buyback/ioc-buy` (`src/spot/buyback-door.ts`) places the token buyback's one IOC limit buy. It takes body-bound service auth, and only `svc-token` may call it; any other service gets `403 trade.buyback_forbidden`. The body is `{ symbol, qty, price, clientOrderId }` in decimal strings, with svc-token's run id as `clientOrderId`. The answer is `{ orderId, status, filledQty, heldQuote, spentQuote, releasedQuote }`.
 
 - **Whose money:** the rewards engine's, never a person's. svc-token sweeps the fee share first (`sweepFeesToRewards`). The hold is `buybackOrderHold`, each fill `buybackTakerFill` and the remainder `buybackOrderHoldRelease`. An unfunded hold is refused by the ledger and leaves no row.
-- **The row:** a `trade.orders` row under the house buyback user (`HOUSE_BUYBACK_USER_UUID`), at the regular tier with no tier volume, so the normal fill, release and reconcile paths find it. Every hold read and release on those paths goes through `holdAccountOf` and `buybackReleasePost` (`src/spot/buyback-order.ts`). It earns no XP.
+- **The row:** a `trade.orders` row under the house buyback user (`HOUSE_BUYBACK_USER_UUID`), at the regular tier with no tier volume, so the normal fill, release and reconcile paths find it. Every hold read, hold-key lookup and release on those paths goes through `holdAccountOf`, `holdIdempotencyKeyOf` and `buybackReleaseCall` (`src/spot/buyback-order.ts`). It earns no XP.
 - **The engine account:** `house:buyback`, distinct from `house:market-maker`, so self-trade prevention does not pull the house maker's orders.
 - **House against house is refused** with `trade.buyback_house_maker`. Before the hold, a resting house market-maker ask at or under the limit refuses the buy, and an unreadable book refuses it with `trade.buyback_book_unreadable`. At settlement, a fill against a house maker is refused and posts nothing; customer fills before it in the same batch settle. The buyback row is marked `recovery_required` (`RECONCILIATION_REQUIRED`) and its quote stays in its own hold. Reconcile releases that hold only when the engine and `trade.fills` prove nothing else filled; otherwise it is a named break for an operator. The customer order path refuses the house buyback user (`trade.buyback_invalid`).
 - **Retries:** the same run id and command on the same market returns the first order. Another command under it is `trade.buyback_conflict`, and a run still settling is `trade.buyback_in_flight`; a retry never resubmits a stranded row, which reconcile resolves.
-- **Hold outcome:** a hold the ledger refuses, or a post that never left, deletes the row. A post with no answer keeps the row `pending` (`trade.hold_unknown`) for reconcile's age-bounded path. The engine is asked only when the booked hold equals the row's; otherwise `trade.buyback_conflict`.
+- **Hold outcome:** a hold the ledger refuses on its only attempt, or a post that never left, deletes the row. A post with an unknown outcome (a timeout, a retry, or a door code raised before the key is read) moves the row to `hold_unknown` (`trade.hold_unknown`) for the default hold-unknown sweep, which reads `order.hold.buyback:<id>` and removes an absent row past the in-flight bound or follows the booked path when present. The engine is asked only when the booked hold equals the row's; otherwise `trade.buyback_conflict`.
 - **Not live yet:** svc-ledger has not granted svc-trade the three recipes, so a key-signed (S2S v3 keypair) post of them is refused at the ledger; a shared-secret post is only logged as a binding violation there. svc-token does not call this door yet.
 
 ### OHLCV / candles (A-TRADE-SPOT-1 + A-TRADE-SPOT-OPS)
@@ -725,6 +757,11 @@ The service checks these; the database enforces them regardless.
 - after `unfollow` is acknowledged, a new mirror or settlement cannot use the deleted envelope;
 - production SQL pins the advisory lock and guarded queries to one database connection, so the guarantee holds across service processes without exhausting the connection pool.
 
+Every fee-share post names its recipe on svc-ledger's `postRecipe` door and the ledger builds it: a settlement names
+`sweepFeesToRewards` then `rewardPay` (`copy/fee-share.ts`; `CopyService` takes the door as `feeSharePoster`, and without
+it every settlement refuses before anything is reserved), and the venue copy's run names `feeShareBudgetFund` then
+`feeShareOwe` (`copy/venue-fee-share.ts`). Neither holds a raw post.
+
 The public tRPC proof is `src/copy/router-mount.test.ts`. It blocks an in-flight ledger post/mirror claim, races the public kill/unfollow mutations against it, and proves the control waits before closing every later attempt. No §8 rate is supplied by production defaults; blank rates still refuse closed.
 
 ---
@@ -932,7 +969,7 @@ The ledger client signs with svc-trade's own key when `S2S_AUTH_MODE`, `S2S_SIGN
 
 ## Service keys: outgoing calls
 
-Every other outgoing call signs with svc-trade's own key too when `S2S_AUTH_MODE`, `S2S_KEYRING`, `S2S_SIGNING_KID` and `S2S_SIGNING_KEY` are set, each for its callee: svc-identity (approval consume, operator entitlement, rank perks, sub-account ownership, affiliate accrue and payout), svc-matching (every engine call and the position close), svc-fix (drop-copy fill post) and svc-token (OTC stake read). The signature binds method, full URL, body and content type. `dual` also sends the shared secret, `keypair` the key only. Unset leaves the shared secret, exactly as before. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.
+Every other outgoing call signs with svc-trade's own key too when `S2S_AUTH_MODE`, `S2S_KEYRING`, `S2S_SIGNING_KID` and `S2S_SIGNING_KEY` are set, each for its callee: svc-identity (approval consume, operator entitlement, rank perks, sub-account ownership, affiliate accrue and payout), svc-matching (every engine call and the position close) and svc-token (OTC stake read). The signature binds method, full URL, body and content type. `dual` also sends the shared secret, `keypair` the key only. Unset leaves the shared secret, exactly as before. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.
 
 ## Service keys: inbound doors
 

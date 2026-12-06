@@ -148,7 +148,7 @@ export function RiskControl() {
         explain={<p className="lt-hint">{t('explain')}</p>}
       />
     );
-  if (mode.mode === 'checking')
+  if (mode.mode === 'checking' && !mode.retrying)
     return (
       <MonitorTemplate
         title={t('title')}

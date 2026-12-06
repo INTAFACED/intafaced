@@ -161,10 +161,20 @@ export const ENFORCED = {
     must: /BRAND SCAN FAILED — 0 files were read\. NOTHING WAS SCANNED\./,
     note: 'the canonical implementation of this law (brand-scan.mjs `scanned === 0`) and the reason the rule is worth generalising.',
   },
+  'fabricated-money': {
+    kind: 'guard',
+    must: /FABRICATED MONEY SCAN FAILED — .*NOTHING WAS SCANNED\./,
+    note: 'refuses by name when apps/customer/src or apps/invitation/src is absent or empty, instead of reporting clean over nothing (#4571).',
+  },
   boundary: {
     kind: 'guard',
     must: /BOUNDARY SCAN FAILED — scope is EMPTY/,
     note: 'refuses when it reads no source file or finds no service schemas, instead of reporting no violation over nothing.',
+  },
+  'venue-offers': {
+    kind: 'guard',
+    must: /venue-offer-scan: no real adapter found \(packages\/\*\/src\/not-offered\.ts\): nothing to compare, refused\./,
+    note: "compares each real adapter's NOT_OFFERED with the screens; with no adapter found it refuses rather than passing over nothing.",
   },
   custody: {
     kind: 'guard',

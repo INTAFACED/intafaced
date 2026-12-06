@@ -386,6 +386,8 @@ describe('payment detail (P07)', () => {
       responseDueAt: null,
       ledgerWire: 'refused',
       ledgerRefuseCode: null,
+      responseDueSource: null,
+      openingLedger: { wire: 'refused', txId: null, refuseCode: null, refuseSocket: null },
       canRespond: true,
       evidence: [],
       responses: [],

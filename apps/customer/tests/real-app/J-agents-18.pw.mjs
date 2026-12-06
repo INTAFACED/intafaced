@@ -22,8 +22,8 @@ import { continueInWallet, testDeposit, testVenue, venueAccount, venueForThisFil
 // #3 is not built yet and fails at its first missing part, quickly (UNBUILT): leader cards have no Copy-Intel stats or
 // audited badge (RC-agents-07).
 // #5 is red by name (BLOCKED below; D's ruling 2026-10-31 by product law): the Launch and Growth agents keep no run
-// history or drafts (services/svc-agents/README.md, "v2 agents"), so the step first asserts what the app does today,
-// then fails with its name.
+// history or drafts (RC-agents-04 in docs/roadmap/slices.json, not built), so the step first asserts what the app does
+// today, then fails with its name.
 const J = 'J-agents-18';
 const agents = agentsRun(J);
 
@@ -141,9 +141,9 @@ function expectedLeg(proposal, percent) {
 }
 
 /** The step that stays red by name, and why. Every failure inside it carries the name (`blockedBy`). */
-const V2 = 'services/svc-agents/README.md: v2 agents are "Doctrine names only — no factory until product law"';
+const UNBUILT_SLICE = "RC-agents-04 in docs/roadmap/slices.json, the agents' run history and drafts, is not built";
 const BLOCKED = {
-  5: `${J} #5 BLOCKED (${V2}; RC-agents-04): the Launch check and Growth drafts agents keep no run history or drafts`,
+  5: `${J} #5 BLOCKED (${UNBUILT_SLICE}): the Launch check and Growth drafts agents keep no run history or drafts`,
 };
 
 /**

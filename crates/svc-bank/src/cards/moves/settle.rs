@@ -29,7 +29,6 @@ pub struct PartnerCapture {
 
 /// `CaptureResult`.
 pub struct Captured {
-    pub authorization_id: String,
     pub captured: Amount,
     pub returned: Amount,
     pub capture_ledger_tx_id: Option<String>,
@@ -362,7 +361,6 @@ pub fn capture(
     let round_up = cashback::apply_round_up(m, &card, &authorization, funding, false);
     close_when_used_up(m, &card)?;
     Ok(Captured {
-        authorization_id: authorization.id.clone(),
         captured: funding,
         returned: remainder,
         capture_ledger_tx_id: Some(capture_tx),
@@ -460,13 +458,71 @@ pub fn resume_settlements(
             },
         });
     }
+    if let Some(row) = claim_lost_remainder(m, &card, &authorization)? {
+        resumed.push(row);
+    }
     cashback::retry_pending(m, &card, &authorization.id)?;
     cashback::earn_missing(m, &card, &authorization)?;
+    // What `capture` does after its posts, which a lost reply skipped (#11887). The round-up only for the capture this
+    // resume settled, so a rule made since a finished capture never rounds that capture up; closing a card its
+    // captures have used up on every resume, a fact counted from the capture records.
+    let settled_here = resumed
+        .iter()
+        .find(|r| r.sequence == 0 && r.kind == "capture" && r.outcome == "settled")
+        .map(|r| r.amount);
+    if let Some(captured) = settled_here {
+        cashback::apply_round_up(m, &card, &authorization, captured, false);
+    }
+    close_when_used_up(m, &card)?;
     Ok(Resumed {
         authorization_id: authorization.id.clone(),
         resumed,
         held: held_for(m, &authorization.id, &card.user_id, &card.asset_id)?,
     })
+}
+
+/// `claimLostRemainder`: a partial capture whose reply was lost stopped before it claimed the reversal of the rest of
+/// the hold (#10220). Once its sequence-0 capture is settled and no sequence-1 row exists, the remainder is claimed and
+/// posted here, under the same business key `capture` would have used, so the hold reads zero.
+fn claim_lost_remainder(
+    m: &Moves<'_>,
+    card: &Card,
+    authorization: &Auth,
+) -> Result<Option<ResumedRow>, Refusal> {
+    let captured: Option<String> = with(m.store(), |c| {
+        Ok(c.query(
+            "SELECT s.amount::text FROM bank.card_settlements s \
+              WHERE s.authorization_id = $1::text::uuid AND s.sequence = 0 AND s.kind = 'capture' AND s.status = 'settled' \
+                AND NOT EXISTS (SELECT 1 FROM bank.card_settlements r WHERE r.authorization_id = s.authorization_id AND r.sequence = 1)",
+            &[&authorization.id],
+        )
+        .map_err(|e| pg(&e))?
+        .first()
+        .map(|r| r.get(0)))
+    })?;
+    let Some(raw) = captured else {
+        return Ok(None);
+    };
+    let remainder = authorization.amount - parse_amount(&raw).map_err(Refusal::Other)?;
+    if remainder <= Amount::ZERO {
+        return Ok(None);
+    }
+    let done = settlement(m, authorization, 1, "reversal", remainder, || {
+        post_withdraw(m, "withdrawReverse", card, &authorization.id, remainder)
+    });
+    let (outcome, ledger_tx_id, reason) = match done {
+        Ok(tx) => ("settled", Some(tx), None),
+        Err(e) => ("failed", None, Some(super::reason_of(&e))),
+    };
+    Ok(Some(ResumedRow {
+        sequence: 1,
+        kind: "reversal".to_owned(),
+        amount: remainder,
+        outcome,
+        ledger_tx_id,
+        partner_ref: None,
+        reason,
+    }))
 }
 
 /// `closeWhenUsedUp`: a single-use or n-use card closes itself once its captured payments reach its limit, counted from

@@ -144,6 +144,7 @@ describe('same-person approvals', () => {
       'passkey_rename',
       'passkey_purposes',
       'passkey_second_step',
+      'totp_add',
       'totp_replace',
       'totp_disable',
       'recovery_codes_regenerate',
@@ -159,6 +160,7 @@ describe('same-person approvals', () => {
       'sub_account_edit',
       'anti_phishing_set',
       'security_lock_unlock',
+      'device_key_add',
     ]) {
       expect(isSamePersonActionType(`identity.step_up.${action}`)).toBe(true);
       expect(samePersonTargetService(`identity.step_up.${action}`)).toBe('svc-identity');

@@ -1,6 +1,7 @@
 // World: book, gates, restart, stack
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
+import { approverSessions, makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { EDGE, journeyState, toUnits } from './stack.mjs';
 import { closedMinute, MINUTE, minuteStart } from './clock.mjs';
 import {
@@ -15,27 +16,32 @@ import {
   viewOf,
 } from './charts-desk-01.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { ownSpotMarket } from './own-market.mjs';
-import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueForThisFile } from './venue.mjs';
+import { ownSpotMarket, venueListingWrite } from './own-market.mjs';
+import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
 
 // J-charts-desk-01 on the launch model, in the running app against the stack's TEST venue simulator
-// (docs/roadmap/journeys.json): a person opens the chart workbench on a listed venue market (signed out), switches
+// (docs/roadmap/journeys.json): a person opens `/charts/BTC-PERP` on the TEST venue (signed out), switches
 // interval and chart style, scrolls back through venue candle history, jumps to a date, changes colours and price
 // source, reads the venue's plotted numbers and tick-size axis formatting, and sees an unoffered interval refused.
-// Every candle is read from the TEST venue (packages/venue-sim) through svc-trade's public venue chart routes, never
-// from our own engine's book or `/ohlcv`. J-charts-desk-01.pw.mjs keeps the engine-path checks on `/charts/BTC-USDT`
-// with the user-venue door off beside this file.
+// Every candle and market rule is compared straight against the TEST venue's own record (venueRecord), never from our
+// own engine's book or `/ohlcv`. J-charts-desk-01-custodial.pw.mjs keeps the engine-path checks on `/charts/BTC-USDT` as
+// "part of #<n>", run custody on, beside this file (judged on main by tooling/ci/journey-verdict.mjs).
+// BTC-PERP is a perpetual, so it has no spot desk of its own: #1's "the same chart body sits on the spot desk" is read on
+// the spot desk of the venue's BTC spot market, BTC-USDC, its chart checked against that market's own venue candles.
 const J = 'J-charts-desk-01';
-const SYMBOL = 'BTC-USDC';
+const SYMBOL = 'BTC-PERP';
 const CHART = `/charts/${SYMBOL}`;
-const DESK = `/trade/spot/${SYMBOL}`;
+const SPOT = 'BTC-USDC';
+const DESK = `/trade/spot/${SPOT}`;
+const VENUE_READER = otherTraderKey('charts01-live-btc').address.toLowerCase();
 const run = journeyState(`${J}-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
+const trpcData = (res) => res.json?.result?.data?.json ?? res.json?.result?.data;
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
 
 const title = (page) => page.getByTestId('chart-title').first();
-const canvas = (page, symbol = SYMBOL) => page.getByRole('img', { name: `Price chart of ${symbol}`, exact: true }).first();
+const canvas = (page, symbol = SYMBOL) => page.getByRole('application', { name: `Price chart of ${symbol}`, exact: true }).first();
 const pressedInterval = (page) =>
   page.getByRole('group', { name: 'Chart intervals', exact: true }).first().locator('button[aria-pressed="true"]');
 
@@ -58,16 +64,14 @@ function shownUnits(text) {
   return toUnits(clean);
 }
 
-/** Read candles straight from the TEST venue simulator (loopback), never through our door. */
+/** Read candles straight from the TEST venue's own record (loopback), never through our door. */
 async function venueCandles(symbol, interval, limit, since) {
-  const { status, body } = await testVenue('/candles', {
+  return venueRecord(VENUE_READER, '/candles', {
     symbol,
     interval,
     limit,
     ...(since ? { since: new Date(since).toISOString() } : {}),
   });
-  expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
-  return body;
 }
 
 /**
@@ -84,10 +88,9 @@ async function expectedWindow(interval, symbol = SYMBOL) {
   return { first, last: now, bars: (now - first) / step + 1 };
 }
 
-/** A market as the TEST venue publishes it (its tick size is `tickSize`). */
+/** A market as the TEST venue publishes it in its own record (its tick size is `tickSize`). */
 async function venueMarketOf(symbol) {
-  const { status, body } = await testVenue('/markets', {});
-  expect(status).toBe(200);
+  const body = await venueRecord(VENUE_READER, '/markets', {});
   const market = body.value.find((m) => m.symbol === symbol);
   expect(market, `${symbol} is published on the TEST venue`).toBeTruthy();
   return market;
@@ -100,15 +103,71 @@ async function lastVenueCandle(interval, symbol = SYMBOL) {
   return body.value[body.value.length - 1];
 }
 
+/** Read the spot desk PriceChart's main Candlestick series points directly from Lightweight Charts via React fiber. */
+async function deskLibraryPoints(host) {
+  return host.evaluate((el) => {
+    const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+    for (let fiber = key ? el[key] : null; fiber; fiber = fiber.return) {
+      for (let hook = fiber.memoizedState; hook && typeof hook === 'object' && 'next' in hook; hook = hook.next) {
+        const series = hook.memoizedState?.current;
+        if (
+          series &&
+          typeof series.seriesType === 'function' &&
+          typeof series.data === 'function' &&
+          series.seriesType() === 'Candlestick'
+        ) {
+          const points = series.data().map((p) => ({ time: p.time, open: p.open, high: p.high, low: p.low, close: p.close }));
+          return { type: series.seriesType(), points };
+        }
+      }
+    }
+    return null;
+  });
+}
+
+/** `symbol` as the TEST venue lists it, and our listing of it open: listed once per stack (as J-copy-bots-otc-20 does). */
+async function venueListed(symbol) {
+  const venueMarkets = await venueRecord(VENUE_READER, '/markets', {});
+  expect(
+    venueMarkets.value.some((m) => m.symbol === symbol),
+    `${symbol} is published on the TEST venue`,
+  ).toBe(true);
+  const ctx = await makeContext({ log: () => undefined });
+  const sessions = await approverSessions(ctx);
+  const listed = await ctx.edge.query('trade', 'admin.venueMarkets.list', undefined, await sessions.a.tradeOpsToken());
+  const row = trpcData(listed)?.markets.find((m) => m.symbol === symbol);
+  if (row?.listing?.open) return;
+  await venueListingWrite(
+    J,
+    symbol,
+    'trade.venue_listing_set',
+    'listingSet',
+    { opensAt: new Date(Date.now() - 60_000).toISOString() },
+    String(row?.listing?.version ?? 0),
+  );
+}
+
 /** Execute one real signed TEST trade on the TEST venue against a resting maker ask so a live print lands now. */
 async function executeLiveVenueTrade(symbol, price, amount, tag) {
   const sellerName = `charts01-seller-${tag}`;
   const buyerName = `charts01-buyer-${tag}`;
   const seller = otherTraderKey(sellerName).address.toLowerCase();
   const buyer = otherTraderKey(buyerName).address.toLowerCase();
-  const base = symbol.split('-')[0];
-  expect(await testDeposit(seller, base, '100', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
-  expect(await testDeposit(buyer, 'USDC', '100000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  const market = await venueMarketOf(symbol);
+  if (market.kind === 'perpetual') {
+    // A perpetual is margined in its quote asset: both sides post TEST USDC and set an isolated leverage first.
+    for (const [name, owner] of [
+      [sellerName, seller],
+      [buyerName, buyer],
+    ]) {
+      expect(await testDeposit(owner, market.quoteAsset, '100000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+      const leverage = await otherTraderRun(name, { kind: 'update_leverage', symbol, leverageBps: 50_000, marginMode: 'isolated' });
+      expect(leverage.accepted, JSON.stringify(leverage)).toBe(true);
+    }
+  } else {
+    expect(await testDeposit(seller, market.baseAsset, '100', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+    expect(await testDeposit(buyer, market.quoteAsset, '100000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  }
   const suffix = randomBytes(4).toString('hex');
   const sell = await otherTraderRun(sellerName, {
     kind: 'place_order',
@@ -139,14 +198,17 @@ async function executeLiveVenueTrade(symbol, price, amount, tag) {
 }
 
 /**
- * TEST setup (not a step): seed past TEST prints on the TEST venue's BTC-USDC spanning 90 hours (for 15m history > 240
- * bars and an earlier empty region inside the 7.5-day 720-bar 15m window) plus 320 consecutive 1m prints (for 1m
- * scroll-back > 240 bars), plus one verified account for #1's spot-desk chart check, and one 4-decimal own TEST venue
- * spot market for #7's tick-size check.
+ * TEST setup (not a step): open our listing of BTC-PERP (if not already open), seed past TEST prints spanning
+ * 90 hours (for 15m history > 240 bars and an earlier empty region inside the 7.5-day 720-bar 15m window) plus 320
+ * consecutive 1m prints (for 1m scroll-back > 240 bars) and one live signed trade, plus a few recent 1m prints and one
+ * live signed trade on BTC-USDC and one verified account for #1's spot-desk check, and one 4-decimal own TEST venue spot
+ * market for #7's tick-size check. Every price sits inside the TEST makers' ladder's spread (60000 ± 10) or in the past.
  */
 test.beforeAll(async ({ browser }) => {
   if (process.env.JOURNEY_RUN_ID && run.read().seeded && run.read().account && run.read().smallMarket) return;
   test.setTimeout(300_000);
+  await venueListed(SYMBOL);
+  await venueListed(SPOT);
   const nowMin = minuteStart(Date.now());
   const entries = [];
   // 100 prints spaced every 30 min from 90 h ago to 40.5 h ago (inside 7.5 d 15m depth, older than 240 15m bars = 60 h).
@@ -167,23 +229,18 @@ test.beforeAll(async ({ browser }) => {
   }
   const seeded = await testVenue('/test/seed-prints', { symbol: SYMBOL, entries });
   expect(seeded.status, JSON.stringify(seeded.body)).toBe(200);
-  // One live signed TEST buy crossing the seeded BTC-USDC ask (60010) so the current 1m/15m bucket has a live print.
-  const takerName = 'charts01-live-btc';
-  const taker = otherTraderKey(takerName).address.toLowerCase();
-  expect(await testDeposit(taker, 'USDC', '10000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
-  const initBuy = await otherTraderRun(takerName, {
-    kind: 'place_order',
-    symbol: SYMBOL,
-    side: 'buy',
-    type: 'limit',
-    amount: '0.001',
-    price: '60100',
-    timeInForce: 'IOC',
-    reduceOnly: false,
-    clientOrderKey: `order:jcd01:init:${randomBytes(4).toString('hex')}`,
-    builderFee: null,
-  });
-  expect(initBuy.accepted, JSON.stringify(initBuy)).toBe(true);
+  // One live signed TEST trade on BTC-PERP so the current 1m/15m bucket has a live print.
+  await executeLiveVenueTrade(SYMBOL, '60005', '0.001', 'init');
+
+  // The spot desk's market: TEST prints on the five closed minutes before now and one live signed trade.
+  const spotEntries = [];
+  for (let i = 1; i <= 5; i += 1) {
+    const price = String(59990 + i * 2);
+    spotEntries.push({ tradedAt: new Date(nowMin - i * MINUTE + 10_000).toISOString(), price, amount: '0.01', takerSide: 'buy' });
+  }
+  const spotSeeded = await testVenue('/test/seed-prints', { symbol: SPOT, entries: spotEntries });
+  expect(spotSeeded.status, JSON.stringify(spotSeeded.body)).toBe(200);
+  await executeLiveVenueTrade(SPOT, '60005', '0.001', 'spot');
 
   // A second TEST venue spot market with a 4-decimal tick size (0.0001) and one real signed trade for #7.
   const small = await ownSpotMarket(J, 'JCD', 'A', { tickSize: '0.0001', lotSize: '1' });
@@ -200,11 +257,11 @@ test.beforeAll(async ({ browser }) => {
   }
 });
 
-test(`${J} #1 opens /charts/BTC-USDC on the launch model and sees the last bars at the saved interval with a header naming both`, async ({
+test(`${J} #1 opens /charts/BTC-PERP on the launch model and sees the last bars at the saved interval with a header naming both`, async ({
   page,
   stepPicture,
 }) => {
-  // Signed out on /charts/BTC-USDC: draws the TEST venue's own bars (never our engine's).
+  // Signed out on /charts/BTC-PERP: draws the TEST venue's own bars (never our engine's).
   await openChart(page);
   await expect(title(page)).toHaveText(`${SYMBOL} · 15m`);
   await expect(pressedInterval(page)).toHaveText('15m');
@@ -229,25 +286,53 @@ test(`${J} #1 opens /charts/BTC-USDC on the launch model and sees the last bars 
   await expect.poll(async () => (await drawn(page)).heldLast, { timeout: 30_000 }).toBe((await expectedWindow('1h')).last);
   await stepPicture();
 
-  // The spot desk shows the same venue market's chart: at 1m its newest close equals the TEST venue's newest 1m close.
+  // The spot desk shows the same chart body, for the venue's BTC spot market: real canvas, 1m library bars matching the
+  // TEST venue's own BTC-USDC 1m candle window and OHLC, and newest close matching its newest 1m close.
   const { account } = run.read();
   await signIn(page, account);
   await page.goto(DESK);
   const venueChart = page.getByTestId('venue-chart').first();
-  const desk = venueChart.getByRole('img', { name: `Price chart of ${SYMBOL}`, exact: true }).first();
+  const desk = venueChart.getByRole('img', { name: `Price chart of ${SPOT}`, exact: true }).first();
   await expect(desk).toBeVisible({ timeout: 30_000 });
+  await expect(venueChart.locator('canvas').first()).toBeVisible();
   const deskIntervals = venueChart.getByRole('group', { name: 'Chart intervals', exact: true });
   await deskIntervals.getByRole('button', { name: '1m', exact: true }).click();
   await expect(deskIntervals.getByRole('button', { name: '1m', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  let deskBars = [];
   await expect
     .poll(
       async () => {
-        const latest = await lastVenueCandle('1m');
-        return shownUnits(await desk.getByTestId('pc-legend').locator('b').nth(3).textContent()) === toUnits(latest.closePrice);
+        const [want, latest, series] = [
+          await expectedWindow('1m', SPOT),
+          await lastVenueCandle('1m', SPOT),
+          await deskLibraryPoints(venueChart.getByTestId('pc-host').first()),
+        ];
+        deskBars = series?.points ?? [];
+        const legendClose = shownUnits(await desk.getByTestId('pc-legend').locator('b').nth(3).textContent());
+        return [
+          series?.type === 'Candlestick',
+          deskBars.length === want.bars,
+          deskBars[0]?.time * 1000 === want.first,
+          deskBars[deskBars.length - 1]?.time * 1000 === want.last,
+          legendClose !== null && legendClose === toUnits(latest.closePrice),
+        ];
       },
       { timeout: 30_000 },
     )
-    .toBe(true);
+    .toEqual([true, true, true, true, true]);
+  const venue1m = (await venueCandles(SPOT, '1m', 240)).value;
+  const byTime = new Map(venue1m.map((row) => [Math.floor(Date.parse(row.openAt) / 1000), row]));
+  const shared = deskBars.slice(0, -1).filter((b) => byTime.has(b.time));
+  expect(shared.length, 'TEST venue serves 1m candles among the bars the spot desk chart draws').toBeGreaterThan(0);
+  for (const b of shared) {
+    const row = byTime.get(b.time);
+    expect([b.open, b.high, b.low, b.close], `desk 1m candle at ${b.time}`).toEqual([
+      Number(row.openPrice),
+      Number(row.highPrice),
+      Number(row.lowPrice),
+      Number(row.closePrice),
+    ]);
+  }
 });
 
 test(`${J} #2 picks 1h on the launch model, then another interval from More, and the pressed one is marked`, async ({
@@ -398,9 +483,20 @@ test(`${J} #4 scrolls back to the oldest bar on the launch model, more history l
   for (let i = 0; i < 12; i += 1) await page.keyboard.press('-');
   for (let i = 0; i < 40; i += 1) await page.keyboard.press('ArrowLeft');
   await expect(page.getByTestId('chart-depth').first()).toContainText(/bars loaded, from .+\. This interval keeps the last 720 bars/);
+  const deepSince = (Math.floor(Date.now() / STEP_MS['1m']) - 719) * STEP_MS['1m'];
+  await closedMinute(page, deepSince);
+  const deepRows = (await venueCandles(SYMBOL, '1m', 720, deepSince)).value;
+  expect(deepRows.length, 'TEST venue serves deeper 1m history than the opening 240-bar window').toBeGreaterThan(0);
+  const venueFirst = Math.floor(Date.parse(deepRows[0].openAt) / STEP_MS['1m']) * STEP_MS['1m'];
+  expect(venueFirst).toBeLessThan(firstBefore);
+  await expect
+    .poll(async () => {
+      const got = await drawn(page);
+      return [got.held > before, got.heldFirst === venueFirst, got.held === (got.heldLast - venueFirst) / STEP_MS['1m'] + 1];
+    })
+    .toEqual([true, true, true]);
   const after = Number(await canvas(page).getAttribute('data-bars'));
   expect(after).toBeGreaterThan(before);
-  await expect.poll(async () => Number(await canvas(page).getAttribute('data-first'))).toBeLessThan(firstBefore);
   await expect(page.getByTestId('chart-depth').first()).toContainText(`${after} bars loaded, from `);
 
   const box = await canvas(page).boundingBox();
@@ -476,14 +572,70 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
   await page.reload();
   await expect(canvas(page)).toHaveAttribute('data-scheme', 'inverted');
   await expect.poll(async () => [(await drawn(page)).up, (await drawn(page)).down]).toEqual([standard.down, standard.up]);
+  // BTC-PERP is a perpetual: the venue publishes its mark (served) and no bid series (not served).
+  const market = await venueMarketOf(SYMBOL);
+  expect(market.kind).toBe('perpetual');
+  expect(market.mark.known).toBe(true);
   const source = page.getByRole('combobox', { name: 'Price source', exact: true }).first();
-  await source.selectOption({ label: 'Best bid' });
   const refusal = page.locator('[data-code="trade.chart.basis_unpublished"]').first();
-  await expect(refusal).toContainText('can’t draw Best bid');
+  const widget = page.getByTestId('cw').first();
+  await source.selectOption({ label: 'Best bid' });
+  await expect(refusal).toContainText('Best bid is unavailable here');
   await expect(refusal).toContainText('last trade prices');
   await expect(source).toHaveValue('last');
+  await expect(widget).toHaveAttribute('data-basis', 'last');
+  await expect
+    .poll(
+      async () => {
+        const latest = await lastVenueCandle('15m');
+        const shown = shownUnits(await page.getByTestId('chart-legend').first().locator('b').nth(3).textContent());
+        return shown !== null && shown === toUnits(latest.closePrice);
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+
+  // The mark is served: picking it draws the venue's own published marks, the newest last, and refuses nothing.
   await source.selectOption({ label: 'Mark price' });
-  await expect(refusal).toContainText('can’t draw Mark price');
+  await expect(source).toHaveValue('mark');
+  await expect(widget).toHaveAttribute('data-basis', 'mark');
+  await expect(refusal).toHaveCount(0);
+  const marks = async () => {
+    const { status, body } = await testVenue('/price-history', { symbol: SYMBOL, kind: 'mark', since: new Date(0).toISOString() });
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect(body.value.known).toBe(true);
+    return body.value.value;
+  };
+  await expect
+    .poll(
+      async () => {
+        const published = await marks();
+        const prices = new Set(published.map((sample) => Number(sample.price)));
+        const newest = published[published.length - 1];
+        const got = await libraryPoints(page);
+        const shown = shownUnits(await page.getByTestId('chart-legend').first().locator('b').nth(3).textContent());
+        return [
+          published.length > 0,
+          got.points.length > 0,
+          got.points.every((p) => [p.open, p.high, p.low, p.close].every((v) => prices.has(v))),
+          shown !== null && newest !== undefined && shown === toUnits(newest.price),
+        ];
+      },
+      { timeout: 30_000 },
+    )
+    .toEqual([true, true, true, true]);
+
+  // A cash spot market has no mark: the venue refuses its mark history, and the chart refuses Mark with its reason.
+  const { smallMarket } = run.read();
+  const spotMarks = await testVenue('/price-history', { symbol: smallMarket, kind: 'mark', since: new Date(0).toISOString() });
+  expect(spotMarks.status, JSON.stringify(spotMarks.body)).not.toBe(200);
+  expect((await venueMarketOf(smallMarket)).kind).toBe('spot');
+  await openChart(page, `/charts/${smallMarket}`, smallMarket);
+  await source.selectOption({ label: 'Mark price' });
+  await expect(refusal).toContainText('Mark price is unavailable here');
+  await expect(refusal).toContainText('last trade prices');
+  await expect(source).toHaveValue('last');
+  await expect(widget).toHaveAttribute('data-basis', 'last');
   await stepPicture();
 });
 
@@ -491,8 +643,8 @@ test(`${J} #7 reads the numbers the chart plots on the launch model: the venue's
   page,
   stepPicture,
 }) => {
-  // Place a fresh live signed trade on BTC-USDC at a distinct price so the newest 1m bar updates from the venue.
-  await executeLiveVenueTrade(SYMBOL, '60005', '0.002', 'step7');
+  // Place a fresh live signed trade on BTC-PERP at a distinct price so the newest 1m bar updates from the venue.
+  await executeLiveVenueTrade(SYMBOL, '60003', '0.002', 'step7');
   await openChart(page, `${CHART}?interval=1m`);
   const legend = page.getByTestId('chart-legend').first();
   await expect
@@ -505,11 +657,19 @@ test(`${J} #7 reads the numbers the chart plots on the launch model: the venue's
       { timeout: 30_000 },
     )
     .toBe(true);
+  // Plotted library bars are built from the TEST venue's own 1m candles with epoch-second bar times (not ms).
+  let plotted = [];
   await expect
     .poll(
       async () => {
-        const [got, latest] = [await drawn(page), Date.parse((await lastVenueCandle('1m')).openAt)];
+        const [got, lib, latest] = [await drawn(page), await libraryPoints(page), Date.parse((await lastVenueCandle('1m')).openAt)];
+        plotted = lib.points;
         return [
+          lib.type === 'Candlestick',
+          lib.own,
+          plotted.length === got.held,
+          plotted[0]?.time * 1000 === got.heldFirst,
+          plotted[plotted.length - 1]?.time * 1000 === got.heldLast,
           got.last === got.heldLast,
           got.first === got.heldFirst,
           minuteStart(got.last) === got.last,
@@ -519,9 +679,27 @@ test(`${J} #7 reads the numbers the chart plots on the launch model: the venue's
       },
       { timeout: 30_000 },
     )
-    .toEqual([true, true, true, true, true]);
+    .toEqual([true, true, true, true, true, true, true, true, true, true]);
+  for (const b of plotted) {
+    expect(b.time, 'bar time is in epoch seconds, not milliseconds').toBeGreaterThan(1_000_000_000);
+    expect(b.time, 'bar time is in epoch seconds, not milliseconds').toBeLessThan(10_000_000_000);
+    expect(b.time % 60, '1m bar time sits on a whole minute in seconds').toBe(0);
+  }
+  const venueRows = (await venueCandles(SYMBOL, '1m', 240)).value;
+  const byTime = new Map(venueRows.map((row) => [Math.floor(Date.parse(row.openAt) / 1000), row]));
+  const shared = plotted.slice(0, -1).filter((b) => byTime.has(b.time));
+  expect(shared.length, 'TEST venue serves 1m candles among the bars the chart plots').toBeGreaterThan(0);
+  for (const b of shared) {
+    const row = byTime.get(b.time);
+    expect([b.open, b.high, b.low, b.close], `plotted 1m candle at ${b.time}`).toEqual([
+      Number(row.openPrice),
+      Number(row.highPrice),
+      Number(row.lowPrice),
+      Number(row.closePrice),
+    ]);
+  }
 
-  // Axis format comes from each venue market's published tick size: BTC-USDC (1 -> 0 decimals) and our 0.0001 market (4 decimals).
+  // Axis format comes from each venue market's published tick size: BTC-PERP (1 -> no decimals) and our 0.0001 market (4 decimals).
   const { smallMarket } = run.read();
   for (const [symbol, expectedTick, expectedFormat, pattern] of [
     [SYMBOL, '1', '0', /^[\d,]+$/],
@@ -543,6 +721,8 @@ test(`${J} #8 opens a symbol at an interval the feed does not offer on the launc
   page,
   stepPicture,
 }) => {
+  const market = await venueMarketOf(SYMBOL);
+  expect(market.symbol).toBe(SYMBOL);
   await openChart(page, `${CHART}?interval=3d`);
   const note = page.locator('[data-code="trade.datafeed.interval_unsupported"]');
   await expect(note).toContainText('doesn’t offer the 3d interval');
@@ -550,6 +730,7 @@ test(`${J} #8 opens a symbol at an interval the feed does not offer on the launc
   await expect(
     page.getByRole('group', { name: 'Chart intervals', exact: true }).first().getByRole('button', { name: '3d', exact: true }),
   ).toHaveCount(0);
+  await expect.poll(async () => (await drawn(page)).heldLast, { timeout: 30_000 }).toBe((await expectedWindow('15m')).last);
   // The public venue candles route itself refuses the unoffered interval with a typed code.
   const refused = await fetch(`${EDGE}/api/v1/venue/chart-candles?symbol=${encodeURIComponent(SYMBOL)}&interval=3d`);
   expect(refused.status).toBe(400);

@@ -1,26 +1,24 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { Field } from '../../../ui-kit';
+import { Button, Field } from '@intafaced/ui/lit';
 import { useResource, type Resource } from '../../../../../shared/resource';
 import type { ApiResult } from '../../../../../shared/api';
-import { PaySection } from '../../../components';
-import { Facts, Gate, SelectField } from '../../components';
 import type { PortalApi } from '../../api';
 import type { MerchantRecord } from '../../schemas';
-import { PortalReview } from '../../ui/PortalReview';
 import { DateTime } from '../../ui/DateTime';
+import { Facts, Gate, Section, SelectField } from '../../volt/parts';
+import { Review } from '../../volt/Review';
 import { Blocker } from '../account/ui';
 import { formatBytes } from '../reports/model';
 import { useUnsavedForm } from '../../useUnsavedForm';
 import { accountCopy } from '../account/copy';
 import { applicationCopy, keyWords } from './application-copy';
-import type { Answers, Application, ApplicationSection, Checklist, DocumentRow, EntityType } from './application-api';
+import type { Answers, Application, ApplicationSection, Checklist, DocumentRow, EntityKind, EntityType } from './application-api';
 
 type T = ReturnType<typeof applicationCopy.useCopy>['t'];
-type Section = Application['sections'][number];
+type SectionRow = Application['sections'][number];
 
 /** The most people one application holds: five answers each, inside the service's 100 answers a section. */
-export const MAX_PEOPLE = 18;
+const MAX_PEOPLE = 18;
 const PERSON_FIELDS = ['role', 'name', 'birth_date', 'nationality', 'ownership'] as const;
 type Person = Record<(typeof PERSON_FIELDS)[number], string>;
 const emptyPerson = (role = ''): Person => ({ role, name: '', birth_date: '', nationality: '', ownership: '' });
@@ -158,7 +156,7 @@ type Inner = Omit<ApplicationViewProps, 'types' | 'application'> & { types: Enti
 export function ApplicationView(props: ApplicationViewProps) {
   const { t } = applicationCopy.useCopy();
   return (
-    <PaySection title={t('appTitle')} description={t('appBody')}>
+    <Section title={t('appTitle')} description={t('appBody')}>
       <Gate resource={props.types} retry={props.retry} rows={2}>
         {(types) => (
           <Gate resource={props.application} retry={props.retry} rows={3}>
@@ -177,14 +175,14 @@ export function ApplicationView(props: ApplicationViewProps) {
                 return (
                   <div className="lt-stack">
                     <Started {...props} types={types} application={application} />
-                    <h3 className="pp-sub">{t('againTitle')}</h3>
+                    <h3>{t('againTitle')}</h3>
                     {start}
                   </div>
                 );
               // Verified or under review another way (a verification reference): nothing to apply for here.
               if (props.kybStatus === 'pending' || props.kybStatus === 'approved')
                 return (
-                  <p className="pp-callout" role="note">
+                  <p className="lt-callout" role="note">
                     {props.kybStatus === 'approved' ? t('otherApproved') : t('otherPending')}
                   </p>
                 );
@@ -193,7 +191,7 @@ export function ApplicationView(props: ApplicationViewProps) {
           </Gate>
         )}
       </Gate>
-    </PaySection>
+    </Section>
   );
 }
 
@@ -205,19 +203,22 @@ function TypeAndCountry({
   onChange,
 }: {
   types: EntityType[];
-  entityType: string;
+  entityType: EntityKind;
   country: string;
-  onChange: (entityType: string, country: string) => void;
+  onChange: (entityType: EntityKind, country: string) => void;
 }) {
   const { t } = applicationCopy.useCopy();
   const [chosenType, chosenCountry] = offered(types, entityType, country);
   const chosen = types.find((type) => type.entityType === chosenType)!;
   return (
-    <div className="form-row">
+    <div className="lt-field-row">
       <SelectField
         label={`${t('fEntityType')} *`}
         value={chosen.entityType}
-        onChange={(next) => onChange(next, types.find((type) => type.entityType === next)?.countries[0] ?? '')}
+        onChange={(next) => {
+          const picked = types.find((type) => type.entityType === next);
+          if (picked) onChange(picked.entityType, picked.countries[0] ?? '');
+        }}
         options={types.map((type) => [type.entityType, typeWord(type.entityType, t)] as const)}
         hint={t('hEntityType')}
       />
@@ -233,7 +234,7 @@ function TypeAndCountry({
 }
 
 /** The type and country as the selects show them: what was asked when it is offered, else the first offered. */
-function offered(types: EntityType[], entityType: string, country: string): [string, string] {
+function offered(types: EntityType[], entityType: EntityKind, country: string): [EntityKind, string] {
   const chosen = types.find((type) => type.entityType === entityType) ?? types[0];
   if (!chosen) return [entityType, country];
   return [chosen.entityType, chosen.countries.includes(country) ? country : (chosen.countries[0] ?? '')];
@@ -243,7 +244,7 @@ const typeWord = (entityType: string, t: T) => t(`type_${entityType}` as 'type_t
 
 function StartForm({ portal, merchant, types, onChanged }: Omit<ApplicationViewProps, 'types'> & { types: EntityType[] }) {
   const { t } = applicationCopy.useCopy();
-  const [entityType, setEntityType] = useState<string>(types[0]!.entityType);
+  const [entityType, setEntityType] = useState<EntityKind>(types[0]!.entityType);
   const [country, setCountry] = useState(types[0]!.countries[0] ?? '');
   const saver = useSaver();
   return (
@@ -257,7 +258,7 @@ function StartForm({ portal, merchant, types, onChanged }: Omit<ApplicationViewP
           setCountry(code);
         }}
       />
-      <p className="muted pp-note">{t('startBody')}</p>
+      <p className="lt-hint">{t('startBody')}</p>
       <div className="lt-actions">
         <Button
           tone="primary"
@@ -308,12 +309,12 @@ function Started(props: Inner) {
         ]}
       />
       {draft ? (
-        <div>
-          <h3 className="pp-sub">{t('neededTitle')}</h3>
+        <div className="lt-stack-tight">
+          <h3>{t('neededTitle')}</h3>
           {needed.length === 0 ? (
             <p>{t('neededNone')}</p>
           ) : (
-            <ul className="sa-list" aria-label={t('neededTitle')}>
+            <ul className="lt-list" aria-label={t('neededTitle')}>
               {needed.map((line) => (
                 <li key={line}>{line}</li>
               ))}
@@ -321,7 +322,7 @@ function Started(props: Inner) {
           )}
         </div>
       ) : (
-        <p className="pp-callout" role="note">
+        <p className="lt-callout" role="note">
           {outcome === 'approved'
             ? t('approvedNote')
             : outcome === 'rejected'
@@ -342,7 +343,7 @@ function Started(props: Inner) {
   );
 }
 
-function SectionPanel(props: Inner & { section: Section; published: EntityType | undefined }) {
+function SectionPanel(props: Inner & { section: SectionRow; published: EntityType | undefined }) {
   const { t } = applicationCopy.useCopy();
   const { section } = props;
   const state = section.state === 'complete' ? t('sectionDone') : section.state === 'draft' ? t('sectionDraft') : t('sectionEmpty');
@@ -353,8 +354,8 @@ function SectionPanel(props: Inner & { section: Section; published: EntityType |
   else if (section.section === 'questionnaires') body = <Questions {...props} keys={props.published?.questionnaireKeys ?? []} />;
   else if (section.section === 'documents') body = <Documents {...props} />;
   return (
-    <section className="sa-group" aria-label={title}>
-      <h3 className="pp-sub">
+    <section className="lt-group lt-stack" aria-label={title}>
+      <h3>
         {title} · <span className="lt-muted">{state}</span>
       </h3>
       {body}
@@ -371,7 +372,7 @@ const rolesIn = (data: Answers) => [
 ];
 
 /** One save of one section, at the version this page read. Complete when every required answer is in. */
-function useSectionSave(props: Inner & { section: Section }) {
+function useSectionSave(props: Inner & { section: SectionRow }) {
   const saver = useSaver();
   const save = (complete: boolean, data: Answers) =>
     saver.run(
@@ -382,7 +383,7 @@ function useSectionSave(props: Inner & { section: Section }) {
   return { saver, save };
 }
 
-function CompanyDetails(props: Inner & { section: Section }) {
+function CompanyDetails(props: Inner & { section: SectionRow }) {
   const { t } = applicationCopy.useCopy();
   const { t: a } = accountCopy.useCopy();
   const draft = props.application.state === 'draft';
@@ -414,7 +415,7 @@ function CompanyDetails(props: Inner & { section: Section }) {
         disabled={!draft}
         required
       />
-      <div className="form-row">
+      <div className="lt-field-row">
         <Field
           label={t('fRegistrationNumber')}
           value={form.registration_number}
@@ -446,7 +447,7 @@ function CompanyDetails(props: Inner & { section: Section }) {
   );
 }
 
-function People(props: Inner & { section: Section; roles: string[] }) {
+function People(props: Inner & { section: SectionRow; roles: string[] }) {
   const { t } = applicationCopy.useCopy();
   const { t: a } = accountCopy.useCopy();
   const { roles } = props;
@@ -473,12 +474,12 @@ function People(props: Inner & { section: Section; roles: string[] }) {
     >
       <p className="lt-muted">{t('peopleBody')}</p>
       {missingRoles.length > 0 && (
-        <p className="pp-callout" role="note">
+        <p className="lt-callout" role="note">
           {t('peopleRolesNeeded', { roles: missingRoles.map(keyWords).join(', ') })}
         </p>
       )}
       {people.map((person, i) => (
-        <fieldset key={i} className="sa-group" disabled={!draft}>
+        <fieldset key={i} className="lt-group lt-stack" disabled={!draft}>
           <legend>{t('personN', { n: i + 1 })}</legend>
           <SelectField
             label={`${t('fRole')} *`}
@@ -487,7 +488,7 @@ function People(props: Inner & { section: Section; roles: string[] }) {
             options={roles.map((role) => [role, keyWords(role)] as const)}
           />
           <Field label={`${t('fPersonName')} *`} value={person.name} onChange={update(i, 'name')} maxLength={200} required />
-          <div className="form-row">
+          <div className="lt-field-row">
             <Field label={`${t('fBirthDate')} *`} type="date" value={person.birth_date} onChange={update(i, 'birth_date')} required />
             <Field label={`${t('fNationality')} *`} value={person.nationality} onChange={update(i, 'nationality')} maxLength={2} required />
           </div>
@@ -514,14 +515,14 @@ function People(props: Inner & { section: Section; roles: string[] }) {
             </Button>
           </div>
         ) : (
-          <p className="muted pp-note">{t('peopleFull')}</p>
+          <p className="lt-hint">{t('peopleFull')}</p>
         ))}
       {draft && <SaveRow saver={saver} done={done} />}
     </form>
   );
 }
 
-function Questions(props: Inner & { section: Section; keys: string[] }) {
+function Questions(props: Inner & { section: SectionRow; keys: string[] }) {
   const { t } = applicationCopy.useCopy();
   const { t: a } = accountCopy.useCopy();
   const draft = props.application.state === 'draft';
@@ -561,7 +562,7 @@ function Questions(props: Inner & { section: Section; keys: string[] }) {
 
 const usable = (row: DocumentRow) => row.state === 'provided' || row.state === 'accepted';
 
-function Documents(props: Inner & { section: Section }) {
+function Documents(props: Inner & { section: SectionRow }) {
   const { t } = applicationCopy.useCopy();
   const draft = props.application.state === 'draft';
   // Sent and not yet decided: a document marked Invalid takes a new file, nothing else changes.
@@ -582,7 +583,7 @@ function Documents(props: Inner & { section: Section }) {
               </Blocker>
             )}
             {rules ? (
-              <p className="muted pp-note">
+              <p className="lt-hint">
                 {t('docsLimits', { size: formatBytes(String(rules.maxBytes)), types: kindsOf(rules.contentTypes) })}
               </p>
             ) : (
@@ -590,7 +591,7 @@ function Documents(props: Inner & { section: Section }) {
                 {t('docsRulesBody')}
               </Blocker>
             )}
-            <table>
+            <table className="lt-table">
               <thead>
                 <tr>
                   <th scope="col">{t('docName')}</th>
@@ -616,7 +617,7 @@ function Documents(props: Inner & { section: Section }) {
                     {t('docsConfirm')}
                   </Button>
                 </div>
-                {!allSent && <p className="muted pp-note">{t('docsConfirmNeeded')}</p>}
+                {!allSent && <p className="lt-hint">{t('docsConfirmNeeded')}</p>}
               </>
             )}
             <SaverNote saver={saver} />
@@ -646,24 +647,18 @@ function DocumentLine({ portal, application, row, rules, reloadDocuments }: Inne
       <td>
         {rules && (
           <div data-testid="form-stack" className="lt-stack">
-            <label className="lt-field">
-              <span className="lt-sr">{t('chooseFile', { name })}</span>
-              <input
-                type="file"
-                aria-label={t('chooseFile', { name })}
-                accept={rules.contentTypes.join(',')}
-                onChange={(event) => {
-                  const picked = event.target.files?.[0] ?? null;
-                  setFile(picked);
-                  setProblem(picked ? fileProblem(picked, rules, t) : null);
-                }}
-              />
-            </label>
-            {problem && (
-              <small className="text-down-text" role="alert">
-                {problem}
-              </small>
-            )}
+            <Field
+              label={t('chooseFile', { name })}
+              type="file"
+              aria-label={t('chooseFile', { name })}
+              accept={rules.contentTypes.join(',')}
+              error={problem ?? undefined}
+              onChange={(event) => {
+                const picked = event.target.files?.[0] ?? null;
+                setFile(picked);
+                setProblem(picked ? fileProblem(picked, rules, t) : null);
+              }}
+            />
             <Button
               tone="secondary"
               disabled={!file || Boolean(problem) || saver.busy}
@@ -694,7 +689,7 @@ function Submit({ portal, application, onChanged, onSubmitted }: Inner) {
   const { t } = applicationCopy.useCopy();
   return (
     <div className="lt-actions">
-      <PortalReview
+      <Review
         title={t('submit')}
         variant="primary"
         description={t('submitBody')}
@@ -713,13 +708,13 @@ function Submit({ portal, application, onChanged, onSubmitted }: Inner) {
 function ChangeType({ portal, application, types, onChanged }: Inner) {
   const { t } = applicationCopy.useCopy();
   const [initialType, initialCountry] = offered(types, application.entityType, application.country);
-  const [entityType, setEntityType] = useState<string>(initialType);
+  const [entityType, setEntityType] = useState<EntityKind>(initialType);
   const [country, setCountry] = useState(initialCountry);
   const [changed, setChanged] = useState(false);
   const same = entityType === application.entityType && country === application.country;
   return (
-    <section className="sa-group" aria-label={t('changeTitle')}>
-      <h3 className="pp-sub">{t('changeTitle')}</h3>
+    <section className="lt-group lt-stack" aria-label={t('changeTitle')}>
+      <h3>{t('changeTitle')}</h3>
       <p className="lt-muted">{t('changeBody')}</p>
       {types.length > 0 && (
         <TypeAndCountry
@@ -734,7 +729,7 @@ function ChangeType({ portal, application, types, onChanged }: Inner) {
         />
       )}
       <div className="lt-actions">
-        <PortalReview
+        <Review
           title={t('changeButton')}
           variant="secondary"
           description={t('changeBody')}
@@ -746,7 +741,7 @@ function ChangeType({ portal, application, types, onChanged }: Inner) {
           disabled={same}
           disabledReason={t('changeSame')}
         />
-        <PortalReview
+        <Review
           title={t('restart')}
           variant="secondary"
           description={t('restartBody')}
@@ -755,15 +750,13 @@ function ChangeType({ portal, application, types, onChanged }: Inner) {
         />
       </div>
       {changed && (
-        <p className="pp-confirmed" role="status">
+        <p className="lt-note-good" role="status">
           {t('changed')}
         </p>
       )}
     </section>
   );
 }
-
-// ---- one write at a time, with its outcome in words ------------------------------------------------------
 
 type SavedKey = 'saved' | 'savedDone' | 'uploaded';
 type Saver = ReturnType<typeof useSaver>;
@@ -791,11 +784,11 @@ function useSaver() {
 function SaverNote({ saver }: { saver: Saver }) {
   if (!saver.note) return null;
   return saver.note.ok ? (
-    <p className="pp-confirmed" role="status">
+    <p className="lt-note-good" role="status">
       {saver.note.text}
     </p>
   ) : (
-    <p className="pp-callout" role="alert">
+    <p className="lt-callout lt-callout-bad" role="alert">
       {saver.note.text}
     </p>
   );
@@ -810,7 +803,7 @@ function SaveRow({ saver, done }: { saver: Saver; done: boolean }) {
           {t('save')}
         </Button>
       </div>
-      {!done && <p className="muted pp-note">{t('saveFixFirst')}</p>}
+      {!done && <p className="lt-hint">{t('saveFixFirst')}</p>}
       <SaverNote saver={saver} />
     </>
   );

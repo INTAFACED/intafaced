@@ -41,8 +41,16 @@ const missing: string[] = [];
 let matched = 0;
 let stale: string[] = [];
 
+/**
+ * A whole-app number leaves each room's record: the language menu's written share ("español · 44% written", "44% of the
+ * app") counts every string in the app, so any change adding words moved /login's record, and two such changes, each
+ * green alone, turned main red together. The room's own markup is still compared; language-options.test.ts holds how
+ * the share is measured and language-menu.render.test.tsx that each written language shows it.
+ */
+const withoutWholeAppNumbers = (html: string) => html.replace(/(?:&lt;1|\d{1,3})(?=% written|% of the app)/g, '{share}');
+
 /** One line per tag, so a difference reads as the lines that changed. */
-const lines = (html: string) => html.replace(/></g, '>\n<');
+const lines = (html: string) => withoutWholeAppNumbers(html).replace(/></g, '>\n<');
 
 function firstDifferences(recorded: string, now: string) {
   const a = recorded.split('\n');
@@ -64,6 +72,12 @@ describe('the Customer app renders what main recorded, part by part', () => {
     // What a customer reads carries no raw id, internal code or placeholder address (customer-words.ts), recorded or not.
     expect(rawCustomerText((part as Part).name, now), `${(part as Part).name} shows text no customer should read`).toEqual([]);
     const path = `${DIR}/${fileOf((part as Part).name)}`;
+    // A render that never settled is a moment, not the room: recording it would replace the room's record with a
+    // loading frame that every later compare then accepts. Fail instead, so the run is repeated, not committed.
+    if (RECORD && now.startsWith('<!-- never settled -->'))
+      throw new Error(
+        `${(part as Part).name} never settled: not recorded. Run render:record again; if it repeats, the room never finishes loading`,
+      );
     if (RECORD) return writeFileSync(path, now);
     if (!existsSync(path)) {
       missing.push((part as Part).name);

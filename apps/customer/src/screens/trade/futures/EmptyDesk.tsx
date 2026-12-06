@@ -1,5 +1,5 @@
-import { Button } from '@intafaced/ui/lit';
-import { DecimalInput, Select } from '@intafaced/ui/lit/templates';
+import { Button, ButtonLink } from '@intafaced/ui/lit';
+import { DecimalInput, ListSelect } from '@intafaced/ui/lit/templates';
 import { deskCopy } from './desk-copy';
 
 const none = () => undefined;
@@ -14,7 +14,7 @@ export function EmptyContract() {
   const why = t('Empty desk reason');
   return (
     <section data-testid="futures-empty-desk" aria-label={t('Contract')} className="lt-row">
-      <Select disabled label={t('Choose a contract')} options={[]} value="" placeholder={t('No contract')} />
+      <ListSelect disabled label={t('Choose a contract')} options={[]} value="" placeholder={t('No contract')} />
       <span className="lt-note">{why}</span>
     </section>
   );
@@ -54,9 +54,13 @@ export function EmptyBook() {
   );
 }
 
-export function EmptyTicket() {
+/**
+ * `why`: the one real reason the ticket is off; with none, that no contract is listed. `signIn` draws its button as "Sign in
+ * to trade" (J-cex-spot-01 #1), which opens the sign-in sheet over the desk.
+ */
+export function EmptyTicket({ why: reason, signIn = false }: { why?: string; signIn?: boolean } = {}) {
   const { t } = deskCopy.useCopy();
-  const why = t('Empty desk reason');
+  const why = reason ?? t('Empty desk reason');
   return (
     <aside aria-label={t('Ticket')} className="lt-panel">
       <div className="lt-cols-2">
@@ -71,9 +75,15 @@ export function EmptyTicket() {
       <DecimalInput label={t('Leverage')} hint={why} value="" precision={2} onValueChange={none} unit="x" disabled />
       <DecimalInput label={t('Take profit')} hint={why} value="" precision={2} onValueChange={none} disabled />
       <DecimalInput label={t('Stop loss')} hint={why} value="" precision={2} onValueChange={none} disabled />
-      <Button tone="primary" disabled>
-        {t('Open position')}
-      </Button>
+      {signIn ? (
+        <ButtonLink tone="primary" href="/login">
+          {t('Sign in to trade')}
+        </ButtonLink>
+      ) : (
+        <Button tone="primary" disabled>
+          {t('Open position')}
+        </Button>
+      )}
       <p className="lt-note">{why}</p>
     </aside>
   );

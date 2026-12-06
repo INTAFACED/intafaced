@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 
 /**
  * The outside assistant connections desk (J-agents-21 #15; AG-outside-04, AG-control-02): each person's own assistant,
@@ -111,9 +112,7 @@ export function AgentsOutsideDesk({ csrf }: { csrf: string }) {
     } else setAuditProblem(say(log.code));
   }, [post]);
 
-  useEffect(() => {
-    void read();
-  }, [read]);
+  useResource(() => read(), `agents-outside:${csrf}`);
 
   async function quarantine(row: Row, reason: string) {
     pending.current ??= `agents-outside:quarantine:${crypto.randomUUID()}`;

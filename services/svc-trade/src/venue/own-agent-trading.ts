@@ -35,6 +35,7 @@ import type { OwnAgentPolicy } from './own-agent-policy-client.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertNotSelfFrozen, freezePrincipal } from './self-freeze.js';
 import { AGENT_ORDER_PREFIX, UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
+import { venueBoundPrice } from './venue-price.js';
 
 /**
  * A PERSON'S OWN AGENT TRADING ONE OF THEIR VENUE SUB-ACCOUNTS, UNDER AN ALLOWANCE (J-agents-08 #3 to #7; AG-spend-03,
@@ -111,7 +112,6 @@ const PERIOD_MS: Record<AllowancePeriod, number> = { day: 86_400_000, week: 7 * 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 const DECIMAL_RE = /^[0-9]+(\.[0-9]+)?$/;
-const ONE = parseAmount('1');
 const TWO = parseAmount('2');
 const TEN_THOUSAND = parseAmount('10000');
 
@@ -219,14 +219,6 @@ function amountField(value: unknown, field: string, blankCode: OwnAgentTradingCo
   return v;
 }
 
-/** `x` rounded to a whole number of `step`s, down or up. */
-function toStep(x: Amount, step: Amount, way: 'down' | 'up'): Amount {
-  const r = div(x, step, 'floor');
-  const whole = r - (r % ONE);
-  const steps = way === 'up' && compare(mul(whole, step), x) < 0 ? add(whole, ONE) : whole;
-  return mul(steps, step);
-}
-
 export class OwnAgentTrading {
   /** One capped signer per agent key, so two orders under one allowance can't both fit in the same room. */
   private readonly signers = new Map<string, CappedAgentSigner>();
@@ -266,8 +258,6 @@ export class OwnAgentTrading {
       });
     }
   }
-
-  // ── the allowance (#4 #7) ──────────────────────────────────────────────────────────────────────────────────────
 
   /**
    * #4: grant an allowance. A blank amount or period refuses naming the field, before anything is asked or stored. The
@@ -519,8 +509,6 @@ export class OwnAgentTrading {
     return { allowances: live.length };
   }
 
-  // ── the agent's order (#3 #5 #6) ───────────────────────────────────────────────────────────────────────────────
-
   /** The agent's allowance an order may draw on now, or the refusal that says why there is none. */
   private async usable(userId: string, agentId: string): Promise<AllowanceRecord> {
     const rows = await this.deps.store.listForAgent(userId, agentId);
@@ -587,8 +575,16 @@ export class OwnAgentTrading {
     const mid = div(add(bid, ask), TWO, 'half-up');
     const worst =
       side === 'buy'
-        ? toStep(div(mul(mid, add(TEN_THOUSAND, bps), 'floor'), TEN_THOUSAND, 'floor'), market.tickSize, 'down')
-        : toStep(div(mul(mid, sub(TEN_THOUSAND, bps), 'ceil'), TEN_THOUSAND, 'ceil'), market.tickSize, 'up');
+        ? venueBoundPrice('buy', {
+            moved: div(mul(mid, add(TEN_THOUSAND, bps), 'floor'), TEN_THOUSAND, 'floor'),
+            reference: mid,
+            tick: market.tickSize,
+          })
+        : venueBoundPrice('sell', {
+            moved: div(mul(mid, sub(TEN_THOUSAND, bps), 'ceil'), TEN_THOUSAND, 'ceil'),
+            reference: mid,
+            tick: market.tickSize,
+          });
     return { market, side, type, size, price: worst };
   }
 
@@ -693,6 +689,7 @@ export class OwnAgentTrading {
         venue,
         marks: look,
         bounds: this.deps.values.bounds,
+        pending: (account) => this.deps.door.pendingAgentActions(a.userId, account),
         now: this.deps.now,
       });
       this.signers.set(a.agentAddress, s);

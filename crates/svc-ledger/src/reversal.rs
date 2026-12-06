@@ -126,6 +126,7 @@ pub fn operator_reverse(
             ("why".to_owned(), Json::str(why)),
         ]),
         correlation_id: None,
+        signed_at_s: None,
     })
 }
 

@@ -41,6 +41,9 @@ use svc_bank::activity::portfolio::history::{HistoryError, Holdings, HoldingsHis
 use svc_bank::activity::portfolio::tickers::TickerSource;
 use svc_bank::activity::portfolio::valuation::{PriceBook, TickerQuote};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
+use svc_bank::partner::TestPartner;
+use svc_bank::partner::custody::{Freeze, FreezeReading};
+use svc_bank::partner::router::Wiring as PartnerWiring;
 use svc_bank::spaces::ports::{Ledger, LedgerAccount, LedgerBalance, Lookups, NoDirectory};
 use svc_bank::spaces::shared::Terms;
 use svc_bank::spaces::space::Rules;
@@ -229,6 +232,18 @@ impl TickerSource for Trade {
     }
 }
 
+/// The ledger's posting freeze, open.
+struct Open;
+
+impl Freeze for Open {
+    fn read(&self) -> Result<FreezeReading, String> {
+        Ok(FreezeReading {
+            posting_enabled: true,
+            cause: None,
+        })
+    }
+}
+
 struct NoCandles;
 
 impl CloseSource for NoCandles {
@@ -268,6 +283,14 @@ fn bank(db: TestDb, book: &Book, history: &History) -> Bank {
         store: db.store(),
     })
     .unwrap()
+    // The TEST partner bank, as launch runs it: it holds a person's money once their `custody` is `off`.
+    .with_partner(PartnerWiring {
+        partner: Some(TestPartner::new().unwrap()),
+        freeze: Box::new(Open),
+        custody_layer: "off".to_owned(),
+        cash_legs: None,
+        pay_in: None,
+    })
     .with_spaces(SpacesWiring {
         ledger: Box::new(book.clone()),
         directory: Box::new(NoDirectory),
@@ -607,4 +630,54 @@ fn reads_the_callers_main_account_and_own_named_spaces_only_archived_ones_too() 
     // The archived Space is left out of the wallet selector: it holds nothing.
     let accounts = call(&b, ADA, "portfolio.balanceAccounts", "").ok();
     assert_eq!(arr(&accounts, "accounts").len(), 2);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// #11940: the partner bank holds the person's money
+
+/// A person whose money the TEST partner bank holds sees it in what their money was worth and in the change-in-value
+/// bridge: the ledger holds no line of it, so the partner's own balances and moves are read, as Home and Money read them.
+#[test]
+fn a_partner_held_deposit_is_in_value_over_time_and_its_bridge_as_home_shows_it() {
+    let Some((b, _, history)) = setup() else {
+        return;
+    };
+    call(&b, ADA, "testPartner.set", r#"{"custody":"off"}"#).ok();
+    call(
+        &b,
+        ADA,
+        "testPartner.fund",
+        r#"{"fundId":"walk-11940","assetId":"USDT","amount":"1000"}"#,
+    )
+    .ok();
+    let from = Instant(now() - 2 * DAY).iso();
+    let out = call(
+        &b,
+        ADA,
+        "portfolio.valueOverTime",
+        &format!(r#"{{"from":"{from}"}}"#),
+    )
+    .ok();
+    let points = arr(&out, "points");
+    assert_eq!(text(&points[0], "valueUsd"), "0");
+    assert_eq!(text(points.last().unwrap(), "valueUsd"), "1000");
+    let bridge = out.get("bridge").unwrap();
+    assert_eq!(text(bridge, "openingUsd"), "0");
+    assert_eq!(text(bridge, "depositsUsd"), "1000");
+    assert_eq!(text(bridge, "feesUsd"), "0");
+    assert_eq!(text(bridge, "closingUsd"), "1000");
+    // The ledger holds none of a partner-held person's bank money, so it is not asked.
+    assert!(history.0.lock().unwrap().is_empty());
+    let change = call(
+        &b,
+        ADA,
+        "portfolio.holdingsChange",
+        &format!(r#"{{"from":"{from}"}}"#),
+    )
+    .ok();
+    assert!(
+        change.compact().contains(r#""assetId":"USDT""#),
+        "{}",
+        change.compact()
+    );
 }

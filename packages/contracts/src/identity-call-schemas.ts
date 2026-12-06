@@ -2,6 +2,16 @@ import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 import { securityLockSchema } from './identity.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
+import { SAME_PERSON_ACTION_TYPES } from './action-approval.js';
+import { uiViewPreferenceSchema } from './ui-view-preferences.js';
+import { homeTilesPreferenceSchema } from './home-tiles-preferences.js';
+import { tradeInstantPreferenceSchema } from './trade-instant-preferences.js';
+import { watchlistsPreferenceSchema, savedScreensPreferenceSchema } from './watchlists-preferences.js';
+import { tokenWatchlistPreferenceSchema, addressWatchesPreferenceSchema } from './protocol-watch-preferences.js';
+import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
+import { chartTemplatesPreferenceSchema } from './chart-templates-preferences.js';
+import { deskSettingsPreferenceSchema } from './desk-settings-preferences.js';
+import { favoritesPreferenceSchema } from './favorites-preferences.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** The schemas svc-identity's records share, moved from the service so the records and every caller read one copy. */
@@ -53,12 +63,14 @@ export const loginCodeAccepted = z.object({
  */
 export const ACCOUNT_TYPES = ['individual', 'business'] as const;
 
-export const signUpAccepted = z.object({
-  accepted: z.literal(true),
-  next: z.literal('confirm_email'),
-  flowId: z.string().guid(),
-  resendAfterSeconds: z.number().int().positive(),
-});
+/** `auth.loginWithCode` for a new address: no account and no session yet, and the ticket its details finish with. */
+export const signUpOpened = z.object({ next: z.literal('about_you'), flowId: z.string().guid(), ticket: z.string() });
+
+/**
+ * How a new account's trading checks ended. `held`: a person reviews it, and nothing says why. `not_run`: nothing was
+ * cleared (`code` says why, such as the owner's blank list), and the person gives their name and country again later.
+ */
+export const signUpTradingSchema = z.object({ state: z.enum(['cleared', 'held', 'not_run']), code: z.string().optional() });
 
 export const socialProviderName = z.string().regex(/^[a-z0-9-]{1,32}$/);
 
@@ -95,6 +107,15 @@ export const kycRecordOutput = z.object({
   reviewedAt: z.string().nullable(),
   expiresAt: z.string().nullable(),
   createdAt: z.string(),
+});
+
+/**
+ * One row of the compliance review queue (`kyc.pending`, `admin:compliance`): the pending record plus
+ * staff-only screening hold state. Never placed on customer-facing `kycRecordOutput` (`kyc.status`, `kyc.submit`).
+ */
+export const kycPendingRecordOutput = kycRecordOutput.extend({
+  /** True when the account has an undecided sanctions match (`trading_checks.outcome = 'held'`). */
+  screeningHeld: z.boolean(),
 });
 
 /** The tiers a user can ask for. `none` is the absence of a record, not a request. */
@@ -315,3 +336,173 @@ export const approval = {
   approvalId: z.string().min(1).max(128),
   operationId: z.string().min(1).max(128),
 };
+
+export const amountField = z.string().regex(/^\d+(\.\d{1,18})?$/);
+
+export const beginInput = z
+  .object({
+    scope: z.enum(SAME_PERSON_ACTION_TYPES),
+    purpose: z.string().min(1).max(64),
+    amount: amountField.optional(),
+    target: z.string().min(1).max(256).optional(),
+    fields: z.record(z.string().min(1).max(64), z.string().max(4000)),
+  })
+  .strict();
+
+export const ceremonyOutput = z.object({
+  challengeId: z.string().guid(),
+  expiresAt: z.string().datetime({ offset: true }),
+  scope: z.string(),
+  purpose: z.string(),
+  amount: z.string().nullable(),
+  target: z.string().nullable(),
+  totp: z.boolean(),
+  webauthn: z
+    .object({
+      challenge: z.string(),
+      timeout: z.number(),
+      rpId: z.string(),
+      allowCredentials: z.array(
+        z.object({
+          type: z.literal('public-key'),
+          id: z.string(),
+          transports: z.array(z.string()).optional(),
+        }),
+      ),
+      userVerification: z.literal('required'),
+    })
+    .nullable(),
+});
+
+export const webauthnShape = z.object({
+  id: z.string().min(1),
+  rawId: z.string().min(1),
+  type: z.literal('public-key'),
+  response: z.object({
+    clientDataJSON: z.string().min(1),
+    authenticatorData: z.string().min(1),
+    signature: z.string().min(1),
+    userHandle: z.string().nullish(),
+  }),
+  clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
+});
+
+/**
+ * A call's own fields beside the person's proof that the account is theirs: its password, or the answer of one of its
+ * passkeys. Signed in, the challenge comes from `auth.ownerProofOptions`; signed out, from `webauthn.authOptions`.
+ */
+export function withOwnerProof<Shape extends z.core.$ZodLooseShape>(shape: Shape, passwordMax = 200) {
+  return z.union([
+    z.object({ ...shape, password: z.string().min(1).max(passwordMax) }).strict(),
+    z.object({ ...shape, passkey: webauthnShape }).strict(),
+  ]);
+}
+
+export const completeInput = z
+  .object({
+    challengeId: z.string().guid(),
+    totpCode: z
+      .string()
+      .regex(/^\d{6}$/)
+      .optional(),
+    /** Only for the authenticator's own replace and turn-off: the person who lost the app proves with a recovery code. */
+    recoveryCode: z.string().trim().min(6).max(64).optional(),
+    webauthn: webauthnShape.optional(),
+  })
+  .strict()
+  .refine((value) => [value.totpCode, value.recoveryCode, value.webauthn].filter(Boolean).length === 1, {
+    message: 'Provide exactly one of totpCode, recoveryCode or webauthn',
+  });
+
+export const approvalOutput = z.object({
+  stepUpApprovalId: z.string().guid(),
+  expiresAt: z.string().datetime({ offset: true }),
+  scope: z.string(),
+  purpose: z.string(),
+  amount: z.string().nullable(),
+  target: z.string().nullable(),
+});
+
+/**
+ * Passkeys bound to a purpose, and a passkey as the second step after the password (I-signin-sessions-10).
+ *
+ * A passkey may be bound to any of three purposes: `signin` (the second step after the password, and passkey sign-in),
+ * `money_out` (confirming money leaving the account) and `security_change` (confirming a change to how the account
+ * signs in or is secured). The last two are the floor actions of the Security checklist (factor-status.ts). The
+ * binding lives on the credential itself in `users.webauthn_creds` (`purposes`), so every passkey writer already
+ * holds the users row lock that guards it.
+ *
+ * For one purpose, the passkeys bound to it are the only ones offered and the only ones accepted. When none is bound to
+ * it, the passkeys bound to nothing answer, so a passkey kept for signing in does not confirm money out; with no
+ * purposes set anywhere every passkey works, as before.
+ */
+export const PASSKEY_PURPOSES = ['signin', 'money_out', 'security_change'] as const;
+
+export const row = z.object({
+  credentialId: z.string(),
+  label: z.string().nullable(),
+  kind: z.enum(['platform', 'cross_device', 'security_key', 'unknown']),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+  purposes: z.array(z.enum(PASSKEY_PURPOSES)),
+});
+
+export const orgRoleSchema = z.enum(['admin', 'trader', 'auditor', 'risk-manager']);
+
+export const TRADE_VIEWS_NAMESPACE = 'trade.views' as const;
+
+export const view = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    sort: z.string(),
+    filters: z.record(z.string(), z.string()),
+    columns: z.array(z.string()),
+  })
+  .strict();
+
+export const tradeViewsPreference = z
+  .object({ namespace: z.literal(TRADE_VIEWS_NAMESPACE), version: z.number().int(), value: z.array(view).nullable() })
+  .strict();
+
+export const ACCOUNT_DISPLAY_NAMESPACE = 'account.display' as const;
+
+export const accountDisplay = z.object({ locale: z.string().nullable(), displayCurrency: z.string().nullable() }).strict();
+
+export const accountDisplayPreference = z
+  .object({ namespace: z.literal(ACCOUNT_DISPLAY_NAMESPACE), version: z.number().int(), value: accountDisplay.nullable() })
+  .strict();
+
+export const preference = z.union([
+  tradeViewsPreference,
+  accountDisplayPreference,
+  uiViewPreferenceSchema,
+  homeTilesPreferenceSchema,
+  tradeInstantPreferenceSchema,
+  watchlistsPreferenceSchema,
+  savedScreensPreferenceSchema,
+  tokenWatchlistPreferenceSchema,
+  addressWatchesPreferenceSchema,
+  deskLayoutsPreferenceSchema,
+  chartTemplatesPreferenceSchema,
+  deskSettingsPreferenceSchema,
+  favoritesPreferenceSchema,
+]);
+
+export const stored = z.literal('stored');
+
+export const storedPreference = z.union([
+  tradeViewsPreference.extend({ outcome: stored }).strict(),
+  accountDisplayPreference.extend({ outcome: stored }).strict(),
+  uiViewPreferenceSchema.extend({ outcome: stored }).strict(),
+  homeTilesPreferenceSchema.extend({ outcome: stored }).strict(),
+  tradeInstantPreferenceSchema.extend({ outcome: stored }).strict(),
+  watchlistsPreferenceSchema.extend({ outcome: stored }).strict(),
+  savedScreensPreferenceSchema.extend({ outcome: stored }).strict(),
+  tokenWatchlistPreferenceSchema.extend({ outcome: stored }).strict(),
+  addressWatchesPreferenceSchema.extend({ outcome: stored }).strict(),
+  deskLayoutsPreferenceSchema.extend({ outcome: stored }).strict(),
+  chartTemplatesPreferenceSchema.extend({ outcome: stored }).strict(),
+  deskSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
+  favoritesPreferenceSchema.extend({ outcome: stored }).strict(),
+]);

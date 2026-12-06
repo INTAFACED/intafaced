@@ -10,6 +10,8 @@ import {
   PAY_MERCHANT_ONBOARDING_DRAFT,
   PAY_MERCHANT_SAVE_ONBOARDING_DRAFT,
   PAY_MERCHANT_SUBMIT_KYB,
+  PAY_MERCHANT_CREATE,
+  PAY_MERCHANT_SET_PAYOUT_DESTINATION,
 } from '@intafaced/contracts/pay-merchant-procedures';
 import {
   PAY_MERCHANT_OPS_ACTIVATION_GET,
@@ -33,17 +35,14 @@ import {
   PAY_MERCHANT_OPS_TEAM_REMOVE,
   PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_READ,
   PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_ALL_READ,
+  PAY_MERCHANT_OPS_PERMISSIONS_CATALOGUE,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
 /** A filter is the page's text, sent as before: the service checks it against its own list and refuses any other. */
-const baseSettingsApi = ({ query, mutate, confirmDestinationStepUp, queryRecord, mutateRecord, listRecord }: PortalTools) => ({
+const baseSettingsApi = ({ confirmDestinationStepUp, queryRecord, mutateRecord, listRecord }: PortalTools) => ({
   /** The names are the merchant's own, stored on the account the service derives from the session (never from this call). */
   createMerchant: (feeBps: number, businessDetails: Record<string, string>, names: { legalName: string; displayName?: string }) =>
-    mutate(
-      'merchant.create',
-      { mode: 'gateway', pricing: { feeBps }, settlementPrefs: { businessDetails }, ...names },
-      p.merchantCreatedSchema,
-    ),
+    mutateRecord(PAY_MERCHANT_CREATE, { mode: 'gateway', pricing: { feeBps }, settlementPrefs: { businessDetails }, ...names }),
   /** The business step's draft, kept by svc-pay for the signed-in person before an account exists (J-merchant-02 #1). */
   onboardingDraft: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_ONBOARDING_DRAFT, undefined, signal),
   /** `seq` rises with each change, so the service keeps the newest; sent keepalive so a save made while leaving lands. */
@@ -54,11 +53,13 @@ const baseSettingsApi = ({ query, mutate, confirmDestinationStepUp, queryRecord,
   setPayoutDestination: async (merchantId: string, railId: string, kind: string, ref: string, proof: DestinationProof) => {
     const approved = await confirmDestinationStepUp({ merchantId, railId, kind, ref }, proof);
     if (!approved.ok) return approved;
-    return mutate(
-      'merchant.setPayoutDestination',
-      { merchantId, railId, kind, ref, stepUpApprovalId: approved.data.stepUpApprovalId },
-      p.destinationSchema,
-    );
+    return mutateRecord(PAY_MERCHANT_SET_PAYOUT_DESTINATION, {
+      merchantId,
+      railId,
+      kind,
+      ref,
+      stepUpApprovalId: approved.data.stepUpApprovalId,
+    });
   },
   kybCurrent: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_KYB_CURRENT, {}, signal),
   activation: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_ACTIVATION_GET, {}, signal),
@@ -81,7 +82,7 @@ const baseSettingsApi = ({ query, mutate, confirmDestinationStepUp, queryRecord,
   changeRole: (memberId: string, role: p.TeamRole) => mutateRecord(PAY_MERCHANT_OPS_TEAM_CHANGE_ROLE, { memberId, role }),
   removeMember: (memberId: string) => mutateRecord(PAY_MERCHANT_OPS_TEAM_REMOVE, { memberId }),
   acceptInvite: (memberId: string) => mutateRecord(PAY_MERCHANT_OPS_TEAM_ACCEPT_INVITE, { memberId }),
-  permissionCatalogue: (signal?: AbortSignal) => query('merchantOps.permissions.catalogue', {}, p.permissionCatalogueSchema, signal),
+  permissionCatalogue: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_PERMISSIONS_CATALOGUE, {}, signal),
   declineInvite: (memberId: string) => mutateRecord(PAY_MERCHANT_OPS_TEAM_DECLINE_INVITE, { memberId }),
   exportsList: (cursor: string | undefined, kind: string, status: string, signal?: AbortSignal) =>
     listRecord(

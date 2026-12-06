@@ -393,13 +393,21 @@ fn kinds(door: &MatchingDoor) -> Vec<String> {
     door.engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap_or("").to_owned())
         .collect()
 }
 
 fn last_record(door: &MatchingDoor) -> Json {
-    door.engine().journal().read().last().unwrap().0.clone()
+    door.engine()
+        .journal()
+        .read()
+        .unwrap()
+        .last()
+        .unwrap()
+        .0
+        .clone()
 }
 
 /// A refusal before the engine: 400 with the code and nothing journalled.
@@ -2074,6 +2082,7 @@ fn session_cancels_tagged_rests_and_refuses_a_later_tagged_submit() {
         .engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .find(|r| r.kind() == Some("session_dead"))
         .map(|r| r.field("sessionId").cloned());
@@ -2146,7 +2155,7 @@ fn post_named_unsigned(door: &MatchingDoor, url: &str, body: &Json, service: &st
 }
 
 #[test]
-fn session_svc_fix_may_tag_cod_session_id_on_submit_and_fire_session_dead() {
+fn session_svc_execution_unsigned_session_dead_is_401_and_the_signed_one_cancels_the_tagged_rest() {
     let door = mount_plain();
     let rest = post_as(
         &door,
@@ -2159,13 +2168,23 @@ fn session_svc_fix_may_tag_cod_session_id_on_submit_and_fire_session_dead() {
                 ("price", s("100.50")),
             ],
         ),
-        "svc-fix",
+        "svc-execution",
     );
     assert_eq!(rest.status, 200);
     assert!(rest.flag("accepted"));
-    let unsigned = post_named_unsigned(&door, "/session/dead", &session("sess-fix"), "svc-fix");
+    let unsigned = post_named_unsigned(
+        &door,
+        "/session/dead",
+        &session("sess-fix"),
+        "svc-execution",
+    );
     assert_eq!(unsigned.status, 401);
-    let dead = post_as(&door, "/session/dead", &session("sess-fix"), "svc-fix");
+    let dead = post_as(
+        &door,
+        "/session/dead",
+        &session("sess-fix"),
+        "svc-execution",
+    );
     assert_eq!(dead.status, 200);
     assert!(dead.flag("accepted"));
     assert_eq!(dead.text("sessionId"), "sess-fix");
@@ -2199,12 +2218,17 @@ fn cod_fence_signed_session_dead_cancels_the_tagged_rest_and_later_tagged_submit
         &door,
         &url,
         &cod_body(vec![("sessionId", s("sess-cod"))]),
-        "svc-fix",
+        "svc-execution",
     );
     assert_eq!(rest.status, 200);
     assert!(rest.flag("accepted"));
     assert_eq!(rest.text("resting.remaining"), "1.25");
-    let dead = post_as(&door, "/session/dead", &session("sess-cod"), "svc-fix");
+    let dead = post_as(
+        &door,
+        "/session/dead",
+        &session("sess-cod"),
+        "svc-execution",
+    );
     assert_eq!(dead.status, 200);
     assert!(dead.flag("accepted"));
     assert_eq!(dead.text("sessionId"), "sess-cod");
@@ -2217,7 +2241,7 @@ fn cod_fence_signed_session_dead_cancels_the_tagged_rest_and_later_tagged_submit
             ("sessionId", s("sess-cod")),
             ("side", s("buy")),
         ]),
-        "svc-fix",
+        "svc-execution",
     );
     assert_eq!(later.status, 200);
     assert!(!later.flag("accepted"));
@@ -2232,9 +2256,14 @@ fn cod_fence_unsigned_cod_session_dead_is_401_unmapped_svc_pay_is_403() {
         &door,
         &format!("/markets/{MARKET}/orders"),
         &cod_body(vec![("sessionId", s("sess-cod"))]),
-        "svc-fix",
+        "svc-execution",
     );
-    let unsigned = post_named_unsigned(&door, "/session/dead", &session("sess-cod"), "svc-fix");
+    let unsigned = post_named_unsigned(
+        &door,
+        "/session/dead",
+        &session("sess-cod"),
+        "svc-execution",
+    );
     assert_eq!(unsigned.status, 401);
     let unmapped = post_as(&door, "/session/dead", &session("sess-cod"), "svc-pay");
     assert_eq!(unmapped.status, 403);
@@ -2356,6 +2385,7 @@ fn surveillance_lists_self_trade_opened_on_the_matching_door() {
         .engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .filter(|r| r.kind() == Some("open_surveillance"))
         .map(|r| r.0.clone())

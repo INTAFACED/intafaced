@@ -84,7 +84,6 @@ const ITEM_WORDS: Readonly<Record<OnboardingItem, string>> = {
   wrapperAddress: 'Wrapper address',
   routingRegistration: 'Routing registration',
 };
-export const onboardingItemWords = (item: OnboardingItem): string => ITEM_WORDS[item];
 export const missingItemWords = (missing: readonly OnboardingItem[]): string[] => missing.map((m) => `${ITEM_WORDS[m]} missing`);
 
 /** A name tag's state: public, or how many of its two approvals it has, and whether a proof of ownership is on file. */

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Select } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../shared/api';
-import { PayAmount, PayDetails, PayTime, ReviewedAction } from './components';
+import { PayAmount, PayDetails, PayTime, ReviewedAction } from './volt/parts';
 import { payCopy } from './copy';
 import { cancelCopy } from './p2p-cancel-copy';
 import { orderCopy } from './p2p-order-copy';
@@ -38,22 +38,17 @@ export function CancelOrder({
           <Copy k="paidWarning" />
         </p>
       )}
-      <label>
-        <Copy k="reasonLabel" />{' '}
-        <select value={code} onChange={(event) => setCode(event.target.value as P2pCancelReason | '')}>
-          <option value="">{t('reasonPick')}</option>
-          {reasons.map((reason) => (
-            <option key={reason} value={reason}>
-              {t(`reason_${reason}`)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={<Copy k="reasonLabel" />}
+        value={code}
+        onChange={(value) => setCode(value as P2pCancelReason | '')}
+        options={[{ value: '', label: t('reasonPick') }, ...reasons.map((reason) => ({ value: reason, label: t(`reason_${reason}`) }))]}
+      />
       <ReviewedAction
         title={payCopy.t('cancelOrder')}
         description={order.t('cancelBody')}
         review={
-          <div className="p2p-order-review">
+          <div className="lt-stack">
             <PayDetails
               values={[
                 ...reviewValues,

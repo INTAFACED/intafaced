@@ -30,6 +30,7 @@ import {
 } from './vendor-service.js';
 import type { PerpProposalService } from './perp-proposal-service.js';
 import { MARKET_LISTING_PIN_ENV } from './live-markets.js';
+import { marketLedgerOver } from './ledger-client.js';
 
 // This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
 // the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
@@ -1273,7 +1274,7 @@ describe('svc-market mount — listings array and public reviews', () => {
     `;
     const vendors = new VendorService(sql, new FixedEntitlement());
     const ledger = new MemoryLedger();
-    commerce = new CommerceService(sql, vendors, ledger, { commissionBps: 500 });
+    commerce = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: 500 });
     reviews = new ReviewsService(sql);
     const vendor = await vendors.applyAsVendor({
       userId: VENDOR_USER,

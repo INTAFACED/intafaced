@@ -22,6 +22,7 @@ import {
 import { createPayNamespaces } from '../namespaces/index.js';
 import { RESERVE_HOLDING } from '@intafaced/contracts';
 import { readMerchantReserve } from './reserve-read.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * M-money-out-01 reserve read. Every amount here is a TEST VALUE.
@@ -79,7 +80,7 @@ describe('merchantControl.reserve (recorded, not withheld)', () => {
   beforeEach(async () => {
     await resetControl(sql);
     ledger = new MemoryLedger();
-    pay = new PayService(sql, ledger, new RailRegistry([]), {});
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([]), {});
     merchantA = (await pay.createMerchant({ userId: OWNER_A, pricing: { feeBps: 0 } })).id;
     const changes = new ChangeService(sql);
     await applyChange(changes, sql, { scope: 'tier', change: { kind: 'upsert_tier', tier: TEST_TIER } });

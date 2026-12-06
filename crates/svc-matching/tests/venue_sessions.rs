@@ -142,7 +142,7 @@ fn build() -> (MatchingEngine, Bus) {
 /// The engine's journal, copied record for record.
 fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
-    for r in engine.journal().read() {
+    for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     journal
@@ -636,7 +636,7 @@ mod session {
         let mut recovered = recovered_from(copy_journal(&engine));
 
         assert!(recovered.is_session_dead("sess-1"));
-        // `replayDeadSessions(journal.read())`: the sessions a cold start read back as dead.
+        // `replayDeadSessions(journal.read().unwrap())`: the sessions a cold start read back as dead.
         assert!(
             recovered
                 .snapshot()
@@ -645,7 +645,7 @@ mod session {
         );
         assert_eq!(live_ids(&recovered, MARKET), Vec::<String>::new());
 
-        let restored = replay(engine.journal().read());
+        let restored = replay(&engine.journal().read().unwrap());
         assert!(!restored.0.contains_key(MARKET));
 
         let blocked = submit(
@@ -700,7 +700,7 @@ mod session {
             ))
             .unwrap();
 
-        let records = journal.read();
+        let records = &journal.read().unwrap()[..];
         #[expect(
             clippy::cast_precision_loss,
             reason = "a journal's length is far below 2^53"
@@ -913,7 +913,7 @@ mod surveillance_persist {
             self.0.append(command)
         }
 
-        fn read(&self) -> &[JournalRecord] {
+        fn read(&self) -> Result<Vec<JournalRecord>, JournalError> {
             self.0.read()
         }
 
@@ -1078,7 +1078,7 @@ mod surveillance_persist {
         let shown: Vec<Json> = open.iter().map(SurveillanceCase::to_json).collect();
         assert!(shown.iter().all(|row| text(row, "status") == "open"));
         assert!(shown[0].get("fine").is_none());
-        let records = recovered.journal().read();
+        let records = &recovered.journal().read().unwrap()[..];
         assert_eq!(
             kinds(records)
                 .iter()
@@ -1118,7 +1118,7 @@ mod surveillance_persist {
         );
         recovered.recover().unwrap();
         assert_eq!(recovered.open_surveillance_cases(), vec![named]);
-        let k = kinds(recovered.journal().read());
+        let k = kinds(&recovered.journal().read().unwrap());
         assert!(k.iter().any(|k| k == "open_surveillance"));
         assert!(!k.iter().any(|k| k == "cancel"));
     }
@@ -1163,7 +1163,10 @@ mod surveillance_persist {
         assert_eq!(text(top, "orderId"), TAKE);
         assert_eq!(text(top, "remaining"), "1");
         assert!(arr(&s, "bids").is_empty());
-        assert_eq!(kinds(engine.journal().read()), strs(&["submit", "submit"]));
+        assert_eq!(
+            kinds(&engine.journal().read().unwrap()),
+            strs(&["submit", "submit"])
+        );
     }
 }
 

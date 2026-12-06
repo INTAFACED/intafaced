@@ -6,7 +6,7 @@ import type { Amount } from '@intafaced/ledger-client/money';
  * These are the fields a cross-venue basis or funding-capture program (§28) is
  * made of, and each one is a place a `number` would quietly ruin the arithmetic.
  *
- * ── Rates are scaled fractions, not percentages ─────────────────────────────
+ * ── Rates are scaled fractions, not percentages
  *
  * A funding rate of one basis point is `parseAmount('0.0001')`, not `0.01` and
  * not `1`. Three reasons it is an `Amount` rather than a bps integer like a fee:

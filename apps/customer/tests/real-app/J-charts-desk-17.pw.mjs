@@ -15,7 +15,7 @@ import { answerAfterNavigation } from './navigation.mjs';
 const J = 'J-charts-desk-17';
 const CHART = '/charts/BTC-USDT';
 
-const canvas = (page) => page.getByRole('img', { name: 'Price chart of BTC/USDT' }).first();
+const canvas = (page) => page.getByRole('application', { name: 'Price chart of BTC/USDT' }).first();
 const tools = (page) => page.getByRole('group', { name: 'Compare and share' }).first();
 
 async function openChart(page, path = CHART) {
@@ -295,7 +295,13 @@ test(`${J} #4 takes a snapshot, copies a share link and prints, with no account 
     ]);
     return readFileSync(await file.path()).toString('base64');
   };
+  // A new bar can open between the two charts' loads (an hour turning): the chart open before it keeps the view it fit and
+  // takes the bar on, the one opened after fits every bar, and the same bars are drawn at two spacings on every try (run
+  // 45314743839: 24447 pixels for 60 s). So a pair that differs is taken again from both charts opened afresh.
+  let retake = false;
   const differing = async () => {
+    if (retake) await Promise.all([openChart(page, `${CHART}?interval=1h`), openChart(otherPage, `${CHART}?interval=1h`)]);
+    retake = true;
     const [mine, theirs] = await Promise.all([snap(page), snap(otherPage)]);
     return page.evaluate(
       async ([a, b]) => {
@@ -325,6 +331,38 @@ test(`${J} #4 takes a snapshot, copies a share link and prints, with no account 
       [mine, theirs],
     );
   };
+  // The two views start apart, as a turning hour leaves them: the first chart is zoomed in. The first pair differs, so the
+  // comparison sees a view apart, and the retake brings both back to one picture on every run.
+  // The chart fits its view once it has drawn every loaded bar, which would undo a zoom pressed before it: the keys wait
+  // for every bar drawn and the view held still.
+  const view = () =>
+    canvas(page).evaluate((el) =>
+      [
+        el.getAttribute('data-view-from'),
+        el.getAttribute('data-view-to'),
+        el.getAttribute('data-bars'),
+        el.getAttribute('data-drawn-bars'),
+      ].join(),
+    );
+  const span = () => canvas(page).evaluate((el) => Number(el.getAttribute('data-view-to')) - Number(el.getAttribute('data-view-from')));
+  let seen = null;
+  await expect
+    .poll(
+      async () => {
+        const now = await view();
+        const [from, , bars, drawn] = now.split(',');
+        const held = from !== '' && bars === drawn && now === seen;
+        seen = now;
+        return held;
+      },
+      { message: 'the first chart drawn and its view still', intervals: [300] },
+    )
+    .toBe(true);
+  const wide = await span();
+  await canvas(page).focus();
+  for (let i = 0; i < 2; i += 1) await page.keyboard.press('+');
+  await expect.poll(span, { message: 'the first chart zoomed in' }).toBeLessThan(wide);
+  expect(await differing(), 'two charts at different views differ').toBeGreaterThan(0);
   await expect
     .poll(differing, { timeout: 60_000, intervals: [500], message: "pixels differing between the two accounts' snapshots" })
     .toBe(0);

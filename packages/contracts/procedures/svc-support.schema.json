@@ -59,8 +59,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
                 },
                 "restrictionSet": {
                   "type": "boolean"
@@ -1068,6 +1067,67 @@
         }
       ]
     },
+    "support.awaitingMine": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "awaitingMine",
+      "access": {
+        "caller": "scope",
+        "scope": "support:read"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "longestWaiting": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "ticketId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  "since": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": ["ticketId", "since"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["count", "longestWaiting"],
+        "additionalProperties": false
+      },
+      "outputChecks": {
+        "support_awaiting_mine_holds": {
+          "at": "output",
+          "says": "support.awaiting: a count above zero names its longest-waiting request, and zero names none"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "support.bulkPolicy": {
       "service": "svc-support",
       "module": "support",
@@ -1231,8 +1291,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["batchKey", "ticketIds", "change"],
@@ -1542,6 +1601,697 @@
       "samples": [
         {
           "verdict": "accept"
+        }
+      ]
+    },
+    "support.chatAvailability": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "chatAvailability",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "string",
+            "enum": ["online", "busy", "offline"]
+          },
+          "hours": {
+            "type": ["string", "null"]
+          },
+          "prechatFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["name", "email"]
+            }
+          },
+          "pollMs": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["agents", "hours", "prechatFields", "pollMs"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "support.chatClose": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "chatClose",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "accessToken": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+          }
+        },
+        "required": ["sessionId"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["waiting", "active", "closed"]
+          },
+          "identity": {
+            "type": "string",
+            "enum": ["account", "guest"]
+          },
+          "claim": {
+            "type": "string",
+            "enum": ["none", "verified", "refused"]
+          },
+          "claimRefusal": {
+            "type": ["string", "null"]
+          },
+          "waitingForAgent": {
+            "type": "boolean"
+          },
+          "ticketId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "closedAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["id", "status", "identity", "claim", "claimRefusal", "waitingForAgent", "ticketId", "createdAt", "closedAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "sessionId": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "support.chatContinueByEmail": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "chatContinueByEmail",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "accessToken": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+          }
+        },
+        "required": ["sessionId"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "emailed"
+              },
+              "session": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": ["waiting", "active", "closed"]
+                  },
+                  "identity": {
+                    "type": "string",
+                    "enum": ["account", "guest"]
+                  },
+                  "claim": {
+                    "type": "string",
+                    "enum": ["none", "verified", "refused"]
+                  },
+                  "claimRefusal": {
+                    "type": ["string", "null"]
+                  },
+                  "waitingForAgent": {
+                    "type": "boolean"
+                  },
+                  "ticketId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  },
+                  "closedAt": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": ["id", "status", "identity", "claim", "claimRefusal", "waitingForAgent", "ticketId", "createdAt", "closedAt"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["status", "session"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "const": "not_connected"
+              },
+              "code": {
+                "type": "string",
+                "const": "vendor.email"
+              },
+              "session": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": ["waiting", "active", "closed"]
+                  },
+                  "identity": {
+                    "type": "string",
+                    "enum": ["account", "guest"]
+                  },
+                  "claim": {
+                    "type": "string",
+                    "enum": ["none", "verified", "refused"]
+                  },
+                  "claimRefusal": {
+                    "type": ["string", "null"]
+                  },
+                  "waitingForAgent": {
+                    "type": "boolean"
+                  },
+                  "ticketId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  },
+                  "closedAt": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": ["id", "status", "identity", "claim", "claimRefusal", "waitingForAgent", "ticketId", "createdAt", "closedAt"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["status", "code", "session"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "sessionId": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "support.chatOpen": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "chatOpen",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "clientKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+          },
+          "identity": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "prechat": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
+              },
+              "email": {
+                "type": "string",
+                "allOf": [
+                  {
+                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,252}\\S)\\s*$"
+                  },
+                  {
+                    "pattern": "^\\s*(?:(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,})\\s*$"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "message": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
+          }
+        },
+        "required": ["clientKey", "message"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["waiting", "active", "closed"]
+              },
+              "identity": {
+                "type": "string",
+                "enum": ["account", "guest"]
+              },
+              "claim": {
+                "type": "string",
+                "enum": ["none", "verified", "refused"]
+              },
+              "claimRefusal": {
+                "type": ["string", "null"]
+              },
+              "waitingForAgent": {
+                "type": "boolean"
+              },
+              "ticketId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "closedAt": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["id", "status", "identity", "claim", "claimRefusal", "waitingForAgent", "ticketId", "createdAt", "closedAt"],
+            "additionalProperties": false
+          },
+          "accessToken": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+          },
+          "first": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "sessionId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "author": {
+                "type": "string",
+                "enum": ["customer", "agent"]
+              },
+              "clientMessageId": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "sessionId", "seq", "author", "clientMessageId", "body", "createdAt"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["session", "accessToken", "first"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "clientKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "message": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "support.chatPoll": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "chatPoll",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "accessToken": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+          },
+          "after": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["sessionId", "after"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "session": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["waiting", "active", "closed"]
+              },
+              "identity": {
+                "type": "string",
+                "enum": ["account", "guest"]
+              },
+              "claim": {
+                "type": "string",
+                "enum": ["none", "verified", "refused"]
+              },
+              "claimRefusal": {
+                "type": ["string", "null"]
+              },
+              "waitingForAgent": {
+                "type": "boolean"
+              },
+              "ticketId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "createdAt": {
+                "type": "string"
+              },
+              "closedAt": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["id", "status", "identity", "claim", "claimRefusal", "waitingForAgent", "ticketId", "createdAt", "closedAt"],
+            "additionalProperties": false
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "sessionId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "seq": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "author": {
+                  "type": "string",
+                  "enum": ["customer", "agent"]
+                },
+                "clientMessageId": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "sessionId", "seq", "author", "clientMessageId", "body", "createdAt"],
+              "additionalProperties": false
+            }
+          },
+          "pollMs": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["session", "messages", "pollMs"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "sessionId": "11111111-1111-4111-8111-111111111111",
+            "after": 0
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "support.chatSend": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "chatSend",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "accessToken": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+          },
+          "clientMessageId": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S[\\s\\S]{6,198}\\S)\\s*$"
+          },
+          "body": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
+          }
+        },
+        "required": ["sessionId", "clientMessageId", "body"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "seq": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "author": {
+            "type": "string",
+            "enum": ["customer", "agent"]
+          },
+          "clientMessageId": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "sessionId", "seq", "author", "clientMessageId", "body", "createdAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "sessionId": "11111111-1111-4111-8111-111111111111",
+            "clientMessageId": "ethereum",
+            "body": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
         }
       ]
     },
@@ -3421,8 +4171,7 @@
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "idempotencyKey": {
             "type": "string",
@@ -3471,6 +4220,418 @@
           "input": {
             "name": "Deposits",
             "idempotencyKey": "short"
+          }
+        }
+      ]
+    },
+    "support.guestCreate": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "guestCreate",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,318}\\S)\\s*$"
+              },
+              {
+                "pattern": "^\\s*(?:(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,})\\s*$"
+              }
+            ]
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "clientRequestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["email", "category", "subject", "body", "clientRequestId"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "guestRequestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "state": {
+            "type": "string",
+            "const": "check_email"
+          },
+          "linkExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": ["guestRequestId", "state", "linkExpiresAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "email": "a@example.com",
+            "category": "USDC",
+            "subject": "USDC",
+            "body": "USDC",
+            "clientRequestId": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "support.guestReply": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "guestReply",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "access": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,64}\\.[A-Za-z0-9_-]{32,128}$"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "clientRequestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["access", "body", "clientRequestId"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "ticketId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "authorId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "authorRole": {
+            "type": "string",
+            "enum": ["user", "operator"]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": ["public", "internal"]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": ["id", "ticketId", "authorId", "authorRole", "visibility", "body", "createdAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "access": "AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "body": "USDC",
+            "clientRequestId": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "support.guestThread": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "guestThread",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "access": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,64}\\.[A-Za-z0-9_-]{32,128}$"
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 500
+          }
+        },
+        "required": ["access", "limit"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "userId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "category": {
+                "type": "string",
+                "enum": ["account", "trading", "deposit_withdraw", "phishing", "fraud_report", "other", "complaint", "bereavement", "scam"]
+              },
+              "subject": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "body": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000
+              },
+              "messageHeaders": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": ["open", "pending", "on_hold", "resolved", "closed"]
+              },
+              "assigneeId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mergedInto": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "customerStatus": {
+                "type": "string",
+                "enum": ["awaiting_reply", "open", "solved"]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": ["id", "userId", "category", "subject", "body", "status", "assigneeId", "createdAt", "updatedAt"],
+            "additionalProperties": false
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "ticketId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "authorId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "authorRole": {
+                  "type": "string",
+                  "enum": ["user", "operator"]
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": ["public", "internal"]
+                },
+                "body": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10000
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": ["id", "ticketId", "authorId", "authorRole", "visibility", "body", "createdAt"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["ticket", "comments"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "access": "AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "limit": 1
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "support.guestVerify": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "guestVerify",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,64}\\.[A-Za-z0-9_-]{32,128}$"
+          }
+        },
+        "required": ["token"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ticketId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "access": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,64}\\.[A-Za-z0-9_-]{32,128}$"
+          },
+          "accessExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": ["ticketId", "access", "accessExpiresAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "token": "placeholder-guest-link.placeholder-signature-for-tests-only"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "token": "placeholder"
           }
         }
       ]
@@ -3937,6 +5098,7 @@
       },
       "refusals": {
         "support.client_request_id_required": "BAD_REQUEST",
+        "support.comment_secret_refused": "BAD_REQUEST",
         "support.feedback_comment_too_long": "BAD_REQUEST",
         "support.feedback_rate_exceeded": "TOO_MANY_REQUESTS",
         "support.feedback_rate_limit_unset": "PRECONDITION_FAILED",
@@ -4524,7 +5686,7 @@
           },
           "language": {
             "type": "string",
-            "pattern": "^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$"
+            "pattern": "^\\s*(?:[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3})\\s*$"
           },
           "sectionId": {
             "type": "string",
@@ -4537,8 +5699,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
             }
           },
           "templateId": {
@@ -4679,13 +5840,11 @@
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 120
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
           },
           "body": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 20000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,19998}\\S)\\s*$"
           },
           "retired": {
             "type": "boolean"
@@ -4697,8 +5856,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["id", "name", "body", "expectedRevision", "reason"],
@@ -4756,6 +5914,154 @@
         }
       ]
     },
+    "support.kbSection": {
+      "service": "svc-support",
+      "module": "support",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "kbSection",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 500
+          }
+        },
+        "required": ["sectionId"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "name"],
+            "additionalProperties": false
+          },
+          "section": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "name"],
+            "additionalProperties": false
+          },
+          "articles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "titleKey": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "bodyKey": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "version": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "revision": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "published": {
+                  "type": "boolean"
+                },
+                "category": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "tags": {
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "audience": {
+                  "type": "string",
+                  "enum": ["public", "signed_in", "staff"]
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "body": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20000
+                },
+                "language": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 32
+                },
+                "sectionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "required": ["id", "titleKey", "bodyKey"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["category", "section", "articles"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "sectionId": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "support.kbSendBack": {
       "service": "svc-support",
       "module": "support",
@@ -4791,8 +6097,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["id", "revision", "reason"],
@@ -5874,21 +7179,24 @@
                 },
                 "title": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 80
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                 },
                 "shortcode": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 40,
-                  "pattern": "^\\S+$"
+                  "allOf": [
+                    {
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
+                    },
+                    {
+                      "pattern": "^\\s*(?:\\S+)\\s*$"
+                    }
+                  ]
                 },
                 "folder": {
                   "anyOf": [
                     {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                     },
                     {
                       "type": "null"
@@ -5942,7 +7250,8 @@
       "refusals": {
         "support.merge_not_allowed": "PRECONDITION_FAILED",
         "support.merge_same_ticket": "PRECONDITION_FAILED",
-        "support.not_found": "NOT_FOUND"
+        "support.not_found": "NOT_FOUND",
+        "support.settle.refused": "PRECONDITION_FAILED"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5960,8 +7269,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 400
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,398}\\S)\\s*$"
           }
         },
         "required": ["sourceId", "survivorId", "reason"],
@@ -7337,8 +8645,8 @@
                   "properties": {
                     "withdrawalId": {
                       "type": "string",
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                      "minLength": 3,
+                      "maxLength": 200
                     },
                     "destination": {
                       "type": "object",
@@ -7420,9 +8728,14 @@
               },
               "value": {
                 "type": "string",
-                "maxLength": 254,
-                "format": "email",
-                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                "allOf": [
+                  {
+                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,252}\\S)\\s*$"
+                  },
+                  {
+                    "pattern": "^\\s*(?:(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,})\\s*$"
+                  }
+                ]
               }
             },
             "required": ["ticketId", "kind", "value"],
@@ -7442,7 +8755,7 @@
               },
               "value": {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+                "pattern": "^\\s*(?:[A-Za-z0-9._:-]{1,64})\\s*$"
               }
             },
             "required": ["ticketId", "kind", "value"],
@@ -7462,8 +8775,7 @@
               },
               "value": {
                 "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                "pattern": "^\\s*(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}))\\s*$"
               }
             },
             "required": ["ticketId", "kind", "value"],
@@ -7483,8 +8795,7 @@
               },
               "value": {
                 "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                "pattern": "^\\s*(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}))\\s*$"
               }
             },
             "required": ["ticketId", "kind", "value"],
@@ -7567,8 +8878,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["ticketId", "reason"],
@@ -7655,8 +8965,7 @@
                 },
                 "name": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 120
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                 },
                 "fields": {
                   "minItems": 1,
@@ -7736,8 +9045,7 @@
                 },
                 "label": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 120
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                 },
                 "kind": {
                   "type": "string",
@@ -7757,8 +9065,7 @@
                       },
                       "label": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 120
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                       }
                     },
                     "required": ["value", "label"],
@@ -8155,12 +9462,11 @@
           },
           "details": {
             "type": "string",
-            "minLength": 10,
-            "maxLength": 5000
+            "pattern": "^\\s*(?:\\S[\\s\\S]{8,4998}\\S)\\s*$"
           },
           "outcome": {
             "type": "string",
-            "maxLength": 2000
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": ["requestKey", "topic", "details"]
@@ -8433,12 +9739,11 @@
           },
           "deceasedName": {
             "type": "string",
-            "minLength": 2,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "deceasedContact": {
             "type": "string",
-            "maxLength": 200
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "dateOfDeath": {
             "type": "string",
@@ -8450,17 +9755,15 @@
           },
           "reporterName": {
             "type": "string",
-            "minLength": 2,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "reporterContact": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,198}\\S)\\s*$"
           },
           "details": {
             "type": "string",
-            "maxLength": 5000
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,4998}\\S)\\s*$"
           }
         },
         "required": ["requestKey", "deceasedName", "dateOfDeath", "relation", "reporterName", "reporterContact"]
@@ -8581,17 +9884,22 @@
           },
           "amount": {
             "type": "string",
-            "pattern": "^\\d{1,18}(\\.\\d{1,18})?$"
+            "pattern": "^\\s*(?:\\d{1,18}(\\.\\d{1,18})?)\\s*$"
           },
           "assetId": {
             "type": "string",
-            "pattern": "^[A-Z0-9]{2,16}$"
+            "pattern": "^\\s*(?:[A-Z0-9]{2,16})\\s*$"
           },
           "transferId": {
             "type": "string",
-            "minLength": 8,
-            "maxLength": 64,
-            "pattern": "^[A-Za-z0-9._:-]+$"
+            "allOf": [
+              {
+                "pattern": "^\\s*(?:\\S[\\s\\S]{6,62}\\S)\\s*$"
+              },
+              {
+                "pattern": "^\\s*(?:[A-Za-z0-9._:-]+)\\s*$"
+              }
+            ]
           },
           "contactedBy": {
             "type": "string",
@@ -8599,7 +9907,7 @@
           },
           "details": {
             "type": "string",
-            "maxLength": 5000
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,4998}\\S)\\s*$"
           }
         },
         "required": ["when", "amount", "assetId", "contactedBy"]
@@ -8864,7 +10172,11 @@
         "caller": "scope",
         "scope": "support:ops"
       },
-      "refusals": {},
+      "refusals": {
+        "action_approval.missing": "PRECONDITION_FAILED",
+        "action_approval.consume_failed": "PRECONDITION_FAILED",
+        "action_approval.identity_unwired": "PRECONDITION_FAILED"
+      },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -8915,8 +10227,29 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+          },
+          "approvalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["expectedRevision", "reason"],
@@ -9027,7 +10360,9 @@
           "input": {
             "maxCount": 5,
             "expectedRevision": 0,
-            "reason": "Five files a request."
+            "reason": "Five files a request.",
+            "approvalId": "apr-1",
+            "operationId": "op-1"
           }
         },
         {
@@ -9035,7 +10370,9 @@
           "input": {
             "allowedTypes": ["image/png", "application/pdf"],
             "expectedRevision": 3,
-            "reason": "Pictures and PDFs."
+            "reason": "Pictures and PDFs.",
+            "approvalId": "apr-2",
+            "operationId": "op-2"
           }
         },
         {
@@ -9084,7 +10421,11 @@
         "caller": "scope",
         "scope": "support:ops"
       },
-      "refusals": {},
+      "refusals": {
+        "action_approval.missing": "PRECONDITION_FAILED",
+        "action_approval.consume_failed": "PRECONDITION_FAILED",
+        "action_approval.identity_unwired": "PRECONDITION_FAILED"
+      },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -9105,8 +10446,29 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+          },
+          "approvalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["expectedRevision", "reason"],
@@ -9186,7 +10548,9 @@
           "input": {
             "chatHours": "Mon to Fri, 09:00 to 17:00 UTC",
             "expectedRevision": 0,
-            "reason": "Chat opens."
+            "reason": "Chat opens.",
+            "approvalId": "apr-1",
+            "operationId": "op-1"
           }
         },
         {
@@ -9194,7 +10558,9 @@
           "input": {
             "email": null,
             "expectedRevision": 2,
-            "reason": "The address is retired."
+            "reason": "The address is retired.",
+            "approvalId": "apr-2",
+            "operationId": "op-2"
           }
         },
         {
@@ -9712,8 +11078,7 @@
         "properties": {
           "signature": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           },
           "expectedRevision": {
             "type": "integer",
@@ -10071,8 +11436,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 40
+              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
             }
           }
         },
@@ -10533,61 +11897,351 @@
                         },
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 40
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
                         },
                         "symbol": {
                           "type": "string",
-                          "pattern": "^[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}$"
+                          "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
                         },
                         "interval": {
                           "type": "string",
                           "enum": ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w"]
                         },
                         "desk": {
-                          "type": "object",
-                          "properties": {
-                            "v": {
-                              "type": "number",
-                              "const": 1
-                            },
-                            "preset": {
-                              "type": "string",
-                              "enum": ["classic", "advanced"]
-                            },
-                            "order": {
-                              "minItems": 1,
-                              "maxItems": 4,
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "enum": ["markets", "chart", "book", "trades"]
-                              }
-                            },
-                            "widths": {
+                          "anyOf": [
+                            {
                               "type": "object",
                               "properties": {
-                                "markets": {
+                                "v": {
                                   "type": "number",
-                                  "minimum": 10,
-                                  "maximum": 32
+                                  "const": 1
                                 },
-                                "book": {
-                                  "type": "number",
-                                  "minimum": 10,
-                                  "maximum": 32
+                                "preset": {
+                                  "type": "string",
+                                  "enum": ["classic", "advanced"]
                                 },
-                                "trades": {
-                                  "type": "number",
-                                  "minimum": 10,
-                                  "maximum": 32
+                                "order": {
+                                  "minItems": 1,
+                                  "maxItems": 4,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": ["markets", "chart", "book", "trades"]
+                                  }
+                                },
+                                "widths": {
+                                  "type": "object",
+                                  "properties": {
+                                    "markets": {
+                                      "type": "number",
+                                      "minimum": 10,
+                                      "maximum": 32
+                                    },
+                                    "book": {
+                                      "type": "number",
+                                      "minimum": 10,
+                                      "maximum": 32
+                                    },
+                                    "trades": {
+                                      "type": "number",
+                                      "minimum": 10,
+                                      "maximum": 32
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "links": {
+                                  "type": "object",
+                                  "properties": {
+                                    "members": {
+                                      "type": "object",
+                                      "properties": {
+                                        "markets": {
+                                          "type": "string",
+                                          "enum": ["red", "green", "blue", "amber"]
+                                        },
+                                        "chart": {
+                                          "type": "string",
+                                          "enum": ["red", "green", "blue", "amber"]
+                                        },
+                                        "book": {
+                                          "type": "string",
+                                          "enum": ["red", "green", "blue", "amber"]
+                                        },
+                                        "trades": {
+                                          "type": "string",
+                                          "enum": ["red", "green", "blue", "amber"]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "groups": {
+                                      "type": "object",
+                                      "properties": {
+                                        "red": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        },
+                                        "green": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        },
+                                        "blue": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        },
+                                        "amber": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["members", "groups"],
+                                  "additionalProperties": false
                                 }
                               },
+                              "required": ["v", "preset", "order", "widths"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "v": {
+                                  "type": "number",
+                                  "const": 2
+                                },
+                                "columns": {
+                                  "type": "number",
+                                  "const": 24
+                                },
+                                "preset": {
+                                  "type": "string",
+                                  "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner", "pnl", "options"]
+                                },
+                                "panels": {
+                                  "minItems": 1,
+                                  "maxItems": 32,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9-]{0,47}$"
+                                      },
+                                      "settings": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string",
+                                          "maxLength": 64
+                                        },
+                                        "additionalProperties": {
+                                          "$ref": "#/$defs/__schema0"
+                                        }
+                                      },
+                                      "grid": {
+                                        "type": "object",
+                                        "properties": {
+                                          "x": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 23
+                                          },
+                                          "y": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 511
+                                          },
+                                          "w": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 24
+                                          },
+                                          "h": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 512
+                                          }
+                                        },
+                                        "required": ["x", "y", "w", "h"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["id", "type", "settings", "grid"],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "links": {
+                                  "type": "object",
+                                  "properties": {
+                                    "members": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string",
+                                        "enum": ["red", "green", "blue", "amber"]
+                                      }
+                                    },
+                                    "groups": {
+                                      "type": "object",
+                                      "properties": {
+                                        "red": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        },
+                                        "green": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        },
+                                        "blue": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        },
+                                        "amber": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["members", "groups"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": ["v", "columns", "panels"],
                               "additionalProperties": false
                             }
-                          },
-                          "required": ["v", "preset", "order", "widths"],
-                          "additionalProperties": false
+                          ]
                         },
                         "savedAt": {
                           "type": "string",
@@ -10625,12 +12279,64 @@
           }
         },
         "required": ["ticketId", "audit", "alerts", "layouts"],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "maxItems": 256,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
       },
       "outputChecks": {
         "desk_workspace_holds": {
-          "at": "output.layouts|0.items[].desk",
-          "says": "each widget once"
+          "at": "output.layouts|0.items[].desk|0",
+          "says": "each widget once; a linked panel is on the desk"
+        },
+        "desk_links_hold": {
+          "at": ["output.layouts|0.items[].desk|0.links", "output.layouts|0.items[].desk|1.links"],
+          "says": "each member's group carries a market; each group has a member"
+        },
+        "desk_panels_hold": {
+          "at": "output.layouts|0.items[].desk|1",
+          "says": "each panel id once, a linked panel is on the desk, and no two panels on one cell"
+        },
+        "desk_panel_settings_fit": {
+          "at": "output.layouts|0.items[].desk|1.panels[].settings",
+          "says": "settings stay under 4096 characters as JSON"
+        },
+        "desk_panel_on_grid": {
+          "at": "output.layouts|0.items[].desk|1.panels[].grid",
+          "says": "the panel sits inside the grid columns and rows"
         }
       },
       "samples": [
@@ -11025,8 +12731,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 40
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
               },
               {
                 "type": "null"
@@ -11797,8 +13502,7 @@
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "expectedRevision": {
             "type": "integer",
@@ -11836,8 +13540,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["name", "expectedRevision", "shared", "filter", "reason"],

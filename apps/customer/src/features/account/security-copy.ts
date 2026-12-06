@@ -14,7 +14,8 @@ export const securityCopy = defineCopy(
     stepUpChanged: 'This page changed while you confirmed. Close this and try the change again.',
     stepUpWhy: 'This changes how you sign in, so we check it is you first.',
     add: 'Add passkey',
-    addBody: 'Use your device or security key. Account registration is sent only after the browser ceremony and a current-account check.',
+    addBody:
+      'Press Add passkey and your device asks you to confirm with your fingerprint, face, screen lock or security key. Once you confirm, the passkey is added to your account.',
     empty: 'No passkeys yet',
     emptyBody: 'Add a passkey to sign in using your device or security key.',
     window: 'Showing up to {limit} passkeys.',
@@ -62,6 +63,8 @@ export const securityCopy = defineCopy(
     logout: 'Sign out everywhere',
     unknown: 'Confirmation not received',
     unknownBody: 'The original action was sent and its result is still unknown. Do not repeat this action.',
+    logoutUnknownBody:
+      'Sign out everywhere was sent and its result is still unknown. Signing out everywhere again is safe: it ends the same sessions, and a confirmed sign-out clears this notice.',
     lookup: 'A current list or status cannot confirm this original request. These references stay available when you return.',
     preparationUnknown: 'Setup result not received',
     optionsBoundary:
@@ -91,7 +94,7 @@ export const securityCopy = defineCopy(
     another: 'Another tab is preparing or sending a security action for this account. Nothing was sent here.',
     locks: 'This browser can’t do this safely. Nothing was sent. Try Chrome, Safari or Firefox.',
     unsupported: 'Passkeys require a supported browser and a secure connection. No registration was sent.',
-    cancelled: 'The browser ceremony stopped. No account credential registration was sent.',
+    cancelled: 'Adding the passkey was cancelled, so nothing changed on your account. Press Add passkey to try again.',
     ceremonyFailed:
       'The browser credential could not be verified. No account registration was sent; a local device credential may have been created.',
     blockedSessions: 'Global sign-out is unconfirmed. Session revocations remain blocked; the live list is available for inspection.',
@@ -109,7 +112,7 @@ export const securityCopy = defineCopy(
       stepUpWhy: 'Esto cambia cómo inicias sesión, así que primero comprobamos que eres tú.',
       add: 'Añadir clave de acceso',
       addBody:
-        'Usa tu dispositivo o llave de seguridad. El registro de cuenta se envía solo después del proceso del navegador y de comprobar la cuenta actual.',
+        'Pulsa Añadir clave de acceso y tu dispositivo te pedirá confirmar con tu huella, tu cara, el bloqueo de pantalla o una llave de seguridad. Al confirmar, la clave se añade a tu cuenta.',
       empty: 'No se devolvieron claves de acceso',
       emptyBody: 'Añade una clave para iniciar sesión con tu dispositivo o llave de seguridad.',
       window: 'Se muestran hasta {limit} claves de acceso.',
@@ -162,6 +165,8 @@ export const securityCopy = defineCopy(
       logout: 'Cerrar todas las sesiones',
       unknown: 'No se recibió confirmación',
       unknownBody: 'La acción original se envió y su resultado sigue siendo desconocido. No repitas esta acción.',
+      logoutUnknownBody:
+        'Se envió el cierre de todas las sesiones y su resultado sigue siendo desconocido. Volver a cerrar todas las sesiones es seguro: termina las mismas sesiones, y un cierre confirmado borra este aviso.',
       lookup:
         'Una lista o un estado actual no pueden confirmar esta solicitud original. Estas referencias seguirán disponibles cuando vuelvas.',
       preparationUnknown: 'No se recibió el resultado de la configuración',
@@ -195,7 +200,7 @@ export const securityCopy = defineCopy(
       another: 'Otra pestaña está preparando o enviando una acción de seguridad para esta cuenta. Aquí no se envió nada.',
       locks: 'La coordinación segura entre pestañas no está disponible. No se envió ninguna acción de seguridad.',
       unsupported: 'Las claves de acceso requieren un navegador compatible y una conexión segura. No se envió ningún registro.',
-      cancelled: 'El proceso del navegador se detuvo. No se envió ningún registro de credencial de cuenta.',
+      cancelled: 'Se canceló la nueva clave de acceso, así que tu cuenta no cambió. Pulsa Añadir clave de acceso para intentarlo de nuevo.',
       ceremonyFailed:
         'No se pudo verificar la credencial del navegador. No se envió ningún registro de cuenta; puede haberse creado una credencial local en el dispositivo.',
       blockedSessions:
@@ -213,7 +218,7 @@ export const securityCopy = defineCopy(
       stepUpWhy: 'Cela change votre façon de vous connecter, nous vérifions donc d’abord que c’est bien vous.',
       add: 'Ajouter une clé d’accès',
       addBody:
-        'Utilisez votre appareil ou votre clé de sécurité. L’enregistrement du compte est envoyé uniquement après la procédure du navigateur et la vérification du compte actuel.',
+        'Appuyez sur Ajouter une clé d’accès : votre appareil vous demande de confirmer avec votre empreinte, votre visage, le verrouillage de l’écran ou une clé de sécurité. Une fois confirmée, la clé est ajoutée à votre compte.',
       empty: 'Aucune clé d’accès reçue',
       emptyBody: 'Ajoutez une clé pour vous connecter avec votre appareil ou votre clé de sécurité.',
       window: 'Jusqu’à {limit} clés d’accès sont affichées.',
@@ -266,6 +271,8 @@ export const securityCopy = defineCopy(
       logout: 'Se déconnecter partout',
       unknown: 'Confirmation non reçue',
       unknownBody: 'L’action initiale a été envoyée et son résultat reste inconnu. Ne la répétez pas.',
+      logoutUnknownBody:
+        'La déconnexion partout a été envoyée et son résultat reste inconnu. Se déconnecter partout à nouveau est sans risque : cela ferme les mêmes sessions, et une déconnexion confirmée efface cet avis.',
       lookup:
         'Une liste ou un état actuel ne peut pas confirmer cette demande initiale. Ces références restent disponibles à votre retour.',
       preparationUnknown: 'Résultat de la configuration non reçu',
@@ -299,7 +306,8 @@ export const securityCopy = defineCopy(
       another: 'Un autre onglet prépare ou envoie une action de sécurité pour ce compte. Rien n’a été envoyé ici.',
       locks: 'La coordination sûre entre onglets est indisponible. Aucune action de sécurité n’a été envoyée.',
       unsupported: 'Les clés d’accès nécessitent un navigateur compatible et une connexion sûre. Aucun enregistrement n’a été envoyé.',
-      cancelled: 'La procédure du navigateur a été interrompue. Aucun enregistrement de clé de compte n’a été envoyé.',
+      cancelled:
+        'L’ajout de la clé d’accès a été annulé : rien n’a changé sur votre compte. Appuyez sur Ajouter une clé d’accès pour réessayer.',
       ceremonyFailed:
         'L’identifiant du navigateur n’a pas pu être vérifié. Aucun enregistrement de compte n’a été envoyé ; un identifiant local a pu être créé sur l’appareil.',
       blockedSessions:

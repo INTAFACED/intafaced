@@ -1,4 +1,5 @@
 import { renderToString } from 'react-dom/server';
+import { asAssetId } from '@intafaced/contracts/asset-id';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../../shared/preferences')>();
@@ -35,7 +36,7 @@ const summary = (patch: Partial<SubSummary> = {}): SubSummary => ({
   legalName: null,
   volume: { window: { preset: 'rolling_30d' }, items: [{ assetCode: 'USDT', volume: '2480.5', count: 31 }] },
   recentPayments: {
-    items: [{ id: 'p1', status: 'captured', amount: '75', assetId: 'USDT', createdAt: '2026-10-16T00:00:00.000Z' }],
+    items: [{ id: 'p1', status: 'captured', amount: '75', assetId: asAssetId('USDT'), createdAt: '2026-10-16T00:00:00.000Z' }],
     nextCursor: null,
   },
   grants: { items: [{ area: 'payment.refund', granteeMerchantId: B }] },

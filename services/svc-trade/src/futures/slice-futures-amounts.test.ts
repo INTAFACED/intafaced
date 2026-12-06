@@ -6,8 +6,9 @@ import {
   parseAmount as amt,
   recipes,
   type AccountRef,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
+  stampPostAttempts,
 } from '@intafaced/ledger-client';
 import { armCancelAllAfter, expireCancelAllAfter, type CancelAllAfterOrder } from './cancel-all-after.js';
 import { cancelAttachedToEntry, stopAfterMarket, type AttachedExit } from './attached-exits.js';
@@ -18,8 +19,8 @@ import {
   checkPostedMarginCollateral,
   collateralCredit,
   decideOpenCredit,
-  installCollateralHaircutOpen,
   requireOwnerHaircutBps,
+  withCollateralHaircutOpen,
 } from './collateral-haircut.js';
 import { FuturesError, PositionService, type OpenPositionInput } from './position-service.js';
 import {
@@ -45,6 +46,12 @@ import { memoryMarkBook } from './mark-source.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { LIQUIDATION_NOT_SCHEDULED, presentFuturesJobsHealth } from './futures-jobs-health.js';
 import { startFuturesJobs } from './futures-jobs.js';
+import { layeredStandIn } from '../layered.testkit.js';
+import { layered } from '../layered.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+
+// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
+const LayeredPositionService = layered(PositionService, withCollateralHaircutOpen);
 
 const PUBLISHED_TIMEOUTS = [0, 10, 120] as const;
 
@@ -94,11 +101,11 @@ describe('S07 haircut credit', () => {
         return { id: 'pos' };
       }
     }
-    installCollateralHaircutOpen(Book as unknown as typeof PositionService);
+    const LayeredBook = layeredStandIn(Book, withCollateralHaircutOpen);
     const previous = process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
     delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
     try {
-      await expect(new Book().open({ haircutBps: '' } as unknown as OpenPositionInput)).rejects.toBeInstanceOf(FuturesError);
+      await expect(new LayeredBook().open({ haircutBps: '' } as unknown as OpenPositionInput)).rejects.toBeInstanceOf(FuturesError);
       expect(locks).toEqual([]);
     } finally {
       if (previous === undefined) delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
@@ -190,7 +197,7 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
   const adjustments: MemAdjustment[] = [];
   let skipInserts = 0;
 
-  const query = async (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]> => {
+  const exec = async (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]> => {
     const text = strings.join(' ').replace(/\s+/g, ' ');
     if (text.includes('FROM trade.markets') && text.includes('WHERE symbol')) {
       const symbol = String(values[0]);
@@ -307,7 +314,7 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
       return [];
     }
     if (text.includes('SELECT outcome FROM trade.futures_open_requests')) return [];
-    if (text.includes('INSERT INTO trade.futures_open_requests')) {
+    if (text.includes('INSERT INTO trade.futures_open_requests') || text.includes('UPDATE trade.futures_open_requests')) {
       return [];
     }
     if (text.includes('SELECT p.*')) {
@@ -329,8 +336,22 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
     throw new Error(`unexpected sql: ${text}`);
   };
 
-  const tag = Object.assign(query, {
-    begin<T>(fn: (tx: typeof query) => Promise<T>): Promise<T> {
+  const query = (strings: TemplateStringsArray, ...values: unknown[]) => Object.assign(exec(strings, ...values), { strings: [...strings] });
+
+  type FakeSql = typeof query & {
+    begin<T>(first: string | ((tx: FakeSql) => Promise<T>), second?: (tx: FakeSql) => Promise<T>): Promise<T>;
+    savepoint<T>(fn: (tx: FakeSql) => Promise<T>): Promise<T>;
+    unsafe(): Promise<unknown[]>;
+    json(value: unknown): unknown;
+  };
+
+  const tag: FakeSql = Object.assign(query, {
+    begin<T>(first: string | ((tx: FakeSql) => Promise<T>), second?: (tx: FakeSql) => Promise<T>): Promise<T> {
+      const fn = typeof first === 'function' ? first : second;
+      if (!fn) throw new Error('begin requires a callback');
+      return fn(tag);
+    },
+    savepoint<T>(fn: (tx: FakeSql) => Promise<T>): Promise<T> {
       return fn(tag);
     },
     async unsafe() {
@@ -344,7 +365,7 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
   const marks = memoryMarkBook();
   const ledger = new MemoryLedger();
   const readBalance = ledger.balance.bind(ledger);
-  const client: LedgerClient = {
+  const client: MemoryLedgerBook = {
     async post(request: PostRequest) {
       return ledger.post(request);
     },
@@ -356,13 +377,13 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
       if (options?.balanceThrows) throw new Error('balance down');
       return ledger.balances(...args);
     },
-  } as LedgerClient;
+  } as MemoryLedgerBook;
 
   process.env.TRADE_FUTURES_ENABLED = 'true';
   process.env.TRADE_FUTURES_JOBS_ENABLED = 'true';
   process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '1000';
 
-  const service = new PositionService(tag as unknown as Sql, client, {
+  const service = new LayeredPositionService(tag as unknown as Sql, tradeLedgerOver(client), {
     marks: marks.source(),
     profitSource: profitSourceFromConfig(formatAccountRef(recipeProfitFundingAccount('USDT'))),
     maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -548,7 +569,10 @@ describe('aggregate haircut credit inside open', () => {
   });
 
   it('closeHoldFailureAction deletes only a LedgerError in the definite set', () => {
-    expect(closeHoldFailureAction(new LedgerError('owner space', 'ledger.owner_identity_space'))).toBe('delete_intent');
+    // One attempt, refused by name, as the HTTP client throws it.
+    const ownerSpace = new LedgerError('owner space', 'ledger.owner_identity_space');
+    stampPostAttempts(ownerSpace, 1);
+    expect(closeHoldFailureAction(ownerSpace)).toBe('delete_intent');
     expect(closeHoldFailureAction({ code: 'ledger.insufficient_funds' })).toBe('keep_recovery');
   });
 
@@ -878,7 +902,7 @@ describe('S08 liquidation pulls increasing orders before the rung posts', () => 
       closer: { async markLiquidated() {} },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: book,
+      ledger: tradeLedgerOver(book),
       ladder: deepFullCloseLadder(),
       increasingOrders: {
         async list() {
@@ -914,7 +938,7 @@ describe('S08 liquidation pulls increasing orders before the rung posts', () => 
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: book,
+      ledger: tradeLedgerOver(book),
       ladder: deepFullCloseLadder(),
       increasingOrders: {
         async list() {
@@ -961,7 +985,7 @@ describe('TRADEV4-0005 liquidation off alert', () => {
   it('the explicit off switch stays off in the jobs handle, and enabling clears the alert', () => {
     const off = startFuturesJobs({
       sql: {} as never,
-      ledger: { post: async () => ({}) as never, balance: async () => ({}) as never },
+      ledger: tradeLedgerOver({ post: async () => ({}) as never, balance: async () => ({}) as never }),
       matching: { depth: async () => ({ bids: [], asks: [], sequence: 1 }) } as never,
       bus: null,
       config: {
@@ -978,7 +1002,7 @@ describe('TRADEV4-0005 liquidation off alert', () => {
 
     const on = startFuturesJobs({
       sql: {} as never,
-      ledger: { post: async () => ({}) as never, balance: async () => ({}) as never },
+      ledger: tradeLedgerOver({ post: async () => ({}) as never, balance: async () => ({}) as never }),
       matching: { depth: async () => ({ bids: [], asks: [], sequence: 1 }) } as never,
       bus: null,
       config: {

@@ -9,7 +9,7 @@ import { CaptureLog, type CaptureRecord, type VenueConnection } from '@intafaced
  * inferred from L2 (price vs bid/ask). Aggressor *side* is still not on
  * this public shape.
  *
- * ── Why this is not the event ───────────────────────────────────────────────
+ * ── Why this is not the event
  *
  * `intafaced.matching.order.filled` carries maker/taker order UUIDs so
  * svc-trade can settle. Those ids identify resting and aggressive orders; a

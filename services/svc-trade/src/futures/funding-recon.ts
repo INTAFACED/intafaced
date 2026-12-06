@@ -6,11 +6,12 @@
  * by silent default (a blank predict rate is not 0 while settle waits).
  * This mill does not invent a rate and does not recut svc-ledger.
  *
- * Hitch: settle already posts `recipes.futuresFundingPay` via
+ * Hitch: settle already posts `futuresFundingPay` on the ledger's door via
  * `planFundingSettlement` in funding-tick.ts. This file is the recon door
  * every surface must call so they cannot pick a second rate.
  */
-import { formatAmount, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { planFundingSettlement, type FundingLeg, type FundingOpenPosition, type FundingPlanInput } from './funding-settlement.js';
 
 export const FUNDING_SURFACES = ['predict', 'accrue', 'settle', 'correct', 'report'] as const;
@@ -52,7 +53,7 @@ export function requireOwnerFundingRate(rate: unknown): string {
 }
 
 function fingerprintLegs(legs: readonly FundingLeg[]): string {
-  return legs.map((l) => `${l.recipe.idempotencyKey}:${l.payerPositionId}:${l.payeePositionId}:${formatAmount(l.amount)}`).join('|');
+  return legs.map((l) => `${l.key}:${l.payerPositionId}:${l.payeePositionId}:${formatAmount(l.amount)}`).join('|');
 }
 
 export interface FundingReconInput {
@@ -152,7 +153,7 @@ export function reconFundingSurfaces(input: FundingReconInput): FundingReconChec
   return first;
 }
 
-/** Settle surface posts these recipes. Predict/accrue/correct/report read the same legs and do not post. */
-export function settleRecipesFromRecon(check: Extract<FundingReconCheck, { ok: true }>): readonly PostRequest[] {
-  return check.legs.map((l) => l.recipe);
+/** Settle surface posts these door calls. Predict/accrue/correct/report read the same legs and do not post. */
+export function settleCallsFromRecon(check: Extract<FundingReconCheck, { ok: true }>): readonly PostRecipeCall[] {
+  return check.legs.map((l) => l.call);
 }

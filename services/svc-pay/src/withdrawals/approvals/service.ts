@@ -4,6 +4,9 @@ import type { BankApproverEligibilityPort } from '@intafaced/contracts';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { PayError } from '../../payment-service.js';
+import { PayGuardRefusal } from '../../seams/guards.js';
+import { PurchaseHoldError } from '../purchase-holds/errors.js';
+import { WithdrawalQuoteError } from '../quotes/errors.js';
 import type { UserMoneyService } from '../../user-money-service.js';
 import { WithdrawalApprovalError } from './errors.js';
 import type {
@@ -19,7 +22,8 @@ import type {
 
 /**
  * Multi-approval for withdrawals (W-withdraw-11, wallet-withdraw-037). A withdrawal that policy says needs N approvers is
- * submitted as a REQUEST that freezes its terms (amount, asset, rail, destination, client reference). The request moves
+ * submitted as a REQUEST that freezes its terms (amount, asset, rail, destination, client reference, and for a send out of
+ * the platform its network and accepted quote). The request moves
  * nothing by itself. When N distinct eligible approvers have approved, the frozen terms run through the ordinary
  * `UserMoneyService.withdraw` under the same client reference, so the ledger keys are the ones a customer withdrawal would
  * have used. This file owns the request and its decisions, and nothing about balances.
@@ -45,6 +49,9 @@ export interface WithdrawalTerms {
   rail: string;
   destination: { kind: string; ref: string };
   clientRef: string;
+  /** A send out of the platform's network and the fee quote the person accepted; null for any other withdrawal. */
+  networkId: string | null;
+  quoteRef: string | null;
 }
 
 /** What the approval flow needs from the withdrawal door. `approvalMoneyOf` adapts `UserMoneyService`. */
@@ -88,6 +95,8 @@ interface RequestRow {
   amount: string;
   rail: string;
   destination: { kind: string; ref: string };
+  network_id: string | null;
+  quote_ref: string | null;
   team_account_id: string;
   required_approvals: number;
   hold_at_submit: boolean;
@@ -112,11 +121,32 @@ export interface PolicyRow {
   set_at: Date;
 }
 
-const COLUMNS = `id, user_id, client_ref, asset_id, amount::text AS amount, rail, destination, team_account_id, required_approvals,
+const COLUMNS = `id, user_id, client_ref, asset_id, amount::text AS amount, rail, destination, network_id, quote_ref, team_account_id, required_approvals,
   hold_at_submit, status, failure_code, expires_at, created_at, decided_at`;
 
 /** A rail or ledger outcome nobody knows yet. The request stays `approved` and the same terms run again. */
 const RETRYABLE = new Set(['pay.ledger_outcome_unknown', 'pay.rail_outcome_unknown']);
+/**
+ * The code of a definite refusal: nothing ran, or what ran was undone, so the request can end. Null for an outcome nobody
+ * knows yet (a retryable PayError, or any error that is no typed refusal), which leaves the request to run again.
+ */
+function refusalCode(error: unknown): string | null {
+  if (error instanceof PayError) return RETRYABLE.has(error.code) ? null : error.code;
+  if (error instanceof PayGuardRefusal || error instanceof PurchaseHoldError || error instanceof WithdrawalQuoteError) return error.code;
+  return null;
+}
+/** The code a typed refusal carries, whether or not it is final; null for any error that is no typed refusal. */
+function typedCode(error: unknown): string | null {
+  if (
+    error instanceof PayError ||
+    error instanceof WithdrawalApprovalError ||
+    error instanceof PayGuardRefusal ||
+    error instanceof PurchaseHoldError ||
+    error instanceof WithdrawalQuoteError
+  )
+    return error.code;
+  return null;
+}
 /** A release that finds the withdrawal already past cancelling has nothing left to give back. */
 const NOTHING_TO_RELEASE = new Set(['pay.withdrawal_not_cancellable', 'pay.withdrawal_not_found']);
 
@@ -127,6 +157,8 @@ const terms = (r: RequestRow): WithdrawalTerms => ({
   rail: r.rail,
   destination: r.destination,
   clientRef: r.client_ref,
+  networkId: r.network_id,
+  quoteRef: r.quote_ref,
 });
 
 /** The key of the lock that orders a user's withdrawals of one asset against each other and against new requests. */
@@ -178,8 +210,6 @@ export class WithdrawalApprovalService {
   constructor(private readonly deps: WithdrawalApprovalServiceDeps) {
     this.now = deps.now ?? (() => new Date());
   }
-
-  // ── policy ────────────────────────────────────────────────────────────────
 
   async setPolicy(actor: string, input: SetPolicyInput): Promise<PolicyView> {
     const [row] = await this.deps.sql<PolicyRow[]>`
@@ -237,8 +267,6 @@ export class WithdrawalApprovalService {
     }
   }
 
-  // ── submit ────────────────────────────────────────────────────────────────
-
   async propose(userId: string, input: ProposeInput): Promise<RequestView> {
     const amount = parseAmount(input.amount);
     if (amount <= 0n) throw new WithdrawalApprovalError('withdrawal_approval.amount_invalid', 'a withdrawal is a positive amount');
@@ -249,6 +277,8 @@ export class WithdrawalApprovalService {
       rail: input.railId,
       destination: input.destination,
       clientRef: input.clientRef,
+      networkId: input.networkId ?? null,
+      quoteRef: input.quoteRef ?? null,
     };
 
     let request = await this.byRef(this.deps.sql, userId, input.clientRef);
@@ -286,8 +316,10 @@ export class WithdrawalApprovalService {
         }
         const rows = await tx<RequestRow[]>`
           INSERT INTO pay.withdrawal_approval_requests
-            (user_id, client_ref, asset_id, amount, rail, destination, team_account_id, required_approvals, hold_at_submit, expires_at, created_at, updated_at)
+            (user_id, client_ref, asset_id, amount, rail, destination, network_id, quote_ref, team_account_id, required_approvals,
+             hold_at_submit, expires_at, created_at, updated_at)
           VALUES (${userId}, ${input.clientRef}, ${input.assetId}, ${input.amount}::numeric, ${input.railId}, ${tx.json(input.destination as never)},
+                  ${wanted.networkId}, ${wanted.quoteRef},
                   ${policy.team_account_id}, ${policy.required_approvals}, ${policy.hold_at_submit},
                   ${new Date(now.getTime() + policy.expiry_seconds * 1000)}, ${now}, ${now})
           ON CONFLICT (user_id, client_ref) DO NOTHING
@@ -305,16 +337,13 @@ export class WithdrawalApprovalService {
       try {
         await this.deps.money.hold(terms(request));
       } catch (error) {
-        if (error instanceof PayError && !RETRYABLE.has(error.code)) {
-          await this.finish(request.id, ['pending'], 'failed', userId, error.code);
-        }
+        const code = refusalCode(error);
+        if (code !== null) await this.finish(request.id, ['pending'], 'failed', userId, code);
         throw error;
       }
     }
     return this.view(userId, (await this.byId(this.deps.sql, request.id))!);
   }
-
-  // ── decide ────────────────────────────────────────────────────────────────
 
   async approve(approverId: string, requestId: string): Promise<RequestView> {
     const request = await this.load(requestId);
@@ -384,8 +413,6 @@ export class WithdrawalApprovalService {
     return this.view(userId, (await this.byId(this.deps.sql, requestId))!);
   }
 
-  // ── reads ─────────────────────────────────────────────────────────────────
-
   /** The initiator, or an eligible approver of the request's team. Anyone else reads the same as no request. */
   async get(viewerId: string, requestId: string): Promise<RequestView> {
     const request = await this.byId(this.deps.sql, requestId);
@@ -422,8 +449,6 @@ export class WithdrawalApprovalService {
     return Promise.all(rows.map((r) => this.view(viewerId, r)));
   }
 
-  // ── sweep ─────────────────────────────────────────────────────────────────
-
   /**
    * One pass of the due work, safe to repeat: expire pending requests past their time, finish any release a crash left
    * undone (a closed request whose withdrawal is still pending with its hold), and run any request that reached its
@@ -434,7 +459,7 @@ export class WithdrawalApprovalService {
     const note = (requestId: string, error: unknown) =>
       result.failures.push({
         requestId,
-        code: error instanceof PayError || error instanceof WithdrawalApprovalError ? error.code : 'unexpected',
+        code: typedCode(error) ?? 'unexpected',
       });
 
     const due = await this.deps.sql<Array<{ id: string }>>`
@@ -481,8 +506,6 @@ export class WithdrawalApprovalService {
     return result;
   }
 
-  // ── internals ─────────────────────────────────────────────────────────────
-
   /**
    * Run the frozen terms. An unknown ledger or rail outcome leaves the request `approved` so the same terms run again under
    * the same keys. A cancelled withdrawal ends the request `canceled`. Any other refusal ends it `failed` with the code and
@@ -492,11 +515,12 @@ export class WithdrawalApprovalService {
     try {
       await this.deps.money.execute(terms(request));
     } catch (error) {
-      if (!(error instanceof PayError) || RETRYABLE.has(error.code)) throw error;
-      if (error.code === 'pay.withdrawal_canceled') {
-        await this.finish(request.id, ['approved'], 'canceled', request.user_id, error.code);
+      const code = refusalCode(error);
+      if (code === null) throw error;
+      if (code === 'pay.withdrawal_canceled') {
+        await this.finish(request.id, ['approved'], 'canceled', request.user_id, code);
       } else {
-        await this.finish(request.id, ['approved'], 'failed', request.user_id, error.code);
+        await this.finish(request.id, ['approved'], 'failed', request.user_id, code);
         await this.release((await this.byId(this.deps.sql, request.id))!);
       }
       throw error;
@@ -567,7 +591,9 @@ export class WithdrawalApprovalService {
       parseAmount(request.amount) === wanted.amount &&
       request.rail === wanted.rail &&
       request.destination.kind === wanted.destination.kind &&
-      request.destination.ref === wanted.destination.ref;
+      request.destination.ref === wanted.destination.ref &&
+      request.network_id === wanted.networkId &&
+      request.quote_ref === wanted.quoteRef;
     if (!same) {
       throw new WithdrawalApprovalError(
         'withdrawal_approval.conflict',
@@ -624,6 +650,7 @@ export class WithdrawalApprovalService {
       amount: formatAmount(parseAmount(r.amount)),
       rail: r.rail,
       destination: r.destination,
+      networkId: r.network_id,
       clientRef: r.client_ref,
       teamAccountId: r.team_account_id,
       requiredApprovals: r.required_approvals,

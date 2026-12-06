@@ -10,6 +10,7 @@ import { MerchantPayoutDestinationStore } from '../merchant-payout-destination.j
 import { createPayNamespaces } from './index.js';
 import { PayService } from '../payment-service.js';
 import { RailRegistry } from '../rails/registry.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 const FOUNDER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OUTSIDER = randomUUID();
@@ -37,7 +38,7 @@ describe('founder merchant reads', () => {
     adminStop = admin.stop;
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
-    const pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {
+    const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {
       payoutDestinations: new MerchantPayoutDestinationStore(sql),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { usePolled } from '../protocol';
 import { useApi } from '../session';
 import type { ApiResult } from '../../shared/api';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Select } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel } from './agent-room/parts';
 import { agentAutomationCopy, hasAutomationWords } from './agent-automation-copy';
 import {
@@ -20,6 +21,7 @@ import {
   AGENTS_OWN_SCHEDULES_CANCEL,
   AGENTS_OWN_TRIGGERS_LIST,
 } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Schedules and Triggers pages (AG-sessions-02). Every answer is svc-agents': a schedule's status, next
@@ -47,28 +49,6 @@ function Answer({ failed }: { failed: Failed }) {
       {hasAutomationWords(key) ? t(key) : t('code_other')} <code lang="zxx">{code}</code>
     </p>
   );
-}
-
-/** A read of svc-agents that keeps showing the last answer while it reads again, every POLL_MS. */
-function usePolled<T>(read: () => Promise<ApiResult<T>>): { data: T | null; failed: Failed | null; reload: () => void } {
-  const [data, setData] = useState<T | null>(null);
-  const [failed, setFailed] = useState<Failed | null>(null);
-  const reading = useRef(read);
-  reading.current = read;
-  const reload = useCallback(() => {
-    void reading.current().then((res) => {
-      if (res.ok) {
-        setData(res.data);
-        setFailed(null);
-      } else setFailed(res);
-    });
-  }, []);
-  useEffect(() => {
-    reload();
-    const timer = window.setInterval(reload, POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [reload]);
-  return { data, failed, reload };
 }
 
 /** One create's key: a new one per press, kept while the answer is unknown so pressing again is the same request. */
@@ -110,17 +90,21 @@ function Outcome({ run }: { run: OwnAgentAutoRun }) {
   return <>{t(`outcome_${run.state}`)}</>;
 }
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : null);
+const when = (iso: string | null) => (iso ? localeDateTime(new Date(iso)) : null);
 
 export function SchedulesPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentAutomationCopy.useCopy();
-  const { data, failed, reload } = usePolled(() => api.call(AGENTS_OWN_SCHEDULES_LIST, { id: agent.id }));
+  const { data, failure, reload } = usePolled(
+    (signal) => api.call(AGENTS_OWN_SCHEDULES_LIST, { id: agent.id }, { signal }),
+    `agent-schedules:${agent.id}`,
+    POLL_MS,
+  );
   return (
     <Panel title={t('schedulesTitle')}>
       <p className="lt-muted">{t('schedulesIntro')}</p>
-      {failed && !data ? <Failure result={failed} retry={reload} /> : null}
-      {data ? <Schedules agent={agent} held={data} onChanged={reload} /> : failed ? null : <p className="lt-muted">{t('loading')}</p>}
+      {failure && !data ? <Failure result={failure} retry={reload} /> : null}
+      {data ? <Schedules agent={agent} held={data} onChanged={reload} /> : failure ? null : <p className="lt-muted">{t('loading')}</p>}
     </Panel>
   );
 }
@@ -178,20 +162,19 @@ function Schedules({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgent
         }}
       >
         <h3>{t('newSchedule')}</h3>
-        <label className="lt-field" htmlFor={`schedule-repeat-${agent.id}`}>
-          <span>{t('repeat')}</span>
-          <select
-            id={`schedule-repeat-${agent.id}`}
-            value={repeat}
-            onChange={(event) => {
-              edited();
-              setRepeat(event.target.value === 'once' ? 'once' : 'repeat');
-            }}
-          >
-            <option value="repeat">{t('repeat_repeat')}</option>
-            <option value="once">{t('repeat_once')}</option>
-          </select>
-        </label>
+        <Select
+          id={`schedule-repeat-${agent.id}`}
+          label={t('repeat')}
+          value={repeat}
+          options={[
+            { value: 'repeat', label: t('repeat_repeat') },
+            { value: 'once', label: t('repeat_once') },
+          ]}
+          onChange={(value) => {
+            edited();
+            setRepeat(value === 'once' ? 'once' : 'repeat');
+          }}
+        />
         {repeat === 'repeat' ? (
           <Field
             label={t('interval')}
@@ -294,12 +277,16 @@ function Schedules({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgent
 export function TriggersPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentAutomationCopy.useCopy();
-  const { data, failed, reload } = usePolled(() => api.call(AGENTS_OWN_TRIGGERS_LIST, { id: agent.id }));
+  const { data, failure, reload } = usePolled(
+    (signal) => api.call(AGENTS_OWN_TRIGGERS_LIST, { id: agent.id }, { signal }),
+    `agent-triggers:${agent.id}`,
+    POLL_MS,
+  );
   return (
     <Panel title={t('triggersTitle')}>
       <p className="lt-muted">{t('triggersIntro')}</p>
-      {failed && !data ? <Failure result={failed} retry={reload} /> : null}
-      {data ? <Triggers agent={agent} held={data} onChanged={reload} /> : failed ? null : <p className="lt-muted">{t('loading')}</p>}
+      {failure && !data ? <Failure result={failure} retry={reload} /> : null}
+      {data ? <Triggers agent={agent} held={data} onChanged={reload} /> : failure ? null : <p className="lt-muted">{t('loading')}</p>}
     </Panel>
   );
 }
@@ -343,24 +330,19 @@ function Triggers({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgentT
         }}
       >
         <h3>{t('newTrigger')}</h3>
-        <label className="lt-field" htmlFor={`trigger-subject-${agent.id}`}>
-          <span>{t('when')}</span>
-          <select
-            id={`trigger-subject-${agent.id}`}
-            value={subject}
-            onChange={(event) => {
-              edited();
-              setSubject(event.target.value);
-            }}
-          >
-            <option value="">{t('whenPick')}</option>
-            {OWN_AGENT_TRIGGER_SUBJECTS.map((s) => (
-              <option key={s} value={s}>
-                {t(`subject_${s.replaceAll('.', '_') as 'trade_fill_settled'}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          id={`trigger-subject-${agent.id}`}
+          label={t('when')}
+          value={subject}
+          options={[
+            { value: '', label: t('whenPick') },
+            ...OWN_AGENT_TRIGGER_SUBJECTS.map((s) => ({ value: s, label: t(`subject_${s.replaceAll('.', '_') as 'trade_fill_settled'}`) })),
+          ]}
+          onChange={(value) => {
+            edited();
+            setSubject(value);
+          }}
+        />
         <Field
           label={t('cap')}
           hint={t('capHint')}

@@ -13,6 +13,7 @@ import type { Fetcher } from '../../../data/poll';
 import { constantSource, type Source } from '../../../data/source';
 import type { Loadable } from '../../../data/types';
 import { useSession } from '../../../features/session/session';
+import { useLiveBook } from '../../../features/trade';
 import type { Position } from '@intafaced/exchange-contract/schemas';
 import {
   createFuturesApi,
@@ -36,7 +37,7 @@ import {
 } from './api';
 import { isLive } from './model';
 
-export const FUTURES_INTERVALS = {
+const FUTURES_INTERVALS = {
   markets: 300_000,
   strip: 5_000,
   positions: 5_000,
@@ -421,4 +422,36 @@ export function useFuturesRefresh(): () => void {
     },
     [env],
   );
+}
+
+export interface PublicVenueBook {
+  readonly asOf: string;
+  readonly value: {
+    readonly symbol: string;
+    readonly bids: readonly { readonly price: string; readonly amount: string }[];
+    readonly asks: readonly { readonly price: string; readonly amount: string }[];
+    readonly sequence?: number;
+  };
+}
+
+/** The venue's public depth book on one contract from svc-ws's live `book` stream (`useLiveBook`), never a REST poll. */
+export function useVenuePublicBook(symbol: string | null, depth = 10): Loadable<PublicVenueBook> {
+  const live = useLiveBook(symbol);
+  return useMemo(() => {
+    if (live.status !== 'ready') return live;
+    const toLevel = ([price, amount]: readonly [string, string]) => ({ price, amount });
+    return {
+      status: 'ready',
+      asOf: live.asOf,
+      data: {
+        asOf: new Date(live.data.timestamp).toISOString(),
+        value: {
+          symbol: live.data.symbol,
+          bids: live.data.bids.slice(0, depth).map(toLevel),
+          asks: live.data.asks.slice(0, depth).map(toLevel),
+          sequence: live.data.sequence,
+        },
+      },
+    };
+  }, [live, depth]);
 }

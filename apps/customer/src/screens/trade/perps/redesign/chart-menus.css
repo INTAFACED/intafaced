@@ -1,0 +1,212 @@
+/* The chart's own menus, the redesign's. What every menu on the desk shares is in overlays.css. */
+:where(.rd) .lo-menu-sep {
+  height: 1px;
+  margin: 0.357142857rem 0;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+}
+:where(.rd) .lo-flyover {
+  width: 25.142857143rem;
+  height: 28.928571429rem;
+  max-height: min(calc(100vh - 9.285714286rem), var(--lo-room, 100vh));
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, color-mix(in srgb, var(--lit-solid-bg-raised) 9%, var(--lit-solid-bg)) 90%, transparent);
+  -webkit-backdrop-filter: blur(1.428571429rem);
+  backdrop-filter: blur(1.428571429rem);
+}
+:where(.rd) .lo-fly-head {
+  flex: 0 0 3.428571429rem;
+  height: 3.428571429rem;
+  display: flex;
+  align-items: center;
+  padding: 0 1rem 0 1.142857143rem;
+}
+:where(.rd) .lo-fly-title {
+  margin: 0;
+  color: var(--lo-text, var(--lit-text-1));
+  font-size: 1.071428571rem;
+  font-weight: 600;
+}
+:where(.rd) .lo-fly-icon {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--lit-text-1) 35%, var(--lit-text-2));
+  cursor: pointer;
+}
+:where(.rd) .lo-fly-divider {
+  flex: 0 0 1px;
+  height: 1px;
+  background: var(--lit-solid-bg-raised);
+}
+:where(.rd) .lo-fly-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0.428571429rem 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+:where(.rd) .lo-fly-row {
+  display: flex;
+  align-items: center;
+  gap: 0.857142857rem;
+  width: 100%;
+  min-height: 2.857142857rem;
+  padding: 0 1.142857143rem;
+  border: 0;
+  background: none;
+  color: var(--lo-text, var(--lit-text-1));
+  font: inherit;
+  font-size: 1rem;
+  text-align: start;
+  cursor: pointer;
+}
+:where(.rd) .cc-percent-row {
+  padding-block-start: 0.285714286rem;
+  padding-inline: 1.142857143rem;
+}
+:where(.rd) .lo-fly-label {
+  flex: 1;
+  min-width: 0;
+}
+:where(.rd) .lo-fly-chev {
+  margin-inline-start: auto;
+  color: var(--lo-muted, var(--lit-text-3));
+}
+:where(.rd) .lo-drawing-menu {
+  width: 12.428571429rem;
+  padding: 0.285714286rem 0;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 57%, var(--lit-solid-bg));
+}
+:where(.rd) .lo-draw-row {
+  display: flex;
+  align-items: center;
+  gap: 0.857142857rem;
+  width: 100%;
+  height: 2.285714286rem;
+  padding: 0 0.928571429rem;
+  border: 0;
+  background: none;
+  color: var(--lo-text, var(--lit-text-1));
+  font: inherit;
+  font-size: 1rem;
+  text-align: start;
+  cursor: pointer;
+}
+:where(.rd) .lo-draw-row .lo-ico {
+  color: color-mix(in srgb, var(--lit-text-1) 84%, var(--lit-text-2));
+}
+:where(.rd) .lo-draw-label {
+  flex: 1;
+  min-width: 0;
+}
+:where(.rd) .lo-draw-chev {
+  margin-inline-start: auto;
+  color: color-mix(in srgb, var(--lit-text-1) 35%, var(--lit-text-2));
+}
+:where(.rd) .chart-tool[data-lo-active='true'] {
+  background: var(--lit-solid-bg-raised);
+}
+:where(.rd) .cc-interval-menu {
+  position: fixed;
+  z-index: 2147483001;
+  width: 16.428571429rem;
+  padding: 0.285714286rem;
+  border: 1px solid transparent;
+  border-radius: 0.571428571rem;
+  background: var(--lit-glass-bg);
+  -webkit-backdrop-filter: var(--lit-glass-blur);
+  backdrop-filter: var(--lit-glass-blur);
+  box-shadow:
+    0 1.285714286rem 3.571428571rem color-mix(in srgb, var(--lit-page) 65%, transparent),
+    0 0.142857143rem 0.571428571rem color-mix(in srgb, var(--lit-page) 40%, transparent);
+  color: var(--text, var(--lit-text-1));
+  font-family: var(--lit-font-ui);
+  font-size: 0.928571429rem;
+  line-height: 1.35;
+  /* The chart's menu moves as the kit's menu does: it fades in while it drops the enter distance into place and
+     leaves the same way, over 200ms on the medium curve (0ms under reduced motion). */
+  transition:
+    opacity var(--if-dur-200) var(--if-ease-medium),
+    translate var(--if-dur-200) var(--if-ease-medium);
+}
+:where(.rd) .cc-interval-menu:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: 0 calc(-1 * var(--if-enter-drop));
+}
+:where(.rd) .cc-interval-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 2.285714286rem;
+  padding: 0 0.642857143rem;
+  border-radius: 0.357142857rem;
+  color: var(--text, var(--lit-text-1));
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+}
+:where(.rd) .cc-interval-option[aria-checked='true'] {
+  color: var(--text, var(--lit-text-1));
+}
+:where(.rd) .cc-interval-option[aria-checked='true']::after {
+  content: '✓';
+  font-size: 0.857142857rem;
+}
+:where(.rd) .cc-comp-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.285714286rem;
+  margin-block-start: 0.428571429rem;
+  padding: 0.428571429rem;
+  border-block-start: 1px solid color-mix(in srgb, var(--lit-line-strong) 9%, var(--lit-line));
+}
+:where(.rd) .cc-comp-input {
+  height: 2.142857143rem;
+  padding: 0 0.571428571rem;
+  border: 1px solid color-mix(in srgb, var(--lit-line-strong) 40%, var(--lit-line));
+  border-radius: 0.357142857rem;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
+  color: var(--text, var(--lit-text-1));
+  font: inherit;
+  outline: none;
+}
+:where(.rd) .cc-comp-input:focus {
+  border-color: color-mix(in srgb, var(--lit-up) 70%, transparent);
+}
+:where(.rd) .cc-comp-result {
+  height: 2rem;
+  padding: 0 0.571428571rem;
+  border-radius: 0.357142857rem;
+  color: var(--text, var(--lit-text-1));
+  font: inherit;
+  text-align: start;
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.rd) .cc-interval-menu {
+    transition: none;
+  }
+}
+/* The indicators panel, the redesign's: 352 by 400, a 47 head with its title at 13/700, its rows 35 apart at 13/400. */
+:where(.rd) .lo-indicators {
+  height: 28.571428571rem;
+}
+:where(.rd) .lo-indicators .lo-fly-head {
+  flex-basis: 3.357142857rem;
+  height: 3.357142857rem;
+}
+:where(.rd) .lo-indicators .lo-fly-title {
+  font-size: 0.928571429rem;
+  font-weight: 700;
+}
+:where(.rd) .lo-indicators .lo-fly-row {
+  min-height: 2.5rem;
+  font-size: 0.928571429rem;
+  font-weight: 400;
+}

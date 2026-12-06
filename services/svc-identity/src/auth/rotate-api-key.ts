@@ -1,7 +1,7 @@
 /**
  * Rotate an API key. The old key is revoked (cannot place).
  * The new key is minted by AuthService — no invented secret.
- * Same name, scopes, mode, domain list, expiry, IP allowlist, account bind, sandbox.
+ * Same name, scopes, mode, domain list, expiry, IP allowlist, account bind, sandbox, product list and organization.
  */
 import type { Queryable } from '@intafaced/db';
 import { bindApiKeyAccount } from './bind-api-key-account.js';
@@ -55,10 +55,12 @@ export async function rotateApiKey(
       require_signature: boolean | null;
       require_non_empty_ip_allowlist: boolean | null;
       kind: string | null;
+      product_scopes: string[] | null;
+      org_id: string | null;
     }>
   >`
     SELECT id, name, scopes, domain_whitelist, expires_at, mode, ip_allowlist, account_id,
-           require_signature, require_non_empty_ip_allowlist, kind
+           require_signature, require_non_empty_ip_allowlist, kind, product_scopes, org_id
     FROM api_keys
     WHERE id = ${input.keyId} AND user_id = ${input.userId} AND revoked = false
   `;
@@ -93,6 +95,10 @@ export async function rotateApiKey(
           request_signing_secret = ${signingSecret && encKey ? encryptAtRest(encKey, signingSecret) : null},
           -- An agent key stays an agent key across a rotation (DV-keys-05: tagged and restricted).
           kind = ${old.kind === 'agent' ? 'agent' : 'personal'}
+      WHERE id = ${minted.id} AND user_id = ${input.userId} AND revoked = false
+    `;
+    await sql`
+      UPDATE api_keys SET product_scopes = ${old.product_scopes ?? []}, org_id = ${old.org_id ?? null}
       WHERE id = ${minted.id} AND user_id = ${input.userId} AND revoked = false
     `;
     if (old.account_id) {

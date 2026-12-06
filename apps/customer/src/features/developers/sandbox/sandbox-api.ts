@@ -24,7 +24,9 @@ import {
   IDENTITY_DEVELOPER_SANDBOXES_LIST,
   IDENTITY_DEVELOPER_SANDBOXES_GET,
   IDENTITY_DEVELOPER_SANDBOXES_CREATE,
+  IDENTITY_DEVELOPER_SANDBOXES_CREATE_KEY,
 } from '@intafaced/contracts/identity-developer-sandboxes-procedures';
+import { callAs } from '../../../shared/api';
 
 export const readSandboxes = (api: ApiClient, signal?: AbortSignal) => api.call(IDENTITY_DEVELOPER_SANDBOXES_LIST, undefined, { signal });
 
@@ -66,9 +68,9 @@ export async function createSandboxKey(
   const assertion = await requestPasskeyAssertion(api, signal);
   if (!assertion.ok) return assertion;
   const sandboxId = sandbox.sandbox.id;
-  return api.mutate(
-    'identity',
-    'developerSandboxes.createKey',
+  return callAs(
+    api,
+    IDENTITY_DEVELOPER_SANDBOXES_CREATE_KEY,
     {
       ...asked,
       sandboxId,

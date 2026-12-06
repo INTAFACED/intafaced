@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { useTimeout } from '../../../shared/outside';
 import { BANK_CARDS_WALLET_PROVISION } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_REVEAL } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_PIN_SET } from '@intafaced/contracts/bank-cards-procedures';
@@ -19,6 +20,7 @@ import { StepUpInline } from '../bank-settings/StepUpInline';
 import { cardDepthCopy } from '../card-depth-copy';
 import { cardSecretsCopy } from '../card-secrets-copy';
 import { withPlainRefusal } from '../money-refusal-copy';
+import { localeTime } from '@intafaced/i18n/display';
 
 /**
  * A card's details, PIN and phone wallets (J-bank-14 #3 #4; BK-cctl-03, BK-cctl-04). Each reveal and each new PIN needs
@@ -50,17 +52,11 @@ function useStepUpWords(why: 'whyDetails' | 'whyPin' | 'whyPinSet') {
 
 /** Drop what was shown at `expiresAt`, and on leaving the screen. */
 function useDropAt(expiresAt: string | null, drop: () => void) {
-  const latest = useRef(drop);
-  latest.current = drop;
-  useEffect(() => {
-    if (!expiresAt) return;
-    const left = Math.max(0, Date.parse(expiresAt) - Date.now());
-    const timer = setTimeout(() => latest.current(), left);
-    return () => clearTimeout(timer);
-  }, [expiresAt]);
+  const left = useMemo(() => (expiresAt ? Math.max(0, Date.parse(expiresAt) - Date.now()) : null), [expiresAt]);
+  useTimeout(drop, left, expiresAt);
 }
 
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const timeOf = (iso: string) => localeTime(new Date(iso), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 /** The full card number, expiry and security code, after a fresh confirmation each time. */
 export function CardDetailsReveal({ card, offered }: { card: CardRecord; offered: Offered | null }) {

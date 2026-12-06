@@ -4,9 +4,11 @@
  * DOM tab that is a labelled preview (the engine it needs is not connected). Every row is read from the service; each
  * part is the room that already owns it (the Execution blotter and algo list, the Copy room's copied positions).
  */
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { ScreenProps } from '../../../app/screen-types';
-import { Badge, EmptyState, Table, Tabs, TabsList, TabsPanel, TabsTab, useSession, type TableColumn } from '../rooms/ui';
+import { useSession } from '../rooms/ui';
+import { StateBlock, Tag } from '@intafaced/ui/lit';
+import { FirstState, Table, TabPanel, Tabs, TestTag, type Column } from '@intafaced/ui/lit/templates';
 import { RoomFrame } from '../rooms/RoomFrame';
 import { useRoomApi } from '../rooms/read';
 import { useRoomWriter } from '../rooms/write';
@@ -26,11 +28,14 @@ import { useWriteGuard } from '../copybots/guard';
 import { useLive } from '../copybots/live';
 import { RefusalNote } from '../copybots/parts';
 import { terminalCopy } from './copy';
-import { FirstState } from '@intafaced/ui/lit/templates';
+import './terminal.css';
 import { CandlestickChart } from 'lucide-react';
 
 type TabId = 'orders' | 'history' | 'positions' | 'algo' | 'dom';
 const TABS: readonly TabId[] = ['orders', 'history', 'positions', 'algo', 'dom'];
+
+/** Each panel fits between the fixed bars (`terminal.css`, `.terminal-panel`). */
+const PANEL = 'lt-stack terminal-panel';
 
 function OrdersTab({ parents }: { parents: readonly ParentRead[] }) {
   const { t } = terminalCopy.useCopy();
@@ -103,8 +108,7 @@ function PositionsTab() {
   const follows = useLive((signal) => api.follows(signal), `terminal-follows:${session ? 'in' : 'out'}`, 15_000);
   if (follows.status === 'error' && follows.failure) return <RefusalNote failure={follows.failure} retry={follows.reload} />;
   if (follows.data === null) return <Gate load={{ status: 'loading' }}>{() => null}</Gate>;
-  if (follows.data.length === 0)
-    return <EmptyState variant="empty" size="inline" title={t('No follows')} reason={t('No follows reason')} />;
+  if (follows.data.length === 0) return <StateBlock kind="empty" title={t('No follows')} body={t('No follows reason')} />;
   return (
     <div className="lt-stack">
       {guard.pending?.kind === 'copy' ? (
@@ -232,11 +236,11 @@ const SAMPLE_LEVELS: ReadonlyArray<{ id: string; side: 'ask' | 'bid'; price: str
 
 function DomTab() {
   const { t } = terminalCopy.useCopy();
-  const columns: TableColumn<(typeof SAMPLE_LEVELS)[number]>[] = [
-    { id: 'side', header: t('Side'), value: (r) => (r.side === 'ask' ? t('Ask') : t('Bid')) },
-    { id: 'price', header: t('Price'), numeric: true, value: (r) => r.price },
-    { id: 'size', header: t('Size'), numeric: true, value: (r) => r.size },
-    { id: 'tag', header: '', cell: () => <Badge variant="outline">{t('Sample level')}</Badge> },
+  const columns: Column<(typeof SAMPLE_LEVELS)[number]>[] = [
+    { key: 'side', label: t('Side'), cell: (r) => (r.side === 'ask' ? t('Ask') : t('Bid')) },
+    { key: 'price', label: t('Price'), align: 'end', cell: (r) => <span className="lt-num">{r.price}</span> },
+    { key: 'size', label: t('Size'), align: 'end', cell: (r) => <span className="lt-num">{r.size}</span> },
+    { key: 'tag', label: t('Sample level'), cell: () => <Tag tone="neutral">{t('Sample level')}</Tag> },
   ];
   return (
     <section aria-label={t('Depth of market')} className="lt-stack">
@@ -250,9 +254,9 @@ function DomTab() {
       </div>
       <div className="flex items-center gap-2">
         <p className="m-0 text-sm font-medium">{t('Preview · sample data')}</p>
-        <Badge tone="warn">{t('TEST')}</Badge>
+        <TestTag />
       </div>
-      <Table label={t('Preview · sample data')} density="dense" columns={columns} rows={SAMPLE_LEVELS} getRowId={(r) => r.id} />
+      <Table caption={t('Preview · sample data')} dense columns={columns} rows={SAMPLE_LEVELS} rowKey={(r) => r.id} />
     </section>
   );
 }
@@ -262,6 +266,8 @@ export default function Screen({ search }: ScreenProps) {
   const { userId } = useSession();
   const requested = new URLSearchParams(search).get('tab');
   const initial: TabId = TABS.find((id) => id === requested) ?? 'orders';
+  const [tab, setTab] = useState<TabId>(initial);
+  const tabsId = useId();
   const { ids, list } = useAlgoIds(userId);
   const parents = useParents(ids);
   const parentRows = parents.status === 'ready' ? parents.data : [];
@@ -269,39 +275,43 @@ export default function Screen({ search }: ScreenProps) {
   return (
     <RoomFrame title={t('Terminal')} description={t('Terminal description')}>
       {!userId ? (
-        <EmptyState
-          variant="refused"
+        <StateBlock
+          kind="refused"
           title={t('Sign in title')}
-          reason={t('Sign in reason')}
-          action={{ label: t('Sign in'), href: signInHref(), variant: 'primary' }}
+          body={t('Sign in reason')}
+          action={{ label: t('Sign in'), href: signInHref() }}
         />
       ) : (
-        <Tabs defaultValue={initial}>
-          <TabsList divider aria-label={t('Terminal tabs')} className="overflow-x-auto">
-            <TabsTab value="orders">{t('Orders')}</TabsTab>
-            <TabsTab value="history">{t('History')}</TabsTab>
-            <TabsTab value="positions">{t('Positions')}</TabsTab>
-            <TabsTab value="algo">{t('Algo orders')}</TabsTab>
-            <TabsTab value="dom">{t('DOM')}</TabsTab>
-          </TabsList>
-          <div className="pt-4">
-            <TabsPanel value="orders">
-              <OrdersTab parents={parentRows} />
-            </TabsPanel>
-            <TabsPanel value="history">
-              <HistoryTab parents={parentRows} />
-            </TabsPanel>
-            <TabsPanel value="positions">
-              <PositionsTab />
-            </TabsPanel>
-            <TabsPanel value="algo">
-              <AlgoTab ids={ids} parents={parents} listing={list} />
-            </TabsPanel>
-            <TabsPanel value="dom">
-              <DomTab />
-            </TabsPanel>
-          </div>
-        </Tabs>
+        <div className="lt-stack">
+          <Tabs
+            id={tabsId}
+            label={t('Terminal tabs')}
+            value={tab}
+            onChange={(v) => setTab(TABS.find((id) => id === v) ?? 'orders')}
+            items={[
+              { value: 'orders', label: t('Orders') },
+              { value: 'history', label: t('History') },
+              { value: 'positions', label: t('Positions') },
+              { value: 'algo', label: t('Algo orders') },
+              { value: 'dom', label: t('DOM') },
+            ]}
+          />
+          <TabPanel id={tabsId} value="orders" current={tab} className={PANEL}>
+            <OrdersTab parents={parentRows} />
+          </TabPanel>
+          <TabPanel id={tabsId} value="history" current={tab} className={PANEL}>
+            <HistoryTab parents={parentRows} />
+          </TabPanel>
+          <TabPanel id={tabsId} value="positions" current={tab} className={PANEL}>
+            <PositionsTab />
+          </TabPanel>
+          <TabPanel id={tabsId} value="algo" current={tab} className={PANEL}>
+            <AlgoTab ids={ids} parents={parents} listing={list} />
+          </TabPanel>
+          <TabPanel id={tabsId} value="dom" current={tab} className={PANEL}>
+            <DomTab />
+          </TabPanel>
+        </div>
       )}
     </RoomFrame>
   );

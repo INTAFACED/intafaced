@@ -1,5 +1,5 @@
 {
-  "about": "Every INSERT … ON CONFLICT (<target>) on main when tooling/ci/conflict-keys.mjs landed (18 Nov 2026) that leaves another unique key of its table unabsorbed, one entry per insert and key, with its verdict: safe and why, or a race with its bug issue. Read from the code by four reviewers and spot-checked; races are not yet reproduced. The list only shrinks: fix a race, then remove its entry. New code takes the fix the check prints, never a new entry here.",
+  "about": "Every INSERT … ON CONFLICT (<target>) on main when tooling/ci/conflict-keys.mjs landed (18 Nov 2026), and in the Rust crates when it learned to read them (30 Nov 2026, #11797) that leaves another unique key of its table unabsorbed, one entry per insert and key, with its verdict: safe and why, or a race with its bug issue. Read from the code by four reviewers and spot-checked; races are not yet reproduced. The list only shrinks: fix a race, then remove its entry. New code takes the fix the check prints, never a new entry here.",
   "entries": [
     {
       "file": "services/svc-blueprint/src/blueprint-service.ts",
@@ -25,15 +25,6 @@
       "verdict": "race",
       "issue": 8905,
       "why": "participation_key is `campaign:join:<campaignId>:<accountId>` (campaigns.ts:613), so it is 1:1 with (campaign_id, account_id). For non-competition campaigns only `FOR SHARE` on the campaign row is held (campaigns.ts:1750), which does not serialise; two Join presses at once both pass the existence checks (1744, 1753) and the loser can raise 23505 participations_one_per_account instead of getting the winner's row. Competition joins are safe (advisory lock at 1776 plus re-check)."
-    },
-    {
-      "file": "services/svc-campaigns/src/campaigns.ts",
-      "table": "vouchers",
-      "target": "(issue_key)",
-      "constraint": "vouchers_code_hash_uq",
-      "verdict": "race",
-      "issue": 8904,
-      "why": "Same-issue duplicates are serialised by pg_advisory_xact_lock on the code hash (campaigns.ts:1510), but the loser then finds the winner's row by code_hash (campaigns.ts:1512) and throws campaigns.voucher_code_taken instead of returning it, though the docstring (campaigns.ts:1499) promises the same issue returns the stored voucher; the ON CONFLICT (issue_key) never fires. Also the batch writer (watch.ts:593) inserts code_hash without that lock, so an issue racing a batch on the same code gets raw 23505 vouchers_code_hash_uq (nothing maps it)."
     },
     {
       "file": "services/svc-campaigns/src/reward-payer.ts",
@@ -100,15 +91,6 @@
       "why": "applyBlock takes pg_advisory_xact_lock(schema:indexer.projection:<chain>) before any read (postgres-store.ts:617), and the unwind paths take the same lock (:787, :807), so all writers of blocks are serialised. A second canonical block at a height is a real competing-block conflict the comment at :699-702 intends the index to refuse."
     },
     {
-      "file": "services/svc-mining-pool/src/window-store.ts",
-      "table": "windows",
-      "target": "(window_id)",
-      "constraint": "windows_epoch_asset_uidx",
-      "verdict": "race",
-      "issue": 8910,
-      "why": "window_id and epoch are both caller-supplied in the share batch body (submit-share.ts:268-270, :333-350); persistShares inserts with no lock before it (window-store.ts:83-93). Two share batches for the same new window with an epoch (concurrent miners, or a client retry) both insert; the loser raises 23505 windows_epoch_asset_uidx, not caught anywhere in src (no 23505 handling), instead of the DO UPDATE path."
-    },
-    {
       "file": "services/svc-notify/src/gateway/relay.ts",
       "table": "mailbox_relay_receipts",
       "target": "(key_hash)",
@@ -123,15 +105,6 @@
       "constraint": "status_postmortems_approval_id_key",
       "verdict": "safe",
       "why": "This insert writes no approval_id (postmortems.pg.ts:43-45), so it is NULL; the column is a plain UNIQUE (drizzle/0031_notify_status_postmortems.sql:14), which allows many NULLs."
-    },
-    {
-      "file": "services/svc-ops/src/compliance/store.ts",
-      "table": "compliance_inboxes",
-      "target": "(name, version)",
-      "constraint": "compliance_inboxes_pkey",
-      "verdict": "race",
-      "issue": 8911,
-      "why": "id = inboxId(name, version) (compliance/router.ts:168), derived from the target columns. The `SELECT ... FOR UPDATE` at store.ts:271 locks nothing when the row does not exist yet, so two concurrent defines of the same name+version both insert; the loser raises 23505 compliance_inboxes_pkey instead of reaching the 'racing define' branch the comment at store.ts:281 expects."
     },
     {
       "file": "services/svc-ops/src/outreach/crm.ts",
@@ -164,24 +137,6 @@
       "constraint": "crm_erasure_notifications_request_id_key",
       "verdict": "safe",
       "why": "Under the exclusive 'ops.crm.privacy' lock (restore-privacy.ts:173); notification request_ids are randomUUID() per row at creation (privacy.ts:330), so a restored value belongs only to its own (intent, submission), which is pre-read at :220-222."
-    },
-    {
-      "file": "services/svc-ops/src/restore/run-store.ts",
-      "table": "restore_runs",
-      "target": "(restore_no)",
-      "constraint": "restore_runs_idempotency_key_key",
-      "verdict": "race",
-      "issue": 8912,
-      "why": "idempotency_key is the client's key (restore/desk.ts:191), repeated on retry. start() checks `WHERE idempotency_key` then inserts with no lock (run-store.ts:144-153); two overlapping retries both pass the check and both insert, and the loser raises 23505 restore_runs_idempotency_key_key (it is a non-arbiter index, so this happens whether or not restore_no also clashes) instead of returning the stored run."
-    },
-    {
-      "file": "services/svc-ops/src/restore/run-store.ts",
-      "table": "restore_steps",
-      "target": "(restore_no, step)",
-      "constraint": "restore_steps_idempotency_key_key",
-      "verdict": "race",
-      "issue": 8913,
-      "why": "Same pattern: the client's idempotency key (desk.ts:232, :280) is checked then inserted with no lock (run-store.ts:177-186); two overlapping retries of one step both insert and the loser raises 23505 restore_steps_idempotency_key_key instead of returning the stored step."
     },
     {
       "file": "services/svc-p2p/src/p2p-service.ts",
@@ -294,15 +249,6 @@
       "constraint": "withdrawal_returns_ref_uq",
       "verdict": "safe",
       "why": "Same-withdrawal duplicates are serialised by `SELECT … FROM pay.withdrawals WHERE id = … FOR UPDATE` (returns/service.ts:84). A return_ref clash is two different withdrawals given one rail ref at once; the loser gets raw 23505 withdrawal_returns_ref_uq instead of withdrawal_return.ref_differs (the pre-check at 101-105 is not under a lock covering both): a correct refusal with the wrong error shape, not a lost duplicate."
-    },
-    {
-      "file": "services/svc-protocol/src/embedded-wallet/embedded.pg.ts",
-      "table": "embedded_wallets",
-      "target": "(idempotency_key)",
-      "constraint": "embedded_wallets_user_idx",
-      "verdict": "race",
-      "issue": 8906,
-      "why": "The PK idempotency_key is forced equal to 'wallet:embedded:'||user_id (20261109084145_protocol_embedded_wallets.sql:23), so it is 1:1 with embedded_wallets_user_idx. createEmbeddedWallet takes no lock (embedded.ts:112-146); two first presses at once both miss find(), the idempotent provider returns the same wallet, and the loser raises 23505 on user_idx (raw) or on provider_wallet_idx, which embedded.pg.ts:56 wrongly turns into 'a wallet already recorded for someone else'. Either way the loser does not get the winner's row."
     },
     {
       "file": "services/svc-quant/src/library/postgres-repository.ts",
@@ -497,6 +443,14 @@
       "why": "id is a fresh randomUUID() per call (venue/agent-desk.ts:185)."
     },
     {
+      "file": "services/svc-trade/src/venue/entry-exit-store.ts",
+      "table": "user_venue_entry_exits",
+      "target": "(user_id, client_key)",
+      "constraint": "user_venue_entry_exits_pkey",
+      "verdict": "safe",
+      "why": "id is a fresh randomUUID() per call (venue/entry-exits.ts save), the only createOnce caller."
+    },
+    {
       "file": "services/svc-trade/src/venue/protection-store.ts",
       "table": "user_venue_engine_protections",
       "target": "(user_id, client_key)",
@@ -511,6 +465,263 @@
       "constraint": "user_venue_spot_conditionals_pkey",
       "verdict": "safe",
       "why": "id is a fresh randomUUID() per call (venue/spot-conditionals.ts:497), the only createOnce caller."
+    },
+    {
+      "file": "crates/service-kit/src/outbox.rs",
+      "table": "event_outbox",
+      "target": "(idempotency_key)",
+      "constraint": "unread",
+      "verdict": "safe",
+      "why": "The only Rust user is svc-agents (crates/svc-agents/src/db.rs:15, Outbox::new(\"agents\")), whose table's only keys are seq bigserial PRIMARY KEY and event_outbox_key_uq (idempotency_key) (crates/svc-agents/migrations/20261123053307_event_outbox.sql:11,20). The insert (outbox.rs:121) never supplies seq, so each row takes a fresh sequence value and the target is the table's only other unique key."
+    },
+    {
+      "file": "crates/svc-academy/src/authoring/courses.rs",
+      "table": "course_sections",
+      "target": "(id)",
+      "constraint": "course_sections_position_uq",
+      "verdict": "safe",
+      "why": "save_outline locks the course row FOR UPDATE first (courses.rs:959 -> lock at :239-241), and every other writer of the outline takes the same lock (lessons.rs:266 FOR UPDATE OF c, i). Inside it, existing positions are negated before the insert (courses.rs:1374), ids not already held by this course are refused (:1273), and new positions are the 0..n enumeration (:1387), so (course_id, position) can't clash."
+    },
+    {
+      "file": "crates/svc-academy/src/authoring/courses.rs",
+      "table": "course_items",
+      "target": "(id)",
+      "constraint": "course_items_position_uq",
+      "verdict": "safe",
+      "why": "This is the same transaction as the section write and holds the course row lock (courses.rs:959; lessons.rs:266 takes it too for its item insert). Existing item positions are negated first (courses.rs:1369), items reference only this course's sections (:1273,:1280), and positions are the per-section 0..n enumeration, so (section_id, position) is unique within the statement and no concurrent writer can interleave."
+    },
+    {
+      "file": "crates/svc-academy/src/certs/enrolment.rs",
+      "table": "cert_enrollments",
+      "target": "(user_id, path_slug) WHERE left_atisnull",
+      "constraint": "cert_enrollments_leave_request_uq",
+      "verdict": "safe",
+      "why": "The insert (enrolment.rs:121) never sets leave_request_id, so it is NULL, and cert_enrollments_leave_request_uq is a partial index WHERE leave_request_id IS NOT NULL (migrations/0006_cert_enrollment_leave.sql:26-28). The new row never enters that index."
+    },
+    {
+      "file": "crates/svc-academy/src/learner/purchases/mod.rs",
+      "table": "access_grant_events",
+      "target": "(key)",
+      "constraint": "access_grant_events_pkey",
+      "verdict": "safe",
+      "why": "Every writer of access_grant_events holds the parent access_grants row lock before reading MAX(n)+1: here the upsert's DO UPDATE (purchases/mod.rs:1212) or UPDATE (:1244), plus FOR UPDATE in desk.rs:336 and gates.rs:392; desk.rs:277-300 writes n=1 only for a grant row it just created. The purchase transaction is READ COMMITTED (learner/sql.rs:74-78), so the next statement after the lock wait sees the committed event, and serializable writers get a retried 40001 instead, so (grant_id, n) can't clash."
+    },
+    {
+      "file": "crates/svc-academy/src/learner/purchases/mod.rs",
+      "table": "access_grant_events",
+      "target": "(key)",
+      "constraint": "access_grant_events_pkey",
+      "verdict": "safe",
+      "why": "Every writer of access_grant_events holds the parent access_grants row lock before reading MAX(n)+1: here the upsert's DO UPDATE (purchases/mod.rs:1212) or UPDATE (:1244), plus FOR UPDATE in desk.rs:336 and gates.rs:392; desk.rs:277-300 writes n=1 only for a grant row it just created. The purchase transaction is READ COMMITTED (learner/sql.rs:74-78), so the next statement after the lock wait sees the committed event, and serializable writers get a retried 40001 instead, so (grant_id, n) can't clash."
+    },
+    {
+      "file": "crates/svc-academy/src/learner/store.rs",
+      "table": "cert_enrollments",
+      "target": "(user_id, path_slug) WHERE left_atisnull",
+      "constraint": "cert_enrollments_leave_request_uq",
+      "verdict": "safe",
+      "why": "The insert (store.rs:180) never sets leave_request_id, so it is NULL, and cert_enrollments_leave_request_uq is a partial index WHERE leave_request_id IS NOT NULL (migrations/0006_cert_enrollment_leave.sql:26-28). The new row never enters that index."
+    },
+    {
+      "file": "crates/svc-agents/src/advisors/coach_run.rs",
+      "table": "coach_runs",
+      "target": "(user_id, request_id)",
+      "constraint": "coach_runs_run_key_key",
+      "verdict": "safe",
+      "why": "run_key is agents:run:<session_id>:<request_id> (coach_run.rs:147-148), and session_id comes from a fresh agent_sessions row opened just before the claim (coach_run.rs:590-591; runtime/mod.rs:406, id DEFAULT gen_random_uuid() at migrations/0000_agents_init.sql:67). Every call therefore carries a unique run_key, and only the (user_id, request_id) target can conflict."
+    },
+    {
+      "file": "crates/svc-agents/src/own/controls/consents.rs",
+      "table": "own_agent_consents",
+      "target": "(owner_id, agent_id, data_class)",
+      "constraint": "own_agent_consents_key_uq",
+      "verdict": "safe",
+      "why": "consent_key is built 1:1 from the primary-key columns (consents.rs:48), and grant takes pg_advisory_xact_lock on that key before the upsert in a READ COMMITTED transaction (consents.rs:66-69). A second grant waits for the first to commit, then sees its row and takes DO UPDATE. This is the table's only insert (#8908's fix is in place)."
+    },
+    {
+      "file": "crates/svc-agents/src/team/store.rs",
+      "table": "team_role_grants",
+      "target": "(business_id, member_user_id, role)",
+      "constraint": "team_role_grants_idempotency_key_key",
+      "verdict": "safe",
+      "why": "The key is agents:role:<business>:<member>:<role>:<revision> (store.rs:476-479). Only the one (business, member, role) row can carry that prefix, and DO UPDATE overwrites the old key, so no other row can hold the new key. The write runs SERIALIZABLE with 5 tries under the business advisory lock (store.rs:483-484, lock_business :94-98) and re-reads the row's key and version first, so a replay returns early."
+    },
+    {
+      "file": "crates/svc-agents/src/team/store.rs",
+      "table": "team_pools",
+      "target": "(business_id)",
+      "constraint": "team_pools_idempotency_key_key",
+      "verdict": "safe",
+      "why": "The key is agents:pool:<business>:<revision> (store.rs:612), and the target is business_id itself, so only the one business row can hold a key with that prefix. The write runs SERIALIZABLE with 5 tries under lock_business (store.rs:630-633) and re-reads key and version before the upsert (:634-650)."
+    },
+    {
+      "file": "crates/svc-bank/src/activity/statements/jobs.rs",
+      "table": "statement_jobs",
+      "target": "(user_id, key)",
+      "constraint": "statement_jobs_pkey",
+      "verdict": "safe",
+      "why": "id is a fresh `random_uuid()` made per call (jobs.rs:226) and bound as $1 (jobs.rs:231-241), so two calls cannot clash on the primary key; a duplicate (user_id, key) is absorbed by the target."
+    },
+    {
+      "file": "crates/svc-bank/src/automations/own_moves/mod.rs",
+      "table": "own_moves",
+      "target": "(id)",
+      "constraint": "own_moves_deposit_tx_uq",
+      "verdict": "safe",
+      "why": "The insert does not write deposit_tx (own_moves/mod.rs:294-296), so it is NULL, and own_moves_deposit_tx_uq is partial `WHERE deposit_tx IS NOT NULL` (migrations/20261118161104_own_moves.sql:37); a new row can never clash on it."
+    },
+    {
+      "file": "crates/svc-bank/src/automations/pay_yourself/mod.rs",
+      "table": "pay_yourself_rules",
+      "target": "(user_id)",
+      "constraint": "pay_yourself_rules_pkey",
+      "verdict": "safe",
+      "why": "id is a fresh `random_uuid()` per call (pay_yourself/mod.rs:564) bound as $1 (:569-583), so the primary key cannot clash; two rules for one user are absorbed by the (user_id) target."
+    },
+    {
+      "file": "crates/svc-bank/src/automations/pay_yourself/mod.rs",
+      "table": "pay_yourself_moves",
+      "target": "(move_key)",
+      "constraint": "pay_yourself_moves_pkey",
+      "verdict": "safe",
+      "why": "id is a fresh `random_uuid()` per insert (pay_yourself/mod.rs:651) bound as $1 (:654-670), so the primary key cannot clash; two passes preparing the same rule and instant are absorbed by move_key."
+    },
+    {
+      "file": "crates/svc-bank/src/bills/pay.rs",
+      "table": "bill_recurring",
+      "target": "(user_id, idempotency_key)",
+      "constraint": "bill_recurring_pkey",
+      "verdict": "safe",
+      "why": "id is a fresh `random_uuid()` per call (bills/pay.rs:1096) bound as $1 (:1098-1120), so the primary key cannot clash; a repeated (user, key) is absorbed by the target."
+    },
+    {
+      "file": "crates/svc-bank/src/business_spend/cards/service.rs",
+      "table": "business_reimbursements",
+      "target": "(id)",
+      "constraint": "business_reimbursements_partner_key_key",
+      "verdict": "safe",
+      "why": "partner_key is forced 1:1 with id by business_reimbursements_key_ck (migrations/20261116140000_business_cards.sql:132), and the insert runs in one transaction (service.rs:1318) right after insert_receipt's `ON CONFLICT (id) DO UPDATE` on the claim's receipt row (service.rs:1175-1177), which row-locks it, so a concurrent submit of the same claim with the same receipt waits for the first to commit and then hits the id target. Only the same claim id sent with a different receipt at the same instant can reach a raw 23505, and that request is refused as `conflict(\"claim\")` anyway (service.rs:1346-1353)."
+    },
+    {
+      "file": "crates/svc-bank/src/cards/core.rs",
+      "table": "cards",
+      "target": "(issuer, issuer_ref)",
+      "constraint": "cards_pkey",
+      "verdict": "safe",
+      "why": "issuer_ref is derived from the card id (`card-sim:{card_id}`, cards/issuer.rs:220), and the insert runs after `pg_advisory_xact_lock(hashtext('card-count:'||user_id))` in the same transaction (core.rs:276-278). Two issues of one card for one user are serialised, so the second sees the committed row on the (issuer, issuer_ref) target; with a different user, the same card id would be a conflicting request either way."
+    },
+    {
+      "file": "crates/svc-bank/src/cards/moves/settle.rs",
+      "table": "?",
+      "target": "(authorization_id, sequence)",
+      "constraint": "unread",
+      "verdict": "safe",
+      "why": "The table is bank.card_settlements (settle.rs:186-190). Its only unique keys are the primary key id, `DEFAULT gen_random_uuid()` and not written by the insert, and card_settlements_seq_idx on (authorization_id, sequence) (migrations/0003_bank_cards.sql:168, :183-184), which is exactly the target."
+    },
+    {
+      "file": "crates/svc-bank/src/global/holds.rs",
+      "table": "global_incoming_links",
+      "target": "(reference)",
+      "constraint": "global_incoming_links_pkey",
+      "verdict": "safe",
+      "why": "id is a fresh random uuid per call (`let id = uuid()?`, holds.rs:739; global/mod.rs:100 calls random_uuid), so two calls can only meet on `reference`, which the target absorbs and holds.rs:749-761 resolves to the winner's send or `bank.link_reference_conflict`."
+    },
+    {
+      "file": "crates/svc-bank/src/global/send.rs",
+      "table": "global_recipients",
+      "target": "(user_id, idempotency_key)",
+      "constraint": "global_recipients_pkey",
+      "verdict": "safe",
+      "why": "id is a fresh random uuid per call (send.rs:745, global/mod.rs:100), so the pkey cannot clash; concurrent calls meet only on (user_id, idempotency_key), absorbed by DO NOTHING and re-read at send.rs:755."
+    },
+    {
+      "file": "crates/svc-bank/src/global/send.rs",
+      "table": "global_sends",
+      "target": "(user_id, idempotency_key)",
+      "constraint": "global_sends_pkey",
+      "verdict": "safe",
+      "why": "id is a fresh random uuid per call (send.rs:1167, global/mod.rs:100), so the pkey cannot clash between concurrent instructions."
+    },
+    {
+      "file": "crates/svc-bank/src/global/send.rs",
+      "table": "global_sends",
+      "target": "(user_id, idempotency_key)",
+      "constraint": "global_sends_return_ref_uq",
+      "verdict": "safe",
+      "why": "The insert at send.rs:1171 does not set return_ref, so every new row has it NULL and falls outside the partial index (WHERE return_ref IS NOT NULL); return_ref is only written later by UPDATE (send.rs:1811)."
+    },
+    {
+      "file": "crates/svc-bank/src/loans/adjustments.rs",
+      "table": "loan_adjustments",
+      "target": "(id)",
+      "constraint": "loan_adjustments_approval_idx",
+      "verdict": "safe",
+      "why": "The approval is consumed by identity bound to a payload hash over loanId and adjustmentId (loans/router.rs:588-594, ops_approval.rs:51-63), so one approval_id implies one adjustment id and loan; write() holds the loan row `FOR UPDATE` and re-reads by id before inserting (adjustments.rs:270-284), so a repeat of the same approval lands on the absorbed id."
+    },
+    {
+      "file": "crates/svc-bank/src/loans/service.rs",
+      "table": "loan_collateral_events",
+      "target": "(id)",
+      "constraint": "loan_collateral_events_seq_idx",
+      "verdict": "race",
+      "issue": 11801,
+      "why": "release_named holds the loan row lock and takes MAX(sequence)+1 (service.rs:1523, :1591), but the closing release (release_collateral, service.rs:1329-1345, called by release_settled :2182, close_repaid :2253 and the sweep, sweep.rs:420) computes MAX+1 outside any lock and inserts without the loan row lock. A named release (release_excess, allowed while debt is zero) racing a closing release can pick the same sequence; if the closing insert wins, the named release's ON CONFLICT (id) insert raises a raw 23505 on loan_collateral_events_seq_idx, unlike lock_collateral which uses ON CONFLICT DO NOTHING and retries the next sequence (service.rs:1247-1296)."
+    },
+    {
+      "file": "crates/svc-bank/src/loans/service.rs",
+      "table": "loan_repayments",
+      "target": "(id)",
+      "constraint": "loan_repayments_seq_idx",
+      "verdict": "safe",
+      "why": "This is the only insert into loan_repayments (service.rs:2094); it runs under the loan's session advisory locks (with_money_lock, service.rs:2009, :1910) and the loan row `SELECT … FOR UPDATE` (service.rs:2016), with the sequence read as MAX+1 inside that lock (service.rs:2088), so two repayments of one loan cannot pick the same sequence."
+    },
+    {
+      "file": "crates/svc-bank/src/partner_account/cash_out.rs",
+      "table": "cash_out_requests",
+      "target": "(id)",
+      "constraint": "cash_out_requests_payout_ref_idx",
+      "verdict": "safe",
+      "why": "The insert at cash_out.rs:681 does not set payout_ref, so new rows are NULL there and outside the partial index (WHERE payout_ref IS NOT NULL)."
+    },
+    {
+      "file": "crates/svc-bank/src/partner_account/cash_out.rs",
+      "table": "cash_out_requests",
+      "target": "(id)",
+      "constraint": "cash_out_requests_partner_move_idx",
+      "verdict": "safe",
+      "why": "The insert at cash_out.rs:681 does not set partner_move_id, so new rows are NULL there and outside the partial index (WHERE partner_move_id IS NOT NULL)."
+    },
+    {
+      "file": "crates/svc-bank/src/ramps/book/store.rs",
+      "table": "user_withdraw_destinations",
+      "target": "(user_id, kind) WHERE origin='legacy'",
+      "constraint": "user_withdraw_destinations_book_idx",
+      "verdict": "safe",
+      "why": "The insert writes origin = 'legacy' (store.rs:461-463), so its row never enters the book index (WHERE origin = 'customer'); it also runs under the customer's address-book advisory lock (store.rs:459, :434-441)."
+    },
+    {
+      "file": "crates/svc-bank/src/ramps/offramp.rs",
+      "table": "ramp_offramps",
+      "target": "(user_id, client_ref)",
+      "constraint": "ramp_offramps_pkey",
+      "verdict": "safe",
+      "why": "claim() runs inside a session advisory lock on the offramp id (offramp.rs:389) and first reads the id `FOR UPDATE` (offramp.rs:192-204), so two calls with one id are serialised and the second returns the stored row; different ids only meet on the absorbed (user_id, client_ref). (The 23505 fallback at offramp.rs:229-251 would itself fail on the aborted transaction, but this lock keeps the pkey branch from being reached.)"
+    },
+    {
+      "file": "crates/svc-bank/src/spaces/space.rs",
+      "table": "bills_pots",
+      "target": "(user_id, asset_id)",
+      "constraint": "bills_pots_space_uq",
+      "verdict": "safe",
+      "why": "user_id and asset_id are the space's own owner and asset (own_pot_for_update, space.rs:667), so a given space_id always maps to the same (user_id, asset_id) and any clash on space_id is also a clash on the target, which DO UPDATE absorbs; the space row lock also serialises calls on one space."
+    },
+    {
+      "file": "crates/svc-bank/src/transfers/requests.rs",
+      "table": "personal_request_reminds",
+      "target": "(request_id, idempotency_key)",
+      "constraint": "personal_request_reminds_seq_uq",
+      "verdict": "safe",
+      "why": "This is the only insert into the table; it runs after `SELECT … FROM bank.personal_requests WHERE id = $1 FOR UPDATE` (requests.rs:675-679), and the sequence is MAX+1 read under that lock (requests.rs:707-713), so reminders of one request are serialised and cannot pick the same sequence."
     }
   ]
 }

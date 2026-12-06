@@ -767,4 +767,94 @@ describe('MerchantWebhookService — J-developer-10 subscriptions, retry policy,
     expect(attempts.map((a) => a.resendRequestId)).toEqual([null, '66666666-6666-4666-8666-666666666666']);
     expect(row.status).toBe('delivered');
   });
+
+  it('claimDue filters active endpoints before slicing to limit, matching Postgres', async () => {
+    const { store, svc, now } = harness([]);
+    const disabledId = await endpointFor(store);
+    const activeId = await endpointFor(store);
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    await svc.disableEndpoint(MERCHANT, disabledId, 'disabled_by_merchant');
+    for (const d of store.deliveries.values()) {
+      d.nextAttemptAt = new Date(d.endpointId === disabledId ? now().getTime() - 2_000 : now().getTime() - 1_000);
+    }
+
+    const claimed = await store.claimDue(1, now());
+    expect(claimed).toHaveLength(1);
+    expect(claimed[0]!.endpointId).toBe(activeId);
+  });
+
+  it('stops delivering later items in the same batch once an endpoint is disabled mid-batch', async () => {
+    const { store, svc, posts } = harness([410, 200]);
+    const id = await endpointFor(store);
+    await svc.enqueue({ type: 'payment.captured', payment: payment({ id: '44444444-4444-4444-8444-444444444441' }) });
+    await svc.enqueue({ type: 'payment.captured', payment: payment({ id: '44444444-4444-4444-8444-444444444442' }) });
+
+    const pass = await svc.processDue(25);
+    expect(pass).toEqual({ delivered: 0, failed: 1, unknown: 0, disabled: 1 });
+    expect(posts).toHaveLength(1);
+    expect(store.endpoints.get(id)?.status).toBe('disabled');
+    expect(store.endpoints.get(id)?.disabledReason).toBe('receiver_gone');
+  });
+
+  it('lost acknowledgement on finishAttempt never marks the delivery dead and retries with original identity after lease expiry', async () => {
+    const { store, posts, now, advance } = harness([200, 200]);
+    const id = await endpointFor(store);
+    let failFinishOnce = true;
+    const baseFinish = store.finishAttempt.bind(store);
+    store.finishAttempt = async (deliveryId, result) => {
+      if (failFinishOnce) {
+        failFinishOnce = false;
+        throw new Error('storage ack lost');
+      }
+      return baseFinish(deliveryId, result);
+    };
+    const svc = new MerchantWebhookService(store, {
+      now,
+      transport: async (req) => {
+        posts.push(req);
+        return { status: 200 };
+      },
+      resolver,
+      retryScheduleSeconds: [5],
+      maxAttempts: 1,
+      disableAfterFailures: 1,
+    });
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    const [delivery] = [...store.deliveries.values()];
+
+    await expect(svc.processDue(25)).rejects.toThrow('storage ack lost');
+    // Pre-network lease stays recoverable: never falsely dead, endpoint still active, original identity preserved.
+    expect(delivery!.status).toBe('pending');
+    expect(delivery!.attempts).toBe(0);
+    expect(store.endpoints.get(id)?.status).toBe('active');
+
+    advance(WEBHOOK_CLAIM_LEASE_MS);
+    const recovered = await svc.processDue(25);
+    expect(recovered).toEqual({ delivered: 1, failed: 0, unknown: 0, disabled: 0 });
+    expect(posts).toHaveLength(2);
+    expect(posts[1]!.body).toBe(posts[0]!.body);
+    expect(posts[1]!.headers['x-intafaced-event-id']).toBe(delivery!.eventId);
+    expect(delivery!.status).toBe('delivered');
+    expect(delivery!.endpointId).toBe(id);
+  });
+
+  it('resetEndpointFailures error after finishAttempt never overwrites a delivered row back to failed', async () => {
+    const { store, now } = harness([200]);
+    await endpointFor(store);
+    store.resetEndpointFailures = async () => {
+      throw new Error('reset failed');
+    };
+    const svc = new MerchantWebhookService(store, {
+      now,
+      transport: async () => ({ status: 200 }),
+      resolver,
+      retryScheduleSeconds: [5],
+    });
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    const [delivery] = [...store.deliveries.values()];
+
+    await expect(svc.processDue(25)).rejects.toThrow('reset failed');
+    expect(delivery!.status).toBe('delivered');
+    expect(delivery!.lastStatusCode).toBe(200);
+  });
 });

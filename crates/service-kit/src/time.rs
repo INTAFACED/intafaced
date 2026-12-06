@@ -909,11 +909,14 @@ mod v8 {
         }
     }
 
+    const YEAR_LIMIT: i64 = 1_000_000;
+
     /// `MakeDate(MakeDay(year, month, day), MakeTime(...))`, less the offset (none: the process zone, UTC), clipped.
     pub(super) fn make_date(f: &Fields) -> Option<i64> {
-        let days = days_from_civil(f.year, f.month0 + 1, 1) + f.day - 1;
-        let local = days * DAY_MS + f.ms_of_day;
-        let at = local - f.offset_seconds.unwrap_or(0) * 1000;
+        let days =
+            days_from_civil(f.year.clamp(-YEAR_LIMIT, YEAR_LIMIT), f.month0 + 1, 1) + f.day - 1;
+        let local = days.checked_mul(DAY_MS)?.checked_add(f.ms_of_day)?;
+        let at = local.checked_sub(f.offset_seconds.unwrap_or(0).checked_mul(1000)?)?;
         (at.abs() <= 8_640_000_000_000_000).then_some(at)
     }
 }

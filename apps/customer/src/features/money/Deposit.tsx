@@ -1,5 +1,5 @@
 import { AccountDetailsPanel } from './AccountDetails';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DepositPendingPanel, DepositRecordsPanel } from './DepositRecords';
 import { DepositAddressPanel, DepositNetworkPicker } from './DepositFunding';
 import { DepositAssetPicker } from './DepositAssetPicker';
@@ -31,10 +31,9 @@ export function Deposit() {
   // `?asset=&network=` chooses once, when custody's list is known. An unpublished asset or network chooses nothing and says so.
   const [link] = useState(() => readDepositLink(location.search));
   const [refused, setRefused] = useState<Extract<DepositLinkResult, { status: 'refused' }> | null>(null);
-  const linked = useRef(false);
-  useEffect(() => {
-    if (linked.current || catalogue.resource.status !== 'ready') return;
-    linked.current = true;
+  const [linked, setLinked] = useState(false);
+  if (!linked && catalogue.resource.status === 'ready') {
+    setLinked(true);
     const result = resolveDepositLink(link, catalogue.resource.data);
     if (result.status === 'ok') {
       setPicked(result.asset);
@@ -43,7 +42,7 @@ export function Deposit() {
       if (result.code === 'bank.deposit_network_unpublished') setPicked(result.asset);
       setRefused(result);
     }
-  }, [catalogue.resource, link]);
+  }
   const [onlyAsset, setOnlyAsset] = useState(true);
   const heldIds = held.resource.status === 'ready' ? held.resource.data.assets.map((asset) => asset.assetId) : [];
   const listed = markets.status === 'ready' ? markets.data.map((row) => row.base) : [];
@@ -70,7 +69,7 @@ export function Deposit() {
       description={t('lead')}
       actions={
         <a className="text-link" href="/uc/assets">
-          {supportedAssetsCopy.t('linkLabel')} ↗
+          {supportedAssetsCopy.t('linkLabel')} <span aria-hidden="true">↗</span>
         </a>
       }
     >

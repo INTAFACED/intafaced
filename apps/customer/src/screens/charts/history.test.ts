@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../../data/types';
-import { deepSince, HISTORY_DEPTH, locateDate, olderBars, withHistory } from './history';
+import { deepSince, HISTORY_DEPTH, locateDate, olderBars, readDeepWindow, withHistory } from './history';
 
 // TEST bars, not market data.
 const M = 60_000;
@@ -9,6 +9,49 @@ const bar = (t: number, c = '1'): Candle => ({ t, o: c, h: c, l: c, c, v: '1', f
 describe('chart history', () => {
   it('asks for the deepest window the service serves: 720 buckets ending now', () => {
     expect(deepSince('1m', 1000 * M + 5)).toBe((1000 - (HISTORY_DEPTH - 1)) * M);
+  });
+
+  // The read goes out at 23:59:59 and the service counts from 00:00:00, so its window holds 721 buckets.
+  it('asks once more from the new bucket when a boundary passed between picking since and the service reading it', async () => {
+    const Q = 15 * M;
+    const clock = [96 * Q - 1, 96 * Q + 5];
+    const asked: number[] = [];
+    const { result, since } = await readDeepWindow(
+      '15m',
+      () => clock.shift() ?? 96 * Q + 5,
+      async (s) => {
+        asked.push(s);
+        return asked.length === 1 ? { ok: false, code: 'trade.candles_range_point_cap' } : { ok: true, data: [] };
+      },
+    );
+    expect(asked).toEqual([deepSince('15m', 96 * Q - 1), deepSince('15m', 96 * Q)]);
+    expect(asked[1]! - asked[0]!).toBe(Q);
+    expect(result).toEqual({ ok: true, data: [] });
+    expect(since).toBe(asked[1]);
+  });
+
+  it('keeps the refusal when the bucket did not change, and any other refusal, without asking again', async () => {
+    let calls = 0;
+    const cap = await readDeepWindow(
+      '15m',
+      () => 5 * M,
+      async () => {
+        calls += 1;
+        return { ok: false, code: 'trade.candles_range_point_cap' };
+      },
+    );
+    expect(cap.result).toEqual({ ok: false, code: 'trade.candles_range_point_cap' });
+    const clock = [15 * M - 1, 15 * M + 1];
+    const other = await readDeepWindow(
+      '15m',
+      () => clock.shift() ?? 15 * M + 1,
+      async () => {
+        calls += 1;
+        return { ok: false, code: 'trade.market_unknown' };
+      },
+    );
+    expect(other.result).toEqual({ ok: false, code: 'trade.market_unknown' });
+    expect(calls).toBe(2);
   });
 
   it('keeps only bars older than the loaded ones and fills a quiet bucket with the last close', () => {

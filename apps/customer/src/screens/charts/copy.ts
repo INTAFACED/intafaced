@@ -22,8 +22,7 @@ const messages = {
   'Basis last': 'Last trade',
   'Basis bid': 'Best bid',
   'Basis mark': 'Mark price',
-  'Basis refused':
-    'The chart can’t draw {basis}: the service publishes bars built from trades only, so the chart stays on last trade prices.',
+  'Basis refused': '{basis} is unavailable here; the chart shows last trade prices only.',
   'Go to date': 'Go to date',
   Go: 'Go',
   'Date before start': 'There’s no data that far back: this market has no trades from that date until {earliest}.',
@@ -90,8 +89,8 @@ const messages = {
   'See all markets': 'See all markets',
   'Trade this market': 'Trade this market',
   'Feed stream': 'Live: the open bar updates as trades happen.',
-  'Feed poll': 'Read from the service every 10 seconds.',
-  'Feed poll interval': 'This interval is read from the service every 10 seconds.',
+  'Feed poll': 'Refreshes every 10 seconds.',
+  'Feed poll interval': 'This interval refreshes every 10 seconds.',
   'Feed age': 'Last read {seconds} s ago',
   'Grid options': 'Chart layout',
   Layout: 'Layout',
@@ -119,6 +118,7 @@ const messages = {
   'Column border': 'Drag to resize the columns; double-click to even them',
   'Row border': 'Drag to resize the rows; double-click to even them',
   Shortcuts: 'Keyboard shortcuts',
+  'Close shortcuts': 'Close the keyboard shortcuts',
   'Key maximise': 'Maximise the chart in focus, or bring the others back',
   'Key style': 'Chart style: candles, bars, line, area, columns, Heikin Ashi',
   'Key replay': 'Open or close bar replay',
@@ -157,14 +157,12 @@ const messages = {
   'Banner halted': 'Halted as of {asOf}. Trading on this market is stopped, so order entry is off.',
   'Banner not open': 'Not open (state {state}) as of {asOf}. Order entry is off.',
   'Banner lifecycle': 'Market state unavailable. Order entry is refused until the market state can be read.',
-  'Banner down': 'Data is down. The candles shown are the last ones read and are not live. Last trade {tick}.',
-  'Banner stale': 'Data is stale. The candles shown were last read {seconds} s ago and are not live. Last trade {tick}.',
-  'Banner stale age':
-    'Data is stale. The last trade was {seconds} s ago, past the {threshold} s stale age, so the candles shown are not live. Last trade {tick}.',
-  'Banner delayed':
-    'Delayed. The last trade was {seconds} s ago, past the {threshold} s boundary on a real-time market. Last trade {tick}.',
-  'Banner delayed class no age': "Delayed. This market's data class is delayed; the last trade's time is not read.",
-  'Banner delayed class': "Delayed. This market's data class is delayed; the last trade was {seconds} s ago. Last trade {tick}.",
+  'Banner down': 'Market data is unavailable. Showing the last candles received. Last trade: {tick}.',
+  'Banner stale': 'Chart data is out of date — last updated {seconds} s ago. Last trade: {tick}.',
+  'Banner stale age': 'Chart data is out of date — last trade was {seconds} s ago (over {threshold} s old). Last trade: {tick}.',
+  'Banner delayed': 'Delayed — last trade was {seconds} s ago (updates pause after {threshold} s without a trade). Last trade: {tick}.',
+  'Banner delayed class no age': 'Delayed market data — last trade time is unavailable.',
+  'Banner delayed class': 'Delayed market data — last trade was {seconds} s ago. Last trade: {tick}.',
   'Banner book': 'The matching book’s halt state can’t be read. Order entry is refused until it can.',
   'Banner time unknown': 'time unknown',
   'Refused halted': 'Order entry is off: this market is halted.',
@@ -173,8 +171,7 @@ const messages = {
   'Refused book': 'Order entry is refused: the matching book’s halt state can’t be read.',
   'Refused loading': 'Checking the market state before order entry.',
   'Price line tick unset': 'The tick size is not set, so a price cannot be checked. Nothing is drawn.',
-  'Source line':
-    'Source: executed trades on this venue; seeded fills are not counted. A quiet interval is drawn as a flat bar at the previous close, marked filled: no trade happened in it.',
+  'Source line': 'Based on executed trades on this venue. Quiet periods show flat bars at the previous close.',
   // The chart's settings, kept on this device.
   'Chart settings': 'Chart settings',
   'Chart tools': 'Chart tools',
@@ -267,7 +264,6 @@ const messages = {
   'Chart alert above': 'At or above',
   'Chart alert below': 'At or below',
   'Chart alert level': 'Alert: {condition} {price} {quote}',
-  'Chart alert title': 'Alert',
   'Chart alert handle': '{level}. Drag to move the alert’s price.',
   'Chart alert moved': 'The alert now watches {price} {quote}.',
   'Chart alert not moved': 'The alert wasn’t moved. Nothing was changed.',
@@ -276,6 +272,8 @@ const messages = {
   'Chart alerts list': 'Price alerts on this market',
   'Chart alerts replay': 'Alerts can’t be moved during a replay: the chart is showing past bars, not the market now.',
   'Chart alerts manage': 'Set and manage price alerts',
+  'Candle closes in': 'Candle closes in {time}',
+  'Alert at last price': 'Set an alert at the last price',
 } as const;
 
 export const chartsCopy = defineCopy('charts.workbench', messages);

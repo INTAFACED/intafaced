@@ -1,5 +1,14 @@
-import { useEffect, useId, useReducer, useRef, useState, type FormEvent } from 'react';
-import { Button, Field } from '../../shared/ui';
+// volt-room: /findPwd
+// volt-room: /completePasswordReset
+import { useId, useReducer, useRef, type FormEvent } from 'react';
+import { useMounted } from '../../shared/outside';
+import { useLeave } from '../../shared/leave';
+import { useFocusStep } from '../../shared/focus-step';
+import { useKept } from '../../shared/kept';
+import { useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
+import { Button, Field } from '@intafaced/ui/lit';
+import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { navigate } from '../../app/location';
 import { MAX_INPUT_LENGTH, passwordIssue, passwordProblem, singleFlight } from '../../shared/password';
@@ -19,12 +28,12 @@ import {
   type ResetLimits,
 } from './password-recovery';
 import { recoveryCopy } from './password-recovery-copy';
-import '../../shared/public-pages.css';
 import {
   IDENTITY_AUTH_PASSWORD_RESET_LIMITS,
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
 } from '@intafaced/contracts/identity-auth-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 const TITLE = { request: 'step1', reset: 'step2', done: 'step3' } as const;
 const BODY = { request: 'step1Body', reset: 'step2Body', done: 'step3Body' } as const;
@@ -45,33 +54,22 @@ export function PasswordRecovery({ linkCode }: { linkCode?: string } = {}) {
   const { t: pw } = passwordCopy.useCopy();
   const { api } = useSession();
   const [state, dispatch] = useReducer(recoveryReducer, linkCode ? linkRecovery : initialRecovery);
-  const [limits, setLimits] = useState<ResetLimits>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void api.call(IDENTITY_AUTH_PASSWORD_RESET_LIMITS, undefined, { signal: controller.signal }).then((result) => {
-      if (!controller.signal.aborted && result.ok) setLimits(result.data);
-    });
-    return () => controller.abort();
-  }, [api]);
+  const limitsRead = useResource(
+    (signal) => api.call(IDENTITY_AUTH_PASSWORD_RESET_LIMITS, undefined, { signal }),
+    `password-reset-limits:${keyOf(api)}`,
+  ).resource;
+  const limits: ResetLimits = useKept(limitsRead.status === 'ready' ? limitsRead.data : null);
   const limitLine = limits ? copy.t('limitLine', { n: limits.requestMax, window: windowWords(limits.windowSeconds) }) : null;
   const flight = useRef(singleFlight()).current;
   const form = useRef<HTMLFormElement | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const abort = useRef<AbortController | null>(null);
   const states = stepStates(state.step);
   const problemId = useId();
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      abort.current?.abort();
-    };
-  }, []);
+  useLeave(() => abort.current?.abort());
   // Move focus to the first field of whichever step just opened.
-  useEffect(() => {
-    form.current?.querySelector<HTMLInputElement>('input')?.focus();
-  }, [state.step]);
+  useFocusStep([state.step], () => form.current?.querySelector<HTMLInputElement>('input'));
 
   function wipe(...names: string[]) {
     for (const name of names) {
@@ -139,55 +137,66 @@ export function PasswordRecovery({ linkCode }: { linkCode?: string } = {}) {
         : pw(problem)
     : null;
   return (
-    <div className="pub-page">
-      <a className="text-link" href="/login">
-        ← {copy.t('backToSignIn')}
-      </a>
-      <header className="pub-heading">
-        <h1>{copy.t('title')}</h1>
-        <p className="lt-muted">{copy.t('intro')}</p>
-      </header>
-      <ol className="pub-steps" aria-label={copy.t('stepsLabel')}>
-        {RECOVERY_STEPS.map((step, index) => (
-          <li key={step} className={`pub-step pub-step--${states[step]}`} aria-current={states[step] === 'current' ? 'step' : undefined}>
-            <span className="pub-step__number">{copy.t('stepNumber', { number: index + 1 })}</span>
-            <h2>{copy.t(TITLE[step])}</h2>
-            <p className="lt-muted">{copy.t(BODY[step])}</p>
-            {step === state.step && (
-              <StepBody
-                step={step}
-                formRef={form}
-                busy={state.busy}
-                email={state.email}
-                codeAsked={state.codeAsked}
-                linkCode={state.fromLink ? linkCode : undefined}
-                limitLine={limitLine}
-                onAsk={askCode}
-                onFinish={finish}
-                describedBy={problemText ? problemId : undefined}
-                onRestart={() => dispatch({ type: 'restart' })}
-              />
-            )}
-          </li>
-        ))}
-      </ol>
-      {problemText && (
-        <p id={problemId} className="pub-notice" role="alert">
-          {problemText}
-          {problem === 'mailOff' ? (
-            <>
-              {' '}
-              <small lang="zxx">vendor.email</small>
-            </>
-          ) : null}
-        </p>
-      )}
-      <HandleRecovery />
-      <ContactSupport context="recovery" />
-      <a className="text-link" href="/help">
-        {copy.t('help')} →
-      </a>
-    </div>
+    <FlowTemplate
+      title={copy.t('title')}
+      description={copy.t('intro')}
+      state={{ kind: 'ready' }}
+      roomAction={
+        <a className="lt-link" href="/login">
+          <span className="lt-arrow lt-arrow-back" aria-hidden="true" /> {copy.t('backToSignIn')}
+        </a>
+      }
+      step={
+        <div className="lt-stack">
+          <ol className="lt-list lt-stack" aria-label={copy.t('stepsLabel')}>
+            {RECOVERY_STEPS.map((step, index) => (
+              <li key={step} className="lt-stack" data-step={states[step]} aria-current={states[step] === 'current' ? 'step' : undefined}>
+                <span className="lt-hint">{copy.t('stepNumber', { number: index + 1 })}</span>
+                <h2>{copy.t(TITLE[step])}</h2>
+                <p className="lt-muted">{copy.t(BODY[step])}</p>
+                {step === state.step && (
+                  <StepBody
+                    step={step}
+                    formRef={form}
+                    busy={state.busy}
+                    email={state.email}
+                    codeAsked={state.codeAsked}
+                    linkCode={state.fromLink ? linkCode : undefined}
+                    limitLine={limitLine}
+                    onAsk={askCode}
+                    onFinish={finish}
+                    describedBy={problemText ? problemId : undefined}
+                    onRestart={() => dispatch({ type: 'restart' })}
+                  />
+                )}
+              </li>
+            ))}
+          </ol>
+          {problemText && (
+            <p id={problemId} className="lt-refusal" role="alert">
+              {problemText}
+              {problem === 'mailOff' ? (
+                <>
+                  {' '}
+                  <RefusalReference code="vendor.email" />
+                </>
+              ) : null}
+            </p>
+          )}
+          <HandleRecovery />
+        </div>
+      }
+      help={
+        <div className="lt-stack">
+          <ContactSupport context="recovery" />
+          <p>
+            <a className="lt-link" href="/help">
+              {copy.t('help')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+            </a>
+          </p>
+        </div>
+      }
+    />
   );
 }
 
@@ -222,15 +231,19 @@ function StepBody({
   const { t: pw } = passwordCopy.useCopy();
   if (step === 'done') {
     return (
-      <div className="pub-form">
+      <div className="lt-stack">
         <p role="status">{copy.t('doneBody')}</p>
-        <Button onClick={() => navigate('/login')}>{copy.t('signIn')}</Button>
+        <div className="lt-actions">
+          <Button tone="primary" onClick={() => navigate('/login')}>
+            {copy.t('signIn')}
+          </Button>
+        </div>
       </div>
     );
   }
   if (step === 'request') {
     return (
-      <form ref={formRef} method="post" className="pub-form" onSubmit={onAsk} noValidate>
+      <form ref={formRef} method="post" className="lt-stack" onSubmit={onAsk} noValidate>
         <Field
           label={copy.t('emailField')}
           name="email"
@@ -242,15 +255,17 @@ function StepBody({
           disabled={busy}
           aria-describedby={describedBy}
         />
-        <Button type="submit" disabled={busy}>
-          {busy ? copy.t('sending') : copy.t('sendCode')}
-        </Button>
+        <div className="lt-actions">
+          <Button tone="primary" type="submit" disabled={busy}>
+            {busy ? copy.t('sending') : copy.t('sendCode')}
+          </Button>
+        </div>
         {limitLine ? <p className="lt-muted">{limitLine}</p> : null}
       </form>
     );
   }
   return (
-    <form ref={formRef} method="post" className="pub-form" onSubmit={onFinish} noValidate>
+    <form ref={formRef} method="post" className="lt-stack" onSubmit={onFinish} noValidate>
       {codeAsked && (
         <p role="status" className="lt-muted">
           {copy.t('codeOnItsWay')}
@@ -292,12 +307,14 @@ function StepBody({
         required
         disabled={busy}
       />
-      <Button type="submit" disabled={busy}>
-        {busy ? copy.t('saving') : copy.t('saveNewPassword')}
-      </Button>
-      <Button variant="ghost" disabled={busy} onClick={onRestart}>
-        {copy.t('askAgain')}
-      </Button>
+      <div className="lt-actions">
+        <Button tone="primary" type="submit" disabled={busy}>
+          {busy ? copy.t('saving') : copy.t('saveNewPassword')}
+        </Button>
+        <Button tone="quiet" disabled={busy} onClick={onRestart}>
+          {copy.t('askAgain')}
+        </Button>
+      </div>
     </form>
   );
 }

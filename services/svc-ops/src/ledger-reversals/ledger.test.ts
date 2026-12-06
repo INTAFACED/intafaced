@@ -55,6 +55,9 @@ describe('what an operatorReverse answer proves', () => {
       code: 'ledger.idempotency_conflict',
     });
     expect(reverseOutcomeOf(CALL, KEY, { status: 502, body: null })).toEqual({ kind: 'retry', code: 'http.502' });
+    // Raised by the door before the key is read, so a re-send whose earlier send booked can get one: never a refusal.
+    for (const code of ['ledger.unauthenticated', 'ledger.caller_forbidden', 'ledger.custody_layer_off'])
+      expect(reverseOutcomeOf(CALL, KEY, { status: 403, body: { code } })).toEqual({ kind: 'retry', code });
   });
 });
 

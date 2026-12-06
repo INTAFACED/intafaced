@@ -11,8 +11,8 @@ import { cn, focusRing } from './cn.js';
  */
 export const buttonVariants = cva(
   [
-    'inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium',
-    'transition-[background-color,filter,color] duration-(--if-t-fast) ease-if',
+    'inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-semibold',
+    'transition-[background-color,border-color,filter,color] duration-(--if-t-fast) ease-if',
     'data-disabled:cursor-not-allowed data-disabled:opacity-40',
     '[&_svg]:pointer-events-none [&_svg]:shrink-0',
     focusRing,
@@ -20,9 +20,10 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        /** Lime pill: the one main action on a screen. */
+        /** The key fill: the one main action on a screen. */
         primary: 'bg-lime text-on-lime hover:bg-lime-hover active:bg-lime-press',
-        secondary: 'bg-field text-fg hover:bg-raised active:bg-pill-active',
+        /** The redesign's plain button: `field` fill inside a 1 px `line-strong` edge. */
+        secondary: 'border border-line-strong bg-field text-fg hover:bg-raised active:bg-pill-active',
         ghost: 'bg-transparent text-fg-2 hover:bg-hover hover:text-fg active:bg-field',
         /** Up fill. Near-black text: white on this green fails AA (UI-SPEC 1.2). */
         buy: 'bg-up text-on-up hover:bg-up-hover active:brightness-95',
@@ -36,13 +37,14 @@ export const buttonVariants = cva(
         56: 'h-14 px-8 text-md',
       },
       shape: {
+        /** A pill, for a caller that asks for one by name. */
         pill: 'rounded-pill',
-        /** Desk submit buttons use `r-sm`. */
-        rounded: 'rounded-sm',
+        /** The redesign's button: 4 px corners (`r-xs`), the default everywhere. */
+        rounded: 'rounded-xs',
       },
       fullWidth: { true: 'w-full', false: '' },
     },
-    defaultVariants: { variant: 'primary', size: 40, shape: 'pill', fullWidth: false },
+    defaultVariants: { variant: 'primary', size: 40, shape: 'rounded', fullWidth: false },
   },
 );
 
@@ -65,7 +67,7 @@ function Spinner() {
 
 /**
  * Button. `variant`: primary | secondary | ghost | buy | sell.
- * `size`: 28 | 32 | 40 | 48 | 56 (px). `shape`: pill (default) | rounded.
+ * `size`: 28 | 32 | 40 | 48 | 56 (px). `shape`: rounded (default, 4 px) | pill.
  * For a link, pass `render={<a href=... />}` and `nativeButton={false}`.
  */
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(

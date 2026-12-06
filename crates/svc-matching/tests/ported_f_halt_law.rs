@@ -58,7 +58,7 @@ fn build() -> MatchingEngine {
 /// `new MatchingEngine({ journal, bus: new MemoryEventBus(...), snapshotEvery: 0 }).recover()`: the cold start.
 fn reboot(engine: &MatchingEngine) -> MatchingEngine {
     let mut journal = MemoryJournal::new();
-    for r in engine.journal().read() {
+    for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     let mut next = engine_on(journal);
@@ -126,6 +126,7 @@ fn kinds(engine: &MatchingEngine) -> Vec<String> {
     engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap_or("").to_owned())
         .collect()
@@ -147,14 +148,14 @@ fn halt_leaves_a_resting_order_live_journal_has_halt_not_a_cancel_of_that_id() {
             .any(|o| o.order_id == REST)
     );
 
-    let records = engine.journal().read();
+    let records = engine.journal().read().unwrap();
     assert!(
         records
             .iter()
             .any(|r| r.kind() == Some("halt") && r.field("marketId") == Some(&Json::str(MARKET)))
     );
     assert!(!records.iter().any(|r| r.kind() == Some("cancel")));
-    // `replay(journal.read()).get(MARKET)`: the book a cold start rebuilds still holds the rest.
+    // `replay(&journal.read().unwrap()).get(MARKET)`: the book a cold start rebuilds still holds the rest.
     assert_eq!(live_ask_id(&reboot(&engine)).as_deref(), Some(REST));
 }
 

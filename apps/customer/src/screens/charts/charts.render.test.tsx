@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from '../../data/types';
-import type { SocketLike } from './live-candles';
+import type { SocketLike } from '../../shared/live-socket';
 
 // TEST markets and candles, not published figures.
 const world = vi.hoisted(() => ({
@@ -30,6 +30,8 @@ vi.mock('../../features/session/session', () => ({
     api: {
       query: () => new Promise(() => {}),
       mutate: () => new Promise(() => {}),
+      // The watchlist beside the chart reads the venue's markets (intafaced issue 12318); these tests draw none.
+      rest: () => new Promise(() => {}),
       call(
         this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },
         record: { kind: string; module: string; path: string; output: unknown },
@@ -98,6 +100,7 @@ vi.mock('./owner-values', async (original) => ({
         : { status: 'error', retry: () => undefined },
 }));
 import ChartsScreen from './index';
+import { WATCHLIST_DRAG_TYPE } from '../../features/watchlists/links';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -411,7 +414,7 @@ describe('chart workbench', () => {
 
   it('says so for an interval the stream does not serve', async () => {
     await open('/charts/BTC-USDT', '?interval=3m', () => new FakeSocket());
-    expect(host.querySelector('[data-testid="chart-feed"]')?.textContent).toContain('This interval is read from the service');
+    expect(host.querySelector('[data-testid="chart-feed"]')?.textContent).toContain('This interval refreshes every 10 seconds');
   });
 
   it('shows the empty, error and refused states from the candle read', async () => {
@@ -463,7 +466,7 @@ describe('chart workbench', () => {
       select('Price source').dispatchEvent(new Event('change', { bubbles: true }));
     });
     const note = host.querySelector('[data-code="trade.chart.basis_unpublished"]');
-    expect(note?.textContent).toContain('can’t draw Best bid');
+    expect(note?.textContent).toContain('Best bid is unavailable here');
     expect(select('Price source').value).toBe('last');
   });
 
@@ -479,5 +482,61 @@ describe('chart workbench', () => {
     await open();
     expect(host.querySelector('[data-testid="chart-depth"]')?.textContent).toContain('3 bars loaded');
     expect(host.querySelector('[data-testid="chart-depth"]')?.textContent).toContain('keeps the last 720 bars');
+  });
+
+  it('keeps the chart drop zone active across a child reload during a watchlist drag and clears it on drop or cancel', async () => {
+    world.candles = { status: 'loading' };
+    await open('/charts/ETH-USDT', '?interval=1h');
+    const split = host.querySelector('.cw-split')!;
+    const dropZone = host.querySelector('[data-testid="cw-split-chart"]')!;
+    const dragEvent = (type: string, data: Record<string, string>) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', {
+        value: {
+          types: Object.keys(data),
+          getData: (key: string) => data[key] ?? '',
+        },
+      });
+      return event;
+    };
+
+    // Unrelated drags never switch the chart drop zone into watchlist-drag mode.
+    await act(async () => {
+      split.dispatchEvent(dragEvent('dragstart', { 'text/plain': 'unrelated' }));
+    });
+    expect(dropZone.getAttribute('data-watchlist-drag')).toBeNull();
+
+    // Starting a watchlist drag marks the drop zone so inner loading/chart swaps cannot detach the drag target.
+    await act(async () => {
+      split.dispatchEvent(dragEvent('dragstart', { [WATCHLIST_DRAG_TYPE]: 'BTC/USDT', 'text/plain': 'BTC/USDT' }));
+    });
+    expect(dropZone.getAttribute('data-watchlist-drag')).toBe('true');
+
+    // Swapping the chart from loading skeleton to live bars mid-drag leaves the drop zone marked.
+    world.candles = ready([bar(0, '1'), bar(60_000, '2')]);
+    await act(async () => {
+      root!.render(<ChartsScreen path="/charts/ETH-USDT" search="?interval=1h" params={{ symbol: 'ETH-USDT' }} />);
+    });
+    expect(host.querySelector('[data-testid="price-chart"]')).not.toBeNull();
+    expect(dropZone.getAttribute('data-watchlist-drag')).toBe('true');
+
+    // Dropping opens the dragged market and clears the drag mark.
+    const drop = dragEvent('drop', { [WATCHLIST_DRAG_TYPE]: 'BTC/USDT' });
+    await act(async () => {
+      dropZone.dispatchEvent(drop);
+    });
+    expect(drop.defaultPrevented).toBe(true);
+    expect(location.pathname).toBe('/charts/BTC-USDT');
+    expect(dropZone.getAttribute('data-watchlist-drag')).toBeNull();
+
+    // A cancelled drag clears the drag mark when dragend fires on window.
+    await act(async () => {
+      dropZone.dispatchEvent(dragEvent('dragenter', { [WATCHLIST_DRAG_TYPE]: 'ETH/USDT' }));
+    });
+    expect(dropZone.getAttribute('data-watchlist-drag')).toBe('true');
+    await act(async () => {
+      window.dispatchEvent(new Event('dragend'));
+    });
+    expect(dropZone.getAttribute('data-watchlist-drag')).toBeNull();
   });
 });

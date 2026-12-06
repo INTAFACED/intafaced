@@ -7,13 +7,17 @@
  * job, `--release`), re-runs the newest deferred run of each branch, whose jobs then queue behind main's. It never gives
  * up on main (a deferred run starts only when main's shards are queued), never waits on a runner, never fails a run and
  * never touches a main run; an unreadable API lets the run go on at once. A targeted run (TARGETED: the touch job gave it
- * journey files, so the planner packs it into at most 30 shards, journey-shards.mjs PR_MAX_SHARDS) never waits for
+ * journey files, so the planner packs it into at most 60 shards, journey-shards.mjs PR_MAX_SHARDS) never waits for
  * main: only a full run off main does (theo-01 part 0, project-state#2065, 11 Nov 2026: 20 of the 100 newest pull
  * request runs were deferred on their first attempt and re-run a median 39 minutes later, and the approved design had
  * struck main-first priority; main's 32 shards lost at most 10 runners to one such run then; on 20 Nov 2026, with main
  * at 90 shards and a pull request's run at up to 30, 526 shard jobs waited 2 seconds at the median, project-state#3035). A hand-dispatched full run off main
  * (DISPATCH_FULL) is also deferred while DISPATCH_CAP other hand-dispatched full runs run, and each of those, when it
  * ends, lets the deferred ones go too.
+ *
+ * A pull request's run that finds the hourly API budget spent is deferred too (budgetSpent), targeted or not: its pick read
+ * nothing, so it would run only the CANARY, which the seal, judging its own pick, never accepts (#13110's run 47314023784
+ * did so on both attempts, 4 Dec 2026, and its seal asked for journeys no run had been given).
  *
  *   REPO=owner/name [TARGETED=true] [DISPATCH_FULL=true RUN_ID=…] node tooling/ci/main-first.mjs   (writes deferred=true|false)
  *   REPO=owner/name node tooling/ci/main-first.mjs --release                                  (re-runs deferred runs)
@@ -38,6 +42,7 @@
 import { runJobs } from './run-jobs.mjs';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { isBudgetResponse } from './api-budget.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 
 export const WORKFLOW = 'real-app-journeys.yml';
@@ -148,6 +153,29 @@ export async function toRelease(runs, jobsOf, now = Date.now()) {
   return out;
 }
 
+/** Runs per page of the release's read, GitHub's most. */
+export const RELEASE_PAGE = 100;
+/**
+ * Every WORKFLOW run created within RELEASE_WINDOW_MS of `now`, read page by page (`page(n)` answers one page of the
+ * workflow's runs list), so toRelease sees every branch's newest run in its window. The release read one page of 100
+ * before: on 5 Dec 2026, 119 runs were created between 07:08 and 08:55 UTC, so main's 08:55 release (run 47495998364)
+ * never saw runs 47492541252 (#13496) and 47492364554 (#13611), both deferred at 07:14, and their seals failed closed
+ * at 09:44 UTC, still waiting (project-state#2548). GitHub's list ends at 1000 runs per filter, which stops it too.
+ */
+export async function windowRuns(page, now = Date.now()) {
+  const out = [];
+  for (let n = 1; n <= 1000 / RELEASE_PAGE; n++) {
+    const got = (await page(n))?.workflow_runs ?? [];
+    out.push(...got);
+    if (got.length < RELEASE_PAGE || got.some((r) => now - Date.parse(r?.created_at) > RELEASE_WINDOW_MS)) break;
+  }
+  return out;
+}
+/** Why a pull request's pick can't be trusted: GitHub answers one read (`ask()`, a Response) that the hourly budget is spent. */
+export async function budgetSpent(ask) {
+  return isBudgetResponse(await ask()) ? "GitHub's hourly API budget is spent, so what this pull request touches couldn't be read" : null;
+}
+
 async function api(repo, path, token, method = 'GET') {
   const res = await githubFetch(`https://api.github.com/repos/${repo}${path}`, {
     method,
@@ -167,9 +195,12 @@ const get = (repo, path, token) => api(repo, path, token);
  * (dispatchBusy), or null when this is not a hand-dispatched full run. A re-run (`attempt` past 1) is one the release let
  * go once main's shards were queued, and main's shards are then exactly the jobs still waiting, so it doesn't wait for
  * main again (it would defer every time, and nothing would release it until the next main run). The cap still holds.
- * A targeted run (`targeted`) never waits for main either: main's wait is for full runs only.
+ * A targeted run (`targeted`) never waits for main either: main's wait is for full runs only. `budget()` (budgetSpent, a
+ * pull request's run only) comes first and holds a re-run too: the pick is made afresh on each attempt.
  */
-export async function deferWhy({ attempt = 1, main, cap = null, targeted = false }) {
+export async function deferWhy({ attempt = 1, main, cap = null, targeted = false, budget = null }) {
+  const spent = budget ? await budget() : null;
+  if (spent) return spent;
   const why = targeted || Number(attempt) > 1 ? null : await main();
   return why || (cap ? await cap() : null);
 }
@@ -189,8 +220,15 @@ async function main() {
   if (!REPO) return console.log('::notice::main-first has no REPO; going on');
   const jobsOf = (id) => runJobs(`/actions/runs/${id}/jobs?filter=latest`, (p) => get(REPO, p, GH_TOKEN));
   if (process.argv.includes('--release')) {
-    const list = await get(REPO, `/actions/workflows/${WORKFLOW}/runs?per_page=100`, GH_TOKEN);
-    const ids = await toRelease(list?.workflow_runs, jobsOf);
+    const since = new Date(Date.now() - RELEASE_WINDOW_MS).toISOString();
+    const runs = await windowRuns((n) =>
+      get(
+        REPO,
+        `/actions/workflows/${WORKFLOW}/runs?per_page=${RELEASE_PAGE}&page=${n}&created=${encodeURIComponent(`>=${since}`)}`,
+        GH_TOKEN,
+      ),
+    );
+    const ids = await toRelease(runs, jobsOf);
     for (const id of ids) console.log(`re-run deferred run ${id}: HTTP ${await api(REPO, `/actions/runs/${id}/rerun`, GH_TOKEN, 'POST')}`);
     return console.log(`${ids.length} deferred run(s) let go`);
   }
@@ -198,6 +236,16 @@ async function main() {
     deferWhy({
       attempt: RUN_ATTEMPT,
       targeted: TARGETED === 'true',
+      budget:
+        process.env.GITHUB_EVENT_NAME === 'pull_request'
+          ? () =>
+              budgetSpent(() =>
+                githubFetch(`https://api.github.com/repos/${REPO}`, {
+                  headers: { authorization: `Bearer ${GH_TOKEN}`, accept: 'application/vnd.github+json' },
+                  signal: AbortSignal.timeout(30_000),
+                }),
+              )
+          : null,
       main: async () => {
         const lists = await Promise.all(
           ['queued', 'in_progress'].map((s) =>
