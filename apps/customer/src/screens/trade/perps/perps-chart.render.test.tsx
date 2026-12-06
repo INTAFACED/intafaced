@@ -433,6 +433,7 @@ describe('the perp chart panel', () => {
     const letGo = vi.fn();
     const head = () => byId('perps-book-head-flatten') as HTMLButtonElement;
     draw(layers({ flatten: { hold, letGo } }));
+    expect(host.querySelector('[data-testid="perps-book-head-flatten"]'), 'the book head draws the Flatten square').not.toBeNull();
     expect(head().disabled).toBe(false);
     expect(head().getAttribute('aria-label')).toBe('Hold to close and cancel open on BTC-PERP');
     act(() => head().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
