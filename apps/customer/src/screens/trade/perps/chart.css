@@ -666,6 +666,48 @@
 .pdc-pnl-hide {
   align-self: end;
 }
+/* The ladder head's Flatten, as the redesign's ladder head draws it (issue 13829): a 32px square, a 16px icon in 8px of
+   padding, 4px corners, filled, at once; the desk's one pointer and press layer changes its fill. */
+.pdc-head-flatten {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: 2.285714286rem;
+  block-size: 2.285714286rem;
+  padding: 0.571428571rem;
+  border-radius: var(--lit-radius-chip);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-2);
+  line-height: 1;
+  transition: none;
+}
+.pdc-head-flatten:not(:disabled) {
+  color: var(--lit-text-1);
+}
+/* In the chart's book column, the position and order lines, the square and Hide P&L share a row under the figures. */
+.pdc-pnl:has(> .pdc-head-flatten) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 0.5714rem;
+}
+.pdc-pnl:has(> .pdc-head-flatten) > .pdc-pnl-figures {
+  grid-column: 1 / -1;
+}
+.pdc-pnl:has(> .pdc-head-flatten) > .pdc-orders {
+  grid-row: 2;
+  grid-column: 1;
+}
+.pdc-pnl:has(> .pdc-head-flatten) > .pdc-head-flatten {
+  grid-row: 2;
+  grid-column: 2;
+}
+.pdc-pnl:has(> .pdc-head-flatten) > .pdc-pnl-hide {
+  grid-row: 2;
+  grid-column: 3;
+  align-self: center;
+}
 .pdc-zoom svg {
   inline-size: 1rem;
   block-size: 1rem;
@@ -695,6 +737,15 @@
   gap: 0 0.5714rem;
   font-size: 0.9286rem;
   line-height: 1.2857rem;
+}
+/* With the head's Flatten (a perpetuals ladder), its square stands between the figures and the position and order lines. */
+.pdc-book[data-only='book'] .pdc-pnl:has(> .pdc-head-flatten) {
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+}
+.pdc-book[data-only='book'] .pdc-pnl:has(> .pdc-head-flatten) > * {
+  grid-row: 1;
+  grid-column: auto;
+  align-self: start;
 }
 .pdc-book[data-only='book'] .pdc-pnl-figures {
   gap: 0;

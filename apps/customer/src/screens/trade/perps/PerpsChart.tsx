@@ -1222,6 +1222,7 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: ChartLayers 
           </dd>
         </div>
       </dl>
+      {layers.flatten ? <LadderFlatten market={market} layers={layers} flatten={layers.flatten} head /> : null}
       <p className="pdc-orders lt-num" data-testid="perps-book-orders">
         {layers.position ? null : (
           <>
@@ -1296,16 +1297,20 @@ function SpotFigures({ market, last }: { market: VenueMarket; last: VenuePrint |
 /**
  * The ladder's Flatten: held 0.65 s, its market's position is closed and its open orders cancelled, the F key's hold on
  * this market alone (FlattenHold, whose lines and verdict show with the account's totals); letting go earlier sends
- * nothing. Off with nothing on this market to flatten, or while its position is not read.
+ * nothing. Off with nothing on this market to flatten, or while its position is not read. `head` draws it as the
+ * redesign ladder's head key (issue 13829): a 32px square after the position and order lines, its icon saying whether
+ * there is anything to flatten, and off with the redesign's words when there is nothing; the foot's Flatten stays.
  */
 function LadderFlatten({
   market,
   layers,
   flatten,
+  head = false,
 }: {
   market: VenueMarket;
   layers: ChartLayers;
   flatten: NonNullable<ChartLayers['flatten']>;
+  head?: boolean;
 }) {
   const { t } = perpsChartCopy.useCopy();
   const [holding, setHolding] = useState(false);
@@ -1320,22 +1325,21 @@ function LadderFlatten({
     setHolding(false);
     flatten.letGo();
   };
+  const why = layers.positionUnread
+    ? t('Flatten unread', { symbol })
+    : nothing
+      ? t(head ? 'Nothing held' : 'Nothing to flatten', { symbol })
+      : t('Flatten market', { symbol });
   return (
     <Button
-      tone="secondary"
+      tone={head ? 'bare' : 'secondary'}
       size="sm"
-      className="xd-hold pdc-flatten"
-      data-testid="perps-book-flatten"
+      className={head ? 'xd-hold pdc-head-flatten' : 'xd-hold pdc-flatten'}
+      data-testid={head ? 'perps-book-head-flatten' : 'perps-book-flatten'}
       data-holding={holding || undefined}
       disabled={!layers.owner || nothing}
-      aria-label={t('Flatten market', { symbol })}
-      title={
-        layers.positionUnread
-          ? t('Flatten unread', { symbol })
-          : nothing
-            ? t('Nothing to flatten', { symbol })
-            : t('Flatten market', { symbol })
-      }
+      aria-label={head ? why : t('Flatten market', { symbol })}
+      title={why}
       onPointerDown={hold}
       onPointerUp={letGo}
       onPointerLeave={letGo}
@@ -1349,7 +1353,7 @@ function LadderFlatten({
       onKeyUp={letGo}
       onBlur={letGo}
     >
-      {t('Flatten')}
+      {head ? <DeskIcon name={nothing ? 'no-value' : 'flatten'} size={16} /> : t('Flatten')}
     </Button>
   );
 }
