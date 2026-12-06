@@ -157,10 +157,10 @@ export function AlgoList({
         if (pct === null) return UNKNOWN;
         return (
           <span className="flex items-center gap-2">
-            <span aria-hidden="true" className="block h-1.5 w-16 overflow-hidden rounded-pill bg-field">
-              <span className="block h-full bg-lime" style={{ width: `${pct}%` }} />
+            <span aria-hidden="true" className="lt-meter">
+              <span className="lt-meter-fill" style={{ width: `${pct}%` }} />
             </span>
-            <span className="if-num">{pct}%</span>
+            <span className="lt-num">{pct}%</span>
           </span>
         );
       },
@@ -223,7 +223,7 @@ export function AlgoList({
             {status === 'paused' || status === 'halted' ? act('resume', t('Resume')) : null}
             {status === 'active' || status === 'paused' || status === 'halted' ? act('cancel', t('Cancel')) : null}
             {blocked !== null && (status === 'paused' || status === 'halted') ? (
-              <span className="basis-full whitespace-normal text-xs text-warn">{blocked}</span>
+              <span className="lt-label lt-warn basis-full whitespace-normal">{blocked}</span>
             ) : null}
           </span>
         );
@@ -235,7 +235,7 @@ export function AlgoList({
     <Gate load={load}>
       {(rows, asOf) => (
         <div className="lt-stack">
-          <div className="flex items-center gap-2 text-sm text-fg-2">
+          <div className="lt-note flex items-center gap-2">
             <Freshness asOf={asOf} />
             <span>{t('Schedules re-read every 10 s')}</span>
           </div>
@@ -254,7 +254,7 @@ export function AlgoList({
             selected={selectedId ?? undefined}
             onSelect={onSelect}
           />
-          {locked ? <p className="m-0 text-sm text-warn">{t('Actions locked')}</p> : null}
+          {locked ? <p className="lt-note lt-note-warn">{t('Actions locked')}</p> : null}
         </div>
       )}
     </Gate>
@@ -275,7 +275,7 @@ export function AlgoDetail({ row, onClone }: { row: ParentRead; onClone: (parent
   const stretch = reasonWords(parent.scheduleStretchReason ?? null, 'stretch');
   const blocked = resumeBlock(row, t);
   return (
-    <section aria-label={t('Schedule detail')} className="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
+    <section aria-label={t('Schedule detail')} className="lt-panel">
       <KeyValue
         rows={kvRows([
           { label: t('Schedule id'), value: parent.id, mono: true },
