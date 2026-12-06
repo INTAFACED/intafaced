@@ -1106,7 +1106,21 @@ export class CopyService {
     }
     const fills = await this.listLeaderFillsSince!(follow.leaderId, follow.copyCursor, limit, follow.followId);
     for (const fill of fills) {
-      if (follow.envelope.permittedMarkets.includes(fill.marketId) && !(await this.store.getPlacedMirror(follow.followId, fill.fillId))) {
+      const leaderFillId = canonicalizeCopyFillId(fill.fillId);
+      const toCopy =
+        follow.envelope.permittedMarkets.includes(fill.marketId) && !(await this.store.getPlacedMirror(follow.followId, fill.fillId));
+      const skipped = toCopy ? await this.mirrorEvents.findSkip(follow.followId, leaderFillId) : null;
+      if (skipped) {
+        await this.releaseRefusedMirror(follow.followId, leaderFillId);
+        await this.notices.skipped({
+          followId: follow.followId,
+          leaderFillId,
+          reason: asCopySkipReason(skipped.code),
+          at: skipped.at,
+          followerId: follow.followerId,
+          leaderId: follow.leaderId,
+        });
+      } else if (toCopy) {
         try {
           const sessionLoss = await this.followSessionLoss(follow);
           await this.planMirrorForFollow(principal, {
@@ -1127,11 +1141,12 @@ export class CopyService {
           // once-per-fill index keeps it to one row.
           const skip = {
             followId: follow.followId,
-            leaderFillId: canonicalizeCopyFillId(fill.fillId),
+            leaderFillId,
             reason: copySkipReasonFor(err),
             at: this.now(),
           };
           await recordCopySkip(this.mirrorEvents, skip);
+          await this.releaseRefusedMirror(follow.followId, leaderFillId);
           // Told after the row is written and before the cursor moves: a crash between re-reads the fill, finds the row,
           // and tells again under the same key, which the bus and svc-notify keep to one notice.
           await this.notices.skipped({ ...skip, followerId: follow.followerId, leaderId: follow.leaderId });
@@ -1139,6 +1154,10 @@ export class CopyService {
       }
       await this.store.setCopyCursor(follow.followId, { at: fill.at, fillId: fill.fillId }, 'forward');
     }
+  }
+
+  private async releaseRefusedMirror(followId: string, leaderFillId: string): Promise<void> {
+    await this.store.runFollowExclusive(followId, (store) => store.releaseRefusedMirror(followId, leaderFillId));
   }
 
   /**
