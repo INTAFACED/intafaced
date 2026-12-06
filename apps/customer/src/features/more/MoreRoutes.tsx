@@ -77,6 +77,7 @@ import { MiningWorkerRoom } from './mining-section/MiningWorkerRoom';
 import { MiningWorkersRoom } from './mining-section/MiningWorkersRoom';
 import './more.css';
 import './more-density.css';
+import './support-room.css';
 export function MoreRoutes({ path }: { path: string }) {
   const { languageFor } = copy.useCopy();
   return (
@@ -228,10 +229,19 @@ function MoreRooms({ path }: { path: string }) {
   } else if (quant) {
     ({ title, description, content } = quant);
   } else if (p === '/support/chat') {
-    volt = <SupportChatRoom />;
+    // Support renders outside the old wrapper (app/LegacyRoom.tsx draws it in .desk-room); support-room.css holds its element defaults.
+    volt = (
+      <div className="support-room">
+        <SupportChatRoom />
+      </div>
+    );
   } else if (p === '/support' || p.startsWith('/support/')) {
     // The support desk is drawn on its reading template, with its own title for each of its addresses.
-    volt = <Support path={p + url.search} />;
+    volt = (
+      <div className="support-room">
+        <Support path={p + url.search} />
+      </div>
+    );
   } else {
     // A section or a record of one of the six rooms: /mining/workers, /market/:listingId and so on.
     const hit = matchMoreRoute(p);

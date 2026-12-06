@@ -127,7 +127,7 @@ export function BlotterTab({ parents }: { parents: readonly ParentRead[] }) {
       <p className="lt-hint">{t('CSV is not a statement')}</p>
       {partial && open.status === 'ready' ? <Why>{t('History partly unread')}</Why> : null}
       {groups.length > 0 ? (
-        <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm text-fg-2" aria-label={t('Scaled groups')}>
+        <ul className="lt-note m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0" aria-label={t('Scaled groups')}>
           {groups.map(([prefix, n], i) => (
             <li key={prefix}>{t('Ladder orders shown', { i: String(i + 1), count: String(n) })}</li>
           ))}

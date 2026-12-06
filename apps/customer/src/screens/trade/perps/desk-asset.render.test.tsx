@@ -32,6 +32,17 @@ vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
       : { data: null, failure: null, reload: vi.fn() };
   },
 }));
+// The coin's facts as svc-trade's `facts.coin` answers them (CoinGecko's figures for Bitcoin, read 6 Dec 2026).
+const facts = vi.hoisted(() => ({ answer: null as unknown, asked: [] as unknown[] }));
+vi.mock('../../../features/session', async (original) => ({
+  ...(await original<typeof import('../../../features/session')>()),
+  useApi: () => ({
+    call: (record: { name: string }, input: unknown) => {
+      facts.asked.push([record.name, input]);
+      return Promise.resolve(facts.answer);
+    },
+  }),
+}));
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../../features/trade/venue/VenueKit')>()),
   useVenueApi: () => ({}),
@@ -142,5 +153,90 @@ describe("the asset panel's figures say what they are (#12978)", () => {
     render();
     expect(notes()[0]).toBe('The venue publishes no prices for this range.');
     expect(host.querySelector('.scan-change')?.textContent).toBe('Change not read from the venue');
+  });
+});
+
+describe("the asset panel's Fundamentals: the coin's market cap, supply and description from a named source (#13947)", () => {
+  const press = (name: string) =>
+    act(() =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent === name)!.dispatchEvent(new MouseEvent('click', { bubbles: true })),
+    );
+  const row = (label: string) =>
+    [...host.querySelectorAll('.vol-pair')].find((p) => p.querySelector('dt')?.textContent === label)?.querySelector('dd')?.textContent;
+  const open = async () => {
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => root.render(<DeskAsset test={false} market={BTC} toTicket={vi.fn()} />));
+    press('Fundamentals');
+    await act(async () => {
+      await Promise.resolve();
+    });
+  };
+
+  it("has the redesign's three summary tabs in its order, then the contract and who is trading", () => {
+    act(() => root.render(<DeskAsset test={false} market={BTC} toTicket={vi.fn()} />));
+    expect([...host.querySelectorAll('.scan-tab')].map((b) => b.textContent)).toEqual([
+      'Summary',
+      'Volatility',
+      'Fundamentals',
+      'Contract',
+      'Who’s trading',
+    ]);
+  });
+
+  it('shows the market cap, circulating, total and max supply, the description, and where and when they were read', async () => {
+    facts.answer = {
+      ok: true,
+      data: {
+        status: 'known',
+        asset: 'BTC',
+        name: 'Bitcoin',
+        symbol: 'BTC',
+        marketCap: '869813279979',
+        circulatingSupply: '20119925',
+        totalSupply: '20119925',
+        maxSupply: '21000000',
+        description: "Bitcoin is the world's first decentralized cryptocurrency.",
+        updatedAt: '2026-12-06T00:36:52.000Z',
+        readAt: '2026-12-06T00:40:00.000Z',
+        source: { name: 'CoinGecko', url: 'https://www.coingecko.com/en/coins/bitcoin' },
+      },
+    };
+    await open();
+    expect(facts.asked).toContainEqual(['trade.facts.coin', { asset: 'BTC' }]);
+    expect(row('Market cap')).toBe('$869.8B');
+    expect(row('Circulating')).toBe('20.1M BTC');
+    expect(row('Total supply')).toBe('20.1M BTC');
+    expect(row('Max supply')).toBe('21.0M BTC');
+    expect(host.querySelector('.scan-about')?.textContent).toBe("Bitcoin is the world's first decentralized cryptocurrency.");
+    expect([...host.querySelectorAll('h3.scan-section-head')].map((h) => h.textContent)).toEqual(['Market', 'About Bitcoin']);
+    const credit = host.querySelector<HTMLAnchorElement>('.scan-facts-source a');
+    expect(credit?.textContent).toMatch(/^Figures from CoinGecko, read /);
+    expect(credit?.href).toBe('https://www.coingecko.com/en/coins/bitcoin');
+  });
+
+  it("a coin the source doesn't cover says so, and a source not set or not read says that, with no figure filled in", async () => {
+    facts.answer = {
+      ok: true,
+      data: {
+        status: 'unknown',
+        asset: 'BTC',
+        readAt: '2026-12-06T00:40:00.000Z',
+        source: { name: 'CoinGecko', url: 'https://www.coingecko.com/' },
+      },
+    };
+    await open();
+    expect(host.querySelector('[data-testid="perps-asset-facts-unknown"]')?.textContent).toBe('CoinGecko has no figures for BTC.');
+    expect(row('Market cap')).toBeUndefined();
+    facts.answer = { ok: false, reason: 'error', message: 'unset', code: 'trade.coin_facts_source_unset' };
+    await open();
+    expect(host.querySelector('[data-testid="perps-asset-facts-refusal"]')?.textContent).toBe(
+      'No coin-data source is set here, so no figures are shown.',
+    );
+    facts.answer = { ok: false, reason: 'error', message: 'down', code: 'trade.coin_facts_unavailable' };
+    await open();
+    expect(host.querySelector('[data-testid="perps-asset-facts-refusal"]')?.textContent).toBe(
+      'The coin’s figures could not be read from the source just now.',
+    );
   });
 });

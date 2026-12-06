@@ -6,7 +6,7 @@
 import { useCallback, useMemo } from 'react';
 import { usePreferences } from '../../../shared/preferences';
 import { useSession } from '../../session';
-import { venueApi, type VenueApi } from '../venue-api';
+import { venueApi, type LiquidationPrice, type MaybeKnown, type VenueApi } from '../venue-api';
 import { publicVenueApi, useUnverified } from './public-reads';
 import { venueCopy } from './venue-copy';
 import { formatAmount, parseAmount } from '../../../shared/money';
@@ -45,6 +45,20 @@ export function useAsOfText(): (iso: string) => string {
   const time = useEventTime();
   const { t } = venueCopy.useCopy();
   return useCallback((iso: string) => t('As of', { time: time(iso) }), [time, t]);
+}
+
+/**
+ * The words for a figure the venue gives no value of: a liquidation price it gives none of, because the account's money
+ * covers the position at this size, says so; any other figure is "not known", never 0. `Known` shows these, and a
+ * sentence that holds such a figure takes them from here.
+ */
+export function unknownText(t: T, value: MaybeKnown<string> | LiquidationPrice): string {
+  return 'none' in value && value.none ? t('Liquidation none') : t('Not known');
+}
+
+/** A figure the venue may not publish as text: its value as the venue gives it, or `unknownText`. */
+export function knownText(t: T, value: MaybeKnown<string> | LiquidationPrice): string {
+  return value.known ? value.value : unknownText(t, value);
 }
 
 /** A word from the copy for a venue enum value, or the value itself when the copy has none. */

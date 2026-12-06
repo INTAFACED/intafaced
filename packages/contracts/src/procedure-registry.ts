@@ -1106,8 +1106,6 @@ import {
 
 import { EXECUTION_SPINE } from './execution-procedures.js';
 
-import { FIX_ADAPTER_STATUS, FIX_DROP_COPY_FILL } from './fix-procedures.js';
-
 import { IDENTITY_WORK_ITEMS, BANK_WORK_ITEMS, PAY_WORK_ITEMS, TRADE_WORK_ITEMS } from './home-work-items-procedures.js';
 
 import {
@@ -1287,6 +1285,8 @@ import {
 } from './identity-developer-sandboxes-procedures.js';
 
 import { IDENTITY_DEVELOPER_SUPPORT_KEYS, IDENTITY_DEVELOPER_SUPPORT_CALLS } from './identity-developer-support-procedures.js';
+
+import { IDENTITY_DEVICE_KEY_VIEW, IDENTITY_DEVICE_KEY_CHALLENGE, IDENTITY_DEVICE_KEY_ADD } from './identity-device-key-procedures.js';
 
 import { IDENTITY_EMBEDDED_WALLET_PROVISION, IDENTITY_EMBEDDED_WALLET_ROUTE } from './identity-embedded-wallet-procedures.js';
 
@@ -2320,6 +2320,8 @@ import {
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
   PROTOCOL_PQ_ACCOUNT_OF,
+  PROTOCOL_PQ_TRADING_KEY_PREPARE,
+  PROTOCOL_PQ_TRADING_KEY_APPROVE,
 } from './protocol-pq-account-procedures.js';
 
 import {
@@ -2767,6 +2769,8 @@ import {
 } from './trade-bots-procedures.js';
 
 import { TRADE_BUILDER_ACCOUNT_MODE } from './trade-builder-mode-procedures.js';
+
+import { TRADE_COIN_FACTS } from './trade-coin-facts-procedures.js';
 
 import {
   TRADE_CONVERT_PAIRS,
@@ -4018,8 +4022,6 @@ const part_dex_procedures: readonly ProcedureRecord[] = [
 
 const part_execution_procedures: readonly ProcedureRecord[] = [EXECUTION_SPINE];
 
-const part_fix_procedures: readonly ProcedureRecord[] = [FIX_ADAPTER_STATUS, FIX_DROP_COPY_FILL];
-
 const part_home_work_items_procedures: readonly ProcedureRecord[] = [
   IDENTITY_WORK_ITEMS,
   BANK_WORK_ITEMS,
@@ -4223,6 +4225,12 @@ const part_identity_developer_sandboxes_procedures: readonly ProcedureRecord[] =
 const part_identity_developer_support_procedures: readonly ProcedureRecord[] = [
   IDENTITY_DEVELOPER_SUPPORT_KEYS,
   IDENTITY_DEVELOPER_SUPPORT_CALLS,
+];
+
+const part_identity_device_key_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_DEVICE_KEY_VIEW,
+  IDENTITY_DEVICE_KEY_CHALLENGE,
+  IDENTITY_DEVICE_KEY_ADD,
 ];
 
 const part_identity_embedded_wallet_procedures: readonly ProcedureRecord[] = [
@@ -5303,6 +5311,8 @@ const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
   PROTOCOL_PQ_ACCOUNT_OF,
+  PROTOCOL_PQ_TRADING_KEY_PREPARE,
+  PROTOCOL_PQ_TRADING_KEY_APPROVE,
 ];
 
 const part_protocol_procedures: readonly ProcedureRecord[] = [
@@ -5756,6 +5766,8 @@ const part_trade_bots_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [TRADE_BUILDER_ACCOUNT_MODE];
 
+const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [TRADE_COIN_FACTS];
+
 const part_trade_convert_procedures: readonly ProcedureRecord[] = [
   TRADE_CONVERT_PAIRS,
   TRADE_CONVERT_LIMITS,
@@ -6041,7 +6053,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_campaigns_tge_procedures,
   ...part_dex_procedures,
   ...part_execution_procedures,
-  ...part_fix_procedures,
   ...part_home_work_items_procedures,
   ...part_identity_account_appeal_procedures,
   ...part_identity_account_closure_procedures,
@@ -6067,6 +6078,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_developer_keys_records,
   ...part_identity_developer_sandboxes_procedures,
   ...part_identity_developer_support_procedures,
+  ...part_identity_device_key_procedures,
   ...part_identity_embedded_wallet_procedures,
   ...part_identity_factor_status_procedures,
   ...part_identity_freeze_link_procedures,
@@ -6244,6 +6256,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_auto_top_up_procedures,
   ...part_trade_bots_procedures,
   ...part_trade_builder_mode_procedures,
+  ...part_trade_coin_facts_procedures,
   ...part_trade_convert_procedures,
   ...part_trade_copy_procedures,
   ...part_trade_copy_records,
