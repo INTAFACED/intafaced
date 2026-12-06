@@ -413,7 +413,8 @@ test(`${J} #4 switches between table and chart view; each shows the same results
   // Each card draws its market's chart, or says it has no history to draw; this file's markets have prints to draw.
   for (const symbol of inTable) {
     const card = charts(page).locator(`li[data-symbol="${symbol}"]`);
-    await expect(card.getByRole('heading', { name: symbol, exact: true })).toBeVisible();
+    // The card's heading reads its market; its key's own name says what pressing it does ("Open market …").
+    await expect(card.getByRole('heading')).toHaveText(symbol);
     await expect(card.locator('[data-chart]')).toHaveAttribute('data-chart', /^(drawn|no-history)$/);
   }
   await view.getByRole('button', { name: 'Table', exact: true }).click();
