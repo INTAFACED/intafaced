@@ -1,5 +1,5 @@
 /*
- * The Algo dev rooms' own frame (#13993): `app/LegacyRoom.tsx` opens every /quant room in `.algo-room`, not in the older
+ * The Algo dev rooms' own frame: `app/LegacyRoom.tsx` opens every /quant room in `.algo-room`, not in the older
  * `.legacy-room`. What its headings, text, links, tables and controls take comes from here, on the kit's roles only.
  */
 :where(.algo-room),
