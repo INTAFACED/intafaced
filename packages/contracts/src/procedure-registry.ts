@@ -1640,6 +1640,8 @@ import {
 
 import { NOTIFY_RECONCILIATION_ALERT_FEED_LIST } from './notify-reconciliation-alert-feed-procedures.js';
 
+import { NOTIFY_SECURITY_PAGE_READ, NOTIFY_SECURITY_PAGE_RECORD } from './notify-security-page-procedures.js';
+
 import {
   NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
   NOTIFY_STATUS_PAGE_TEMPLATES_LIST,
@@ -4610,6 +4612,8 @@ const part_notify_procedures: readonly ProcedureRecord[] = [
 
 const part_notify_reconciliation_alert_feed_procedures: readonly ProcedureRecord[] = [NOTIFY_RECONCILIATION_ALERT_FEED_LIST];
 
+const part_notify_security_page_procedures: readonly ProcedureRecord[] = [NOTIFY_SECURITY_PAGE_READ, NOTIFY_SECURITY_PAGE_RECORD];
+
 const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
   NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
   NOTIFY_STATUS_PAGE_TEMPLATES_LIST,
@@ -6158,6 +6162,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_notify_procedures,
   ...part_notify_procedures,
   ...part_notify_reconciliation_alert_feed_procedures,
+  ...part_notify_security_page_procedures,
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
   ...part_ops_alert_rules_procedures,

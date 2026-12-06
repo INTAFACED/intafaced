@@ -56,7 +56,7 @@ import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
 import { spotVenueCopy } from '../desk/venue-copy';
 import { dayPnl, perpUnit, useAccountHistory } from './DeskAccount';
-import { LinkKey, usePanelItems, type PanelHead } from './Panel';
+import { LinkKey, PanelGrip, usePanelItems, type PanelHead } from './Panel';
 import { DeskIcon } from './desk-icons';
 import { ChartSearch } from './ChartSearch';
 import { RdIcon, RdTriangle } from './redesign/icons';
@@ -71,6 +71,10 @@ import { DeskBarReplay, useDeskReplay } from './DeskBarReplay';
 import { BASIS_UNPUBLISHED, PRICE_BASES, useDeskPriceSource } from './desk-price-source';
 import { ChartSession } from './ChartSession';
 import { useOptionOrderLines } from './option-lines';
+import { deskFeed, useDeskDataStatus, useSeenAt } from './desk-data-status';
+import { useNow } from '../../../shared/use-now';
+import { chartsCopy } from '../../charts/copy';
+import { refusalText, StatusBanner, StatusChip } from '../../charts/DataStatus';
 import './redesign/shell.css';
 import './redesign/chart-menus.css';
 import './chart.css';
@@ -289,6 +293,29 @@ export function PerpsChart({
     interval: chartInterval,
     key: chartKey,
   } = useKeptCandles(read, candles.failure !== null, interval, readKey, symbol);
+  // The data status (J-charts-desk-02): the room's chip and banner, judged on the venue's candles and the market's state.
+  const now = useNow(2_000);
+  const seenAt = useSeenAt(useFreshAsOf(candles.data));
+  const feed = useMemo(
+    () => deskFeed(read, candles.failure !== null, candles.live === true, seenAt, now, candles.reload),
+    [read, candles.failure, candles.live, seenAt, now, candles.reload],
+  );
+  const data = useDeskDataStatus({ market, feed, now });
+  const { t: ct } = chartsCopy.useCopy();
+  const entryStop = refusalText(data.stop, ct);
+  const statusTime = (ms: number) =>
+    dateTimeFormatter(
+      {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        ...(zoneName(timeZone) ? { timeZone: zoneName(timeZone) } : {}),
+      },
+      language === 'en' ? 'en-GB' : language,
+    ).format(ms);
   const older = useOlderCandles({
     host,
     recent,
@@ -404,6 +431,7 @@ export function PerpsChart({
   return (
     <section className="rd chart-panel pd-panel" aria-label={name ?? p('Chart')} data-testid={testId} data-type="chart">
       <header className="chart-header pd-panel-head">
+        <PanelGrip head={head} name={name ?? p('Chart')} />
         <LinkKey head={head} className="pd-link color-chip" />
         <span className="pd-head-cell pd-head-search">
           <ChartSearch head={head} />
@@ -425,6 +453,8 @@ export function PerpsChart({
               <span className="chart-since">{t('Day window')}</span>
             </span>
           ) : null}
+          {/* The data status, last: with no room it gives way first, whole; the banner below still names a stop. */}
+          <StatusChip status={data.status} />
         </span>
         <TestMark test={test} />
         <span className="pd-panel-name chart-grip" data-grip={head.grip ? '' : undefined} {...head.grip}>
@@ -495,6 +525,8 @@ export function PerpsChart({
                 className="buy-btn"
                 aria-label={t(spot ? 'Chart buy' : 'Chart long', { symbol })}
                 data-testid="perps-chart-long"
+                disabled={entryStop !== null}
+                title={entryStop ?? undefined}
                 onClick={() => layers.toTicket('buy')}
               >
                 {t(spot ? 'Buy' : 'Long')}
@@ -504,6 +536,8 @@ export function PerpsChart({
                 className="short-btn"
                 aria-label={t(spot ? 'Chart sell' : 'Chart short', { symbol })}
                 data-testid="perps-chart-short"
+                disabled={entryStop !== null}
+                title={entryStop ?? undefined}
                 onClick={() => layers.toTicket('sell')}
               >
                 {t(spot ? 'Sell' : 'Short')}
@@ -535,6 +569,8 @@ export function PerpsChart({
               </div>
             ) : null}
             <ReadProblem failure={candles.failure ?? (unverified ? null : tape.failure)} venueName={venueName} />
+            {/* A failed candle read is already named just above, with the venue's reason: the chip says Down, no second line. */}
+            {candles.failure ? null : <StatusBanner status={data.status} format={statusTime} />}
             {priceSource.refusal ? (
               <p className="lt-note" role="status" data-testid="perps-chart-source-note" data-code={BASIS_UNPUBLISHED}>
                 {t(`Source refused ${priceSource.refusal.why}`, { source: t(`Source name ${priceSource.refusal.basis}`) })}
