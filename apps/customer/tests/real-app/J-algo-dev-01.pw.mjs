@@ -407,6 +407,8 @@ test(`${J} #4 saves the strategy at version 1; Save again after a lost reply mak
   run.write({ strategyId: saved.id });
 });
 
+// A TEST name for the strategy that a spreadsheet would run as a formula (#8).
+const FORMULA_NAME = '=1+1 TEST formula name';
 // The window both backtest steps run on: the last hour of the TEST tape, fixed once so #6 repeats #5's inputs exactly.
 const WINDOW_MINUTES = 60;
 // The signal rules the strategy trades by from #5 on: TEST inputs on 1 minute bars of the local TEST market.
@@ -768,10 +770,10 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
 });
 
 /** Fills the backtest form with the inputs #6 ran, for a window, and presses Run. */
-async function runBacktest(page, window, slippage = '5') {
+async function runBacktest(page, window, slippage = '5', strategy = FIRST.name) {
   await page.goto('/quant/backtest');
   const room = page.getByTestId('quant-bar-backtest');
-  await room.getByRole('combobox', { name: /^Strategy/ }).selectOption({ label: 'TEST first strategy' });
+  await room.getByRole('combobox', { name: /^Strategy/ }).selectOption({ label: strategy });
   await room.getByLabel('From (UTC)').fill(window.from);
   await room.getByLabel('To (UTC)').fill(window.to);
   await room.getByRole('combobox', { name: /^Fill a signal at/ }).selectOption('next_open');
@@ -788,12 +790,24 @@ test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the e
   page,
   stepPicture,
 }) => {
-  const { window, backtest } = run.read();
+  const { window, backtest, strategyId } = run.read();
   if (!window || !backtest) throw new Error(`${J} #6 stored no run, so this step has nothing to chart`);
+  // The person's own text in the file: the strategy is renamed (no new version, so the same stored run) to a name a
+  // spreadsheet would run as a formula. svc-quant stores the name as typed; the file the screen saves must not run it.
+  const organise = async (name) => {
+    const head = (await libraryRows()).find((row) => row.id === strategyId);
+    expect(head, 'the library lists the strategy').toBeTruthy();
+    const { folder, description, organised } = head;
+    const key = `studio.organise:${strategyId}:${organised}`;
+    const renamed = await quantOk('studio.organise', { id: strategyId, name, folder, description, idempotencyKey: key }, 'mutation');
+    expect(renamed.name).toBe(name);
+    expect(renamed.version).toBe(head.version);
+  };
+  await organise(FORMULA_NAME);
   await signIn(page, developer());
   // The stack's own reply for the stored run: the fills the screen, the chart and the file must all carry.
   const replied = page.waitForResponse((r) => r.url().includes('/api/quant/trpc/backtest.start') && r.ok());
-  const result = await runBacktest(page, window);
+  const result = await runBacktest(page, window, '5', FORMULA_NAME);
   const stored = (await (await replied).json()).result.data;
   expect(stored.runId).toBe(backtest.runId);
   expect(stored.trades).toHaveLength(backtest.trades);
@@ -804,8 +818,8 @@ test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the e
   const shown = await result.getByTestId('quant-bar-trade').evaluateAll((rows) => rows.map((row) => [row.dataset.ts, row.dataset.side]));
   expect(shown).toHaveLength(backtest.trades);
 
-  // Download CSV: one row per trade, in order, with its side. The TEST run's cells are times, sides and decimals, none of
-  // which contains a comma.
+  // Download CSV: one row per trade, in order, with its side and the strategy's name. The TEST run's cells are times,
+  // sides, decimals and that name, none of which contains a comma.
   const csvOf = async () => {
     const [download] = await Promise.all([page.waitForEvent('download'), result.getByTestId('quant-bar-csv').click()]);
     expect(download.suggestedFilename()).toBe(`backtest-${backtest.runId}-trades.csv`);
@@ -814,16 +828,20 @@ test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the e
       .split('\r\n');
   };
   const csv = await csvOf();
-  expect(csv[0]).toBe('time_utc,side,reason,quantity,bar_price,fill_price,fee,slippage');
+  expect(csv[0]).toBe('time_utc,side,reason,quantity,bar_price,fill_price,fee,slippage,strategy');
   const rows = csv.slice(1).map((line) => line.split(','));
   expect(rows.map(([ts, side]) => [ts, side])).toEqual(shown);
   expect(shown).toEqual(stored.trades.map((t) => [t.ts, t.side]));
   // Every cell is the stack's own value for that fill, and a cell that would start a formula (an equals sign, or the
-  // other formula leads + - @) is saved behind an apostrophe; no cell of the file starts a formula.
+  // other formula leads + - @) is saved behind an apostrophe; no cell of the file starts a formula. The strategy's name
+  // starts with an equals sign, so every row holds one such cell, saved as `'=…`.
   const safe = (value) => (/^[=+\-@]/.test(value) ? `'${value}` : value);
   expect(rows).toEqual(
-    stored.trades.map((t) => [t.ts, t.side, t.reason, t.qty, t.barPrice, t.price, t.fee, t.slippage].map((cell) => safe(String(cell)))),
+    stored.trades.map((t) =>
+      [t.ts, t.side, t.reason, t.qty, t.barPrice, t.price, t.fee, t.slippage, FORMULA_NAME].map((cell) => safe(String(cell))),
+    ),
   );
+  expect(rows.map((row) => row.at(-1))).toEqual(rows.map(() => `'${FORMULA_NAME}`));
   for (const cell of csv.flatMap((line) => line.split(','))) expect(cell, cell).not.toMatch(/^[=+\-@]/);
 
   // Charts: the equity curve, with a marker on the bar of each fill and the same side.
@@ -899,26 +917,8 @@ test(`${J} #8 opens Charts and Orders and trades and presses Download CSV: the e
   await expect(result.getByText(/^Equity by bar\. A triangle pointing up marks a buy/)).toBeVisible();
   await stepPicture();
 
-  // Formula cells are neutralised in the file this screen saves: the run's reply is read again with one TEST cell
-  // that begins with an equals sign (the service never sends one), and the saved file starts that cell with an apostrophe.
-  const crafted = '=1+1 TEST formula cell';
-  await page.route('**/api/quant/trpc/backtest.start*', async (route) => {
-    const reply = await route.fetch();
-    const body = await reply.json();
-    body.result.data.trades[0].ts = crafted;
-    await route.fulfill({ response: reply, json: body });
-  });
-  const reread = page.waitForResponse((r) => r.url().includes('/api/quant/trpc/backtest.start'));
-  await page.getByTestId('quant-backtest-run').click();
-  await reread;
-  await expect(result).toHaveAttribute('data-run-id', backtest.runId);
-  await result.getByRole('button', { name: 'Orders and trades' }).click();
-  // The screen shows the reply with the crafted cell before the file is saved.
-  await expect(result.getByTestId('quant-bar-trade').first()).toHaveAttribute('data-ts', crafted);
-  const neutral = await csvOf();
-  expect(neutral[1].split(',')[0]).toBe(`'${crafted}`);
-  expect(neutral.slice(2)).toEqual(csv.slice(2));
-  await page.unroute('**/api/quant/trpc/backtest.start*');
+  // The strategy takes its name back for the steps after this one.
+  await organise(FIRST.name);
 });
 
 test(`${J} #9 opens run history, renames a run, compares two side by side and filters the log to warnings: newest first with label, version and outcome; the result stays the same; no ranking by return; only warning lines show`, async ({

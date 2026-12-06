@@ -4,9 +4,12 @@
  * book and trades column, and a phone. Every colour is a role token (Lime A, from the desk's root); sides are logical.
  */
 
-/* The panel: the header over the chart column and the book column, with no padding and its own square edge. */
+/* The panel: the header over the chart column and the book column, with no padding and its own square edge. Its fill is
+   every panel's, named as --lt-ground so the plot the chart paints is the same colour (shots/ S01 to S03: one grey under
+   the plot and beside it). */
 .pd-panel.chart-panel {
-  background: var(--bg);
+  --lt-ground: var(--panel);
+  background: var(--lt-ground);
 }
 .chart-panel > .pd-panel-body {
   display: grid;
@@ -656,7 +659,7 @@
   margin-block-start: auto;
   padding-block-start: 0.25rem;
   border-block-start: 1px solid var(--lit-grid-line);
-  background: var(--bg);
+  background: var(--panel);
 }
 /* The ladder's Flatten sits with the zoom keys at the foot's end. */
 .pdc-flatten {

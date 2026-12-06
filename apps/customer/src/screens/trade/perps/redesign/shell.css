@@ -689,7 +689,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--bg);
+  background: var(--panel);
 }
 :where(.rd) .chart-header {
   flex: 0 0 3.142857143rem;
@@ -795,7 +795,7 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  background: var(--bg);
+  background: var(--panel);
 }
 :where(.rd) #chartSvg {
   position: absolute;
