@@ -468,7 +468,6 @@ export const S2S_SERVICES = [
   'svc-edge',
   'svc-execution',
   'svc-identity',
-
   'svc-ledger',
   'svc-market',
   'svc-matching',

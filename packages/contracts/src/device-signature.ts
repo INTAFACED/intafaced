@@ -113,6 +113,12 @@ export type DeviceApproval = z.infer<typeof deviceApprovalSchema>;
  */
 export const WITHDRAW_TOKEN_APPROVAL = { scope: 'identity.auth.stepUp', payloadHash: 'trade:withdraw' } as const;
 
+/**
+ * The scope and payload a device signature over a `deviceKey.challenge` challenge binds: `WITHDRAW_TOKEN_APPROVAL` for the
+ * withdrawal token, or an action type and its payload hash for `actionApproval.createSamePerson`.
+ */
+export type DeviceApprovalBinding = { readonly scope: string; readonly payloadHash: string };
+
 /** A device signature on `auth.stepUp`, with the challenge from `deviceKey.challenge` it signs. */
 export const withdrawTokenApprovalSchema = deviceApprovalSchema.extend({ challengeId: z.string().guid() }).strict();
 export type WithdrawTokenApproval = z.infer<typeof withdrawTokenApprovalSchema>;

@@ -8,6 +8,8 @@
  *      notices, and their venue wallet;
  *   4. last, a module's own read the recording's tester made (verification levels, deposit assets, notices) where the
  *      TEST account has no fixture; never a sign-in, session or key call.
+ * Over all four, the options world (options.mjs): paper TEST option contracts after the recorded markets, the options
+ * policy and, signed in, the catalogue's TEST figures, so the desk's Options layout draws a chain.
  * A read the recording has under the same path with another query (a desk polled at another depth) answers from it, so
  * a room asking a little differently still gets the venue's figures. A call neither layer answers is refused, so a room
  * with no data says so honestly. The person's account records (`preferences.get` and `.set`) are the exception: each
@@ -15,6 +17,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { fixtureAnswer } from '../../../../tooling/ci/look-gate/fixture-answer.mjs';
+import { optionsAnswer } from './options.mjs';
 import { seededAccount } from './seed.mjs';
 
 /**
@@ -146,6 +149,8 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
   const url = new URL(href, 'http://x');
   if (signedIn && (url.pathname === PREFERENCES_GET || url.pathname === PREFERENCES_SET))
     return preferencesAnswer(url, method, body, preferences);
+  const options = optionsAnswer(url, method, { signedIn, recorded: () => recordedAnswer(href, method, { signedIn }) });
+  if (options) return options;
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
     const seeded = SEEDED[url.pathname];
     return typeof seeded === 'function' ? seeded(url) : seeded;
