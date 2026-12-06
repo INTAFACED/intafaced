@@ -31,6 +31,14 @@ describe('formatDateValue', () => {
     expect(formatDateValue('2026-11-23T14:05:30', 'datetime-local', 'de')).toBe('23.11.2026, 14:05');
   });
 
+  it('writes a month by its name and year, never its digits (#14034)', () => {
+    expect(formatDateValue('2026-11', 'month', 'en-GB')).toBe('Nov 2026');
+    expect(formatDateValue('2026-01', 'month', 'de')).toBe('Jan. 2026');
+    expect(formatDateValue('2026-13', 'month', 'en')).toBe('');
+    expect(formatDateValue('2026-11-23', 'month', 'en')).toBe('');
+    expect(emptyDateValue('month', 'en-GB')).toBe('mo yr');
+  });
+
   it('writes nothing for an empty, partial or impossible value', () => {
     expect(formatDateValue('', 'date', 'en')).toBe('');
     expect(formatDateValue('2026-02-30', 'date', 'en')).toBe('');
