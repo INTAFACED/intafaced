@@ -28,11 +28,9 @@ import { privateRead, privateWrite } from '../../route-inventory.js';
 import { agentAccountReply } from '../../venue/agent-account-rest.js';
 import { UserVenueDoorError } from '../../venue/user-venue-door.js';
 import { venueRefusalReply, type UserVenueRestDeps } from '../../venue/user-venue-rest.js';
-import { TRADE_LIVE_RUNS_LIST } from '@intafaced/contracts/trade-live-runs-procedures';
 import { LiveRunError, type LiveRuns } from './live-runs.js';
 
-/** The list's own record (`TRADE_LIVE_RUNS_LIST`), read by svc-quant as the person (J-algo-dev-06 #5); every route sits under it. */
-export const LIVE_RUNS_PATH = TRADE_LIVE_RUNS_LIST.path;
+export const LIVE_RUNS_PATH = '/api/v1/quant/live-runs';
 
 /** The answer a key gets where the strategy API has no endpoint (svc-quant's `quant.key_no_such_endpoint`). */
 export const KEY_NO_DEPLOY = {
