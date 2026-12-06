@@ -45,8 +45,12 @@ describe('a move in above what the partner reports free (J-derivatives-25 #3, #1
     heldAt: { label: 'TEST partner bank', figure: { state } },
   });
   it('reads the partner’s own figure for the move’s asset, and none when it holds the person’s money in another asset only', () => {
-    expect(partnerFreeOf([held('primary', 'USDC', '1000')], 'USDC')).toEqual({ partner: 'TEST partner bank', free: '1000' });
-    expect(partnerFreeOf([held('primary', 'USDT', '1000')], 'USDC')).toEqual({ partner: 'TEST partner bank', free: null });
+    expect(partnerFreeOf([held('primary', 'USDC', '1000')], 'USDC')).toEqual({ partner: 'TEST partner bank', free: '1000', others: [] });
+    expect(partnerFreeOf([held('primary', 'USDT', '1000')], 'USDC')).toEqual({
+      partner: 'TEST partner bank',
+      free: null,
+      others: ['USDT'],
+    });
   });
   it('leaves the bank to decide when the read is not in, the money is not at a partner, or the figure is stale', () => {
     expect(partnerFreeOf(undefined, 'USDC')).toBeNull();
@@ -58,6 +62,9 @@ describe('a move in above what the partner reports free (J-derivatives-25 #3, #1
     expect(moveInRefusal('1000.000001', { free: '1000' })).toBe('above');
     expect(moveInRefusal('5000', { free: '1000' })).toBe('above');
     expect(moveInRefusal('1', { free: null })).toBe('unreported');
+    expect(moveInRefusal('1', { free: null, others: [] })).toBe('unreported');
+    // #14284: the partner holds the money in another asset, so the refusal says which and what to do.
+    expect(moveInRefusal('100', { free: null, others: ['USDT'] })).toBe('other_asset');
     expect(moveInRefusal('5000', null)).toBeNull();
   });
 });
