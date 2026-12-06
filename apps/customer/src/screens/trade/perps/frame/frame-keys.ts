@@ -47,9 +47,10 @@ export type Keyed = { back: HTMLElement | null; focusFirst: boolean; first: HTML
  * was a text field (the chart's market search) kept every later press, since a key in a field is the field's, and one
  * whose first control was a menu key (the account panel's ⋮) opened its menu on the next press (issue 13363). Tab goes on
  * from the panel into its controls. The order is each panel's place with its column unscrolled, since moving to the panel
- * below a column's window scrolls that column.
+ * below a column's window scrolls that column. Without Shift, ↑ and ↓ are the row key (`rowKey`).
  */
 export function panelKey(e: KeyboardEvent, room: HTMLElement | null) {
+  if (!e.shiftKey) return rowKey(e, room);
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
   if (!step || !e.shiftKey || e.altKey || !deskKeysOn() || e.metaKey || e.ctrlKey || typing(e.target) || !room) return;
   const panels = [...room.querySelectorAll<HTMLElement>('[data-panel]')]
@@ -67,4 +68,38 @@ export function panelKey(e: KeyboardEvent, room: HTMLElement | null) {
   const next = slot.querySelector<HTMLElement>('section[aria-label]') ?? slot;
   next.tabIndex = -1;
   next.focus();
+}
+
+/** A control that walks its own items with the arrows (a menu, tabs, a radio group, a chip group): its arrows stay its own. */
+const OWN_ARROWS =
+  '[role="menu"], [role="menubar"], [role="listbox"], [role="radiogroup"], [role="tablist"], [role="group"], [role="slider"], [role="spinbutton"], [role="tree"], [role="combobox"]';
+
+/**
+ * The row key (S08's "Select row"): with the focus in a panel whose grid has a picked row (the watchlist), ↑ or ↓ picks
+ * the row before or after it, exactly as a press on that row's own key does, and the focus goes to that key so the next
+ * press goes on from there and a reader hears the row. It steps only among rows of the picked row's kind (a watchlist's
+ * spot pair opens its own desk on a press, so a walk down the list never leaves this desk) and stops at the ends. Through
+ * the desk's one check (`keysBlocked`): not while the person types in a field, with a dialog open or the desk's keys off;
+ * never with Shift (the panel keys), Alt (the layout keys), Ctrl or ⌘ held, nor inside a control that walks its own items
+ * with the arrows. A panel with no picked row keeps its arrows for scrolling.
+ */
+function rowKey(e: KeyboardEvent, room: HTMLElement | null) {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!step || e.shiftKey || e.altKey || !room || keysBlocked(e, document)) return;
+  const at = document.activeElement;
+  const panel = at instanceof HTMLElement && room.contains(at) ? at.closest<HTMLElement>('[data-panel]') : null;
+  if (!panel || at!.closest(OWN_ARROWS)) return;
+  const picked = panel.querySelector<HTMLElement>('[role="grid"] tbody tr[aria-selected="true"]');
+  const grid = picked?.closest('[role="grid"]');
+  if (!picked || !grid) return;
+  const kind = picked.dataset.kind;
+  const rows = [...grid.querySelectorAll<HTMLElement>('tbody tr[aria-selected]')].filter(
+    (row) => (kind === undefined || row.dataset.kind === kind) && row.querySelector('button[aria-pressed]') !== null,
+  );
+  const next = rows[rows.indexOf(picked) + step];
+  e.preventDefault();
+  if (!next) return;
+  const pickKey = next.querySelector<HTMLButtonElement>('button[aria-pressed]')!;
+  pickKey.click();
+  pickKey.focus();
 }

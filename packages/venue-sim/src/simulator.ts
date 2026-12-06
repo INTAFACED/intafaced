@@ -497,6 +497,13 @@ export const TEST_VENUE_ACCOUNT_FEE = '1';
  * venue's adapter declares its own; this TEST value stands in on test stacks only.
  */
 export const TEST_VENUE_AGENT_VALIDITY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
+/**
+ * TEST: how long after its nonce (microseconds on the venue's clock) this venue may still apply a signed action, as
+ * Hyperliquid's two-day nonce window (`PreparedVenueAction.expiresAtMs`). Bytes sent from then are refused unapplied.
+ */
+export const TEST_VENUE_NONCE_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+/** The instant from which bytes signed under `nonce` are never applied here. */
+const nonceExpiresAtMs = (nonce: string) => Math.floor(Number(nonce) / 1000) + TEST_VENUE_NONCE_WINDOW_MS;
 
 export interface SimSwitches {
   venueDown: boolean;
@@ -2192,6 +2199,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       digest: to === 'signed' ? digestOf(typedData) : `unsigned:${nonce}`,
       builderFee,
       preparedAt: this.clock(),
+      expiresAtMs: nonceExpiresAtMs(nonce),
     };
   }
 
@@ -2699,6 +2707,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       // The venue only knows the nonce is used: never a definite refusal (the first action may be the caller's own).
       if (seen.digest !== digest) return { definite: false, reason: 'already_submitted' };
       return seen.outcome;
+    }
+    // Past its nonce window the venue never applies the bytes: refused, nothing applied, the nonce not kept.
+    if (this.clock().getTime() >= nonceExpiresAtMs(prepared.nonce)) {
+      return {
+        definite: true,
+        accepted: false,
+        refusal: { venueId: this.venue.id, code: 'nonce_rejected', detail: "the nonce is outside the venue's window" },
+        asOf: this.clock(),
+      };
     }
 
     // Every signed action the venue receives counts toward the account's day (J-derivatives-29 #9 #10).
