@@ -362,7 +362,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 0.285714286rem;
-  color: var(--lit-text);
+  color: var(--text);
   font-size: 0.785714286rem;
   font-weight: 700;
   pointer-events: none;

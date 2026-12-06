@@ -6,12 +6,12 @@ useDemoNode();
 // Issue 12921, set beside the redesign's workspace picture (shots/ S01 at 1710x985): the chart's Volume word is plain
 // bold text in the main text colour, straight on the panel, with no pill behind it. Measured on S01: the word 38.5 wide
 // with an 8px ascender (about 11px type), white on the #141414 panel with the panel's own grey under it, its first
-// letter in line with the Buy key's start above it. In our colours and font: 11px, 700, --lit-text, no fill.
+// letter in line with the Buy key's start above it. In our colours and font: 11px, 700, --text, no fill.
 const wordOf = (chart) =>
   chart.evaluate((root) => {
     const probe = document.createElement('span');
     root.append(probe);
-    probe.style.color = 'var(--lit-text)';
+    probe.style.color = 'var(--text)';
     const text = getComputedStyle(probe).color;
     probe.remove();
     const word = root.querySelector('[data-testid="perps-chart-volume"] > span');
