@@ -310,6 +310,8 @@ const schema = serviceEnvSchema
        * DEFAULT. Blank: no tier is set, so the key exchange hands the edge no limit and the edge refuses every key call
        * (`edge.limits_unset`), the limits page shows the not-set banner and every limit request refuses
        * `identity.rate_limits_unset`. Parsed at start by `parseRatePolicy`; a value that does not parse stops the service.
+       * A founder may change a tier this names from the console (J-developer-18 #2): the newest saved row in
+       * `api_rate_tier_changes` stands in for that tier's burst and refill (`ratePolicyInForce`); blank stays blank.
        */
       IDENTITY_API_RATE_LIMITS: z.string().optional(),
       /**

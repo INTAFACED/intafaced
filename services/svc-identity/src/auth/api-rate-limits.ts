@@ -21,6 +21,9 @@ import {
   type LimitRequestQueueRow,
   type LimitReviewInput,
   type RateTier,
+  type RateTierAuditEntry,
+  type RateTierDeskOutput,
+  type RateTierSetInput,
   type RateTiersOutput,
 } from '@intafaced/contracts/api-rate-limits';
 import { z } from 'zod';
@@ -40,7 +43,9 @@ export type RateLimitCode =
   | 'identity.limit_grant_invalid'
   | 'identity.limit_review_own'
   | 'identity.rate_grant_ceiling_unset'
-  | 'identity.rate_grant_above_ceiling';
+  | 'identity.rate_grant_above_ceiling'
+  | 'identity.rate_tier_not_set'
+  | 'identity.rate_tier_invalid';
 
 export class RateLimitError extends Error {
   constructor(
@@ -83,21 +88,30 @@ export function parseRatePolicy(raw: string | undefined): RatePolicy | null {
   }
   const ids = parsed.tiers.map((tier) => tier.id);
   if (new Set(ids).size !== ids.length) throw new Error('IDENTITY_API_RATE_LIMITS names a tier twice');
-  const base = parsed.tiers.find((tier) => tier.id === 'base');
-  const sandbox = parsed.tiers.find((tier) => tier.id === 'sandbox');
-  if (base && sandbox && (sandbox.burst > base.burst || sandbox.refillPerMinute > base.refillPerMinute)) {
-    throw new Error('IDENTITY_API_RATE_LIMITS puts the sandbox tier above the base tier');
-  }
-  // The per-user budget is what all of one account's keys spend together, so it is never below one key's tier.
-  const user = parsed.tiers.find((tier) => tier.id === 'user');
-  if (user && base && (user.burst < base.burst || user.refillPerMinute < base.refillPerMinute)) {
-    throw new Error('IDENTITY_API_RATE_LIMITS puts the user budget below the base tier');
-  }
   const ceiling = parsed.grantCeilingPerMinute ?? null;
-  if (ceiling !== null && base && ceiling <= base.refillPerMinute) {
-    throw new Error('IDENTITY_API_RATE_LIMITS grantCeilingPerMinute must be above the base tier refill');
-  }
+  const problem = policyProblem(parsed.tiers, ceiling);
+  if (problem) throw new Error(`IDENTITY_API_RATE_LIMITS ${problem}`);
   return { tiers: parsed.tiers, grantCeilingPerMinute: ceiling };
+}
+
+/**
+ * Why a set of tiers does not hold together, or null when it does: the sandbox tier above the base tier, the per-user
+ * budget (what all of one account's keys spend together) below one key's tier, or the grant ceiling not above base.
+ */
+export function policyProblem(tiers: readonly RateTier[], ceiling: number | null): string | null {
+  const base = tiers.find((tier) => tier.id === 'base');
+  const sandbox = tiers.find((tier) => tier.id === 'sandbox');
+  if (base && sandbox && (sandbox.burst > base.burst || sandbox.refillPerMinute > base.refillPerMinute)) {
+    return 'puts the sandbox tier above the base tier';
+  }
+  const user = tiers.find((tier) => tier.id === 'user');
+  if (user && base && (user.burst < base.burst || user.refillPerMinute < base.refillPerMinute)) {
+    return 'puts the user budget below the base tier';
+  }
+  if (ceiling !== null && base && ceiling <= base.refillPerMinute) {
+    return 'grantCeilingPerMinute must be above the base tier refill';
+  }
+  return null;
 }
 
 /** The published tiers (an empty list while the owner has set none). */
@@ -143,11 +157,15 @@ export function keyBudgetSet(policy: RatePolicy | null, mode: 'live' | 'sandbox'
   return keyRateLimit(policy, { mode, rate_refill_per_minute_granted: null }) !== null;
 }
 
-/** Every exchange answer carries the key's limit (null: none set), read from the same live row the exchange opened. */
-export function installApiKeyRateExchange(auth: AuthService, sql: Sql, policy: RatePolicy | null): void {
+/**
+ * Every exchange answer carries the key's limit (null: none set), read from the same live row the exchange opened, on
+ * the tiers in force (`ratePolicyInForce`: a founder's saved tier applies on the next exchange).
+ */
+export function installApiKeyRateExchange(auth: AuthService, sql: Sql, owner: RatePolicy | null): void {
   const orig = auth.exchangeApiKey.bind(auth);
   auth.exchangeApiKey = async (key: string, requestOrigin?: string | null) => {
     const issued = await orig(key, requestOrigin);
+    const policy = await ratePolicyInForce(sql, owner);
     const rows = await sql<Array<{ mode: string; rate_refill_per_minute_granted: number | null }>>`
       SELECT mode, rate_refill_per_minute_granted FROM api_keys WHERE id = ${issued.keyId} AND key_hash = ${hashToken(key)}
     `;
@@ -409,4 +427,107 @@ export async function reviewLimitRequest(
     `;
     return toRequest(after[0]!);
   }) as Promise<LimitRequest>;
+}
+
+interface TierChangeRow {
+  id: string;
+  tier_id: RateTier['id'];
+  burst: number;
+  refill_per_minute: number;
+  burst_before: number;
+  refill_per_minute_before: number;
+  actor_id: string;
+  reason: string;
+  created_at: Date;
+}
+
+/** Each tier's newest founder-saved value over the owner value's; the owner value alone names which tiers exist. */
+function overlay(owner: RatePolicy, rows: readonly SavedTier[]): RatePolicy {
+  const saved = new Map(rows.map((row) => [row.tier_id, row]));
+  return {
+    tiers: owner.tiers.map((tier) => {
+      const row = saved.get(tier.id);
+      return row ? { id: tier.id, burst: row.burst, refillPerMinute: row.refill_per_minute } : { ...tier };
+    }),
+    grantCeilingPerMinute: owner.grantCeilingPerMinute,
+  };
+}
+
+type SavedTier = Pick<TierChangeRow, 'tier_id' | 'burst' | 'refill_per_minute'>;
+const newestPerTier = (sql: Queryable) => sql<SavedTier[]>`
+  SELECT DISTINCT ON (tier_id) tier_id, burst, refill_per_minute FROM api_rate_tier_changes ORDER BY tier_id, seq DESC
+`;
+
+/**
+ * The tiers in force (J-developer-18 #2): the owner value (`IDENTITY_API_RATE_LIMITS`) with each tier's newest
+ * founder-saved burst and refill in its place. Read from the table on every call, so every replica of identity uses one
+ * saved value. A blank owner value stays blank whatever was saved: every tier refuses `identity.rate_limits_unset`.
+ */
+export async function ratePolicyInForce(sql: Queryable, owner: RatePolicy | null): Promise<RatePolicy | null> {
+  if (!owner) return null;
+  return overlay(owner, await newestPerTier(sql));
+}
+
+function toTierAudit(row: TierChangeRow): RateTierAuditEntry {
+  return {
+    id: row.id,
+    tierId: row.tier_id,
+    actorId: row.actor_id,
+    burstBefore: row.burst_before,
+    refillPerMinuteBefore: row.refill_per_minute_before,
+    burst: row.burst,
+    refillPerMinute: row.refill_per_minute,
+    reason: row.reason,
+    at: row.created_at.toISOString(),
+  };
+}
+
+/** The founders' tier desk: the tiers in force and the newest tier changes, newest first. */
+export async function rateTierDesk(sql: Queryable, owner: RatePolicy | null, now: Date = new Date()): Promise<RateTierDeskOutput> {
+  const policy = await ratePolicyInForce(sql, owner);
+  const audit = await sql<TierChangeRow[]>`
+    SELECT id, tier_id, burst, refill_per_minute, burst_before, refill_per_minute_before, actor_id, reason, created_at
+    FROM api_rate_tier_changes ORDER BY seq DESC LIMIT 100
+  `;
+  return {
+    asOf: now.toISOString(),
+    tiers: policy ? [...policy.tiers] : [],
+    grantCeilingPerMinute: policy?.grantCeilingPerMinute ?? null,
+    audit: audit.map(toTierAudit),
+  };
+}
+
+/**
+ * A founder sets one tier (J-developer-18 #2), in one transaction: the table is locked against another save, the tiers
+ * in force are read, the change must leave them holding together (`policyProblem`), and exactly one row is written,
+ * which is both the value in force and its audit entry. Refused while the owner value is blank, or for a tier it does
+ * not name: a founder adjusts a tier the owner set, never invents one.
+ */
+export async function setRateTier(
+  sql: Sql,
+  owner: RatePolicy | null,
+  actorId: string,
+  input: RateTierSetInput,
+  now: Date = new Date(),
+): Promise<RateTierDeskOutput> {
+  if (!owner) throw new RateLimitError('API rate limits are not set', 'identity.rate_limits_unset');
+  if (!owner.tiers.some((tier) => tier.id === input.tierId)) {
+    throw new RateLimitError('The owner has not set that tier', 'identity.rate_tier_not_set');
+  }
+  await sql.begin(async (t) => {
+    await t`LOCK TABLE api_rate_tier_changes IN SHARE ROW EXCLUSIVE MODE`;
+    const policy = overlay(owner, await newestPerTier(t));
+    const before = policy.tiers.find((tier) => tier.id === input.tierId)!;
+    const next = policy.tiers.map((tier) =>
+      tier.id === input.tierId ? { id: tier.id, burst: input.burst, refillPerMinute: input.refillPerMinute } : tier,
+    );
+    const problem = policyProblem(next, policy.grantCeilingPerMinute);
+    if (problem) throw new RateLimitError(`That tier ${problem}`, 'identity.rate_tier_invalid');
+    await t`
+      INSERT INTO api_rate_tier_changes (tier_id, burst, refill_per_minute, burst_before, refill_per_minute_before, actor_id, reason, created_at)
+      VALUES (${input.tierId}, ${input.burst}, ${input.refillPerMinute}, ${before.burst}, ${before.refillPerMinute}, ${actorId},
+              ${input.reason.trim()}, ${now})
+    `;
+  });
+  return rateTierDesk(sql, owner, now);
 }

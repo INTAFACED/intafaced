@@ -1,0 +1,76 @@
+{
+  "inputs": {
+    "apiRateTierDesk.read": { "sample": "null", "sample-nulls": "null" },
+    "apiRateTierDesk.set": {
+      "sample": "{\"tierId\":\"base\",\"burst\":1,\"refillPerMinute\":1,\"reason\":\"placeholder\"}",
+      "sample-nulls": "{\"tierId\":null,\"burst\":null,\"refillPerMinute\":null,\"reason\":null}"
+    }
+  },
+  "bodies": [
+    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"apiRateTierDesk.read\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"apiRateTierDesk.read\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
+    "{\"error\":{\"message\":\"replay stub: sql\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"path\":\"apiRateTierDesk.read\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"apiRateTierDesk.set\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"Scope \\\"admin:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"apiRateTierDesk.set\",\"requestId\":\"replay-request\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"apiRateTierDesk.set\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"apiRateTierDesk.set\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"apiRateTierDesk.set\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"code\\\": \\\"invalid_value\\\",\\n    \\\"values\\\": [\\n      \\\"base\\\",\\n      \\\"sandbox\\\",\\n      \\\"user\\\"\\n    ],\\n    \\\"path\\\": [\\n      \\\"tierId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid option: expected one of \\\\\\\"base\\\\\\\"|\\\\\\\"sandbox\\\\\\\"|\\\\\\\"user\\\\\\\"\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"burst\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"refillPerMinute\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"apiRateTierDesk.set\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"API rate limits are not set yet, so no limit can be asked for or granted. [identity.rate_limits_unset]\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"apiRateTierDesk.set\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"identity.rate_limits_unset\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"code\\\": \\\"invalid_value\\\",\\n    \\\"values\\\": [\\n      \\\"base\\\",\\n      \\\"sandbox\\\",\\n      \\\"user\\\"\\n    ],\\n    \\\"path\\\": [\\n      \\\"tierId\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid option: expected one of \\\\\\\"base\\\\\\\"|\\\\\\\"sandbox\\\\\\\"|\\\\\\\"user\\\\\\\"\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"burst\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"number\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"refillPerMinute\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected number, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"apiRateTierDesk.set\",\"requestId\":\"replay-request\"}}}"
+  ],
+  "answers": {
+    "apiRateTierDesk.read": {
+      "absent anon": [401, 0],
+      "absent no-scope": [403, 1],
+      "absent all": [500, 2],
+      "absent all-US": [500, 2],
+      "null anon": [401, 0],
+      "null no-scope": [403, 1],
+      "null all": [500, 2],
+      "null all-US": [500, 2],
+      "wrong-type anon": [401, 0],
+      "wrong-type no-scope": [403, 1],
+      "wrong-type all": [500, 2],
+      "wrong-type all-US": [500, 2],
+      "empty anon": [401, 0],
+      "empty no-scope": [403, 1],
+      "empty all": [500, 2],
+      "empty all-US": [500, 2],
+      "sample anon": [401, 0],
+      "sample no-scope": [403, 1],
+      "sample all": [500, 2],
+      "sample all-US": [500, 2],
+      "sample-nulls anon": [401, 0],
+      "sample-nulls no-scope": [403, 1],
+      "sample-nulls all": [500, 2],
+      "sample-nulls all-US": [500, 2]
+    },
+    "apiRateTierDesk.set": {
+      "absent anon": [401, 3],
+      "absent no-scope": [403, 4],
+      "absent all": [400, 5],
+      "absent all-US": [400, 5],
+      "null anon": [401, 3],
+      "null no-scope": [403, 4],
+      "null all": [400, 6],
+      "null all-US": [400, 6],
+      "wrong-type anon": [401, 3],
+      "wrong-type no-scope": [403, 4],
+      "wrong-type all": [400, 7],
+      "wrong-type all-US": [400, 7],
+      "empty anon": [401, 3],
+      "empty no-scope": [403, 4],
+      "empty all": [400, 8],
+      "empty all-US": [400, 8],
+      "sample anon": [401, 3],
+      "sample no-scope": [403, 4],
+      "sample all": [412, 9],
+      "sample all-US": [412, 9],
+      "sample-nulls anon": [401, 3],
+      "sample-nulls no-scope": [403, 4],
+      "sample-nulls all": [400, 10],
+      "sample-nulls all-US": [400, 10]
+    }
+  }
+}

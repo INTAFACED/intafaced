@@ -1204,6 +1204,8 @@ import { IDENTITY_API_LIMIT_DESK_QUEUE, IDENTITY_API_LIMIT_DESK_REVIEW } from '.
 
 import { IDENTITY_API_LIMIT_REQUESTS_LIST_MINE, IDENTITY_API_LIMIT_REQUESTS_CREATE } from './identity-api-limit-requests-procedures.js';
 
+import { IDENTITY_API_RATE_TIER_DESK_READ, IDENTITY_API_RATE_TIER_DESK_SET } from './identity-api-rate-tier-desk-procedures.js';
+
 import { IDENTITY_API_RATE_TIERS } from './identity-api-rate-tiers-procedures.js';
 
 import { IDENTITY_API_VERSION_GET, IDENTITY_API_VERSION_SET } from './identity-api-version-procedures.js';
@@ -4140,6 +4142,11 @@ const part_identity_api_limit_requests_procedures: readonly ProcedureRecord[] = 
   IDENTITY_API_LIMIT_REQUESTS_CREATE,
 ];
 
+const part_identity_api_rate_tier_desk_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_API_RATE_TIER_DESK_READ,
+  IDENTITY_API_RATE_TIER_DESK_SET,
+];
+
 const part_identity_api_rate_tiers_procedures: readonly ProcedureRecord[] = [IDENTITY_API_RATE_TIERS];
 
 const part_identity_api_version_procedures: readonly ProcedureRecord[] = [IDENTITY_API_VERSION_GET, IDENTITY_API_VERSION_SET];
@@ -6077,6 +6084,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_api_keys_procedures,
   ...part_identity_api_limit_desk_procedures,
   ...part_identity_api_limit_requests_procedures,
+  ...part_identity_api_rate_tier_desk_procedures,
   ...part_identity_api_rate_tiers_procedures,
   ...part_identity_api_version_procedures,
   ...part_identity_approval_policy_procedures,

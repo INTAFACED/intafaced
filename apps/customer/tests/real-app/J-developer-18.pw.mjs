@@ -12,10 +12,11 @@ import { bodyRows, numberIn, tableIn } from './tables.mjs';
 // J-developer-18, in the running app (docs/roadmap/journeys.json): a founder sets the platform's API rules and tells developers.
 // Starts signed in to the founder console as a founder (the stack's LOCAL TEST founder pair). Ends with rate-limit tiers,
 // a breaking-change notice and an incident live, and a limit request granted. Moves no money. Tests titled
-// "J-developer-18 #<n>" prove a whole step. #1 and #2 wait for the founders' limits view (/identity-ops/limits), which is
-// not built: their tests are titled "J-developer-18 part of #<n> (not built: ...)", so they run and fail on the missing
-// room without claiming the step (journey-verdict.mjs STEP_TITLE); each takes its "#<n>" title when the view lands: a failing step outside the
-// baseline turns main's full run red.
+// "J-developer-18 #<n>" prove a whole step. #1 waits for one count of a key's calls that every edge replica shares: the
+// edge counts in each replica's own memory and holds no datastore by design (services/svc-edge/src/rate-bucket.ts), and
+// the founders' limits view says so. Its test is titled "J-developer-18 part of #1 (not built: ...)", so it runs and
+// fails on that line without claiming the step (journey-verdict.mjs STEP_TITLE); it takes its "#1" title when the shared
+// counter lands: a failing step outside the baseline turns main's full run red.
 //
 // The tiers are the stack's labelled TEST owner values (tooling/profiles/test-owner-values/identity.json); "with a blank
 // rate" is seen by restarting identity with them blank (LOCAL_STACK_IDENTITY_RATE_LIMITS=off) and putting them back.
@@ -27,8 +28,8 @@ const PATH = '/api/v1/account/balance';
 /** A room that is not built yet fails at once rather than spending the shard's time limit. */
 const UNBUILT_MS = 15_000;
 
-// Not serial: each step makes what it needs (the customer and their key on first use), so a step that fails (#1 and #2
-// until the founders' limits view is built) leaves the steps after it to run and be judged on their own.
+// Not serial: each step makes what it needs (the customer and their key on first use), so a step that fails (#1 until
+// the shared counter is built) leaves the steps after it to run and be judged on their own.
 
 /** Founder `key`'s console page (signed in once per file by the `founders` fixture), opened on `path`. */
 async function founderOn(founders, path, key = 'a') {
@@ -65,7 +66,7 @@ test.afterAll(async () => {
   await holder?.page.context().close();
 });
 
-test(`${J} part of #1 (not built: the founders' limits view) opens the limits view: the tiers, per-route cost and a shared counter across replicas; with a blank rate, every call returns the limits-unset code`, async ({
+test(`${J} part of #1 (not built: a counter shared across edge replicas) opens the limits view: the tiers, per-route cost and a shared counter across replicas; with a blank rate, every call returns the limits-unset code`, async ({
   browser,
   founders,
   stepPicture,
@@ -105,10 +106,7 @@ test(`${J} part of #1 (not built: the founders' limits view) opens the limits vi
   });
 });
 
-test(`${J} part of #2 (not built: the founders' limits view) sets a base tier: the tiers saved with an audit entry`, async ({
-  founders,
-  stepPicture,
-}) => {
+test(`${J} #2 sets a base tier: the tiers saved with an audit entry`, async ({ founders, stepPicture }) => {
   test.setTimeout(240_000);
   const ops = await founderOn(founders, '/identity-ops/limits');
   const form = ops.getByRole('form', { name: 'Set a tier', exact: true });
