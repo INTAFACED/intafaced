@@ -72,6 +72,10 @@ const ROLE_SAMPLE: Record<TypeRole, string> = {
   body: 'Bitcoin, Ether and more, paid from your USDT or USDC balance.',
   label: 'Est. total value',
   micro: 'TEST · ref 4F2A',
+  pane: 'Perp account',
+  caption: 'Account overview',
+  readout: 'TEST · O 57,638.2 H 57,702.0',
+  notice: 'No open positions',
 };
 
 export function TypeRoles() {

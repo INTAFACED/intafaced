@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Popover, PopoverContent, PopoverTrigger } from './deps';
+import { Button, Field, Popover, PopoverContent, PopoverTrigger } from './deps';
 import { templateRefusal, templatesCopy } from './templates-copy';
 import { CHART_TEMPLATE_NAME_MAX, findTemplate, saveTemplate, useChartTemplates, type ChartTemplate } from './templates';
 import type { StudyStore } from './studies/model';
@@ -73,9 +73,9 @@ export function TemplatesMenu({
           ) : record.status === 'failed' ? (
             <p className="cw-templates-note">
               {t('Templates failed')}{' '}
-              <button type="button" className="cw-templates-link" onClick={record.reload}>
+              <Button tone="bare" type="button" className="cw-templates-link" onClick={record.reload}>
                 {t('Try again')}
-              </button>
+              </Button>
             </p>
           ) : (
             <>
@@ -84,7 +84,8 @@ export function TemplatesMenu({
               ) : (
                 <div role="menu" aria-label={t('Chart templates')} className="cw-templates-list">
                   {record.value.templates.map((template) => (
-                    <button
+                    <Button
+                      tone="bare"
                       key={template.id}
                       type="button"
                       role="menuitem"
@@ -101,7 +102,7 @@ export function TemplatesMenu({
                           {t('Template drawings', { count: template.drawings.items.length, symbol: template.drawings.symbol })}
                         </span>
                       ) : null}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               )}
@@ -111,33 +112,32 @@ export function TemplatesMenu({
                     <div role="alertdialog" aria-label={t('Replace title', { name: form.name.trim() })} className="cw-templates-form">
                       <p>{t('Replace body', { name: form.name.trim() })}</p>
                       <div className="cw-templates-actions">
-                        <button type="button" disabled={busy} onClick={() => void submit(true)}>
+                        <Button tone="bare" type="button" disabled={busy} onClick={() => void submit(true)}>
                           {t('Replace')}
-                        </button>
-                        <button type="button" onClick={() => setForm({ ...form, replacing: false })}>
+                        </Button>
+                        <Button tone="bare" type="button" onClick={() => setForm({ ...form, replacing: false })}>
                           {t('Cancel')}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
                     <form onSubmit={onSubmit} className="cw-templates-form">
-                      <label className="cw-templates-field">
-                        {t('Template name')}
-                        <input
-                          value={form.name}
-                          maxLength={CHART_TEMPLATE_NAME_MAX}
-                          autoFocus
-                          onChange={(event) => setForm({ ...form, name: event.target.value, problem: null })}
-                        />
-                      </label>
+                      <Field
+                        className="cw-templates-field"
+                        label={t('Template name')}
+                        value={form.name}
+                        maxLength={CHART_TEMPLATE_NAME_MAX}
+                        autoFocus
+                        onChange={(event) => setForm({ ...form, name: event.target.value, problem: null })}
+                      />
                       <p className="cw-templates-note">{t('What it keeps')}</p>
                       <div className="cw-templates-actions">
-                        <button type="submit" disabled={busy}>
+                        <Button tone="bare" type="submit" disabled={busy}>
                           {t('Save template')}
-                        </button>
-                        <button type="button" onClick={() => setForm(null)}>
+                        </Button>
+                        <Button tone="bare" type="button" onClick={() => setForm(null)}>
                           {t('Cancel')}
-                        </button>
+                        </Button>
                       </div>
                     </form>
                   )}
@@ -149,9 +149,9 @@ export function TemplatesMenu({
                 </div>
               ) : (
                 <div className="cw-templates-actions">
-                  <button type="button" onClick={() => setForm({ name: '', replacing: false, problem: null })}>
+                  <Button tone="bare" type="button" onClick={() => setForm({ name: '', replacing: false, problem: null })}>
                     {t('Save as template')}
-                  </button>
+                  </Button>
                 </div>
               )}
             </>

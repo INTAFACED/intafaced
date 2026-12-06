@@ -245,12 +245,11 @@ export function App() {
     // A signed-in person reading help, status, notices, fees or the developer pages keeps the app header.
     <Shell door={undefined} path={path}>
       {ribbon}
+      {/* The public frame carries its own element base (shared/styles.css), so no older wrapper (issue 13990). */}
       <RoomBoundary key={path}>
-        <div className="legacy-room">
-          <Suspense fallback={fallback}>
-            <PublicRoutes path={path} SharedResult={SharedResultRoute} framed />
-          </Suspense>
-        </div>
+        <Suspense fallback={fallback}>
+          <PublicRoutes path={path} SharedResult={SharedResultRoute} framed />
+        </Suspense>
       </RoomBoundary>
     </Shell>
   ) : room?.area === 'public' || guestRequest ? (

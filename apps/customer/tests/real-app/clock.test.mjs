@@ -20,6 +20,13 @@ describe('dayTurnWait', () => {
     expect(dayStart(resumed + need)).toBe(dayStart(resumed));
   });
 
+  it('waits a file whose losses must stay in one day past midnight (J-derivatives-35 #2 at 23:59:44Z, run 47449594813, #13625)', () => {
+    const at = Date.parse('2026-12-04T23:59:44.499Z');
+    const resumed = at + dayTurnWait(at, need);
+    expect(dayStart(resumed)).toBe(Date.parse('2026-12-05T00:00:00Z'));
+    expect(dayStart(resumed + need)).toBe(dayStart(resumed));
+  });
+
   it('never waits longer than the window plus the settle, and accepts a Date', () => {
     const at = new Date(Date.parse('2026-11-28T00:00:00Z') - 1);
     const wait = dayTurnWait(at, need);

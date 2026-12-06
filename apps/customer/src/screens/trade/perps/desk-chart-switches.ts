@@ -8,9 +8,15 @@
 import { useMemo } from 'react';
 import { useSession } from '../../../features/session/session';
 import { DEFAULT_CHART_SETTINGS, readDeviceChartSettings, type ChartSettings } from '../../charts/chart-settings';
-import { chartSwitchesOf, withChartSwitches } from './desk-chart-record';
+import {
+  chartSwitchesOf,
+  intervalFavouritesOf,
+  withChartSwitches,
+  withIntervalFavourite,
+  type DeskChartInterval,
+} from './desk-chart-record';
 import { chartLookOf, withChartLook, withoutChartLook, type ChartLook } from '../../charts/chart-look';
-import { useDeskSettingsRecord, withoutOrderDefaults, type DeskSettingsValue } from './desk-settings';
+import { keptSettings, useDeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
 
 export type ChartSwitch = keyof ChartSettings;
 
@@ -24,15 +30,12 @@ export function useDeskChartSwitches() {
     record,
     switches,
     look,
+    /** The favourite intervals, kept with the account (signed out, on this device), and the write making one a favourite or not. */
+    favourites: intervalFavouritesOf(keptSettings(record)),
+    setFavourite: (interval: DeskChartInterval, on: boolean) => change((value) => withIntervalFavourite(value, interval, on)),
     setLook: (patch: Parameters<typeof withChartLook>[1]) => change((value) => withChartLook(value, patch)),
     resetPage: (keys: readonly ChartSwitch[], lookKeys: readonly (keyof ChartLook)[]) =>
       change((value) => withDefaults(value, device, keys, lookKeys)),
-    /**
-     * Reset settings: these chart settings back to their defaults and every order default forgotten, in one write. The
-     * chart's interval, indicators, comparisons and drawings are kept: the chart holds them, not the settings pages.
-     */
-    resetSettings: (keys: readonly ChartSwitch[], lookKeys: readonly (keyof ChartLook)[]) =>
-      change((value) => withDefaults(withoutOrderDefaults(value), device, keys, lookKeys)),
     set: (key: ChartSwitch, on: boolean) => change((value) => withChartSwitches(value, { ...chartSwitchesOf(value, device), [key]: on })),
     reset: (keys: readonly ChartSwitch[]) =>
       change((value) => {
