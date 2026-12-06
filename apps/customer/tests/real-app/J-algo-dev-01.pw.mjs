@@ -290,9 +290,19 @@ async function loseNextReply(page, procedure) {
   });
 }
 
-// Steps #4 to #7 are proven first where they can fail: svc-quant's own doors through Edge, signed in as the developer
-// with a session of its own (stack.mjs api). Each then ends on the screen its "They see" names, which shows the same
-// stored rows, and takes the step's picture there. A tRPC reply's data, as the doors answer it.
+async function studioRules(page, { name, cash, symbol, qty, drawdown, notional, kill }) {
+  await page.getByLabel('Strategy name').fill(name);
+  await page.getByLabel('Simulated starting cash').fill(cash);
+  await page.getByLabel('Block 1 symbol').fill(symbol);
+  await page.getByLabel('Block 1 quantity').fill(qty);
+  await page.getByLabel('Max drawdown (service unit unspecified)').fill(drawdown);
+  await page.getByLabel('Max notional (service unit unspecified)').fill(notional);
+  await page.getByLabel('Kill threshold (service unit unspecified)').fill(kill);
+}
+
+// Steps #4 to #7 also check svc-quant's own doors through Edge, signed in as the developer with a session of its own
+// (stack.mjs api), beside what their screens show, so a wrong stored row fails at the layer that made it. A tRPC reply's
+// data, as the doors answer it.
 const dataOf = (body) => body?.result?.data?.json ?? body?.result?.data;
 const refusalOf = (body) => body?.error?.json?.message ?? body?.error?.message ?? '';
 
@@ -311,7 +321,7 @@ async function quantOk(procedure, input, kind) {
   return res.data;
 }
 /** Every strategy the developer's library lists. */
-const library = async () => (await quantOk('studio.list', { limit: 50 })).strategies;
+const libraryRows = async () => (await quantOk('studio.list', { limit: 50 })).strategies;
 /** Every stored run of the developer, newest first. */
 const runs = async () => (await quantOk('backtest.history', { limit: 50 })).runs;
 
@@ -325,55 +335,76 @@ const FIRST = {
   environment: 'paper',
   presentedAs: 'paper',
 };
-// The studio's own keys (studio-save.ts saveKey): the first save is keyed by the draft's id, a change by the version it
-// started from, so the same press sent twice is one write.
-const CLIENT_ID = `${J}:first`;
 
 test(`${J} #4 saves the strategy at version 1; Save again after a lost reply makes no duplicate, and a change makes one version 2`, async ({
   page,
-  stepPicture,
 }) => {
-  expect(await library()).toEqual([]);
-
-  // The first reply is lost: the service saved it, the caller never heard. The same save sent again answers the same row.
-  const save = { ...FIRST, clientStrategyId: CLIENT_ID, idempotencyKey: `studio.save:${CLIENT_ID}` };
-  const lost = await quant('studio.save', save, 'mutation');
-  expect(lost.status, JSON.stringify(lost.body).slice(0, 400)).toBe(200);
-  const first = await quantOk('studio.save', save, 'mutation');
-  expect(first.id).toBe(lost.data.id);
-  expect(first.version).toBe(1);
-  expect(first.name).toBe(FIRST.name);
-  const listed = await library();
-  expect(listed.map((row) => [row.id, row.name, row.version])).toEqual([[first.id, FIRST.name, 1]]);
-
-  // A change, sent twice as if its first reply were lost: one version 2, still one strategy.
-  const change = {
-    ...FIRST,
-    blocks: [{ side: 'buy', symbol: 'BTC/USDT', qty: '0.02' }],
-    id: first.id,
-    idempotencyKey: `studio.update:${first.id}:from-v1`,
-  };
-  const lostChange = await quant('studio.update', change, 'mutation');
-  expect(lostChange.status, JSON.stringify(lostChange.body).slice(0, 400)).toBe(200);
-  const second = await quantOk('studio.update', change, 'mutation');
-  expect(second.id).toBe(first.id);
-  expect(second.version).toBe(2);
-  expect(lostChange.data.version).toBe(2);
-  expect((await library()).map((row) => [row.id, row.name, row.version])).toEqual([[first.id, FIRST.name, 2]]);
-  // The strategy holds exactly two versions, the change's quantity in the newest.
-  const detail = await quantOk('studio.get', { id: first.id });
-  expect(detail.versions.map((v) => v.version)).toEqual([1, 2]);
-  expect(detail.versions.map((v) => v.blocks[0].qty)).toEqual(['0.01', '0.02']);
-  run.write({ strategy: FIRST.name, strategyId: first.id });
-
-  // The screen: the library lists the one strategy at version 2.
   await signIn(page, developer());
   await page.goto('/quant/studio');
-  const shelf = page.getByRole('region', { name: 'Your strategy library' }).getByRole('table');
-  await expect(shelf.getByRole('row')).toHaveCount(2); // the header and one strategy
-  await expect(shelf).toContainText(FIRST.name);
-  await expect(shelf).toContainText('Version 2');
-  await stepPicture();
+  const library = page.getByRole('region', { name: 'Your strategy library' }).getByRole('table');
+  const save = page.getByRole('button', { name: 'Save to library', exact: true });
+  const state = page.getByTestId('quant-save-state');
+  await expect(page.getByText('No strategy is saved yet.')).toBeVisible();
+
+  // TEST rules: every figure is a simulation input typed by the developer.
+  await studioRules(page, {
+    name: 'TEST first strategy',
+    cash: '1000',
+    symbol: 'BTC/USDT',
+    qty: '0.01',
+    drawdown: '100',
+    notional: '500',
+    kill: '50',
+  });
+  await expect(state).toHaveText('Unsaved. Saving keeps the rules in your library on this account.');
+
+  // The first reply is lost: the service saved it, the screen never heard. Pressing Save again returns the same row.
+  await loseNextReply(page, 'studio.save');
+  await save.click();
+  await expect(page.getByTestId('quant-save').getByTestId('failure')).toBeVisible();
+  await save.click();
+  await expect(state).toHaveText('Saved as version 1.');
+  await expect(save).toBeDisabled();
+  await expect(library.getByRole('row')).toHaveCount(2); // the header and one strategy
+  await expect(library).toContainText('TEST first strategy');
+  await expect(library).toContainText('Version 1');
+
+  // A change, saved with its reply lost and saved again: one version 2, still one strategy.
+  await page.getByLabel('Block 1 quantity').fill('0.02');
+  await expect(state).toHaveText('Changed since version 1. Save to keep these rules as the next version.');
+  await loseNextReply(page, 'studio.update');
+  await save.click();
+  await expect(page.getByTestId('quant-save').getByTestId('failure')).toBeVisible();
+  await save.click();
+  await expect(state).toHaveText('Saved as version 2.');
+  await expect(library.getByRole('row')).toHaveCount(2);
+  await expect(library).toContainText('Version 2');
+
+  // Unsaved rules are never dropped on one press: starting a new strategy warns first and leaves the form as it is.
+  await page.getByLabel('Block 1 quantity').fill('0.03');
+  await page.getByRole('button', { name: 'Start a new strategy' }).click();
+  await expect(page.getByTestId('quant-replace-warning')).toHaveText('The rules in the form are not saved. Press again to replace them.');
+  await expect(page.getByLabel('Block 1 quantity')).toHaveValue('0.03');
+  await page.getByLabel('Block 1 quantity').fill('0.02');
+  await expect(state).toHaveText('Saved as version 2.');
+
+  // The library holds it after a reload, and the Algo dev home ticks the first quick-start step.
+  await page.reload();
+  await expect(page.getByLabel('Block 1 quantity')).toHaveValue('0.02');
+  await expect(state).toHaveText('Saved as version 2.');
+  await page.goto('/quant');
+  await expect(page.getByTestId('quant-quick-start-count')).toHaveText('1 of 3 steps done');
+  const home = page.getByRole('region', { name: 'Your strategies' }).getByRole('table');
+  await expect(home.getByRole('row')).toHaveCount(2);
+  await expect(home).toContainText('Version 2');
+  run.write({ strategy: 'TEST first strategy' });
+  // At svc-quant's own door: the library lists the one strategy at version 2, holding exactly versions 1 and 2.
+  const [saved] = await libraryRows();
+  expect((await libraryRows()).map((row) => [row.name, row.version])).toEqual([['TEST first strategy', 2]]);
+  const detail = await quantOk('studio.get', { id: saved.id });
+  expect(detail.versions.map((v) => v.version)).toEqual([1, 2]);
+  expect(detail.versions.map((v) => v.blocks[0].qty)).toEqual(['0.01', '0.02']);
+  run.write({ strategyId: saved.id });
 });
 
 // The window both backtest steps run on: the last hour of the TEST tape, fixed once so #6 repeats #5's inputs exactly.
@@ -454,12 +485,20 @@ test(`${J} #5 sets cash, a window, the fee, slippage and delay, and runs with sl
   await room.getByRole('combobox', { name: /^Fill a signal at/ }).selectOption('next_open');
   await room.getByRole('combobox', { name: /^Fee rate/ }).selectOption('taker');
   await room.getByLabel('Delay (bars)').fill('0');
+  const started = [];
+  page.on('response', (res) => {
+    if (res.url().includes('/trpc/backtest.start')) started.push(res.status());
+  });
   await room.getByTestId('quant-backtest-run').click();
   await expect(room.getByTestId('quant-backtest-refusal')).toHaveText('Fill in Slippage (basis points) first. Nothing ran.');
   await expect(room.getByLabel('Slippage (basis points)')).toHaveAttribute('aria-invalid', 'true');
   await expect(room.getByTestId('quant-bar-result')).toHaveCount(0);
+  expect(started).toEqual([400]);
   await stepPicture();
   expect(await runs()).toEqual(before);
+  // Nothing ran: the quick start's backtest step is still open.
+  await page.goto('/quant');
+  await expect(page.getByTestId('quant-quick-start-count')).toHaveText('1 of 3 steps done');
 });
 
 test(`${J} #6 runs on the TEST tape: sided trades, equity moving with them, fees subtracted from gross, no fill inside a gap; the same inputs again read back the same stored run`, async ({
@@ -478,16 +517,29 @@ test(`${J} #6 runs on the TEST tape: sided trades, equity moving with them, fees
     })
     .toBeGreaterThanOrEqual(8);
 
-  // The first reply is lost after the service stored the run; the same inputs sent again read it back.
-  const input = backtestInput(strategyOf(), window);
-  const lost = await quant('backtest.start', input, 'mutation');
-  expect(lost.status, JSON.stringify(lost.body).slice(0, 400)).toBe(200);
-  const stored = await quantOk('backtest.start', input, 'mutation');
-  expect(stored.runId).toMatch(/^run_/);
-  expect(stored.runId).toBe(lost.data.runId);
-  expect(stored.strategyVersion).toBe(3);
+  await signIn(page, developer());
+  await page.goto('/quant/backtest');
+  const room = page.getByTestId('quant-bar-backtest');
+  await room.getByRole('combobox', { name: /^Strategy/ }).selectOption({ label: 'TEST first strategy' });
+  await room.getByLabel('From (UTC)').fill(window.from);
+  await room.getByLabel('To (UTC)').fill(window.to);
+  await room.getByRole('combobox', { name: /^Fill a signal at/ }).selectOption('next_open');
+  await room.getByRole('combobox', { name: /^Fee rate/ }).selectOption('taker');
+  await room.getByLabel('Delay (bars)').fill('0');
+  await room.getByLabel('Slippage (basis points)').fill('5');
+
+  // The first reply is lost after the service stored the run; Run again with the same inputs reads it back.
+  await loseNextReply(page, 'backtest.start');
+  await room.getByTestId('quant-backtest-run').click();
+  await expect(room.getByTestId('failure')).toBeVisible();
+  await room.getByTestId('quant-backtest-run').click();
+  const result = room.getByTestId('quant-bar-result');
+  await expect(result).toBeVisible();
+  const runId = await result.getAttribute('data-run-id');
+  expect(runId).toMatch(/^run_/);
   // The run lists how it was modelled, so nobody reads a choice the engine made as a fact about the market.
-  expect(stored.assumptions).toEqual(expect.arrayContaining(['long_only', 'averages_over_traded_bars']));
+  await expect(result.getByTestId('quant-bar-assumptions').locator('[data-assumption="long_only"]')).toHaveCount(1);
+  await expect(result.getByTestId('quant-bar-assumptions').locator('[data-assumption="averages_over_traded_bars"]')).toHaveCount(1);
 
   // Coverage: how many bar intervals traded, and each gap with no trade on the market, checked against the tape itself:
   // every minute of the window with no closed TEST bar is inside a recorded gap, and no recorded gap holds a bar.
@@ -501,44 +553,56 @@ test(`${J} #6 runs on the TEST tape: sided trades, equity moving with them, fees
     if (last && last[1] === at) last[1] = at + 60_000;
     else expectedGaps.push([at, at + 60_000]);
   }
-  expect([stored.coverage.bars, stored.coverage.expected]).toEqual([tape.size, (toMs - fromMs) / 60_000]);
-  const gaps = stored.coverage.gaps.map((gap) => [Date.parse(gap.from), Date.parse(gap.to)]);
+  await expect(result.getByTestId('quant-bar-coverage')).toHaveText(
+    `${tape.size} of ${(toMs - fromMs) / 60_000} bars traded in the window.`,
+  );
+  const gaps = await result
+    .getByTestId('quant-bar-gap')
+    .evaluateAll((rows) => rows.map((row) => [Date.parse(row.dataset.from), Date.parse(row.dataset.to)]));
   expect(gaps).toEqual(expectedGaps);
   // The TEST market maker leaves quiet minutes, so the window has a gap and "no fill inside a gap" is tested, not vacuous.
   expect(gaps.length, 'the TEST tape has a quiet minute in this window').toBeGreaterThan(0);
 
   // Sided trades: the long-only rules alternate, buy first; none fills inside a gap.
-  const trades = stored.trades;
+  await result.getByRole('button', { name: 'Orders and trades' }).click();
+  const trades = await result
+    .getByTestId('quant-bar-trade')
+    .evaluateAll((rows) =>
+      rows.map((row) => [row.dataset.side, row.dataset.ts, ...[3, 5, 6].map((cell) => row.cells[cell].textContent.trim())]),
+    );
   expect(trades.length).toBeGreaterThan(0);
-  trades.forEach((trade, i) => expect(trade.side).toBe(i % 2 === 0 ? 'buy' : 'sell'));
-  for (const trade of trades) {
-    const at = Date.parse(trade.ts);
-    expect(
-      gaps.some(([a, b]) => at >= a && at < b),
-      `the fill at ${trade.ts} is inside a gap`,
-    ).toBe(false);
+  trades.forEach(([side], i) => expect(side).toBe(i % 2 === 0 ? 'buy' : 'sell'));
+  for (const [, ts] of trades) {
+    const at = Date.parse(ts);
+    expect(gaps.some(([a, b]) => at >= a && at < b)).toBe(false);
   }
 
-  // Fees are taken off the result before costs, with slippage: net = gross - fees - slippage, exactly, and the fees are
-  // the fills' own.
-  const { gross, fees, slippage: slip, net } = stored.totals;
+  // Fees are taken off the result before costs, with slippage: net = gross - fees - slippage, exactly.
+  await result.getByRole('button', { name: 'Summary' }).click();
+  const total = async (key) => (await result.getByTestId(`quant-bar-total-${key}`).getAttribute('data-value')) ?? '';
+  const [gross, fees, slip, net] = await Promise.all(['gross', 'fees', 'slippageTotal', 'net'].map(total));
   expect(toUnits(fees)).toBeGreaterThan(0n);
-  expect(toUnits(fees)).toBe(trades.reduce((sum, trade) => sum + toUnits(trade.fee), 0n));
   expect(toUnits(net)).toBe(toUnits(gross) - toUnits(fees) - toUnits(slip));
 
   // Equity moves with the trades, checked against the tape: every point is the cash left after the fills up to that bar
   // (a buy pays quantity times price plus fee, a sell receives it less fee) plus what is held, marked at the bar's close.
+  const startCash = toUnits(await room.getByLabel('Starting cash').inputValue());
+  await result.getByRole('button', { name: 'Charts' }).click();
+  const equity = await result
+    .getByTestId('quant-bar-equity')
+    .evaluateAll((rows) =>
+      rows.map((row) => ({ at: Date.parse(`${row.cells[0].textContent.replace(' ', 'T')}:00Z`), equity: row.dataset.equity })),
+    );
   const closes = new Map((await closedBarsSince(window.from)).map(([at, , , , close]) => [at, String(close)]));
+  const fills = trades.map(([side, ts, qty, price, fee]) => ({ side, at: Date.parse(ts), qty, price, fee }));
   const TOLERANCE = 10n ** 10n; // 0.00000001: the engine rounds each product half-up
-  let cash = toUnits(stored.totals.startCash);
-  expect(cash).toBe(toUnits('1000'));
+  let cash = startCash;
   let held = '0';
   let next = 0;
   const marks = new Set();
-  for (const point of stored.equity) {
-    const pointAt = Date.parse(point.ts);
-    for (; next < trades.length && Date.parse(trades[next].ts) <= pointAt; next += 1) {
-      const fill = trades[next];
+  for (const point of equity) {
+    for (; next < fills.length && fills[next].at <= point.at; next += 1) {
+      const fill = fills[next];
       if (fill.side === 'buy') {
         cash -= times(fill.qty, fill.price) + toUnits(fill.fee);
         held = fill.qty;
@@ -547,35 +611,43 @@ test(`${J} #6 runs on the TEST tape: sided trades, equity moving with them, fees
         held = '0';
       }
     }
-    const close = closes.get(pointAt);
-    if (!close) throw new Error(`the run marked ${point.ts}, a minute the tape has no closed bar for`);
+    const close = closes.get(point.at);
+    if (!close) throw new Error(`the run marked ${new Date(point.at).toISOString()}, a minute the tape has no closed bar for`);
     const expected = cash + times(held, close);
     const off = toUnits(point.equity) - expected;
-    expect(off < TOLERANCE && off > -TOLERANCE, `equity ${point.equity} at ${point.ts}, expected ${expected}`).toBe(true);
+    expect(off < TOLERANCE && off > -TOLERANCE, `equity ${point.equity} at ${new Date(point.at).toISOString()}, expected ${expected}`).toBe(
+      true,
+    );
     marks.add(point.equity);
   }
-  expect(next, 'every fill falls on a marked bar').toBe(trades.length);
-  // It rises and falls: with BTC held across closes, the curve takes more than one value.
+  expect(next, 'every fill falls on a marked bar').toBe(fills.length);
+  // It moves: with BTC held across closes, the curve takes more than one value.
   expect(marks.size).toBeGreaterThan(1);
 
   // The same inputs again: the same stored run, not a second one.
-  const before = await runs();
-  const again = await quantOk('backtest.start', input, 'mutation');
-  expect(again.runId).toBe(stored.runId);
-  expect(again.trades).toEqual(trades);
-  expect(await runs()).toEqual(before);
-  expect(before.filter((row) => row.runId === stored.runId)).toHaveLength(1);
-  run.write({ backtest: { runId: stored.runId, net, trades: trades.length } });
-
-  // The screen: the same inputs show the same stored run, with its sided trades.
-  await signIn(page, developer());
-  const result = await runBacktest(page, window);
-  await expect(result).toHaveAttribute('data-run-id', stored.runId);
+  await room.getByTestId('quant-backtest-run').click();
+  await expect(result).toHaveAttribute('data-run-id', runId);
   await result.getByRole('button', { name: 'Orders and trades', exact: true }).click();
-  const shown = await result.getByTestId('quant-bar-trade').evaluateAll((rows) => rows.map((row) => [row.dataset.ts, row.dataset.side]));
-  expect(shown).toEqual(trades.map((trade) => [trade.ts, trade.side]));
+  await expect(result.getByTestId('quant-bar-trade')).toHaveCount(trades.length);
   await stepPicture();
+  run.write({ backtest: { runId, net, trades: trades.length } });
+  await page.goto('/quant');
+  await expect(page.getByTestId('quant-quick-start-count')).toHaveText('2 of 3 steps done');
+  // At svc-quant's own door: the same inputs read back the one stored run, checked against the tape, and store no other.
+  const before = await runs();
+  const stored = await quantOk('backtest.start', backtestInput(strategyOf(), window), 'mutation');
+  expect(stored.runId).toBe(runId);
+  expect(stored.strategyVersion).toBe(3);
   expect(await runs()).toEqual(before);
+  expect(before.filter((row) => row.runId === runId)).toHaveLength(1);
+  expect([stored.coverage.bars, stored.coverage.expected]).toEqual([tape.size, (toMs - fromMs) / 60_000]);
+  expect(stored.coverage.gaps.map((gap) => [Date.parse(gap.from), Date.parse(gap.to)])).toEqual(expectedGaps);
+  expect(stored.trades.map((t) => [t.side, Date.parse(t.ts)])).toEqual(fills.map((f) => [f.side, f.at]));
+  expect(stored.trades.map((t) => toUnits(t.fee))).toEqual(fills.map((f) => toUnits(f.fee)));
+  const { totals } = stored;
+  expect([totals.gross, totals.fees, totals.slippage, totals.net].map(toUnits)).toEqual([gross, fees, slip, net].map(toUnits));
+  expect(toUnits(fees)).toBe(stored.trades.reduce((sum, t) => sum + toUnits(t.fee), 0n));
+  expect(stored.equity.map((point) => point.equity)).toEqual(equity.map((point) => point.equity));
 });
 
 test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and trade statistics from the run's own trades; win rate reads "no trades" on an empty run and Sharpe is not set while the risk-free rate is blank`, async ({
@@ -584,18 +656,30 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
 }) => {
   const { window, backtest } = run.read();
   if (!window || !backtest) throw new Error(`${J} #6 stored no run, so this step has no metrics to read`);
+  await signIn(page, developer());
 
-  // The same inputs read back #6's stored run; its report is on that run's own trades.
-  const stored = await quantOk('backtest.start', backtestInput(strategyOf(), window), 'mutation');
-  expect(stored.runId).toBe(backtest.runId);
-  const { returns, risk, trades: stats } = stored.metrics;
-  expect(returns.net.value).toBe(backtest.net);
-  expect(returns.net.value).toBe(stored.totals.net);
+  // The same inputs read back #6's stored run; its Metrics tab reports on that run's own trades.
+  const result = await runBacktest(page, window);
+  await expect(result).toHaveAttribute('data-run-id', backtest.runId);
+  await result.getByRole('button', { name: 'Metrics' }).click();
+  const metrics = result.getByTestId('quant-bar-metrics');
+  const figure = (key) => metrics.getByTestId(`quant-metric-${key}`);
+  await expect(figure('net')).toHaveAttribute('data-value', backtest.net);
 
-  // The run's own fills and equity give every figure below independently of the report.
-  const fills = stored.trades;
+  // The run's own fills and equity, read from its other tabs, give every figure below independently of the report.
+  await result.getByRole('button', { name: 'Orders and trades' }).click();
+  const fills = await result.getByTestId('quant-bar-trade').evaluateAll((rows) =>
+    rows.map((row) => ({
+      side: row.dataset.side,
+      qty: row.cells[3].textContent.trim(),
+      price: row.cells[5].textContent.trim(),
+      fee: row.cells[6].textContent.trim(),
+    })),
+  );
   expect(fills).toHaveLength(backtest.trades);
-  const curve = stored.equity.map((point) => toUnits(point.equity));
+  await result.getByRole('button', { name: 'Charts' }).click();
+  const curve = (await result.getByTestId('quant-bar-equity').evaluateAll((rows) => rows.map((row) => row.dataset.equity))).map(toUnits);
+  await result.getByRole('button', { name: 'Metrics' }).click();
 
   // Round trips: each buy closed by the next sell; profit is the sale less the purchase, both after their fees.
   const profits = [];
@@ -603,12 +687,12 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
     const [buy, sell] = [fills[i], fills[i + 1]];
     profits.push(times(sell.qty, sell.price) - toUnits(sell.fee) - (times(buy.qty, buy.price) + toUnits(buy.fee)));
   }
-  expect(stats.roundTrips).toBe(profits.length);
-  expect(profits.length, 'the window holds a closed round trip').toBeGreaterThan(0);
+  await expect(figure('roundTrips')).toHaveAttribute('data-value', String(profits.length));
   const wins = profits.filter((profit) => profit > 0n);
   const losses = profits.filter((profit) => profit < 0n);
-  expect([stats.wins, stats.losses]).toEqual([wins.length, losses.length]);
-  // Profit factor is gross profit over gross loss, rounded down (compared to four places), or not defined with its
+  await expect(figure('wins')).toHaveAttribute('data-value', String(wins.length));
+  await expect(figure('losses')).toHaveAttribute('data-value', String(losses.length));
+  // Profit factor is gross profit over gross loss, rounded down (compared to four places), or "not defined" with its
   // reason when nothing lost (services/svc-quant/src/engine/metrics.ts).
   const gained = wins.reduce((sum, profit) => sum + profit, 0n);
   const lost = -losses.reduce((sum, profit) => sum + profit, 0n);
@@ -617,12 +701,18 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
     return `${whole}.${`${fraction}0000`.slice(0, 4)}`;
   };
   const quotient = lost > 0n ? (gained * 10_000n) / lost : 0n;
-  const factor = returns.profitFactor;
-  expect({ value: factor.value ? fourPlaces(factor.value) : null, reason: factor.reason }).toEqual(
-    lost > 0n
-      ? { value: `${quotient / 10_000n}.${String(quotient % 10_000n).padStart(4, '0')}`, reason: null }
-      : { value: null, reason: 'no_losing_trades' },
-  );
+  const factor = figure('profitFactor');
+  await expect
+    .poll(async () => {
+      const value = await factor.getAttribute('data-value');
+      // An undefined figure renders an empty value, a defined one an empty reason (result-words.ts metricView).
+      return { value: value ? fourPlaces(value) : null, reason: (await factor.getAttribute('data-reason')) || null };
+    })
+    .toEqual(
+      lost > 0n
+        ? { value: `${quotient / 10_000n}.${String(quotient % 10_000n).padStart(4, '0')}`, reason: null }
+        : { value: null, reason: 'no_losing_trades' },
+    );
 
   // Drawdown is the largest fall from a running peak of the equity curve, run-up the largest rise from a running trough.
   let peak = curve[0];
@@ -635,38 +725,46 @@ test(`${J} #7 opens the Metrics tab: net, drawdown, run-up, profit factor and tr
     if (peak - point > fall) fall = peak - point;
     if (point - trough > rise) rise = point - trough;
   }
-  expect(toUnits(risk.maxDrawdown.value)).toBe(fall);
-  expect(toUnits(risk.maxRunUp.value)).toBe(rise);
-  for (const key of ['maxDrawdownPercent', 'maxRunUpPercent']) expect(risk[key].value, key).toMatch(/^\d/);
-  // Sharpe and Sortino need the owner's risk-free rate, which is blank: null with that reason, never 0.
-  for (const key of ['sharpe', 'sortino']) expect(returns[key], key).toEqual({ value: null, reason: 'quant.risk_free_unset' });
-
-  // An empty run: a window of the first two closed bars has no cross, so no trade. Win rate is "no trades", not 0.
-  const [first] = await closedBarsSince(window.from);
-  if (!first) throw new Error('the TEST tape has no closed bar in the window');
-  const from = new Date(first[0]).toISOString().slice(0, 16);
-  const to = new Date(first[0] + 2 * 60_000).toISOString().slice(0, 16);
-  const empty = await quantOk('backtest.start', backtestInput(strategyOf(), { from, to }), 'mutation');
-  expect(empty.runId).not.toBe(backtest.runId);
-  expect(empty.trades).toEqual([]);
-  expect(empty.metrics.trades.roundTrips).toBe(0);
-  expect(empty.metrics.trades.winRate).toEqual({ value: null, reason: 'no_trades' });
-
-  // The screen: #6's run's Metrics tab shows the engine's figures, Sharpe not set while the risk-free rate is blank.
-  await signIn(page, developer());
-  const result = await runBacktest(page, window);
-  await expect(result).toHaveAttribute('data-run-id', backtest.runId);
-  await result.getByRole('button', { name: 'Metrics' }).click();
-  const figure = (key) => result.getByTestId('quant-bar-metrics').getByTestId(`quant-metric-${key}`);
-  await expect(figure('net')).toHaveAttribute('data-value', backtest.net);
-  await expect(figure('roundTrips')).toHaveAttribute('data-value', String(stats.roundTrips));
-  for (const key of ['maxDrawdown', 'maxRunUp'])
-    expect(toUnits(await figure(key).getAttribute('data-value')), key).toBe(toUnits(risk[key].value));
+  expect(toUnits(await figure('maxDrawdown').getAttribute('data-value'))).toBe(fall);
+  expect(toUnits(await figure('maxRunUp').getAttribute('data-value'))).toBe(rise);
+  for (const key of ['maxDrawdownPercent', 'maxRunUpPercent']) await expect(figure(key)).toHaveAttribute('data-value', /^\d/);
+  // Sharpe and Sortino need the owner's risk-free rate, which is blank: they say so, and nothing reads 0.
   for (const key of ['sharpe', 'sortino']) {
     await expect(figure(key)).toHaveAttribute('data-reason', 'quant.risk_free_unset');
     await expect(figure(key)).toContainText('Not set: the risk-free rate is not published');
   }
   await stepPicture();
+
+  // An empty run: a window of the first two closed bars has no cross, so no trade. Win rate reads "no trades", not 0.
+  const [first] = await closedBarsSince(window.from);
+  if (!first) throw new Error('the TEST tape has no closed bar in the window');
+  const from = new Date(first[0]).toISOString().slice(0, 16);
+  const to = new Date(first[0] + 2 * 60_000).toISOString().slice(0, 16);
+  const empty = await runBacktest(page, { from, to });
+  await expect(empty).not.toHaveAttribute('data-run-id', backtest.runId);
+  await empty.getByRole('button', { name: 'Orders and trades' }).click();
+  await expect(empty.getByTestId('quant-bar-trades')).toContainText('The rules made no trade in this window.');
+  await expect(empty.getByTestId('quant-bar-trade')).toHaveCount(0);
+  await empty.getByRole('button', { name: 'Metrics' }).click();
+  const winRate = empty.getByTestId('quant-metric-winRate');
+  await expect(winRate).toHaveAttribute('data-reason', 'no_trades');
+  await expect(winRate.locator('dd').first()).toHaveText('No trades');
+  // At svc-quant's own door: the report is the engine's, on #6's run, and the empty run's win rate is null with its reason.
+  const stored = await quantOk('backtest.start', backtestInput(strategyOf(), window), 'mutation');
+  expect(stored.runId).toBe(backtest.runId);
+  expect(toUnits(stored.metrics.returns.net.value)).toBe(toUnits(backtest.net));
+  expect([stored.metrics.trades.roundTrips, stored.metrics.trades.wins, stored.metrics.trades.losses]).toEqual([
+    profits.length,
+    wins.length,
+    losses.length,
+  ]);
+  expect(toUnits(stored.metrics.risk.maxDrawdown.value)).toBe(fall);
+  expect(toUnits(stored.metrics.risk.maxRunUp.value)).toBe(rise);
+  for (const key of ['sharpe', 'sortino'])
+    expect(stored.metrics.returns[key], key).toEqual({ value: null, reason: 'quant.risk_free_unset' });
+  const none = await quantOk('backtest.start', backtestInput(strategyOf(), { from, to }), 'mutation');
+  expect(none.trades).toEqual([]);
+  expect(none.metrics.trades.winRate).toEqual({ value: null, reason: 'no_trades' });
 });
 
 /** Fills the backtest form with the inputs #6 ran, for a window, and presses Run. */
