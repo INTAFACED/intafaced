@@ -2044,6 +2044,12 @@ test('recheckTargets: after CI every open pull request on the head is re-sealed;
     [2],
     'a journeys run re-seals only what names or touches journeys',
   );
+  // project-state#4480 (Sol on #14116): the Model check judges every change, so its end re-checks every armed one, as CI's
+  // does: a docs-only change its red held is started once it passes.
+  assert.deepEqual(
+    (await recheckTargets({ finished: 'Model check', pulls, sha, repo: 'o/r', filesOf })).map((p) => p.number),
+    [1, 2],
+  );
 });
 
 test('recheckTargets: only pull requests with auto-merge armed are re-sealed; arming runs merge-seal.yml afresh (#1574 item 4)', async () => {
@@ -2757,7 +2763,7 @@ test('#13349 readVerdicts stops at the run that answers what its caller asks, ne
   const jobReads = (gh) => gh.reads.filter((r) => r.includes('/jobs')).length;
   // An arming and two edits re-sealed one head: the newest run is green.
   let gh = at({ 5: null, 6: 'failure', 7: 'success' });
-  assert.deepEqual(await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'green' }), { any: true, green: true });
+  assert.deepEqual(await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'green' }), { any: true, green: true, live: true });
   assert.equal(jobReads(gh), 1);
   gh = at({ 5: null, 6: 'failure', 7: 'success' });
   assert.equal((await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'any' })).any, true);
@@ -2767,10 +2773,10 @@ test('#13349 readVerdicts stops at the run that answers what its caller asks, ne
   assert.equal((await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'green' })).green, true);
   assert.equal(jobReads(gh), 3);
   gh = at({ 5: null, 6: 'failure', 7: null });
-  assert.deepEqual(await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'green' }), { any: true, green: false });
+  assert.deepEqual(await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD, want: 'green' }), { any: true, green: false, live: false });
   assert.equal(jobReads(gh), 3);
   gh = at({ 5: 'success', 6: 'failure', 7: 'success' });
-  assert.deepEqual(await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD }), { any: true, green: true });
+  assert.deepEqual(await readVerdicts({ get: gh.get, repo: 'o/r', sha: HEAD }), { any: true, green: true, live: true });
   assert.equal(jobReads(gh), 3, 'with nothing asked, every run is read');
 });
 
@@ -2859,12 +2865,18 @@ test('CI review on e1ba6699: a green verdict never stands while its inputs chang
             ? [{ name: SEAL, status: 'completed', conclusion: 'success' }]
             : [{ name: 'Does the seal wait for its inputs', status: 'completed', conclusion: 'success' }],
         };
-  assert.deepEqual(await readVerdicts({ get, repo: 'o/r', sha: HEAD }), { any: true, green: true });
+  assert.deepEqual(await readVerdicts({ get, repo: 'o/r', sha: HEAD }), { any: true, green: true, live: true });
   const none = async (path) =>
     path.includes('/runs?')
       ? { workflow_runs: [{ id: 6, head_sha: HEAD }] }
       : { jobs: [{ name: 'x', status: 'completed', conclusion: 'skipped' }] };
-  assert.deepEqual(await readVerdicts({ get: none, repo: 'o/r', sha: HEAD }), { any: false, green: false });
+  assert.deepEqual(await readVerdicts({ get: none, repo: 'o/r', sha: HEAD }), { any: false, green: false, live: false });
+  // project-state#4480 (Sol on #14116): a seal still judging is `live`: it may have read an input green that is red now.
+  const running = async (path) =>
+    path.includes('/runs?')
+      ? { workflow_runs: [{ id: 6, head_sha: HEAD }] }
+      : { jobs: [{ name: SEAL, status: 'in_progress', conclusion: null }] };
+  assert.deepEqual(await readVerdicts({ get: running, repo: 'o/r', sha: HEAD, want: 'live' }), { any: true, green: false, live: true });
   // Planted: an unreadable list fails, never reads as "no verdict".
   await assert.rejects(readVerdicts({ get: async () => ({}), repo: 'o/r', sha: HEAD }), /not a list/);
 });
@@ -2913,7 +2925,8 @@ test('project-state#4480: an input already red opens no seal, so no red seal and
     assert.equal(v.now, false, one);
     assert.match(v.why, /an input is red on this head .*the missing seal blocks the merge/);
   }
-  // The re-check leaves it the same way: no seal started, nothing red added.
+  // The re-check leaves it the same way: no seal started, nothing red added. A seal still judging (readVerdicts `live`)
+  // may have read the input green before it turned red, so the re-check passes it as green and re-runs it (Sol on #14116).
   assert.equal(whileGoing({ going: [], red, green: false }), 'leave');
   // Planted, the merge never opens: a green verdict already on the head is re-judged at once (an edit, a reopen, an
   // arming) or re-run by the re-check, so it can't stand over the red; the seal then fails as before.
@@ -3030,6 +3043,20 @@ test('project-state#4480 readRed reads the reds the seal would only repeat, and 
     }),
     [],
   );
+  // A money red counts only while the change touches the money paths (moneyVerdict): retargeted off them, it holds nothing.
+  const withMoney = (ioOf) => async (path) =>
+    path.includes('/workflows/customer-money-browser.yml/runs')
+      ? { workflow_runs: [RED_13698.money.run] }
+      : path.includes(`/runs/${RED_13698.money.run.id}/jobs`)
+        ? { jobs: RED_13698.money.jobs }
+        : ioOf.get(path);
+  io = at({ ci: { ...RED_13698.ci, jobs: [] } });
+  const docs = { ...pull, title: 'docs: a' };
+  assert.deepEqual(await readRed({ get: withMoney(io), repo: 'o/r', sha: HEAD, pulls: [docs], files: ['docs/a.md'] }), []);
+  assert.deepEqual(await readRed({ get: withMoney(io), repo: 'o/r', sha: HEAD, pulls: [docs], files: ['apps/customer/src/a.tsx'] }), [
+    'the money browser checks, run 47572114345 (attempt 1): failure',
+  ]);
+  assert.equal((await readRed({ get: withMoney(io), repo: 'o/r', sha: HEAD, pulls: [docs], files: null })).length, 1, 'unread files touch');
   // Planted: an unreadable read answers [] (the seal is started and judges, as before), never a held seal.
   const logs = [];
   assert.deepEqual(await readRed({ get: async () => ({}), repo: 'o/r', sha: HEAD, pulls: [pull], log: (l) => logs.push(l) }), []);

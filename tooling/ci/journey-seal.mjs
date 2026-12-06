@@ -2854,13 +2854,16 @@ export const sealedOnReview = (finished, p) => finished === REVIEWED && p?.draft
  */
 export async function recheckTargets({ finished, pulls, sha, repo, oldTitle = '', oldBody = '', filesOf }) {
   const live = (pulls ?? []).filter((p) => armed(p) || sealedOnReview(finished, p));
-  if (finished === 'CI' || finished === REVIEWED || finished === MONEY)
+  // The Model check judges every change, as CI does: its end re-checks every armed pull request on the head (a docs-only
+  // one held by its red, inputsRed, is started once it passes; Sol on #14116).
+  if (finished === 'CI' || finished === REVIEWED || finished === MONEY || finished === MODEL_JOB)
     return live.filter((p) => p?.state === 'open' && p?.head?.sha === sha && p?.base?.repo?.full_name === repo);
   return recheckPulls({ pulls: live, sha, repo, oldTitle, oldBody, shared: await sharedPulls({ pulls: live, sha, repo, filesOf }) });
 }
 
 /**
- * Whether merge-seal.yml already gave a verdict on `sha`, and whether one is green: the latest-attempt `CI merge seal`
+ * Whether merge-seal.yml already gave a verdict on `sha`, whether one is green, and whether one is `live` (green or still
+ * being judged): the latest-attempt `CI merge seal`
  * jobs of its finished pull_request_target runs there. `want` ('any' for --seal-now, 'green' for the re-check) stops
  * at the first run that answers it, newest first: a head an edit or an arming re-sealed holds a run for each, and each is
  * one jobs read (intafaced#13349). An answer it stops at is the one reading every run gives; with no `want`, every run is read.
@@ -2869,13 +2872,16 @@ export async function readVerdicts({ get, repo, sha, want }) {
   const runs = (await get(`/repos/${repo}/actions/workflows/merge-seal.yml/runs?head_sha=${sha}&event=pull_request_target&per_page=100`))
     ?.workflow_runs;
   if (!Array.isArray(runs)) throw new Error(`merge-seal.yml runs on ${sha}: not a list`);
-  const out = { any: false, green: false };
+  const out = { any: false, green: false, live: false };
   for (const r of runs.filter((x) => x?.head_sha === sha).sort((a, b) => b.id - a.id)) {
     const jobs = await runJobs(`/repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, get);
     if (!Array.isArray(jobs)) throw new Error(`run ${r.id}'s jobs: not a list`);
     for (const j of jobs.filter((x) => x?.name === SEAL)) {
       out.any = true;
       if (j.status === 'completed' && j.conclusion === 'success') out.green = true;
+      // `live`: a verdict that may yet stand green, given or still being judged (it may have read an input before it
+      // turned red; Sol on #14116). Only a finished red one can't.
+      if (j.status !== 'completed' || j.conclusion === 'success') out.live = true;
     }
     if (out[want]) return out;
   }
@@ -3069,11 +3075,14 @@ export function inputsRed({ ci = null, money = null, model = null, failedSteps =
  * on the head). Called once nothing is going (readGoing []), by the first attempt (--seal-now) and the re-check: never by
  * the seal's own wait, which judges whatever it finds. A finished run whose conclusion is success is not read further;
  * one still going only for its START_JOB is read through its jobs. `reportOf(run)` reads a journeys run's report
- * (makeIo). Any read that fails answers [] (the seal is started, as before this): a red that can't be read is the seal's
- * to give.
+ * (makeIo); `files` the pull request's changed paths (null: unread). Any read that fails answers [] (the seal is started,
+ * as before this): a red that can't be read is the seal's to give.
  */
-export async function readRed({ get, repo, sha, pulls, reportOf, log = console.log }) {
+export async function readRed({ get, repo, sha, pulls, reportOf, files = null, log = console.log }) {
   try {
+    // The money browser checks hold the seal only for a change that touches their paths (moneyVerdict): a run on the head
+    // from before a retarget may not (Sol on #14116). Files unread (null) count as touching, as there.
+    const { touchesMoney } = await import('./ci-jobs-seal.mjs');
     const newest = async (workflow, event) =>
       ((await get(`/repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&event=${event}&per_page=100`))?.workflow_runs ?? [])
         .filter((r) => r?.head_sha === sha && r?.event === event)
@@ -3089,7 +3098,7 @@ export async function readRed({ get, repo, sha, pulls, reportOf, log = console.l
       return run ? { run, jobs: await jobsOf(run) } : null;
     };
     const ci = await read(CI_WORKFLOW);
-    const money = await read('customer-money-browser.yml');
+    const money = files === null || touchesMoney(files) ? await read('customer-money-browser.yml') : null;
     const model = await read('model-check.yml');
     const pull = pulls?.length === 1 ? pulls[0] : null;
     const beta = Boolean(pull && isBetaPull({ headRef: pull?.head?.ref, headRepo: pull?.head?.repo?.full_name, repo }));
@@ -3159,14 +3168,14 @@ async function sealNowStep({ repo, token }) {
   // The changed paths just read are the ones readGoing would read again (intafaced#13349).
   const going = await readGoing({ get, repo, sha: HEAD_SHA, pulls: [pull], filesOf: async () => files });
   // Nothing going: an input already red there is the builder's wake, and the seal would only repeat it (readRed).
-  const red = going.length ? [] : await readRed({ get, repo, sha: HEAD_SHA, pulls: [pull], reportOf: makeIo(repo, token).reportOf });
+  const red = going.length ? [] : await readRed({ get, repo, sha: HEAD_SHA, pulls: [pull], files, reportOf: makeIo(repo, token).reportOf });
   const draft = pull?.draft === true;
   // With only a red input, whether a green verdict stands (want 'green'); otherwise whether any does.
   const verdicts =
     going.length || red.length || (draft && appOnly)
-      ? await readVerdicts({ get, repo, sha: HEAD_SHA, want: red.length ? 'green' : 'any' })
-      : { any: false, green: false };
-  const v = sealNow({ files, headCi, going, red, appOnly, draft, verdict: verdicts.any, green: verdicts.green });
+      ? await readVerdicts({ get, repo, sha: HEAD_SHA, want: red.length ? 'live' : 'any' })
+      : { any: false, green: false, live: false };
+  const v = sealNow({ files, headCi, going, red, appOnly, draft, verdict: verdicts.any, green: verdicts.live });
   console.log(`${v.now ? 'seals now' : 'waits'}: ${v.why}`);
   if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, `now=${v.now}\n`, { flag: 'a' });
 }
@@ -3333,15 +3342,29 @@ async function recheck({ repo, token, sha = process.env.SHA, carriedFrom = null 
   // started now waits for it in WAIT_STEP.
   const going = await readGoing({ get, repo, sha: SHA, pulls: named, unstarted: false, filesOf });
   // Every input finished, one of them red: the seal would only repeat that red (readRed), so it is left as it is, unless
-  // a green verdict stands on the head, which is re-run so it can't stand over the red.
-  const red = going.length ? [] : await readRed({ get, repo, sha: SHA, pulls: named, reportOf: makeIo(repo, token).reportOf });
+  // a green verdict stands on the head, or a seal is still judging, which is re-run so it can't stand over the red.
+  const red = going.length
+    ? []
+    : await readRed({
+        get,
+        repo,
+        sha: SHA,
+        pulls: named,
+        reportOf: makeIo(repo, token).reportOf,
+        files: named.length === 1 ? await filesOf(named[0].number) : null,
+      });
   for (const { workflow, event } of sealsToRecheck(FINISHED)) {
     if (
       workflow !== CI_WORKFLOW &&
       whileGoing({
         going,
         red,
-        green: going.length || red.length ? (await readVerdicts({ get, repo, sha: SHA, want: 'green' })).green : false,
+        // With a red input, a seal still judging counts as green: it may have read that input before it turned red.
+        green: going.length
+          ? (await readVerdicts({ get, repo, sha: SHA, want: 'green' })).green
+          : red.length
+            ? (await readVerdicts({ get, repo, sha: SHA, want: 'live' })).live
+            : false,
       }) === 'leave'
     ) {
       outcomes.push(`${workflow}: not re-run: ${going.length ? `waiting for ${going.join(', ')}; its end starts the seal` : redWait(red)}`);
