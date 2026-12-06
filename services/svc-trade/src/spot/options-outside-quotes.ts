@@ -53,6 +53,12 @@ const QUOTE_TTL_MS = 30_000;
 const QUOTE_STALE_MS = 5 * 60_000;
 /** An instrument the market doesn't list is asked about again after ten minutes. */
 const MISSING_TTL_MS = 10 * 60_000;
+/**
+ * At most this many ticker reads are in flight at once, across every reader: a first read of a 500-contract page queues
+ * behind them instead of asking the market 500 times in one instant, so it stays inside the public rate and the page is
+ * quoted whole.
+ */
+const DERIBIT_TICKER_READS_IN_FLIGHT = 8;
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'] as const;
 /** Deribit's coin-settled options, priced in the coin; every other underlying is read from its USDC-settled ones. */
 const COIN_SETTLED = new Set(['BTC', 'ETH']);
@@ -101,8 +107,23 @@ export function deribitQuotes({
 }: { fetch?: OutsideFetch; now?: () => number } = {}): OptionQuoteSource {
   const kept = new Map<string, { at: number; read: OutsideQuoteRead }>();
   const reading = new Map<string, Promise<OutsideQuoteRead>>();
+  let inFlight = 0;
+  const waiting: (() => void)[] = [];
 
   const load = async (instrument: string, coinSettled: boolean): Promise<OutsideQuoteRead> => {
+    if (inFlight >= DERIBIT_TICKER_READS_IN_FLIGHT) await new Promise<void>((go) => waiting.push(go));
+    else inFlight += 1;
+    try {
+      return await read(instrument, coinSettled);
+    } finally {
+      // The slot passes straight to the next waiting read, so the count never drops between them.
+      const next = waiting.shift();
+      if (next) next();
+      else inFlight -= 1;
+    }
+  };
+
+  const read = async (instrument: string, coinSettled: boolean): Promise<OutsideQuoteRead> => {
     let response: Response;
     let body: unknown;
     try {
