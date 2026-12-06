@@ -8,6 +8,12 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 0.8571rem;
 }
+/* The bar and the menus it opens (the new-layout chooser) stand over every panel's own lifted parts: the chart's Long and
+   Short strip is lifted over its plot (chart.css), and under the chooser it took the press meant for a layout card
+   (issue 14032). A narrow room's bar takes the same layer (perps.css). */
+.pd-room > .pd-head > .topbar {
+  z-index: 45;
+}
 /* A bar too narrow for the venue's name at its middle beside every layout (or every key): the tabs take what room they
    need first, and the venue's name follows them (fitLayoutStrip in PerpsFrame.tsx measures and sets data-tabs-first). */
 :where(.rd) .topbar[data-tabs-first] {
