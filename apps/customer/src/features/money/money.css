@@ -1,6 +1,6 @@
 .money-layout {
   display: grid;
-  grid-template-columns: minmax(0, 42rem) minmax(16.25rem, 22rem);
+  grid-template-columns: minmax(0, 48rem) minmax(18.5714rem, 25.1429rem);
   column-gap: var(--if-space-16);
   align-items: start;
 }
@@ -13,7 +13,7 @@
   padding: var(--if-space-5);
   border-inline-start: 2px solid var(--lit-text-1);
   background: var(--lit-solid-bg);
-  font-size: 0.9375rem;
+  font-size: 1.0714rem;
   line-height: var(--lit-type-body-line);
 }
 .money-activity-coverage p {
@@ -22,7 +22,7 @@
 }
 .money-activity-layout {
   display: grid;
-  grid-template-columns: minmax(0, 42rem) minmax(16.25rem, 22rem);
+  grid-template-columns: minmax(0, 48rem) minmax(18.5714rem, 25.1429rem);
   gap: var(--if-space-16);
   align-items: start;
 }
@@ -55,14 +55,14 @@
   color: var(--lit-text-1);
 }
 .money-activity-icon {
-  width: 2rem;
+  width: 2.2857rem;
   flex-shrink: 0;
   color: var(--lit-text-2);
   font-size: var(--lit-type-heading-size);
   text-align: center;
 }
 .money-activity-chevron {
-  width: 1rem;
+  width: 1.1429rem;
   flex-shrink: 0;
   color: var(--lit-text-2);
 }
@@ -84,9 +84,9 @@
   overflow-wrap: anywhere;
 }
 .money-activity-amount {
-  width: 16.75rem;
+  width: 19.1429rem;
   flex-shrink: 0;
-  font-size: 0.9375rem;
+  font-size: 1.0714rem;
   text-align: end;
   overflow-wrap: anywhere;
 }
@@ -117,7 +117,7 @@
 }
 .money-activity-facts dd {
   margin: 0;
-  font-size: 0.9375rem;
+  font-size: 1.0714rem;
   line-height: var(--lit-type-body-line);
   overflow-wrap: anywhere;
 }
@@ -132,7 +132,7 @@
   }
   .money-activity-row {
     display: grid;
-    grid-template-columns: 2rem minmax(0, 1fr) 1rem;
+    grid-template-columns: 2.2857rem minmax(0, 1fr) 1.1429rem;
     align-items: start;
   }
   .money-activity-chevron {
@@ -152,11 +152,11 @@
   .money-activity a,
   .money-activity button,
   #money-record-heading {
-    scroll-margin-block: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+    scroll-margin-block: calc(6rem + env(safe-area-inset-bottom, 0px));
   }
 }
 .money-holding-quantity {
-  font-size: clamp(1.375rem, 3vw, 2.25rem);
+  font-size: clamp(1.5714rem, 3vw, 2.5714rem);
   line-height: 1.28;
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -179,8 +179,8 @@
 }
 .money-holding-restrictions dd {
   margin: 0;
-  font-size: 1.125rem;
-  line-height: 1.625rem;
+  font-size: 1.2857rem;
+  line-height: 1.8571rem;
   overflow-wrap: anywhere;
 }
 .money-holding-actions {
@@ -208,7 +208,7 @@
   gap: var(--if-space-7);
 }
 .money-total {
-  font-size: clamp(2rem, 4.2vw, 3.75rem);
+  font-size: clamp(2.2857rem, 4.2vw, 4.2857rem);
   line-height: 1.14;
   font-weight: 500;
   letter-spacing: -0.04em;
@@ -230,7 +230,7 @@
 .money-caption {
   color: var(--lit-text-2);
   font-size: var(--lit-type-body-size);
-  line-height: 1.375rem;
+  line-height: 1.5714rem;
 }
 .money-section {
   margin-block-end: var(--if-space-8);
@@ -257,13 +257,13 @@
 }
 .money-selected-instruction h2 {
   font-size: var(--lit-type-title-size);
-  line-height: 2rem;
+  line-height: 2.2857rem;
   font-weight: 600;
 }
 #money-selected-instruction-heading,
 #money-standing-list-heading {
-  scroll-margin-block-start: 1.5rem;
-  scroll-margin-block-end: 5.25rem;
+  scroll-margin-block-start: 1.7143rem;
+  scroll-margin-block-end: 6rem;
 }
 .money-standing-reference {
   display: grid;
@@ -300,7 +300,7 @@
 }
 .money-standing-facts > div:first-child dd {
   font-size: var(--lit-type-title-size);
-  line-height: 2rem;
+  line-height: 2.2857rem;
   font-weight: 500;
 }
 .money-standing-record .actions .actions {
@@ -329,7 +329,7 @@
   border-block-start: 1px solid var(--lit-line-strong);
   padding: var(--if-space-5) 0;
   display: grid;
-  grid-template-columns: 5.5rem minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1.7fr);
+  grid-template-columns: 6.2857rem minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1.7fr);
   gap: var(--if-space-2) var(--if-space-6);
   min-width: 0;
 }
@@ -341,7 +341,7 @@
   grid-column: 1;
   grid-row: 1;
   font-size: var(--lit-type-body-size);
-  line-height: 1.375rem;
+  line-height: 1.5714rem;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -425,7 +425,7 @@
     grid-column: 1 / -1;
   }
   .money-standing-facts > div:first-child dd {
-    font-size: 1.125rem;
+    font-size: 1.2857rem;
     line-height: var(--lit-type-body-line);
   }
   .money-execution-outcome {
@@ -495,9 +495,9 @@
 .money-ramp-entry .text-link {
   display: inline-flex;
   align-items: center;
-  min-height: 2.75rem;
+  min-height: 3.1429rem;
 }
-/* The withdrawal page's links each take a 1.5rem target with clear space around it (WCAG 2.5.8). */
+/* The withdrawal page's links each take a 1.7143rem target with clear space around it (WCAG 2.5.8). */
 .money-withdraw-links {
   display: flex;
   flex-wrap: wrap;
@@ -506,7 +506,7 @@
 .money-withdraw-links .text-link {
   display: inline-flex;
   align-items: center;
-  /* At least 1.5rem; the root type is 0.875rem. */
+  /* At least 1.7143rem; the root type is 1rem. */
   min-block-size: 1.75rem;
 }
 .money-rail-window > .money-section > header {
@@ -521,7 +521,7 @@
   flex: 0 0 auto;
 }
 .money-rail-window > .money-section > header h2 {
-  font-size: 1.125rem;
+  font-size: 1.2857rem;
   line-height: var(--lit-type-body-line);
 }
 .money-rail-window > .money-section > header .button {
@@ -545,7 +545,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--if-space-4);
-  max-width: 46rem;
+  max-width: 52.5714rem;
   min-width: 0;
   margin-block-end: var(--if-space-10);
 }
@@ -564,8 +564,8 @@
 }
 #money-selected-ramp-heading,
 #money-ramp-list-heading {
-  scroll-margin-block-start: 1.5rem;
-  scroll-margin-block-end: 5.25rem;
+  scroll-margin-block-start: 1.7143rem;
+  scroll-margin-block-end: 6rem;
 }
 .money-ramp-facts,
 .money-ramp-identity,
@@ -648,7 +648,7 @@
 }
 .money-ramp-record {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 7rem;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 8rem;
   align-items: center;
   min-width: 0;
   gap: var(--if-space-8);
@@ -682,7 +682,7 @@
 }
 @media (max-width: 1050px) {
   .money-ramp-record {
-    grid-template-columns: minmax(0, 1fr) 7rem;
+    grid-template-columns: minmax(0, 1fr) 8rem;
     gap: var(--if-space-4);
   }
   .money-ramp-record > .money-ramp-quantity {
@@ -695,7 +695,7 @@
 }
 @media (max-width: 620px) {
   .money-ramp-record {
-    grid-template-columns: minmax(0, 1fr) 5.25rem;
+    grid-template-columns: minmax(0, 1fr) 6rem;
     gap: var(--if-space-3);
     padding-block: var(--if-space-4);
   }
@@ -707,7 +707,7 @@
   }
   .money-ramp-record .money-ramp-identity h3 {
     font-size: var(--lit-type-body-size);
-    line-height: 1.375rem;
+    line-height: 1.5714rem;
   }
   .money-ramp-record .money-ramp-reference {
     font-size: var(--lit-type-label-size);
@@ -761,8 +761,8 @@
 }
 #money-selected-card-heading,
 #money-card-list-heading {
-  scroll-margin-block-start: 1.5rem;
-  scroll-margin-block-end: 5.25rem;
+  scroll-margin-block-start: 1.7143rem;
+  scroll-margin-block-end: 6rem;
 }
 .money-card-identity {
   display: flex;
@@ -829,7 +829,7 @@
 .money-card-decision {
   border-block-start: 1px solid var(--lit-line-strong);
   display: grid;
-  grid-template-columns: 10rem minmax(0, 1.35fr) 14.375rem minmax(0, 1fr);
+  grid-template-columns: 11.4286rem minmax(0, 1.35fr) 16.4286rem minmax(0, 1fr);
   gap: var(--if-space-1) var(--if-space-6);
   padding: var(--if-space-4) 0;
   min-width: 0;
@@ -930,8 +930,8 @@
 }
 .money-card-details summary {
   display: inline-block;
-  min-height: 2.75rem;
-  line-height: 2.75rem;
+  min-height: 3.1429rem;
+  line-height: 3.1429rem;
   cursor: pointer;
   color: var(--lit-text-2);
 }
@@ -941,7 +941,7 @@
   min-width: 0;
 }
 .money-card-configuration summary {
-  min-height: 2.75rem;
+  min-height: 3.1429rem;
   cursor: pointer;
   font-size: var(--lit-type-body-size);
   line-height: var(--lit-type-body-line);
@@ -959,7 +959,7 @@
 }
 .money-card-record {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 13.75rem;
+  grid-template-columns: minmax(0, 1fr) 15.7143rem;
   gap: var(--if-space-3) var(--if-space-6);
   border-block-start: 1px solid var(--lit-line-strong);
   padding: var(--if-space-5) 0;
@@ -1059,13 +1059,13 @@
 .money-section > header p {
   margin-block-start: var(--if-space-1-5);
   font-size: var(--lit-type-body-size);
-  line-height: 1.375rem;
+  line-height: 1.5714rem;
 }
 .money-holding {
   display: flex;
   align-items: center;
   gap: var(--if-space-4);
-  min-height: 5.25rem;
+  min-height: 6rem;
   border-block-end: 1px solid var(--lit-line-strong);
 }
 .money-holding:hover strong {
@@ -1074,15 +1074,15 @@
 /* Bank overview holding row: asset mark, name, then quantity with available / held. */
 .money-asset-mark {
   display: grid;
-  flex: 0 0 2.5rem;
+  flex: 0 0 2.8571rem;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.8571rem;
+  height: 2.8571rem;
   border: 1px solid var(--lit-line-strong);
   border-radius: 50%;
   background: var(--lit-solid-bg);
   color: var(--lit-text-2);
-  font-size: 0.9375rem;
+  font-size: 1.0714rem;
   font-weight: 600;
 }
 .money-holding-name {
@@ -1119,8 +1119,8 @@
   overflow-wrap: anywhere;
 }
 .money-holding-values strong {
-  font-size: 1.125rem;
-  line-height: 1.625rem;
+  font-size: 1.2857rem;
+  line-height: 1.8571rem;
   font-weight: 500;
   letter-spacing: -0.015em;
 }
@@ -1142,7 +1142,7 @@
 .money-capability p {
   color: var(--lit-text-2);
   font-size: var(--lit-type-body-size);
-  line-height: 1.375rem;
+  line-height: 1.5714rem;
 }
 .money-record {
   padding: var(--if-space-6) 0;
@@ -1168,7 +1168,7 @@
   color: var(--lit-text-2);
   margin-block-start: var(--if-space-1);
   font-size: var(--lit-type-body-size);
-  line-height: 1.375rem;
+  line-height: 1.5714rem;
 }
 .money-record > header > strong {
   text-align: end;
@@ -1180,7 +1180,7 @@
 }
 .money-repeat-lanes {
   display: grid;
-  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 25.1429rem) minmax(0, 1fr);
   gap: var(--if-space-12);
   align-items: start;
 }
@@ -1209,7 +1209,7 @@
 }
 .money-earn-lanes {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 25.1429rem);
   gap: var(--if-space-12);
   align-items: start;
 }
@@ -1217,7 +1217,7 @@
   min-width: 0;
 }
 .money-earn-lock {
-  border-inline-start: 0.1875rem solid var(--lit-text-1);
+  border-inline-start: 0.2143rem solid var(--lit-text-1);
   padding-inline-start: var(--if-space-4);
   color: var(--lit-text-2);
 }
@@ -1231,7 +1231,7 @@
     gap: var(--if-space-8);
   }
   .money-repeat-setup > .button {
-    scroll-margin-block-end: calc(5.25rem + env(safe-area-inset-bottom));
+    scroll-margin-block-end: calc(6rem + env(safe-area-inset-bottom));
   }
 }
 .money-space-row {
@@ -1264,7 +1264,7 @@
 }
 .money-continuation > span {
   flex: 1;
-  min-width: min(12.5rem, 100%);
+  min-width: min(14.2857rem, 100%);
 }
 .money-dialog-body,
 .money-dialog-body form {
@@ -1286,7 +1286,7 @@
   align-self: flex-start;
 }
 .money-transfer-setup {
-  max-width: 42rem;
+  max-width: 48rem;
   display: flex;
   flex-direction: column;
   gap: var(--if-space-5);
@@ -1301,16 +1301,16 @@
   display: flex;
   align-items: center;
   gap: var(--if-space-3);
-  min-height: 2.75rem;
+  min-height: 3.1429rem;
 }
 .money-check input {
-  width: 1.25rem;
-  min-height: 1.25rem;
-  height: 1.25rem;
+  width: 1.4286rem;
+  min-height: 1.4286rem;
+  height: 1.4286rem;
 }
 .money-analytics-form {
   display: grid;
-  grid-template-columns: minmax(6.25rem, 0.6fr) minmax(11.25rem, 1fr) minmax(11.25rem, 1fr) auto;
+  grid-template-columns: minmax(7.1429rem, 0.6fr) minmax(12.8571rem, 1fr) minmax(12.8571rem, 1fr) auto;
   gap: var(--if-space-4);
   align-items: end;
 }
@@ -1327,7 +1327,7 @@
   margin-block-end: var(--if-space-5);
 }
 .money-risk strong {
-  font-size: 2.5rem;
+  font-size: 2.8571rem;
   font-weight: 500;
   letter-spacing: -0.03em;
 }
@@ -1363,7 +1363,7 @@
 @media (max-width: 1250px) {
   .money-layout {
     column-gap: var(--if-space-8);
-    grid-template-columns: minmax(0, 1fr) 18.75rem;
+    grid-template-columns: minmax(0, 1fr) 21.4286rem;
   }
   .money-analytics-form {
     grid-template-columns: 1fr 1fr;
@@ -1379,13 +1379,13 @@
     width: 100%;
   }
   .money-total {
-    font-size: 3.25rem;
+    font-size: 3.7143rem;
   }
 }
 @media (max-width: 650px) {
   .money-total {
-    font-size: 2.5rem;
-    line-height: 3rem;
+    font-size: 2.8571rem;
+    line-height: 3.4286rem;
   }
   .money-availability {
     gap: var(--if-space-5);
@@ -1400,7 +1400,7 @@
     padding-block: var(--if-space-4);
   }
   .money-holding-values {
-    flex-basis: calc(100% - 4.75rem);
+    flex-basis: calc(100% - 5.4286rem);
     margin-inline-start: var(--if-space-14);
   }
   .money-section > header {
@@ -1432,8 +1432,8 @@
 }
 @media (max-width: 380px) {
   .money-total {
-    font-size: 2.25rem;
-    line-height: 2.75rem;
+    font-size: 2.5714rem;
+    line-height: 3.1429rem;
   }
   .money-availability {
     grid-template-columns: 1fr;
@@ -1455,7 +1455,7 @@
 /* Quantity-led Money and Bank overviews. Holding, activity and mutation layouts retain their rules. */
 .money-home .money-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16.25rem, 20.5rem);
+  grid-template-columns: minmax(0, 1fr) minmax(18.5714rem, 23.4286rem);
   gap: var(--if-space-10);
 }
 .money-home .money-total {
@@ -1466,15 +1466,15 @@
 }
 .money-home .money-section > header h2 {
   font-size: var(--lit-type-title-size);
-  line-height: 2rem;
+  line-height: 2.2857rem;
   font-weight: 600;
 }
 .money-home .money-holding {
   display: grid;
-  grid-template-columns: 2.75rem minmax(0, 1fr) minmax(0, 1.5fr) 1rem;
+  grid-template-columns: 3.1429rem minmax(0, 1fr) minmax(0, 1.5fr) 1.1429rem;
   column-gap: var(--if-space-4);
   row-gap: var(--if-space-3);
-  padding-block: 1.375rem;
+  padding-block: 1.5714rem;
 }
 .money-home .money-holding-values {
   margin: 0;
@@ -1482,7 +1482,7 @@
   text-align: end;
 }
 .money-home .money-holding-values strong {
-  font-size: 1.625rem;
+  font-size: 1.8571rem;
   line-height: var(--lit-type-title-line);
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -1490,7 +1490,7 @@
 .money-home a,
 .money-home button,
 .money-home select {
-  scroll-margin-block: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  scroll-margin-block: calc(6rem + env(safe-area-inset-bottom, 0px));
 }
 @media (max-width: 1100px) {
   .money-home .money-layout {
@@ -1503,7 +1503,7 @@
     width: 100%;
   }
   .money-home .money-holding {
-    grid-template-columns: 2.75rem minmax(0, 1fr) 1rem;
+    grid-template-columns: 3.1429rem minmax(0, 1fr) 1.1429rem;
   }
   .money-home .money-holding-values {
     grid-row: 2;
@@ -1542,7 +1542,7 @@
 }
 .money-selected-space h2 {
   font-size: var(--lit-type-title-size);
-  line-height: 2rem;
+  line-height: 2.2857rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -1559,8 +1559,8 @@
   gap: var(--if-space-1);
 }
 .money-selected-quantity > strong {
-  font-size: 2.5rem;
-  line-height: 3.125rem;
+  font-size: 2.8571rem;
+  line-height: 3.5714rem;
   font-weight: 600;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
@@ -1600,7 +1600,7 @@
 .money-selected-space dd {
   margin: 0;
   font-size: var(--lit-type-body-size);
-  line-height: 1.375rem;
+  line-height: 1.5714rem;
   overflow-wrap: anywhere;
 }
 .money-selected-space .money-selected-reference dd {
@@ -1623,8 +1623,8 @@
   gap: var(--if-space-2);
 }
 .money-selected-actions .button {
-  min-height: 2.75rem;
-  min-width: min(8.75rem, 100%);
+  min-height: 3.1429rem;
+  min-width: min(10rem, 100%);
 }
 .money-selected-space > .loading,
 .money-selected-space > .failure {
@@ -1655,7 +1655,7 @@
   }
   .money-selected-quantity > strong {
     font-size: var(--lit-type-title-size);
-    line-height: 2rem;
+    line-height: 2.2857rem;
   }
   .money-selected-details {
     display: flex;
@@ -1672,7 +1672,7 @@
 }
 @media (max-width: 359px) {
   .money-selected-quantity > strong {
-    font-size: 1.125rem;
+    font-size: 1.2857rem;
     line-height: var(--lit-type-heading-line);
   }
 }
@@ -1691,7 +1691,7 @@
   color: var(--lit-text-2);
 }
 .money-bar {
-  height: 0.5rem;
+  height: 0.5714rem;
   border-radius: var(--lit-radius-control);
   background: var(--lit-line-strong);
   overflow: hidden;
@@ -1731,7 +1731,7 @@
 }
 .money-movement-chart__row {
   display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, auto);
+  grid-template-columns: 5.1429rem minmax(0, 1fr) minmax(0, auto);
   align-items: center;
   gap: var(--if-space-4);
 }
