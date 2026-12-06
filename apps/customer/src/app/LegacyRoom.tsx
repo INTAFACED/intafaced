@@ -32,9 +32,9 @@ export function isBankRoom(path: string): boolean {
 /**
  * The merchant portal: every room under `/pay/` that reaches LegacyRoom (the personal Pay rooms are screens of their own).
  * Its sheets (`features/pay/pay.css` and `features/pay/portal/`) take every colour, type, font and radius from the kit's
- * `--lit-*` roles, scoped to `.pay-room`. Person-to-person keeps the older `.if-business` until its own move (#13989).
+ * `--lit-*` roles, scoped to `.pay-room`. Person-to-person still renders in the older `.if-business`.
  */
-export function isPayRoom(path: string): boolean {
+function isPayRoom(path: string): boolean {
   const pathname = path.split(/[?#]/)[0] ?? path;
   return pathname.startsWith('/pay/');
 }
