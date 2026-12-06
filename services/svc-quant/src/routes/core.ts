@@ -85,6 +85,8 @@ import {
   QUANT_REVIEW_NEEDS_RUN,
   QUANT_RISK_CAP_INVALID,
   QUANT_RISK_CAP_UNSET,
+  QUANT_AGENT_PERMISSION_UNSIGNED,
+  QUANT_AGENT_PERMISSION_UNAVAILABLE,
   QUANT_RUN_NOT_FOUND,
   QUANT_RUN_NOT_SIMULATED,
   QUANT_RUN_RESULT_CAP_UNSET,
@@ -128,6 +130,7 @@ import { createMemoryLibraryRepository } from '../library/memory-repository.js';
 import { createMemoryLifecycleRepository } from '../lifecycle/memory-repository.js';
 import { createMemoryQuota } from '../quota/memory.js';
 import { createMemoryRiskRepository } from '../risk/memory-repository.js';
+import { missingAgentPermissionRead, type AgentPermissionRead } from '../risk/agent-permission.js';
 import { createMemoryRunRepository } from '../runs/memory-repository.js';
 import { createMemoryTeamRepository } from '../team/memory-repository.js';
 import { evaluateGate, gateCriteriaOf } from '../lifecycle/gate.js';
@@ -235,6 +238,8 @@ function trpcOf(err: QuantError): TRPCError {
               err.code === QUANT_SANDBOX_LIMIT_UNSET ||
               err.code === QUANT_GATE_CRITERIA_UNSET ||
               err.code === QUANT_RISK_CAP_UNSET ||
+              err.code === QUANT_AGENT_PERMISSION_UNSIGNED ||
+              err.code === QUANT_AGENT_PERMISSION_UNAVAILABLE ||
               err.code === QUANT_STAGE_TRANSITION_INVALID ||
               err.code === QUANT_EDIT_LOCK_UNSET ||
               err.code === QUANT_PAPER_MANUAL_ORDER_UNSUPPORTED ||
@@ -366,6 +371,11 @@ export interface QuantRouterDeps extends SandboxDeps {
   readonly notify?: NotifyRepository;
   /** A strategy's risk screen (AL-risk-01). */
   readonly risk?: RiskRepository;
+  /**
+   * The agent permission the person's wallet signed for a strategy on its sub-account, read from svc-trade (J-algo-dev-06
+   * #5). Omitted: unwired, so turning trading on while live is on refuses `quant.agent_permission_unavailable`.
+   */
+  readonly agentPermissions?: AgentPermissionRead;
   /** Strategy teams, edit locks and support grants (J-algo-dev-08). Omitted in unit tests: an in-memory store with no team. */
   readonly team?: TeamRepository;
   /**
@@ -436,6 +446,7 @@ export function createQuantCore(deps: QuantRouterDeps) {
   const quota = deps.quota ?? createMemoryQuota({ defaultProfile: null }).repository;
   const notify = deps.notify ?? openNotifyRepository({}).repository;
   const risk = deps.risk ?? createMemoryRiskRepository();
+  const agentPermissions = deps.agentPermissions ?? missingAgentPermissionRead();
   const lifecycle = deps.lifecycle ?? createMemoryLifecycleRepository();
 
   /** The account's strategy, not in the bin; anything else is not found. */
@@ -858,6 +869,7 @@ export function createQuantCore(deps: QuantRouterDeps) {
     quota,
     notify,
     risk,
+    agentPermissions,
     lifecycle,
     liveStrategy,
     newestVersion,

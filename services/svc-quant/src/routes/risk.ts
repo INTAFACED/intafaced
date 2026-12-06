@@ -1,12 +1,16 @@
-import { checkCaps, checkTradingOn, riskScreenOf } from '../risk/rules.js';
+import { checkAgentPermission, checkCaps, checkTradingOn, riskScreenOf } from '../risk/rules.js';
 import { router } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { QUANT_RISK_GET, QUANT_RISK_SET, QUANT_RISK_TRADING } from '@intafaced/contracts/quant-strategy-settings-procedures';
 import { quantRefusal, toTrpc, type QuantCore } from './core.js';
+import type { QuantContext } from '../key-api/key-api.js';
 
-/** `quant.risk.*`, mounted from its records (`@intafaced/contracts/quant-strategy-settings-procedures`). */
+/**
+ * `quant.risk.*`, mounted from its records (`@intafaced/contracts/quant-strategy-settings-procedures`). Every answer
+ * carries the platform's live switch, so the screen says in words when live is off (J-algo-dev-06 #5).
+ */
 export function riskRoutes(core: QuantCore) {
-  const { risk, liveStrategy, newestVersion, accountOf } = core;
+  const { risk, agentPermissions, liveStrategy, newestVersion, accountOf, liveSwitchOn } = core;
   return router({
     get: mountRecord(
       QUANT_RISK_GET,
@@ -14,7 +18,7 @@ export function riskRoutes(core: QuantCore) {
         try {
           const accountId = accountOf(ctx, input.accountId);
           const found = await liveStrategy(accountId, input.strategyId);
-          return riskScreenOf(found.id, newestVersion(found), await risk.get({ accountId, strategyId: found.id }));
+          return riskScreenOf(found.id, newestVersion(found), await risk.get({ accountId, strategyId: found.id }), await liveSwitchOn());
         } catch (err) {
           toTrpc(err);
         }
@@ -32,9 +36,14 @@ export function riskRoutes(core: QuantCore) {
           // A cap cleared while trading is on turns the switch off: it never stays on with a blank cap.
           const latest = newestVersion(found);
           if (saved.tradingVersion !== null && Object.values(caps).some((value) => value === null)) {
-            return riskScreenOf(found.id, latest, await risk.setTrading({ accountId, strategyId: found.id, version: null }));
+            return riskScreenOf(
+              found.id,
+              latest,
+              await risk.setTrading({ accountId, strategyId: found.id, version: null }),
+              await liveSwitchOn(),
+            );
           }
-          return riskScreenOf(found.id, latest, saved);
+          return riskScreenOf(found.id, latest, saved, await liveSwitchOn());
         } catch (err) {
           toTrpc(err);
         }
@@ -48,9 +57,17 @@ export function riskRoutes(core: QuantCore) {
           const accountId = accountOf(ctx, input.accountId);
           const found = await liveStrategy(accountId, input.strategyId);
           const latest = newestVersion(found);
-          if (input.on) checkTradingOn(await risk.get({ accountId, strategyId: found.id }));
+          const liveEnabled = await liveSwitchOn();
+          if (input.on) {
+            checkTradingOn(await risk.get({ accountId, strategyId: found.id }));
+            // With live on, the switch also needs the wallet's signed agent permission for this version on its
+            // sub-account, read from svc-trade as the person; one that can't be read is never read as signed. With live
+            // off nothing is placed live, and the screen says so.
+            if (liveEnabled)
+              checkAgentPermission(await agentPermissions.activeFor((ctx as QuantContext).forwarded ?? {}, found.id, latest), latest);
+          }
           const saved = await risk.setTrading({ accountId, strategyId: found.id, version: input.on ? latest : null });
-          return riskScreenOf(found.id, latest, saved);
+          return riskScreenOf(found.id, latest, saved, liveEnabled);
         } catch (err) {
           toTrpc(err);
         }

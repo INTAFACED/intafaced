@@ -21469,6 +21469,64 @@
         }
       ]
     },
+    "trade.liveRuns.list": {
+      "service": "svc-trade",
+      "transport": "http",
+      "method": "GET",
+      "path": "/api/v1/quant/live-runs",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read"
+      },
+      "refusals": {
+        "trade.user_venue_off": "NOT_FOUND"
+      },
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "runId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "strategyId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "strategyVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "subAccount": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "permission": {
+                  "type": "string",
+                  "enum": ["signing", "active", "revoked"]
+                }
+              },
+              "required": ["runId", "strategyId", "strategyVersion", "subAccount", "permission"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["runs"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "trade.options.catalogue": {
       "service": "svc-trade",
       "module": "trade",

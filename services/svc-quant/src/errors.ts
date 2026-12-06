@@ -99,6 +99,13 @@ export const QUANT_PAPER_LIST_LIMIT_UNSET = 'quant.paper_list_limit_unset' as co
 export const QUANT_NOTIFY_CHANNEL_UNAVAILABLE = 'quant.notify_channel_unavailable' as const;
 /** A risk cap still blank when the trading switch is turned on (AL-risk-01): the switch stays off, nothing is assumed. */
 export const QUANT_RISK_CAP_UNSET = 'quant.risk_cap_unset' as const;
+/**
+ * The trading switch turned on while the platform's live switch is on, with no agent permission the person's wallet
+ * signed for this strategy version that the venue lists on its sub-account (J-algo-dev-06 #5): the switch stays off.
+ */
+export const QUANT_AGENT_PERMISSION_UNSIGNED = 'quant.agent_permission_unsigned' as const;
+/** svc-trade could not be asked for the strategy's agent permission (unwired, down or off-contract): the switch stays off. */
+export const QUANT_AGENT_PERMISSION_UNAVAILABLE = 'quant.agent_permission_unavailable' as const;
 /** A risk cap or floor policy that does not read as one (AL-risk-01): nothing is saved. */
 export const QUANT_RISK_CAP_INVALID = 'quant.risk_cap_invalid' as const;
 export const QUANT_ALERT_TEMPLATE_INVALID = 'alert.template_invalid' as const;
@@ -234,6 +241,8 @@ export type QuantCode =
   | typeof QUANT_NOTIFY_CHANNEL_UNAVAILABLE
   | typeof QUANT_ALERT_TEMPLATE_INVALID
   | typeof QUANT_RISK_CAP_UNSET
+  | typeof QUANT_AGENT_PERMISSION_UNSIGNED
+  | typeof QUANT_AGENT_PERMISSION_UNAVAILABLE
   | typeof QUANT_RISK_CAP_INVALID
   | typeof QUANT_GATE_CRITERIA_UNSET
   | typeof QUANT_STAGE_TRANSITION_INVALID

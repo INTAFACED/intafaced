@@ -1,7 +1,7 @@
 import type { QuantEquityStopPolicy, QuantRiskCap, QuantRiskCaps, QuantRiskScreen } from '@intafaced/contracts';
 import { QUANT_EQUITY_STOP_POLICIES, QUANT_RISK_CAPS } from '@intafaced/contracts/quant-algo';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { QUANT_RISK_CAP_INVALID, QUANT_RISK_CAP_UNSET, QuantError } from '../errors.js';
+import { QUANT_AGENT_PERMISSION_UNSIGNED, QUANT_RISK_CAP_INVALID, QUANT_RISK_CAP_UNSET, QuantError } from '../errors.js';
 import { BLANK_CAPS, type StoredRisk } from './repository.js';
 
 /** What each cap is called on a refusal, as the risk screen labels it. */
@@ -58,8 +58,22 @@ export function checkTradingOn(stored: StoredRisk | null): void {
   }
 }
 
+/**
+ * Turning the switch on while the platform's live switch is on (J-algo-dev-06 #5): the person's wallet must have signed
+ * the venue's agent permission for this version on its sub-account, and the venue must list it. None: the switch stays
+ * off and the refusal names what is missing. The permission itself is svc-trade's (`agent-permission.ts`).
+ */
+export function checkAgentPermission(permission: { readonly subAccount: string } | null, version: number): void {
+  if (!permission) {
+    throw new QuantError(
+      QUANT_AGENT_PERMISSION_UNSIGNED,
+      `trading stays off — your wallet has not signed the agent permission for version ${version} on its sub-account`,
+    );
+  }
+}
+
 /** The screen as the developer reads it. The switch is on only for the version it was turned on for. */
-export function riskScreenOf(strategyId: string, latestVersion: number, stored: StoredRisk | null): QuantRiskScreen {
+export function riskScreenOf(strategyId: string, latestVersion: number, stored: StoredRisk | null, liveEnabled: boolean): QuantRiskScreen {
   const caps = stored?.caps ?? BLANK_CAPS;
   const version = stored?.tradingVersion ?? null;
   return {
@@ -69,6 +83,7 @@ export function riskScreenOf(strategyId: string, latestVersion: number, stored: 
     unset: unsetCaps(caps),
     trading: { on: version === latestVersion, version, offByNewVersion: version !== null && version !== latestVersion },
     latestVersion,
+    liveEnabled,
     updatedAt: stored?.updatedAt ?? null,
   };
 }

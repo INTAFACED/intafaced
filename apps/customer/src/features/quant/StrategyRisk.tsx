@@ -18,6 +18,9 @@ import { SelectField } from '@intafaced/ui/lit/templates';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 /** `quant.risk_cap_unset — trading stays off — still blank: A, B`: the caps a refusal names. */
 const blankOf = (message: string) => /^quant\.risk_cap_unset — .* still blank: (.*)$/.exec(message.trim())?.[1] ?? null;
+/** `quant.agent_permission_unsigned — … for version <n> on its sub-account`: the version a refusal names (J-algo-dev-06 #5). */
+const unsignedOf = (message: string) => /^quant\.agent_permission_unsigned — .* for version (\d+) /.exec(message.trim())?.[1] ?? null;
+const unreadOf = (message: string) => message.trim().startsWith('quant.agent_permission_unavailable — ');
 /** `quant.risk_cap_invalid — <what> — <why>`: what was wrong. */
 const invalidOf = (message: string) => /^quant\.risk_cap_invalid — (.*)$/.exec(message.trim())?.[1] ?? null;
 
@@ -92,7 +95,10 @@ function RiskForm({ saved, reload }: { saved: QuantRiskScreen; reload: () => voi
       return;
     }
     const blank = blankOf(res.message);
+    const unsigned = unsignedOf(res.message);
     if (blank) setRefused(t('refused', { caps: blank }));
+    else if (unsigned) setRefused(t('unsigned', { version: unsigned }));
+    else if (unreadOf(res.message)) setRefused(t('permissionUnread'));
     else setFailure(res);
   }
 
@@ -139,6 +145,9 @@ function RiskForm({ saved, reload }: { saved: QuantRiskScreen; reload: () => voi
         disabled={busy}
         onChange={(event) => void switchTrading(event.currentTarget.checked)}
       />
+      <p data-testid="quant-risk-live" data-live={current.liveEnabled}>
+        {current.liveEnabled ? t('liveOn') : t('liveOff')}
+      </p>
       <p data-testid="quant-risk-trading" data-on={on}>
         {on ? t('tradingOn', { version: current.latestVersion }) : t('tradingOff')}
       </p>

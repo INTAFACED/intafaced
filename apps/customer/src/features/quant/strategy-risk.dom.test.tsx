@@ -16,6 +16,7 @@ const BLANK: QuantRiskScreen = {
   unset: ['depositPercent'],
   trading: { on: false, version: null, offByNewVersion: false },
   latestVersion: 1,
+  liveEnabled: false,
   updatedAt: '2026-11-15T00:00:00.000Z',
 };
 const call = vi.fn(async (record: { name: string }, _input: unknown) =>

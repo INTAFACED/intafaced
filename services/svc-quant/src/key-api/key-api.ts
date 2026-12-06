@@ -66,7 +66,11 @@ export function refuseKeyCall(principal: Principal | null, paths: readonly strin
 }
 
 /** svc-quant's context: Edge's, plus the `Idempotency-Key` header the caller sent, if any. */
-export type QuantContext = Context & { readonly idempotencyKeyHeader?: string | null };
+export type QuantContext = Context & {
+  readonly idempotencyKeyHeader?: string | null;
+  /** The person's own edge principal headers, byte for byte, to ask another service as them (J-algo-dev-06 #5). */
+  readonly forwarded?: Readonly<Record<string, string>>;
+};
 
 /** The `Idempotency-Key` header of a request, as one string or null. */
 export function idempotencyKeyHeaderOf(headers: Record<string, string | string[] | undefined>): string | null {

@@ -125,7 +125,7 @@
   },
   "set risk.get valid signed": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":null,\"maxPositionNotional\":null,\"maxDailyLoss\":null,\"equityFloor\":null},\"floorPolicy\":\"reduce_only\",\"unset\":[\"depositPercent\",\"maxPositionNotional\",\"maxDailyLoss\",\"equityFloor\"],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"updatedAt\":null}}}"
+    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":null,\"maxPositionNotional\":null,\"maxDailyLoss\":null,\"equityFloor\":null},\"floorPolicy\":\"reduce_only\",\"unset\":[\"depositPercent\",\"maxPositionNotional\",\"maxDailyLoss\",\"equityFloor\"],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"liveEnabled\":false,\"updatedAt\":null}}}"
   },
   "set risk.get valid signed-US": {
     "status": 403,
@@ -137,7 +137,7 @@
   },
   "set risk.get valid tier-none": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":null,\"maxPositionNotional\":null,\"maxDailyLoss\":null,\"equityFloor\":null},\"floorPolicy\":\"reduce_only\",\"unset\":[\"depositPercent\",\"maxPositionNotional\",\"maxDailyLoss\",\"equityFloor\"],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"updatedAt\":null}}}"
+    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":null,\"maxPositionNotional\":null,\"maxDailyLoss\":null,\"equityFloor\":null},\"floorPolicy\":\"reduce_only\",\"unset\":[\"depositPercent\",\"maxPositionNotional\",\"maxDailyLoss\",\"equityFloor\"],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"liveEnabled\":false,\"updatedAt\":null}}}"
   },
   "set risk.get valid member": {
     "status": 404,
@@ -225,7 +225,7 @@
   },
   "set risk.get extra-key signed": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":null,\"maxPositionNotional\":null,\"maxDailyLoss\":null,\"equityFloor\":null},\"floorPolicy\":\"reduce_only\",\"unset\":[\"depositPercent\",\"maxPositionNotional\",\"maxDailyLoss\",\"equityFloor\"],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"updatedAt\":null}}}"
+    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":null,\"maxPositionNotional\":null,\"maxDailyLoss\":null,\"equityFloor\":null},\"floorPolicy\":\"reduce_only\",\"unset\":[\"depositPercent\",\"maxPositionNotional\",\"maxDailyLoss\",\"equityFloor\"],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"liveEnabled\":false,\"updatedAt\":null}}}"
   },
   "set risk.get extra-key ops": {
     "status": 404,
@@ -245,7 +245,7 @@
   },
   "set risk.set valid signed": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":\"50\",\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"updatedAt\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":\"50\",\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"liveEnabled\":false,\"updatedAt\":\"<time>\"}}}"
   },
   "set risk.set valid signed-US": {
     "status": 403,
@@ -257,7 +257,7 @@
   },
   "set risk.set valid tier-none": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":\"50\",\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"updatedAt\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":\"50\",\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"liveEnabled\":false,\"updatedAt\":\"<time>\"}}}"
   },
   "set risk.set valid member": {
     "status": 404,
@@ -281,7 +281,7 @@
   },
   "set risk.set blank-cap signed": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":null,\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[\"depositPercent\"],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"updatedAt\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":null,\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[\"depositPercent\"],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"liveEnabled\":false,\"updatedAt\":\"<time>\"}}}"
   },
   "set risk.set blank-cap signed-US": {
     "status": 403,
@@ -293,7 +293,7 @@
   },
   "set risk.set blank-cap tier-none": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":null,\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[\"depositPercent\"],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"updatedAt\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":null,\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[\"depositPercent\"],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"liveEnabled\":false,\"updatedAt\":\"<time>\"}}}"
   },
   "set risk.set blank-cap member": {
     "status": 404,
@@ -381,7 +381,7 @@
   },
   "set risk.set extra-key signed": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":\"50\",\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"updatedAt\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":\"50\",\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"liveEnabled\":false,\"updatedAt\":\"<time>\"}}}"
   },
   "set risk.set extra-key ops": {
     "status": 404,
@@ -401,7 +401,7 @@
   },
   "set risk.trading valid signed": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":\"50\",\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"updatedAt\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":\"50\",\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"liveEnabled\":false,\"updatedAt\":\"<time>\"}}}"
   },
   "set risk.trading valid signed-US": {
     "status": 403,
@@ -413,7 +413,7 @@
   },
   "set risk.trading valid tier-none": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":\"50\",\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"updatedAt\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":\"50\",\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"liveEnabled\":false,\"updatedAt\":\"<time>\"}}}"
   },
   "set risk.trading valid member": {
     "status": 404,
@@ -501,7 +501,7 @@
   },
   "set risk.trading extra-key signed": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":\"50\",\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"updatedAt\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"strategyId\":\"studio_<uuid-4>\",\"caps\":{\"depositPercent\":\"50\",\"maxPositionNotional\":\"1000\",\"maxDailyLoss\":\"100\",\"equityFloor\":\"500\"},\"floorPolicy\":\"reduce_only\",\"unset\":[],\"trading\":{\"on\":false,\"version\":null,\"offByNewVersion\":false},\"latestVersion\":2,\"liveEnabled\":false,\"updatedAt\":\"<time>\"}}}"
   },
   "set risk.trading extra-key ops": {
     "status": 404,

@@ -12437,11 +12437,14 @@
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           },
+          "liveEnabled": {
+            "type": "boolean"
+          },
           "updatedAt": {
             "type": ["string", "null"]
           }
         },
-        "required": ["strategyId", "caps", "floorPolicy", "unset", "trading", "latestVersion", "updatedAt"],
+        "required": ["strategyId", "caps", "floorPolicy", "unset", "trading", "latestVersion", "liveEnabled", "updatedAt"],
         "additionalProperties": false
       },
       "samples": [
@@ -12600,11 +12603,14 @@
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           },
+          "liveEnabled": {
+            "type": "boolean"
+          },
           "updatedAt": {
             "type": ["string", "null"]
           }
         },
-        "required": ["strategyId", "caps", "floorPolicy", "unset", "trading", "latestVersion", "updatedAt"],
+        "required": ["strategyId", "caps", "floorPolicy", "unset", "trading", "latestVersion", "liveEnabled", "updatedAt"],
         "additionalProperties": false
       },
       "samples": [
@@ -12661,7 +12667,9 @@
         "quant.studio_not_found": "NOT_FOUND",
         "quant.database_url_unset": "PRECONDITION_FAILED",
         "quant.database_pool_max_unset": "PRECONDITION_FAILED",
-        "quant.risk_cap_unset": "PRECONDITION_FAILED"
+        "quant.risk_cap_unset": "PRECONDITION_FAILED",
+        "quant.agent_permission_unsigned": "PRECONDITION_FAILED",
+        "quant.agent_permission_unavailable": "PRECONDITION_FAILED"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -12750,11 +12758,14 @@
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           },
+          "liveEnabled": {
+            "type": "boolean"
+          },
           "updatedAt": {
             "type": ["string", "null"]
           }
         },
-        "required": ["strategyId", "caps", "floorPolicy", "unset", "trading", "latestVersion", "updatedAt"],
+        "required": ["strategyId", "caps", "floorPolicy", "unset", "trading", "latestVersion", "liveEnabled", "updatedAt"],
         "additionalProperties": false
       },
       "samples": [

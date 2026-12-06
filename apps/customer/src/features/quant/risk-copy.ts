@@ -1,6 +1,6 @@
 import { defineCopy } from '../../shared/i18n';
 
-// A strategy's risk screen (AL-risk-01; J-algo-dev-05 #7, #8).
+// A strategy's risk screen (AL-risk-01; J-algo-dev-05 #7, #8; J-algo-dev-06 #5).
 const en = {
   title: 'Risk caps and trading',
   intro:
@@ -28,6 +28,12 @@ const en = {
   offByNewVersion:
     'Trading turned off when version {latest} was saved; it was on for version {version}. Turn it on again for this version.',
   refused: 'Trading stays off. Set every cap first; still blank: {caps}.',
+  liveOff: 'Live trading for strategies is off on INTAFACED, so nothing this strategy does is placed live, whatever this switch says.',
+  liveOn:
+    'Live trading for strategies is on. The switch turns on only with every cap set and your wallet’s signed agent permission for this version on its sub-account.',
+  unsigned:
+    'Trading stays off. Your wallet has not signed the agent permission for version {version} on its sub-account; sign it when you deploy, then turn trading on.',
+  permissionUnread: 'Trading stays off. Your agent permission could not be read just now, so it is not treated as signed. Try again.',
   invalid: 'Not saved: {detail}.',
   simulated: 'Every run of this strategy is simulated; nothing here moves money.',
 } as const;

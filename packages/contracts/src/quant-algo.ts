@@ -950,6 +950,12 @@ export const quantRiskScreenSchema = z.object({
     offByNewVersion: z.boolean(),
   }),
   latestVersion: z.number().int().positive(),
+  /**
+   * The platform's live switch for strategies (`live.enabled`, an owner value; blank or unreadable is off), J-algo-dev-06
+   * #5. While it is off the screen says live is off in words and the trading switch places nothing live; while it is on
+   * the trading switch also needs the agent permission the person's wallet signed for this version on its sub-account.
+   */
+  liveEnabled: z.boolean(),
   updatedAt: z.string().nullable(),
 });
 export type QuantRiskScreen = z.infer<typeof quantRiskScreenSchema>;

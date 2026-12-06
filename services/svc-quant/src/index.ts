@@ -27,6 +27,7 @@ import { openQuota } from './quota/open.js';
 import { JetStreamEventBus } from '@intafaced/events';
 import { openNotifyRepository } from './notify/open.js';
 import { openRiskRepository } from './risk/open.js';
+import { forwardedPrincipal, missingAgentPermissionRead, tradeAgentPermissionRead } from './risk/agent-permission.js';
 import { openTeamRepository } from './team/open.js';
 import { openLibraryRepository } from './library/open.js';
 import { parseLicences, parseRealismChecklist } from './library/service.js';
@@ -63,6 +64,8 @@ const lake = missingLake();
 const history = env.TRADE_URL ? tradeHistoryPort({ tradeUrl: env.TRADE_URL, now: () => Date.now() }) : missingHistory();
 const fees = env.TRADE_URL ? tradeFeePort({ tradeUrl: env.TRADE_URL }) : missingFees();
 const venuePrices = env.TRADE_URL ? tradeVenuePricePort({ tradeUrl: env.TRADE_URL, now: () => Date.now() }) : missingVenuePrices();
+// The agent permission a person's wallet signed for a strategy, read from svc-trade as that person (J-algo-dev-06 #5).
+const agentPermissions = env.TRADE_URL ? tradeAgentPermissionRead({ tradeUrl: env.TRADE_URL }) : missingAgentPermissionRead();
 const marginRules = env.TRADE_URL ? tradeMarginRulesPort({ tradeUrl: env.TRADE_URL }) : missingMarginRules();
 const venueVaultSet = env.QUANT_VENUE_VAULT !== undefined;
 // Quotas by plan (AL-limits-01): the gate is checked inside every strategy and run write's own transaction.
@@ -140,6 +143,7 @@ export const appRouter = createQuantRouter({
   quota: quota.repository,
   notify: notify.repository,
   risk: risk.repository,
+  agentPermissions,
   team: team.repository,
   library: {
     repository: library.repository,
@@ -192,7 +196,7 @@ await app.register(fastifyTRPCPlugin, {
         ctx.principal,
         info.calls.map((call) => call.path),
       );
-      return { ...ctx, idempotencyKeyHeader: idempotencyKeyHeaderOf(req.headers) };
+      return { ...ctx, idempotencyKeyHeader: idempotencyKeyHeaderOf(req.headers), forwarded: forwardedPrincipal(req.headers) };
     },
   } satisfies FastifyTRPCPluginOptions<AppRouter>['trpcOptions'],
 });

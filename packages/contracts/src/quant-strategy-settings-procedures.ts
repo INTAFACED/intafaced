@@ -18,6 +18,8 @@ const STATUS = {
   'quant.database_url_unset': 'PRECONDITION_FAILED',
   'quant.database_pool_max_unset': 'PRECONDITION_FAILED',
   'quant.risk_cap_unset': 'PRECONDITION_FAILED',
+  'quant.agent_permission_unsigned': 'PRECONDITION_FAILED',
+  'quant.agent_permission_unavailable': 'PRECONDITION_FAILED',
   'quant.gate_criteria_unset': 'PRECONDITION_FAILED',
   'quant.stage_transition_invalid': 'PRECONDITION_FAILED',
   'quant.risk_cap_invalid': 'BAD_REQUEST',
@@ -102,7 +104,7 @@ export const QUANT_RISK_TRADING = defineProcedure({
   name: 'quant.risk.trading',
   kind: 'mutation',
   path: 'risk.trading',
-  refusals: refuse('quant.risk_cap_unset'),
+  refusals: refuse('quant.risk_cap_unset', 'quant.agent_permission_unsigned', 'quant.agent_permission_unavailable'),
   input: z.object({ strategyId, on: z.boolean(), ...accountField }),
   output: quantRiskScreenSchema,
   samples: [
