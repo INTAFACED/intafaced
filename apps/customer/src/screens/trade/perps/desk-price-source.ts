@@ -27,7 +27,7 @@ export interface DeskPriceSource {
 }
 
 /** Whether a source has a series any market may serve: Last from the candles, Mark from the venue's mark history. */
-export const servable = (basis: PriceBasis): boolean => PUBLISHED_BASES.includes(basis) || basis === 'mark';
+const servable = (basis: PriceBasis): boolean => PUBLISHED_BASES.includes(basis) || basis === 'mark';
 
 export function useDeskPriceSource(symbol: string, interval: ChartInterval, limit: number): DeskPriceSource {
   const [picked, setPicked] = useState<{ symbol: string; basis: PriceBasis; refused: PriceBasis | null }>({
