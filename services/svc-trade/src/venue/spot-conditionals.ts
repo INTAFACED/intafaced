@@ -592,7 +592,8 @@ export class VenueSpotConditionals {
         continue;
       }
       if (row.status === 'placing' && (await this.askCancelWhilePlacing(row, reason))) {
-        pending.push(row.id);
+        const after = await this.deps.store.get(row.userId, row.id);
+        if (after && (after.status === 'placing' || after.status === 'cancelling')) pending.push(row.id);
         continue;
       }
       if (row.status === 'open' || row.status === 'entry' || row.status === 'firing') {
@@ -863,7 +864,7 @@ export class VenueSpotConditionals {
     }
     // Its exits on their way to the venue: the pass placing them finishes the cancel once the venue has answered.
     if (row.status === 'placing' && (await this.askCancelWhilePlacing(row, 'cancelled')))
-      return this.view({ ...row, cancelReason: row.cancelReason ?? 'cancelled' }, new Map());
+      return this.view((await this.deps.store.get(principal.userId, id)) ?? { ...row, cancelReason: 'cancelled' }, new Map());
     for (const from of ['open', 'entry'] as const) {
       if (row.status === from && (await this.deps.store.move(row.id, from, 'cancelling', at, { cancelReason: 'cancelled' }))) {
         await this.finishCancel({ ...row, status: 'cancelling' });
@@ -1095,7 +1096,15 @@ export class VenueSpotConditionals {
    * resting on the venue with no pass left to read it (two engine passes at once). False when it is no longer `placing`.
    */
   private async askCancelWhilePlacing(row: SpotConditional, reason: string): Promise<boolean> {
-    return this.deps.store.move(row.id, 'placing', 'placing', this.deps.now(), { cancelReason: reason });
+    if (!(await this.deps.store.move(row.id, 'placing', 'placing', this.deps.now(), { cancelReason: reason }))) return false;
+    // An exit the door already holds under its key is the only one that can land (the key sends once), so the cancel
+    // is finished now, while the agent key can still sign it (a revoke or freeze stops that key next).
+    if (
+      (await this.orderOf(row, this.exitKey(row))) !== null &&
+      (await this.deps.store.move(row.id, 'placing', 'cancelling', this.deps.now()))
+    )
+      await this.finishCancel({ ...row, status: 'cancelling', cancelReason: reason });
+    return true;
   }
 
   /** The cancel the person asked for, finished on the venue: whatever rests there for this order is cancelled. */
@@ -1107,8 +1116,14 @@ export class VenueSpotConditionals {
         if (read && (read.state === 'unknown' || (read.state === 'accepted' && !read.order))) return; // not settled yet
         continue;
       }
-      const done = await this.cancelOnVenue(row, key);
-      if (!done) return;
+      const sent = await this.sendAsAgent(row, { kind: 'cancel_order', symbol: row.symbol, clientOrderKey: key });
+      if (sent.kind === 'pending') return;
+      // A refused cancel (a stopped or revoked key, say) ends nothing while the order still rests on the venue: the row
+      // stays `cancelling`, visible, and the next pass reads it again.
+      if (sent.kind === 'refused') {
+        const again = await this.orderOf(row, key);
+        if (!again || again.state !== 'accepted' || !again.order || !VENUE_ORDER_FINAL[again.order.status]) return;
+      }
     }
     // A good-till-date order our engine cancelled at its expiry ends expired; every other cancel ends cancelled.
     await this.deps.store.move(row.id, 'cancelling', row.cancelReason === 'expired' ? 'expired' : 'cancelled', this.deps.now());
