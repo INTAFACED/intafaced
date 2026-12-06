@@ -1,7 +1,8 @@
 // World: restart
 // Market: live
 import { test, expect } from './journey.mjs';
-import { EDGE, ORIGIN, api, journeyState, restartWithSetting, toUnits } from './stack.mjs';
+import { EDGE, ORIGIN, journeyState, restartWithSetting, toUnits } from './stack.mjs';
+import { quantCall, quantCallOk, quantDataOf, quantRefusalOf } from './quant-door.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { closedBarsSince, tapeWindow, utcMinute } from './tape.mjs';
 import { otherTraderKey, venueForThisFile, venueRecord } from './venue.mjs';
@@ -64,31 +65,15 @@ async function backtestForm(page, strategy, { from, to, slippage = '5' }) {
   return room;
 }
 
-// Each step also checks svc-quant's own doors through Edge, signed in as the developer with a session of its own
-// (stack.mjs api), beside what its screen shows, so a wrong stored or computed value fails at the layer that made it. A
-// tRPC reply's data, as the doors answer it.
-const dataOf = (body) => body?.result?.data?.json ?? body?.result?.data;
-const refusalOf = (body) => body?.error?.json?.message ?? body?.error?.message ?? '';
-
-/** One svc-quant call as the developer; a query goes as GET with its input, a mutation as POST. */
-async function quant(procedure, input, kind = 'query') {
-  const session = await api(developer());
-  const res =
-    kind === 'query'
-      ? await session.get(`/api/quant/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`)
-      : await session.post(`/api/quant/trpc/${procedure}`, input);
-  return { status: res.status, data: dataOf(res.body), body: res.body };
-}
-async function quantOk(procedure, input, kind) {
-  const res = await quant(procedure, input, kind);
-  expect(res.status, `${procedure}: ${JSON.stringify(res.body).slice(0, 400)}`).toBe(200);
-  return res.data;
-}
+// Each step also checks svc-quant's own doors as the developer (quant-door.mjs) beside what its screen shows, so a wrong
+// stored or computed value fails at the layer that made it.
+const door = (procedure, input, kind) => quantCall(developer(), procedure, input, kind);
+const doorOk = (procedure, input, kind) => quantCallOk(developer(), procedure, input, kind);
 /** The developer's stored runs, newest first; with a strategy id, that strategy's only. */
-const runs = async (strategyId) => (await quantOk('backtest.history', { limit: 50, ...(strategyId ? { strategyId } : {}) })).runs;
+const runs = async (strategyId) => (await doorOk('backtest.history', { limit: 50, ...(strategyId ? { strategyId } : {}) })).runs;
 /** The saved strategy of that name, at the version the library holds. */
 async function strategyNamed(name) {
-  const row = (await quantOk('studio.list', { limit: 50 })).strategies.find((s) => s.name === name);
+  const row = (await doorOk('studio.list', { limit: 50 })).strategies.find((s) => s.name === name);
   expect(row, `the library holds no strategy named ${name}`).toBeTruthy();
   return { id: row.id, version: row.version };
 }
@@ -109,7 +94,7 @@ async function publicRead(token) {
     headers: { origin: ORIGIN },
   });
   const body = await res.json().catch(() => null);
-  return { status: res.status, data: dataOf(body), body };
+  return { status: res.status, data: quantDataOf(body), body };
 }
 const ONE_THIRD = { split: { preset: '1/3' } };
 
@@ -163,16 +148,16 @@ test(`${J} #1 sets the one-third preset: the out-of-sample part is the latest th
   // holdout begins, the one after the other; no run is stored.
   const strategy = await strategyNamed(STRATEGY);
   const storedBefore = await runs();
-  const touching = await quant(
+  const touching = await door(
     'backtest.start',
     startInput(strategy, { from: thirty, to: window.to }, { ...ONE_THIRD, enforceHoldout: true }),
     'mutation',
   );
   expect(touching.status, JSON.stringify(touching.body).slice(0, 400)).toBe(400);
-  const overlap = refusalOf(touching.body).match(
+  const overlap = quantRefusalOf(touching.body).match(
     /^quant\.holdout_overlap — holdout — the in-sample part runs to (\S+Z), into the holdout that begins (\S+Z)$/,
   );
-  expect(overlap, refusalOf(touching.body)).toBeTruthy();
+  expect(overlap, quantRefusalOf(touching.body)).toBeTruthy();
   expect(Date.parse(overlap[1])).toBeGreaterThan(Date.parse(overlap[2]));
   expect(await runs()).toEqual(storedBefore);
 
@@ -195,7 +180,7 @@ test(`${J} #1 sets the one-third preset: the out-of-sample part is the latest th
   // At svc-quant's own door: the same inputs read back the one stored run, split at the latest third in UTC, the two
   // parts meeting at the cut with no overlap, and the in-sample part ending at or before the holdout begins.
   const runId = await room.getByTestId('quant-bar-result').getAttribute('data-run-id');
-  const stored = await quantOk('backtest.start', startInput(strategy, window, { ...ONE_THIRD, enforceHoldout: true }), 'mutation');
+  const stored = await doorOk('backtest.start', startInput(strategy, window, { ...ONE_THIRD, enforceHoldout: true }), 'mutation');
   expect(stored.runId).toBe(runId);
   expect(stored.split).toEqual({ preset: '1/3', outOfSampleFrom: cut.toISOString() });
   expect(stored.sections.inSample).toMatchObject({ from: `${window.from}:00.000Z`, to: cut.toISOString() });
@@ -249,7 +234,7 @@ test(`${J} #2 runs with a typed verdict of "passed" in the request: the verdict 
   // the two typed fields as ignored.
   const runId = await room.getByTestId('quant-bar-result').getAttribute('data-run-id');
   const pageCount = Number(await room.getByTestId('quant-variant-count').getAttribute('data-count'));
-  const shown = await quantOk('backtest.result', { runId });
+  const shown = await doorOk('backtest.result', { runId });
   expect(shown.verdict).toMatchObject({ status: 'inconclusive', unset: ['maxShortfallPercent'] });
   expect(shown.verdict.reasons).toContain('criteria_unset');
   expect(shown.verdict.criteria).toMatchObject({ minTrades: '1', maxShortfallPercent: null });
@@ -258,7 +243,7 @@ test(`${J} #2 runs with a typed verdict of "passed" in the request: the verdict 
   // A new variant typed straight at the door with a verdict of "passed" and a variant count of one: the service still
   // computes both and lists the typed fields as ignored.
   const strategy = await strategyNamed(STRATEGY);
-  const typed = await quantOk(
+  const typed = await doorOk(
     'backtest.start',
     { ...startInput(strategy, window, { slippage: '7', ...ONE_THIRD }), outOfSampleStatus: 'passed', strategyVariantCount: 1 },
     'mutation',
@@ -304,8 +289,8 @@ test(`${J} #3 runs one strategy five times with different inputs: the variant co
   expect(five.map((row) => row.outcome)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok']);
   expect(new Set(five.map((row) => row.runId)).size).toBe(5);
   expect(five[0].runId).toBe(runId);
-  expect((await quantOk('backtest.result', { runId })).variantCount).toBe(5);
-  const again = await quantOk('backtest.start', startInput(saved, window, { slippage: '5', ...ONE_THIRD }), 'mutation');
+  expect((await doorOk('backtest.result', { runId })).variantCount).toBe(5);
+  const again = await doorOk('backtest.start', startInput(saved, window, { slippage: '5', ...ONE_THIRD }), 'mutation');
   expect([again.runId, again.variantCount]).toEqual([runId, 5]);
   expect(await runs(saved.id)).toEqual(five);
 });
@@ -416,7 +401,7 @@ test(`${J} #4 opens the checks panel: overfitting, look-ahead and repainting fin
   expect(await figures(reread)).toEqual(first);
 
   // At svc-quant's own door: the run lists all six checks in order, none hidden, each with the evidence the panel shows.
-  const stored = await quantOk('backtest.result', { runId: variants.runId });
+  const stored = await doorOk('backtest.result', { runId: variants.runId });
   expect(stored.checks.map((c) => c.name)).toEqual(CHECK_NAMES);
   const named = Object.fromEntries(stored.checks.map((c) => [c.name, c]));
   expect(named.variant_count).toEqual({ name: 'variant_count', status: 'warning', threshold: '3', evidence: { variants: '5' } });
@@ -445,7 +430,7 @@ test(`${J} #4 opens the checks panel: overfitting, look-ahead and repainting fin
     evidence: { rule: 'stored_run_immutable' },
   });
   // Repainting, at the door: the stored run read twice is the same run, trade for trade and bar for bar.
-  const later = await quantOk('backtest.result', { runId: variants.runId });
+  const later = await doorOk('backtest.result', { runId: variants.runId });
   expect([later.trades, later.equity, later.checks]).toEqual([stored.trades, stored.equity, stored.checks]);
 });
 
@@ -496,7 +481,7 @@ test(`${J} #5 opens the simulated account and turns on margin: the venue's maxim
   await expect(rules.locator('input, select, textarea, [contenteditable="true"]')).toHaveCount(0);
   // At svc-quant's own door: the rules it serves are the venue's own published figures and our warning, as the venue
   // record has them, for its BTC perpetual.
-  expect(await quantOk('backtest.accountRules', { symbol: 'BTC/USDT' })).toEqual({
+  expect(await doorOk('backtest.accountRules', { symbol: 'BTC/USDT' })).toEqual({
     mode: 'netting',
     venueMarket: 'BTC-PERP',
     maxLeverage: venueMax,
@@ -525,9 +510,9 @@ test(`${J} #5 opens the simulated account and turns on margin: the venue's maxim
   const saved = await strategyNamed(strategy);
   const marginInput = (leverage) => startInput(saved, window, { slippage: MARGIN_SLIPPAGE, simulatedAccount: { leverage } });
   const storedBefore = await runs();
-  const blank = await quant('backtest.start', marginInput(''), 'mutation');
+  const blank = await door('backtest.start', marginInput(''), 'mutation');
   expect(blank.status, JSON.stringify(blank.body).slice(0, 400)).toBe(400);
-  expect(refusalOf(blank.body)).toBe('quant.account_rule_unset — leverage — fill in the leverage; it is never assumed to be 1');
+  expect(quantRefusalOf(blank.body)).toBe('quant.account_rule_unset — leverage — fill in the leverage; it is never assumed to be 1');
   expect(await runs()).toEqual(storedBefore);
 
   await account.getByLabel('Leverage', { exact: true }).fill(venueMax);
@@ -582,7 +567,7 @@ test(`${J} #5 opens the simulated account and turns on margin: the venue's maxim
   // At svc-quant's own door: the stored run is the one the screen shows, on the venue's rules at its leverage, with the
   // same margin calls and closes in the same order, each close a venue-close sell at its bar.
   const runId = await result.getAttribute('data-run-id');
-  const stored = await quantOk('backtest.start', marginInput(venueMax), 'mutation');
+  const stored = await doorOk('backtest.start', marginInput(venueMax), 'mutation');
   expect(stored.runId).toBe(runId);
   expect(stored.account).toMatchObject({ venueMarket: 'BTC-PERP', maxLeverage: venueMax, maintenancePercent: venueMaintenance });
   expect(stored.account.marginCallPercent).toBe('100');
@@ -642,7 +627,7 @@ test(`${J} #6 presses Print: parameters, statistics, charts and labels on paper 
   await expect(report.getByTestId('quant-report-section-statistics')).toContainText(net ?? '<no net>');
   // At svc-quant's own door: the report is this run's, under the label, its six sections in order, each with rows and no
   // blank value, the same rows the screen prints.
-  const door = await quantOk('backtest.report', { runId });
+  const door = await doorOk('backtest.report', { runId });
   expect([door.runId, door.claimLabel, door.simulated, door.live]).toEqual([runId, CLAIM, true, false]);
   expect(door.sections.map((section) => section.id)).toEqual(REPORT_SECTIONS);
   for (const section of door.sections) {
@@ -652,7 +637,7 @@ test(`${J} #6 presses Print: parameters, statistics, charts and labels on paper 
       section.rows.length,
     );
   }
-  const { totals } = await quantOk('backtest.result', { runId });
+  const { totals } = await doorOk('backtest.result', { runId });
   expect(toUnits(net)).toBe(toUnits(totals.net));
   // On paper the report prints alone: every section shows, the Print button and the app around it do not.
   await page.emulateMedia({ media: 'print' });
@@ -729,11 +714,11 @@ test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: 
   // At svc-quant's own door: one more link and it is active; a second create at the old count refuses as stale and
   // stores none.
   const { runId } = run.read().variants;
-  expect(await quantOk('result.share.get', { runId })).toMatchObject({ links: before + 1, active: true });
-  const stale = await quant('result.share.create', { runId, seq: before }, 'mutation');
+  expect(await doorOk('result.share.get', { runId })).toMatchObject({ links: before + 1, active: true });
+  const stale = await door('result.share.create', { runId, seq: before }, 'mutation');
   expect(stale.status, JSON.stringify(stale.body).slice(0, 400)).toBe(400);
-  expect(refusalOf(stale.body)).toMatch(/^quant\.share_seq_stale/);
-  expect(await quantOk('result.share.get', { runId })).toMatchObject({ links: before + 1, active: true });
+  expect(quantRefusalOf(stale.body)).toMatch(/^quant\.share_seq_stale/);
+  expect(await doorOk('result.share.get', { runId })).toMatchObject({ links: before + 1, active: true });
   const token = decodeURIComponent(link.split('/').at(-1));
   // Read with no session at all, the link serves the result under its label and nothing that names the account, the
   // strategy, its source or its run.
@@ -795,8 +780,8 @@ test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: 
     // At svc-quant's own door: revoked, the token answers not found and the run has no active link.
     const gone = await publicRead(token);
     expect(gone.status, JSON.stringify(gone.body).slice(0, 400)).toBe(404);
-    expect(refusalOf(gone.body)).toMatch(/^quant\.share_not_found/);
-    expect(await quantOk('result.share.get', { runId })).toMatchObject({ links: before + 1, active: false });
+    expect(quantRefusalOf(gone.body)).toMatch(/^quant\.share_not_found/);
+    expect(await doorOk('result.share.get', { runId })).toMatchObject({ links: before + 1, active: false });
 
     // A blank embed list refuses the embed snippet only: a new link is still made and opens; no snippet is offered.
     restartWithSetting('quant', 'LOCAL_STACK_QUANT_EMBED_ORIGINS', 'off');
@@ -821,16 +806,16 @@ test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: 
       const opened = await publicRead(decodeURIComponent(second.split('/').at(-1)));
       expect(opened.status, JSON.stringify(opened.body).slice(0, 400)).toBe(200);
       expect(opened.data.claimLabel).toBe(CLAIM);
-      expect(await quantOk('result.share.get', { runId })).toMatchObject({ links: before + 2, active: true });
+      expect(await doorOk('result.share.get', { runId })).toMatchObject({ links: before + 2, active: true });
       await blank.getByTestId('quant-share-revoke').click();
       await expect(blank.getByTestId('quant-share-state')).toHaveAttribute('data-active', 'false');
       // At svc-quant's own door, with the embed list still blank: a create stores the link and returns its token, and
       // refuses only the snippet by its code. Revoked again, the run ends with no active link.
-      const made = await quantOk('result.share.create', { runId, seq: before + 2 }, 'mutation');
+      const made = await doorOk('result.share.create', { runId, seq: before + 2 }, 'mutation');
       expect(made).toMatchObject({ links: before + 3, active: true, embed: null, embedRefusal: 'quant.embed_origins_unset' });
       expect(made.token).toBeTruthy();
       expect((await publicRead(made.token)).status).toBe(200);
-      expect(await quantOk('result.share.revoke', { runId }, 'mutation')).toMatchObject({ links: before + 3, active: false });
+      expect(await doorOk('result.share.revoke', { runId }, 'mutation')).toMatchObject({ links: before + 3, active: false });
     } finally {
       restartWithSetting('quant', 'LOCAL_STACK_QUANT_EMBED_ORIGINS', null);
     }
