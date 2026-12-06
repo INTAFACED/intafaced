@@ -3679,6 +3679,76 @@ test('#7996: a deferred journeys run counts as going, never as a finished run th
   await assert.rejects(readGoing({ get: at([done(30)], { 30: {} }), repo: 'o/r', sha: HEAD, pulls }), /not a list/);
 });
 
+test('#13585: the wait ends at its hour by the clock, even when a spent budget held one poll for most of it', async () => {
+  const { waitInputs, WAIT_POLLS, WAIT_POLL_MS } = await import('./journey-seal.mjs');
+  const { DEFER_MARK, TOUCH_JOB } = await import('./main-first.mjs');
+  // The replay: seal run 47390867755 (#13095, head 0fc2bb8c26, 4 Dec 2026) found journeys run 47381946555 deferred at
+  // 19:46 UTC; its next poll, at 19:51, waited for the spent budget's reset until 20:52, and again and again, so the step
+  // ran 180 minutes, to the job's timeout, while it was bound to 60.
+  const SHA = '0fc2bb8c261dce3f208291e34de85ed8957d860c';
+  const MIN = 60_000;
+  let t = Date.parse('2026-12-04T19:46:40Z');
+  let polls = 0;
+  const done = (id, over = {}) => ({ id, head_sha: SHA, event: 'pull_request', status: 'completed', ...over });
+  const get = async (path) => {
+    if (path === '/repos/o/r/pulls/13095') {
+      // Every poll after the first spends an hour waiting for the budget's reset (API_BUDGET_WAIT_MIN 61) before answering.
+      if (++polls > 1) t += 61 * MIN;
+      return { number: 13095, state: 'open', title: 'fix(customer): J-a-01 #1', head: { sha: SHA } };
+    }
+    if (path.includes('/workflows/ci.yml/runs')) return { workflow_runs: [done(1)] };
+    if (path.includes('/workflows/ci-review.yml/runs')) return { workflow_runs: [done(2, { event: 'pull_request_target' })] };
+    if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] };
+    if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] };
+    if (path.includes('/workflows/real-app-journeys.yml/runs')) return { workflow_runs: [done(47381946555)] };
+    if (path.includes('/runs/2/jobs')) return { jobs: [{ name: 'CI review', status: 'completed', conclusion: 'success' }] };
+    if (path.includes('/runs/47381946555/jobs'))
+      return { jobs: [{ name: TOUCH_JOB, status: 'completed', steps: [{ name: DEFER_MARK, conclusion: 'success' }] }] };
+    if (path.includes('/files')) return [{ filename: 'apps/customer/src/screens/charts/CandleCountdown.render.test.tsx' }];
+    throw new Error(path);
+  };
+  const start = t;
+  const lines = [];
+  const error = await waitInputs({
+    get,
+    repo: 'o/r',
+    sha: SHA,
+    number: '13095',
+    sleep: async (ms) => void (t += ms),
+    log: (l) => lines.push(l),
+    now: () => t,
+  }).then(
+    () => null,
+    (e) => e,
+  );
+  assert.ok(
+    lines.some((l) => /waiting for Real-app journeys run 47381946555 \(deferred/.test(l)),
+    lines.join('\n'),
+  );
+  assert.ok(error, 'a wait past its hour fails closed rather than waiting out the job');
+  assert.match(error.message, /run 47381946555 \(deferred.* after 66 min; the seal fails closed/);
+  assert.equal(polls, 2, 'the poll that ended past the hour is the last');
+  assert.ok(t - start <= WAIT_POLLS * WAIT_POLL_MS + 61 * MIN, 'at most one budget wait past the bound');
+
+  // Planted: with no budget wait, the bound is still WAIT_POLLS polls, as before.
+  t = start;
+  polls = -Infinity; // never past 1, so no poll waits for a reset
+  const healthy = await waitInputs({
+    get,
+    repo: 'o/r',
+    sha: SHA,
+    number: '13095',
+    sleep: async (ms) => void (t += ms),
+    log: () => {},
+    now: () => t,
+  }).then(
+    () => null,
+    (e) => e,
+  );
+  assert.match(healthy.message, /after 60 min; the seal fails closed/);
+  assert.equal(t - start, (WAIT_POLLS - 1) * WAIT_POLL_MS, 'twelve polls, eleven sleeps');
+});
+
 // ---- The lead's decision of 12 Nov 2026 (OWNER 296/297): a step already red on main, tracked there, is main's ----
 
 const NEW_MAIN = 'e'.repeat(40);
@@ -4509,7 +4579,7 @@ test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal st
   });
   assert.equal(always.polls, WAIT_POLLS);
   assert.equal(always.sleeps, WAIT_POLLS - 1);
-  assert.match(always.error.message, /HTTP 502 on the last of 12 polls; the seal fails closed/);
+  assert.match(always.error.message, /HTTP 502 on the last poll, after 60 min; the seal fails closed/);
 
   // A refusal is no outage: it stops on the first poll, as before.
   for (const status of [403, 404, 429]) {

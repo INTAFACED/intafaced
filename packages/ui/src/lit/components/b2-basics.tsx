@@ -891,17 +891,28 @@ export function DecimalInput({
   const props = figure ? { ...given, readOnly: true, tabIndex: -1 } : given;
   const { draft, setDraft, refusesKey } = useDecimalDraft(props.value);
   const refusal = draft?.refused ? refusalWords(draft.refused, props.precision) : undefined;
-  if (label === undefined)
+  if (label === undefined) {
+    // A bare box has no room for the words, so it says them out of sight, as the labelled field's alert does.
+    const refusalId = `${props.id ?? auto}-refusal`;
     return (
-      <DecimalBox
-        {...props}
-        draft={draft}
-        setDraft={setDraft}
-        refusesKey={refusesKey}
-        aria-invalid={refusal ? true : props['aria-invalid']}
-        title={refusal ?? props.title}
-      />
+      <>
+        <DecimalBox
+          {...props}
+          draft={draft}
+          setDraft={setDraft}
+          refusesKey={refusesKey}
+          aria-invalid={refusal ? true : props['aria-invalid']}
+          aria-describedby={[props['aria-describedby'], refusal ? refusalId : null].filter(Boolean).join(' ') || undefined}
+          title={refusal ?? props.title}
+        />
+        {refusal ? (
+          <span id={refusalId} className="lt-sr" role="alert">
+            {refusal}
+          </span>
+        ) : null}
+      </>
     );
+  }
   const id = props.id ?? auto;
   const shownError = error ?? refusal;
   const describedBy =
