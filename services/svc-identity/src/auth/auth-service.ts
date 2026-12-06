@@ -10,7 +10,7 @@ import {
   type WithdrawTokenApproval,
 } from '@intafaced/contracts/device-signature';
 import { verifyHybrid } from './hybrid-signature.js';
-import { liveDeviceKeyOfSession } from './live-device-key.js';
+import { liveDeviceKeyOfSession, namesDeviceKey } from './live-device-key.js';
 import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
 import {
@@ -4136,7 +4136,11 @@ export class AuthService {
       challengeId: approval.challengeId,
       ...(input.deviceBinding ?? WITHDRAW_TOKEN_APPROVAL),
     });
-    if (held?.userId !== input.userId || approval.keyId !== key.id || !verifyHybrid(key.publicKey, message, approval.signature)) {
+    if (
+      held?.userId !== input.userId ||
+      !namesDeviceKey(key, approval.keyId) ||
+      !verifyHybrid(key.publicKey, message, approval.signature)
+    ) {
       throw new AuthError('This device’s signature did not verify', 'auth.device_signature_invalid');
     }
   }
