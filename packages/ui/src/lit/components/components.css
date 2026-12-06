@@ -1286,12 +1286,13 @@ button.lt-menu-item:focus-visible {
   display: inline-flex;
   vertical-align: middle;
 }
+/* --tip-press: the button's press, square; a room sets it on its own wrapper (a phone's 44px). */
 .lit-tip__button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  inline-size: var(--tip-press, 1.5rem);
+  block-size: var(--tip-press, 1.5rem);
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -2962,6 +2963,13 @@ a.lit-button {
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font-weight: var(--lit-type-figure-weight);
+}
+/* Where a press hands the last price to the ticket (onPickLast), the same pill is a key. */
+button.lt-book-last-price {
+  border: 0;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
 }
 .lt-book-last-label {
   text-align: end;
