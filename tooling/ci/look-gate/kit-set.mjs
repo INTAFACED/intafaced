@@ -33,7 +33,7 @@ const DESK_SET = {
 
 /**
  * A kit part's class around the browser's own control (a field, a choice, a date, an amount, a key), or on it: a chart's
- * mark drawn as a button (ChartMark) and a folding section's head (Disclosure) are the kit's own buttons (#13976).
+ * mark drawn as a button (ChartMark) and a folding section's head (Disclosure) are the kit's own buttons.
  */
 const KIT_CONTROL_WRAPPER =
   '^(?:lit|lt)-[a-z-]*(?:field|choice|radio|date|amount|search|select|chip|segment|tab|switch|check|pick|sort|star|stepper|toggle|input|key|button|tip|legal|chart-mark|disclosure-head)';
