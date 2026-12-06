@@ -4889,7 +4889,13 @@ test("touched journeys: a step-less run file whose every red fails the same way 
   ]) {
     const held = await touched(headOf(), none);
     assert.equal(held.ok, false, held.lines.join('\n'));
-    assert.match(held.lines[0], /no finished Real-app journeys run on this exact head ran registry-blockers\.pw\.mjs/);
+    // It ran, so it is named failed with its error, never sent to a hand run (#14160).
+    assert.deepEqual(held.kinds, ['yours']);
+    assert.match(
+      held.lines[0],
+      /registry-blockers\.pw\.mjs: .*registry blocker: repeat-buy \(run 1 \(attempt 1\): Error: repeat-buy: .*not compared with main\)/,
+    );
+    assert.doesNotMatch(held.lines.join('\n'), /run them by hand|no finished Real-app journeys run on this exact head ran/);
   }
   // A look sweep run clean is covered as before, without reading main.
   const sweep = readReport({
@@ -4907,6 +4913,73 @@ test("touched journeys: a step-less run file whose every red fails the same way 
     mainRunTests: async () => assert.fail('main is read only for a red step-less file'),
   });
   assert.equal(swept.ok, true, swept.lines.join('\n'));
+  // #14160: a journey file whose tests carry no step title (J-wallet-01-custodial.pw.mjs) ran red on the head in run
+  // 47640052394 (e01cee8). The seal said no run on the head ran it and asked for a hand run. Cut from that report.
+  const W = 'J-wallet-01-custodial.pw.mjs';
+  const custodial = (status, message) =>
+    readReport({
+      suites: [
+        {
+          file: W,
+          specs: [
+            {
+              title: 'custodial Deposit and Withdraw pickers match the asset registry',
+              file: W,
+              tests: [
+                status === 'expected'
+                  ? { status, results: [{ status: 'passed' }] }
+                  : { status, results: [{ status: 'failed', error: { message } }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  const halted = 'Error: a halted network counted as open';
+  const wRed = custodial('unexpected', halted);
+  assert.deepEqual(wRed.ran, [], 'a red file is never "ran"');
+  assert.deepEqual(wRed.runTests[W], {
+    'custodial Deposit and Withdraw pickers match the asset registry': { status: 'unexpected', first: halted, diff: [] },
+  });
+  const wTouched = (head, mainRunTests) =>
+    judgeTouchedRun({
+      sha: HEAD,
+      repo: REPO,
+      files: [W],
+      runs: [run(1)],
+      reportOf: reports({ 1: head }),
+      verdictOf: async () => clean,
+      mainRunTests,
+    });
+  for (const main of [
+    async () => ({ at: '9 on dddddddddd', runTests: custodial('expected').runTests }),
+    async () => ({ at: '9 on dddddddddd', runTests: {} }),
+    null,
+  ]) {
+    const w = await wTouched(wRed, main);
+    assert.equal(w.ok, false, w.lines.join('\n'));
+    assert.deepEqual(w.kinds, ['yours']);
+    assert.match(
+      w.lines[0],
+      /J-wallet-01-custodial\.pw\.mjs: custodial Deposit and Withdraw pickers match the asset registry \(run 1 \(attempt 1\): Error: a halted network counted as open;/,
+    );
+    assert.doesNotMatch(w.lines.join('\n'), /run them by hand|no finished Real-app journeys run on this exact head ran/);
+  }
+  // The same red on main's run is never passed over for a journey file (only a look sweep's is, decision PR #3859); the
+  // file run clean is covered as before.
+  const wSame = await wTouched(wRed, async () => ({ at: '9 on dddddddddd', runTests: wRed.runTests }));
+  assert.equal(wSame.ok, false, wSame.lines.join('\n'));
+  assert.deepEqual(wSame.kinds, ['yours']);
+  assert.match(wSame.lines[0], /a journey file's test, never passed over as main's/);
+  const wClean = await wTouched(custodial('expected'), async () => assert.fail('main is read only for a red step-less file'));
+  assert.equal(wClean.ok, true, wClean.lines.join('\n'));
+  // A file no run on the head ran is still sent to a hand run.
+  const notRun = await wTouched(readReport({ suites: [] }), null);
+  assert.equal(notRun.ok, false);
+  assert.match(
+    notRun.lines[0],
+    /no finished Real-app journeys run on this exact head ran J-wallet-01-custodial\.pw\.mjs; run them by hand/,
+  );
   // sameFailure: status, first line and a diff no wider than main's.
   const f = (first, diff = [], status = 'unexpected') => ({ status, first, diff });
   assert.equal(sameFailure(f('x', ['+ a', '+ b']), f('x', ['+ a'])), true);
