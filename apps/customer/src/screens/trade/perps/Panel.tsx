@@ -102,7 +102,6 @@ export function Panel({
 }) {
   const { t } = perpsCopy.useCopy();
   const items = usePanelItems(head);
-  const symbol = head.market.symbol;
   const grip = head.grip;
   const [narrowed, setNarrowed] = useState<VenueMarket | null>(null);
   const narrows = type === 'positions' || type === 'orders';

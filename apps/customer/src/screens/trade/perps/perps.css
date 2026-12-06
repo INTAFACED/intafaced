@@ -556,7 +556,7 @@
     position: static;
   }
 }
-/* The link square as a key (#13829): the whole 44 by 43 cell is the key, its square where the mark stood, 17 in from
+/* The link square as a key (issue 13829): the whole 44 by 43 cell is the key, its square where the mark stood, 17 in from
    the tile's edge; the desk's one reaction to the pointer and a press (redesign/shell.css) changes its fill alone, at once. */
 .pd-panel-head > .pd-head-link[data-key] {
   padding-inline-start: 0;
