@@ -2,6 +2,8 @@
 //  - /api/v1/markets, /tickers, /ticker/<symbol>, /account/balance        (data layer)
 //  - /api/v1/orders/preview, /orders, /orders/open, /orders/closed         (trade client)
 //  - /api/trade/trpc/convert.quote (GET), convert.accept (POST), convert.list (GET)   (tool client)
+//  - /api/v1/venue/market-states, /venue/tickers: the user-venue door, off (its real answer: a typed 404)
+//  - /api/identity/trpc/me (email proved), kyc.status (basic), /api/bank/trpc/business.list (none)
 // The mock keeps a small world (balances) that an accepted order or conversion really changes, so the balance the
 // screen shows after "Done" is what the mock now holds. Overrides replace one answer: a JSON body, a function of the
 // request, 'error' (500), 'hang' (held until release()), or { status, json, headers }. `oldServer: true` makes convert.quote
@@ -23,6 +25,18 @@ import {
   mul,
 } from './trade.fixtures.mjs';
 
+/** The user-venue door's answer while it is off, as svc-trade sends it. */
+export const VENUE_OFF = {
+  status: 404,
+  json: { code: 'NotFound', message: 'the user-venue door is off', intafacedCode: 'trade.user_venue_off' },
+};
+/** Who the harness signs in as (harness/main.tsx). */
+const HARNESS_USER = '00000000-0000-4000-8000-000000000001';
+/** A browser's console line for an answer the mock gave on purpose: the venue door's typed 404 while it is off. */
+export const doorOff = (message) =>
+  /^Failed to load resource: the server responded with a status of 404/.test(message.text()) &&
+  /\/api\/v1\/venue\/(market-states|tickers)$/.test(new URL(message.location().url).pathname);
+
 export async function mock(page, overrides = {}) {
   const world = { balances: startingBalances(), quotes: new Map(), orders: [], trades: [], fills: new Map(), counter: 0 };
   const calls = [];
@@ -38,6 +52,11 @@ export async function mock(page, overrides = {}) {
   const trpc = (data) => ({ result: { data } });
 
   const defaults = {
+    venueMarketStates: VENUE_OFF,
+    venueTickers: VENUE_OFF,
+    me: () => trpc({ userId: HARNESS_USER, handle: 'harness_me', emailVerified: true }),
+    kycStatus: () => trpc({ tier: 'basic', records: [] }),
+    businesses: () => trpc([]),
     markets: () => markets,
     tickers: () => tickers(),
     ticker: ({ symbol }) => wireTicker(symbol),
@@ -141,6 +160,11 @@ export async function mock(page, overrides = {}) {
     else if (path === '/api/v1/orders' && method === 'POST') name = 'place';
     else if (path === '/api/v1/orders/open' || path === '/api/v1/orders/closed') name = 'orders';
     else if (path === '/api/v1/account/trades') name = 'trades';
+    else if (path === '/api/v1/venue/market-states') name = 'venueMarketStates';
+    else if (path === '/api/v1/venue/tickers') name = 'venueTickers';
+    else if (path === '/api/identity/trpc/me') name = 'me';
+    else if (path === '/api/identity/trpc/kyc.status') name = 'kycStatus';
+    else if (path === '/api/bank/trpc/business.list') name = 'businesses';
     else if (path.endsWith('/convert.quote')) {
       name = 'quote';
       request.input = JSON.parse(url.searchParams.get('input') ?? 'null');
