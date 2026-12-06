@@ -49,6 +49,12 @@ export const TEST_OPTION_LISTINGS = Object.freeze([
 export const testOptionQuotes = () => JSON.stringify(Object.fromEntries(TEST_OPTION_LISTINGS.map((l) => [l.symbol, l.quote])));
 
 /**
+ * svc-trade's `TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS`: the TEST underlying marks a paper position settles against at
+ * expiry, the same numbers the figures above were worked out from.
+ */
+export const testUnderlyingMarks = () => JSON.stringify({ BTC: '60000', ETH: '2000' });
+
+/**
  * The first month-end expiry at least `days` after `now`: the last Friday of its month at 08:00 UTC, the day and hour the
  * outside options market lists its monthly contracts on, so a paper contract's quote is that market's own contract on
  * the same terms (svc-trade `TRADE_OPTIONS_QUOTE_SOURCE`).

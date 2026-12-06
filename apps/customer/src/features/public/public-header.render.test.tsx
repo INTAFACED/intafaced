@@ -66,7 +66,7 @@ describe('public header follows the session', () => {
   it('keeps the public navigation', () => {
     const html = renderToString(<PublicHeader path="/help" />);
     // The family pages' one top bar (25 Nov): Markets, Fees and Help. About is in the footer.
-    expect(html).toContain('href="/trade/markets"');
+    expect(html).toContain('href="/trade"');
     expect(html).toContain('href="/fees"');
     expect(html).toContain('href="/help"');
   });
