@@ -1074,9 +1074,10 @@ export class VenueSpotConditionals {
     if (result.kind === 'pending') return; // read back by its key on the next pass
     if (result.kind === 'refused') {
       const failure = `the venue refused the ${row.kind === 'oto' ? 'close' : 'take profit'}: ${result.detail}`;
-      // Nothing rests on the venue; a cancel asked meanwhile ends it cancelled.
-      if (!(await this.deps.store.move(row.id, 'placing', 'failed', at, { failure, unlessCancelAsked: true })))
-        await this.deps.store.move(row.id, 'placing', 'cancelled', at);
+      if (await this.deps.store.move(row.id, 'placing', 'failed', at, { failure, unlessCancelAsked: true })) return;
+      // A cancel was asked (a person's, or a freeze's that stopped the key and so refused this send before the venue):
+      // an earlier pass's placement whose answer was lost may still rest there, so the cancel is finished on the venue.
+      if (await this.deps.store.move(row.id, 'placing', 'cancelling', at)) await this.finishCancel({ ...row, status: 'cancelling' });
       return;
     }
     // A linked close is sent once and is then an order of its own; an OCO's pair is open.

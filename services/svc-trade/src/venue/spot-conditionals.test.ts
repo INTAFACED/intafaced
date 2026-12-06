@@ -863,6 +863,36 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     expect(close?.status).not.toBe('open');
   });
 
+  it('a linked close whose close reached the venue with its answer lost, then frozen, leaves no order resting on the venue (#13978)', async () => {
+    await approveAgent();
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('1'), price: a('100'), timeInForce: 'GTC' });
+    const made = await s.create(person, req({ kind: 'oto', side: 'buy', entryPrice: '100', entryTif: 'IOC', closePrice: '105' }), REGION);
+    if (made.restsOn !== 'engine' || !made.entry) throw new Error('expected an entry to sign');
+    await signAndSend(made.entry);
+    const rowId = made.conditional.id;
+    // The close reaches the venue, but the engine never hears its answer: the row stays `placing`.
+    const realSend = s.sendAsAgent.bind(s);
+    s.sendAsAgent = (async (row: never, intent: never) => {
+      const i = intent as { kind: string; clientOrderKey?: string };
+      if (i.kind === 'place_order' && i.clientOrderKey?.endsWith(':close')) {
+        await realSend(row, intent);
+        return { kind: 'pending' };
+      }
+      return realSend(row, intent);
+    }) as typeof s.sendAsAgent;
+    await s.tick();
+    s.sendAsAgent = realSend;
+    expect(store.rows.get(rowId)!.status).toBe('placing');
+    // The person freezes their account: the agent key stops, so the next pass's placement is refused before the venue.
+    freeze.frozenUsers.add(USER);
+    await s.applySelfFreeze(USER).catch(() => undefined);
+    await s.tick();
+    await s.applySelfFreeze(USER);
+    const row = store.rows.get(rowId)!;
+    expect(row.status).toBe('cancelled');
+    expect((await order(spotKeys.leg(row, 'close')))?.status).not.toBe('open');
+  });
+
   it.each([
     ['its cancel of the close', 'cancel_order'],
     ['the close it placed', 'place_order'],
