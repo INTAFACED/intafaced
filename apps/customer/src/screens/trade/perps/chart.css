@@ -611,6 +611,20 @@
 .pdc-pnl dt {
   color: var(--lit-text-2);
 }
+/* In the chart's book column a figure's name keeps one line, whole, as the redesign's heads do (issue 12921); a figure too
+   wide for the room left beside it takes the line under its name, at the end, whole too. */
+.pdc-book:not([data-only]) .pdc-pnl-figures > div {
+  flex-wrap: wrap;
+  column-gap: 0.5rem;
+  row-gap: 0;
+}
+.pdc-book:not([data-only]) .pdc-pnl dt {
+  white-space: nowrap;
+}
+.pdc-book:not([data-only]) .pdc-pnl dd {
+  margin-inline-start: auto;
+  text-align: end;
+}
 .pdc-pnl dd {
   margin: 0;
 }
@@ -667,6 +681,10 @@
   padding-block-start: 0.25rem;
   border-block-start: 1px solid var(--lit-grid-line);
   background: var(--panel);
+}
+/* The book's as-of time keeps one line, whole, beside Flatten and the zoom keys (issue 12921). */
+.pdc-book-at {
+  white-space: nowrap;
 }
 /* The ladder's Flatten sits with the zoom keys at the foot's end. */
 .pdc-flatten {
