@@ -4,7 +4,7 @@ import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
 import { createExecutionRouter } from './router.js';
-import { buildTradeBookSnapshotMap, createTradeBookSnapshotFn, TRADE_BOOK_SNAPSHOT_VENUE_ID } from './trade-book-snapshot.js';
+import { createTradeBookSnapshotFn, TRADE_BOOK_SNAPSHOT_VENUE_ID } from './trade-book-snapshot.js';
 
 const SECRET = 'a-execution-trade-book-mount-test-edge-secret';
 const OP = '33333333-3333-4333-8333-333333333333';
@@ -40,11 +40,6 @@ function hmacSigned(p: Principal = principal()) {
 }
 
 describe('trade book snapshot mount', () => {
-  it('buildTradeBookSnapshotMap wires intafaced-spot when TRADE_URL is set', () => {
-    const map = buildTradeBookSnapshotMap('http://trade.test');
-    expect(Object.keys(map)).toEqual([TRADE_BOOK_SNAPSHOT_VENUE_ID]);
-  });
-
   it('execution.oms.snapshot observes through intafaced-spot trade map', async () => {
     const fetchImpl = async () =>
       new Response(

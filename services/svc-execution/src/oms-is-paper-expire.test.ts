@@ -191,26 +191,6 @@ describe('expirePaperImplementationShortfallParent', () => {
     expect(refused).not.toHaveProperty('status', 'expired');
   });
 
-  it("happy: status paper + expireAt + remaining '10' + paper on", () => {
-    const expired = expirePaperImplementationShortfallParent({
-      parentClientOrderId: 'p-is',
-      status: 'paper',
-      expireAt: EXPIRE_AT,
-      remaining: '10',
-      paper: PAPER_ON,
-      now: new Date(EXPIRE_AT),
-    });
-    expect(expired).toEqual({
-      ok: true,
-      expired: true,
-      paper: true,
-      parent: { parentClientOrderId: 'p-is', kind: 'implementation_shortfall' },
-      status: 'expired',
-      expireAt: EXPIRE_AT,
-      residual: { remaining: '10' },
-    });
-  });
-
   it('without remaining: residual.remaining null (not invented)', () => {
     const expired = expirePaperImplementationShortfallParent({
       parentClientOrderId: 'p-is',

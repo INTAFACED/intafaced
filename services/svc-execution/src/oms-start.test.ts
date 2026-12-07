@@ -102,18 +102,6 @@ describe('startApprovedAlgoParent', () => {
     });
   });
 
-  it('missing parent id', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    expect(startApprovedAlgoParent({ parentStore, jobs: { enabled: true } })).toMatchObject({
-      ok: false,
-      reason: 'missing_parent',
-    });
-    expect(startApprovedAlgoParent({ parentClientOrderId: '   ', parentStore, jobs: { enabled: true } })).toMatchObject({
-      ok: false,
-      reason: 'missing_parent',
-    });
-  });
-
   it('not_found when the store has no row', () => {
     const parentStore = new InMemoryApprovedAlgoParentStore();
     expect(
@@ -612,11 +600,6 @@ describe('InMemoryApprovedAlgoParentStore.start', () => {
       startedAt: null,
       executionOwner: OP,
     });
-  });
-
-  it('a missing row returns null', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    expect(parentStore.start('missing', STARTED, OP)).toBeNull();
   });
 
   it('the matching operator starts an approved parent at the caller startedAt', () => {

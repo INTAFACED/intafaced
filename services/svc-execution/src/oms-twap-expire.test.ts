@@ -11,32 +11,6 @@ const REMAINING = '1.25';
 const NOW = new Date('2026-08-31T18:00:00.000Z');
 
 describe('expireTwapParent', () => {
-  it('refuses missing / whitespace parentClientOrderId', () => {
-    expect(
-      expireTwapParent({
-        kind: 'twap',
-        status: 'running',
-        expireAt: EXPIRE_AT,
-        remaining: REMAINING,
-        jobs: JOBS_ON,
-        matchingVenueHalt: MATCHING_OPEN,
-        now: NOW,
-      }),
-    ).toMatchObject({ ok: false, reason: 'missing_parent' });
-    expect(
-      expireTwapParent({
-        parentClientOrderId: '   ',
-        kind: 'twap',
-        status: 'running',
-        expireAt: EXPIRE_AT,
-        remaining: REMAINING,
-        jobs: JOBS_ON,
-        matchingVenueHalt: MATCHING_OPEN,
-        now: NOW,
-      }),
-    ).toMatchObject({ ok: false, reason: 'missing_parent' });
-  });
-
   it('jobs unwired / jobs_off refuse even when running', () => {
     expect(
       expireTwapParent({

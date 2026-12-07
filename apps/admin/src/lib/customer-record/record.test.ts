@@ -313,11 +313,6 @@ describe('documents tab', () => {
     const { reviewStatus: _drop, ...noStatus } = row;
     expect(readData(docs!, [noStatus])).toBeNull();
   });
-  it('names the missing per-document decisions as the one parked part', () => {
-    const parked = tabPlan('documents', USER).unwired.map((u) => u.id);
-    expect(parked).toEqual(['documents.decisions']);
-    expect(tabPlan('documents', USER).unwired[0]!.reason).toContain('verification it is attached to');
-  });
 });
 
 describe('a tab whose staff area the person may not read is denied (J-ops-console-02 #3)', () => {

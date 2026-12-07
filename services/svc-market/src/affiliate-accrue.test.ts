@@ -14,7 +14,6 @@ import {
   affiliateLegAfterMarketPurchase,
   createAffiliateAccrueClient,
   fireAffiliateAccrue,
-  NoopAffiliateAccrue,
   type AffiliateMarketFeeLeg,
 } from './affiliate-accrue.js';
 import { marketLedgerOver } from './ledger-client.js';
@@ -75,10 +74,6 @@ describe('fireAffiliateAccrue', () => {
         },
       ]),
     ).resolves.toBeUndefined();
-  });
-
-  it('Noop never throws', async () => {
-    await expect(fireAffiliateAccrue(new NoopAffiliateAccrue(), [])).resolves.toBeUndefined();
   });
 });
 

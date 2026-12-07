@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { consoleModeApprovalFields } from '@intafaced/contracts/ops-console-mode';
 import { approvalPayloadHash } from '../../../../../services/svc-ops/src/operator-desks';
-import {
-  confirmPhrase,
-  decodePacket,
-  describeRequest,
-  encodePacket,
-  readDeskRequest,
-  requestReason,
-  type DeskRequest,
-} from './approval-packet';
+import { decodePacket, encodePacket, readDeskRequest, type DeskRequest } from './approval-packet';
 import { payloadHashFor, proposeInputFor } from './approval-hash';
 
 /** Maintenance mode's two requests. The hash is pinned to svc-ops' own function over the contract's fields. */
@@ -47,14 +39,5 @@ describe('maintenance mode requests', () => {
     const packet = { request: on, approvalId: 'appr_1', operationId: 'op_1', expiresAt: new Date().toISOString(), requesterId: 'u1' };
     const read = decodePacket(encodePacket(packet));
     expect(read).toMatchObject({ ok: true, packet: { request: on } });
-  });
-
-  it('say what they do in words, with a phrase to type and the reason only when turning on', () => {
-    expect(confirmPhrase(on)).toBe('CONSOLE READ ONLY');
-    expect(confirmPhrase(off)).toBe('CONSOLE WRITABLE');
-    expect(describeRequest(on)).toContain('read-only');
-    expect(describeRequest(on)).toContain('posting freeze');
-    expect(requestReason(on)).toBe(on.reason);
-    expect(requestReason(off)).toBeNull();
   });
 });

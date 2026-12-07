@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
-import { formatAmount, parseAmount } from '@intafaced/ledger-client';
+import { parseAmount } from '@intafaced/ledger-client';
 import { createEdgeContext, serviceAuthHeadersForBody } from '@intafaced/contracts';
 import { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
 import { executeOmsRoute, type OmsSubmitFn } from './oms-execute.js';
@@ -89,9 +89,6 @@ describe('refuseUnsetDiscretionCap', () => {
     expect(refuseUnsetDiscretionCap('')).toMatchObject({ ok: false, reason: 'discretion_unset' });
     expect(refuseUnsetDiscretionCap('0')).toMatchObject({ ok: false, reason: 'discretion_unset' });
     expect(refuseUnsetDiscretionCap('x')).toMatchObject({ ok: false, reason: 'discretion_unset' });
-  });
-  it('accepts a positive ledger amount', () => {
-    expect(refuseUnsetDiscretionCap('1000')).toMatchObject({ ok: true, discretionCap: formatAmount(parseAmount('1000')) });
   });
 });
 

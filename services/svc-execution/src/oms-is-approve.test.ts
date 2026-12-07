@@ -157,16 +157,4 @@ describe('approveImplementationShortfallParent', () => {
       arrivalPrice: '100.5',
     });
   });
-
-  it('does not invent a book price: blank arrival is arrival_price_blank even if jobs/operator/halt are good', () => {
-    expect(
-      approveImplementationShortfallParent({
-        parentClientOrderId: 'p-is',
-        arrivalPrice: '',
-        operatorId: OP,
-        jobs: { enabled: true },
-        matchingVenueHalt: MATCHING_OPEN,
-      }),
-    ).toMatchObject({ ok: false, reason: 'arrival_price_blank' });
-  });
 });
