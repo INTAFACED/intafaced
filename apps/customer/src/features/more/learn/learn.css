@@ -1,0 +1,354 @@
+/*
+ * Learn (intafaced issue 14391): the redesign's S24 index, measured from its own page and written in rem from the kit's
+ * roles. Dark only: the redesign's black hero and grey cards are the page and the raised solid surface here, and its
+ * hover is the accent (Lime A). Widths follow its grid: a 1280px column (80rem), 327px cards with an 18px gap, an 798px list.
+ */
+@layer components {
+  .learn {
+    display: flex;
+    flex-direction: column;
+    color: var(--lit-text-1);
+  }
+
+  /* ---- the hero: its strip, its heading and line, over rays drawn from the kit's line colour ---- */
+  .learn-hero {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-block-size: 46.875rem;
+    background: var(--lit-page);
+    border-radius: var(--lit-radius-panel);
+    isolation: isolate;
+  }
+  .learn-hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: repeating-conic-gradient(from -90deg at 50% 112%, var(--lit-line-strong) 0deg 0.3deg, transparent 0.3deg 5.5deg);
+    mask-image: repeating-radial-gradient(circle at 50% 112%, black 0 9rem, transparent 9rem 10.5rem);
+  }
+  .learn-hero-strip {
+    display: flex;
+    align-items: center;
+    block-size: 4rem;
+    margin: 0;
+    padding-inline: 1.5rem;
+    border-block-end: 1px solid var(--lit-line-strong);
+    font-size: 1.5rem;
+    line-height: 2.25rem;
+    font-weight: 400;
+    letter-spacing: -0.015rem;
+  }
+  .learn-hero-body {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: 80rem;
+    margin-inline: auto;
+    margin-block-start: 3.125rem;
+    padding-inline: 1.5rem;
+  }
+  /* The redesign blurs the rays behind its words, fading out from their middle. */
+  .learn-hero-body::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 0;
+    z-index: -1;
+    inline-size: min(100%, 39rem);
+    block-size: 160%;
+    transform: translateY(-50%);
+    backdrop-filter: blur(3.75rem);
+    mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+  }
+  .learn-hero-title {
+    max-inline-size: 24.375rem;
+    margin: 0;
+    font-size: 2rem;
+    line-height: 2.5rem;
+    font-weight: 500;
+    letter-spacing: -0.02rem;
+  }
+  .learn-hero-lead {
+    max-inline-size: 24.375rem;
+    margin: 0;
+    margin-block-start: 1.5rem;
+    font-size: 1.3125rem;
+    line-height: 1.75rem;
+    font-weight: 500;
+    letter-spacing: -0.013rem;
+  }
+
+  /* ---- a section: its centred heading, three cards, the "more to learn" list and its link ---- */
+  .learn-section {
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: 80rem;
+    margin-inline: auto;
+    padding-inline: 1.5rem;
+    padding-block-end: 3.625rem;
+  }
+  .learn-head {
+    max-inline-size: 37.5rem;
+    margin-inline: auto;
+    margin-block: 4rem;
+    text-align: center;
+  }
+  .learn-head-title {
+    margin: 0;
+    font-size: 2.25rem;
+    line-height: 2.5rem;
+    font-weight: 500;
+    letter-spacing: -0.02rem;
+  }
+  .learn-head-lead {
+    margin: 0;
+    margin-block-start: 0.5rem;
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+    letter-spacing: -0.016rem;
+    color: var(--lit-text-2);
+  }
+  .learn-note {
+    max-inline-size: 49.875rem;
+    margin-inline: auto;
+  }
+
+  .learn-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 20.125rem);
+    justify-content: center;
+    gap: 1.125rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .learn-card {
+    position: relative;
+    box-sizing: border-box;
+    display: block;
+    inline-size: 20.125rem;
+    block-size: 33.75rem;
+    padding: 1.75rem;
+    overflow: hidden;
+    border-radius: var(--lit-radius-tile);
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-1);
+    text-decoration: none;
+    transition:
+      background-color var(--lit-t-quick) var(--lit-ease),
+      color var(--lit-t-quick) var(--lit-ease);
+  }
+  a.learn-card:hover {
+    background: var(--lit-accent-fill);
+    color: var(--lit-on-accent);
+  }
+  a.learn-card:focus-visible {
+    outline: 2px solid var(--lit-focus);
+    outline-offset: 2px;
+  }
+  .learn-card-ghost {
+    background: var(--lit-solid-bg);
+  }
+  .learn-card-text {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    inline-size: 15rem;
+  }
+  .learn-card-title {
+    font-size: 2rem;
+    line-height: 1.25;
+    font-weight: 500;
+    letter-spacing: -0.02rem;
+  }
+  .learn-card-body {
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    letter-spacing: -0.006rem;
+  }
+  .learn-card-meta {
+    font-size: var(--lit-type-label-size);
+    line-height: var(--lit-type-label-line);
+    font-weight: var(--lit-type-label-weight);
+    color: inherit;
+    opacity: 0.72;
+  }
+  /* The card's place in its course, where the redesign keeps its art: a large figure in the accent, on the card's floor. */
+  .learn-card-mark {
+    position: absolute;
+    inset-block-end: 1.25rem;
+    inset-inline-end: 1.75rem;
+    font-family: var(--lit-font-figure);
+    font-size: 6rem;
+    line-height: 1;
+    font-weight: 500;
+    letter-spacing: -0.2rem;
+    color: var(--lit-accent);
+  }
+  a.learn-card:hover .learn-card-mark {
+    color: var(--lit-on-accent);
+  }
+
+  .learn-more {
+    max-inline-size: 49.875rem;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .learn-more-title {
+    margin: 0;
+    margin-block: 4rem 2.5rem;
+    text-align: center;
+    font-size: 1.5rem;
+    line-height: 2.25rem;
+    font-weight: 500;
+    letter-spacing: -0.015rem;
+  }
+  .learn-more-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-block-end: 1px solid var(--lit-line);
+  }
+  .learn-more-list > li {
+    border-block-start: 1px solid var(--lit-line);
+  }
+  .learn-more-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding-block: 1rem;
+    color: var(--lit-text-1);
+    text-decoration: none;
+    font-size: 0.9375rem;
+    line-height: 1.5rem;
+    letter-spacing: -0.006rem;
+    transition: color var(--lit-t-quick) var(--lit-ease);
+  }
+  .learn-more-row:hover {
+    color: var(--lit-accent-text);
+  }
+  .learn-more-row:focus-visible {
+    outline: 2px solid var(--lit-focus);
+    outline-offset: 2px;
+  }
+  .learn-more-end {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex: none;
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-label-size);
+  }
+  .learn-caret {
+    inline-size: 0.4375rem;
+    block-size: 0.4375rem;
+    border-block-start: 2px solid var(--lit-text-1);
+    border-inline-end: 2px solid var(--lit-text-1);
+    transform: rotate(45deg);
+  }
+  .learn-see-all {
+    align-self: center;
+    margin-block-start: 2rem;
+    color: var(--lit-accent-text);
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+  .learn-see-all:focus-visible {
+    outline: 2px solid var(--lit-focus);
+    outline-offset: 2px;
+  }
+
+  @media (min-width: 26.625rem) {
+    .learn-hero {
+      min-block-size: 35.9375rem;
+    }
+  }
+  @media (min-width: 48rem) {
+    .learn-hero {
+      min-block-size: 39.0625rem;
+    }
+    .learn-hero-strip,
+    .learn-hero-body,
+    .learn-section {
+      padding-inline: 2rem;
+    }
+    .learn-hero-strip {
+      font-size: 2rem;
+      line-height: 2.5rem;
+      letter-spacing: -0.02rem;
+    }
+    .learn-hero-title {
+      font-size: 3.25rem;
+      line-height: 3.75rem;
+      letter-spacing: -0.109375rem;
+    }
+    .learn-hero-lead {
+      font-size: 1.5rem;
+      line-height: 2.25rem;
+      letter-spacing: -0.015rem;
+    }
+    .learn-head {
+      margin-block: 7rem 4rem;
+    }
+    .learn-head-title {
+      font-size: 3.25rem;
+      line-height: 3.75rem;
+      letter-spacing: -0.109375rem;
+    }
+    .learn-cards {
+      grid-template-columns: repeat(auto-fill, 20.4375rem);
+    }
+    .learn-card {
+      inline-size: 20.4375rem;
+    }
+    .learn-more-title {
+      margin-block: 7rem 4rem;
+      font-size: 2rem;
+      line-height: 2.5rem;
+      letter-spacing: -0.02rem;
+    }
+    .learn-more-row {
+      font-size: 1.125rem;
+      line-height: 1.75rem;
+      letter-spacing: -0.016rem;
+    }
+  }
+  @media (min-width: 64rem) {
+    .learn-hero {
+      min-block-size: 43.75rem;
+    }
+    .learn-hero-strip,
+    .learn-hero-body,
+    .learn-section {
+      padding-inline: 2.25rem;
+    }
+  }
+  @media (min-width: 80rem) {
+    .learn-hero {
+      min-block-size: 34.375rem;
+    }
+    .learn-hero-body,
+    .learn-section {
+      padding-inline: 2.3125rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .learn-card,
+    .learn-more-row {
+      transition: none;
+    }
+  }
+}

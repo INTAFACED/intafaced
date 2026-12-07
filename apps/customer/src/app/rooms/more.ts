@@ -59,6 +59,8 @@ export const moreCopy = areaCopy({
     'Launch orders': 'Launch orders',
     'Your asset launch orders': 'Your asset launch orders',
     Academy: 'Academy',
+    Learn: 'Learn',
+    'Courses and lessons from the Academy': 'Courses and lessons from the Academy',
     'Rooms, learning and certifications': 'Rooms, learning and certifications',
     Agents: 'Agents',
     'Your agent fleet': 'Your agent fleet',
@@ -156,6 +158,8 @@ export const moreCopy = areaCopy({
     'Launch orders': 'Órdenes de lanzamiento',
     'Your asset launch orders': 'Tus órdenes de lanzamiento de activos',
     Academy: 'Academy',
+    Learn: 'Aprender',
+    'Courses and lessons from the Academy': 'Cursos y lecciones de la Academia',
     'Rooms, learning and certifications': 'Secciones, aprendizaje y certificaciones',
     Agents: 'Agentes',
     'Your agent fleet': 'Tu grupo de agentes',
@@ -243,6 +247,8 @@ export const moreCopy = areaCopy({
     'Launch orders': 'Ordres de lancement',
     'Your asset launch orders': 'Vos ordres de lancement d’actifs',
     Academy: 'Academy',
+    Learn: 'Apprendre',
+    'Courses and lessons from the Academy': 'Cours et leçons de l’Académie',
     'Rooms, learning and certifications': 'Espaces, apprentissage et certifications',
     Agents: 'Agents',
     'Your agent fleet': 'Votre flotte d’agents',
@@ -438,6 +444,8 @@ export const moreRooms = areaRooms('more', moreCopy, [
     hidden: true,
   },
   { path: '/academy', title: 'Academy', description: 'Rooms, learning and certifications', door: 'More', area: 'more', kit: true },
+  // Learn, the Academy's public index (intafaced issue 14391, the redesign's S24).
+  { path: '/learn', title: 'Learn', description: 'Courses and lessons from the Academy', door: 'More', area: 'more', kit: true },
   ...(
     [
       ['agents', 'Agents', 'Your agent fleet'],
