@@ -50,13 +50,6 @@
 .pd {
   --pd-over: linear-gradient(var(--if-overlay-hover), var(--if-overlay-hover));
   --pd-press: linear-gradient(var(--if-overlay-press), var(--if-overlay-press));
-  /* The desk's one type scale (issue 14360): the redesign sets its cells, notes, hints, chips, tabs and heads in the
-     main text, so the kit's label and micro roles take the text role here. Every desk font size is a role
-     (desk-type-roles.test.ts). */
-  --lit-type-label-size: var(--lit-type-body-size);
-  --lit-type-label-line: var(--lit-type-body-line);
-  --lit-type-micro-size: var(--lit-type-body-size);
-  --lit-type-micro-line: var(--lit-type-body-line);
 }
 .pd
   .rd

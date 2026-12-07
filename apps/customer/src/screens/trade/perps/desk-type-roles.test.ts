@@ -1,13 +1,12 @@
 // The desk's one type scale (issue 14360): every font size in the desk's styles is one of the kit's type roles, never a
-// size of its own, so a fix to one selector can't leave its sibling a step smaller; and the desk sets the label and micro
-// roles to its text size, the redesign's 13px, so table cells, notes, hints, chips, tabs and heads read at 13.
+// size of its own, so a fix to one selector can't leave its sibling a step smaller, and a change to a role's size reaches
+// every text that takes it.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const shellCss = join(here, 'redesign/shell.css');
 
 /** A font size the desk may write: a kit type role, `inherit`, or 0 (a box whose words are hidden). */
 const ROLE = /^(var\(--lit-type-[a-z]+-size\)|inherit|0)$/;
@@ -36,13 +35,6 @@ function deskSheets(dir: string): string[] {
   });
 }
 
-/** The value a custom property takes in the desk's `.pd {` block. */
-function deskRole(name: string): string | undefined {
-  const css = readFileSync(shellCss, 'utf8');
-  const block = /\n\.pd \{([^}]*)\}/.exec(css)?.[1] ?? '';
-  return new RegExp(`--${name}:\\s*([^;]+);`).exec(block)?.[1]?.trim();
-}
-
 describe('the desk’s type roles (issue 14360)', () => {
   it('every font size in the desk’s styles is a kit type role', () => {
     const sheets = deskSheets(here);
@@ -59,10 +51,5 @@ describe('the desk’s type roles (issue 14360)', () => {
     expect(
       sizesOutsideRoles('.a { font-size: var(--lit-type-label-size); font: inherit; }\n.b { font-size: 0; font-size: inherit; }'),
     ).toEqual([]);
-  });
-
-  it('the desk sets the label and micro roles to its text role, 13px', () => {
-    expect(deskRole('lit-type-label-size')).toBe('var(--lit-type-body-size)');
-    expect(deskRole('lit-type-micro-size')).toBe('var(--lit-type-body-size)');
   });
 });
