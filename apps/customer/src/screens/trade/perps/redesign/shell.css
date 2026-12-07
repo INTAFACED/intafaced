@@ -102,7 +102,7 @@
     .interval-btn:not([data-testid='perps-chart-range-menu']),
     .autoscale,
     [data-testid='perps-book-head-flatten'],
-    .lit-segmented button[aria-label],
+    .account-timeframes button[aria-label],
     .scan-tab,
     .lt-dialog-move,
     .lo-fly-icon
