@@ -27,6 +27,8 @@ import {
   type UserVenueWithdrawal,
   type UserVenueArrival,
   type UserVenueDeposit,
+  type UserVenueBuilderClaim,
+  type VenueBuilderTotals,
   type SignedScheduledCancels,
   VENUE_CANDLE_INTERVALS,
   type VenueBestPrices,
@@ -1398,6 +1400,95 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   async builderFeeApproval(account: UserVenueAccount, builder: string): Promise<AsOf<Amount>> {
     const tenths = await this.info({ type: 'maxBuilderFee', user: account.owner.toLowerCase(), builder: builder.toLowerCase() });
     return this.asOf(tenthsToBps(int(tenths, 'maxBuilderFee')));
+  }
+
+  /**
+   * `UserVenue.builderTotals` from `referral` (J-derivatives-17 #1, J-ops-console-27 #8): per token of its `tokenToState`,
+   * named by `spotMeta`, `builderRewards` is every builder fee the venue has credited `builder` since the start. Read on
+   * the live venue 7 Dec 2026: one builder's `builderRewards` was 30451922.48 USDC beside 573366.49 unclaimed and
+   * 32541943.91 claimed, so it is the earned total, not what is left. The venue reports `unclaimedRewards` for referral
+   * and builder rewards together, so the builder's own unclaimed figure is known only where every reward on every token is
+   * a builder reward (`builderRewardsAlone`); an address earning referral rewards too reads not known, never a guess.
+   */
+  async builderTotals(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>> {
+    const b = builder.toLowerCase();
+    const { tokens, alone } = await this.builderRewards(b);
+    if (!alone) return this.asOf({ known: false });
+    return this.asOf({
+      known: true,
+      value: {
+        builder: b,
+        assets: tokens
+          .map(({ asset, builderRewards, unclaimed }) => ({ asset, earned: builderRewards, unclaimed }))
+          .sort((x, y) => x.asset.localeCompare(y.asset)),
+      },
+    });
+  }
+
+  /**
+   * `UserVenue.builderClaims` (J-derivatives-17 #3): each `rewardsClaim` entry of `userNonFundingLedgerUpdates`, oldest
+   * first, its id the entry's hash (with its place among others of the same hash after a `/`). The venue's claim pays
+   * referral and builder rewards together, so a claim is ours as a builder only where every reward is a builder reward
+   * (`builderRewardsAlone`); otherwise the read refuses `not_offered`, and nothing is collected as a builder payout.
+   */
+  async builderClaims(builder: string): Promise<AsOf<readonly UserVenueBuilderClaim[]>> {
+    const b = builder.toLowerCase();
+    if (!(await this.builderRewards(b)).alone) {
+      throw refusal(
+        this.venue.id,
+        'not_offered',
+        `${this.venue.displayName} pays ${b}'s referral and builder rewards in one claim, so its builder claims cannot be told apart`,
+      );
+    }
+    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user: b, startTime: 0 }), 'ledger updates');
+    const seen = new Map<string, number>();
+    const claims: UserVenueBuilderClaim[] = [];
+    for (const entry of raw) {
+      const e = obj(entry, 'ledger update');
+      const delta = obj(e.delta, 'ledger delta');
+      if (delta.type !== 'rewardsClaim') continue;
+      const hash = str(e.hash, 'rewardsClaim hash').toLowerCase();
+      const n = seen.get(hash) ?? 0;
+      seen.set(hash, n + 1);
+      claims.push({
+        claimId: n === 0 ? hash : `${hash}/${n}`,
+        builder: b,
+        asset: str(delta.token, 'rewardsClaim token'),
+        amount: amt(delta.amount, 'rewardsClaim amount'),
+        claimedAt: new Date(int(e.time, 'rewardsClaim time')),
+      });
+    }
+    return this.asOf(claims.sort((x, y) => x.claimedAt.getTime() - y.claimedAt.getTime()));
+  }
+
+  /**
+   * `referral`'s rewards for `builder`, per token by its `spotMeta` name. `alone` when every reward the venue reports on
+   * every token is a builder reward: `claimedRewards` + `unclaimedRewards` = `builderRewards`, so `unclaimedRewards` is
+   * the builder's own.
+   */
+  private async builderRewards(
+    builder: string,
+  ): Promise<{ tokens: { asset: string; builderRewards: Amount; unclaimed: Amount }[]; alone: boolean }> {
+    const [referral, spotMeta] = await Promise.all([this.info({ type: 'referral', user: builder }), this.info({ type: 'spotMeta' })]);
+    const names = new Map<number, string>();
+    for (const t of arr(obj(spotMeta, 'spotMeta').tokens, 'spotMeta.tokens')) {
+      const token = obj(t, 'token');
+      names.set(int(token.index, 'token index'), str(token.name, 'token name'));
+    }
+    const r = obj(referral, 'referral');
+    const tokens: { asset: string; builderRewards: Amount; unclaimed: Amount }[] = [];
+    let alone = true;
+    for (const pair of arr(r.tokenToState ?? [], 'referral tokenToState')) {
+      const [index, raw] = arr(pair, 'referral token state');
+      const asset = names.get(int(index, 'referral token'));
+      if (asset === undefined) throw new Error(`venue answer: referral token ${String(index)} is not in spotMeta`);
+      const state = obj(raw, 'referral token state');
+      const builderRewards = amt(state.builderRewards, 'builderRewards');
+      const unclaimed = amt(state.unclaimedRewards, 'unclaimedRewards');
+      if (compare(add(amt(state.claimedRewards, 'claimedRewards'), unclaimed), builderRewards) !== 0) alone = false;
+      tokens.push({ asset, builderRewards, unclaimed });
+    }
+    return { tokens, alone };
   }
 
   async agents(account: UserVenueAccount): Promise<AsOf<readonly UserVenueAgent[]>> {
