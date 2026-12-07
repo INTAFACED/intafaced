@@ -630,8 +630,10 @@ test(`${J} #5 a TEST phone paired through the desk menu's "Connect mobile device
   // The open dialog reads the waiting list again by itself and shows the phone, named as one.
   const row = dialog.getByTestId('connect-device-row');
   await expect(row).toHaveCount(1, { timeout: 20_000 });
-  await expect(row).toContainText('Safari on iOS');
-  await row.getByRole('button', { name: 'Approve Safari on iOS', exact: true }).click();
+  // Named by its system: identity keeps the first 120 characters of a user agent (trusted-devices.ts deviceLabel), and
+  // this phone's `Safari/` comes after them.
+  await expect(row).toContainText(/^iOS, asked /);
+  await row.getByRole('button', { name: 'Approve iOS', exact: true }).click();
   const form = dialog.getByTestId('connect-device-approve');
   await expect(form.getByText('Confirm it is you. Approve only a sign-in you just made yourself.', { exact: true })).toBeVisible();
 
@@ -659,7 +661,7 @@ test(`${J} #5 a TEST phone paired through the desk menu's "Connect mobile device
   };
   await expect.poll(listedPhone, { timeout: 45_000 }).toBe(1);
   const connected = dialog.getByTestId('connect-device-connected');
-  await expect(connected).toContainText('Safari on iOS', { timeout: 15_000 });
+  await expect(connected).toContainText(/^iOS, trusted /, { timeout: 15_000 });
   await stepPicture(trusted);
   await phoneContext.close();
   await trustedContext.close();
