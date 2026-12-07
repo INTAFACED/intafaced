@@ -13,8 +13,7 @@
  *     same branch counts for nothing, however green);
  *   - any such run not finished yet (a first attempt or a re-run) when the seal runs holds it: it fails then and is re-run
  *     when the run finishes (its last job, START_JOB, starts the seal). A run dispatched after a green seal does not turn it red until it
- *     finishes, so a merge in between rests on the finished run that sealed it. On a merge queue's commit nothing waits:
- *     only finished runs are read;
+ *     finishes, so a merge in between rests on the finished run that sealed it;
  *   - cancelled and skipped runs say nothing and are passed over, and so does a finished run that started no job
  *     (startedNoJob, read from the run's jobs list), each named on one line;
  *   - per step, the newest finished run (by its current attempt's start) whose merged report lists the step decides:
@@ -39,8 +38,7 @@
  *
  * The title and body are read from the API at seal time, not from the event, so a re-run reads an edited title.
  * The last job of each seal input (START_JOB) re-runs the seal when its run on a pull request's head finishes, and
- * merge-seal.yml runs again on an edit. On a merge queue's commit every queued pull request is judged on its own head the
- * same way, without waiting.
+ * merge-seal.yml runs again on an edit.
  *
  * Every pull request is also held to the journeys its own run was given (journey-touch.mjs journeyTouch and pullPick,
  * from its changed paths), never to the full suite: its changed journey files, the journeys its title or branch names
@@ -65,7 +63,6 @@
  * research/factory-2026-11-08 R3 C1.) Fixing or reverting a main red within 2 hours stays the owners' job.
  *
  *   REPO=owner/name HEAD_SHA=... PR_NUMBER=... node tooling/ci/journey-seal.mjs
- *   REPO=... MERGE_GROUP_BASE_SHA=... MERGE_GROUP_HEAD_SHA=... MERGE_GROUP_HEAD_REF=... node tooling/ci/journey-seal.mjs
  *   REPO=... node tooling/ci/journey-seal.mjs --dry-run <pr> [<sha>] [--main <sha>]   (any pull request, closed too; read only)
  *   REPO=... SHA=... [PR_NUMBER=...] [OLD_TITLE=...] [OLD_BODY=...] node tooling/ci/journey-seal.mjs --recheck   (re-runs the seal)
  * CI sets GH_TOKEN; run by hand, it reads through the logged-in gh (github-fetch.mjs).
@@ -79,6 +76,7 @@ import { githubFetch, githubToken } from './github-fetch.mjs';
 import { runJobs, runJobsUntil } from './run-jobs.mjs';
 import {
   BASELINE_PATH,
+  BETA_GATE,
   JOURNEYS_ARTIFACT,
   fetchInputs,
   isMainRun,
@@ -109,8 +107,8 @@ import {
 } from './journey-touch.mjs';
 import { carriedHeads } from './journey-carry.mjs';
 import { subscribesVia, builtMap, headWanted, loadMap, newerMap, readHead, runsBehind } from './journey-reach-map.mjs';
-import { groupPulls, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
-import { DEFER_MARK, TOUCH_JOB } from './main-first.mjs';
+import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, mergedNothingToSeal, requiredChecks, reviewRan } from './review-marker.mjs';
+import { DEFER_MARK, TOUCH_JOB, readMainWaiting, strandedWhy } from './main-first.mjs';
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { redRunOf, spentWhy } from './journeys-revert.mjs';
 
@@ -319,7 +317,7 @@ export const flakyWay = (key, sha, repo, runId) =>
  * changed journey test files no name covers (judgeTouched), judged as if the title named them. Pure but for reportOf.
  * Returns { ok, state: 'none'|'pass'|'wait'|'fail', lines: [...] }.
  */
-export async function judgeSteps({ sha, repo, title, body, runs, reportOf, waitOnRunning = true, derived = [], carried = [] }) {
+export async function judgeSteps({ sha, repo, title, body, runs, reportOf, derived = [], carried = [] }) {
   const named = [...new Set([...titleSteps(title), ...derived])];
   const unreadable = titleProblems(title);
   if (unreadable.length)
@@ -340,7 +338,7 @@ export async function judgeSteps({ sha, repo, title, body, runs, reportOf, waitO
   if (needed.length === 0) return { ok: true, state: 'pass', lines };
   const mine = onHead(runs, sha, repo, carried);
   const running = mine.filter((r) => r.status !== 'completed');
-  if (running.length && waitOnRunning) {
+  if (running.length) {
     const ids = running.map((r) => `${r.id} (attempt ${r.run_attempt ?? 1}, ${r.status})`).join(', ');
     return {
       ok: false,
@@ -514,8 +512,8 @@ export async function countJobs(runs, jobsOf) {
  * A touched file no finished run on the head ran fails the seal and is named, with the runs by hand on `branch`
  * (the pull request's head branch) that run just those and each start (dispatchCommands). A run still going holds it, a
  * cancelled or skipped run says nothing, and a report or verdict that can't be read fails closed.
- * A touched run file with no journey steps (a look sweep, `registry-blockers.pw.mjs`) is covered only by a run that ran
- * it clean, or by runs whose every red test in it fails the same way on main's newest finished full run that this head
+ * A touched run file with no journey steps (a look sweep, `registry-blockers.pw.mjs`, or a journey file of `part of #n`
+ * tests, `J-wallet-01-custodial.pw.mjs`) is covered only by a run that ran it clean, or, for a look sweep alone, by runs whose every red test in it fails the same way on main's newest finished full run that this head
  * contains (`mainRunTests()`: sameFailure, sealPull): a test main's own run already fails the same way holds no pull request
  * (project-state decision PR #3859).
  * A test that passes there, isn't there (new), or fails another way (changed) still holds the file. (#13228's seal run
@@ -528,7 +526,6 @@ export async function judgeTouchedRun({
   runs,
   reportOf,
   verdictOf,
-  waitOnRunning = true,
   inherited = null,
   reach = null,
   named = null,
@@ -545,7 +542,7 @@ export async function judgeTouchedRun({
   };
   const mine = onHead(runs, sha, repo, carried);
   const running = mine.filter((r) => r.status !== 'completed');
-  if (running.length && waitOnRunning) {
+  if (running.length) {
     const ids = running.map((r) => `${r.id} (attempt ${r.run_attempt ?? 1}, ${r.status})`).join(', ');
     return {
       ok: false,
@@ -670,7 +667,10 @@ export async function judgeTouchedRun({
     for (const f of covered) left.delete(f);
     if (covered.length) read.push(`${where} ran ${covered.join(', ')} clean`);
   }
-  // A step-less run file every run here ran with only reds main has too (judgeTouchedRun's doc).
+  // A run file with no journey steps (a look sweep, or a journey file of `part of #n` tests) that a run here ran: covered
+  // only when it ran clean or, for a look sweep alone, its every red fails the same way on main's run (judgeTouchedRun's doc). Otherwise it ran and failed, and is
+  // named failed with its errors, never sent to a hand run (#14160: run 47640052394 failed J-wallet-01-custodial.pw.mjs,
+  // and the seal asked for it to be run by hand).
   const own = [];
   const stepLess = [...left].filter((f) => reps.some(({ rep }) => rep.runTests?.[f]));
   if (stepLess.length) {
@@ -682,27 +682,29 @@ export async function judgeTouchedRun({
     }
     for (const f of stepLess) {
       const onMain = ref.runTests?.[f];
-      if (!onMain) {
-        read.push(`${f}'s red tests count: ${ref.none ?? `main's run ${ref.at} didn't run ${f}`}`);
-        continue;
-      }
+      // A journey file's red is never main's to pass over: decision PR #3859 covers look sweeps alone, and a red journey
+      // or custody test holds the pull request that changes its file, as a red step does (AGENTS.md floor 5).
+      const journeyFile = JOURNEY_TEST.test(`apps/customer/tests/real-app/${f}`);
       const mine = [];
       const inherited = new Set();
       for (const { rep, where } of reps)
         for (const [title, x] of Object.entries(rep.runTests?.[f] ?? {}))
           if (x === 'passed') continue;
-          else if (sameFailure(onMain[title], x)) inherited.add(title);
+          else if (onMain && !journeyFile && sameFailure(onMain[title], x)) inherited.add(title);
           else
             mine.push(
-              `${title} (${where}: ${printable(x.first).slice(0, 160)}; ${onMain[title] === undefined ? 'not on main' : onMain[title] === 'passed' ? 'passes on main' : 'fails another way on main'})`,
+              `${title} (${where}: ${printable(x.first).slice(0, 160)}; ${journeyFile ? "a journey file's test, never passed over as main's" : !onMain ? 'not compared with main' : onMain[title] === undefined ? 'not on main' : onMain[title] === 'passed' ? 'passes on main' : 'fails another way on main'})`,
             );
       if (mine.length) {
+        if (!onMain) read.push(`${f}'s red tests count: ${ref.none ?? `main's run ${ref.at} didn't run ${f}`}`);
         own.push(`${f}: ${mine.slice(0, 5).join('; ')}${mine.length > 5 ? `; ${mine.length - 5} more` : ''}`);
         continue;
       }
       left.delete(f);
       read.push(
-        `${f} ran, and each of its ${inherited.size} red test(s) fails the same way on main's run ${ref.at}, which this head contains, so it is inherited: ${[...inherited].slice(0, 5).join('; ')}${inherited.size > 5 ? `; ${inherited.size - 5} more` : ''}`,
+        inherited.size
+          ? `${f} ran, and each of its ${inherited.size} red test(s) fails the same way on main's run ${ref.at}, which this head contains, so it is inherited: ${[...inherited].slice(0, 5).join('; ')}${inherited.size > 5 ? `; ${inherited.size - 5} more` : ''}`
+          : `${f} ran clean`,
       );
     }
   }
@@ -712,7 +714,7 @@ export async function judgeTouchedRun({
       state: 'fail',
       kinds: ['yours'],
       lines: [
-        `touched journeys: ${why}; tests in run files with no journey steps fail on this head and not the same way on main's newest finished full run it contains: ${own.join(' / ')}`,
+        `touched journeys: ${why}; tests in run files with no journey steps failed in a Real-app journeys run on this exact head, and not the same way on main's newest finished full run it contains: ${own.join(' / ')}`,
         ...read.map((l) => `touched journeys: ${l}`),
         ...passedOver,
       ],
@@ -2097,7 +2099,7 @@ export async function reachInputs({ io, paths, head, base, text }) {
 }
 
 /** One pull request's head, judged. */
-export async function sealPull({ repo, number, sha, io: given, requireOpen = true, waitOnRunning = true, mainAt }) {
+export async function sealPull({ repo, number, sha, io: given, requireOpen = true, mainAt }) {
   // Main's runs are read once: for the map's age (reachInputs) and for inherited reds (mainReference).
   let mainRuns;
   const headRuns = new Map();
@@ -2220,7 +2222,6 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     body: pull.body,
     runs,
     reportOf: headReportOf,
-    waitOnRunning,
     derived,
     carried: carry.heads,
   });
@@ -2342,7 +2343,6 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
           runs,
           reportOf: headReportOf,
           verdictOf: ownVerdictOf,
-          waitOnRunning,
           inherited,
           reach: reach.bounded ? [reach.bounded] : reach.reach,
           named: reach.named,
@@ -2414,7 +2414,14 @@ export const SEAL_WORKFLOWS = [
  * (CI_JOBS_NAME). Once the ruleset takes it from the App alone (read 4 Dec 2026), such a change waits like any other: a
  * draft touching `.github/` sealed at once held a check in progress for up to an hour (WAIT_POLLS; intafaced#13011).
  */
-export const CI_JOBS_NAME = "${{ github.event_name == 'merge_group' && 'CI merge seal' || 'CI jobs' }}";
+export const CI_JOBS_NAME = 'CI jobs';
+
+/**
+ * Whether a head's ci.yml (its text) names a job exactly CI_JOBS_NAME. A name expression, as on a head from before
+ * 6 Dec 2026, is not read: such a head seals at once while the ruleset takes the seal from any source but its App
+ * (project-state#4480). Pure.
+ */
+export const namesCiJobs = (headCi) => String(headCi ?? '').includes(`\n    name: ${CI_JOBS_NAME}\n`);
 
 /**
  * The seal's own GitHub App (seal-app-check.mjs APP_ID, which this must equal: journey-seal.test.mjs). Written here, not
@@ -2560,14 +2567,14 @@ export const needsJourneys = (pull, files) => namesSteps(pull?.title ?? '') || j
  * `files` are the change's paths; `headCi` the text of ci.yml at the head (null when it has none); `going` what
  * inputsGoing returns; `appOnly` what sealApp says of the default branch's ruleset (false unless read so). Pure.
  */
-export function sealNow({ files, headCi, going, verdict = false, appOnly = false, draft = false }) {
+export function sealNow({ files, headCi, going, red = [], verdict = false, green = false, appOnly = false, draft = false }) {
   const gh = (files ?? []).filter((f) => f.startsWith('.github/'));
   if (gh.length && !appOnly)
     return {
       now: true,
       why: `the change touches ${gh[0]}${gh.length > 1 ? ` and ${gh.length - 1} more under .github/` : ''}, which could add its own seal`,
     };
-  if (!appOnly && !String(headCi ?? '').includes(`name: ${CI_JOBS_NAME}`))
+  if (!appOnly && !namesCiJobs(headCi))
     return { now: true, why: "the head's ci.yml still names its seal job `CI merge seal` on a pull request" };
   // A draft with no verdict on its head, while the ruleset takes the seal from its App alone: it can't merge, so nothing
   // is judged until `gh pr ready` starts the CI review, whose Start the seal starts this run (sealedOnReview). Sealed now,
@@ -2575,17 +2582,21 @@ export function sealNow({ files, headCi, going, verdict = false, appOnly = false
   // 5 Dec 2026 were drafts' (INTAFACED/project-state#4332). A draft with a verdict on its head is re-judged as before.
   if (draft && appOnly && !verdict)
     return { now: false, why: "a draft, which can't merge: `gh pr ready` starts the CI review, whose end starts the seal" };
-  if (!going.length) return { now: true, why: 'every input on this head has finished' };
+  if (!going.length && !red.length) return { now: true, why: 'every input on this head has finished' };
   // A verdict already on the head (an edit, a reopen): judge again at once, so the old verdict never stands while an
   // input is re-running (CI review on e1ba6699: an edit naming a red step must never merge on the earlier green).
-  if (verdict) return { now: true, why: 'a seal verdict is already on this head, so this change re-judges it now' };
-  return { now: false, why: `waiting for ${going.join(', ')}; the re-check starts the seal when the last one finishes` };
+  if (going.length && verdict) return { now: true, why: 'a seal verdict is already on this head, so this change re-judges it now' };
+  if (going.length) return { now: false, why: `waiting for ${going.join(', ')}; the re-check starts the seal when the last one finishes` };
+  // An input red (readRed): a green verdict on the head is judged again at once, so it never stands over the red; a red
+  // one already blocks, and judging again would only repeat the input's red (#13698's run 47575518019, 5 Dec 2026).
+  if (green) return { now: true, why: 'a green seal verdict is on this head while an input is red, so this change re-judges it now' };
+  return { now: false, why: redWait(red) };
 }
 
 /**
  * ci.yml's seal steps that read what a re-check or the CI review changes (the named steps, the review). Since 9 Nov 2026
- * ci.yml runs them only on a merge queue's commit; on a pull request they are merge-seal.yml's alone, the default
- * branch's copy (INTAFACED/project-state#1574). A head whose own ci.yml predates that still runs them in ci.yml's seal.
+ * they are merge-seal.yml's alone, the default branch's copy (INTAFACED/project-state#1574), and ci.yml has none. A head
+ * whose own ci.yml predates that still runs them in ci.yml's seal.
  */
 export const PR_READ_STEPS = new Set(['Require the named journey steps on this exact head', 'Require the CI review on this exact head']);
 
@@ -2849,13 +2860,16 @@ export const sealedOnReview = (finished, p) => finished === REVIEWED && p?.draft
  */
 export async function recheckTargets({ finished, pulls, sha, repo, oldTitle = '', oldBody = '', filesOf }) {
   const live = (pulls ?? []).filter((p) => armed(p) || sealedOnReview(finished, p));
-  if (finished === 'CI' || finished === REVIEWED || finished === MONEY)
+  // The Model check judges every change, as CI does: its end re-checks every armed pull request on the head (a docs-only
+  // one held by its red, inputsRed, is started once it passes; Sol on #14116).
+  if (finished === 'CI' || finished === REVIEWED || finished === MONEY || finished === MODEL_JOB)
     return live.filter((p) => p?.state === 'open' && p?.head?.sha === sha && p?.base?.repo?.full_name === repo);
   return recheckPulls({ pulls: live, sha, repo, oldTitle, oldBody, shared: await sharedPulls({ pulls: live, sha, repo, filesOf }) });
 }
 
 /**
- * Whether merge-seal.yml already gave a verdict on `sha`, and whether one is green: the latest-attempt `CI merge seal`
+ * Whether merge-seal.yml already gave a verdict on `sha`, whether one is green, and whether one is `live` (green or still
+ * being judged): the latest-attempt `CI merge seal`
  * jobs of its finished pull_request_target runs there. `want` ('any' for --seal-now, 'green' for the re-check) stops
  * at the first run that answers it, newest first: a head an edit or an arming re-sealed holds a run for each, and each is
  * one jobs read (intafaced#13349). An answer it stops at is the one reading every run gives; with no `want`, every run is read.
@@ -2864,13 +2878,16 @@ export async function readVerdicts({ get, repo, sha, want }) {
   const runs = (await get(`/repos/${repo}/actions/workflows/merge-seal.yml/runs?head_sha=${sha}&event=pull_request_target&per_page=100`))
     ?.workflow_runs;
   if (!Array.isArray(runs)) throw new Error(`merge-seal.yml runs on ${sha}: not a list`);
-  const out = { any: false, green: false };
+  const out = { any: false, green: false, live: false };
   for (const r of runs.filter((x) => x?.head_sha === sha).sort((a, b) => b.id - a.id)) {
     const jobs = await runJobs(`/repos/${repo}/actions/runs/${r.id}/jobs?filter=latest`, get);
     if (!Array.isArray(jobs)) throw new Error(`run ${r.id}'s jobs: not a list`);
     for (const j of jobs.filter((x) => x?.name === SEAL)) {
       out.any = true;
       if (j.status === 'completed' && j.conclusion === 'success') out.green = true;
+      // `live`: a verdict that may yet stand green, given or still being judged (it may have read an input before it
+      // turned red; Sol on #14116). Only a finished red one can't.
+      if (j.status !== 'completed' || j.conclusion === 'success') out.live = true;
     }
     if (out[want]) return out;
   }
@@ -2882,7 +2899,15 @@ export async function readVerdicts({ get, repo, sha, want }) {
  * end starts the re-check again), unless a green verdict is on the head, which is re-run now so it can't stand while its
  * inputs change (CI review on e1ba6699). A red one already blocks. Pure.
  */
-export const whileGoing = ({ going, green }) => (!going.length ? 'seal' : green ? 'rerun-green' : 'leave');
+export const whileGoing = ({ going, red = [], green }) => (!going.length && !red.length ? 'seal' : green ? 'rerun-green' : 'leave');
+
+/**
+ * Why a seal with no verdict on its head opens nothing while an input is red (inputsRed, project-state#4480): that red is
+ * the builder's wake already, and a missing required seal blocks the merge as a red one does. The input's re-run or the
+ * next push starts it again (START_JOB), and an edit or an arming asks again (sealNow).
+ */
+export const redWait = (red) =>
+  `an input is red on this head (${red.join('; ')}): its own check already says so, and the missing seal blocks the merge; a re-run that turns it green, or a push, starts the seal`;
 
 /** The most CI review runs on one head whose jobs readGoing reads to find the newest that reviewed: one GET each. */
 export const REVIEW_RUNS_READ = 5;
@@ -2909,7 +2934,16 @@ const pureIo = (get, repo) => ({
  * passes its own). Each early answer is one the whole read would give too: inputsGoing counts the same inputs, and only
  * its lines name fewer of them.
  */
-export async function readGoing({ get, repo, sha, pulls, settle = true, unstarted = true, filesOf = (n) => pullFiles(get, repo, n) }) {
+export async function readGoing({
+  get,
+  repo,
+  sha,
+  pulls,
+  settle = true,
+  unstarted = true,
+  filesOf = (n) => pullFiles(get, repo, n),
+  onDeferred = null,
+}) {
   const runsOf = {};
   const whole = new Map();
   const jobsOf = (id) => {
@@ -2977,6 +3011,8 @@ export async function readGoing({ get, repo, sha, pulls, settle = true, unstarte
     if (newest?.status === 'completed') {
       const touch = (await jobsOf(newest.id)).find((j) => j?.name === TOUCH_JOB);
       newest.deferred = (touch?.steps ?? []).some((st) => st?.name === DEFER_MARK && st?.conclusion === 'success');
+      // The seal's wait lets a deferred run main's release no longer reads go itself (waitInputs, strandedWhy).
+      if (newest.deferred) onDeferred?.(newest);
     }
     const going = inputsGoing({ sha, runsOf, needJourneys, unstarted });
     if (going.length) return going;
@@ -3006,6 +3042,123 @@ export async function readGoing({ get, repo, sha, pulls, settle = true, unstarte
     newest.judgeDown = (await jobsOf(newest.id)).some(isModelDown);
   }
   return inputsGoing({ sha, runsOf, needJourneys, needJudge, unstarted });
+}
+
+/** A finished job's conclusions that are a red check on the head, the builder's own wake (T3 wakes on failure or cancelled). */
+export const RED_JOB = ['failure', 'cancelled', 'timed_out', 'startup_failure'];
+/** The money browser checks' workflow (#8708) and the paths it runs on, as its `pull_request` and `push` triggers list them
+ *  (here, so the journeys run reads no ci-jobs-seal.mjs; ci-jobs-seal.test.mjs keeps the three lists equal). A pattern ending in `/**` is a folder; any other is one file. */
+export const MONEY_WORKFLOW_PATH = '.github/workflows/customer-money-browser.yml';
+export const MONEY_PATHS = [
+  'apps/customer/**',
+  'packages/ui/**',
+  'packages/i18n/**',
+  'packages/exchange-contract/**',
+  'packages/contracts/**',
+  '.github/workflows/customer-money-browser.yml',
+];
+export const touchesMoney = (files) =>
+  (files ?? []).some((f) => MONEY_PATHS.some((p) => (p.endsWith('/**') ? f.startsWith(p.slice(0, -2)) : f === p)));
+
+/** ci.yml's jobs that are no verdict of CI's own: its seal job (either name) and START_JOB (ci-jobs-seal.mjs SEAL_JOBS). */
+const CI_SEAL_JOBS = [SEAL, 'CI jobs', START_JOB];
+/** ci.yml's Look jobs (ci-jobs-seal.mjs LOOK_JOB), advisory on a beta pull request. */
+const LOOK_JOBS = /^Look( \/ .+)?$/;
+
+/**
+ * The inputs on a head that finished with a red check the seal would only repeat (project-state#4480 fix 1): each line
+ * is one red the seal's own judgment turns into its red whatever else it reads, so its verdict would add nothing the
+ * builder was not already woken for. On 6 Dec 2026 about half of 259 failed-check wakes named only an echo of an input
+ * (#13698: 14 seal failures over 19 pushes). Only reds the seal can't pass:
+ * - a job of CI's newest run that ran red (ci-jobs-seal.mjs judgeCiJobs: sealNeeded and otherRedJobs hold every one but
+ *   the seal jobs, START_JOB, and the Look gate on a beta pull request; staleRulesRerun re-runs nothing while CI is red);
+ * - the money browser checks' job red (moneyVerdict: any conclusion but success);
+ * - the Model check's job red with a verdict (modelVerdict; a down one counts as going, inputsGoing);
+ * - the CI review's FAIL, in its Verdict or Test verdict step (review-marker.mjs failOnly: a FAIL holds every change);
+ * - a step the title names, not on a Left-or-replaced line, reported `failed` by a journeys run on the head that ended
+ *   red (judgeSteps: a failure in any finished run stands).
+ * `ci`, `money`, `model`, `review`: { run, jobs } (latest-attempt jobs) or null; `failedSteps`: [{ step, run }]. Pure.
+ */
+export function inputsRed({ ci = null, money = null, model = null, review = null, failedSteps = [], beta = false }) {
+  const red = (j) => j?.status === 'completed' && RED_JOB.includes(j?.conclusion);
+  const newest = (jobs) => {
+    const by = new Map();
+    for (const j of [...(jobs ?? [])].sort((a, b) => (a?.id ?? 0) - (b?.id ?? 0))) by.set(j?.name, j);
+    return [...by.values()];
+  };
+  const at = (what, run) => `${what} run ${run.id} (attempt ${run.run_attempt ?? 1})`;
+  const out = [];
+  if (ci?.run)
+    for (const j of newest(ci.jobs))
+      if (red(j) && !CI_SEAL_JOBS.includes(j.name) && !(beta && BETA_GATE === 'lane' && LOOK_JOBS.test(j.name ?? '')))
+        out.push(`${at('CI', ci.run)}: ${j.name} was ${j.conclusion}`);
+  if (money?.run)
+    for (const j of newest(money.jobs))
+      if (j.name === 'Money browser checks' && red(j)) out.push(`${at('the money browser checks,', money.run)}: ${j.conclusion}`);
+  if (model?.run)
+    for (const j of newest(model.jobs))
+      if (j.name === MODEL_JOB && red(j) && !isModelDown(j)) out.push(`${at('the Model check,', model.run)}: ${j.conclusion}`);
+  if (review?.run)
+    for (const j of newest(review.jobs))
+      if (j.name === REVIEW_JOB && (j.steps ?? []).some((st) => VERDICT_STEPS.includes(st?.name) && st?.conclusion === 'failure'))
+        out.push(`${at('the CI review,', review.run)}: FAIL`);
+  for (const { step, run } of failedSteps) out.push(`${step}: failed in ${at('Real-app journeys', run)}`);
+  return out;
+}
+
+/**
+ * inputsRed on `sha` read through the API, for the pull requests `pulls` (a journey step counts only for one pull request
+ * on the head). Called once nothing is going (readGoing []), by the first attempt (--seal-now) and the re-check: never by
+ * the seal's own wait, which judges whatever it finds. A finished run whose conclusion is success is not read further;
+ * one still going only for its START_JOB is read through its jobs. `reportOf(run)` reads a journeys run's report
+ * (makeIo); `files` the pull request's changed paths (null: unread). Any read that fails answers [] (the seal is started,
+ * as before this): a red that can't be read is the seal's to give.
+ */
+export async function readRed({ get, repo, sha, pulls, reportOf, files = null, log = console.log }) {
+  try {
+    // The money browser checks hold the seal only for a change that touches their paths (moneyVerdict): a run on the head
+    // from before a retarget may not (Sol on #14116). Files unread (null) count as touching, as there.
+    const newest = async (workflow, event) =>
+      ((await get(`/repos/${repo}/actions/workflows/${workflow}/runs?head_sha=${sha}&event=${event}&per_page=100`))?.workflow_runs ?? [])
+        .filter((r) => r?.head_sha === sha && r?.event === event)
+        .sort((a, b) => b.id - a.id)[0] ?? null;
+    const jobsOf = async (run) => {
+      if (!run || (run.status === 'completed' && run.conclusion === 'success')) return [];
+      const jobs = await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs?filter=latest`, get);
+      if (!Array.isArray(jobs)) throw new Error(`run ${run.id}'s jobs: not a list`);
+      return jobs;
+    };
+    const read = async (workflow, event = 'pull_request') => {
+      const run = await newest(workflow, event);
+      return run ? { run, jobs: await jobsOf(run) } : null;
+    };
+    const ci = await read(CI_WORKFLOW);
+    const money = files === null || touchesMoney(files) ? await read('customer-money-browser.yml') : null;
+    const model = await read('model-check.yml');
+    const review = await read('ci-review.yml', 'pull_request_target');
+    const pull = pulls?.length === 1 ? pulls[0] : null;
+    const beta = Boolean(pull && isBetaPull({ headRef: pull?.head?.ref, headRepo: pull?.head?.repo?.full_name, repo }));
+    const failedSteps = [];
+    const left = exemptions(pull?.body ?? '').steps;
+    const needed = pull ? titleSteps(pull.title ?? '').filter((k) => !left.has(k)) : [];
+    if (needed.length && reportOf) {
+      const runs = (
+        (await get(`/repos/${repo}/actions/workflows/real-app-journeys.yml/runs?head_sha=${sha}&per_page=100`))?.workflow_runs ?? []
+      ).filter((r) => r?.head_sha === sha && r?.head_repository?.full_name === repo && r?.repository?.full_name === repo);
+      for (const r of runs) {
+        // A run judgeSteps reads (speaking): finished, or going only for its START_JOB, and red. A cancelled one it passes over.
+        const settled = r.status === 'completed' ? r : settledRun(r, await jobsOf(r));
+        if (settled?.status !== 'completed' || settled.conclusion !== 'failure') continue;
+        const rep = await reportOf(settled);
+        if (!rep || rep.error) continue;
+        for (const k of needed) if (rep.states?.[k] === 'failed') failedSteps.push({ step: k, run: settled });
+      }
+    }
+    return inputsRed({ ci, money, model, review, failedSteps, beta });
+  } catch (e) {
+    log(`::warning title=Red inputs not read::${e.message}; the seal judges them itself`);
+    return [];
+  }
 }
 
 /**
@@ -3050,15 +3203,15 @@ async function sealNowStep({ repo, token }) {
   }
   // The changed paths just read are the ones readGoing would read again (intafaced#13349).
   const going = await readGoing({ get, repo, sha: HEAD_SHA, pulls: [pull], filesOf: async () => files });
+  // Nothing going: an input already red there is the builder's wake, and the seal would only repeat it (readRed).
+  const red = going.length ? [] : await readRed({ get, repo, sha: HEAD_SHA, pulls: [pull], files, reportOf: makeIo(repo, token).reportOf });
   const draft = pull?.draft === true;
-  const v = sealNow({
-    files,
-    headCi,
-    going,
-    appOnly,
-    draft,
-    verdict: going.length || (draft && appOnly) ? (await readVerdicts({ get, repo, sha: HEAD_SHA, want: 'any' })).any : false,
-  });
+  // With only a red input, whether a green verdict stands (want 'green'); otherwise whether any does.
+  const verdicts =
+    going.length || red.length || (draft && appOnly)
+      ? await readVerdicts({ get, repo, sha: HEAD_SHA, want: red.length ? 'live' : 'any' })
+      : { any: false, green: false, live: false };
+  const v = sealNow({ files, headCi, going, red, appOnly, draft, verdict: verdicts.any, green: verdicts.live });
   console.log(`${v.now ? 'seals now' : 'waits'}: ${v.why}`);
   if (GITHUB_OUTPUT) writeFileSync(GITHUB_OUTPUT, `now=${v.now}\n`, { flag: 'a' });
 }
@@ -3111,8 +3264,24 @@ export const WAIT_POLL_MS = 300_000;
 async function waitInputsStep({ repo, token }) {
   const { HEAD_SHA, PR_NUMBER } = process.env;
   if (!SHA40.test(HEAD_SHA ?? '') || !/^\d+$/.test(PR_NUMBER ?? '')) throw new Error('--wait-inputs needs HEAD_SHA and PR_NUMBER');
-  return waitInputs({ get: (path) => api(path, token), repo, sha: HEAD_SHA, number: PR_NUMBER });
+  const get = (path) => api(path, token);
+  const post = poster(token);
+  const jobsOf = (id) => runJobs(`/repos/${repo}/actions/runs/${id}/jobs?filter=latest`, get);
+  return waitInputs({ get, repo, sha: HEAD_SHA, number: PR_NUMBER, release: releaser({ repo, get, post, jobsOf }) });
 }
+
+/**
+ * waitInputs' `release`: re-runs deferred journeys run `run` when strandedWhy says main's release never will, and says
+ * what it did, or null when it left the run alone. `post(path)` answers { status, message } (poster).
+ */
+export const releaser =
+  ({ repo, get, post, jobsOf, now = Date.now }) =>
+  async (run) => {
+    const why = await strandedWhy(run, () => readMainWaiting((p) => get(`/repos/${repo}${p}`), jobsOf), now());
+    if (!why) return null;
+    const { status, message } = await post(`/repos/${repo}/actions/runs/${run.id}/rerun`);
+    return `${why}: re-ran it (HTTP ${status}${status === 201 ? '' : `, ${message}`})`;
+  };
 
 /**
  * WAIT_STEP's loop: up to WAIT_POLLS polls, WAIT_POLL_MS apart, then judging (returns) or failing closed (throws). A poll
@@ -3120,18 +3289,48 @@ async function waitInputsStep({ repo, token }) {
  * and the log says so; if the last poll still can't be read, the seal fails closed with GitHub's error. Any other error
  * stops at once. Before this, one such read ended the wait red: GitHub's Actions incident of 4 Dec 2026 (01:00 UTC) turned
  * four seals red on `…/jobs: HTTP 502` within minutes, with most of the hour left to wait (intafaced#12878).
+ * The bound is the clock's too: once WAIT_POLLS x WAIT_POLL_MS has passed since the first poll, the poll that finds an input
+ * still going is the last. A read that waits for a spent budget's reset (API_BUDGET_WAIT_MIN) takes up to an hour inside one
+ * poll, so counting polls alone let seal run 47390867755 (#13095, 4 Dec 2026) wait 180 minutes, to its job's timeout,
+ * cancelled rather than failed closed (intafaced#13585).
  */
-export async function waitInputs({ get, repo, sha, number, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log }) {
+export async function waitInputs({
+  get,
+  repo,
+  sha,
+  number,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  log = console.log,
+  now = Date.now,
+  release = null,
+}) {
   let said = '';
+  // A deferred journeys run main's release no longer reads is let go here, at most once per wait (strandedWhy).
+  let deferred = null;
+  let released = false;
+  const start = now();
+  const bound = WAIT_POLLS * WAIT_POLL_MS;
+  const last = (poll) => poll >= WAIT_POLLS || now() - start >= bound;
+  const waited = () => `${Math.round(Math.max(now() - start, bound) / 60_000)} min`;
   for (let poll = 1; ; poll++) {
     let step;
     try {
       const pull = await get(`/repos/${repo}/pulls/${number}`);
-      step = waitStep({ pull, sha, going: await readGoing({ get, repo, sha, pulls: [pull], settle: false }) });
+      deferred = null;
+      const going = await readGoing({ get, repo, sha, pulls: [pull], settle: false, onDeferred: (r) => (deferred = r) });
+      step = waitStep({ pull, sha, going });
+      if (step.act === 'wait' && deferred && release && !released && pull?.head?.sha === sha) {
+        // A read or re-run GitHub refused is not tried again in this wait: the log names it.
+        const did = await release(deferred).catch((e) => `deferred run ${deferred.id} was not let go (${e.message})`);
+        if (did) {
+          released = true;
+          log(`::notice title=Deferred journeys run::${did}`);
+        }
+      }
     } catch (e) {
       if (!unanswered(e)) throw e;
-      if (poll >= WAIT_POLLS)
-        throw new Error(`${e.message} on the last of ${WAIT_POLLS} polls; the seal fails closed (re-run it once GitHub answers)`, {
+      if (last(poll))
+        throw new Error(`${e.message} on the last poll, after ${waited()}; the seal fails closed (re-run it once GitHub answers)`, {
           cause: e,
         });
       log(
@@ -3142,8 +3341,7 @@ export async function waitInputs({ get, repo, sha, number, sleep = (ms) => new P
       continue;
     }
     if (step.act === 'judge') return log(`judging now: ${step.msg}`);
-    if (poll >= WAIT_POLLS)
-      throw new Error(`${step.msg} after ${(WAIT_POLLS * WAIT_POLL_MS) / 60_000} min; the seal fails closed (re-run it once they finish)`);
+    if (last(poll)) throw new Error(`${step.msg} after ${waited()}; the seal fails closed (re-run it once they finish)`);
     if (step.msg !== said) log(`${(said = step.msg)}; checking every ${WAIT_POLL_MS / 1000}s`);
     await sleep(WAIT_POLL_MS);
   }
@@ -3224,12 +3422,33 @@ async function recheck({ repo, token, sha = process.env.SHA, carriedFrom = null 
   // A CI review run not yet started is not waited for (inputsGoing `unstarted`): its end may start nothing, and the seal
   // started now waits for it in WAIT_STEP.
   const going = await readGoing({ get, repo, sha: SHA, pulls: named, unstarted: false, filesOf });
+  // Every input finished, one of them red: the seal would only repeat that red (readRed), so it is left as it is, unless
+  // a green verdict stands on the head, or a seal is still judging, which is re-run so it can't stand over the red.
+  const red = going.length
+    ? []
+    : await readRed({
+        get,
+        repo,
+        sha: SHA,
+        pulls: named,
+        reportOf: makeIo(repo, token).reportOf,
+        files: named.length === 1 ? await filesOf(named[0].number) : null,
+      });
   for (const { workflow, event } of sealsToRecheck(FINISHED)) {
     if (
       workflow !== CI_WORKFLOW &&
-      whileGoing({ going, green: going.length ? (await readVerdicts({ get, repo, sha: SHA, want: 'green' })).green : false }) === 'leave'
+      whileGoing({
+        going,
+        red,
+        // With a red input, a seal still judging counts as green: it may have read that input before it turned red.
+        green: going.length
+          ? (await readVerdicts({ get, repo, sha: SHA, want: 'green' })).green
+          : red.length
+            ? (await readVerdicts({ get, repo, sha: SHA, want: 'live' })).live
+            : false,
+      }) === 'leave'
     ) {
-      outcomes.push(`${workflow}: not re-run: waiting for ${going.join(', ')}; its end starts the seal`);
+      outcomes.push(`${workflow}: not re-run: ${going.length ? `waiting for ${going.join(', ')}; its end starts the seal` : redWait(red)}`);
       continue;
     }
     const blocker = async () => {
@@ -3343,30 +3562,13 @@ async function main() {
   // The factory switch (factory-switch.mjs): this step runs the default branch's copy on every seal since 2026-11-06, so a
   // re-run of a seal whose own workflow predates the switch's step still reads it. Imported here, not at the top, to keep
   // the two files free of an import cycle.
-  if (process.env.MERGE_GROUP_HEAD_SHA || process.env.PR_NUMBER) {
+  if (process.env.PR_NUMBER) {
     const { switchProblem } = await import('./factory-switch.mjs');
     const problem = await switchProblem({ repo: REPO, token: GH_TOKEN });
     if (problem) {
       console.error(`::error title=${problem.title}::${problem.why}`);
       process.exit(1);
     }
-  }
-  if (process.env.MERGE_GROUP_HEAD_SHA) {
-    const { MERGE_GROUP_BASE_SHA: base, MERGE_GROUP_HEAD_SHA: head, MERGE_GROUP_HEAD_REF: headRef } = process.env;
-    const commits = (await io.compare(base, head))?.commits;
-    const numbers = groupPulls(commits, headRef);
-    if (!numbers) return report({ ok: false, lines: [`the merge group ${headRef} could not be read whole`] }, '');
-    const all = { ok: true, stepsOk: true, fullOk: true, lines: [], stepsKinds: [], fullKinds: [] };
-    for (const n of numbers) {
-      const v = await sealPull({ repo: REPO, number: n, io, waitOnRunning: false });
-      all.ok &&= v.ok;
-      all.stepsOk &&= v.stepsOk ?? v.ok;
-      all.fullOk &&= v.fullOk ?? true;
-      all.lines.push(...v.lines);
-      all.stepsKinds.push(...(v.stepsKinds ?? []));
-      all.fullKinds.push(...(v.fullKinds ?? []));
-    }
-    return report(all, 'every queued pull request that names steps has them green or left on its own head');
   }
   const { HEAD_SHA, PR_NUMBER } = process.env;
   if (!PR_NUMBER) return console.log('not a pull request: no journey steps to read');

@@ -575,7 +575,7 @@ test.describe('the embedded login', () => {
     const who = await signUp(page, 'jdex08k');
     await page.goto('/wallet/embedded');
     const panel = page.locator('[data-panel="embedded-wallet"]');
-    await page.getByRole('button', { name: 'Create my wallet' }).click(UNBUILT);
+    await page.getByRole('button', { name: 'Create with a passkey' }).click(UNBUILT);
     const owner = panel.locator('[data-embedded-address]');
     await expect(owner).toHaveText(/^0x[0-9a-fA-F]{40}$/, { timeout: 20_000 });
     const ownerAddress = await owner.textContent();

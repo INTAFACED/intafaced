@@ -17,7 +17,7 @@
  * - A pull request's own ci.yml may differ from main's: a change to it is a gate file, so the seal's CI review step
  *   holds it to the independent review. This script never runs or reads the pull request's code.
  *
- *   REPO=owner/name HEAD_SHA=<sha> (PR_NUMBER=<n> | MERGE_GROUP_HEAD_SHA=<sha>) node tooling/ci/ci-jobs-seal.mjs
+ *   REPO=owner/name HEAD_SHA=<sha> PR_NUMBER=<n> node tooling/ci/ci-jobs-seal.mjs
  *   (CI sets GH_TOKEN; run by hand, it reads through the logged-in gh: github-fetch.mjs)
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -26,7 +26,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runJobs } from './run-jobs.mjs';
 import { SHARD_COUNT, classify, narrowCandidates, reachesLook, sealNeeded, shardMatrix } from './ci-affected.mjs';
-import { MODEL_JOB, START_JOB, isModelDown, pullFiles } from './journey-seal.mjs';
+import { MODEL_JOB, MONEY_PATHS, MONEY_WORKFLOW_PATH, START_JOB, isModelDown, pullFiles, touchesMoney } from './journey-seal.mjs';
+export { MONEY_PATHS, MONEY_WORKFLOW_PATH, touchesMoney };
 import { httpMessage, titleFor } from './api-budget.mjs';
 import { BETA_GATE, isBetaPull } from './journey-verdict.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
@@ -34,7 +35,13 @@ import { githubFetch, githubToken } from './github-fetch.mjs';
 export const CI_WORKFLOW_PATH = '.github/workflows/ci.yml';
 
 /** ci.yml's job names (`name:`), keyed as sealNeeded keys its results. */
-export const CI_JOBS = { changes: 'Affected tests', gates: 'Doctrine gates', build: 'Typecheck & build', rust: 'Rust' };
+export const CI_JOBS = {
+  changes: 'Affected tests',
+  gates: 'Doctrine gates',
+  rules: 'Rules from main',
+  build: 'Typecheck & build',
+  rust: 'Rust',
+};
 /** The test matrix's jobs: `Tests (1/16)` … or `Tests (changed)`. */
 export const TEST_JOB = /^Tests \(.+\)$/;
 /** ci.yml's Look job (look-pr.yml, #9325): a reusable workflow, so its jobs are named `Look / Build (before)`,
@@ -95,11 +102,11 @@ export function otherRedJobs(jobs) {
 
 /**
  * The verdict. `files` are the pull request's changed paths, or null when they can't be read whole (the full suite is
- * then needed). `forceFull` for a merge queue's commit (runsEverything). `tree`: the head commit's tree
+ * then needed). `tree`: the head commit's tree
  * (tooling-reach.mjs commitTree), which a change of tooling alone is narrowed by (ci-affected.mjs narrowed), as ci.yml's
  * changes job narrows it by its checkout; null keeps today's rules. Returns { ok, wait, lines }.
  */
-export function judgeCiJobs({ run, jobs, files, forceFull = false, tree = null, betaPull = false }) {
+export function judgeCiJobs({ run, jobs, files, tree = null, betaPull = false }) {
   if (!run)
     return { ok: false, wait: true, lines: ['no CI ran for this pull request on this head: merge origin/main if it conflicts, else push'] };
   const id = `CI run ${run.id} (attempt ${run.run_attempt ?? 1})`;
@@ -109,11 +116,13 @@ export function judgeCiJobs({ run, jobs, files, forceFull = false, tree = null, 
   const pending = (jobs ?? []).filter((j) => !SEAL_JOBS.includes(j?.name) && j?.name !== START_JOB && j?.status !== 'completed');
   if (run.status !== 'completed' && (pending.length || !(jobs ?? []).length))
     return { ok: false, wait: true, lines: [`${id} on this head is ${run.status}; the seal re-runs when it finishes`] };
-  const flags = files === null ? { full: true, affected: false } : classify(files, tree ? { forceFull, tree } : { forceFull, reach: null });
+  const flags = files === null ? { full: true, affected: false } : classify(files, tree ? { tree } : { reach: null });
   // The look gate, as ci.yml's changes job decides it (ci-affected.mjs main): a pull request's change that draws a
-  // Customer room or the kit; files unreadable whole count as drawing one. Never a merge queue's commit (main's look
-  // gate is the daily one). classify() leaves it out, so until #9920 this seal never asked for it.
-  flags.look = !forceFull && (files === null || reachesLook(files));
+  // Customer room or the kit; files unreadable whole count as drawing one. classify() leaves it out, so until #9920
+  // this seal never asked for it.
+  flags.look = files === null || reachesLook(files);
+  // The guards from main (ci.yml's Rules from main job, project-state#4413) judge every pull request.
+  flags.rules = true;
   const results = jobResults(jobs);
   // The beta lane (journey-verdict.mjs BETA_GATE, project-state decision PR #4061: "The automatic look check stops
   // blocking beta screens"): on a beta pull request (a `beta/` branch, isBetaPull) the Look gate still runs and reports,
@@ -141,20 +150,7 @@ export function judgeCiJobs({ run, jobs, files, forceFull = false, tree = null, 
   return { ok: false, wait: false, lines: [...problems.map((p) => `${id}: ${p}`), ...notes] };
 }
 
-/** The money browser checks' workflow (#8708) and the paths it runs on, as its `pull_request` and `push` triggers list them
- *  (ci-jobs-seal.test.mjs keeps the three lists equal). A pattern ending in `/**` is a folder; any other is one file. */
-export const MONEY_WORKFLOW_PATH = '.github/workflows/customer-money-browser.yml';
 export const MONEY_JOB = 'Money browser checks';
-export const MONEY_PATHS = [
-  'apps/customer/**',
-  'packages/ui/**',
-  'packages/i18n/**',
-  'packages/exchange-contract/**',
-  'packages/contracts/**',
-  '.github/workflows/customer-money-browser.yml',
-];
-export const touchesMoney = (files) =>
-  (files ?? []).some((f) => MONEY_PATHS.some((p) => (p.endsWith('/**') ? f.startsWith(p.slice(0, -2)) : f === p)));
 
 /**
  * The money browser checks on this exact head (#8708): when they ran there, the merge waits for their verdict. The newest
@@ -575,17 +571,15 @@ export async function changedFiles(get, repo, number) {
 }
 
 async function main() {
-  const { REPO, HEAD_SHA, PR_NUMBER, MERGE_GROUP_HEAD_SHA } = process.env;
+  const { REPO, HEAD_SHA: sha, PR_NUMBER } = process.env;
   const GH_TOKEN = githubToken();
-  const queue = Boolean(MERGE_GROUP_HEAD_SHA);
-  const sha = queue ? MERGE_GROUP_HEAD_SHA : HEAD_SHA;
-  if (!REPO || !/^[0-9a-f]{40}$/.test(sha ?? '') || (!queue && !/^\d+$/.test(PR_NUMBER ?? ''))) {
-    console.error('::error title=CI merge seal::ci-jobs-seal needs REPO, and HEAD_SHA with PR_NUMBER or MERGE_GROUP_HEAD_SHA');
+  if (!REPO || !/^[0-9a-f]{40}$/.test(sha ?? '') || !/^\d+$/.test(PR_NUMBER ?? '')) {
+    console.error('::error title=CI merge seal::ci-jobs-seal needs REPO, HEAD_SHA and PR_NUMBER');
     process.exit(1);
   }
   const get = (p) => api(p, GH_TOKEN);
   const v = await judgeWaitingOnGates({
-    judge: () => verdicts({ get, REPO, sha, queue, PR_NUMBER }),
+    judge: () => verdicts({ get, REPO, sha, PR_NUMBER }),
     rerun: (step) => rerunStaleGates({ repo: REPO, step, get, post: (p) => apiPost(p, GH_TOKEN) }),
     wait: (step) => awaitGatesRerun({ repo: REPO, step, get }),
   });
@@ -598,21 +592,21 @@ async function main() {
 }
 
 /** One reading of every verdict the seal gives on the head: { ci, money, model, rules }. */
-async function verdicts({ get, REPO, sha, queue, PR_NUMBER }) {
-  const event = queue ? 'merge_group' : 'pull_request';
+async function verdicts({ get, REPO, sha, PR_NUMBER }) {
+  const event = 'pull_request';
   const runs = (await get(`/repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=${event}&per_page=100`))?.workflow_runs;
   if (!Array.isArray(runs)) throw new Error(`ci.yml runs on ${sha}: not a list`);
   const run = ciRunFor(runs, { sha, event });
   const jobs = run ? await runJobs(`/repos/${REPO}/actions/runs/${run.id}/jobs?filter=latest`, get) : [];
   if (!Array.isArray(jobs)) throw new Error(`run ${run.id}'s jobs: not a list`);
-  const files = queue ? [] : await changedFiles(get, REPO, PR_NUMBER);
+  const files = await changedFiles(get, REPO, PR_NUMBER);
   // A beta pull request (the beta lane): its head branch, read from the API, never from the event.
-  const pull = queue ? null : await get(`/repos/${REPO}/pulls/${PR_NUMBER}`);
-  const betaPull = !queue && isBetaPull({ headRef: pull?.head?.ref, headRepo: pull?.head?.repo?.full_name, repo: REPO });
+  const pull = await get(`/repos/${REPO}/pulls/${PR_NUMBER}`);
+  const betaPull = isBetaPull({ headRef: pull?.head?.ref, headRepo: pull?.head?.repo?.full_name, repo: REPO });
   // The head's tree, for a change that only tooling could narrow: read through git by main's tooling-reach.mjs. A tree
   // that can't be read leaves today's rules.
   let tree = null;
-  if (!queue && files && narrowCandidates(files).length)
+  if (files && narrowCandidates(files).length)
     try {
       const { commitTree } = await import('./tooling-reach.mjs');
       tree = commitTree(fileURLToPath(new URL('../..', import.meta.url)), sha);
@@ -621,13 +615,13 @@ async function verdicts({ get, REPO, sha, queue, PR_NUMBER }) {
     }
   let ci;
   try {
-    ci = judgeCiJobs({ run, jobs, files, forceFull: queue, tree, betaPull });
+    ci = judgeCiJobs({ run, jobs, files, tree, betaPull });
   } finally {
     tree?.cleanup();
   }
-  // The money browser checks (#8708), on a pull request only: read when the change touches their paths.
-  let money = { ok: true, lines: [] };
-  if (!queue && (files === null || touchesMoney(files))) {
+  // The money browser checks (#8708): read when the change touches their paths.
+  let money;
+  if (files === null || touchesMoney(files)) {
     const mruns = (
       await get(`/repos/${REPO}/actions/workflows/customer-money-browser.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`)
     )?.workflow_runs;
@@ -636,26 +630,22 @@ async function verdicts({ get, REPO, sha, queue, PR_NUMBER }) {
     const mjobs = newest ? await runJobs(`/repos/${REPO}/actions/runs/${newest.id}/jobs?filter=latest`, get) : [];
     if (!Array.isArray(mjobs)) throw new Error(`run ${newest.id}'s jobs: not a list`);
     money = moneyVerdict({ runs: mruns, jobs: mjobs, files, sha });
-  } else if (!queue) money = moneyVerdict({ runs: [], jobs: [], files, sha });
-  // The Model check (project-state#2962), on a pull request only: it runs on every one.
-  let model = { ok: true, lines: [] };
-  if (!queue) {
-    const xruns = (await get(`/repos/${REPO}/actions/workflows/model-check.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`))
-      ?.workflow_runs;
-    if (!Array.isArray(xruns)) throw new Error(`model-check.yml runs on ${sha}: not a list`);
-    const newest = xruns.filter((r) => r?.head_sha === sha).sort((a, b) => b.id - a.id)[0];
-    const xjobs = newest ? await runJobs(`/repos/${REPO}/actions/runs/${newest.id}/jobs?filter=latest`, get) : [];
-    if (!Array.isArray(xjobs)) throw new Error(`run ${newest.id}'s jobs: not a list`);
-    model = modelVerdict({ runs: xruns, jobs: xjobs, sha });
-  }
-  // main's rules as they are now (project-state#3326), on a pull request only: a merge queue's commit is built on main.
-  const rules =
-    !queue && run
-      ? (() => {
-          const rules = watchedRules();
-          return rulesVerdict({ run, jobs, rules, changes: ruleChanges({ since: rulesTakenAt(run), rules }) });
-        })()
-      : { ok: true, lines: [] };
+  } else money = moneyVerdict({ runs: [], jobs: [], files, sha });
+  // The Model check (project-state#2962): it runs on every pull request.
+  const xruns = (await get(`/repos/${REPO}/actions/workflows/model-check.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`))
+    ?.workflow_runs;
+  if (!Array.isArray(xruns)) throw new Error(`model-check.yml runs on ${sha}: not a list`);
+  const xnewest = xruns.filter((r) => r?.head_sha === sha).sort((a, b) => b.id - a.id)[0];
+  const xjobs = xnewest ? await runJobs(`/repos/${REPO}/actions/runs/${xnewest.id}/jobs?filter=latest`, get) : [];
+  if (!Array.isArray(xjobs)) throw new Error(`run ${xnewest.id}'s jobs: not a list`);
+  const model = modelVerdict({ runs: xruns, jobs: xjobs, sha });
+  // main's rules as they are now (project-state#3326).
+  const rules = run
+    ? (() => {
+        const rules = watchedRules();
+        return rulesVerdict({ run, jobs, rules, changes: ruleChanges({ since: rulesTakenAt(run), rules }) });
+      })()
+    : { ok: true, lines: [] };
   return { ci, money, model, rules };
 }
 

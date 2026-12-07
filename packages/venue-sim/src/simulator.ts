@@ -203,6 +203,14 @@ import { TEST_VENUE_CHAIN_ID, buildTypedData, digestOf, recoverSigner, testVenue
 
 export const MAX_NAMED_AGENTS_MAIN = 3;
 export const MAX_NAMED_AGENTS_SUB = 2;
+/** One CoreWriter action the TEST venue takes (core-writer.ts): action 9, add API wallet. */
+export interface CoreWriterAction {
+  readonly kind: 'add_api_wallet';
+  readonly agent: string;
+  /** As signed: `<name> valid_until <ms>` when it carries an expiry. */
+  readonly name: string;
+}
+
 export const MAX_AGENT_VALIDITY_MS = 180 * 24 * 60 * 60 * 1000;
 
 const BPS = parseAmount('10000');
@@ -489,6 +497,13 @@ export const TEST_VENUE_ACCOUNT_FEE = '1';
  * venue's adapter declares its own; this TEST value stands in on test stacks only.
  */
 export const TEST_VENUE_AGENT_VALIDITY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
+/**
+ * TEST: how long after its nonce (microseconds on the venue's clock) this venue may still apply a signed action, as
+ * Hyperliquid's two-day nonce window (`PreparedVenueAction.expiresAtMs`). Bytes sent from then are refused unapplied.
+ */
+export const TEST_VENUE_NONCE_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+/** The instant from which bytes signed under `nonce` are never applied here. */
+const nonceExpiresAtMs = (nonce: string) => Math.floor(Number(nonce) / 1000) + TEST_VENUE_NONCE_WINDOW_MS;
 
 export interface SimSwitches {
   venueDown: boolean;
@@ -525,7 +540,7 @@ export interface SimSwitches {
   /** The venue publishes no cross maintenance tiers (J-derivatives-25 #5): a switch to cross is refused before it is signed. */
   crossTiersUnpublished: boolean;
   loseAnswers: number;
-  /** Strict real-venue mode: `arrivals()` refuses `not_offered`, as Hyperliquid offers no arrivals endpoint. */
+  /** Strict real-venue mode: `arrivals()` refuses `not_offered`, as a venue that publishes no arrivals does. */
   arrivalsNotOffered: boolean;
   /**
    * Strict real-venue mode: the venue charges by account tier (`feeStatus().ratesByTier = true`), so
@@ -541,11 +556,14 @@ export interface SimSwitches {
 /**
  * The default per-minute request-weight cap in strict real-venue mode. Hyperliquid caps one IP at 1,200/min behind
  * `venue-hyperliquid`'s `shareReads` cache; `venue-sim` has no read cache in front of it and CI shards run multiple
- * sequential steps plus background loops and direct test polls in the same minute, so 20,000/min leaves headroom for
+ * sequential steps plus background loops in the same minute (a journey's own reads spend their own budget), so 20,000/min leaves headroom for
  * healthy shards while still refusing runaway polling storms with HTTP 429. Callers and tests can set any tighter
  * budget (e.g. 1,200) via `SimOptions.weightBudgetPerMinute` or `/test/switches`.
  */
 export const REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE = 20_000;
+
+/** Who a request's weight is charged to: the app's services, or a journey's own reads from the test runner. */
+export type WeightCaller = 'app' | 'journey';
 
 /** The most significant figures Hyperliquid accepts on a non-integer price (packages/venue-hyperliquid/src/wire.ts). */
 export const REAL_VENUE_MAX_PRICE_SIG_FIGS = 5;
@@ -804,6 +822,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.venue = on ? { ...rest, amendsInPlace: true } : rest;
   }
   /**
+   * TEST: whether the descriptor declares a stop or target moved in place (`movesTriggersInPlace`, on by default), so a
+   * journey can drive the branch Hyperliquid's venue takes, where none is (J-derivatives-32). A door reads it
+   * when it connects.
+   */
+  declareMovesTriggersInPlace(on: boolean): void {
+    const { movesTriggersInPlace: _dropped, ...rest } = this.venue;
+    this.venue = on ? { ...rest, movesTriggersInPlace: true } : rest;
+  }
+  /**
    * TEST: how many cancels the descriptor declares it takes in one signed action (`cancelsPerAction`); `null` declares
    * none, so a cancel goes one per signature. A door reads it when it connects (J-cex-spot-05 #5, #6).
    */
@@ -877,6 +904,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   /** Monotonic book sequence per market, bumped on every resting-book change (J-cex-spot-14 #8). */
   private readonly bookSequence = new Map<string, number>();
   private readonly accounts = new Map<string, AccountState>();
+  /** The CoreWriter logs already taken (core-writer.ts), by their id, so a log read twice does nothing more. */
+  private readonly coreActionsTaken = new Set<string>();
   /** The venue's published fee tiers and how it counts volume (J-cex-spot-10 #2 #6). */
   private feeSchedule: VenueFeeTiers = { tiers: null, volumeAsset: 'USDC', volumeDays: 14 };
   private readonly submitted = new Map<string, Map<string, SubmittedRecord>>(); // account → nonce → record
@@ -947,7 +976,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
   /** Perpetuals whose index the venue does not publish now (`setIndexPublished`). */
   private readonly indexUnpublished = new Set<string>();
-  /** TEST: each perpetual's price 24 hours ago as the venue publishes it (`setDayOpen`); none published by default. */
+  /** TEST: each market's price 24 hours ago as the venue publishes it (`setDayOpen`); none published by default. */
   private readonly dayOpens = new Map<string, Amount>();
   /** True when this simulator runs in strict real-venue mode. */
   readonly realVenue: boolean;
@@ -961,8 +990,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     string,
     { readonly accountKey: string; readonly before: UserVenueOrder; readonly seq: number; openOrdersPolls: number; byIdPolls: number }
   >();
-  /** Per-minute request-weight spend (UTC minute bucket on `this.clock()`), enforced when `switches.weightBudgetPerMinute !== null`. */
-  private weightBucket: { minute: number; spent: number } = { minute: -1, spent: 0 };
+  /**
+   * Per-minute request-weight spend for each caller (UTC minute bucket on `this.clock()`), enforced when
+   * `switches.weightBudgetPerMinute !== null`. Hyperliquid limits each address and IP on its own, so the app's
+   * services spend one budget and a journey's own record reads, sent from the test runner, spend another.
+   */
+  private readonly weightBuckets = new Map<WeightCaller, { minute: number; spent: number }>();
 
   constructor(options: SimOptions) {
     this.realVenue = options.realVenue === true;
@@ -976,6 +1009,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       proofLevel: 'simulator',
       figureStaleAfterMs: TEST_VENUE_FIGURE_STALE_AFTER_MS,
       agentValidityMaxMs: TEST_VENUE_AGENT_VALIDITY_MAX_MS,
+      namedAgentsOnMain: MAX_NAMED_AGENTS_MAIN,
       // An agent approved on a sub-account is live only in that account's state (`agentLive`), so it trades nothing else.
       agentPermissionReach: 'own_account_only',
       // As the venue it stands for: one net position per contract (no hedge mode), unless this TEST venue declares more.
@@ -984,8 +1018,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       ...(options.ordersPerAction !== undefined ? { ordersPerAction: options.ordersPerAction } : {}),
       ...(options.amendsInPlace ? { amendsInPlace: true } : {}),
       ...(options.replacesCarryBuilderFee === false ? { replacesCarryBuilderFee: false } : {}),
-      // The TEST venue moves a resting trigger order's price in place (J-derivatives-32); Hyperliquid's adapter does not
-      // offer it, as its modify carries no builder fee (venue-hyperliquid not-offered.ts).
+      // The TEST venue moves a resting trigger order's price in place (J-derivatives-32) unless switched off
+      // (`declareMovesTriggersInPlace`); Hyperliquid's adapter does not offer it, as its modify carries no builder fee
+      // (venue-hyperliquid not-offered.ts).
       movesTriggersInPlace: true,
       ...(options.cancelsPerAction !== undefined ? { cancelsPerAction: options.cancelsPerAction } : {}),
       ...(options.scheduledCancelMinLeadMs !== undefined ? { scheduledCancel: { minLeadMs: options.scheduledCancelMinLeadMs } } : {}),
@@ -1173,25 +1208,28 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   /**
    * Charge `weight` against the current UTC minute's request-weight budget (`switches.weightBudgetPerMinute`).
    * Returns `{ allowed: true, spent, limit }` when within budget (or budget disabled), or `{ allowed: false, spent, limit, retryAfterSec }`
-   * when adding `weight` would exceed the cap (HTTP 429).
+   * when adding `weight` would exceed the cap (HTTP 429). Each `caller` spends its own budget of that size.
    */
   spendWeight(
     weight: number,
+    caller: WeightCaller = 'app',
   ):
     | { readonly allowed: true; readonly spent: number; readonly limit: number | null }
     | { readonly allowed: false; readonly spent: number; readonly limit: number; readonly retryAfterSec: number } {
     const limit = this.switches.weightBudgetPerMinute;
-    if (limit === null || weight <= 0) return { allowed: true, spent: this.weightBucket.spent, limit };
     const nowMs = this.clock().getTime();
     const minute = Math.floor(nowMs / 60_000);
-    if (this.weightBucket.minute !== minute) this.weightBucket = { minute, spent: 0 };
-    if (this.weightBucket.spent + weight > limit) {
+    const kept = this.weightBuckets.get(caller);
+    const bucket = kept && kept.minute === minute ? kept : { minute, spent: 0 };
+    if (limit === null || weight <= 0) return { allowed: true, spent: kept?.spent ?? 0, limit };
+    this.weightBuckets.set(caller, bucket);
+    if (bucket.spent + weight > limit) {
       const nextMinuteMs = (minute + 1) * 60_000;
       const retryAfterSec = Math.max(1, Math.ceil((nextMinuteMs - nowMs) / 1_000));
-      return { allowed: false, spent: this.weightBucket.spent, limit, retryAfterSec };
+      return { allowed: false, spent: bucket.spent, limit, retryAfterSec };
     }
-    this.weightBucket.spent += weight;
-    return { allowed: true, spent: this.weightBucket.spent, limit };
+    bucket.spent += weight;
+    return { allowed: true, spent: bucket.spent, limit };
   }
 
   /**
@@ -1310,6 +1348,36 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   /**
+   * A HyperEVM contract's action on its own account, as HyperCore takes it from CoreWriter (core-writer.ts; J-wallet-27
+   * #4): `user` is the contract, and its main account is the one acted on. Only action 9, add API wallet, is taken here;
+   * its name carries its expiry (`<name> valid_until <ms>`), as Hyperliquid's does. Once per `actionRef` (the log's id), so
+   * a log read twice does nothing more. A refused action changes nothing and only says why, as HyperCore fails one
+   * silently: the account's own list of agents is what tells whether it took.
+   */
+  coreWriterAction(user: string, action: CoreWriterAction, actionRef: string): { taken: boolean; refused: string | null } {
+    const account: UserVenueAccount = { venueId: this.venue.id, owner: user.toLowerCase(), subAccount: null };
+    const state = this.account(account);
+    if (this.coreActionsTaken.has(actionRef)) return { taken: false, refused: null };
+    this.coreActionsTaken.add(actionRef);
+    const [, name = action.name, until] = /^(.*) valid_until (\d+)$/.exec(action.name) ?? [];
+    const validUntil = until === undefined ? null : new Date(Number(until));
+    try {
+      this.checkAgentApproval(account, state, action.agent, name, validUntil);
+    } catch (err) {
+      return { taken: false, refused: err instanceof Error ? err.message : String(err) };
+    }
+    const address = action.agent.toLowerCase();
+    for (const existing of state.agents.values()) {
+      if (existing.address !== address && existing.name.trim() === name.trim()) {
+        state.agents.delete(existing.address);
+        state.retiredAgents.add(existing.address);
+      }
+    }
+    state.agents.set(address, { address, name, validUntil });
+    return { taken: true, refused: null };
+  }
+
+  /**
    * TEST only (J-campaigns-19 #5): a loss past the account's margin that the venue booked as a deficit, once per
    * `lossRef`. The asset's reported free balance falls by `amount` and may go below zero, so the account's equity there
    * is negative, as a venue reports one whose loss outran its collateral. The deficit is held apart from the balances the
@@ -1398,13 +1466,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   /**
-   * TEST control: the perpetual's price 24 hours ago as the venue publishes it (Hyperliquid's `prevDayPx`), from which its
-   * 24 h move is read (J-charts-desk-24 #5); null publishes none again, the simulator's default. The simulator keeps no
-   * day of marks, so without this no perpetual has a 24 h figure. The mark itself is not moved.
+   * TEST control: the market's price 24 hours ago as the venue publishes it (Hyperliquid's `prevDayPx`, on its perpetuals
+   * and its spot markets alike), from which its 24 h move is read (J-charts-desk-24 #5; a spot screen by the 24 h move,
+   * J-charts-desk-12 #1); null publishes none again, the simulator's default. The simulator keeps no day of marks and lets
+   * go of old prints, so without this no market has a 24 h move. No mark, print or book is moved.
    */
   setDayOpen(symbol: string, price: Amount | null): void {
-    const market = this.market(symbol);
-    if (market.kind !== 'perpetual') refuse(this.venue.id, 'not_offered', `${symbol} is cash spot: it has no 24 h price here`);
+    this.market(symbol);
     if (price === null) {
       this.dayOpens.delete(symbol);
       return;
@@ -1769,8 +1837,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if (m.kind !== 'spot') continue;
       const kept = this.prints.get(m.symbol) ?? [];
       const oldest = kept[0];
+      // The price 24 hours ago is a figure set as published (`setDayOpen`), never made from the prints, so it stands either way.
+      const openPrice = this.dayOpens.get(m.symbol);
+      const opened = openPrice === undefined ? {} : { openPrice };
       if (kept.length >= PRINTS_KEPT && oldest !== undefined && oldest.tradedAt.getTime() >= fromMs) {
-        list.push({ symbol: m.symbol });
+        list.push({ symbol: m.symbol, ...opened });
         continue;
       }
       let highPrice: Amount | undefined;
@@ -1790,6 +1861,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         baseVolume,
         volume,
         ...(highPrice === undefined || lowPrice === undefined ? {} : { highPrice, lowPrice }),
+        ...opened,
       });
     }
     list.sort((a, b) => a.symbol.localeCompare(b.symbol));
@@ -2131,6 +2203,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       digest: to === 'signed' ? digestOf(typedData) : `unsigned:${nonce}`,
       builderFee,
       preparedAt: this.clock(),
+      expiresAtMs: nonceExpiresAtMs(nonce),
     };
   }
 
@@ -2242,6 +2315,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         return;
       }
       case 'move_trigger': {
+        if (!this.venue.movesTriggersInPlace)
+          refuse(
+            this.venue.id,
+            'not_offered',
+            `${this.venue.displayName} does not move a stop or target in place: cancel and place it again`,
+          );
         // Moved in place: a waiting trigger order of this account, to a trigger on the tick that does not fire at once.
         const resting = this.restingOrder(state, intent.symbol, intent.venueClientOrderId);
         const trigger = resting.order.trigger;
@@ -2632,6 +2711,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       // The venue only knows the nonce is used: never a definite refusal (the first action may be the caller's own).
       if (seen.digest !== digest) return { definite: false, reason: 'already_submitted' };
       return seen.outcome;
+    }
+    // Past its nonce window the venue never applies the bytes: refused, nothing applied, the nonce not kept.
+    if (this.clock().getTime() >= nonceExpiresAtMs(prepared.nonce)) {
+      return {
+        definite: true,
+        accepted: false,
+        refusal: { venueId: this.venue.id, code: 'nonce_rejected', detail: "the nonce is outside the venue's window" },
+        asOf: this.clock(),
+      };
     }
 
     // Every signed action the venue receives counts toward the account's day (J-derivatives-29 #9 #10).

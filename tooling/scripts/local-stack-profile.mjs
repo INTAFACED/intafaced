@@ -21,6 +21,14 @@
  *   engine with no outside vendor (#10790, #12371). Agents calls ledger, identity, support, trade, pay and bank.
  * - Person-to-person contract escrow (Pay's P2P door, /p2p and /uc/order): p2p, running custody off so only contract
  *   escrow is open (#10830, #12371). P2P calls ledger, identity and protocol.
+ * - Freeze on Safe (/uc/safe, J-wallet-13): quant. Freezing stops the person's scheduled agent orders, the live runs
+ *   svc-trade starts on /api/v1/quant/live-runs (open to an API key on the beta), and each run's strategy is svc-quant's;
+ *   with quant off no run starts, so the stop is never proven on the beta's own stack (#13674). The quant rooms stay
+ *   blocked on the beta (apps/customer/src/app/feature-registry.ts).
+ *
+ * Every Order 1 journey's API calls and service restarts are checked against this list (local-stack-profile.test.mjs);
+ * one that needs a process left off is named there with the beta's reason it is not shown: the mining rooms are blocked
+ * on the beta, and J-home-ia-11 brings up the whole tester build, not the beta.
  */
 export const PROFILES = Object.freeze({
   'launch-desk': Object.freeze([
@@ -41,6 +49,7 @@ export const PROFILES = Object.freeze({
     'tax',
     'agents',
     'p2p',
+    'quant',
     'customer',
   ]),
 });
@@ -86,7 +95,6 @@ const PROFILED = new Set([
   'dex',
   'campaigns',
   'ws',
-  'fix',
   'edge',
   'video-store',
   'rail-statements',

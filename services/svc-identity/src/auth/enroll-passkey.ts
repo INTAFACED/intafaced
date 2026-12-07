@@ -16,7 +16,16 @@ import { z } from 'zod';
 import { accountHasSecondFactor, checkMayAddFactor, type FactorActor } from './factor-gate.js';
 import { queueFactorChangedNotice } from './factor-changed-notice.js';
 import { assertNotSecurityLocked } from './security-lock.js';
-import { SqlChallengeStore, type ChallengeStorePort } from './webauthn.js';
+import {
+  ES256,
+  ML_DSA_65,
+  PASSKEY_ALGORITHMS,
+  SqlChallengeStore,
+  attestedKeyAlgorithm,
+  verifyRegistrationResponse as verifyRegistrationHere,
+  type ChallengeStorePort,
+  type PasskeyAlgorithm,
+} from './webauthn.js';
 import { syncNavigatorSessionClosed } from '../agents/navigator-session-projection-sync.js';
 
 const RevokedSessionRow = z.object({ id: z.string() });
@@ -74,6 +83,8 @@ export type StoredPasskey = {
   kind?: PasskeyKind;
   /** The actions it is kept for (passkey-purposes.ts); absent or empty for none in particular. */
   purposes?: string[];
+  /** The key's COSE algorithm; absent on older rows, which are all ES256. */
+  alg?: PasskeyAlgorithm;
 };
 
 export type PasskeyKind = 'platform' | 'cross_device' | 'security_key' | 'unknown';
@@ -124,6 +135,65 @@ function requireRp(rp: PasskeyRp): { rpId: string; rpName: string; origins: stri
   return { rpId, rpName, origins };
 }
 
+/** One registration ceremony: who asks, from where, against which challenge, with which response. */
+type Registration = { rpId: string; origins: string[]; challenge: string; response: RegistrationResponseJSON };
+
+function mlDsaPasskey({ rpId, origins, challenge, response }: Registration): StoredPasskey {
+  let cred: ReturnType<typeof verifyRegistrationHere>;
+  try {
+    cred = verifyRegistrationHere({ rpID: rpId, rpName: rpId, origin: origins }, challenge, {
+      id: response.id,
+      rawId: response.rawId,
+      type: response.type,
+      response: {
+        clientDataJSON: response.response.clientDataJSON,
+        attestationObject: response.response.attestationObject,
+        ...(response.response.transports ? { transports: response.response.transports } : {}),
+      },
+    });
+  } catch {
+    throw new EnrollPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
+  }
+  return {
+    credentialId: cred.credentialId,
+    publicKey: cred.publicKey,
+    counter: cred.counter,
+    transports: cred.transports,
+    createdAt: cred.createdAt,
+    kind: passkeyKind(cred.transports),
+    alg: ML_DSA_65,
+  };
+}
+
+async function libraryPasskey(ceremony: PasskeyCeremony, { rpId, origins, challenge, response }: Registration): Promise<StoredPasskey> {
+  let verified: Awaited<ReturnType<typeof verifyRegistrationResponse>>;
+  try {
+    verified = await ceremony.verify({
+      response,
+      expectedChallenge: challenge,
+      expectedOrigin: origins,
+      expectedRPID: rpId,
+      requireUserVerification: true,
+      supportedAlgorithmIDs: [ES256],
+    });
+  } catch {
+    throw new EnrollPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
+  }
+  if (!verified.verified || !verified.registrationInfo) {
+    throw new EnrollPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
+  }
+  const cred = verified.registrationInfo.credential;
+  return {
+    credentialId: cred.id,
+    publicKey: toB64url(cred.publicKey),
+    counter: cred.counter,
+    transports: cred.transports,
+    createdAt: new Date().toISOString(),
+    kind: passkeyKind(cred.transports),
+    alg: ES256,
+  };
+}
+
 function asCreds(raw: unknown): StoredPasskey[] {
   return Array.isArray(raw) ? (raw as StoredPasskey[]) : [];
 }
@@ -169,7 +239,8 @@ export async function beginEnrollPasskey(
     userID: new Uint8Array(Buffer.from(userId, 'utf8')),
     userDisplayName: user.handle,
     attestationType: 'none',
-    supportedAlgorithmIDs: [-7],
+    // A post-quantum ML-DSA-65 passkey where the authenticator can make one, else ES256.
+    supportedAlgorithmIDs: [...PASSKEY_ALGORITHMS],
     authenticatorSelection: {
       residentKey: 'preferred',
       userVerification: 'required',
@@ -206,31 +277,13 @@ export async function enrollPasskey(
     throw new EnrollPasskeyError('WebAuthn challenge expired or already used', 'auth.webauthn_invalid');
   }
 
-  let verified: Awaited<ReturnType<typeof verifyRegistrationResponse>>;
-  try {
-    verified = await ceremony.verify({
-      response,
-      expectedChallenge: held.challenge,
-      expectedOrigin: origins,
-      expectedRPID: rpId,
-      requireUserVerification: true,
-    });
-  } catch {
-    throw new EnrollPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
-  }
-  if (!verified.verified || !verified.registrationInfo) {
-    throw new EnrollPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
-  }
-
-  const cred = verified.registrationInfo.credential;
-  const stored: StoredPasskey = {
-    credentialId: cred.id,
-    publicKey: toB64url(cred.publicKey),
-    counter: cred.counter,
-    transports: cred.transports,
-    createdAt: new Date().toISOString(),
-    kind: passkeyKind(cred.transports),
-  };
+  // The library verifies ML-DSA only through WebCrypto, which Node 22 lacks, so an ML-DSA-65 key is checked by
+  // webauthn.ts (attestation `none`, the same origin, RP, challenge and user-verification checks). Every other key goes
+  // to the library, which accepts ES256 alone.
+  const stored: StoredPasskey =
+    attestedKeyAlgorithm(response.response.attestationObject) === ML_DSA_65
+      ? mlDsaPasskey({ rpId, origins, challenge: held.challenge, response })
+      : await libraryPasskey(ceremony, { rpId, origins, challenge: held.challenge, response });
   // The ceremony above is pure crypto, so it runs before the lock. Re-read the
   // list under a row lock: a racing enrol, login counter write or unenrol that
   // committed since the first read is merged, never overwritten, and a removed

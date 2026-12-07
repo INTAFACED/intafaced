@@ -155,6 +155,8 @@ export const roles = {
   'radius-tile': 'Tiles and rows inside panels',
   'radius-key': 'Action keys',
   'radius-control': 'Inputs and segmented controls',
+  'radius-mark': "The desk's panels and colour chips: the redesign's 2px corner",
+  'radius-chip': "The desk's small keys and its market's name key: the redesign's 4px corner (issue 13769)",
 
   // Motion
   ease: 'Default easing',
@@ -190,6 +192,10 @@ export const typeRoles = {
   body: 'Running text and list rows; the risk band is never smaller than this',
   label: 'Labels, key captions',
   micro: 'Fine print etched on glass: scales, codes, tags (mono). Never legal text.',
+  pane: "A desk panel's title: the redesign's 21px",
+  caption: "The desk's small capitals over a group of figures: the redesign's 10.5px",
+  readout: "The desk chart's candle readout on a phone: the redesign's 11.5px",
+  notice: "An empty desk list's words: the redesign's 15px",
 } as const;
 export type TypeRole = keyof typeof typeRoles;
 
@@ -357,7 +363,7 @@ export const components = {
   AmountField:
     'The box an amount of money is typed into: a decimal string (inputMode decimal, never a number), its unit beside it, what is available and a Max key under it, a refusal announced',
   Toast:
-    'A short confirmation at the top of the screen (ToastProvider once, useToast().add), announced politely; never the only place a result is shown',
+    "A short confirmation at the top of the screen (the app's one ToastProvider host, plus a room's own nested one where it keeps its toasts apart; useToast().add reaches the nearest), announced politely; never the only place a result is shown",
   Payee: 'The person money is about to go to, as the lookup found them: face, name, handle, a confirmed badge and a tick; nothing guessed',
   StatusNote:
     'Where something stands, in the flow (still confirming, held for review, could not load): title, words, the caller’s actions; polite, an alert only for a failure',

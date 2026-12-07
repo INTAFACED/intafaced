@@ -21,6 +21,7 @@ import {
   harnessImports,
   customerImporters,
   importTargets,
+  isTest,
   moduleKeys,
   pathReach,
   headWanted,
@@ -864,8 +865,10 @@ test('planted: a screen no journey opened takes none from the registry that load
   const desk = `${SRC}/screens/trade/perps`;
   const real = customerImporters();
   const own = (f) => f.startsWith(`${desk}/`);
-  // /trade/futures alone opens the desk now (#13518); planted here is the desk as it was, loaded by the registry alone.
+  // /trade/futures opens the desk (#11379; /trade/perps forwards there since #13518) and the venue Spot page opens it
+  // since #12918; planted here is the desk as it was, loaded by the registry alone.
   const opener = `${SRC}/screens/trade/futures/index.tsx`;
+  const spotGate = `${SRC}/screens/trade/desk/VenueSpotGate.tsx`;
   const every = LOADERS.journeys.map((_, i) => i);
   const [bank] = LOADERS.customer[`${SRC}/features/bank/Cards.tsx`];
   const perps = {
@@ -884,7 +887,7 @@ test('planted: a screen no journey opened takes none from the registry that load
     importers: Object.fromEntries(
       Object.entries(real.importers)
         .filter(([f]) => own(f))
-        .map(([f, by]) => [f, by.map((one) => (one === opener ? `${SRC}/app/screens.ts` : one))]),
+        .map(([f, by]) => [f, by.filter((one) => one !== spotGate).map((one) => (one === opener ? `${SRC}/app/screens.ts` : one))]),
     ),
     screens: [`${desk}/index.tsx`],
   };
@@ -932,6 +935,33 @@ test('customerImporters: a screen loaded the ordinary way too, or one that only 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('planted (#13162): a .testkit. set-up file that imports a screen is a test and changes no file’s reach', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'reach-testkit-'));
+  const put = (f, text) => {
+    mkdirSync(join(dir, SRC, posix.dirname(f)), { recursive: true });
+    writeFileSync(join(dir, SRC, f), text);
+  };
+  try {
+    put('app/screens.ts', "const loaders = {\n  a: () => import('../screens/a'),\n};\n");
+    put('screens/a/index.tsx', "import { a } from './copy';\nexport default function Screen() { return a; }\n");
+    put('screens/a/copy.ts', "export const a = 'A';\n");
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    const before = customerImporters(dir);
+    // As #13114's desk.testkit.tsx did: a set-up file beside the screen imports it.
+    put('screens/a/a.testkit.tsx', "import Screen from './index';\nimport { a } from './copy';\nexport const kit = [Screen, a];\n");
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    const after = customerImporters(dir);
+    assert.deepEqual(after, before, 'the planted .testkit. file loads nothing and is no target');
+    assert.ok(!Object.hasOwn(after.importers, `${SRC}/screens/a/a.testkit.tsx`));
+    assert.deepEqual(after.screens, [`${SRC}/screens/a/index.tsx`]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  for (const f of [`${SRC}/shared/record.testkit.ts`, 'services/svc-identity/src/boot.testkit.ts', `${SRC}/x/desk.testkit.tsx`])
+    assert.ok(isTest(f), f);
 });
 
 test('headWanted, the seal and the touch job: the head is read only for a customer file the map has no record of', async () => {
@@ -1381,7 +1411,6 @@ test('the harness: what tooling/scripts and the real-app files run in Node, foll
     'packages/contracts',
     'apps/customer/src/app/path-match.ts', // ../../src/app/path-match.ts from a real-app file
     'apps/customer/deployment/host-dispatch.mjs', // from tooling/scripts/local-test-stack.mjs
-    'services/svc-fix/scripts/ensure-toolchain.mjs',
   ])
     assert.ok(h.includes(p), `${p} is part of the harness`);
   assert.equal(h.includes('services/svc-tax'), false, 'a service the harness does not import is not the harness');
