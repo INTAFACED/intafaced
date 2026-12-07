@@ -142,8 +142,10 @@ for (const { width, height } of [
       expect(box.end, what).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
     };
 
-    // The chain's views: 24 tall, the chosen one (Chain, as it opens) 700, the others 400.
+    // The chain's views: 24 tall, the chosen one (Chain, as it opens) 700, the others 400. Each is the words drawn over a
+    // hidden round button, as the reference's (issue 13829), so a screen reader hears one choice of three.
     const tabs = await looks(page.locator('.chain-tab'));
+    await expect(page.getByRole('radiogroup', { name: 'Options chain view' }).getByRole('radio', { name: 'Chain' })).toBeChecked();
     expect(tabs.map((one) => [one.height, one.weight])).toEqual(tabs.map((_, i) => [24, i === 0 ? '700' : '400']));
     // The header row: 40 tall, 13/700 in text-2, every name whole.
     const head = await look(chain.locator('.chain-head'));
@@ -194,17 +196,18 @@ for (const { width, height } of [
     expect(pill.width).toBeGreaterThanOrEqual(66);
     expect([pill.weight, pill.cut]).toEqual(['700', false]);
     // The controls row: 48 tall; each switch a 32-tall track with 4 inside, its chosen half 24 tall in text-1 700, not green.
+    // Its halves are the words drawn over hidden round buttons, as the reference's (issue 13829).
     const controls = await chain.locator('.lo-chain-controls').boundingBox();
     expect(Math.round(controls.height)).toBe(48);
     for (const name of ['Buy or sell', 'Call or put']) {
-      const track = await look(chain.getByRole('group', { name }));
+      const track = await look(chain.getByRole('radiogroup', { name }));
       expect([track.height, track.pad], name).toEqual([32, '4px']);
       if (width > 1000) expect(track.width, name).toBe(159);
       inPanel(track, name);
-      const chosen = await look(chain.getByRole('group', { name }).locator('[aria-pressed="true"]'));
+      const chosen = await look(chain.getByRole('radiogroup', { name }).locator('.pdo-switch:has(> input:checked)'));
       expect([chosen.height, chosen.weight, chosen.color, chosen.cut], name).toEqual([24, '700', chosen.text1, false]);
       expect(chosen.background, name).not.toBe(chosen.up);
-      const other = await look(chain.getByRole('group', { name }).locator('[aria-pressed="false"]'));
+      const other = await look(chain.getByRole('radiogroup', { name }).locator('.pdo-switch:has(> input:not(:checked))'));
       expect(other.cut, name).toBe(false);
     }
     inPanel(await look(chain.getByLabel('Expiry')), 'expiry');

@@ -45,8 +45,8 @@ for (const { width, height } of [
       ['0.3301 TEST', 0],
     ]);
     // Side, type and expiry show above the chain with nothing pressed first.
-    await expect(chain.getByRole('group', { name: 'Buy or sell' })).toBeVisible();
-    await expect(chain.getByRole('group', { name: 'Call or put' })).toBeVisible();
+    await expect(chain.getByRole('radiogroup', { name: 'Buy or sell' })).toBeVisible();
+    await expect(chain.getByRole('radiogroup', { name: 'Call or put' })).toBeVisible();
     await expect(chain.getByLabel('Expiry')).toBeVisible();
     // A press anywhere on the row opens its ticket on one contract at the ask, with the mark and ask under the price.
     await contract.locator('.chain-strike').click();
@@ -75,7 +75,8 @@ for (const { width, height } of [
     await page.keyboard.press('/');
     await expect(page.locator('.pd-room .pd-panel-search input:visible').first()).toBeFocused();
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Simulated returns', exact: true }).click();
+    await page.getByRole('radiogroup', { name: 'Options chain view' }).getByText('Simulated returns', { exact: true }).click();
+    await expect(page.getByRole('radio', { name: 'Simulated returns', exact: true })).toBeChecked();
     await expect(chain.getByText('60,500 TEST')).toBeVisible();
     const line = await chain.getByRole('img', { name: 'Line chart of the result at expiry' }).boundingBox();
     const panel = await chain.boundingBox();

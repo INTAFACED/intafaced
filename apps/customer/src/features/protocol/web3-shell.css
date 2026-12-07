@@ -9,6 +9,12 @@
     justify-content: flex-end;
     min-inline-size: 0;
   }
+  /* The bell and the account key end the bar's first line, as on the desk. */
+  .web3-bar .web3-keys {
+    flex: none;
+    flex-wrap: nowrap;
+    margin-inline-start: var(--if-space-4);
+  }
   .web3-chip {
     border: 1px solid var(--lit-line-strong);
     border-radius: var(--lit-radius-key);
@@ -35,7 +41,11 @@
     .web3-bar {
       flex-wrap: wrap;
     }
+    .web3-bar .web3-keys {
+      margin-inline-start: auto;
+    }
     .web3-chips {
+      order: 1;
       flex-basis: 100%;
       flex-wrap: wrap;
       justify-content: flex-start;
