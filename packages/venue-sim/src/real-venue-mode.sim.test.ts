@@ -324,6 +324,8 @@ describe('strict real-venue mode', () => {
       appEnv: 'test',
       realVenue: REAL_VENUE,
       weightBudgetPerMinute: 20,
+      // The budget is a UTC minute on the venue's clock: a pinned clock keeps every call in one minute.
+      clock: () => new Date(Date.UTC(2026, 11, 7, 12, 0, 30)),
     } as Parameters<typeof startTestVenueServer>[0]);
     const markets = (headers: Record<string, string> = {}) =>
       fetch(`${started.url}/markets`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' });
@@ -345,6 +347,8 @@ describe('strict real-venue mode', () => {
       appEnv: 'test',
       realVenue: REAL_VENUE,
       weightBudgetPerMinute: 20,
+      // The budget is a UTC minute on the venue's clock: a pinned clock keeps every call in one minute.
+      clock: () => new Date(Date.UTC(2026, 11, 7, 12, 0, 30)),
     } as Parameters<typeof startTestVenueServer>[0]);
     try {
       const health = await (await fetch(`${started.url}/health`)).json();
