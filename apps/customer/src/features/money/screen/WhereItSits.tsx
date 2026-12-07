@@ -818,7 +818,7 @@ function VenueSource({
                   t={t}
                 />
                 <td data-cell="free" data-label={t('Free')} data-align="end" className="lt-num">
-                  {displayAmount(row.free)}
+                  {displayAmount(row.total)}
                 </td>
                 <td data-cell="locked" data-label={t('Locked')} title={t('Locked note')} data-align="end" className="lt-num">
                   <div>
