@@ -139,6 +139,18 @@
   background: none;
   font-family: inherit;
 }
+/* The symbol key reacts as the redesign's (issue 14408): its fill alone, the desk's layer under the pointer and its pressed
+   layer while held, at once. A press puts the caret in it, so its focus is that fill too, never a ring: its edge stays. */
+.pd .rd .chart-header .chart-symbol:is(:hover, :focus) {
+  background-image: var(--pd-over);
+}
+.pd .rd .chart-header .chart-symbol:active {
+  background-image: var(--pd-press);
+}
+.pd .rd .chart-header .chart-symbol:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
 .chart-header .search-item[aria-selected='true'] {
   background: var(--hover);
 }

@@ -131,10 +131,10 @@ Everything you see is TEST: prices, balances and limits carry the TEST label, an
 
 **Just looking? Turn on the tour** (#14350): open `https://beta.intafaced.com/__tour/on` once, signed in through the
 beta login. It sends you to the site; from there click forward with nothing to type. In this browser only, the tour
-types into empty fields what a tester would: a fresh TEST address of yours (your token, `.tour1`, at
-`local-test.invalid`), each mailed code (the sign-up, sign-in and device codes, your own newest only), About you, a
+types into empty fields what a tester would: a fresh TEST address of yours (your token, `.tour` and a time stamp, at
+`local-test.invalid`; each browser starts its own, #14409), each mailed code (the sign-up, sign-in and device codes, your own newest only), About you, a
 password and the Full verification request. It presses nothing, and every check runs as for anyone. A small chip,
-bottom left, shows the address and password in use, **Start over** (signs out and uses the next `tourN` address) and
+bottom left, shows the address and password in use, **Start over** (signs out and starts again with a new address) and
 **Turn off** (or open `/__tour/off`).
 
 **Invited testers are approved and funded automatically** (`tooling/beta/beta-invited.mjs`, #10243). The front passes

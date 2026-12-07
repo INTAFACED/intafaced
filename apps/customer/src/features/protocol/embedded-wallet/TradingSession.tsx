@@ -66,8 +66,8 @@ export interface OwnerActionContext {
 type FieldDef = { readonly name: string; readonly type: string };
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/i;
-const SESSION_KEY_NAMES: readonly string[] = ['trading-session', 'trading-session2', 'trading-session3'];
-const SESSION_KEY_NAME_RE = /^trading-session[23]?(?: valid_until \d+)?$/;
+const SESSION_KEY_NAMES: readonly string[] = ['trading-session', 'trading-session-2', 'trading-session-3'];
+const SESSION_KEY_NAME_RE = /^trading-session(?:-[23])?(?: valid_until \d+)?$/;
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const REVOKE_STAND_IN_MS = 24n * 60n * 60n * 1000n;
 const MAX_UINT64 = 0xffffffffffffffffn;

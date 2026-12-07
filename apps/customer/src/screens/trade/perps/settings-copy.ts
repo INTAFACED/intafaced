@@ -7,6 +7,7 @@ import { defineCopy, type CopyCatalog } from '../../../shared/i18n';
 export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Settings key': 'Settings',
   'Menu settings': 'Settings',
+  'Menu connect device': 'Connect mobile device',
   'Menu privacy': 'Privacy mode',
   'Menu shortcuts': 'Keyboard shortcuts',
   'Menu help': 'Help',

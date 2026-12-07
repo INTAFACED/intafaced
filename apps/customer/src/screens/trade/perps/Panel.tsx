@@ -254,7 +254,7 @@ export function Panel({
         </span>
       </header>
       {title ? (
-        <h2 className="widget-title">
+        <h2 className="widget-title" data-panel-title="">
           {title} {mark}
         </h2>
       ) : null}
