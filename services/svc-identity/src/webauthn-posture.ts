@@ -9,7 +9,7 @@ import { isProductionPosture } from '@intafaced/config';
  * scan in `loadEnv` only sees variables that are SET, so it cannot see a default; this checks the parsed values.
  * Messages name the variable, never the value.
  */
-const WEBAUTHN_RP_UNPUBLISHED_CODE = 'identity.webauthn_rp_unpublished' as const;
+export const WEBAUTHN_RP_UNPUBLISHED_CODE = 'identity.webauthn_rp_unpublished' as const;
 
 const LOCAL = /^(?:localhost|127(?:\.\d{1,3}){3}|\[?::1\]?|0\.0\.0\.0|[^.]+\.localhost)\.?$/i;
 
