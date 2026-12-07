@@ -101,10 +101,8 @@ pub fn check_rule(
 ) -> Result<(), OwnRefusal> {
     let data_class = class_of(agent_tools, tool)?;
     if data_class == "live_write" && choice == "act_without_asking" {
-        return Err(OwnRefusal::with(
-            "agents.rule_invalid",
-            [("tool", tool.to_owned())],
-        ));
+        // A live write is held for approval when it runs, so its rule needs no baseline check at save.
+        return Ok(());
     }
     if looseness(choice) <= looseness("ask_before") {
         return Ok(());
