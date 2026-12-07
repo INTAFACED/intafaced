@@ -206,6 +206,15 @@ export default defineConfig(({ mode }) => {
       ...clockTests('app'),
       // Worker threads start faster than processes: 100 files that replace modules ran in 50 s against 64 s (7 Dec 2026).
       pool: 'threads',
+      // A thread is closed the moment its last file ends, so a console line written in that instant (a room still
+      // settling after its test) finds the channel shut and vitest reports the closing itself as an error. Only that
+      // lost log line is let through: every other error, a teardown error over anything but a log included, still fails.
+      onUnhandledError: (error: unknown) => !isLostLogLine(error),
     },
   };
 });
+
+function isLostLogLine(error: unknown): boolean {
+  const { name, message } = (error ?? {}) as { name?: unknown; message?: unknown };
+  return name === 'EnvironmentTeardownError' && /Closing rpc while "onUserConsoleLog" was pending/.test(String(message));
+}
