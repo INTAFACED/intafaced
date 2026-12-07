@@ -32,6 +32,7 @@
  */
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { countCall } from './api-count.mjs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -113,6 +114,7 @@ async function gh(args, { cache, key, input } = {}) {
   if (file && existsSync(file)) return readFileSync(file, 'utf8');
   for (let attempt = 0; ; attempt++) {
     try {
+      countCall();
       const p = run('gh', args, { maxBuffer: 512 * 1024 * 1024 });
       if (input != null) p.child.stdin.end(input);
       const { stdout } = await p;
@@ -352,6 +354,7 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
   }
   log(`merged fixes of bugs: ${fixes.length}; ${unread} with no squash commit on main to read`);
 
+  const have = new Set(git(['ls-files']).split('\n'));
   return {
     repo,
     workflow,
@@ -368,7 +371,8 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
       bugFixes: fixes.length,
       bugFixesUnread: unread,
     },
-    catches: newest(catches),
+    // A file gone from main since its catch decides nothing (a service removed since).
+    catches: Object.fromEntries(Object.entries(newest(catches)).filter(([f]) => have.has(f))),
   };
 }
 
