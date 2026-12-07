@@ -43,7 +43,7 @@ export interface MarketStreamSocket {
   onerror: (() => void) | null;
 }
 
-interface BookStreamEvent {
+export interface BookStreamEvent {
   readonly payload: { [key: string]: Json };
   readonly timeMs: number;
   /** True on the first book delivered after a socket drop or reconnect. */
