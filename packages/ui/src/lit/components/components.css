@@ -857,7 +857,8 @@
 }
 .lit-switch.lt-menu-switch[data-on='true']::after {
   transform: translateX(0.75rem);
-  background: var(--lit-accent);
+  /* On, the track is text 1 (the switch's own aria-checked look) and its knob the page, never lime. */
+  background: var(--lit-page);
   box-shadow: none;
 }
 .lit-switch.lt-menu-switch[data-on='true']:dir(rtl)::after {

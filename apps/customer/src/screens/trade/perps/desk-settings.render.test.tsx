@@ -257,7 +257,8 @@ describe('the settings dialog', () => {
     draw();
     openSettings();
     const theme = testId('perps-settings-theme')!;
-    expect(theme.querySelector<HTMLButtonElement>('[role="combobox"]')!.disabled).toBe(true);
+    // A list of the one theme there is: open, as the redesign's reacts (issue 14334), offering Dark alone.
+    expect(theme.querySelector<HTMLButtonElement>('[role="combobox"]')!.disabled).toBe(false);
     expect(theme.querySelector('[role="combobox"]')!.textContent).toBe('Dark');
     expect(theme.dataset.value).toBe('dark');
     act(() => testId('perps-settings-accessible')!.click());

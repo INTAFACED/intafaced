@@ -53,10 +53,15 @@ test('desk settings and shortcuts: the close key, Theme list, ticks and group ta
     'padding-right': '28px',
     'transition-duration': '0s',
   });
-  // Dark is the beta's only theme, so the list is shut: like every shut desk control it does not react (issue 13051).
-  await expect(theme).toBeDisabled();
+  // Dark is the beta's only theme: the list offers it alone and reacts as the redesign's (issue 14334), its layer under the
+  // pointer and held, and held its edge too.
+  await expect(theme).toBeEnabled();
   const picked = await reactions(page, theme);
-  expect(new Set(Object.values(picked).map((state) => `${state['background-image']} ${state.color}`)).size).toBe(1);
+  expect([share(picked.rest['background-image']), share(picked.over['background-image']), share(picked.down['background-image'])]).toEqual([
+    null,
+    0.1,
+    0.15,
+  ]);
 
   await page.getByTestId('perps-settings-tab-chart-display').click();
   const tick = page.getByTestId('perps-settings-chart-candleBody');
