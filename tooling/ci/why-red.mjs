@@ -6,6 +6,9 @@
  *   node tooling/ci/why-red.mjs <40-char sha>   one commit
  *   node tooling/ci/why-red.mjs --orphans       every open PR nobody has pushed to since its CI run went stale
  *
+ * The repository is `-R owner/name` (or `--repo`), else the current checkout's `origin`, else INTAFACED/intafaced: from a
+ * worktree of another of the factory's repositories, `node ~/code/intafaced/tooling/ci/why-red.mjs <PR>` reads its PR.
+ *
  * Measured on 2026-10-23 across ten thread transcripts: a red CI took 7 to 10 calls and 30-40K characters to explain,
  * because the tail of a job log is runner cleanup (Postgres checkpoints, git), so threads fetched 3,000 and then 40,000
  * lines. The errors are already on GitHub as annotations (vitest's FAIL lines, the type errors and failed gates CI now
@@ -40,15 +43,23 @@
  * notice, journey-seal.mjs mainsNotices) gets a MAIN'S line: not the builder's to fix (project-state#4141). When every
  * red is such a step, the verdict is MAIN'S, not RED.
  *
- * Read only: it changes no check and no result. A 403 or 429 from GitHub stops it (tooling/scripts/gate-gh.mjs).
+ * A red job whose annotations name no file and line also gets its failed step's own lines from the job log (logLines):
+ * the lines that say fail, error or refused, then the step's last lines. Builders read raw job logs 854 times in 14 days
+ * (21 Nov to 5 Dec), 30 of them within three calls of this script, and gh 2.105 refused 159 of those reads for the log's
+ * terminal colour codes; this reads the log once with `--allow-escape-sequences` and strips them.
+ *
+ * Read only: it changes no check and no result. A 403 or 429 from GitHub stops it (tooling/scripts/gate-gh.mjs), never
+ * retried: the lines read before it are printed, then a REFUSED line with GitHub's words and, for the spent hourly budget,
+ * its reset time (`gh api rate_limit`, which costs no call).
  */
 import { runJobsSync } from './run-jobs.mjs';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { ghJson, makeGh } from '../scripts/gate-gh.mjs';
-import { BUDGET_TITLE } from './api-budget.mjs';
+import { BUDGET_TITLE, isBudgetText } from './api-budget.mjs';
 import { MAINS_TITLE } from './journey-seal.mjs';
 
 export const SEAL = 'CI merge seal';
@@ -206,6 +217,44 @@ export function budgetRed(anns = []) {
 }
 
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'); // terminal colour codes in Playwright's messages
+
+const STAMP = /^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/; // each job-log line's timestamp
+// A line that says what failed, strongest first: a test runner's FAIL, an error or a traceback, then any line naming a failure.
+const SAYS_HARD =
+  /^(FAIL\b|FAILED\b|not ok\b|[✗✖✘×]|[1-9]\d* failed\b|Traceback\b|File ".+", line \d+|[\w.]*(Error|Exception)\b|error(\[[\w-]+\])?:|thread '.*' panicked)/;
+const SAYS = /\b(fail(s|ed|ing|ure|ures)?|errors?|refus\w*|missing|exceeded|denied|cannot|could not|unable|expected)\b/i;
+const PASSED = /^(PASS\b|pass\b|ok\b|[✓√])/; // a passing test's line, even when its title says "refuses"
+const TAIL = 3;
+
+/**
+ * A failed job's own lines from its log: the step that ended in `Process completed with exit code`, from the end of
+ * its command's echo to that line, each line once, timestamps and colour codes off. Lines that say what failed (SAYS_HARD
+ * first, then SAYS) and the step's last TAIL lines, never a passing test's line or a `…: 0` count, in log order,
+ * at most MAX_LINES. Empty when the log has no failed step.
+ */
+export function logLines(log) {
+  const lines = String(log ?? '')
+    .split('\n')
+    .map((l) => l.replace(STAMP, '').replace(ANSI, '').trim());
+  let end = lines.findIndex((l) => l.startsWith('##[error]Process completed with exit code'));
+  if (end < 0) end = lines.findIndex((l) => l.startsWith('##[error]'));
+  if (end < 0) return [];
+  let start = 0;
+  for (let i = end - 1; i >= 0; i--)
+    if (lines[i].startsWith('##[group]Run ')) {
+      start = i;
+      break;
+    }
+  const echoEnd = lines.findIndex((l, i) => i > start && i < end && l === '##[endgroup]');
+  const body = [...new Set(lines.slice(echoEnd >= 0 ? echoEnd + 1 : start, end).filter((l) => l && !l.startsWith('##[')))];
+  const quiet = (l) => PASSED.test(l) || /:\s*\**0\**\.?$/.test(l); // a pass, or a count of none
+  const pick = (re) => body.flatMap((l, i) => (re.test(l) && !quiet(l) ? [i] : []));
+  // A weak match longer than a line of output is prose (the journeys verdict explains each section), not a failure.
+  const weak = pick(SAYS).filter((i) => body[i].length <= WIDTH * 0.8);
+  const said = [...new Set([...pick(SAYS_HARD), ...weak])].slice(0, MAX_LINES - TAIL);
+  const tail = pick(/./).slice(-TAIL);
+  return [...new Set([...said, ...tail])].sort((a, b) => a - b).map((i) => body[i].slice(0, WIDTH));
+}
 
 /**
  * Each failed journey step in a Playwright JSON report: its title, the repo path and line it stopped on, that source
@@ -384,7 +433,21 @@ export function collectJourneys(gh, repo, pr, sha, runId) {
  *   annotations: Record<number, object[]>, failedSteps: Record<number, string[]>,
  *   statuses: Array<{context:string,state:string}> }} input
  */
-export function summarize({ sha, checks: all, annotations, failedSteps, statuses, runs, journeys = {}, pull = null, appSeal = null }) {
+export function summarize({
+  sha,
+  checks: all,
+  annotations,
+  failedSteps,
+  statuses,
+  runs,
+  journeys = {},
+  logs = {},
+  pull = null,
+  appSeal = null,
+  sealed = true,
+  refused = null,
+}) {
+  if (refused && all.length === 0) return [refused]; // refused before any check was read
   const checks = latestPerName(all);
   const out = [];
   const running = checks.filter((c) => c.status !== 'completed');
@@ -429,16 +492,22 @@ export function summarize({ sha, checks: all, annotations, failedSteps, statuses
     const ls = lines.get(c.id);
     for (const l of ls.slice(0, MAX_LINES)) out.push(`         ${l}`);
     if (ls.length > MAX_LINES) out.push(`         ... ${ls.length - MAX_LINES} more`);
+    const said = logs[c.id] ?? [];
     if (ls.length === 0) {
       const steps = failedSteps[c.id] ?? [];
       out.push(
         steps.length
-          ? `         no error lines; failed step: ${steps.join('; ')} (job ${c.id}: search the log for that step, its tail is runner cleanup)`
+          ? `         no error lines; failed step: ${steps.join('; ')} (job ${c.id})${said.length ? ', its log says:' : ''}`
           : `         no error lines and no failed step (job ${c.id})`,
       );
-    }
+    } else if (said.length) out.push(`         its log says (job ${c.id}):`);
+    for (const l of said) out.push(`           ${l}`.slice(0, WIDTH));
     if (journeys[c.id]) {
-      out.push(...journeyLines(journeys[c.id]));
+      // The steps the verdict names red (`- J-x-01#3 …` in its log) first: the report also lists unbuilt steps' failures.
+      const named = new Set(said.map((l) => /^- (J-[\w-]+#\d+)\b/.exec(l)?.[1]).filter(Boolean));
+      const first = (f) => (named.has(stepOf(f.title)) ? 0 : 1);
+      const failures = journeys[c.id].failures && [...journeys[c.id].failures].sort((a, b) => first(a) - first(b));
+      out.push(...journeyLines({ ...journeys[c.id], failures }));
       const own = new Map([...mains].filter(([step]) => journeys[c.id].failures?.some((f) => stepOf(f.title) === step)));
       out.push(...mainsLines(own, pull));
     }
@@ -446,7 +515,13 @@ export function summarize({ sha, checks: all, annotations, failedSteps, statuses
   for (const s of redStatuses) out.push(`RED      status ${s.context}`);
 
   out.push(...staleLines(runs, checks));
-  const sealSeen = checks.some((c) => c.name === SEAL);
+  if (refused) {
+    // The read stopped part-way: the lines above are what was read; nothing is retried (gate-gh.mjs).
+    out.push(refused);
+    return out;
+  }
+  // A repository with no merge seal (the factory's others) is green once its checks are.
+  const sealSeen = !sealed || checks.some((c) => c.name === SEAL);
   const othersRunning = running.filter((c) => c.name !== SEAL);
   // A newer push to the same PR cancels this head's run (ci.yml concurrency): nothing on this head to fix.
   const superseded =
@@ -505,13 +580,74 @@ export function summarize({ sha, checks: all, annotations, failedSteps, statuses
   return out;
 }
 
-/** Everything summarize() needs, read with `gh api` (REST only). */
+/** The one line for a read GitHub refused part-way: its words and, for the spent hourly budget, when it resets. */
+export function refusedLine(gh, message) {
+  let reset = null;
+  if (isBudgetText(message))
+    try {
+      const r = gh(['api', 'rate_limit'], { allowFail: true }); // costs no call, even with the budget spent
+      reset = r.status === 0 ? Number(JSON.parse(r.stdout).resources?.core?.reset) : null;
+    } catch {
+      reset = null;
+    }
+  const at = Number.isFinite(reset) && reset > 0 ? new Date(reset * 1000).toISOString().slice(11, 16) : null;
+  return isBudgetText(message)
+    ? `REFUSED  GitHub's hourly API budget is spent${at ? ` until ${at} UTC` : ''}, so this read stopped part-way (the lines above are what it read). Not retried: run it again after the reset. GitHub said: ${message}`.slice(
+        0,
+        2 * WIDTH,
+      )
+    : `REFUSED  GitHub refused this read part-way (the lines above are what it read). Not retried: stop that call and report these words (AGENTS.md, GitHub and git). GitHub said: ${message}`.slice(
+        0,
+        2 * WIDTH,
+      );
+}
+
+/** A failed job's own lines (logLines), or [] when its log can't be read. */
+export function readLog(gh, repo, jobId) {
+  const path = `repos/${repo}/actions/jobs/${jobId}/logs`;
+  // gh 2.105 refuses a log with colour codes unless told; an older gh doesn't know the flag.
+  let r = gh(['api', '--allow-escape-sequences', path], { allowFail: true });
+  if (r.status !== 0 && /unknown flag/.test(r.stderr)) r = gh(['api', path], { allowFail: true });
+  return r.status === 0 ? logLines(r.stdout) : [];
+}
+
+const MAX_LOGS = 6; // job logs read at most, one call each
+export const DEFAULT_REPO = 'INTAFACED/intafaced';
+
+/**
+ * Everything summarize() needs, read with `gh api` (REST only). A refusal part-way (gate-gh.mjs) keeps what was read
+ * and names the refusal in `refused`.
+ */
 export function collect(gh, repo, ref) {
+  const res = {
+    sha: String(ref),
+    checks: [],
+    annotations: {},
+    failedSteps: {},
+    statuses: [],
+    runs: {},
+    journeys: {},
+    logs: {},
+    pull: null,
+    appSeal: null,
+    sealed: repo === DEFAULT_REPO, // only intafaced has the merge seal
+    refused: null,
+  };
+  try {
+    read(gh, repo, ref, res);
+  } catch (e) {
+    if (e?.name !== 'GitHubRefusalError') throw e;
+    res.refused = refusedLine(gh, e.message);
+  }
+  return res;
+}
+
+function read(gh, repo, ref, res) {
   const pr = /^[0-9a-f]{40}$/.test(ref) ? null : ghJson(gh, ['api', `repos/${repo}/pulls/${ref}`]);
   const sha = pr ? pr.head.sha : ref;
-  const pull = pr ? { draft: Boolean(pr.draft), armed: Boolean(pr.auto_merge) } : null;
-  const checks = [];
-  let appSeal = null;
+  res.sha = sha;
+  res.pull = pr ? { draft: Boolean(pr.draft), armed: Boolean(pr.auto_merge) } : null;
+  const { checks, annotations, failedSteps, runs, journeys, logs } = res;
   let seen = 0;
   for (let page = 1; ; page++) {
     const r = ghJson(gh, ['api', `repos/${repo}/commits/${sha}/check-runs?per_page=100&page=${page}`]);
@@ -520,12 +656,10 @@ export function collect(gh, repo, ref) {
     // the job's own check run is the one read for the lines, and the App's newest is named when it is not green.
     checks.push(...r.check_runs.filter((c) => c.app?.slug !== SEAL_APP_SLUG));
     for (const c of r.check_runs.filter((c) => c.app?.slug === SEAL_APP_SLUG && c.name === SEAL))
-      if (!appSeal || c.id > appSeal.id) appSeal = c;
+      if (!res.appSeal || c.id > res.appSeal.id) res.appSeal = c;
     if (r.check_runs.length === 0 || seen >= r.total_count) break;
   }
-  const statuses = ghJson(gh, ['api', `repos/${repo}/commits/${sha}/status?per_page=100`]).statuses ?? [];
-  const annotations = {};
-  const failedSteps = {};
+  res.statuses = ghJson(gh, ['api', `repos/${repo}/commits/${sha}/status?per_page=100`]).statuses ?? [];
   for (const c of latestPerName(checks).filter((c) => c.status === 'completed' && !GREEN.has(c.conclusion))) {
     annotations[c.id] = ghJson(gh, ['api', `repos/${repo}/check-runs/${c.id}/annotations?per_page=50`]);
     if (!annotations[c.id].some((a) => annotationLine(a))) {
@@ -539,27 +673,48 @@ export function collect(gh, repo, ref) {
   for (const c of latestPerName(checks).filter((c) => c.name === SEAL && c.status === 'completed' && !(c.id in annotations)))
     annotations[c.id] = ghJson(gh, ['api', `repos/${repo}/check-runs/${c.id}/annotations?per_page=50`]);
   // The runs behind the head's checks that are red or still running, to name a stale re-run.
-  const runs = {};
   for (const c of latestPerName(checks).filter((c) => c.status !== 'completed' || !GREEN.has(c.conclusion))) {
     const id = runIdOf(c);
     if (!id || id in runs) continue;
     const r = gh(['api', `repos/${repo}/actions/runs/${id}`], { allowFail: true });
     runs[id] = r.status === 0 ? JSON.parse(r.stdout) : null; // a failed read is not asked again
   }
-  // A red journeys check on a PR: its failed steps from the run's report, and the PR's earlier heads of that check.
-  const journeys = {};
+  // A red journeys check: its failed steps from the run's report, and on a PR the PR's earlier heads of that check.
   for (const c of latestPerName(checks).filter((c) => c.name === JOURNEYS && c.status === 'completed' && c.conclusion === 'failure'))
     if (/^\d+$/.test(String(ref))) journeys[c.id] = collectJourneys(gh, repo, ref, sha, runIdOf(c));
-  return { sha, checks, annotations, failedSteps, statuses, runs, journeys, pull, appSeal };
+    else if (runIdOf(c)) journeys[c.id] = { failures: journeyFailures(readJourneyReport(gh, repo, runIdOf(c))) };
+  // A failed Actions job whose lines name no file and line: its failed step's own log lines (for the journeys check, the
+  // verdict's, which names the steps that turn it red among the report's failures).
+  const located = (a) => annotationLine(a) && a.path && a.path !== '.github' && a.start_line;
+  const bare = latestPerName(checks).filter(
+    (c) =>
+      ['failure', 'timed_out'].includes(c.conclusion) &&
+      runIdOf(c) &&
+      !budgetRed(annotations[c.id]) &&
+      !(annotations[c.id] ?? []).some(located),
+  );
+  for (const c of bare.slice(0, MAX_LOGS)) logs[c.id] = readLog(gh, repo, c.id);
+}
+
+/** The repository a checkout's `origin` names on GitHub, or null. */
+export function originRepo(cwd = process.cwd()) {
+  try {
+    const url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\s*$/.exec(url)?.[1] ?? null;
+  } catch {
+    return null;
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const ri = args.indexOf('--repo');
-  const repo = ri >= 0 ? (args[ri + 1] ?? '') : 'INTAFACED/intafaced';
-  const ref = args.find((a, i) => !a.startsWith('--') && (ri < 0 || i !== ri + 1));
+  const ri = args.findIndex((a) => a === '--repo' || a === '-R');
+  const repo = ri >= 0 ? (args[ri + 1] ?? '') : (originRepo() ?? DEFAULT_REPO);
+  const ref = args.find((a, i) => !a.startsWith('-') && (ri < 0 || i !== ri + 1));
+  // The agents' gh wrapper reads with the repository's own token when GH_REPO names it.
+  process.env.GH_REPO ??= repo;
   const usage = () => {
-    console.error('usage: why-red.mjs <PR number | 40-char sha> [--repo owner/name] | --orphans [--repo owner/name]');
+    console.error('usage: why-red.mjs <PR number | 40-char sha> [-R owner/name] | --orphans [-R owner/name]');
     process.exit(2);
   };
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
