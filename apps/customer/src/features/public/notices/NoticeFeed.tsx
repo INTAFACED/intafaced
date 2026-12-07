@@ -40,7 +40,7 @@ function NoticeCard({ notice, link }: { notice: Notice; link: boolean }) {
           <>
             {' · '}
             <time data-testid="notice-effective" dateTime={notice.startsAt}>
-              {t('effective', { time: secondUtc(notice.startsAt) })}
+              {t('effective', { time: secondUtc(notice.publishedAt ?? notice.startsAt) })}
             </time>
           </>
         ) : from || to ? (
