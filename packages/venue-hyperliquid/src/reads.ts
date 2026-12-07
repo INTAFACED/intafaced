@@ -18,6 +18,7 @@ import {
   type UserVenueFundingPayment,
   type UserVenueIsolatedMargin,
   type UserVenueLeverage,
+  type UserVenueSubAccount,
   type UserVenueFunding,
   type UserVenueMarket,
   type UserVenueOrder,
@@ -1501,6 +1502,25 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           name: typeof a.name === 'string' ? a.name : '',
           validUntil: typeof a.validUntil === 'number' ? new Date(a.validUntil) : null,
         };
+      }),
+    );
+  }
+
+  /**
+   * The owner's sub-accounts, as the venue's `subAccounts` info request lists them under the main account (J-derivatives-05
+   * #6): each by the address the venue gave it and its name. The venue answers `null` for an owner with none.
+   */
+  async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {
+    if (account.subAccount !== null)
+      throw refusal(this.venue.id, 'venue_rejected', "sub-accounts are listed under the owner's main account, not under a sub-account");
+    const listed = await this.info({ type: 'subAccounts', user: account.owner.toLowerCase() });
+    if (listed === null) return this.asOf([]);
+    return this.asOf(
+      arr(listed, 'subAccounts').map((entry) => {
+        const s = obj(entry, 'sub-account');
+        const address = str(s.subAccountUser, 'subAccountUser').toLowerCase();
+        if (!/^0x[0-9a-f]{40}$/.test(address)) throw new Error(`venue answer: ${address} is not a sub-account address`);
+        return { subAccount: address, name: str(s.name, 'sub-account name') };
       }),
     );
   }

@@ -6,15 +6,6 @@ const a = parseAmount;
 const SUB = '0x00000000000000000000000000000000000000c3';
 /** TEST: a well-formed intent of every kind NOT_OFFERED names: a kind added there fails to compile until it is here too. */
 export const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Extract<VenueIntent, { kind: K }> } = {
-  create_sub_account: { kind: 'create_sub_account', name: 'TEST sub', subAccountKey: 'sub:owner:1' },
-  sub_account_transfer: {
-    kind: 'sub_account_transfer',
-    subAccount: SUB,
-    direction: 'into_sub_account',
-    asset: 'USDC',
-    amount: a('1'),
-    moveKey: 'move:owner:1',
-  },
   market_margin_transfer: {
     kind: 'market_margin_transfer',
     symbol: 'ETH-PERP',
