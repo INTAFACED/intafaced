@@ -45,12 +45,21 @@ export function localWorkers(env = process.env) {
  * its filesystem cache nor source maps, which nothing on a shared machine reads. On a 16-core box with the bound at 2,
  * from a cold `.next`, the build process peaked at 2.59 GB with neither and 1.59 GB with both. Unset
  * (CI, the image), the build is Next's default. A thread count already in the environment is kept.
+ *
+ * Turbopack's allocator (mimalloc, inside next-swc) also hands freed memory back to the system at once
+ * (NEXT_BUILD_ALLOCATOR): by default it keeps freed pages for a while and commits its arenas up front, which the build
+ * process holds as resident memory it no longer uses. On the box (7 Dec 2026, Next 16.4.6, cold `.next`, bound at 2),
+ * `pnpm --filter admin build` peaked at 1,650,560 and 1,657,164 KB max RSS (whole build 1.92 to 1.94 GiB) without it and
+ * 1,510,124 to 1,535,060 KB (1.45 to 1.47 GiB) with it (INTAFACED/project-state#3674). The allocator never changes what
+ * is built; it is set into the environment before Turbopack starts, which reads it once.
  */
+const NEXT_BUILD_ALLOCATOR = Object.freeze({ MIMALLOC_PURGE_DELAY: '0', MIMALLOC_ARENA_EAGER_COMMIT: '0' });
+
 export function localNextBuild(env = process.env) {
   const jobs = localJobs(env);
   if (jobs === null) return { env: {}, experimental: {} };
   return {
-    env: { TURBO_TASKS_AVAILABLE_PARALLELISM: env.TURBO_TASKS_AVAILABLE_PARALLELISM || String(jobs) },
+    env: { TURBO_TASKS_AVAILABLE_PARALLELISM: env.TURBO_TASKS_AVAILABLE_PARALLELISM || String(jobs), ...NEXT_BUILD_ALLOCATOR },
     experimental: { turbopackFileSystemCacheForBuild: false, turbopackSourceMaps: false },
   };
 }
