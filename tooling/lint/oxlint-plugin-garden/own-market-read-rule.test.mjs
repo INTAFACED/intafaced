@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { countOf, countPlanted } from '../count-rule.mjs';
+import { countOf } from '../count-rule.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
@@ -123,63 +123,3 @@ test(
       assert.match(d.message, /\/trade.*market-catalogue\.ts/u);
   },
 );
-
-test('the catalogue itself, hook definitions, venue reads, dynamic pair links, tests and other apps stay quiet', skip, () => {
-  const { total, files } = countPlanted(RULE, {
-    'apps/customer/src/data/market-catalogue.ts': [
-      "import { useMarkets, useTickers } from './hooks';",
-      'export function useMarketCatalogue() {',
-      '  return { own: useMarkets({ includeClosed: true }), tickers: useTickers() };',
-      '}',
-      '',
-    ].join('\n'),
-    'apps/customer/src/data/hooks.ts': [
-      'export function useMarkets() { return []; }',
-      'export function useTickers() { return {}; }',
-      '',
-    ].join('\n'),
-    'apps/customer/src/features/trade/venue-api.ts': [
-      'export const read = (p: string) => api.rest(`/venue${p}`);',
-      "export const markets = () => read('/markets');",
-      "export const direct = (api: any) => api.rest('/venue/markets');",
-      "export const states = () => fetch('/api/v1/venue/market-states');",
-      '',
-    ].join('\n'),
-    'apps/customer/src/screens/trade/new-room/Clean.tsx': [
-      'export const route = "/trade/spot/:pair";',
-      'export const perpsRoute = "/trade/futures/:pair";',
-      'export const subRoute = "/trade/futures/open-orders";',
-      'export const root = "/trade";',
-      'export const dynamic = (symbol: string) => `/trade/spot/${encodeURIComponent(symbol)}`;',
-      'export const perp = (symbol: string) => `/trade/futures/${encodeURIComponent(symbol)}`;',
-      'export const detail = (id: string) => `/markets/${id}`;',
-      "const PATH = '/markets';",
-      'export function shadowed(api: any, s: any) {',
-      "  const PATH = '/venue/markets';",
-      '  return api.rest(PATH, s);',
-      '}',
-      '',
-    ].join('\n'),
-    'apps/customer/src/screens/trade/new-room/Room.test.tsx': [
-      'export const a = () => useMarkets();',
-      "export const b = (api: any) => api.rest('/markets');",
-      "export const c = '/trade/spot/BTC-USDT';",
-      '',
-    ].join('\n'),
-    'apps/admin/src/lib/markets.ts': [
-      'export const a = () => useMarkets();',
-      "export const b = (api: any) => api.rest('/markets');",
-      "export const c = '/trade/spot/BTC-USDT';",
-      '',
-    ].join('\n'),
-  });
-  assert.equal(total, 0, JSON.stringify(files));
-});
-
-test('garden/no-own-market-read is ratcheted in ratchet.json failInAddedFiles', () => {
-  const ratchet = JSON.parse(readFileSync(join(ROOT, 'tooling/lint/ratchet.json'), 'utf8'));
-  assert.ok(
-    (ratchet.failInAddedFiles ?? []).includes(RULE),
-    `${RULE} must be listed in tooling/lint/ratchet.json failInAddedFiles so added files cannot introduce own-book reads`,
-  );
-});

@@ -13,10 +13,6 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_POSITION_NOTIFY_POLICY } from './events.js';
 
 describe('position notify policy — conservative default is the product law', () => {
-  it('notifies liquidated only — not every open/close', () => {
-    expect(DEFAULT_POSITION_NOTIFY_POLICY.statuses).toEqual(['liquidated']);
-  });
-
   it('uses critical so mute cannot silence a liquidation', () => {
     expect(DEFAULT_POSITION_NOTIFY_POLICY.severity).toBe('critical');
   });

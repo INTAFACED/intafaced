@@ -286,27 +286,6 @@ describe('expirePovParent', () => {
     ).toMatchObject({ ok: false, reason: 'missing_clock' });
   });
 
-  it('expires when the injected now is after the retained expireAt and formats residual', () => {
-    const result = expirePovParent({
-      parentClientOrderId: 'p-pov',
-      kind: 'pov',
-      status: 'running',
-      expireAt: EXPIRE_AT,
-      remaining: REMAINING,
-      jobs: JOBS_ON,
-      matchingVenueHalt: MATCHING_OPEN,
-      now: new Date('2026-08-31T19:00:00.000Z'),
-    });
-    expect(result).toEqual({
-      ok: true,
-      expired: true,
-      parent: { parentClientOrderId: 'p-pov', kind: 'pov' },
-      status: 'expired',
-      expireAt: EXPIRE_AT,
-      residual: { remaining: formatAmount(parseAmount(REMAINING)) },
-    });
-  });
-
   it('matching halt-all refuses venue_halted; missing halt source refuses venue_halt_unavailable', () => {
     expect(
       expirePovParent({

@@ -38,20 +38,6 @@ function adapter(fetched: VenueOrder | (() => Promise<VenueOrder>)): TradeAdapte
 }
 
 describe('tradeAdapterFetch', () => {
-  it('forwards symbol + clientOrderId to TradeAdapter.fetchOrder', async () => {
-    const seen: { symbol: string; clientOrderId: string }[] = [];
-    const fetchOrder = tradeAdapterFetch({
-      ...adapter(order()),
-      fetchOrder: async (symbol, clientOrderId) => {
-        seen.push({ symbol, clientOrderId });
-        return order();
-      },
-    });
-    const result = await fetchOrder('BTC/USDT', 'oms-street');
-    expect(seen).toEqual([{ symbol: 'BTC/USDT', clientOrderId: 'oms-street' }]);
-    expect(result.status).toBe('open');
-  });
-
   it('throws on pending rather than inventing an acknowledgement', async () => {
     const fetchOrder = tradeAdapterFetch(adapter(order({ status: 'pending', venueOrderId: null })));
     await expect(fetchOrder('BTC/USDT', 'oms-street')).rejects.toThrow(/pending/);

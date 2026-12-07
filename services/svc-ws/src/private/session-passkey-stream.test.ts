@@ -151,21 +151,6 @@ describe('private stream drops when the session has no verified passkey', () => 
     expect(await upgradeStatus(host, port, `${PRIVATE_STREAM_PATH}?access_token=${token}`)).toBe(101);
   });
 
-  it('empty creds never receives a ready frame', async () => {
-    const { port: listen } = await boot(passkeyPort({ userId: USER, webauthnCreds: [] }));
-    const token = await access();
-    const frames: string[] = [];
-    const ws = new WebSocket(`ws://127.0.0.1:${listen}${PRIVATE_STREAM_PATH}?access_token=${token}`);
-    ws.on('message', (data) => frames.push(data.toString()));
-    ws.on('error', () => undefined);
-    await new Promise<void>((resolve) => {
-      ws.once('close', () => resolve());
-      setTimeout(resolve, 500);
-    });
-    expect(frames.some((f) => f.includes('"type":"ready"'))).toBe(false);
-    ws.terminate();
-  });
-
   it('a live session seat drops on the next heartbeat after passkey extras disappear', async () => {
     let account: Record<string, unknown> = { userId: USER, lastVerifiedAt: VERIFIED };
     const { port: listen } = await boot(

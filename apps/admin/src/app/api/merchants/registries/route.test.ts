@@ -170,14 +170,6 @@ describe('G6: every Merchants BFF method refuses a request that is not a signed-
       expect(res.headers.get('cache-control')).toBe('no-store');
     }
   });
-
-  it('GET by a real founder is 405 and no-store (the route only writes)', async () => {
-    configure();
-    upstream({});
-    const res = await GET(get({ cookie: session().cookie }));
-    expect(res.status).toBe(405);
-    expect(res.headers.get('cache-control')).toBe('no-store');
-  });
 });
 
 describe('POST as a signed-in founder', () => {

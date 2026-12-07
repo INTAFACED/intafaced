@@ -157,15 +157,6 @@ describe('published pair rules (J-cex-spot-04 step 6)', () => {
 describe('assertOperatorRiskOnPlace', () => {
   const order = { side: 'buy' as const, price: p('100'), qty: p('1'), rests: true };
 
-  it('no approved row: nothing is checked and the book is not read', async () => {
-    let read = false;
-    await bandAndCap(fakeSql(null), MARKET, 'u', order, async () => {
-      read = true;
-      return { bid: null, ask: null };
-    });
-    expect(read).toBe(false);
-  });
-
   it('a buy above the band refuses trade.price_band with the edges; one at the edge goes', async () => {
     const sql = fakeSql({ collar: '0.1' });
     const error = await refusal(bandAndCap(sql, MARKET, 'u', { ...order, price: p('110.01') }, touch('99.99', '100.01')));

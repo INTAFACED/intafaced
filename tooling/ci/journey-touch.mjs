@@ -60,10 +60,13 @@
  *     one, so a script the run starts using comes off the list or turns its pull request red).
  * A path that matches none of the rules is full.
  *
- * Full names what the change can reach, never what a pull request runs: no pull request runs the full suite. A full
- * change, or a pick past PR_MAX_FILES, runs the bounded set (pullPick: its changed and named journeys, the map's
- * always-run list, the journeys recorded running the files it changes and the CANARY), in at most 60 shards (journey-shards.mjs PR_MAX_SHARDS); main's full run after the
- * merge judges the rest, as OWNER 249 (3) says. The seal holds the pull request to the same set.
+ * Full names what the change can reach, never what a pull request runs: a pull request's run is always a list of journey
+ * files. A full change, or a pick past PR_MAX_FILES, runs the bounded set (pullPick: its changed and named journeys, the
+ * map's always-run list, the journeys recorded running the files it changes, every journey that could reach a product
+ * path no recorded run narrows, which is every journey file when the map can't say, and the CANARY), in at most 60
+ * shards (journey-shards.mjs PR_MAX_SHARDS); main's full run after the merge judges the rest, as OWNER 249 (3) says.
+ * The seal holds the pull request to the same set. Every pick then leaves out the journeys whose every step the proof
+ * count reads below the browser, and a full change runs every browser-kept journey file instead (browserKept, #13815).
  *
  *   node tooling/ci/journey-touch.mjs --base origin/main     (this checkout's branch against a base; prints what to run)
  *   node tooling/ci/journey-touch.mjs --files a b c          (named paths)
@@ -90,7 +93,7 @@ import { githubFetch, githubToken } from './github-fetch.mjs';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { JOURNEY_TEST, isSharedSetup } from './journey-seal.mjs';
 import { TOUCH_JOB } from './main-first.mjs';
 import {
@@ -289,6 +292,9 @@ const NONE_RULES = [
   // runs by its own config. (#13110, 4 Dec 2026: its new desk-fit/*.pw.mjs was read as product code no record covers, so
   // the whole change was full and the seal asked for 49 journey files.)
   (p) => p.startsWith('apps/customer/src/') && isTest(p),
+  // A crate's integration test, bench or example (journey-reach-map.mjs RUST_TEST, by way of isTest): never in the
+  // service's binary, so no journey runs it. Before CRATE, which reads the rest of a crate as its service's product code.
+  (p) => p.startsWith('crates/') && isTest(p),
   // Markdown at the repository root (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, README.md): no journey, stack script or
   // harness file reads it (U6 on project-state#1574: an AGENTS.md-only PR paid for a full run, 42547155694).
   (p) => /^[^/]+\.md$/.test(p),
@@ -656,21 +662,89 @@ export function journeyTouch(paths, atHead = () => true, reach = null, named = n
 export const PR_MAX_FILES = 100;
 
 /**
+ * THE BROWSER-KEPT RULE (#13815; the pull request half of project-state#4354, whose proof-reader half is
+ * project-state#4388): a step may be proven at the lowest layer that fails, and only the browser-kept steps (the tester
+ * path, money and sign-in: project-state tooling/proof-v2/v2.mjs inSmoke) still need a page. So a pull request's run
+ * leaves out a journey none of whose steps the proof count keeps in the browser: the `belowBrowser` journeys of the
+ * proven list (BELOW_BROWSER_PATH), written from that count by proven-steps.mjs. A journey the list does not name (a new
+ * one, one the count can't read) stays in, as does every journey file the pull request changes, every journey it names,
+ * every run file with no journey steps (a look sweep) and the CANARY. A list that is missing, unreadable or without
+ * `belowBrowser` leaves the pick as it was. Main's full run after each merge still runs every journey, and main reverts
+ * its own reds (#13596), so a journey left out here is judged there.
+ * The list is read from the copy beside this script: the default branch's, in the touch job and the seal, so a pull
+ * request can't shorten its own run by editing it.
+ */
+export const BELOW_BROWSER_PATH = 'tooling/ci/proven-steps.json';
+const BELOW_ID = /^J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+$/;
+/** The `belowBrowser` journey ids of the proven list's text, as a Set, or null when it holds none or is off its shape. */
+export function readBelowBrowser(text) {
+  try {
+    const list = JSON.parse(text)?.belowBrowser;
+    if (!Array.isArray(list) || !list.length || !list.every((id) => typeof id === 'string' && BELOW_ID.test(id))) return null;
+    return new Set(list);
+  } catch {
+    return null;
+  }
+}
+/** The belowBrowser set of the checkout at `root` (default: the one this script is in), or null (readBelowBrowser). */
+export function belowBrowserAt(root = fileURLToPath(new URL('../..', import.meta.url))) {
+  try {
+    return readBelowBrowser(readFileSync(join(root, BELOW_BROWSER_PATH), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+/**
+ * `files` without the journey files of a journey in `below` (a Set of journey ids), but those in `keep`; `left` is what it
+ * took out. With `below` null, `files` as they are. Every file of a journey goes or stays together (withSiblings).
+ */
+export function browserKept(files, below, keep = new Set()) {
+  if (!below) return { files: [...files], left: [] };
+  const idOf = (f) => JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1];
+  const kept = new Set([...keep].map(idOf).filter(Boolean));
+  const goes = (f) => !keep.has(f) && below.has(idOf(f)) && !kept.has(idOf(f));
+  return { files: files.filter((f) => !goes(f)), left: files.filter(goes) };
+}
+/** pullPick's answer with the browser-kept rule applied: a 'files' pick that keeps nothing runs nothing ('none'). */
+function keptPick(pick, below, keep) {
+  if (!below || pick.mode !== 'files') return pick;
+  const { files, left } = browserKept(pick.files, below, keep);
+  if (!left.length) return pick;
+  const why = printable(
+    `${left.length} journey file(s) of journeys whose every step the proof count reads below the browser are left out (browser-kept rule, #13815; main's full run judges them)`,
+  );
+  return files.length ? { ...pick, files, belowBrowser: why } : { mode: 'none', full: [], files: [], belowBrowser: why };
+}
+
+/**
  * What a pull request's own journeys run runs, from journeyTouch's answer `touch` for its changed `paths`: never the full
  * suite. A pick of PR_MAX_FILES journey files or fewer stands as it is. A change journeyTouch calls full (a path the
  * map can't narrow, shared setup, a script, the workflow, a path no rule places), or one whose pick is past the bound,
  * runs the bounded set: the journey files it changes (`atHead`, as journeyTouch reads them), the journeys it names
  * (`named`, namedInputs), the journeys the map can't speak for (alwaysRun, when the map in `reach` is usable), the
- * journeys recorded running the files it changes (ranChanged, within PR_MAX_FILES) and the CANARY, which boot the whole stack and the app and prove it still serves other areas; main's full run after the
+ * journeys recorded running the files it changes (ranChanged, within PR_MAX_FILES), every journey that could reach a
+ * product path no recorded run narrows (unnarrowed, past PR_MAX_FILES too) and the CANARY, which boot the whole stack and the app and prove it still serves other areas; main's full run after the
  * merge judges the rest, and main-bisect reverts a red there (OWNER 249 (3): "a PR runs only the journeys it touches,
  * the full suite runs on main after a merge"). `mainJudges` lists the paths that put it there. (Failure it prevents:
  * in the 48 hours to 20 Nov 2026, 174 of 233 merged pull requests picked the full run, about 1,400 runner-minutes each,
  * and pull requests' journeys runs took about 317,000 of the repository's 400,000 runner-minutes a day; no full run on
  * a pull request in the 7 days before is on record catching a break outside its change's reach.)
  */
-export function pullPick(paths, touch, { atHead = () => true, reach = null, named = null } = {}) {
+export function pullPick(paths, touch, { atHead = () => true, reach = null, named = null, below = null } = {}) {
+  // The browser-kept rule (browserKept) keeps the journey files the pull request changes, the journeys it names, its
+  // look sweeps and the CANARY whatever the list says.
+  const keepOf = (extra = []) =>
+    new Set([
+      ...[...new Set(paths ?? [])]
+        .map((p) => [p, pathKind(p)])
+        .filter(([p, k]) => (k.kind === 'file' || k.sweep) && atHead(p))
+        .map(([, k]) => k.file ?? k.sweep),
+      ...(named?.files ?? []),
+      ...CANARY,
+      ...extra,
+    ]);
   const over = touch.mode === 'files' && touch.files.length > PR_MAX_FILES;
-  if (touch.mode !== 'full' && !over) return touch;
+  if (touch.mode !== 'full' && !over) return keptPick(touch, below, keepOf());
   const journeyFiles = named?.journeyFiles ?? reach?.journeyFiles ?? null;
   const known = journeyFiles instanceof Set;
   const mapOk = Boolean(reach) && known && !mapProblem(reach.map, reach.behind, reach.mode ?? REACH_MAP_MODE);
@@ -679,14 +753,19 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
   // left out the 60 the map records reaching its OrderTables.tsx; J-home-ia-05 #2 broke on main, revert #10027).
   const room = mapOk ? roomReach(paths, reach) : null;
   if (room && over)
-    return {
-      ...touch,
-      room: printable(
-        `it draws a Customer room or kit part (${room.part}), so it runs all ${touch.files.length} journey files the map records reaching it, past a pull request's ${PR_MAX_FILES}`,
-      ),
-    };
+    return keptPick(
+      {
+        ...touch,
+        room: printable(
+          `it draws a Customer room or kit part (${room.part}), so it runs all ${touch.files.length} journey files the map records reaching it, past a pull request's ${PR_MAX_FILES}`,
+        ),
+      },
+      below,
+      keepOf(),
+    );
   const always = mapOk ? alwaysRun(reach.map, journeyFiles) : [];
   const ranIt = mapOk ? ranChanged(paths, reach) : null;
+  const wide = unnarrowed(paths, reach, mapOk);
   const own = [...new Set(paths ?? [])]
     .map((p) => [p, pathKind(p)])
     .filter(([p, k]) => k.kind === 'file' && atHead(p))
@@ -705,7 +784,16 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
   const newer = (f) => known && !journeyFiles.has(f) && !changed.has(f);
   const canary = CANARY.every(newer) ? CANARY : CANARY.filter((f) => !newer(f));
   const files = withSiblings(
-    [...own, ...sweep, ...(named?.files ?? []), ...always, ...canary, ...(room?.files ?? []), ...(ranIt?.files ?? [])],
+    [
+      ...own,
+      ...sweep,
+      ...(named?.files ?? []),
+      ...always,
+      ...canary,
+      ...(room?.files ?? []),
+      ...(ranIt?.files ?? []),
+      ...(wide?.files ?? []),
+    ],
     known ? journeyFiles : null,
   );
   const cause = over
@@ -714,8 +802,64 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
         .slice(0, 3)
         .map((x) => `${x.path}: ${x.why}`)
         .join('; ')}${touch.full.length > 3 ? `; ${touch.full.length - 3} more` : ''})`;
-  const bounded = `${cause}, so it runs ${named ? `the journeys it names (${named.ids.join(', ')}), ` : ''}${own.length ? `the ${own.length} journey file(s) it changes, ` : ''}${sweep.length ? `the ${sweep.length} run file(s) with no journey steps it changes (${sweep.join(', ')}), ` : ''}${room ? `the ${room.files.length} journey file(s) the map records reaching the ${room.paths} path(s) it can narrow (it draws a Customer room or kit part: ${room.part}), ` : ''}${ranIt ? `the ${ranIt.files.length} journey file(s) recorded running ${ranIt.paths} of the files it changes${ranIt.left ? ` (${ranIt.left} more ran in too many journeys to fit ${PR_MAX_FILES})` : ''}, ` : ''}the ${always.length} journey file(s) the map can't speak for and the CANARY; main's full run after the merge judges the rest`;
-  return { mode: 'files', full: [], files, bounded: printable(bounded), mainJudges: touch.full.map((x) => x.path) };
+  const bounded = `${cause}, so it runs ${named ? `the journeys it names (${named.ids.join(', ')}), ` : ''}${own.length ? `the ${own.length} journey file(s) it changes, ` : ''}${sweep.length ? `the ${sweep.length} run file(s) with no journey steps it changes (${sweep.join(', ')}), ` : ''}${room ? `the ${room.files.length} journey file(s) the map records reaching the ${room.paths} path(s) it can narrow (it draws a Customer room or kit part: ${room.part}), ` : ''}${ranIt ? `the ${ranIt.files.length} journey file(s) recorded running ${ranIt.paths} of the files it changes${ranIt.left ? ` (${ranIt.left} more ran in too many journeys to fit ${PR_MAX_FILES})` : ''}, ` : ''}${wide ? `the ${wide.files.length} journey file(s) that could reach the ${wide.paths} product path(s) no recorded run narrows${wide.all ? ` (${wide.all} of them could reach any journey, so every journey file runs)` : ''}, ` : ''}the ${always.length} journey file(s) the map can't speak for and the CANARY; main's full run after the merge judges the rest`;
+  const pick = { mode: 'files', full: [], files, bounded: printable(bounded), mainJudges: touch.full.map((x) => x.path) };
+  // A full change under the browser-kept rule runs the browser-kept set: every journey file at the head whose journey
+  // the list doesn't place below the browser, besides what it changes, names and sweeps and the CANARY (#13815).
+  if (below && touch.mode === 'full' && known) {
+    const kept = [...journeyFiles].filter((f) => !below.has(JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1]));
+    const out = keptPick({ ...pick, files: withSiblings([...files, ...kept], journeyFiles) }, below, keepOf(canary));
+    return {
+      ...out,
+      bounded: printable(
+        `${bounded}; under the browser-kept rule it runs the ${kept.length} browser-kept journey file(s) at the head instead`,
+      ),
+    };
+  }
+  return keptPick(pick, below, keepOf(canary));
+}
+
+/**
+ * Every journey file that could reach a product path no recorded run narrows, for pullPick's bounded set: a product path
+ * with no record of the very file running (fileReach; ranChanged takes those) runs every journey the map records reaching
+ * what it belongs to (pathReach: a package's importing services and the customer pages that ran its built code, a
+ * service's journeys, a customer file's loaders), past PR_MAX_FILES too, and every journey file at the head when the map
+ * can't say (a path pathReach calls full, or a map mapProblem refuses). Only adds to the bounded set: it never narrows a
+ * change. Null when the change holds no such path, or with no map input or journey files to read (`reach` null, or its
+ * `journeyFiles` not a Set: the --fallback pick and a seal io with no runs, which keep the bounded set as it was).
+ * Returns { files, paths, all }: `all` counts the paths that could reach any journey.
+ * (Failure it prevents: intafaced #14444, 7 Dec 2026, changed packages/venue-sim, venue-hyperliquid and venue-contracts,
+ * which nearly every trading journey runs, beside tooling/scripts/local-test-venue.mjs; the script made the change full,
+ * so the map was never asked, and its run 47776171230 ran 1 journey file and the CANARY. Main's full run then failed
+ * J-wallet-13, J-agents-08, J-agents-21, J-derivatives-05, J-derivatives-07 and J-derivatives-27, the revert couldn't
+ * land, and main stayed red for over 3 hours. journey-touch.test.mjs replays it.)
+ */
+export function unnarrowed(paths, reach, mapOk) {
+  const journeyFiles = reach?.journeyFiles;
+  if (!(journeyFiles instanceof Set)) return null;
+  const picked = new Set();
+  let count = 0;
+  let all = 0;
+  for (const p of [...new Set(paths ?? [])].sort()) {
+    const k = pathKind(p);
+    if (!k.product) continue;
+    const key = k.as ?? p;
+    if (mapOk && fileReach(reach.map, key).some((i) => journeyFiles.has(reach.map.journeys[i]))) continue;
+    let r = null;
+    if (mapOk)
+      try {
+        r = pathReach(reach.map, key, reach.subscribes?.(key) ?? false, reach.head ?? null);
+      } catch {
+        r = null;
+      }
+    count++;
+    if (r?.journeys) for (const i of r.journeys) picked.add(reach.map.journeys[i]);
+    else {
+      all++;
+      for (const f of journeyFiles) picked.add(f);
+    }
+  }
+  return count ? { files: [...picked].filter((f) => journeyFiles.has(f)).sort(), paths: count, all } : null;
 }
 
 /**
@@ -1363,8 +1507,10 @@ async function main() {
       const { checkoutTree, reachOf } = await import('./tooling-reach.mjs');
       tooling = reachOf(checkoutTree(process.cwd()))?.journeys ?? null;
     } catch {}
-  // What a pull request runs: never the full suite (pullPick).
-  const t = pullPick(paths, journeyTouch(paths, atHead, reach, named, tooling), { atHead, reach, named });
+  // What a pull request runs: a list of journey files (pullPick).
+  // The browser-kept rule's list (belowBrowserAt): this script's own checkout, the default branch's in the touch job.
+  const t = pullPick(paths, journeyTouch(paths, atHead, reach, named, tooling), { atHead, reach, named, below: belowBrowserAt() });
+  if (t.belowBrowser && args.includes('--json')) console.error(`journey-touch: ${t.belowBrowser}`);
   if (t.named && args.includes('--json')) console.error(`journey-touch: ${t.named}`);
   if (t.bounded && args.includes('--json')) console.error(`journey-touch: ${t.bounded}`);
   if (args.includes('--json')) return console.log(JSON.stringify(t));
@@ -1372,6 +1518,7 @@ async function main() {
     for (const l of t.reach ?? []) console.log(`  reach: ${l}`);
     if (t.named) console.log(`  named: ${t.named}`);
     if (t.bounded) console.log(`  bounded: ${t.bounded}`);
+    if (t.belowBrowser) console.log(`  below the browser: ${t.belowBrowser}`);
     for (const p of (t.mainJudges ?? []).slice(0, 20)) console.log(`  main's full run judges: ${printable(p)}`);
     let branch = '';
     try {
@@ -1379,7 +1526,8 @@ async function main() {
     } catch {}
     for (const c of dispatchCommands(branch && branch !== 'HEAD' ? branch : '<branch>', t.files, 'INTAFACED/intafaced'))
       console.log(`files: ${c}`);
-  } else console.log('none: no journeys run executes or reads what this change touches');
+  } else if (t.belowBrowser) console.log(`none: ${t.belowBrowser}`);
+  else console.log('none: no journeys run executes or reads what this change touches');
 }
 
 // Not awaited at the top level: main() imports tooling-reach.mjs, which imports this file, and that import would wait on

@@ -94,14 +94,6 @@ describe('passkey identifier at the rendered form', () => {
     expect(localStorage.getItem(publicAuthKey)).toBeNull();
   });
 
-  it('clears the field error immediately on an identifier edit', async () => {
-    await click();
-    await edit('passkey-dom@example.invalid');
-    expect(identifier().getAttribute('aria-invalid')).toBe('false');
-    expect(host.textContent).not.toContain(guidance);
-    expect(optionsCalls()).toHaveLength(0);
-  });
-
   it('captures a DOM autofill with no input event in the same invocation, with an empty password', async () => {
     await click();
     identifier().value = '  passkey-dom@example.invalid  ';

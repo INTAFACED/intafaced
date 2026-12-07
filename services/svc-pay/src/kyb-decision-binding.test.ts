@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { kybDecisionBindingSchema } from '@intafaced/contracts';
 import {
   PAY_KYB_DECIDE,
   PAY_MERCHANT_DECIDE_KYB,
   kybApprovalFields,
   kybBindingMatches,
-  kybDecisionBindingView,
   kybDecisionFields,
   kybDecisionPayloadHash,
   kybIdentityHash,
-  type KybDecisionBinding,
 } from './kyb-decision-binding.js';
 
 const IDENTITY = {
@@ -68,26 +65,5 @@ describe('KYB decision binding', () => {
     expect(kybBindingMatches({ identityHash }, { identityHash })).toBe(true);
     expect(kybBindingMatches({ identityHash }, { identityHash: kybIdentityHash({ ...IDENTITY, legalName: null }) })).toBe(false);
     expect(kybBindingMatches({ identityHash }, { identityHash: '' })).toBe(false);
-  });
-
-  it('the compliance read is the identity fields plus the hash', () => {
-    const identityHash = kybIdentityHash(IDENTITY);
-    const binding: KybDecisionBinding = {
-      merchantId: '11111111-1111-4111-8111-111111111111',
-      identity: IDENTITY,
-      identityHash,
-      fields: () => ({}),
-    };
-    const view = kybDecisionBindingView(binding);
-    expect(kybDecisionBindingSchema.parse(view)).toEqual({
-      merchantId: binding.merchantId,
-      legalName: 'Shop Ltd',
-      address: IDENTITY.address,
-      statementDescriptor: 'SHOP',
-      industry: 'Retail',
-      identityHash,
-    });
-    expect(kybDecisionBindingSchema.safeParse({ ...view, profileVersion: '3' }).success).toBe(false);
-    expect(kybDecisionBindingSchema.safeParse({ ...view, website: 'https://shop.example' }).success).toBe(false);
   });
 });

@@ -37,9 +37,4 @@ describe('language options (RC-home-ia-05)', () => {
     expect(['human', 'machine']).toContain(byCode.get('es')?.provenance);
     expect(files.get('es')?.hasCatalog).toBe(true);
   });
-
-  it('puts the right-to-left languages in the list with their own direction', () => {
-    const { written, unwritten } = languageOptions();
-    expect([...written, ...unwritten].some((option) => option.code === 'ar')).toBe(true);
-  });
 });

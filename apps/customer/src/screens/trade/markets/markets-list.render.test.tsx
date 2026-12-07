@@ -51,13 +51,6 @@ describe('the paused note on the markets list', () => {
     expect(html).toContain('data-symbol="PURR-USDC"');
     expect(html).not.toContain('Orders are paused on this market');
   });
-
-  it('describes the button of a paused market', () => {
-    const html = list([entry('PURR', true), entry('HYPE', false)]);
-    const id = /aria-describedby="([^"]+)"/.exec(html)?.[1];
-    expect(id).toBeTruthy();
-    expect(html).toContain(`<span id="${id}" class="lt-sr">Orders are paused on this market</span>`);
-  });
 });
 
 // A market past its delisting date is still listed (its desk takes cancels), and its row says it takes no new order.

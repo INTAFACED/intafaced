@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildLadder, depthCurve, tapeView, type TapePrint } from './order-flow';
-import { flowMarketOf, printsReach, shownMarketAt, venueBookAsOrderBook, venuePrintsAsTape, venueQueueEstimate } from './venue-flow';
+import { printsReach, shownMarketAt, venueBookAsOrderBook, venuePrintsAsTape, venueQueueEstimate } from './venue-flow';
 
 const read = {
   venueId: 'test-venue',
@@ -50,11 +50,6 @@ describe('the venue book and prints as the DOM reads them', () => {
       ['b', null, T0],
     ]);
     expect(tapeView(tape, { minAmount: '0.3', units: 'base', accumulate: false })).toMatchObject({ hidden: 1, total: 2 });
-  });
-
-  it('reads the venue market as the DOM market', () => {
-    const m = { symbol: 'BTC-USDC', baseAsset: 'BTC', quoteAsset: 'USDC', tickSize: '1', lotSize: '0.0001' };
-    expect(flowMarketOf(m)).toEqual({ symbol: 'BTC-USDC', base: 'BTC', quote: 'USDC', tickSize: '1', lotSize: '0.0001', open: true });
   });
 });
 

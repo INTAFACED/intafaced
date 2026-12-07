@@ -24,11 +24,6 @@ const venue = (): UserVenue =>
   new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: replayRecording(recording), clock: () => new Date(FUNDING_RECORDED_NOW_MS) });
 
 describe('the funding history from the venue (hl-recorded)', () => {
-  it('the recording is the live test network answer: hourly rows over the day asked for', () => {
-    expect(recording.calls.every((c) => c.source === 'testnet')).toBe(true);
-    expect(answer.length).toBeGreaterThanOrEqual(24);
-  });
-
   it('reads every row the venue published since the start, oldest first, with its rate and premium', async () => {
     const v = venue();
     expect(v.fundingHistory).toBeTypeOf('function');

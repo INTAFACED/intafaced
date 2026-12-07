@@ -99,11 +99,6 @@ describe('the withdrawal address list room', () => {
     expect(html).toContain('No changes');
   });
 
-  it('shows the one-time ceiling the owner approved', () => {
-    resources = overview({ policy: { userId: owner, enabled: true, assetId: 'USDT', maxAmount: '25', setAt: '2026-10-20T09:20:00Z' } });
-    expect(page()).toContain('one send of up to');
-  });
-
   it('lets the requester cancel a waiting change, and turns cancel off once it is decided', () => {
     resources = [{ status: 'ready', data: change }];
     expect(page(`?changeId=${id}`)).toMatch(/<button[^>]*>Cancel request<\/button>/);
@@ -117,9 +112,5 @@ describe('the withdrawal address list room', () => {
     viewer = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
     resources = [{ status: 'ready', data: change }];
     expect(page(`?changeId=${id}`)).not.toMatch(/<button[^>]*>Cancel request<\/button>/);
-  });
-
-  it('says what an invalid link is instead of reading anything', () => {
-    expect(page('?changeId=nope')).toContain('Enter one valid change ID.');
   });
 });

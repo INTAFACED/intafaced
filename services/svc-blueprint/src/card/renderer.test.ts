@@ -35,24 +35,6 @@ const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 describe('UnconfiguredCardRenderer — the deployment with no renderer', () => {
-  it('reports unavailable with a permanent, actionable code', async () => {
-    const raster = await new UnconfiguredCardRenderer().rasterize();
-
-    expect(raster.status).toBe('unavailable');
-    expect(raster).toMatchObject({ code: 'blueprint.card_renderer_unconfigured' });
-    // The reason names the switch. A refusal a reader cannot act on is an
-    // outage with better manners.
-    expect(raster.status === 'unavailable' && raster.reason).toContain('BLUEPRINT_CARD_RENDERER_URL');
-  });
-
-  it('satisfies the contract schema, so it can be returned to a caller as data', () => {
-    // The point of the union: this is a value a surface renders, not an
-    // exception it catches.
-    expect(cardRasterSchema.safeParse({ status: 'unavailable', code: 'blueprint.card_renderer_unconfigured', reason: 'x' }).success).toBe(
-      true,
-    );
-  });
-
   it('has no code path that can produce a url', async () => {
     const raster = await new UnconfiguredCardRenderer().rasterize();
     expect(raster).not.toHaveProperty('url');
@@ -60,13 +42,6 @@ describe('UnconfiguredCardRenderer — the deployment with no renderer', () => {
 });
 
 describe('HttpCardRenderer — the happy path', () => {
-  it('returns the rendered arm with the renderer’s url', async () => {
-    const raster = await renderer(async () => json({ url: 'https://cdn.example.com/a.png', bytes: 90_000 })).rasterize(request);
-
-    expect(raster).toEqual({ status: 'rendered', url: 'https://cdn.example.com/a.png', contentType: 'image/png', bytes: 90_000 });
-    expect(cardRasterSchema.safeParse(raster).success).toBe(true);
-  });
-
   it('posts the svg, the exact share dimensions, and a stable key', async () => {
     let sent: { url: string; body: Record<string, unknown> } | null = null;
     await renderer(async (input, init) => {

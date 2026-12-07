@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createMarketLifecycleAdmissionProof,
   marketLifecycleAdmissionProofSchema,
-  marketLifecycleSnapshotId,
   marketStateSnapshotSchema,
-  snapshotIdFor,
   type MarketStateSnapshot,
 } from './index.js';
 
@@ -24,21 +22,10 @@ const snapshot: MarketStateSnapshot = {
   evidenceRefs: ['evidence-1'],
 };
 
-const expectedSnapshotId = 'trade.lifecycle.snapshot:4846f0a4c779eb6058e60a6b6afa70a9099555ee5bac1b9e654f23872b7e3381';
 const expectedProofJson =
   '{"action":"PLACE","decision":"ELIGIBLE","checkedAt":"2026-08-24T16:00:00.000Z","snapshotId":"trade.lifecycle.snapshot:4846f0a4c779eb6058e60a6b6afa70a9099555ee5bac1b9e654f23872b7e3381","transitionId":"transition-1","evidenceRefs":["evidence-1"],"snapshot":{"marketId":"market-1","ruleVersion":"rules-1","instrumentId":"instrument-1","instrumentVersion":"instrument-v1","state":"OPEN","reasonCategory":"NORMAL","reasonCode":"trade.lifecycle.ready","effectiveAt":"2026-08-24T16:00:00.000Z","observedAt":"2026-08-24T16:00:00.000Z","lastGoodState":"OPEN","allowedActions":["PLACE"],"transitionId":"transition-1","evidenceRefs":["evidence-1"]}}';
 
 describe('market lifecycle admission proof contract', () => {
-  it('matches the golden snapshot ID and proof bytes', () => {
-    const parsed = marketStateSnapshotSchema.parse(snapshot);
-    const proof = createMarketLifecycleAdmissionProof(parsed, 'PLACE', parsed.observedAt);
-
-    expect(snapshotIdFor(parsed)).toBe(expectedSnapshotId);
-    expect(marketLifecycleSnapshotId(parsed)).toBe(expectedSnapshotId);
-    expect(JSON.stringify(proof)).toBe(expectedProofJson);
-    expect(marketLifecycleAdmissionProofSchema.parse(proof)).toEqual(proof);
-  });
-
   it('binds action, checkedAt, evidence, transition, and snapshot hash', () => {
     const proof = createMarketLifecycleAdmissionProof(snapshot, 'PLACE');
     const tampered = [

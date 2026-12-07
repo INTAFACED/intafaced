@@ -497,6 +497,7 @@ export const NOTIFY_CREATE_ALERT = defineProcedure({
   samples: [
     { verdict: 'accept', input: { marketId: 'USDC', direction: 'above' } },
     { verdict: 'accept', input: { market: { kind: 'venue', symbol: 'BTC-PERP' }, direction: 'above', targetPrice: '100000' } },
+    { verdict: 'accept', input: { market: { kind: 'venue', symbol: 'xyz:GOLD-PERP' }, direction: 'above', targetPrice: '5000' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

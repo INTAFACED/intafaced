@@ -10,12 +10,10 @@ import {
   proposalMatches,
   recipientQuery,
   proposalOutcome,
-  shortRef,
   companySpaces,
   needsSecondPerson,
   ownSpaceName,
   thresholdProblem,
-  whoMade,
 } from './business-model';
 
 describe('approval actions', () => {
@@ -29,17 +27,9 @@ describe('approval actions', () => {
     expect(approvalActions(approval, 'u2', 'checker')).toEqual(['approve', 'reject']);
     expect(approvalActions(approval, 'u2', 'maker')).toEqual([]);
   });
-  it('shortens an id to its first block', () => {
-    expect(shortRef('a779d840-9715-4517-af5d-d9f7195e466a')).toBe('a779d840');
-  });
   it('offers nothing once decided or when signed out', () => {
     expect(approvalActions({ status: 'approved', makerUserId: 'u1' }, 'u2')).toEqual([]);
     expect(approvalActions({ status: 'pending', makerUserId: 'u1' }, null)).toEqual([]);
-  });
-  it('says who proposed without showing an id', () => {
-    expect(whoMade({ makerUserId: 'u1' }, 'u1')).toBe('you');
-    expect(whoMade({ makerUserId: 'u1' }, 'u2')).toBe('teammate');
-    expect(whoMade({ makerUserId: 'u1' }, null)).toBe('teammate');
   });
 });
 

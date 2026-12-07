@@ -2349,6 +2349,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly tradesSignedBy?: VenueTradeSigner;
   readonly withdrawalAssets?: Readonly<Record<string, string>>;
   /**
+   * The venue's own name for an asset a `sub_account_transfer` moves, where it names it apart from what the caller counts
+   * in (Hyperliquid moves only its perpetual account's USDC between a main account and a sub-account, `USDC-PERP`). A venue that declares none takes the caller's asset as it is (`subAccountTransferAssetOf`).
+   */
+  readonly subAccountTransferAssets?: Readonly<Record<string, string>>;
+  /**
    * The chain a withdrawal from this venue is paid on, to the person's own wallet (INTAFACED/intafaced#13178): where the
    * venue's bridge or sender pays it, which can differ from the network the wallet signs on. A move that forwards what
    * arrived to a pay-in on another chain is refused before anything is signed. A venue that declares none has no payout
@@ -2371,7 +2376,15 @@ export function tradesSignedByOf(venue: Pick<UserVenueDescriptor, 'tradesSignedB
 }
 
 export function withdrawalAssetOf(venue: Pick<UserVenueDescriptor, 'withdrawalAssets'>, asset: string): string {
-  const map = venue.withdrawalAssets;
+  return venueAssetOf(venue.withdrawalAssets, asset);
+}
+
+/** The asset `venue` moves in a `sub_account_transfer` for the caller's `asset`: what it declares, else `asset` itself. */
+export function subAccountTransferAssetOf(venue: Pick<UserVenueDescriptor, 'subAccountTransferAssets'>, asset: string): string {
+  return venueAssetOf(venue.subAccountTransferAssets, asset);
+}
+
+function venueAssetOf(map: Readonly<Record<string, string>> | undefined, asset: string): string {
   if (!map || !Object.hasOwn(map, asset)) return asset;
   const mapped = map[asset];
   return typeof mapped === 'string' && mapped.trim() !== '' ? mapped : asset;

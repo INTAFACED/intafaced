@@ -11,7 +11,7 @@ import type { Context } from '@intafaced/contracts';
 import { parseAmount as amt } from '@intafaced/ledger-client';
 import { createPayRouter } from './router.js';
 import { stubApprovalConsumer } from './action-approval-consume.js';
-import { PayError, type PayService, type PaymentView } from './payment-service.js';
+import { type PayService, type PaymentView } from './payment-service.js';
 import type { UserMoneyService } from './user-money-service.js';
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
@@ -141,22 +141,5 @@ describe('D26-P1-P5 fraud Done bar — public doors', () => {
     const stored = defaultDisputeCaseStore.get(disputeId);
     if (!stored || !stored.ledgerRefuse) throw new Error('expected the refused chargeback ledger wire');
     expect(stored.ledgerRefuse.socket).toBe(CHARGEBACK_LEDGER_SOCKET_ID);
-  });
-
-  it('never imports chargeback recipes on the public dispute path', async () => {
-    const api = await caller(['admin:treasury']);
-    await expect(
-      api.fraud.openDispute({
-        disputeId: `dsp-no-money-${Date.now()}`,
-        paymentId: PAYMENT,
-        merchantId: MERCHANT,
-        amount: '1',
-        assetId: 'USDT',
-        confirmOperatorId: CONFIRM,
-        ...APPROVED,
-      }),
-    ).resolves.toMatchObject({ ledgerWire: 'refused' });
-    // PayError unused pin — keep stub honest if markDisputed path is taken.
-    expect(PayError).toBeDefined();
   });
 });

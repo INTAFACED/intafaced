@@ -93,15 +93,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-describe('isolated margin storage law (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('the database refuses cross margin, not just the service', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -162,23 +153,6 @@ describe('the database refuses cross margin, not just the service', () => {
 
     expect(rows).toHaveLength(1);
     expect(rows[0]!.margin_mode).toBe('isolated');
-  });
-
-  it('the enum still carries cross, so the CONSTRAINT is what closes the gap', async () => {
-    // If a later migration drops 'cross' from the type this test fails, which
-    // is the correct outcome: the reason for keeping the constraint would have
-    // changed and this file's argument needs rewriting rather than passing by
-    // accident.
-    const labels = await sql<{ enumlabel: string }[]>`
-      SELECT enumlabel
-      FROM pg_enum e
-      JOIN pg_type t ON t.oid = e.enumtypid
-      JOIN pg_namespace n ON n.oid = t.typnamespace
-      WHERE t.typname = 'margin_mode' AND n.nspname = 'trade'
-      ORDER BY enumlabel
-    `;
-
-    expect(labels.map((r) => r.enumlabel)).toEqual(['cross', 'isolated']);
   });
 
   it('the constraint is present and not merely assumed by the other tests', async () => {

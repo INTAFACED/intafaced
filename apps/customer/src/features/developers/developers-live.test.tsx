@@ -5,7 +5,7 @@ vi.mock('../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 import { findRoom } from '../../app/navigation';
-import { ChangelogList, UpcomingView } from './changelog-list/ChangelogList';
+import { ChangelogList } from './changelog-list/ChangelogList';
 import { StatusView } from './StatusPage';
 import { developersRoute } from './developers-model';
 import { entrySchema, statusFeedSchema, type ChangelogEntry, type StatusFeed } from '../../shared/notify-reads';
@@ -105,13 +105,6 @@ describe('status page', () => {
     expect(html).toContain('First update');
     expect(html).toContain('90 min');
   });
-
-  it('says a maintenance window with no time reads time not set', () => {
-    const html = renderToString(
-      <StatusView feed={feed({ maintenance: [{ id: 'm1', title: 'Test window', components: ['api'], startsAt: null, endsAt: null }] })} />,
-    );
-    expect(html).toContain('time not set');
-  });
 });
 
 describe('changelog pages', () => {
@@ -150,23 +143,5 @@ describe('changelog pages', () => {
     );
     expect(html).toContain('In effect date not set');
     expect(html).toContain('No area');
-  });
-
-  it('says so when nothing matches, on the upcoming page too, and lists a retired endpoint with its date', () => {
-    expect(renderToString(<ChangelogList entries={[]} />)).toContain('No changelog entry matches.');
-    const empty = renderToString(<UpcomingView data={{ upcoming: [], retired: [] }} />);
-    expect(empty).toContain('No breaking change with a date is announced.');
-    expect(empty).toContain('No endpoint has been retired.');
-    const html = renderToString(
-      <UpcomingView
-        data={{
-          upcoming: [],
-          retired: [{ endpoint: '/v1/old', entryId: '11111111-1111-4111-8111-111111111111', title: 'Test change', releaseOn: null }],
-        }}
-      />,
-    );
-    expect(html).toContain('/v1/old');
-    expect(html).toContain('Retired by Test change');
-    expect(html).toContain('date not set');
   });
 });

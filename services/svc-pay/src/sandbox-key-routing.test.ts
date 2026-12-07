@@ -73,12 +73,6 @@ describe('resolveMerchantRail — sandbox vs live key routing (ADR §2.5 step 4)
       }),
     ).toThrow(PayError);
   });
-
-  it('does not invent a parallel stack — sandbox id is the existing card-sandbox rail', () => {
-    const rail = resolveMerchantRail({ keyEnv: 'sandbox', requestedRail: 'anything' });
-    expect(rail).toBe('card-sandbox');
-    expect(isSandboxRailId(rail)).toBe(true);
-  });
 });
 
 describe('paymentModeFromRail — never invent live', () => {

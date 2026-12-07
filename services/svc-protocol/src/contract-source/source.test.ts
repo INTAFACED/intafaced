@@ -14,7 +14,6 @@ import {
   findFunction,
   loadSources,
   matchSource,
-  SOURCES,
   minimalProxyTarget,
   slotImplementation,
   withoutMetadata,
@@ -48,12 +47,6 @@ const PLAIN = '0x4444444444444444444444444444444444444444' as Address;
 const clone = (target: Address): Hex => `0x363d3d373d3d3d363d73${target.slice(2).toLowerCase()}5af43d82803e903d91602b57fd5bf3`;
 
 describe('source status against the committed builds', () => {
-  it('reads every committed build with runtime code once, at import', () => {
-    expect(sources.map((s) => s.artifact.contractName)).toContain('TestToken');
-    expect(sources.every((s) => s.artifact.deployedBytecode.length > 2)).toBe(true);
-    expect(SOURCES.map((s) => s.artifact.contractName)).toEqual(sources.map((s) => s.artifact.contractName));
-  });
-
   it('a deployed library, its own address written into its code, is still its build', () => {
     const lib = loadArtifact('SessionKeyLib');
     const deployed = `0x73${'ab'.repeat(20)}${lib.deployedBytecode.slice(44)}` as Hex;

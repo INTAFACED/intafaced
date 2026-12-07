@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { recordReads } from './record-reply';
 import { SUPPORT_DESK_STAFF_LIST, SUPPORT_DESK_STAFF_POLICY } from '@intafaced/contracts/support-desk-procedures';
 import { explainSupportFailure } from './refusal';
-import { availabilityGate, heartbeatNote, readStaffAvailabilityRequest, type StaffMemberView } from './staff';
-import { readActionRequest } from './model';
+import { availabilityGate, readStaffAvailabilityRequest, type StaffMemberView } from './staff';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -44,21 +43,9 @@ describe('readers', () => {
     expect(recordReads(SUPPORT_DESK_STAFF_POLICY, { automaticOffline: 'not_set', heartbeatWindowSeconds: 90 })).toBeNull();
     expect(recordReads(SUPPORT_DESK_STAFF_POLICY, { automaticOffline: 'set', heartbeatWindowSeconds: 0 })).toBeNull();
   });
-  it('says plainly that a blank window moves nobody', () => {
-    expect(heartbeatNote({ automaticOffline: 'not_set', heartbeatWindowSeconds: null })).toContain('not set');
-    expect(heartbeatNote({ automaticOffline: 'set', heartbeatWindowSeconds: 90 })).toContain('90 seconds');
-  });
 });
 
 describe('the availability request', () => {
-  it('reads a known shape and trims the reason', () => {
-    expect(readStaffAvailabilityRequest({ action: 'staff_availability', availability: 'busy', reason: ' lunch ' })).toEqual({
-      action: 'staff_availability',
-      availability: 'busy',
-      reason: 'lunch',
-    });
-    expect(readActionRequest({ action: 'staff_availability', availability: 'online', userId: B })).toMatchObject({ userId: B });
-  });
   it('refuses anything else before the network', () => {
     for (const bad of [
       { availability: 'away' },

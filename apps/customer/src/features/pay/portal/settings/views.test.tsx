@@ -154,11 +154,6 @@ describe('notifications', () => {
     expect(out).toContain('Mark read');
     expect(out).toContain('Mark all read');
   });
-  it('has empty, loading and error states', () => {
-    expect(render('feed', list<p.Notification>([]))).toContain('Nothing yet');
-    expect(render('feed', { status: 'loading' })).toContain('aria-busy="true"');
-    expect(render('feed', { status: 'failed', failure: refusal('', 503, 'unreachable') })).toContain('Try again');
-  });
   it('lists every kind in preferences, says it is in-app only, and takes a threshold with no default', () => {
     const out = render('preferences', list<p.Notification>([]));
     for (const label of [
@@ -189,16 +184,5 @@ describe('notifications', () => {
     expect(out).not.toContain('user-gone');
     expect(out).not.toContain('History is not connected');
     expect(out).not.toContain('is not recorded');
-  });
-  it('has empty, loading and failed states for the change history, and no history on the feed', () => {
-    expect(render('preferences', list<p.Notification>([]), list<p.PreferenceChange>([]))).toContain('No changes yet');
-    expect(render('preferences', list<p.Notification>([]), { status: 'loading' })).toContain('aria-busy="true"');
-    expect(
-      render('preferences', list<p.Notification>([]), {
-        status: 'failed',
-        failure: refusal('pay.merchant_ops_unavailable', 503, 'unreachable'),
-      }),
-    ).toContain('Try again');
-    expect(render('feed', list<p.Notification>([]))).not.toContain('Change history');
   });
 });

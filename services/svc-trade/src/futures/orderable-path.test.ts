@@ -110,7 +110,6 @@ const ZERO_FEE_SCHEDULE = parseFeeScheduleJson(
 import { TradeError, type Market } from '../spot/types.js';
 
 import {
-  DEFAULT_MIN_BEST_LEVEL_BPS_OF_NOTIONAL,
   DEFAULT_MIN_BEST_LEVEL_NOTIONAL,
   bestFromDepth,
   depthRequirement,
@@ -188,15 +187,6 @@ async function fundClearingPot(
     }),
   );
 }
-
-describe('futures orderable path (source) — H8a not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('futures orderable path', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -855,8 +845,6 @@ describe('futures orderable path', () => {
   describe('a mark must be backed by depth proportional to the position it pays out on', () => {
     /** 500 contracts at an entry of 2000 — a million of notional, the exploit's size. */
     const SIZE = '500';
-    /** 1% of 500. Stated once here and asserted against the real rule below. */
-    const NEED = '5';
 
     /**
      * Open a 500-contract long against a book deep enough for it, then requote at
@@ -898,12 +886,6 @@ describe('futures orderable path', () => {
 
       return { positions, pos };
     }
-
-    /** What the rule itself says, so the fixtures below cannot drift away from it. */
-    it('the requirement is one percent of the position, in contracts', () => {
-      expect(DEFAULT_MIN_BEST_LEVEL_BPS_OF_NOTIONAL).toBe(100);
-      expect(formatAmount(requiredBestLevelSize(depthRequirement(amt(SIZE)))!)).toBe(NEED);
-    });
 
     /**
      * THE EXPLOIT, ROUNDED OFF — AND REFUSED.

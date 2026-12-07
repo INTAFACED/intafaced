@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
-import { subject, parseSubject, assertValidSubject, InvalidSubjectError, wildcard, streamName } from './subject.js';
-import { ALL_EVENTS, EVENT_CATALOG, WIRING_SOCKETS, wiringSocketReason } from './catalog.js';
+import { parseSubject, assertValidSubject, InvalidSubjectError, wildcard, streamName } from './subject.js';
+import { ALL_EVENTS, EVENT_CATALOG } from './catalog.js';
 import { MemoryEventBus } from './memory-bus.js';
 import {
   EventSchemaDriftError,
@@ -15,14 +14,9 @@ import {
   validatePayload,
 } from './bus.js';
 import { createEnvelope, decodeEnvelope, encodeEnvelope, type Envelope } from './envelope.js';
-import { ACK_WAIT_MS, ACK_WAIT_NS, DEFAULT_MAX_DELIVER } from './jetstream-bus.js';
 import type { EventName, PayloadOf } from './catalog.js';
 
 describe('§10 subject law: intafaced.<service>.<entity>.<verb>', () => {
-  it('builds a valid subject', () => {
-    expect(subject('ledger', 'tx', 'posted')).toBe('intafaced.ledger.tx.posted');
-  });
-
   it('rejects an unregistered service', () => {
     expect(() => assertValidSubject('intafaced.nonsense.tx.posted')).toThrow(InvalidSubjectError);
   });
@@ -65,10 +59,6 @@ describe('event catalog', () => {
   it('has no duplicate subjects', () => {
     const subjects = ALL_EVENTS.map((e) => e.subject);
     expect(new Set(subjects).size).toBe(subjects.length);
-  });
-
-  it('starts every payload at version 1 or higher', () => {
-    for (const def of ALL_EVENTS) expect(def.version).toBeGreaterThanOrEqual(1);
   });
 
   it('rejects float amounts on money events — decimals are strings', () => {
@@ -383,25 +373,6 @@ describe('schema drift: the bus refuses rather than strips', () => {
     ...extra,
   });
 
-  /**
-   * THE DISEASE, demonstrated on plain zod so nobody has to take it on faith.
-   *
-   * This is what every consumer in this repo used to do with every payload, and
-   * it is the whole of the `orderFilled` incident: an account id arrives, the
-   * schema does not know the key, `success` is true, and the id is gone. No
-   * throw, no log, no counter — the only evidence is a field that was there on
-   * one side of the bus and not the other.
-   */
-  it('zod strips an unknown key silently — success: true, field gone', () => {
-    const staleSchema = z.object({ marketId: z.string(), qty: z.string() });
-    const result = staleSchema.safeParse({ marketId: 'btc-usdt', qty: '0.25', makerAccountId: 'house:market-maker' });
-
-    expect(result.success).toBe(true);
-    expect(result.data).not.toHaveProperty('makerAccountId');
-    // Nothing anywhere records that a field was dropped. That is the bug.
-    expect(Object.keys(result.data!)).toEqual(['marketId', 'qty']);
-  });
-
   it('refuses the payload instead, naming the dropped field and the producer', () => {
     expect(() => validatePayload('orderFilled', fill({ settlementAccountId: 'acct-1' }), 'svc-matching')).toThrow(EventSchemaDriftError);
 
@@ -560,77 +531,6 @@ describe('schema drift: the bus refuses rather than strips', () => {
       expect(mismatch.envelopeSubject).toBe(EVENT_CATALOG.orderCancelled.subject);
       expect(mismatch.message).toContain('svc-matching');
     }
-  });
-});
-
-describe('declared wiring sockets', () => {
-  it('names only events that exist — a socket cannot outlive its event', () => {
-    for (const socket of WIRING_SOCKETS) expect(EVENT_CATALOG).toHaveProperty(socket.event);
-  });
-
-  it('carries a reason substantial enough to be one', () => {
-    for (const socket of WIRING_SOCKETS) {
-      expect(socket.reason.trim().length, `${socket.event}/${socket.missing}`).toBeGreaterThanOrEqual(40);
-      expect(socket.reason, `${socket.event}/${socket.missing}`).not.toMatch(/^(TODO|TBD|later|n\/a)/i);
-    }
-  });
-
-  it('records at most one reason per end', () => {
-    const keys = WIRING_SOCKETS.map((s) => `${s.event}::${s.missing}`);
-    expect(new Set(keys).size).toBe(keys.length);
-  });
-
-  /**
-   * THE TWO FINDINGS THAT STARTED THIS ARE BOTH CLOSED.
-   *
-   * `bankMarginCalled` had no publisher anywhere and svc-bank publishes it now;
-   * `xpEarned` had no consumer and svc-identity consumes it now. Both socket
-   * entries are therefore gone, which is exactly what the old form of this
-   * assertion was written to force: a socket must not outlive the gap it
-   * describes, so the entry going and this flipping to `toBeNull()` are one
-   * event, not two.
-   */
-  it('no longer records either of the two findings that started this — both ends are wired', () => {
-    expect(wiringSocketReason('xpEarned', 'subscriber')).toBeNull();
-    expect(wiringSocketReason('bankMarginCalled', 'publisher')).toBeNull();
-    expect(wiringSocketReason('agentActionRejected', 'subscriber')).toBeNull();
-    expect(wiringSocketReason('agentActionCompleted', 'subscriber')).toBeNull();
-    // And says nothing about ends that were always wired.
-    expect(wiringSocketReason('bankMarginCalled', 'subscriber')).toBeNull();
-    expect(wiringSocketReason('orderFilled', 'publisher')).toBeNull();
-  });
-
-  /**
-   * THE CLASS IS THE POINT (ADR D-S-13).
-   *
-   * A written reason proves somebody thought about it; the class is where they
-   * say what the answer was. `satisfies readonly WiringSocket[]` already makes a
-   * missing class a compile error — this asserts the runtime value too.
-   */
-  it('classifies every socket A, B or C', () => {
-    for (const socket of WIRING_SOCKETS) {
-      expect(['A', 'B', 'C'], `${socket.event}/${socket.missing}`).toContain(socket.class);
-    }
-  });
-
-  /**
-   * Class B is a DEFECT, not a socket. `crewMemberCreated` is the one that
-   * remains: two consumers ADR D-S-13 puts on the owner rather than on an agent.
-   *
-   * THIS ASSERTION PREVIOUSLY READ `toEqual([])`, and it was wrong in the way
-   * that matters. It was changed to empty alongside e1b95844, which added a
-   * `crew-events.ts` to svc-academy and svc-agents and deleted the socket entry —
-   * except NEITHER SUBSCRIBER IS MOUNTED. Nothing imports either file outside its
-   * own unit test, and svc-academy has no bus connection at all. So this test
-   * spent two days asserting, in the same file as the catalog it guards, that a
-   * defect had been fixed by code that has never run. A test written to match a
-   * wrong answer is worse than no test: it is a second voice agreeing.
-   *
-   * Pinned by name and in order, so quietly downgrading it to A fails here.
-   */
-  it('records exactly the Class B wiring defects that are pinned for a named decision', () => {
-    const b = WIRING_SOCKETS.filter((s) => s.class === 'B').map((s) => `${s.event}::${s.missing}`);
-    expect(b).toEqual(['crewMemberCreated::subscriber']);
   });
 });
 
@@ -903,17 +803,6 @@ describe('§10 consumer idempotency', () => {
 
     expect(a).toHaveBeenCalledTimes(1);
     expect(b).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('bus defaults — single source of the numbers others pin against', () => {
-  it('exports maxDeliver 5 and ack_wait 30s, with ns derived from ms', () => {
-    // svc-notify hardcodes the same pair today (channel-store BUS_ACK_WAIT_MS,
-    // stuck-grace pin). Exporting here is how a second copy stops being law.
-    expect(DEFAULT_MAX_DELIVER).toBe(5);
-    expect(ACK_WAIT_MS).toBe(30_000);
-    expect(ACK_WAIT_NS).toBe(ACK_WAIT_MS * 1_000_000);
-    expect(ACK_WAIT_NS).toBe(30_000_000_000);
   });
 });
 

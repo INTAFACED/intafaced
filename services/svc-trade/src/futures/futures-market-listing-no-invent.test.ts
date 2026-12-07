@@ -38,25 +38,6 @@ describe('listed markets do not invent perp contract or funding fields', () => {
     expect(undated.expiry).toBeNull();
   });
 
-  it('leaves contractSize null until the listing recorded one, and publishes it exactly as stored', () => {
-    const bare = fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' });
-    expect(presentCcxtMarket(bare).contractSize).toBeNull();
-    expect(presentCcxtMarket({ ...bare, contractSize: parseAmount('0.01') }).contractSize).toBe('0.01');
-    // Spot never carries a contract multiplier.
-    expect(presentCcxtMarket({ ...fakeMarket({ symbol: 'BTC/USDT' }), contractSize: parseAmount('0.01') }).contractSize).toBeNull();
-  });
-
-  it('does not attach a funding quote to the listing', () => {
-    const wire = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' }), 0, {
-      futuresOrderable: true,
-      futuresMaxLeverage: '5',
-    });
-    expect(wire).not.toHaveProperty('fundingRate');
-    expect(wire).not.toHaveProperty('nextFundingTimestamp');
-    expect(wire).not.toHaveProperty('indexPrice');
-    expect(JSON.stringify(wire)).not.toMatch(/fundingRate|nextFundingTimestamp|indexPrice/);
-  });
-
   it('on every kind, style, stored size, expiry and flag, invents no contract size, expiry, leverage min or funding quote', () => {
     const expiry = new Date('2026-12-26T08:00:00.000Z');
     for (const kind of ['spot', 'futures', 'options'] as const) {

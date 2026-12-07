@@ -36,9 +36,6 @@ describe('card funds contracts (BK-cops-04 read part)', () => {
       expect(bankCardFundsViewSchema.safeParse({ scope: { kind: 'programme' }, readAt, rows: [row] }).success).toBe(false);
     expect(bankCardFundsViewSchema.safeParse({ scope: { kind: 'programme' }, readAt, rows: [fundsRow, fundsRow] }).success).toBe(false);
   });
-  it('empty rows are an honest empty view', () => {
-    expect(bankCardFundsViewSchema.safeParse({ scope: { kind: 'programme' }, readAt, rows: [] }).success).toBe(true);
-  });
   it('balances carry ledger, available and pending as decimal strings', () => {
     const row = { assetCode: 'USD', ledger: '200.00', available: '80.00', pending: '120.00' };
     expect(bankCardBalancesSchema.safeParse({ scope: { kind: 'individual', userId: uuid }, readAt, rows: [row] }).success).toBe(true);

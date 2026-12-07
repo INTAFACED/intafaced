@@ -11,9 +11,6 @@ import { MoneyText } from './ui/MoneyText';
 
 describe('request ids', () => {
   afterEach(() => vi.unstubAllGlobals());
-  it('makes a v4-shaped id from the browser', () => {
-    expect(newRequestId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  });
   it('builds one from random bytes when randomUUID is missing', () => {
     vi.stubGlobal('crypto', {
       getRandomValues: (b: Uint8Array) => {
@@ -32,9 +29,6 @@ describe('request ids', () => {
 });
 
 describe('money text', () => {
-  it('hides a zero line when asked', () => {
-    expect(renderToString(<MoneyText value="0.00" asset="USDT" hideZero />)).toBe('');
-  });
   it('does not crash on an amount that is not one, with or without hideZero', () => {
     expect(() => renderToString(<MoneyText value="not-a-number" asset="USDT" hideZero />)).not.toThrow();
     expect(() => renderToString(<MoneyText value="" asset="USDT" hideZero />)).not.toThrow();

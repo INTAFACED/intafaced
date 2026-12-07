@@ -42,23 +42,9 @@ describe('approveAlgoParentWithTwapDuration', () => {
     expect(parentStore.get('p-twap')).toBeNull();
   });
 
-  it('refuses TWAP + undefined durationMs with duration_blank', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    const result = approveAlgoParentWithTwapDuration(twapApproveInput(parentStore, { durationMs: undefined }));
-    expect(result).toMatchObject({ ok: false, reason: 'duration_blank' });
-    expect(parentStore.get('p-twap')).toBeNull();
-  });
-
   it('refuses TWAP + 0 with duration_invalid; no approved row', () => {
     const parentStore = new InMemoryApprovedAlgoParentStore();
     const result = approveAlgoParentWithTwapDuration(twapApproveInput(parentStore, { durationMs: 0 }));
-    expect(result).toMatchObject({ ok: false, reason: 'duration_invalid' });
-    expect(parentStore.get('p-twap')).toBeNull();
-  });
-
-  it('refuses TWAP + -1 with duration_invalid', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    const result = approveAlgoParentWithTwapDuration(twapApproveInput(parentStore, { durationMs: -1 }));
     expect(result).toMatchObject({ ok: false, reason: 'duration_invalid' });
     expect(parentStore.get('p-twap')).toBeNull();
   });

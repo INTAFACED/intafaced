@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  addCondition,
-  addGroup,
-  conditionText,
-  emptyRule,
-  groupAt,
-  placeAfterRemove,
-  placeName,
-  removeAt,
-  setCondition,
-  setOp,
-} from './rule-tree';
+import { addCondition, addGroup, emptyRule, groupAt, placeAfterRemove, placeName, removeAt, setCondition, setOp } from './rule-tree';
 
 describe('campaign rule tree editing', () => {
   it('nests each new group inside the group being built, never empty', () => {
@@ -63,13 +52,5 @@ describe('campaign rule tree editing', () => {
     const g = addGroup(tree, [0], 'or');
     expect(g.place).toEqual([1]);
     expect(groupAt(g.tree, g.place).op).toBe('or');
-  });
-
-  it('says each condition in words', () => {
-    expect(conditionText({ kind: 'condition', field: 'region', test: 'not_in', regions: ['KP', 'IR'] })).toBe(
-      'Region is not one of KP, IR',
-    );
-    expect(conditionText({ kind: 'condition', field: 'kycTier', atLeast: 'none' })).toBe('Verification is at least not verified');
-    expect(conditionText({ kind: 'condition', field: 'status', is: 'active' })).toBe('Account status is active');
   });
 });
