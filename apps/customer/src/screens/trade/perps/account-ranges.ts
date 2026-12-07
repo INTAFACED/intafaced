@@ -16,7 +16,7 @@ export const READ_OF: Record<AccountRange, VenueHistoryRange> = {
 };
 
 /** Fewer points than this draw a line that hides what happened between them. */
-const LEAST_POINTS = 20;
+export const LEAST_POINTS = 20;
 
 function startOf(range: AccountRange, now: Date): number | null {
   const [y, m, d] = [now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()];

@@ -306,7 +306,7 @@ export async function acceptQuote(
  * holds: if it costs more, say "Not enough <asset>" (retrying cannot help); if not, the shortage is ours (the local stack
  * hit this: the house held no ETH) and it reads as the plain "can't be done right now", with Help when Help is live.
  */
-function convertRefusal(
+export function convertRefusal(
   failure: Extract<ApiResult<unknown>, { ok: false }>,
   context: RefusalContext = {},
   customerShort = false,

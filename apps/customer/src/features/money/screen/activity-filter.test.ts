@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { inRange, NO_FILTERS, dayStart } from './activity-filter';
-import { activityCsv, signedAmount, CSV_HEADER } from './activity-csv';
+import { groupActivity } from './activity-view';
+import { groupMatches, hasFilters, inRange, NO_FILTERS, rangeProblem, dayStart } from './activity-filter';
+import { activityCsv, csvFileName, signedAmount, CSV_HEADER } from './activity-csv';
 import type { ActivityItem } from './deps';
 
 const item = (over: Partial<ActivityItem>): ActivityItem => ({
@@ -14,6 +15,27 @@ const item = (over: Partial<ActivityItem>): ActivityItem => ({
   counterparty: { handle: 'maria_k' },
   spaceName: null,
   ...over,
+});
+const row = (over: Partial<ActivityItem>) => groupActivity([item(over)]).groups[0]!;
+
+describe('activity filters', () => {
+  it('knows when nothing is filtered', () => {
+    expect(hasFilters(NO_FILTERS)).toBe(false);
+    expect(hasFilters({ ...NO_FILTERS, q: ' ' })).toBe(false);
+    expect(hasFilters({ ...NO_FILTERS, dir: 'in' })).toBe(true);
+  });
+  it('searches the words on the row, handles, assets, amounts and references', () => {
+    const group = row({});
+    expect(groupMatches(group, { ...NO_FILTERS, q: '@maria' }, 'UTC', 'Sent to @maria_k')).toBe(true);
+    expect(groupMatches(group, { ...NO_FILTERS, q: 'usdt 12.5' }, 'UTC', 'Sent')).toBe(true);
+    expect(groupMatches(group, { ...NO_FILTERS, q: 'tx-100' }, 'UTC', 'Sent')).toBe(true);
+    expect(groupMatches(group, { ...NO_FILTERS, q: 'nobody' }, 'UTC', 'Sent')).toBe(false);
+  });
+  it('filters by direction', () => {
+    const group = row({});
+    expect(groupMatches(group, { ...NO_FILTERS, dir: 'out' }, 'UTC', '')).toBe(true);
+    expect(groupMatches(group, { ...NO_FILTERS, dir: 'in' }, 'UTC', '')).toBe(false);
+  });
 });
 
 describe('activity date range', () => {
@@ -29,6 +51,11 @@ describe('activity date range', () => {
     expect(inRange('2026-10-10T23:59:59Z', f, 'UTC')).toBe(true);
     expect(inRange('2026-10-09T23:59:59Z', f, 'UTC')).toBe(false);
     expect(inRange('2026-10-11T00:00:00Z', f, 'UTC')).toBe(false);
+  });
+  it('flags an end before the start', () => {
+    expect(rangeProblem({ ...NO_FILTERS, from: '2026-10-11', to: '2026-10-10' }, 'UTC')).toBe('order');
+    expect(rangeProblem({ ...NO_FILTERS, from: '2026-13-01' }, 'UTC')).toBe('from');
+    expect(rangeProblem({ ...NO_FILTERS, from: '2026-10-01', to: '2026-10-10' }, 'UTC')).toBeNull();
   });
 });
 
@@ -53,5 +80,8 @@ describe('activity statement export', () => {
     const csv = activityCsv([item({ spaceName: '=HYPERLINK("x")', amount: '9' })], () => 'Sent');
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
     expect(csv).toContain(',-9,');
+  });
+  it('names the file by date', () => {
+    expect(csvFileName(new Date('2026-10-17T05:00:00Z'))).toBe('intafaced-activity-2026-10-17.csv');
   });
 });

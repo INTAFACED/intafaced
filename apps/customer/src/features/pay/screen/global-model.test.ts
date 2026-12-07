@@ -20,6 +20,7 @@ import {
   type SendDraft,
 } from './global-model';
 import { createGlobalApi } from './global-api';
+import { refusalCopy } from '../../../data/refusals';
 
 const corridor: Corridor = {
   country: 'DE',
@@ -130,6 +131,14 @@ describe('the confirmation is bound to exactly the send', () => {
 });
 
 describe('the rate lock', () => {
+  it('counts down what is left as m:ss and says nothing once it has run out', () => {
+    const at = Date.parse('2026-10-23T12:00:00.000Z');
+    expect(lockLeft(at + 300_000, at)).toBe('5:00');
+    expect(lockLeft(at + 9_500, at)).toBe('0:10');
+    expect(lockLeft(at, at)).toBeNull();
+    expect(lockLeft(at - 60_000, at)).toBeNull();
+    expect(lockLeft(Number.NaN, at)).toBeNull();
+  });
   it('times the lock by its own length from when it was asked for, not by this device’s clock', () => {
     const quote = { lockedAt: '2026-10-23T12:00:00.000Z', validUntil: '2026-10-23T12:05:00.000Z' };
     // A device clock an hour off still gets the full five minutes.
@@ -148,9 +157,56 @@ describe('refusals', () => {
     expect(askedField('bank.global_fx_unset')).toBeNull();
     expect(askedField(undefined)).toBeNull();
   });
+  it('words every global refusal, with no partner named and nothing promised for later', () => {
+    const codes = [
+      'bank.global_corridors_unset',
+      'bank.global_fx_unset',
+      'bank.global_payout_unset',
+      'bank.global_travel_rule_undecided',
+      'bank.send_field_rules_unset',
+      'bank.reference_rules_unset',
+      'bank.send_purpose_required',
+      'bank.source_of_funds_required',
+      'bank.reference_too_long',
+      'bank.global_account_format_invalid',
+      'bank.global_bic_format_invalid',
+      'bank.global_payout_refused',
+      'bank.global_corridor_unknown',
+      'bank.global_amount_outside_corridor',
+      'bank.global_travel_rule_incomplete',
+      'bank.payee_blocked',
+      'bank.exchange_allowance_exceeded',
+      'bank.proof_limits_unset',
+      'bank.proof_type_not_allowed',
+      'bank.proof_too_large',
+      'bank.proof_invalid',
+      'bank.proof_not_requested',
+      'bank.proof_already_uploaded',
+      'bank.transfer_settled',
+      'bank.global_send_cancelled',
+      'bank.global_send_not_cancellable',
+      'bank.receipt_not_ready',
+      'bank.receipt_signing_unset',
+      'bank.global_quote_required',
+      'bank.global_quote_not_found',
+      'bank.global_quote_mismatch',
+      'bank.global_quote_used',
+    ];
+    for (const code of codes) {
+      const words = refusalCopy(code);
+      expect(words.title, code).not.toBe(refusalCopy('bank.nothing_like_this').title);
+      expect(`${words.title} ${words.body}`).not.toMatch(/psp|socket|provider|coming soon|for now|not .* yet/i);
+    }
+    expect(refusalCopy('bank.global_quote_expired').title).toBe(refusalCopy('trade.convert_quote_expired').title);
+  });
 });
 
 describe('tracking and recipients', () => {
+  it('counts the steps a send has passed and none for a failed one', () => {
+    expect(['submitted', 'sent', 'on_the_way', 'arrived', 'failed', 'held', 'cancelled'].map((s) => progressOf(s as never))).toEqual([
+      0, 1, 2, 3, 0, 0, 0,
+    ]);
+  });
   it('gives a receipt for any send that left, and lets only one that has not come back be asked back', () => {
     const all = ['submitted', 'held', 'sent', 'on_the_way', 'arrived', 'failed', 'cancelled', 'returned', 'refunded'] as const;
     expect(all.filter(hasLeft)).toEqual(['sent', 'on_the_way', 'arrived', 'returned', 'refunded']);

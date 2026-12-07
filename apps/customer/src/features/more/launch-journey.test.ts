@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { assessResult, draftIssues, LAUNCH_STEPS, type LaunchDraft } from './launch-journey';
+import { assessResult, draftIssues, EMPTY_DRAFT, LAUNCH_STEPS, normaliseSymbol, type LaunchDraft } from './launch-journey';
 
 const good: LaunchDraft = { name: 'Example Asset', symbol: 'EXA', supply: '1000000', decimals: '18', saleShare: '20' };
 
 describe('launch issuer draft', () => {
   it('accepts well-formed terms', () => {
     expect(draftIssues(good)).toEqual([]);
+  });
+  it('names every field to fix on an empty draft', () => {
+    expect(draftIssues(EMPTY_DRAFT)).toEqual(['name', 'symbol', 'supply', 'saleShare']);
   });
   it('rejects bad supply, symbol, decimals and sale share', () => {
     expect(draftIssues({ ...good, supply: '0' })).toContain('supply');
@@ -15,6 +18,10 @@ describe('launch issuer draft', () => {
     expect(draftIssues({ ...good, decimals: '19' })).toContain('decimals');
     expect(draftIssues({ ...good, saleShare: '101' })).toContain('saleShare');
     expect(draftIssues({ ...good, saleShare: '0' })).toContain('saleShare');
+  });
+  it('normalises a typed symbol', () => {
+    expect(normaliseSymbol('ab-c 1')).toBe('ABC1');
+    expect(normaliseSymbol('abcdefghijklmnop')).toHaveLength(10);
   });
 });
 

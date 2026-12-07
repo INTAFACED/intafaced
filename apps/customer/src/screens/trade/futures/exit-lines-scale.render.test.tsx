@@ -87,6 +87,8 @@ const exit = (role: 'stop_loss' | 'take_profit', price: string) =>
     venueClientOrderId: `0x${role}`,
     trigger: { price, role, state: 'waiting' },
   }) as VenueOrder;
+const resting = (side: 'buy' | 'sell', price: string, status = 'open', symbol = 'BTC-PERP') =>
+  ({ symbol, side, type: 'limit', reduceOnly: false, status, price, venueClientOrderId: `0x${side}${price}` }) as VenueOrder;
 const basis = { ok: true, openingFees: 0n, closeFeeBps: 0n } as const;
 // The bars' own range on the TEST chart, as the library reads it before the lines take anything in.
 const bars = () => ({ priceRange: { minValue: 51500, maxValue: 57000 } });
@@ -133,7 +135,29 @@ function scaleWith(openOrders: VenueOrder[], openPositions = true) {
 }
 
 describe('the perp desk chart’s price scale with a far liquidation price', () => {
+  it('takes in the entry and keeps the bars’ range: the liquidation price at 17,174.9 is left out', () => {
+    expect(scaleWith([])).toEqual({ minValue: 51500, maxValue: 57000 });
+  });
+
   it('takes in a stop and a target outside the bars, so each stays on the chart to drag; never the liquidation price', () => {
     expect(scaleWith([exit('stop_loss', '50000'), exit('take_profit', '60000')])).toEqual({ minValue: 50000, maxValue: 60000 });
+  });
+
+  it('leaves out a resting order far from the bars, so Auto-scale fits the candles (issue 14401)', () => {
+    expect(scaleWith([resting('buy', '40000'), resting('sell', '68000', 'partially_filled')])).toEqual({
+      minValue: 51500,
+      maxValue: 57000,
+    });
+  });
+
+  it('leaves out an order no longer live, and one on another market', () => {
+    expect(scaleWith([resting('buy', '40000', 'cancelled'), resting('sell', '70000', 'open', 'ETH-PERP')])).toEqual({
+      minValue: 51500,
+      maxValue: 57000,
+    });
+  });
+
+  it('with Show open positions off, the bars’ range alone', () => {
+    expect(scaleWith([], false)).toEqual({ minValue: 51500, maxValue: 57000 });
   });
 });

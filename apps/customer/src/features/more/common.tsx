@@ -8,7 +8,7 @@ import { renderAuthoredCopy } from '../../shared/i18n';
 import { FirstState, type FirstStateProps } from '@intafaced/ui/lit/templates';
 import { uiDirection } from '../../shared/locale';
 
-export { presentActionFailure } from './action-state';
+export { actionFailurePresentation, presentActionFailure } from './action-state';
 
 export function Read<T>({
   resource,

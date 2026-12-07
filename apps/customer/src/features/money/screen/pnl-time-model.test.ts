@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import {
   breakdownFromQuery,
+  dayOf,
   marketKey,
+  missingOf,
+  offsetMinutes,
   lineChart,
   pnlLinePoints,
   rangeFromQuery,
   rangeKey,
+  rangeSearch,
   resolveRange,
   type PnlPoint,
 } from './pnl-time-model';
@@ -38,6 +42,14 @@ describe('rangeFromQuery', () => {
     expect(rangeKey(rangeFromQuery('?view=realised'))).toBe('1M');
     expect(rangeKey(rangeFromQuery('?from=2026-10-01&to=2026-10-02'))).toBe('2026-10-01..2026-10-02');
   });
+
+  it('keeps the room’s other choices in the link', () => {
+    expect(rangeSearch('view=realised&range=1W', { range: '1M' })).toBe('view=realised');
+    expect(rangeSearch('view=realised', { fromDay: '2026-10-01', toDay: '2026-10-02' })).toBe(
+      'view=realised&from=2026-10-01&to=2026-10-02',
+    );
+    expect(rangeSearch('from=2026-10-01&to=2026-10-02', { range: '1D' })).toBe('range=1D');
+  });
 });
 
 describe('resolveRange', () => {
@@ -61,6 +73,13 @@ describe('resolveRange', () => {
     });
     expect(resolveRange({ kind: 'preset', range: 'all' }, NOW, 0, null)).toBeNull();
     expect(resolveRange({ kind: 'invalid' }, NOW, 0, null)).toBeNull();
+  });
+
+  it('reads the zone the customer picked, else the device', () => {
+    expect(offsetMinutes('UTC', NOW)).toBe(0);
+    expect(offsetMinutes('UTC+8', NOW)).toBe(480);
+    expect(offsetMinutes('device', NOW)).toBe(-new Date(NOW).getTimezoneOffset());
+    expect(dayOf(NOW, 600)).toBe('2026-10-25');
   });
 });
 
@@ -95,6 +114,32 @@ describe('lineChart', () => {
       lineChart(pnlLinePoints([point('2026-10-01T00:00:00.000Z', null), point('2026-10-02T00:00:00.000Z', null)]), 1000, 200),
     ).toBeNull();
     expect(lineChart(pnlLinePoints([]), 1000, 200)).toBeNull();
+  });
+
+  it('a flat line sits in the middle', () => {
+    const chart = lineChart(pnlLinePoints([point('2026-10-01T00:00:00.000Z', '5'), point('2026-10-02T00:00:00.000Z', '5')]), 1000, 200)!;
+    expect(chart.runs[0]).toEqual([
+      { x: '0', y: '100' },
+      { x: '1000', y: '100' },
+    ]);
+    expect(chart.zeroY).toBeNull();
+  });
+
+  it('names each missing coin once', () => {
+    const more = [
+      ...points,
+      point('2026-10-06T00:00:00.000Z', null, [
+        { assetId: asAssetId('BTC'), reason: 'no_price' },
+        { assetId: asAssetId('ETH'), reason: 'cost_unknown' },
+      ]),
+    ];
+    expect(missingOf(more)).toEqual({
+      count: 2,
+      coins: [
+        { assetId: asAssetId('BTC'), reason: 'no_price' },
+        { assetId: asAssetId('ETH'), reason: 'cost_unknown' },
+      ],
+    });
   });
 });
 

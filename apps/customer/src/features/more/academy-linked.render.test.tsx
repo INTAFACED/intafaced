@@ -24,4 +24,10 @@ describe('a private link never rides into a URL (AC-catalogue-03)', () => {
     expect(safeReturnTo(academyCourseHref('markets'))).toBe(academyCourseHref('markets'));
     expect(academyCourseSignInHref('a b')).toBe('/login?redirect=%2Facademy%2Flearning%2Fcourse%2Fa%2520b');
   });
+
+  it('shows the closed note while unpublished, with no way to enrol', () => {
+    const draft = html(<LinkedCourseEnrol slug="markets" state="draft" />);
+    expect(draft).toContain('This course is unpublished, so enrolment is closed.');
+    expect(draft).not.toContain('href=');
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deskState } from './desk';
+import { bpsText, deskState, ratioPercent } from './desk';
 
 describe('deskState', () => {
   it('is closed with a plain reason for each missing approval', () => {
@@ -16,5 +16,23 @@ describe('deskState', () => {
   it('is open only when both approvals exist', () => {
     expect(deskState({ feeSharePublished: true, jurisdictionPublished: true, leaderShareBps: '1337' })?.open).toBe(true);
     expect(deskState({ feeSharePublished: true, jurisdictionPublished: false, leaderShareBps: '1337' })?.open).toBe(false);
+  });
+  it('knows nothing before the first read', () => expect(deskState(null)).toBeNull());
+});
+describe('bpsText', () => {
+  it('writes basis points as a percent', () => {
+    expect(bpsText('1300')).toBe('13%');
+    expect(bpsText('250')).toBe('2.5%');
+    expect(bpsText('7')).toBe('0.07%');
+    expect(bpsText(null)).toBeNull();
+    expect(bpsText('1.5')).toBeNull();
+  });
+});
+describe('ratioPercent', () => {
+  it('writes a fee ratio as a percent without rounding', () => {
+    expect(ratioPercent('0.001')).toBe('0.1%');
+    expect(ratioPercent('0.0025')).toBe('0.25%');
+    expect(ratioPercent('0')).toBe('0%');
+    expect(ratioPercent('x')).toBeNull();
   });
 });

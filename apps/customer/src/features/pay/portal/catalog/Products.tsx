@@ -16,6 +16,8 @@ import { useCatalogMode } from './mode';
 import { catalogCopy as c } from './copy';
 import { blankProduct, checkImage, draftProblem, imageRequestId, productBody, sizeText, type ProductDraft } from './model';
 
+export { ProductList } from './ProductList';
+
 const productHref = (id: string) => `/pay/products/${encodeURIComponent(id)}`;
 const IMAGE_NOTE_OK = 'lt-note-good';
 const IMAGE_NOTE_BAD = 'lt-callout lt-callout-bad';

@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApprovalsPanel } from './ApprovalsPanel';
+import { ApprovalsPanel, spenderText } from './ApprovalsPanel';
 
 const ME = '0x1111111111111111111111111111111111111111';
 const POOL = '0x1000000000000000000000000000000000000001';
@@ -207,5 +207,12 @@ describe('Approvals', () => {
     await mount();
     expect(text()).toContain('could not be read because their token did not answer (2)');
     expect(text()).toContain('not all of them are shown');
+  });
+});
+
+describe('spenderText', () => {
+  it('names a pool by its pair and any other spender by its address', () => {
+    expect(spenderText(ROW, [A, B], (pair) => `Pool ${pair}`)).toBe('Pool TESTA/TESTB · 0x1000…0001');
+    expect(spenderText({ ...ROW, pool: null }, [A, B], (pair) => pair)).toBe(POOL);
   });
 });

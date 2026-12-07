@@ -61,6 +61,14 @@ const BOOK: LotBook = {
 const words = () => renderToString(<Pnl />).replace(/<[^>]*>/g, '');
 
 describe('the notes on profit and loss are plain words (#13190)', () => {
+  it('says the venue account and the spaces could not be read, with no service code', () => {
+    reads.book = { status: 'ready', data: BOOK };
+    const page = words();
+    expect(page).toContain('Your venue account could not be read just now');
+    expect(page).toContain('Moves to and from your spaces are not shown here right now');
+    expect(page).not.toContain('tax.');
+  });
+
   it('adds nothing to the missing cost note when its refusal has no reference', () => {
     reads.book = { status: 'ready', data: BOOK };
     reads.missing = { status: 'refused', code: 'tax.something_never_seen' };

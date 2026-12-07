@@ -60,15 +60,23 @@ describe('Bank original recovery through the shared journal', () => {
     await a.finish(replacement, () => true);
     expect(a.read()).toEqual([]);
   });
-  for (const _raw of ['[]', ' [ ] '])
-    for (const failure of ['get', 'set', 'silent'] as const)
-      it('refuses unreadable, quota or unretained storage: ' + failure, async () => {
-        const f = fixture();
-        f.fault[failure] = true;
-        await expect(f.recovery().reserve(first, () => true)).rejects.toHaveProperty('reason');
-        expect(f.durable.has(pendingKey(owner))).toBe(false);
-        if (failure === 'get') expect(f.recovery().read()[0]?.reference).toBe('unreadable');
-      });
+  for (const raw of ['[]', ' [ ] '])
+    it('handles the existing empty-array schema without assuming absent bytes: ' + raw, async () => {
+      const f = fixture();
+      f.durable.set(pendingKey(owner), raw);
+      expect(f.recovery().read()).toEqual([]);
+      const saved = await f.recovery().reserve(first, () => true);
+      expect(saved.raw).toBe(JSON.stringify([first]));
+      expect(f.recovery().read()).toEqual([first]);
+    });
+  for (const failure of ['get', 'set', 'silent'] as const)
+    it('refuses unreadable, quota or unretained storage: ' + failure, async () => {
+      const f = fixture();
+      f.fault[failure] = true;
+      await expect(f.recovery().reserve(first, () => true)).rejects.toHaveProperty('reason');
+      expect(f.durable.has(pendingKey(owner))).toBe(false);
+      if (failure === 'get') expect(f.recovery().read()[0]?.reference).toBe('unreadable');
+    });
   it('does not overwrite corrupt or private/unrecognized metadata', async () => {
     const f = fixture();
     for (const raw of [

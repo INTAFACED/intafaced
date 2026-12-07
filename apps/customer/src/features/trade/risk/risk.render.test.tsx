@@ -150,6 +150,14 @@ describe('risk control room', () => {
     expect(calls.filter((call) => call.startsWith('GET')).length).toBeGreaterThanOrEqual(2);
   });
 
+  it('keeps cancel-all off with no open orders and says there are none', async () => {
+    world.rest = async () => ({ ok: true, data: [] });
+    await show();
+    await wait();
+    expect(host.textContent).toContain('You have no open orders.');
+    expect((button('Cancel all orders') as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('lists live positions to select and opens the reduce-only close for the chosen ones only', async () => {
     world.rest = async () => ({ ok: true, data: [] });
     world.positions = {

@@ -14,7 +14,7 @@ const UNREAD_REFRESH_MS = 60_000;
  * Which orders to read: every one once, and on the timer only those still open. A closed order's count changes only if
  * the other person writes after it closed, which the next visit to the list shows.
  */
-function unreadTargets(trades: ReadonlyArray<{ id: string; status: Trade['status'] }>): { all: string; open: string } {
+export function unreadTargets(trades: ReadonlyArray<{ id: string; status: Trade['status'] }>): { all: string; open: string } {
   const ids = (list: ReadonlyArray<{ id: string }>) => [...new Set(list.map((trade) => trade.id))].sort().join(',');
   return { all: ids(trades), open: ids(trades.filter((trade) => trade.status !== 'released' && trade.status !== 'cancelled')) };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/money-math';
 import { standing, type PartInput } from './standing';
-import { allocateStanding } from './where-allocation';
+import { allocateStanding, classOf } from './where-allocation';
 import type { VenueRow } from './where-it-sits';
 
 const PRICES = {
@@ -152,5 +152,13 @@ describe('allocateStanding (J-portfolio-06 #1)', () => {
       ['available', '2550'],
       ['locked', '0'],
     ]);
+  });
+
+  it('classifies stablecoins and USD by code regardless of registry kind', () => {
+    const empty = new Map<string, string>();
+    expect(classOf('USDT', empty)).toBe('stablecoin');
+    expect(classOf('USDC', empty)).toBe('stablecoin');
+    expect(classOf('USD', empty)).toBe('fiat');
+    expect(classOf('BTC', empty)).toBe('unclassified');
   });
 });

@@ -42,6 +42,8 @@ vi.mock('../../../screens/trade/desk/data', async (original) => ({
 vi.mock('../../session', () => ({ useSession: () => ({ userId: state.userId, api: { call: vi.fn() } }) }));
 
 const { TradeRoutes } = await import('../TradeRoutes');
+const { VenueOrdersPanel } = await import('./VenueOrders');
+const UP = { enabled: true, available: true, venue: { id: 'test', displayName: 'TEST venue', proofLevel: 'simulator' }, test: true };
 
 describe('Trade > Orders', () => {
   it('opens the same page as More > Order history', () => {
@@ -52,6 +54,12 @@ describe('Trade > Orders', () => {
       expect(orders?.href).toBe('/trade/orders');
     }
     expect(findRoom('/trade/orders')?.title).toBe('Order history');
+  });
+
+  it('with venue trading on, opens the desk (its skeleton while it loads), never the spot order history', () => {
+    const html = renderToString(<TradeRoutes path="/trade/orders" />);
+    expect(html).toContain('data-ghost="chart"');
+    expect(html).not.toContain('You have no past orders');
   });
 
   it('signed out with venue trading on, asks them to sign in, never opens the desk', () => {
@@ -65,5 +73,12 @@ describe('Trade > Orders', () => {
     } finally {
       state.userId = 'u-1';
     }
+  });
+
+  it('the desk\'s Orders panel with no wallet yet says "No orders to show", and asks for the wallet in one line', () => {
+    const html = renderToString(<VenueOrdersPanel path="/trade/orders" owner={null} status={UP as never} />);
+    expect(html).toContain('No orders to show');
+    expect(html).toContain('Connect your trading wallet to see its orders.');
+    expect(html).not.toContain('You have no past orders');
   });
 });

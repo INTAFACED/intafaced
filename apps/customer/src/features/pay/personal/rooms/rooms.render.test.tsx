@@ -55,8 +55,8 @@ vi.mock('../../../../data', async (original) => {
 });
 
 import { PersonalRoom } from './PersonalRoom';
-import { personalRoomFor } from './rooms';
-import { addRequest } from '../personal-model';
+import { personalRoomFor, personalRooms } from './rooms';
+import { addRequest, recordSent } from '../personal-model';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -111,6 +111,18 @@ describe('personal Pay rooms render', () => {
       await open(path);
       expect(host.textContent, path).toContain('Sign in to open this room.');
       expect(host.querySelector('a[href^="/login"]'), path).not.toBeNull();
+      act(() => root?.unmount());
+      root = null;
+    }
+  });
+
+  it('gives every room a layout, a way back and no placeholder wording', async () => {
+    world.feed = { status: 'empty' };
+    for (const path of samples) {
+      await open(path);
+      expect(host.querySelector('h1')?.textContent, path).toBeTruthy();
+      expect(host.querySelector('a[href="/pay"]'), path).not.toBeNull();
+      expect(host.textContent, path).not.toMatch(/coming soon|lorem|undefined|NaN/i);
       act(() => root?.unmount());
       root = null;
     }
@@ -173,6 +185,29 @@ describe('personal Pay rooms render', () => {
     await open('/pay/request/other-device');
     expect(host.textContent).toContain('No request with this reference on this device');
     expect(host.querySelector('a[href="/pay/request"]')).not.toBeNull();
+  });
+
+  it('lists the people this device has paid, with a Send link for each', async () => {
+    recordSent('u1', {
+      transferId: 't-1',
+      ledgerTxId: 'tx-1',
+      toUserId: '22222222-2222-4222-8222-222222222222',
+      handle: 'test_friend',
+      amount: '1',
+      asset: 'USDT',
+      note: null,
+      at: '2026-10-20T10:00:00.000Z',
+    } as never);
+    await open('/pay/contacts');
+    expect(host.querySelectorAll('[data-testid="contact-row"]')).toHaveLength(1);
+    expect(host.textContent).toContain('@test_friend');
+    expect(host.querySelector('a[href^="/pay/send?to=test_friend"]')).not.toBeNull();
+  });
+
+  it('shows an empty contacts room honestly when nobody has been paid', async () => {
+    await open('/pay/contacts');
+    expect(host.textContent).toContain('No one yet.');
+    expect(host.querySelectorAll('[data-testid="contact-row"]')).toHaveLength(0);
   });
 
   it('shows a payment found in the latest activity with its receipt link, and says so when it is not there', async () => {
@@ -304,5 +339,9 @@ describe('personal Pay rooms render', () => {
     expect(host.querySelector('[data-testid="payment-partner-reference"]')?.textContent).toBe('move-7');
     expect(host.textContent).toContain('TEST partner bank reference');
     expect(button('Check again')).toBeUndefined();
+  });
+
+  it('covers every room in the table', () => {
+    expect(samples.length).toBe(personalRooms.length);
   });
 });

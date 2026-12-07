@@ -16,10 +16,41 @@ describe("/trade/perps, the option contract picked in the Options layout's chain
 
   const chart = () => host.querySelector<HTMLElement>('[data-testid="perps-contract-chart"]');
 
+  const quoteLine = () => host.querySelector('[data-testid="perps-contract-quote"]')?.textContent;
+
   const button = (name: string) => [...(chart()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === name);
 
   const typed = () =>
     [...host.querySelectorAll<HTMLInputElement>('[data-testid="perps-option-ticket"] .lo-input')].map((input) => input.value);
+
+  it("turns the chart into the contract's own, drawn from its own hourly trades, with the last candle's figures", () => {
+    mockState.contractCandles = {
+      [CONTRACT]: [
+        [1_797_000_000_000, '1800', '1900', '1790', '1850', '2'],
+        [1_797_003_600_000, '1850', '1880', '1700', '1720', '1'],
+      ],
+    };
+    open();
+    expect(chart()?.querySelector('h2')?.textContent).toContain('60,000');
+    expect(mockState.resources).toContain(`contract-candles:${CONTRACT}:1h`);
+    expect(chart()!.querySelectorAll('[data-testid="perps-contract-candle"]')).toHaveLength(2);
+    expect(chart()!.querySelectorAll('[data-rising="false"]')).toHaveLength(1);
+    expect(quoteLine()).toBe('O 1,850 TEST H 1,880 TEST L 1,700 TEST C 1,720 TEST Bid — · Ask —');
+  });
+
+  it('with no trade it draws nothing and says so, naming the quote when there is one', () => {
+    mockState.contractCandles = { [CONTRACT]: [] };
+    open(new Map([[CONTRACT, { bid: '1830', ask: '1890', test: true }]]));
+    expect(chart()?.querySelector('svg')).toBeNull();
+    expect(chart()?.textContent).toContain('No trade on this contract, so there is no price history to draw.');
+    expect(quoteLine()).toBe('Bid 1,830 TEST · Ask 1,890 TEST');
+  });
+
+  it('with no trade and no quote it says there is nothing to draw', () => {
+    mockState.contractCandles = { [CONTRACT]: [] };
+    open();
+    expect(chart()?.textContent).toContain('No trade and no quote on this contract, so there is nothing to draw.');
+  });
 
   it("Buy to open and Sell to open bring the ticket up on that side at its price; Back returns the market's chart", () => {
     mockState.contractCandles = { [CONTRACT]: [] };

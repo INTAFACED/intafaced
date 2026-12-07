@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { createApiClient } from '../../shared/api';
-import { marketModesFetcher, modesAsOf } from './status';
+import { knownMode, marketModesFetcher, modesAsOf } from './status';
 
 const listing = (symbol: string, extra: Record<string, unknown>) => ({ symbol, spot: true, paper: false, ...extra });
+
+describe('knownMode', () => {
+  it('describes the modes the lifecycle names and nothing else', () => {
+    expect(knownMode('POST_ONLY')).toBe('POST_ONLY');
+    expect(knownMode('CANCEL_ONLY')).toBe('CANCEL_ONLY');
+    expect(knownMode('LIMIT_ONLY')).toBe('LIMIT_ONLY');
+    expect(knownMode('SETTLING')).toBeNull();
+    expect(knownMode(null)).toBeNull();
+  });
+});
 
 describe('marketModesFetcher', () => {
   it('keeps the reported state, and a market with no lifecycle stays unreported (never open)', async () => {

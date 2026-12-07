@@ -77,6 +77,16 @@ afterEach(() => {
 });
 
 describe('the board of requests (CB-otc-02)', () => {
+  it('shows every status group with the count the desk sent, in its order', async () => {
+    await show(board);
+    expect([...(region()?.querySelectorAll('h3') ?? [])].map((h) => h.textContent)).toEqual([
+      'Open (1)',
+      'Accepted (0)',
+      'Settled (0)',
+      'Expired (0)',
+    ]);
+  });
+
   it('keeps the desk ranking, marks only the first quote best and labels TEST quotes', async () => {
     await show(board);
     const rows = [...(region()?.querySelectorAll('[data-testid="board-quote"]') ?? [])];

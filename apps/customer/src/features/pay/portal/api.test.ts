@@ -89,6 +89,17 @@ describe('portal api', () => {
     if (!result.ok) expect(refusalText(result)).toMatch(/sign in/i);
   });
 
+  it('hands a refused change back in plain words for the review dialog to print', async () => {
+    const { portal } = harness(() => refused(403, 'pay.team_interactive_only'));
+    const result = await portal.invite({ userId: 'u', role: 'viewer' });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.message).toMatch(/two-step sign-in/i);
+      expect(result.message).not.toMatch(/pay\./);
+      expect(refusalText(result)).toBe(result.message);
+    }
+  });
+
   it('sends the idempotency id with a decision and with an export request', async () => {
     const { calls, portal } = harness(() => ({ status: 400, body: { error: { message: 'x' } } }));
     await portal.respond({ requestId: 'r-1', disputeId: 'd-1', action: 'contest' });
@@ -105,6 +116,11 @@ describe('plain-English refusals', () => {
     if (result.ok) throw new Error('expected a refusal');
     return result;
   };
+  it('turns a service code into words with a next step and never shows the code', async () => {
+    const result = await failed(403, 'pay.team_interactive_only');
+    expect(refusalText(result)).toMatch(/two-step sign-in/i);
+    expect(refusalText(result)).not.toMatch(/pay\./);
+  });
   it('answers a missing dispute and a foreign dispute with the same words (M1)', async () => {
     const a = await failed(404, 'pay.dispute_not_found');
     const b = await failed(404, 'pay.dispute_not_found');
@@ -116,6 +132,53 @@ describe('plain-English refusals', () => {
     const { portal } = harness(() => ({ status: 404, body: { error: { message: 'No "query"-procedure on path "merchantOps.team.me"' } } }));
     const gone = await portal.teamMe();
     expect(!gone.ok && isNotLive(gone)).toBe(true);
+  });
+  it('hides an unknown code behind a generic message', async () => {
+    const result = await failed(400, 'pay.something_new_and_internal');
+    expect(refusalText(result)).not.toMatch(/something_new|pay\./);
+    expect(refusalText(result).length).toBeGreaterThan(10);
+  });
+  it('covers every code the operations service can answer with', async () => {
+    const codes = [
+      'merchant_ops_unavailable',
+      'merchant_ops_not_merchant',
+      'team_role_forbidden',
+      'team_interactive_only',
+      'team_member_unavailable',
+      'team_self_change_forbidden',
+      'team_member_not_found',
+      'team_owner_cannot_leave',
+      'team_invitation_not_found',
+      'team_invite_target_invalid',
+      'team_email_invalid',
+      'team_user_id_reserved',
+      'team_email_invite_unconfigured',
+      'team_email_invite_rate_limited',
+      'dispute_not_found',
+      'dispute_closed',
+      'dispute_invalid_transition',
+      'dispute_evidence_required',
+      'request_id_reused',
+      'customer_not_found',
+      'export_filter_invalid',
+      'export_not_found',
+      'export_not_ready',
+      'export_expired',
+      'notification_not_found',
+      'notification_threshold_unsupported',
+      'cursor_invalid',
+      'merchant_not_found',
+      'metrics_window_invalid',
+      'metrics_balance_unavailable',
+      'invalid_destination_ref',
+      'destination_kind_mismatch',
+    ];
+    const generic = refusalText(await failed(400, 'pay.unmapped_code_for_comparison'));
+    for (const code of codes) {
+      const text = refusalText(await failed(400, `pay.${code}`));
+      expect(text, code).not.toBe(generic);
+      expect(text, code).not.toMatch(/pay\./);
+    }
   });
 
   it('creates the account with the merchant names beside the pricing, and never sends an owner', async () => {

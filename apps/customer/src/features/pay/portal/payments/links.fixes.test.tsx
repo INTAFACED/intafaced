@@ -51,6 +51,9 @@ describe('payment link expiry is the merchant’s own clock', () => {
     // The old code appended "Z", which read the local time as UTC.
     expect(expiryIso(local)).not.toBe('2026-10-17T18:30:00Z');
   });
+  it('hands an unreadable value back as typed, so the form’s own check refuses it', () => {
+    expect(expiryIso('not a time')).toBe('not a time');
+  });
 });
 
 describe('checkout address', () => {
@@ -74,6 +77,25 @@ describe('one odd checkout address does not fail the list', () => {
     expect(odd.id).toBe(linkId);
     expect(addressOf(odd)).toBeNull();
     expect(addressOf(linkRowSchema.parse({ ...row, checkoutUrl: '/api/pay/checkout?token=x' }))).toContain('/api/pay/checkout?token=x');
+  });
+});
+
+describe('a link outside the newest 200', () => {
+  it('opens by its own id instead of saying it is missing', () => {
+    const pay = { access: () => null, authority: null } as unknown as BusinessPayApi;
+    const out = renderToString(
+      <LinksView
+        resource={{ status: 'ready', data: [] }}
+        retry={() => {}}
+        loadedAt="2026-10-16T00:00:00Z"
+        limit={200}
+        more={() => {}}
+        pay={pay}
+        merchantId={merchantId}
+        linkId={linkId}
+      />,
+    );
+    expect(out).not.toContain('Link not in the records shown');
   });
 });
 
@@ -157,10 +179,16 @@ describe('the check button for a held deactivate', () => {
       />,
     );
   };
+  it('shows "Check this link" only when the attempt is uncertain', () => {
+    expect(render('uncertain')).toContain('Check this link');
+  });
   it('does not show it while the request is still in flight in this tab, and still blocks a second deactivate', () => {
     const out = render('pending');
     expect(out).not.toContain('Check this link');
     expect(out).not.toContain('may or may not be off yet');
     expect(out).toMatch(/<button[^>]*disabled[^>]*>Deactivate/);
+  });
+  it('shows nothing when no attempt is held', () => {
+    expect(render(null)).not.toContain('Check this link');
   });
 });

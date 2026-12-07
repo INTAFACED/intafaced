@@ -191,4 +191,13 @@ describe('Quick ticket', () => {
       vi.useRealTimers();
     }
   });
+
+  it('offers the network switch, not a reconnect, on the wrong network', async () => {
+    Object.assign(wallet, { guard: { ok: false } });
+    await mount();
+    expect(button(t('quickSwitch'))).toBeDefined();
+    expect(text()).toContain('Connect a wallet on the app’s network');
+    await click(t('quickSwitch'));
+    expect(wallet.switchNetwork).toHaveBeenCalled();
+  });
 });

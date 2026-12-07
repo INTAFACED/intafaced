@@ -124,7 +124,7 @@ export function fallbackSince(candlesMissing: boolean, rangeId: string, ticker: 
  * Which quote the page prices in. A quote whose market has no open book is skipped while another one is priced, even if it
  * was chosen; with none priced, the chosen (else first) quote is kept so the "no market" card can name it.
  */
-function pickQuote(quotes: readonly string[], priced: readonly string[], chosen: string | null): string | null {
+export function pickQuote(quotes: readonly string[], priced: readonly string[], chosen: string | null): string | null {
   const wanted = chosen !== null && quotes.includes(chosen) ? chosen : null;
   if (priced.length) return wanted !== null && priced.includes(wanted) ? wanted : priced[0]!;
   return wanted ?? quotes[0] ?? null;

@@ -84,6 +84,13 @@ describe('bounded exact UTC+8 daily history', () => {
     if (kind === 'over precision') rows[1]![5] = '0.0000000000000000001';
     expect(() => deriveUtc8Daily(rows, window, now)).toThrowError('invalid_hourly_history');
   });
+  it.each([now - 1, now + 15_001, Number.NaN, Number.POSITIVE_INFINITY])('refuses an unvalidated read clock %s', (readAt) => {
+    expect(() => deriveUtc8Daily([], window, readAt)).toThrowError('invalid_clock_window');
+  });
+  it('refuses a shortened or unaligned lower bound rather than implying its first day is whole', () => {
+    for (const sinceMs of [window.sinceMs + HOUR, window.sinceMs + 1])
+      expect(() => deriveUtc8Daily([], { ...window, sinceMs }, now)).toThrowError('invalid_clock_window');
+  });
 });
 
 describe('daily history public transport seam', () => {

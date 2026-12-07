@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiResult } from '../../shared/api';
+import { actionFailurePresentation } from './common';
 import { deskCopy } from './support-desk-copy';
 import { plainSupportResult, supportRefusalKey } from './support-refusal';
 
@@ -77,6 +78,16 @@ describe('which sentence answers a support refusal', () => {
   it('leaves a refusal that is not from the support service alone', () => {
     const failure = fail({ message: 'Something else happened', code: 'INTERNAL' });
     expect(plainSupportResult(failure)).toBe(failure);
+  });
+
+  it('passes a success through untouched', () => {
+    const ok: ApiResult<number> = { ok: true, data: 1 };
+    expect(plainSupportResult(ok)).toBe(ok);
+  });
+
+  it('registers the sentence so it follows the interface language', () => {
+    const plain = plainSupportResult(fail({ message: 'support.already_rated', code: 'CONFLICT', status: 409 }));
+    expect(actionFailurePresentation(plain, 'en')).toEqual({ message: deskCopy.t('refuseAlreadyRated'), language: 'en' });
   });
 });
 

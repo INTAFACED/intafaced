@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill } from '../../../features/trade/venue-api';
-import { VENUE_FILLS_KEPT, collateralOf, dayResults } from './day-results';
+import { VENUE_FILLS_KEPT, collateralOf, dayResults, monthBy, weeksOf } from './day-results';
 
 const NOW = Date.parse('2026-12-04T12:00:00.000Z');
 const fill = (filledAt: string, over: Partial<VenueFill> = {}): VenueFill => ({
@@ -62,6 +62,12 @@ describe('day results', () => {
     expect(states(kept)).toEqual(['unknown', 'unknown', 'result', 'result']);
     expect(states(kept.slice(1))).toEqual(['none', 'result', 'result', 'result']);
     expect(dayResults(kept, '2026-11', 'USDC', NOW).every((one) => one.state === 'unknown')).toBe(true);
+  });
+
+  it('lays a month out in weeks from Monday, across a year', () => {
+    expect(weeksOf('2026-12')[0]).toEqual([null, '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
+    expect(weeksOf('2026-12').flat().filter(Boolean)).toHaveLength(31);
+    expect([monthBy('2026-12', 1), monthBy('2026-01', -1)]).toEqual(['2027-01', '2025-12']);
   });
 
   it('counts in the one asset the perpetuals settle in', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { depositHistory, depositTotal, type DepositItem } from './deposit-model';
+import { depositAssets, depositHistory, depositTotal, type DepositItem } from './deposit-model';
 
 const row = (over: Partial<DepositItem>): DepositItem => ({
   id: 'a',
@@ -9,6 +9,15 @@ const row = (over: Partial<DepositItem>): DepositItem => ({
   amount: '1',
   postedAt: '2026-10-01T00:00:00Z',
   ...over,
+});
+
+describe('deposit assets', () => {
+  it('lists held assets first and every asset once', () => {
+    expect(depositAssets(['USDT', 'BTC'], ['ETH', 'btc', 'ADA', ' '])).toEqual(['USDT', 'BTC', 'ADA', 'ETH']);
+  });
+  it('is empty when nothing is held or listed', () => {
+    expect(depositAssets([], [])).toEqual([]);
+  });
 });
 
 describe('deposit history', () => {

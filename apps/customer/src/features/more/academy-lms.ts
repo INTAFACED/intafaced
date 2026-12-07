@@ -328,7 +328,7 @@ export function parseVerifyCode(raw: string): { kind: 'code'; code: string } | {
 }
 
 /** A grant reference as it appears on a certificate: `cert:<account>:<certificate>`. */
-function parseVerifyReference(raw: string): { ok: true; certId: string } | { ok: false } {
+export function parseVerifyReference(raw: string): { ok: true; certId: string } | { ok: false } {
   const match = /^cert:([0-9a-f-]{36}):([a-z0-9][a-z0-9-]{0,63})$/i.exec(raw.trim());
   return match ? { ok: true, certId: match[2]! } : { ok: false };
 }

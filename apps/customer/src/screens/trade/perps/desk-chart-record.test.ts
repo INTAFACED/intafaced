@@ -103,6 +103,11 @@ describe("the perp desk chart's saved drawings", () => {
     const value = stored(withDrawings(withDrawings({}, 'BTC-PERP', DOC), 'BTC-PERP', EMPTY_DOC));
     expect(value.chart?.drawings).toEqual({});
   });
+
+  it('is refused by the door with a field the chart does not keep', () => {
+    const bad = { ...DOC, drawings: [{ ...DOC.drawings[0]!, colour: 'red' }] };
+    expect(deskSettingsValueSchema.safeParse({ chart: { drawings: { 'BTC-PERP': bad } } }).success).toBe(false);
+  });
 });
 
 // Issue 13043: the Charts room keeps a person's drawings on this device (its first chart, the workbench `/charts/:symbol`

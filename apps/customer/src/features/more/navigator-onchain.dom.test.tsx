@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { toFunctionSelector } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The Navigator's on-chain access (J-agents-19): every state of the panel, with the person's wallet, svc-protocol and
@@ -82,7 +83,7 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 };
 
 const { NavigatorOnChain, NAVIGATOR_DEFAULT_SELECTOR, keyStatus } = await import('./NavigatorOnChain');
-const { NavigatorTradeRefusalView, NavigatorCapLine } = await import('./NavigatorOrders');
+const { NavigatorOrderView, NavigatorTradeRefusalView, NavigatorCapLine } = await import('./NavigatorOrders');
 
 const binding = (over: object = {}) => ({
   id: '99999999-9999-4999-8999-999999999999',
@@ -214,7 +215,22 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('the Navigator’s default call', () => {
+  it('is the router’s swapExactIn selector', () => {
+    expect(NAVIGATOR_DEFAULT_SELECTOR).toBe(toFunctionSelector('swapExactIn(address,address,uint256,uint256,address)'));
+  });
+});
+
 describe('On-chain access: honest states before a grant', () => {
+  it('with no wallet connected, points to Wallet and offers no form', async () => {
+    wallet.status = 'disconnected';
+    wallet.address = null;
+    await mount();
+    expect(text()).toContain('Connect your wallet on the test network');
+    expect(region().querySelector('a')?.getAttribute('href')).toBe('/wallet');
+    expect(form()).toBeNull();
+  });
+
   it('on another network, says so and offers no form', async () => {
     wallet.chainId = 1;
     wallet.guard = { ok: false };
@@ -237,6 +253,17 @@ describe('On-chain access: honest states before a grant', () => {
     await mount();
     expect(region().querySelector('[data-not-connected="audit.external"]')).not.toBeNull();
     expect(text()).not.toContain('TESTNET');
+  });
+
+  it('with no smart account yet, says so and links to Wallet, Accounts', async () => {
+    protocol.predictAccount.mockResolvedValue({
+      ok: true,
+      data: { address: SMART, chainId: 84532, factory: ME, implementation: ME, deployed: false },
+    });
+    await mount();
+    expect(text()).toContain('no smart account on this network yet');
+    expect([...region().querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain('/wallet/accounts');
+    expect(form()).toBeNull();
   });
 
   it('labels the test network TESTNET and shows the default call, with no binding status before a grant', async () => {
@@ -398,7 +425,7 @@ describe('the binding, read from the chain', () => {
 });
 
 describe('The Navigator trading inside the cap you signed', () => {
-  const _order = {
+  const order = {
     id: '88888888-8888-4888-8888-888888888888',
     sessionId: '77777777-7777-4777-8777-777777777777',
     orderKey: 'agents:navigator:order:77777777-7777-4777-8777-777777777777:r-1',
@@ -427,6 +454,15 @@ describe('The Navigator trading inside the cap you signed', () => {
       validUntil: 2_000_000_000,
     },
   };
+  it('shows the order tagged by your assistant, its trade, its status and its hash, and asks nothing', async () => {
+    await act(async () => root.render(<NavigatorOrderView order={order} />));
+    const view = host.querySelector('section[aria-label="Order sent"]')!;
+    expect(view.querySelector('[data-placed-by="assistant"]')!.textContent).toBe('by your assistant');
+    expect(view.textContent).toContain('0.1 TESTWETH for at least 98 TESTB');
+    expect(view.textContent).toContain('Filled on the chain');
+    expect(view.textContent).toContain(order.txHash);
+    expect(view.textContent).not.toMatch(/approv/i);
+  });
   it('names the cap you signed above the cap, as a refusal, and says nothing was signed', async () => {
     const failure = { ok: false as const, code: 'FORBIDDEN', message: 'agents.navigator_trade_over_cap' };
     await act(async () => root.render(<NavigatorTradeRefusalView failure={failure as never} trading={trading} />));

@@ -46,7 +46,7 @@ export interface WhereAllocation {
 const SCALE: Amount = 10n ** 18n;
 
 /** The class of an asset outside its earn part, matching svc-bank's `allocation.rs` rule. */
-function classOf(asset: string, kinds: ReadonlyMap<string, string>): WhereAllocationClass {
+export function classOf(asset: string, kinds: ReadonlyMap<string, string>): WhereAllocationClass {
   const code = asset.toUpperCase();
   if (code === 'USDT' || code === 'USDC') return 'stablecoin';
   if (code === 'USD') return 'fiat';

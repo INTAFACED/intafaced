@@ -2,15 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { callAs, createApiClient } from '../../shared/api';
 import { ACADEMY_LEAVE_CERT_PATH } from '@intafaced/contracts/academy-leave-cert-path-procedures';
 import {
+  academyCodeOf,
+  academyRefusalKey,
+  academyRefusalText,
   enrolReceipt,
   enrolmentsFor,
   leaveReceipt,
+  missingProgrammes,
   readQuiz,
   readAttempts,
   readEnrolments,
   settleByReading,
   verifyCertificate,
 } from './academy-flows';
+import { academyLmsCopy } from './academy-lms-copy';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const code = '0123456789abcdef0123456789abcdef';
@@ -62,6 +67,8 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const ok = (data: unknown) => json(200, { result: { data } });
 /** A tRPC refusal as svc-academy's error formatter sends it: the Academy code rides in `data.cause.code`. */
+const refusal = (status: number, trpcCode: string, academyCode: string, message = academyCode) =>
+  json(status, { error: { message, code: -32000, data: { code: trpcCode, httpStatus: status, cause: { code: academyCode } } } });
 
 function harness(replies: Record<string, Reply[]>) {
   const calls: Call[] = [];
@@ -121,6 +128,19 @@ describe('assessment reads', () => {
     expect(first.ok && first.data.map((row) => row.score)).toEqual([3, 1]);
     expect((await readAttempts(api, slug)).ok).toBe(false);
   });
+
+  it('names its typed refusal when the lesson has no published assessment', async () => {
+    const { api } = harness({
+      'assessment.get': [
+        refusal(412, 'PRECONDITION_FAILED', 'academy.assessment_unpublished', `academy.assessment_unpublished slug=${slug}`),
+      ],
+    });
+    const result = await readQuiz(api, slug);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe('academy.assessment_unpublished');
+    expect(academyRefusalText(result, academyLmsCopy.t)).toBe('Academy has no scored assessment published for this lesson.');
+  });
 });
 
 describe('public certificate check', () => {
@@ -141,6 +161,42 @@ describe('public certificate check', () => {
     const { api } = harness({ certVerify: [ok({ ...found, status: 'pending' }), ok({ ...found, grantedAt: 'yesterday' })] });
     expect((await verifyCertificate(api, code)).ok).toBe(false);
     expect((await verifyCertificate(api, code)).ok).toBe(false);
+  });
+
+  it('will not send anything that is not a 32-character lowercase code', () => {
+    const { api } = harness({ certVerify: [ok(found)] });
+    expect(() => verifyCertificate(api, 'CERT:abc')).toThrow();
+    expect(() => verifyCertificate(api, code.toUpperCase())).toThrow();
+  });
+
+  it.each([
+    ['academy.cert_not_found', 404, 'NOT_FOUND', 'No certificate has this verification code. Check the code and try again.'],
+    [
+      'academy.certificate_unpublished',
+      412,
+      'PRECONDITION_FAILED',
+      'This certificate is on record, but its definition is no longer published, so Academy cannot describe it.',
+    ],
+    [
+      'academy.verify_rate_limited',
+      429,
+      'TOO_MANY_REQUESTS',
+      'Too many certificate checks came from your connection. Wait a moment, then check again.',
+    ],
+    [
+      'academy.verify_rate_unset',
+      412,
+      'PRECONDITION_FAILED',
+      'Academy has no limit set for certificate checks, so it refuses every check.',
+    ],
+    ['academy.verify_address_unset', 412, 'PRECONDITION_FAILED', 'Academy could not tell where this check came from, so it refuses it.'],
+  ])('words %s, whatever the status the gateway gave it', async (academyCode, status, trpcCode, words) => {
+    const { api } = harness({ certVerify: [refusal(status, trpcCode, academyCode)] });
+    const result = await verifyCertificate(api, code);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe(academyCode);
+    expect(academyRefusalText(result, academyLmsCopy.t)).toBe(words);
   });
 });
 
@@ -222,5 +278,81 @@ describe('enrolments', () => {
     expect(of('leaveCertPath')).toHaveLength(1);
     expect(of('leaveCertPath')[0]!.body).toEqual({ pathSlug: 'markets', clientRequestId: 'leave-1' });
     expect(of('myEnrollments')).toHaveLength(1);
+  });
+});
+
+describe('refusal wording', () => {
+  const failure = (code: string | undefined, message = 'x') => ({ code, message });
+
+  it('names each typed refusal and nothing else', () => {
+    expect(academyRefusalKey(failure('academy.enrollment_not_found'))).toBe('refEnrollmentNotFound');
+    expect(academyRefusalKey(failure('academy.cert_invalid'))).toBe('refProgrammeInvalid');
+    expect(academyRefusalKey(failure('academy.video_storage_unconfigured'))).toBe('refVideoStorageUnconfigured');
+    expect(academyRefusalKey(failure('academy.video_url_ttl_unset'))).toBe('refVideoUrlTtlUnset');
+    expect(academyRefusalKey(failure('academy.video_s3_region_unset'))).toBe('refVideoRegionUnset');
+    expect(academyRefusalKey(failure('academy.video_grant_required'))).toBe('refVideoGrantRequired');
+    expect(academyRefusalKey(failure('academy.video_not_found'))).toBe('refVideoNotFound');
+    expect(academyRefusalKey(failure('academy.sign_in_required'))).toBe('refSignInRequired');
+    expect(academyRefusalKey(failure('academy.curriculum_not_found'))).toBe('refCurriculumNotFound');
+    expect(academyRefusalKey(failure('edge.upstream_unavailable'))).toBeNull();
+    expect(academyRefusalKey(failure(undefined, 'The service could not be reached.'))).toBeNull();
+    expect(academyRefusalText(failure('PRECONDITION_FAILED'), academyLmsCopy.t)).toBeNull();
+  });
+
+  it('finds an Academy code named inside the message when the gateway sent a broad one', () => {
+    expect(academyCodeOf(failure('PRECONDITION_FAILED', 'academy.attempt_limit slug=x'))).toBe('academy.attempt_limit');
+    expect(academyCodeOf(failure('academy.cert_not_found'))).toBe('academy.cert_not_found');
+    expect(academyCodeOf(failure(undefined, 'plain words'))).toBeNull();
+  });
+
+  it('names the programmes a prerequisite refusal lists, in each language', () => {
+    const f = failure('academy.prerequisite_unmet', 'academy.prerequisite_unmet missing=foundations,markets');
+    expect(missingProgrammes(f.message)).toEqual(['foundations', 'markets']);
+    expect(academyRefusalText(f, academyLmsCopy.t)).toBe('Enrolling needs these programmes first: Foundations, Markets.');
+    expect(academyRefusalText(f, academyLmsCopy.forLocale('es').t)).toBe(
+      'Para inscribirte primero necesitas estos programas: Fundamentos, Mercados.',
+    );
+    expect(academyRefusalText(f, academyLmsCopy.forLocale('fr').t)).toBe(
+      'Pour vous inscrire, il faut d’abord ces programmes : Fondamentaux, Marchés.',
+    );
+    expect(academyRefusalText(failure('academy.prerequisite_unmet', 'academy.prerequisite_unmet'), academyLmsCopy.t)).toBe(
+      'Academy says a programme you have not joined is required first.',
+    );
+  });
+
+  it('words an assignment or quiz that needs an earlier one first, and a section not open yet (AC-release-access-01, 02)', () => {
+    const item = failure('academy.prerequisite_unmet', 'academy.prerequisite_unmet items=0f8fad5b-d9cb-469f-a165-70867728950e');
+    expect(academyRefusalText(item, academyLmsCopy.t)).toContain('needs an earlier assignment or quiz of the course first');
+    expect(academyRefusalText(failure('academy.not_released_yet', 'academy.not_released_yet opens=x'), academyLmsCopy.t)).toContain(
+      'it opens on a set date',
+    );
+  });
+
+  it('words every typed refusal in Spanish and French as well as English', () => {
+    const codes = [
+      'assessment_unpublished',
+      'pass_mark_unset',
+      'assessment_invalid',
+      'attempt_limit',
+      'attempt_cooldown',
+      'cert_not_found',
+      'certificate_unpublished',
+      'verify_rate_limited',
+      'verify_rate_unset',
+      'verify_address_unset',
+      'enrollment_not_found',
+      'cert_invalid',
+      'path_not_found',
+    ];
+    for (const locale of ['en', 'es', 'fr'] as const) {
+      const seen = new Set<string>();
+      for (const code of codes) {
+        const text = academyRefusalText(failure(`academy.${code}`), academyLmsCopy.forLocale(locale).t);
+        expect(text, `${locale} ${code}`).toBeTruthy();
+        expect(text).not.toMatch(/academy\.[a-z_]+/);
+        seen.add(text!);
+      }
+      expect(seen.size).toBeGreaterThanOrEqual(codes.length - 1);
+    }
   });
 });

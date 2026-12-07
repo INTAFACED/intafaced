@@ -52,6 +52,12 @@ describe('Calculator', () => {
     expect(value('Liquidation price')).toBe('3,670.12 USDC');
   });
 
+  it('shows the return on margin at two decimals', async () => {
+    // 40 on a margin of 156: 25.641025641025641025%.
+    const value = await calculate({ Size: '0.1', 'Entry price': '1560', 'Exit price': '1600', Leverage: '10' });
+    expect(value('Return on margin')).toBe('25.64%');
+  });
+
   it('waits for the venue’s rates before Calculate, and a rate read after Calculate is shown, never "not published"', async () => {
     const unread: VenueMarket = { ...ETH, takerFeeBps: { known: false } };
     const draw = (market: VenueMarket, reading: boolean) =>

@@ -26,7 +26,7 @@ vi.mock('../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 import { WithdrawForm } from './WithdrawForm';
-import { AddressTable, WithdrawalAddresses, readinessWords } from './WithdrawalAddresses';
+import { AddressBook, AddressTable, WithdrawalAddresses, readinessWords } from './WithdrawalAddresses';
 import { withdrawalCopy } from './withdrawal-copy';
 
 const ready = (...assets: Held['assets']): Resource<Held> => ({ status: 'ready', data: { assets, spaces: [], holdings: [] } });
@@ -146,6 +146,35 @@ const row = (over: Partial<Destination> = {}): Destination => ({
 });
 
 describe('Withdrawal addresses: the bank address book, and saving to it with a confirmation', () => {
+  it('draws the columns and an honest empty state when the book has no addresses', () => {
+    const html = renderToStaticMarkup(<WithdrawalAddresses />);
+    for (const column of ['Label', 'Type', 'Address', 'First saved', 'Cooling-off', 'Details']) expect(html).toContain(`>${column}</th>`);
+    expect(html).toContain('No saved addresses');
+    expect(html).toContain('You have no saved withdrawal addresses.');
+    expect(html).not.toContain('No saved addresses yet');
+    expect(html.toLowerCase()).not.toContain('coming soon');
+  });
+  it('offers the add form with the assets the bank lists, and a save button that is on', () => {
+    const html = renderToStaticMarkup(<WithdrawalAddresses />);
+    expect(html).toContain('Add an address');
+    expect(html).toMatch(/<option value="USDT"[^>]*>USDT<\/option>/);
+    expect(html).toContain('Choose an asset first');
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Save address<\/button>/);
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Save address<\/button>/);
+    expect(html).not.toContain('isn’t connected');
+  });
+  it('says plainly when no asset is open for withdrawals, and offers no form', () => {
+    networks = { status: 'ready', data: [] };
+    const html = renderToStaticMarkup(<WithdrawalAddresses />);
+    expect(html).toContain('No asset is open for withdrawals');
+    expect(html).not.toContain('>Save address<');
+  });
+  it('shows loading while the read is in flight, with no rows and no empty claim', () => {
+    book = { status: 'loading' };
+    const html = renderToStaticMarkup(<WithdrawalAddresses />);
+    expect(html).not.toContain('You have no saved withdrawal addresses.');
+    expect(html).not.toContain('<tr><td');
+  });
   it('lists the rows the read returned on the page', () => {
     book = { status: 'ready', data: [row()] };
     const html = renderToStaticMarkup(<WithdrawalAddresses />);
@@ -199,6 +228,28 @@ describe('Withdrawal addresses: the bank address book, and saving to it with a c
     expect(words.text).toContain('Test wallet is waiting for your approval, so nothing can be sent to it.');
     expect(words.text).toContain('Approve it on another device where you are signed in, or ask for an approval link by email and open it');
   });
+  it('shortens an address in its row (first six, last four) and keeps the full one under Details', () => {
+    const html = renderToStaticMarkup(<AddressTable rows={[row()]} now={NOW} />);
+    expect(html).toContain('Test wallet');
+    expect(html).toContain('Crypto wallet');
+    expect(html).toContain('0x5290…9EE7');
+    expect(html).toContain('<summary>Details</summary>');
+    expect(html).toContain(FULL);
+    expect(html).not.toContain('No saved addresses');
+  });
+  it('names a bank account, and says so when a row has no label', () => {
+    const html = renderToStaticMarkup(
+      <AddressTable rows={[row({ kind: 'bank', label: null, ref: 'DE89370400440532013000' })]} now={NOW} />,
+    );
+    expect(html).toContain('Bank account');
+    expect(html).toContain('No label');
+    expect(html).toContain('DE8937…3000');
+  });
+  it('says on an entry that the customer checked it is not a look-alike, and says nothing on any other', () => {
+    const checked = renderToStaticMarkup(<AddressTable rows={[row({ lookalikeConfirmedAt: '2026-10-17T12:00:00Z' })]} now={NOW} />);
+    expect(checked).toContain('You confirmed the look-alike warning');
+    expect(renderToStaticMarkup(<AddressTable rows={[row()]} now={NOW} />)).not.toContain('look-alike');
+  });
 
   it('states the cooling-off only from what the bank returned', () => {
     const ends = renderToStaticMarkup(<AddressTable rows={[row()]} now={NOW} />);
@@ -210,5 +261,29 @@ describe('Withdrawal addresses: the bank address book, and saving to it with a c
     );
     expect(unset).toContain('No cooling-off period is published');
     expect(unset).not.toMatch(/Ends |Ended |24/);
+  });
+  it('shows a refusal through the shared refusal words, never a raw code, and keeps the add form', () => {
+    book = {
+      status: 'failed',
+      failure: { ok: false, reason: 'error', status: 403, code: 'auth.forbidden', message: 'auth.forbidden' } as never,
+    };
+    const html = renderToStaticMarkup(<WithdrawalAddresses />);
+    expect(html).toContain('class="lt-refusal"');
+    expect(html).not.toContain('auth.forbidden</');
+    expect(html).not.toContain('You have no saved withdrawal addresses.');
+    expect(html).toContain('Add an address');
+  });
+  it('shows the service-unavailable answer in plain words when the read is not mounted', () => {
+    const html = renderToStaticMarkup(
+      <AddressBook
+        resource={{
+          status: 'failed',
+          failure: { ok: false, reason: 'not_mounted', status: 404, code: 'not_mounted', message: 'x' } as never,
+        }}
+        reload={() => undefined}
+      />,
+    );
+    expect(html).toContain('class="lt-refusal"');
+    expect(html).not.toContain('You have no saved withdrawal addresses.');
   });
 });

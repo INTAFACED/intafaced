@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../../data/types';
-import { deepSince, locateDate, olderBars, readDeepWindow, withHistory } from './history';
+import { deepSince, HISTORY_DEPTH, locateDate, olderBars, readDeepWindow, withHistory } from './history';
 
 // TEST bars, not market data.
 const M = 60_000;
 const bar = (t: number, c = '1'): Candle => ({ t, o: c, h: c, l: c, c, v: '1', filled: false });
 
 describe('chart history', () => {
+  it('asks for the deepest window the service serves: 720 buckets ending now', () => {
+    expect(deepSince('1m', 1000 * M + 5)).toBe((1000 - (HISTORY_DEPTH - 1)) * M);
+  });
+
   // The read goes out at 23:59:59 and the service counts from 00:00:00, so its window holds 721 buckets.
   it('asks once more from the new bucket when a boundary passed between picking since and the service reading it', async () => {
     const Q = 15 * M;

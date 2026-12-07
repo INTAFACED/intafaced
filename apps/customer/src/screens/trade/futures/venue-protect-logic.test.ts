@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROTECTION_FIELDS, closingSide, coverage, protectionClientId, sizeToClose, whereItRests } from './venue-protect-logic';
+import { PROTECTION_FIELDS, canonical, closingSide, coverage, protectionClientId, sizeToClose, whereItRests } from './venue-protect-logic';
 
 describe('whereItRests', () => {
   const both = ['mark', 'last'] as const;
@@ -49,6 +49,11 @@ describe('fields, sides and ids', () => {
   it('closes a long with a sell and a short with a buy', () => {
     expect(closingSide('long')).toBe('sell');
     expect(closingSide('short')).toBe('buy');
+  });
+  it('shows decimals canonically and keeps text that is not one', () => {
+    expect(canonical('1.50')).toBe('1.5');
+    expect(canonical(' 3100 ')).toBe('3100');
+    expect(canonical('x')).toBe('x');
   });
   it('mints a client id the door accepts, new per press', () => {
     const a = protectionClientId(1_700_000_000_000, 0);

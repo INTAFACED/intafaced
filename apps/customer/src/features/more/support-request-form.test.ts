@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SupportField, SupportForm } from '@intafaced/contracts/support-forms';
-import { formAnswers } from './SupportRequestForm';
+import { formAnswers, formReady } from './SupportRequestForm';
 
 const at = '2026-10-24T00:00:00.000Z';
 const fields: SupportField[] = [
@@ -49,5 +49,11 @@ describe('the request form of a request type (J-support-public-02 #3)', () => {
       system: 'ios',
       model: 'P7',
     });
+  });
+  it('is ready only when every shown required question is answered', () => {
+    expect(formReady(form, fields, { device: 'phone', system: 'ios' })).toBe(false);
+    expect(formReady(form, fields, { device: 'phone', system: 'ios', model: 'P7' })).toBe(true);
+    expect(formReady(form, fields, { device: 'computer', system: 'windows' })).toBe(true);
+    expect(formReady(form, fields, { device: 'computer', system: 'ios' })).toBe(false);
   });
 });

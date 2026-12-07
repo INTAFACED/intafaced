@@ -82,7 +82,7 @@ function amountOk(value: string) {
   return decimalSchema.safeParse(value.trim()).success && parseAmount(value.trim()) > 0n;
 }
 
-function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolean; onChoose: () => void }) {
+export function Method({ row, chosen, onChoose }: { row: AddMoneyOption; chosen: boolean; onChoose: () => void }) {
   const { t } = addMoneyCopy.useCopy();
   const quote = row.quote;
   // The partner's ramp gave no fee: the fee and the pay amount are "not known", never 0, and the way to pay is not offered.
@@ -157,7 +157,7 @@ function Answer({ outcome }: { outcome: AddMoneyRequest | Refusal }) {
   );
 }
 
-function Outcome({ request }: { request: AddMoneyRequest }) {
+export function Outcome({ request }: { request: AddMoneyRequest }) {
   const { t } = addMoneyCopy.useCopy();
   if (request.status === 'refused') {
     const expired = request.refusalCode === EXPIRED;

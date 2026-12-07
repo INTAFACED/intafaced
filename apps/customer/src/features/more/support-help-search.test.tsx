@@ -56,10 +56,48 @@ afterEach(() => {
 });
 
 describe('words carried to the support desk (J-support-public-01 #4)', () => {
+  it('runs the carried words, takes them off the address, and keeps them when the desk mounts again', async () => {
+    history.replaceState(null, '', '/support?q=passkey');
+    await mount();
+    expect(field().value).toBe('passkey');
+    expect(asked).toContainEqual({ q: 'passkey', limit: 50 });
+    expect(location.pathname + location.search).toBe('/support');
+    act(() => root.unmount());
+    await mount();
+    expect(field().value).toBe('passkey');
+  });
+
+  it("keeps the person's own later search, not the carried words", async () => {
+    history.replaceState(null, '', '/support?q=passkey');
+    await mount();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), 'withdraw');
+      field().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => host.querySelector<HTMLFormElement>('form')!.requestSubmit());
+    act(() => root.unmount());
+    await mount();
+    expect(field().value).toBe('withdraw');
+  });
+
+  it('lets newly carried words win over a kept search, and keeps the rest of the entry state', async () => {
+    history.replaceState({ router: 'kept', supportHelpSearch: { userId: 'user-1', q: 'withdraw' } }, '', '/support?q=passkey');
+    await mount();
+    expect(field().value).toBe('passkey');
+    expect(history.state).toEqual({ router: 'kept', supportHelpSearch: { userId: 'user-1', q: 'passkey' } });
+  });
+
   it("never shows another account's kept search", async () => {
     history.replaceState({ supportHelpSearch: { userId: 'user-1', q: 'withdraw' } }, '', '/support');
     who.userId = 'user-2';
     await mount();
     expect(field().value).toBe('');
+  });
+
+  it('starts empty on a fresh visit', async () => {
+    history.replaceState(null, '', '/support');
+    await mount();
+    expect(field().value).toBe('');
+    expect(asked).toContainEqual({ q: '', limit: 50 });
   });
 });

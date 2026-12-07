@@ -103,6 +103,11 @@ const envWith = (answer: Answer) => ({ api: { call: async () => answer } }) as u
 const signal = new AbortController().signal;
 
 describe('summaryFetcher', () => {
+  it('passes a good answer through', async () => {
+    const out = await summaryFetcher(envWith({ ok: true, data: summary() }))(signal);
+    expect(out.ok).toBe(true);
+  });
+
   it('marks an older bank (404 or 501) so the screen can use the fallback', async () => {
     for (const reason of ['not_mounted', 'not_supported']) {
       const out = await summaryFetcher(envWith({ ok: false, reason, message: 'x', status: 404 }))(signal);
@@ -157,6 +162,15 @@ describe('toHomePortfolio (Home shows the Money total)', () => {
       ['DOGE', '5'],
       ['ZED', '12'],
     ]);
+  });
+  it('says so when it had to use the fallback', () => {
+    const derived = valuePortfolio({
+      balances: { USDT: { free: '100', used: '0', total: '100' } },
+      markets: [],
+      tickers: {},
+      nowMs: 1,
+    });
+    expect(toHomePortfolio(fromDerived(derived)).source).toBe('derived');
   });
 });
 

@@ -16,6 +16,8 @@ import type { Candle } from '../../data/types';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const TOKENS = ['--lit-page', '--lit-text-2', '--lit-line', '--lit-line-strong', '--market-up', '--market-down', '--lit-text-1'];
+const UP = 'rgb(4, 4, 4)';
+const DOWN = 'rgb(5, 5, 5)';
 
 interface Series {
   kind: unknown;
@@ -131,6 +133,103 @@ async function draw(look: ChartLook, style: ChartStyle = 'candles', more: Partia
     await vi.dynamicImportSettled();
   });
 }
+const main = () => series[series.length - 1]!;
+const lastChart = () => chartApplied[chartApplied.length - 1]!;
+const lastMain = () => main().applied[main().applied.length - 1]!;
+const look = (patch: Partial<ChartLook>): ChartLook => ({ ...DEFAULT_CHART_LOOK, ...patch });
+
+describe('the full chart draws the account’s chart look', () => {
+  it('with the default look, draws as before and adds no line', async () => {
+    await draw(DEFAULT_CHART_LOOK);
+    expect(lastChart()).toMatchObject({
+      crosshair: { mode: 0 },
+      grid: { vertLines: { visible: true }, horzLines: { visible: true } },
+      timeScale: { rightBarStaysOnScroll: false },
+    });
+    expect(lastMain()).toMatchObject({
+      priceLineVisible: true,
+      lastValueVisible: true,
+      title: '',
+      upColor: UP,
+      downColor: DOWN,
+      wickVisible: true,
+    });
+    expect(main().lines).toEqual([]);
+  });
+
+  it.each([
+    ['horizontal gridlines only', { gridMode: 'horizontal' }, { grid: { vertLines: { visible: false }, horzLines: { visible: true } } }],
+    ['zoom to the right edge', { zoom: 'right' }, { timeScale: { rightBarStaysOnScroll: true } }],
+  ] as const)('%s reaches the chart', async (_name, patch, expected) => {
+    await draw(look(patch));
+    expect(lastChart()).toMatchObject(expected);
+  });
+
+  it.each([
+    ['the name beside the label, no price line', { mainName: true, mainPriceLine: false }, { title: 'BTC-USDC', priceLineVisible: false }],
+    ['no candle body, with its border', { candleBody: false, candleBorder: true }, { upColor: 'transparent', borderVisible: true }],
+    ['no wicks', { candleWick: false }, { wickVisible: false }],
+  ] as const)('%s reaches the main series', async (_name, patch, expected) => {
+    await draw(look(patch));
+    expect(lastMain()).toMatchObject(expected);
+  });
+
+  it('a line style takes the markers but no candle parts', async () => {
+    await draw(look({ mainPriceLabel: false, candleBody: false }), 'line');
+    expect(lastMain()).toMatchObject({ lastValueVisible: false });
+    expect(lastMain()).not.toHaveProperty('upColor');
+  });
+
+  it('high and low draw two labelled lines at the highest high and lowest low', async () => {
+    await draw(look({ highLow: true }));
+    expect(main().lines.map((line) => [line.price, line.title])).toEqual([
+      [60250.5, 'H'],
+      [57900, 'L'],
+    ]);
+    await draw(DEFAULT_CHART_LOOK);
+    expect(main().lines).toEqual([]);
+  });
+
+  // Prices fall down the screen: the fake series draws price p at y = 100000 - p.
+  it.each([
+    ['open', 58000],
+    ['high', 60100],
+    ['low', 57900],
+    ['close', 60030],
+    ['ohlc', 60030],
+  ] as const)(
+    'snapping to the %s sets the crosshair on the candle, never on a moving average nearer the pointer',
+    async (snapTo, price) => {
+      await draw(look({ snap: true, snapTo }));
+      expect(lastChart()).toMatchObject({ crosshair: { mode: 0 } });
+      const bar = { open: 58000, high: 60100, low: 57900, close: 60030 };
+      const average = { value: 59500 };
+      const over = (paneIndex: number) => ({
+        time: 3600,
+        point: { x: 10, y: 100_000 - 59_500 },
+        paneIndex,
+        seriesData: new Map<unknown, unknown>([
+          [{}, average],
+          [main(), bar],
+        ]),
+      });
+      for (const move of crosshairMoves) move(over(0));
+      expect(setCrosshair.mock.calls).toEqual([[price, 3600, main()]]);
+      setCrosshair.mockClear();
+      for (const move of crosshairMoves) move(over(1));
+      expect(setCrosshair, 'over the volume or an indicator pane it stays free').not.toHaveBeenCalled();
+      await draw(DEFAULT_CHART_LOOK);
+      for (const move of crosshairMoves) move(over(0));
+      expect(setCrosshair).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a line style snaps to its value', async () => {
+    await draw(look({ snap: true, snapTo: 'high' }), 'line');
+    for (const move of crosshairMoves) move({ time: 3600, seriesData: new Map([[main(), { value: 60030 }]]) });
+    expect(setCrosshair.mock.calls).toEqual([[60030, 3600, main()]]);
+  });
+});
 
 describe('with a comparison whose history is longer than the main market’s (#13381)', () => {
   it('Go to date centres the main market’s bar', async () => {

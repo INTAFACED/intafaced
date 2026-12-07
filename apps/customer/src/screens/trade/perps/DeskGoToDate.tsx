@@ -18,13 +18,13 @@ import type { Reach } from './older-candles';
 import { RdMark } from './redesign/icons';
 
 /** The date picked, as epoch ms, or null when the field is blank or not a date. A `datetime-local` value is the person's own clock time. */
-function pickedDate(raw: FormDataEntryValue | null): number | null {
+export function pickedDate(raw: FormDataEntryValue | null): number | null {
   const target = typeof raw === 'string' && raw !== '' ? new Date(raw).getTime() : NaN;
   return Number.isFinite(target) ? target : null;
 }
 
 /** The candle a date lands on among `bars` (oldest first): the one open at that moment, or null when the date is before them all. */
-function candleAt(bars: readonly Candle[], target: number): Candle | null {
+export function candleAt(bars: readonly Candle[], target: number): Candle | null {
   const spot = locateDate(bars, target, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY);
   return spot.kind === 'show' ? (bars[spot.index] ?? null) : null;
 }

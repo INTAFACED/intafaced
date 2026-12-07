@@ -8,7 +8,10 @@ import {
   categoryOf,
   channelState,
   deliveryWords,
+  isSixDigits,
   refusalKey,
+  registerNote,
+  sortDeliveries,
   verifyNote,
   type ChannelFacts,
 } from './prefs';
@@ -16,6 +19,18 @@ import {
 const facts = (over: Partial<ChannelFacts> = {}): ChannelFacts => ({ ready: true, muted: false, target: { verified: true }, ...over });
 
 describe('categoryOf', () => {
+  it('maps the kinds the notify service writes to a topic', () => {
+    expect(categoryOf('trade.fill')).toBe('trading');
+    expect(categoryOf('trade.order.terminal')).toBe('trading');
+    expect(categoryOf('trade.position.liquidated')).toBe('trading');
+    expect(categoryOf('p2p.escrow.locked')).toBe('p2p');
+    expect(categoryOf('identity.kyc.approved')).toBe('account');
+    expect(categoryOf('identity.rank.updated')).toBe('account');
+    expect(categoryOf('bank.margin_call')).toBe('money');
+    expect(categoryOf('token.stake.created')).toBe('token');
+    expect(categoryOf('agents.action.completed')).toBe('agents');
+  });
+
   it('gives a kind it has not seen no topic, and every topic is reachable', () => {
     expect(categoryOf('something.new')).toBeNull();
     expect(categoryOf('')).toBeNull();
@@ -71,6 +86,13 @@ describe('addresses', () => {
     expect(addressProblem('sms', '+0123456789')).toBe('invalidSms');
     expect(addressProblem('sms', '+123')).toBe('invalidSms');
   });
+
+  it('wants exactly six digits for a code', () => {
+    expect(isSixDigits('123456')).toBe(true);
+    expect(isSixDigits('12345')).toBe(false);
+    expect(isSixDigits('12345a')).toBe(false);
+    expect(isSixDigits('1234567')).toBe(false);
+  });
 });
 
 describe('refusals in plain words', () => {
@@ -90,9 +112,25 @@ describe('deliveries', () => {
     expect(deliveryWords({ channel: 'push', status: 'abandoned' })).toBe('deliveryAbandoned');
     expect(deliveryWords({ channel: 'email', status: 'pending' })).toBe('deliveryPending');
   });
+
+  it('lists the inbox first, then email, phone and text', () => {
+    const sorted = sortDeliveries([
+      { channel: 'sms' as const },
+      { channel: 'inapp' as const },
+      { channel: 'push' as const },
+      { channel: 'email' as const },
+    ]);
+    expect(sorted.map((row) => row.channel)).toEqual(['inapp', 'email', 'push', 'sms']);
+  });
 });
 
 describe('outcomes', () => {
+  it('reports what the service said when an address is registered', () => {
+    expect(registerNote('sent')).toBe('codeSent');
+    expect(registerNote('refused')).toBe('sendRefused');
+    expect(registerNote('failed')).toBe('sendFailed');
+  });
+
   it('treats a wrong, expired or used code as one answer, and a refusal as a limit', () => {
     expect(verifyNote({ verified: true, code: null })).toBe('verifiedNow');
     expect(verifyNote({ verified: false, code: null })).toBe('codeWrong');

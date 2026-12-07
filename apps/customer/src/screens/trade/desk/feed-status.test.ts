@@ -26,11 +26,21 @@ describe('data status per stream', () => {
     });
     expect(streamOf('book', ready(99_000), { ...base, stampedAt: 90_000, stampStaleMs: 15_000 }).state).toBe('ok');
   });
+  it('signed-out private streams are off, not a failure', () => {
+    const stream = streamOf('balances', { status: 'loading' }, { ...base, signedIn: false, privateRead: true });
+    expect(stream.state).toBe('off');
+    expect(overall([stream])).toBe('ok');
+  });
   it('one failed stream makes the whole chip a problem even when the others are fresh', () => {
     const streams = [
       streamOf('book', ready(99_500), base),
       streamOf('orders', { status: 'error', retry: () => undefined }, { ...base, signedIn: true, privateRead: true }),
     ];
     expect(overall(streams)).toBe('problem');
+  });
+  it('an old stream is delayed, and a problem outranks delayed', () => {
+    const old = streamOf('book', ready(10_000), base);
+    expect(overall([old])).toBe('delayed');
+    expect(overall([old, { id: 'ticker', state: 'down', ageSeconds: null }])).toBe('problem');
   });
 });

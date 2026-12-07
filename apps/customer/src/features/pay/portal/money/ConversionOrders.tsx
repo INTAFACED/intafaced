@@ -47,7 +47,7 @@ const TONE: Record<string, StatusTone> = {
   reversed: 'failed',
   expired: 'progress',
 };
-function ConversionChip({ status }: { status: string }) {
+export function ConversionChip({ status }: { status: string }) {
   const { t } = mc.useCopy();
   return status in TONE ? (
     <ToneChip tone={TONE[status]!} label={t(`cvStatus_${status}` as 'cvStatus_filled')} tip={t(`cvTip_${status}` as 'cvTip_filled')} />

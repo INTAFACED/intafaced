@@ -23,6 +23,10 @@ describe('mining pool reading', () => {
     expect(poolVerdict(health({ jobs: [] }))).toBe('configured_no_jobs');
     expect(poolVerdict(health())).toBe('configured');
   });
+  it('lets a customer read three steps and refuses the fourth', () => {
+    expect(MINING_STEPS.map((step) => step.id)).toEqual(['worker', 'shares', 'window', 'payout']);
+    expect(MINING_STEPS.map((step) => step.access)).toEqual(['refused', 'read', 'read', 'read']);
+  });
   it('reads the dependency a step needs without checking it', () => {
     const worker = MINING_STEPS[0]!,
       shares = MINING_STEPS[1]!,

@@ -91,6 +91,14 @@ describe('a guest link whose read fails (#13184)', () => {
     await unmount();
   });
 
+  it('with the service unreachable it says the same, with Try again', async () => {
+    answers = {};
+    const { host, unmount } = await open();
+    expect(host.querySelector('[data-testid="support-guest-refusal"]')?.textContent).toContain('Couldn’t load your request.');
+    expect(host.querySelector('[data-testid="support-guest-retry"]')).not.toBeNull();
+    await unmount();
+  });
+
   it('after a reply was sent, a failed reload never says nothing was sent', async () => {
     answers = { guestThread: { ok: true, data: THREAD }, guestReply: { ok: true, data: {} } };
     const { host, unmount } = await open();
@@ -119,6 +127,17 @@ async function sendReply(host: HTMLElement, words: string) {
 }
 
 describe('a closed guest request takes no reply, and a refused reply never says "Try again" (#13308)', () => {
+  it('a closed request shows no reply box, only the closed note', async () => {
+    answers = { guestThread: { ok: true, data: { ...THREAD, ticket: { ...THREAD.ticket, status: 'closed' } } } };
+    const { host, unmount } = await open();
+    expect(host.querySelector('form')).toBeNull();
+    expect(host.querySelector('textarea')).toBeNull();
+    expect(host.querySelector('[data-testid="support-guest-closed"]')?.textContent).toBe(
+      'This request is closed, so it cannot take replies. Start a new request if you need more help.',
+    );
+    await unmount();
+  });
+
   it('a request closed while the page was open says so, then shows the closed note in place of the box', async () => {
     answers = {
       guestThread: { ok: true, data: THREAD },
@@ -138,6 +157,21 @@ describe('a closed guest request takes no reply, and a refused reply never says 
     expect(note?.getAttribute('data-code')).toBe('support.comment.terminal');
     expect(host.textContent).not.toContain('Try again');
     expect(host.querySelector('form')).toBeNull();
+    await unmount();
+  });
+
+  it('a reply over the cap says the cap and to start a new request, never "Try again"', async () => {
+    answers = {
+      guestThread: { ok: true, data: THREAD },
+      guestReply: { ok: false, reason: 'error', code: 'CONFLICT', message: 'support.comment_cap_reached: this request holds as many' },
+    };
+    const { host, unmount } = await open();
+    await sendReply(host, 'TEST reply');
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="support-guest-reply-note"]')).not.toBeNull());
+    expect(host.querySelector('[data-testid="support-guest-reply-note"]')?.textContent).toContain(
+      'already holds as many of your replies as it can take',
+    );
+    expect(host.textContent).not.toContain('Try again');
     await unmount();
   });
 

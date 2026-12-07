@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MarketRow } from '../../../data';
-import { edgeFor, edges, fromAssets, planConvert, refinedQty, toAssets } from './convert-model';
+import { defaultPair, edgeFor, edges, fromAssets, planConvert, refinedQty, toAssets } from './convert-model';
 
 const market = (base: string, quote: string, overrides: Partial<MarketRow> = {}): MarketRow => ({
   symbol: `${base}/${quote}`,
@@ -34,6 +34,14 @@ describe('which swaps exist', () => {
     expect(edgeFor(all, 'USDT', 'ETH')).toMatchObject({ side: 'buy', market: { symbol: 'ETH/USDT' } });
     expect(edgeFor(all, 'ETH', 'USDT')).toMatchObject({ side: 'sell', market: { symbol: 'ETH/USDT' } });
     expect(edgeFor(all, 'ETH', 'USDC')).toMatchObject({ side: 'sell', market: { symbol: 'ETH/USDC' } });
+  });
+  it('starts from a link, else USDT to BTC', () => {
+    expect(defaultPair(all, { asset: 'ETH' })).toEqual({ from: 'USDT', to: 'ETH' });
+    expect(defaultPair(all, { from: 'ETH', to: 'USDC' })).toEqual({ from: 'ETH', to: 'USDC' });
+    expect(defaultPair(all, { from: 'BTC', to: 'ETH' })).toEqual({ from: 'USDT', to: 'BTC' });
+    expect(defaultPair(all, { from: 'BTC' })).toEqual({ from: 'BTC', to: 'USDT' });
+    expect(defaultPair(all, { asset: 'NOPE' })).toEqual({ from: 'USDT', to: 'BTC' });
+    expect(defaultPair([], {})).toBeNull();
   });
 });
 

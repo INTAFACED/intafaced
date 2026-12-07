@@ -49,6 +49,17 @@ describe('ResearchProvenance', () => {
       'This is the agent’s reading of the sources above, not an exchange record and not advice.',
     );
   });
+
+  it('keeps every part visible when a part is empty', () => {
+    const host = render(
+      <ResearchProvenance
+        provenance={{ ...PROVENANCE, assumptions: [], unsupported: [], uncertainty: { ...PROVENANCE.uncertainty, unsupportedCount: 0 } }}
+      />,
+    );
+    expect(terms(host)).toHaveLength(6);
+    expect(definition(host, 'Assumptions')).toBe('None');
+    expect(definition(host, 'Unsupported claims')).toBe('None: every sentence cites a source.');
+  });
 });
 
 describe('ResearchReply', () => {

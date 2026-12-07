@@ -80,6 +80,13 @@ async function open(pay: PersonalPayApi, status: Trade['status']) {
 const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === name)!;
 
 describe('P2P order review (J-p2p-01 #9)', () => {
+  it('says an open order cannot be reviewed yet and asks the service nothing', async () => {
+    const { pay, orderReviews } = payWith([{ mine: null, theirs: null }]);
+    const page = await open(pay, 'fiat_sent');
+    expect(page.textContent).toContain('Only a completed order can be reviewed.');
+    expect(orderReviews).not.toHaveBeenCalled();
+  });
+
   it('needs an explanation for a bad review, leaves it once, then shows it instead of the form', async () => {
     const left = review({ rating: 'bad', explanation: 'TEST paid late' });
     const { pay, leaveReview } = payWith([
@@ -115,5 +122,19 @@ describe('P2P order review (J-p2p-01 #9)', () => {
     expect(host.textContent).toContain('Reply: TEST thanks');
     expect(host.textContent).toContain('This review has a reply, so it stays as it was replied to.');
     expect(host.querySelector('form')).toBeNull();
+  });
+
+  it('shows the other side’s visible review of you, or says there is none', async () => {
+    const { pay } = payWith([{ mine: review({}), theirs: review({ authorId: SELLER, subjectId: BUYER, comment: 'TEST quick payer' }) }]);
+    await open(pay, 'released');
+    expect(host.textContent).toContain('Their review of you');
+    expect(host.textContent).toContain('TEST quick payer');
+    expect(host.querySelector('form[aria-label="Reply to their review"]')).not.toBeNull();
+    expect(button('Edit review')).toBeTruthy();
+    act(() => root?.unmount());
+    root = null;
+    const none = payWith([{ mine: review({}), theirs: null }]);
+    await open(none.pay, 'released');
+    expect(host.textContent).toContain('The other side has not reviewed you on this order.');
   });
 });

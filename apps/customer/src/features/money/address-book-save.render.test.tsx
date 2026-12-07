@@ -267,6 +267,18 @@ describe('checking the address before the confirmation (W-withdraw-03)', () => {
     expect(document.querySelector('input[name="withdraw-stepup-code"]')).not.toBeNull();
   });
 
+  it('puts a look-alike refusal on save in the customer’s words', async () => {
+    mint.mockResolvedValue({ ok: true, data: { accessToken: 'one-use', expiresAt: '2026-10-23T01:10:00Z' } });
+    mutate.mockResolvedValue({ ok: false, reason: 'error', message: 'This address starts and ends like', code: 'bank.address_lookalike' });
+    await mount();
+    await type('Label', 'Cold wallet');
+    await type('Asset', 'USDT');
+    await type('Address', GOOD);
+    await submit(addForm());
+    await confirmWithCode();
+    expect(document.body.textContent).toContain('This address looks like one you saved, so it was not saved.');
+  });
+
   it('refuses an address on the fraud list at the form, in words, before asking for a code (J-wallet-05 #2)', async () => {
     query.mockResolvedValue({ ok: true, data: { address: 'ok', lookalike: null, fraudListed: true } });
     await mount();
@@ -300,6 +312,43 @@ describe('checking the address before the confirmation (W-withdraw-03)', () => {
     expect(query.mock.calls[1]![2]).toEqual({ ref: GOOD, network: 'ethereum' });
     expect(addForm().querySelector('[role="alert"]')?.textContent).toContain('on our fraud list');
     expect(document.querySelector('input[name="withdraw-stepup-code"]')).toBeNull();
+  });
+
+  it('puts a fraud-list refusal on save in the customer’s words', async () => {
+    mint.mockResolvedValue({ ok: true, data: { accessToken: 'one-use', expiresAt: '2026-10-23T01:10:00Z' } });
+    mutate.mockResolvedValue({
+      ok: false,
+      reason: 'error',
+      message: 'This address is on the fraud list',
+      code: 'bank.destination_fraud_listed',
+    });
+    await mount();
+    await type('Label', 'Cold wallet');
+    await type('Asset', 'USDT');
+    await type('Address', GOOD);
+    await submit(addForm());
+    await confirmWithCode();
+    expect(document.body.textContent).toContain('This address is on our fraud list, so it can’t be saved. Nothing was saved.');
+    expect(reloads.book).toBe(0);
+  });
+
+  it.each([
+    ['bank.destination_sanctions_listed', 'This address is on the sanctions list, so it can’t be saved. Nothing was saved.'],
+    [
+      'bank.destination_sanctions_unset',
+      'No address can be saved: the sanctions list for withdrawal addresses isn’t set. Nothing was saved.',
+    ],
+  ])('puts the sanctions refusal %s on save in the customer’s words', async (code, words) => {
+    mint.mockResolvedValue({ ok: true, data: { accessToken: 'one-use', expiresAt: '2026-10-23T01:10:00Z' } });
+    mutate.mockResolvedValue({ ok: false, reason: 'error', message: 'The bank refused', code });
+    await mount();
+    await type('Label', 'Cold wallet');
+    await type('Asset', 'USDT');
+    await type('Address', GOOD);
+    await submit(addForm());
+    await confirmWithCode();
+    expect(document.body.textContent).toContain(words);
+    expect(reloads.book).toBe(0);
   });
 
   it('says a sanctioned address before it asks for a code, from the check', async () => {

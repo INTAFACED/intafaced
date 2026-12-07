@@ -11,6 +11,7 @@ import { applicationCopy } from './application-copy';
 import type { Answers, Application, Checklist, EntityType } from './application-api';
 import {
   ApplicationView,
+  fileProblem,
   peopleAnswers,
   peopleComplete,
   peopleFrom,
@@ -111,6 +112,19 @@ const html = (props: Partial<ApplicationViewProps> = {}) => {
 const t = applicationCopy.t;
 
 describe('starting the application', () => {
+  it('says plainly that no business type is open while none is published', () => {
+    const out = html({ types: ready([]), application: ready(null) });
+    expect(out).toContain('No business types are open for verification');
+    expect(out).not.toContain('Start the application');
+  });
+  it('offers only the published types, and the countries of the chosen one', () => {
+    const out = html({ application: ready(null) });
+    expect(out).toContain('Private company');
+    expect(out).toContain('Sole trader');
+    expect(out).not.toContain('Trust');
+    expect(out).toContain('<option value="GB">GB</option>');
+    expect(out).toContain('Start the application');
+  });
   it('shows a refusal, not an empty form, when a read fails', () => {
     const out = html({ types: failed('pay.kyb_application_unwired', 412, 'not_mounted') });
     expect(out).not.toContain('Start the application');
@@ -118,8 +132,25 @@ describe('starting the application', () => {
 });
 
 describe('a draft application', () => {
+  it('is Pending, lists what is still needed by name with the due date, and cannot be sent', () => {
+    const out = html();
+    expect(out).toContain('Pending');
+    expect(out).toContain('Still needed');
+    expect(out).toContain('People behind the business');
+    expect(out).toContain('Documents: Certificate of incorporation, Proof of address');
+    expect(out).toContain('Questions');
+    expect(out).toContain('Due by');
+    expect(out).toContain('2026-11-23T06:00:00.000Z');
+    expect(out).toContain('Send application for review');
+    expect(out).toContain('Change the legal entity type');
+  });
   it('says when no due date is published, rather than making one up', () => {
     expect(html({ application: ready(application({ dueAt: null })) })).toContain('No due date is set for applications.');
+  });
+  it('is Ready to send once nothing is missing', () => {
+    const out = html({ application: ready(application({ missing: [] })) });
+    expect(out).toContain('Ready to send');
+    expect(out).toContain('Nothing. Every part is done.');
   });
   it('asks a sole trader for different documents and people than a company', () => {
     const sole = html({
@@ -142,10 +173,41 @@ describe('a draft application', () => {
 });
 
 describe('documents', () => {
+  it('shows each row Needed, Pending, Verified or Invalid with the reason, and the published limits', () => {
+    const out = html({
+      checklist: ready(
+        checklist([
+          { key: 'certificate_of_incorporation', state: 'provided', rejectionReason: null, document: doc },
+          { key: 'proof_of_address', state: 'rejected', rejectionReason: 'TEST the scan is unreadable', document: doc },
+        ]),
+      ),
+    });
+    expect(out).toContain('Pending');
+    expect(out).toContain('Invalid');
+    expect(out).toContain('Reason: TEST the scan is unreadable');
+    expect(out).toContain('Files up to 5.0 MB. Accepted: PDF, PNG.');
+    expect(out).toContain('The automatic document check isn’t connected');
+    expect(out).toContain('Documents: Proof of address');
+    const verified = html({
+      checklist: ready(checklist([{ key: 'certificate_of_incorporation', state: 'accepted', rejectionReason: null, document: doc }])),
+    });
+    expect(verified).toContain('Verified');
+  });
   it('refuses to take a file while no upload rules are published', () => {
     const out = html({ checklist: ready(checklist(base.checklist.status === 'ready' ? base.checklist.data!.rows : [], null)) });
     expect(out).toContain('Document uploads aren’t open');
     expect(out).not.toContain('type="file"');
+  });
+  it('refuses a file over the limit or of a wrong kind before it is sent, naming the limit', () => {
+    expect(fileProblem({ size: 6 * 1024 * 1024, type: 'application/pdf' }, RULES, t)).toBe(
+      'This file is 6.0 MB. The limit is 5.0 MB. Choose a smaller file.',
+    );
+    expect(fileProblem({ size: RULES.maxBytes + 1, type: 'application/pdf' }, RULES, t)).toBe(
+      'This file is 5242881 B. The limit is 5242880 B. Choose a smaller file.',
+    );
+    expect(fileProblem({ size: 10, type: 'text/html' }, RULES, t)).toBe('This kind of file isn’t accepted. Accepted: PDF, PNG.');
+    expect(fileProblem({ size: 0, type: 'application/pdf' }, RULES, t)).toBe('This file is empty. Choose another.');
+    expect(fileProblem({ size: 10, type: 'IMAGE/PNG' }, RULES, t)).toBeNull();
   });
 });
 
@@ -167,6 +229,18 @@ describe('people', () => {
 });
 
 describe('a sent application', () => {
+  it('reads Sent for review, cannot be changed, and lists nothing as needed', () => {
+    const out = html({
+      application: ready(
+        application({ state: 'submitted', missing: [], submittedAt: '2026-10-25T06:00:00.000Z', kybRef: 'application:x' }),
+      ),
+    });
+    expect(out).toContain('Sent for review');
+    expect(out).toContain('INTAFACED is reviewing your application');
+    expect(out).not.toContain('Change the legal entity type');
+    expect(out).not.toContain('Send application for review');
+    expect(out).not.toContain('type="file"');
+  });
   it('names each unfinished part, with the documents by name', () => {
     const app = application();
     const rows = checklist([{ key: 'proof_of_address', state: 'missing', rejectionReason: null, document: null }]);
@@ -178,6 +252,12 @@ describe('a sent application', () => {
 describe('after the review', () => {
   const sent = application({ state: 'submitted', missing: [], submittedAt: '2026-10-25T06:00:00.000Z', kybRef: 'application:x' });
   const ref = `application:${sent.applicationId}`;
+  it('a turned-down application says so and offers a new one', () => {
+    const out = html({ application: ready(sent), kybStatus: 'rejected', kybRef: ref });
+    expect(out).toContain('Turned down');
+    expect(out).toContain('Start a new application');
+    expect(out).toContain('Start the application');
+  });
   it('while under review, a document marked Invalid takes a new file and nothing else does', () => {
     const rows = ready(
       checklist([
@@ -192,6 +272,25 @@ describe('after the review', () => {
     expect(out).not.toContain('Send application for review');
     const decided = html({ application: ready(sent), kybStatus: 'rejected', kybRef: ref, checklist: rows });
     expect(decided).not.toContain('Choose a file for Proof of address');
+  });
+  it('an approved application reads Approved and offers nothing to start', () => {
+    const out = html({ application: ready(sent), kybStatus: 'approved', kybRef: ref });
+    expect(out).toContain('Approved');
+    expect(out).not.toContain('Start the application');
+  });
+  it('a business verified or under review by reference is not asked to apply', () => {
+    for (const kybStatus of ['pending', 'approved'] as const) {
+      const out = html({ application: ready(null), kybStatus, kybRef: 'TEST-REF' });
+      expect(out).toContain('no application is needed');
+      expect(out).not.toContain('Start the application');
+    }
+  });
+  it('a type that is no longer published can still be changed to one that is', () => {
+    const out = html({ application: ready(application({ entityType: 'trust' })) });
+    expect(out).toContain('<option value="private_company" selected="">');
+    const button = /<button[^>]*>Change type<\/button>/.exec(out)?.[0] ?? '';
+    expect(button).not.toBe('');
+    expect(button).not.toContain(' disabled=""');
   });
 });
 

@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { addDrawing, EMPTY_DOC, makeDrawing, parseDoc, patchDrawing, removeDrawing, shiftPoints, type DrawingDoc } from './model';
+import {
+  addDrawing,
+  allowedOnPane,
+  PANE_KINDS,
+  SIZE_DEFAULT,
+  barIndexAt,
+  EMPTY_DOC,
+  groupDrawings,
+  isVisible,
+  makeDrawing,
+  nearestIndex,
+  parseDoc,
+  patchDrawing,
+  removeDrawing,
+  setHiddenAll,
+  shiftPoints,
+  type DrawingDoc,
+} from './model';
+import { commit, redo, startHistory, undo, UNDO_DEPTH } from './history';
 import { drawingsKey, readDoc, writeDoc } from './store';
 
 // TEST fixtures: bar times are epoch seconds of the bar open, one bar per 60 seconds.
@@ -22,6 +40,12 @@ describe('adding drawings', () => {
     const full = { ...EMPTY_DOC, drawings: [trend('a', [1, '1'], [2, '2'])] };
     expect(addDrawing(full, trend('b', [3, '1'], [4, '2']), { ...LIMITS, drawingCap: 1 })).toEqual({ refused: 'cap-reached' });
   });
+
+  it('refuses two identical points as degenerate, and three collinear pitchfork points', () => {
+    expect(addDrawing(EMPTY_DOC, trend('t', [5, '10'], [5, '10']), LIMITS)).toEqual({ refused: 'degenerate' });
+    const fork = makeDrawing('f', 'pitchfork', [at(0, '100'), at(10, '110'), at(20, '120')]);
+    expect(addDrawing(EMPTY_DOC, fork, LIMITS)).toEqual({ refused: 'collinear' });
+  });
 });
 
 describe('moving by a delta', () => {
@@ -38,8 +62,25 @@ describe('moving by a delta', () => {
     expect(shiftPoints([at(5, '1.00')], bars, -10, '0.00', '0.01')).toBe('outside-bars');
   });
 
+  it('refuses a point that has no bar on this interval (outside the loaded range)', () => {
+    expect(shiftPoints([{ time: bars[0]! - 60, price: '1.00' }], bars, 1, '0.00', '0.01')).toBe('outside-bars');
+  });
+
+  it('maps a stored time to the nearest loaded bar only inside the range', () => {
+    expect(barIndexAt(bars, bars[40]! + 20)).toBe(40);
+    expect(barIndexAt(bars, bars[0]! - 1)).toBeNull();
+    expect(barIndexAt(bars, bars[199]! + 1)).toBeNull();
+    expect(barIndexAt([], 5)).toBeNull();
+  });
+
   it('refuses a blank price delta', () => {
     expect(shiftPoints([at(1, '1')], bars, 1, '', '0.01')).toBe('bad-price');
+  });
+
+  it('finds the nearest loaded bar for a time', () => {
+    expect(nearestIndex(bars, bars[30]! + 20)).toBe(30);
+    expect(nearestIndex(bars, bars[30]! + 40)).toBe(31);
+    expect(nearestIndex(bars, 0)).toBe(0);
   });
 });
 
@@ -53,6 +94,49 @@ describe('lock, hide, groups and removal', () => {
     expect(patchDrawing(locked.doc, 't1', { points: [at(3, '3'), at(4, '4')] })).toEqual({ refused: 'locked' });
     expect(removeDrawing(locked.doc, 't1')).toEqual({ refused: 'locked' });
     expect('doc' in patchDrawing(locked.doc, 't1', { locked: false })).toBe(true);
+  });
+
+  it('hides a group together and keeps its members', () => {
+    const grouped = groupDrawings(base, ['t1'], { id: 'g1', name: 'Group 1', hidden: false });
+    expect('doc' in grouped).toBe(true);
+    if (!('doc' in grouped)) return;
+    const hidden = { ...grouped.doc, groups: grouped.doc.groups.map((g) => ({ ...g, hidden: true })) };
+    expect(isVisible(hidden, hidden.drawings[0]!)).toBe(false);
+    expect(hidden.drawings).toHaveLength(1);
+  });
+
+  it('hides all without deleting anything', () => {
+    const hiddenAll = setHiddenAll(base, true);
+    expect(isVisible(hiddenAll, hiddenAll.drawings[0]!)).toBe(false);
+    expect(hiddenAll.drawings).toHaveLength(1);
+  });
+});
+
+describe('undo and redo', () => {
+  const one: DrawingDoc = { ...EMPTY_DOC, drawings: [trend('t1', [100, '65000.00'], [120, '65100.50'])] };
+  it('brings a deleted line back with its original points', () => {
+    let h = startHistory(one);
+    const deleted = removeDrawing(h.present, 't1');
+    expect('doc' in deleted).toBe(true);
+    if (!('doc' in deleted)) return;
+    h = commit(h, deleted.doc);
+    expect(h.present.drawings).toHaveLength(0);
+    h = undo(h);
+    expect(h.present.drawings[0]!.points).toEqual([at(100, '65000.00'), at(120, '65100.50')]);
+    h = redo(h);
+    expect(h.present.drawings).toHaveLength(0);
+  });
+
+  it('keeps at most the UI depth of steps', () => {
+    let h = startHistory(0);
+    for (let i = 1; i <= UNDO_DEPTH + 10; i += 1) h = commit(h, i);
+    expect(h.past).toHaveLength(UNDO_DEPTH);
+    expect(h.present).toBe(UNDO_DEPTH + 10);
+  });
+
+  it('ignores a commit of the same document', () => {
+    const h = startHistory(one);
+    expect(commit(h, one)).toBe(h);
   });
 });
 
@@ -117,6 +201,26 @@ describe('device storage', () => {
 
 describe('text size and colour, and drawings on an indicator pane', () => {
   const at = [{ time: 60, price: '55.10' }];
+
+  it('a text takes the size and colour picked, and an unknown size falls back to the default', () => {
+    const picked = makeDrawing('t1', 'text', at, { text: 'Support', size: 24, tone: 'up' });
+    expect(picked).toMatchObject({ kind: 'text', text: 'Support', size: 24, tone: 'up' });
+    expect(makeDrawing('t2', 'text', at, { size: 13 }).size).toBe(SIZE_DEFAULT);
+    expect(makeDrawing('t3', 'text', at).tone).toBe('text');
+    // Only a text takes a picked colour: a line keeps its tool's own tone.
+    expect(makeDrawing('l1', 'horizontal', at, { tone: 'down' }).tone).toBe('accent');
+  });
+
+  it('lines and text may go on an indicator pane; the price tools stay on the price pane', () => {
+    expect(PANE_KINDS).toEqual(['horizontal', 'ray', 'vertical', 'cross', 'trend', 'info', 'text']);
+    for (const kind of PANE_KINDS) expect(allowedOnPane(kind, 1)).toBe(true);
+    for (const kind of ['fib', 'long', 'short', 'measure', 'rectangle', 'brush', 'pattern'] as const) {
+      expect(allowedOnPane(kind, 1)).toBe(false);
+      expect(allowedOnPane(kind, 0)).toBe(true);
+    }
+    expect(makeDrawing('h1', 'horizontal', at, { pane: 2 }).pane).toBe(2);
+    expect('pane' in makeDrawing('h0', 'horizontal', at, { pane: 0 })).toBe(false);
+  });
 
   it('a stored drawing keeps its pane and size, and one on a pane its kind may not use is dropped', () => {
     const line = makeDrawing('h1', 'horizontal', at, { pane: 1 });

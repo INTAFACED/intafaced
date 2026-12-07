@@ -90,6 +90,13 @@ describe('useLiveBook', () => {
     vi.useRealTimers();
   });
 
+  it('opens no socket when symbol is null and returns empty', async () => {
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(Probe, { symbol: null })));
+    expect(sockets).toHaveLength(0);
+    expect(latest).toEqual({ status: 'empty' });
+  });
+
   it('reports unknown_market as refused, trading halts as refused, and reconnects on close', async () => {
     root = createRoot(host);
     await act(async () => root!.render(createElement(Probe, { symbol: 'NOPE-PERP' })));

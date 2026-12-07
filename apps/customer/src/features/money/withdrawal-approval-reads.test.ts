@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createApiClient } from '../../shared/api';
-import { createApprovalReads } from './withdrawal-approval-reads';
+import { createApprovalReads, requestedApproval } from './withdrawal-approval-reads';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const other = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -28,6 +28,13 @@ const request = {
 const wire = (data: unknown) => new Response(JSON.stringify({ result: { data } }));
 
 describe('withdrawal approval reads', () => {
+  it('admits only one UUID requestId, lower-casing a canonical one', () => {
+    expect(requestedApproval('')).toEqual({ ok: true, id: null });
+    expect(requestedApproval('?requestId=' + id.toUpperCase())).toEqual({ ok: true, id });
+    for (const search of ['?requestId=', '?requestId=1', `?requestId=${id}&requestId=${id}`])
+      expect(requestedApproval(search)).toEqual({ ok: false });
+  });
+
   it('lists with an explicit bounded GET on the published procedure', async () => {
     const urls: string[] = [];
     const api = createApiClient({

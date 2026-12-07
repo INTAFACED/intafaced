@@ -31,7 +31,16 @@ describe('hyperliquidFileRun', () => {
     }
   });
 
+  it('runs on the simulator with its own wallet until the first recording exists', () => {
+    expect(hyperliquidFileRun('J-x-venue', { env: {}, recorded: never })).toEqual({ kind: 'on', key: null, trader: null });
+  });
+
   it('refuses a recording name that is not a plain file name', () => {
     expect(() => hyperliquidFileRun('../x', { env: {}, recorded: never })).toThrow(/letters, digits/);
+  });
+
+  it('finds the recording on disk by its name', () => {
+    expect(hyperliquidFileRun('order-btc-perp', { env: {} }).kind).toBe('hl-recorded');
+    expect(hyperliquidFileRun('no-such-recording', { env: {} }).kind).toBe('on');
   });
 });

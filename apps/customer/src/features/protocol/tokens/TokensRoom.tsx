@@ -22,9 +22,9 @@ import { readWindow, saveWindow, TOKEN_WINDOWS, type TokenWindow } from './stora
 export type TokensTab = 'trending' | 'top' | 'new' | 'brief' | 'stablecoins' | 'leaderboard' | 'stocks';
 const TABS: readonly TokensTab[] = ['trending', 'top', 'new', 'brief', 'stablecoins', 'leaderboard', 'stocks'];
 /** The owner-published stablecoin list is blank, so the screener refuses with this code (D-portfolio-wallet-06). */
-const STABLECOINS_UNSET = 'indexer.stablecoins_unset';
+export const STABLECOINS_UNSET = 'indexer.stablecoins_unset';
 /** A tokenized stock is listed only with a recorded licence hash; with none recorded the screener names the `licence` blocker. */
-const STOCKS_BLOCKER = 'licence';
+export const STOCKS_BLOCKER = 'licence';
 
 type ListTab = 'trending' | 'top' | 'new';
 
@@ -34,14 +34,14 @@ function useProtocol() {
 }
 
 /** Decimal strings compared without a `number` (the app's own decimal helper); an unreadable one sorts as equal. */
-const compareDecimal = (a: string, b: string): number => compareDecimals(a, b) ?? 0;
+export const compareDecimal = (a: string, b: string): number => compareDecimals(a, b) ?? 0;
 
 /**
  * The rows a tab shows, in its order. Trending ranks by growth over the window, so a token with no price (and so no
  * growth) is not ranked there; Top traded ranks by volume over the window; New listings by when the first pool was made.
  * The search narrows any of them by name, symbol or address.
  */
-function rowsFor(tab: ListTab, rows: readonly TokenListRow[], query: string): TokenListRow[] {
+export function rowsFor(tab: ListTab, rows: readonly TokenListRow[], query: string): TokenListRow[] {
   const needle = query.trim().toLowerCase();
   const found = needle
     ? rows.filter((row) => [row.token.name, row.token.symbol, row.token.address].some((field) => field.toLowerCase().includes(needle)))

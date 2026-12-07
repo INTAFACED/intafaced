@@ -45,6 +45,10 @@ describe('blank inputs refuse and never take a default', () => {
     });
   });
 
+  it('a stochastic with a blank %K period refuses the same way', () => {
+    expect(run(study('stochastic', { k: '' }), context([bar(0, '1', '1', '1')]))).toMatchObject({ reason: 'enterPeriod' });
+  });
+
   it('a blank rating weight gives a rating with its counts but no score', () => {
     const bars = Array.from({ length: 210 }, (_, i) => bar(i * MIN, '5', '5', '5'));
     const result = run(study('rating'), context(bars));
@@ -112,6 +116,16 @@ describe('volume and VWAP say so when a market has no volume', () => {
   });
 });
 
+describe('RSI needs more bars than its period', () => {
+  it('says it needs period + 1 bars', () => {
+    expect(run(study('rsi'), context(Array.from({ length: 14 }, (_, i) => bar(i * MIN, '2', '1', String(1 + (i % 2))))))).toEqual({
+      status: 'refused',
+      reason: 'needsBars',
+      params: { count: '15' },
+    });
+  });
+});
+
 describe('the tape: volume delta and the profile', () => {
   const bars = [bar(0, '2', '1', '1.5'), bar(MIN, '2', '1', '1.5'), bar(2 * MIN, '2', '1', '1.5')];
   const prints: Print[] = [
@@ -167,6 +181,11 @@ describe('higher-timeframe and levels', () => {
   it('a higher-timeframe study on an interval that is not coarser than the chart refuses', () => {
     const s = study('htf-sma', { interval: '1m', period: '2' });
     expect(run(s, context([bar(0, '1', '1', '1')]))).toEqual({ status: 'refused', reason: 'htfNotCoarser', params: { interval: '1m' } });
+  });
+
+  it('a higher-timeframe study waits for its bars', () => {
+    const s = study('htf-sma', { interval: '1h', period: '2' });
+    expect(run(s, context([bar(0, '1', '1', '1')]))).toEqual({ status: 'loading' });
   });
 
   it('pivot points need a daily or finer interval', () => {
@@ -281,6 +300,14 @@ describe('the chart as drawn: percent mode, replay, the covered bars and the wei
     const whole = run(study('volume-profile', { bins: '2' }), context(bars, { tape: ready(prints) }));
     if (whole.status !== 'ready') throw new Error('expected a profile');
     expect(whole.facts.find((f) => f.name === 'Public trades read')?.text).toBe('2');
+  });
+
+  it('in a replay with no trades before the cut the profile says the trades do not reach the bars', () => {
+    const bars = [bar(0, '2', '1', '1.5'), bar(MIN, '2', '1', '1.5')];
+    const later: Print[] = [{ t: 5 * MIN, side: 'buy', amount: '1', price: '1.5' }];
+    expect(run(study('volume-profile', { bins: '2' }), context(bars, { tape: ready(later), replayEnd: 2 * MIN }))).toMatchObject({
+      reason: 'tapeWindow',
+    });
   });
 
   it('bars covered by the trades count every bar from the first whole bucket on, with or without a print', () => {

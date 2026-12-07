@@ -359,7 +359,7 @@ export function AllowedIps({
   );
 }
 
-function Recipe() {
+export function Recipe() {
   const { t } = c.useCopy();
   const [lang, setLang] = useState<SnippetLanguage>('typescript');
   return (

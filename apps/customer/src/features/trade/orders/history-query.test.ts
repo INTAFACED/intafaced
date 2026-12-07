@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { appendPage, dayStart, NO_PARAMS, readParams, toQuery } from './history-query';
+import { appendPage, dayStart, NO_PARAMS, readParams, toQuery, writeParams } from './history-query';
 
 describe('order history address', () => {
+  it('reads and writes the filters, leaving the defaults out', () => {
+    const params = readParams('?side=buy&status=canceled&from=2026-10-01&to=2026-10-02&size=50');
+    expect(params).toEqual({ side: 'buy', status: 'canceled', type: '', from: '2026-10-01', to: '2026-10-02', size: 50 });
+    expect(writeParams(params)).toBe('?side=buy&status=canceled&from=2026-10-01&to=2026-10-02&size=50');
+    expect(writeParams(NO_PARAMS)).toBe('');
+    expect(readParams('?size=7').size).toBe(20);
+  });
+
   it('keeps a mistyped side or state as written, so the service refuses it', () => {
     const outcome = toQuery(readParams('?side=bye&status=gone'));
     expect(outcome).toEqual({ ok: true, query: { limit: 20, side: 'bye', status: 'gone' } });

@@ -33,12 +33,31 @@ const render = () =>
       <AlertsPage />
     </SessionProvider>,
   );
+const ready = (used: number, max: number | null) => ({ status: 'ready', quota: { kind: 'price', used, max } });
 
 beforeEach(() => {
   reads.quota = { status: 'loading' };
 });
 
 describe('alert quota on the page', () => {
+  it('shows how many are in use and leaves the form on while there is room', () => {
+    reads.quota = ready(3, 10);
+    const page = render();
+    expect(page).toContain('3 of 10 price alerts in use.');
+    expect(page).not.toContain('Switched off: you are at your limit');
+  });
+  it('says so, and switches the form off with the reason, at the cap', () => {
+    reads.quota = ready(10, 10);
+    const page = render();
+    expect(page).toContain('You are at the limit. Cancel or delete an alert to make room.');
+    expect(page).toContain('Switched off: you are at your limit of price alerts.');
+  });
+  it('says the cap is not set, and switches the form off with the reason', () => {
+    reads.quota = ready(0, null);
+    const page = render();
+    expect(page).toContain('has not been set on this platform, so new alerts cannot be saved.');
+    expect(page).toContain('Switched off: the number of price alerts you can hold has not been set on this platform.');
+  });
   it('blocks nothing and shows no count when the quota could not be read', () => {
     reads.quota = { status: 'failed' };
     const page = render();

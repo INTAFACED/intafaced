@@ -43,6 +43,16 @@ const card: WorkItem = {
   link: '/bank/cards',
   reasonCode: 'card.frozen_by_owner',
 };
+const loan: WorkItem = {
+  id: 'loan_payment_due:l1',
+  kind: 'loan_payment_due',
+  source: 'bank',
+  severity: 'action',
+  titleKey: 'bank.loan.payment_due',
+  link: '/bank/loans',
+  dueAt: '2026-11-01T00:00:00Z',
+  amount: { value: '12.50', asset: 'USDT' },
+};
 const payout: WorkItem = {
   id: 'payout_waiting:p1',
   kind: 'payout_waiting',
@@ -86,6 +96,36 @@ describe('Home work list (HM-dashboard-03)', () => {
       code: 'ops.home_config_denied',
     });
     expect(workList({ state: 'loading' }, sources)).toEqual({ state: 'loading' });
+  });
+
+  it('waits for every owner rather than showing a list that reshuffles', () => {
+    expect(workList(config(), all(ready(verify), { state: 'loading' }, ready()))).toEqual({ state: 'loading' });
+  });
+
+  it('keeps the owners’ order while the owner has not set one, and says so', () => {
+    const list = workList(config(), all(ready(verify), ready(card, loan), ready(payout)));
+    expect(list).toMatchObject({ state: 'ready', ordered: false, more: 0, missing: [] });
+    expect(list.state === 'ready' && list.items.map((item) => item.id)).toEqual([verify.id, card.id, loan.id, payout.id]);
+  });
+
+  it('follows the owner’s order by kind, keeps each owner’s order within a kind, and puts unlisted kinds last', () => {
+    const list = workList(
+      config({ workListOrder: ['payout_waiting', 'loan_payment_due', 'verification'] }),
+      all(ready(verify), ready(card, loan), ready(payout)),
+    );
+    expect(list.state === 'ready' && list.items.map((item) => item.kind)).toEqual([
+      'payout_waiting',
+      'loan_payment_due',
+      'verification',
+      'card_frozen',
+    ]);
+    expect(list).toMatchObject({ ordered: true });
+  });
+
+  it('shows at most the owner’s cap and counts the rest', () => {
+    const list = workList(config({ workListCap: 2 }), all(ready(verify), ready(card, loan), ready(payout)));
+    expect(list).toMatchObject({ state: 'ready', more: 2 });
+    expect(list.state === 'ready' && list.items).toHaveLength(2);
   });
 
   it('names every owner that has not answered, so an empty list never claims nothing needs the person', () => {
@@ -151,12 +191,28 @@ describe('what "Needs you" shows, as the inbox on Home reads it', () => {
     expect(shownInNeedsYou(notice('identity.security.new_device', NOTICE_KEY), null)).toBe(false);
   });
 
+  it('carries only the items it shows: one past the cap is not carried', () => {
+    const shown = needsYouShown(workList(config({ workListCap: 1 }), all(ready(verify, device), ready(), ready())));
+    expect(shown).toEqual({ settled: true, noticeKeys: new Set() });
+  });
+
   it('draws two new-device sign-ins as one row, the newest, and still carries both notices (#10315)', () => {
     const older: WorkItem = { ...device, id: 'new_device:factor-changed:u1:1' };
     const list = workList(config(), all(ready(verify, device, older), ready(card), ready()));
     if (list.state !== 'ready') throw new Error(list.state);
     expect(rowsShown(list.items).map((item) => item.id)).toEqual([verify.id, device.id, card.id]);
     expect(needsYouShown(list).noticeKeys).toEqual(new Set([NOTICE_KEY, 'factor-changed:u1:1']));
+  });
+
+  it('is unsettled while it loads, and settled but carrying nothing once refused', () => {
+    expect(needsYouShown(workList({ state: 'loading' }, all(ready(), ready(), ready())))).toEqual({
+      settled: false,
+      noticeKeys: new Set(),
+    });
+    expect(needsYouShown(workList({ state: 'unwired' }, all(ready(device), ready(), ready())))).toEqual({
+      settled: true,
+      noticeKeys: new Set(),
+    });
   });
 });
 

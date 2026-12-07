@@ -35,6 +35,11 @@ describe('perp desk order defaults', () => {
     const value: DeskSettingsValue = { orders: { perpetual: { timeInForce: 'IOC' } }, chart: { mode: 'line' } };
     expect(roundTrip(withoutOrderDefaults(value))).toEqual({ chart: { mode: 'line' } });
   });
+
+  it('the account refuses a time in force outside the venue’s list and an unknown field', () => {
+    expect(deskSettingsValueSchema.safeParse({ orders: { perpetual: { timeInForce: 'GTD' } } }).success).toBe(false);
+    expect(deskSettingsValueSchema.safeParse({ orders: { perpetual: { timeInForce: 'IOC', session: 'x' } } }).success).toBe(false);
+  });
 });
 
 describe('the ticket’s time in force for a limit order', () => {

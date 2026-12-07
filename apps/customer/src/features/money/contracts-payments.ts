@@ -107,6 +107,10 @@ const rulesViewSchema = z.object({
   moneyRules: z.object({ state: z.literal('not_set'), code: z.string() }),
 });
 export type RulesView = z.infer<typeof rulesViewSchema>;
+export const rulesWrites = {
+  setReminder: reminderRuleSchema,
+  createMoneyRule: z.never(),
+};
 /** svc-bank `bank.cashOut.*` (J-bank-03): cash out to a linked bank account, with what stands in the way. */
 const cashOutQuoteSchema = z.object({
   assetId: z.string(),

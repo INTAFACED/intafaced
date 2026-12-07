@@ -34,7 +34,7 @@ function useAttemptHistory(slug: string) {
 }
 
 /** The lesson's own self-check questions: study prompts from the lesson text. Nothing here is sent or scored. */
-function StudyQuestions({ prompts }: { prompts: readonly string[] }) {
+export function StudyQuestions({ prompts }: { prompts: readonly string[] }) {
   const { t } = copy.useCopy();
   if (prompts.length === 0) return null;
   return (
@@ -51,7 +51,7 @@ function StudyQuestions({ prompts }: { prompts: readonly string[] }) {
 }
 
 /** Attempt history: newest first, as Academy lists it, numbered from the first attempt. */
-function AttemptHistory({ history, onRetry }: { history: History; onRetry: () => void }) {
+export function AttemptHistory({ history, onRetry }: { history: History; onRetry: () => void }) {
   const { t } = copy.useCopy();
   const { language } = usePreferences();
   return (
@@ -100,7 +100,7 @@ function PassChip({ pass, label }: { pass: boolean; label: string }) {
 }
 
 /** Seconds as m:ss, the way a quiz clock reads. */
-function clock(seconds: number): string {
+export function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }

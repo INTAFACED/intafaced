@@ -56,6 +56,13 @@ describe('Save to library with a blank sizing rule', () => {
     expect(call).not.toHaveBeenCalled();
   });
 
+  it('names every blank signal-rule input in the builder order', async () => {
+    call.mockClear();
+    const host = await press({ ...complete, modules: { ...complete.modules!, symbol: '', sizing: { kind: 'quantity', value: ' ' } } });
+    expect(host.querySelector('[data-testid="quant-save-state"]')?.textContent).toContain('Still blank: Symbol, Size.');
+    expect(call).not.toHaveBeenCalled();
+  });
+
   it('with every input filled, the same press sends the save', async () => {
     call.mockClear();
     await press(complete);

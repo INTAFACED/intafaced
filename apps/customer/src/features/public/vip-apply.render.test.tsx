@@ -5,7 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../shared/api';
 import type { Loadable } from '../../data/types';
 import { VipApplyView } from './VipApply';
-import { toBase64, vipApplicationsSchema, vipRequestId, type VipApplication, type VipApplications } from './vip-application';
+import {
+  sizeName,
+  toBase64,
+  typeName,
+  vipApplicationsSchema,
+  vipRequestId,
+  type VipApplication,
+  type VipApplications,
+} from './vip-application';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -55,6 +63,13 @@ describe('VIP application', () => {
     expect(text('[data-vip=not-open]')).toBe('Applications are not open: no accepted proof file is published.');
     expect(host.querySelector('form')).toBeNull();
     expect(text('[data-vip=none]')).toBe('You have not applied.');
+  });
+
+  it('names the accepted files and the largest size, and offers the form', () => {
+    view(ready({ rules: RULES, closed: null, applications: [] }));
+    expect(text('[data-vip=rules]')).toBe('Accepted files: PDF, PNG, up to 512 KB.');
+    expect(host.querySelector('input[type=file]')?.getAttribute('accept')).toBe('application/pdf,image/png');
+    expect(host.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled).toBe(true);
   });
 
   it('a pending application hides the form and is listed waiting for review', () => {
@@ -120,6 +135,14 @@ describe('VIP application', () => {
 });
 
 describe('VIP application helpers', () => {
+  it('names types and sizes as a person reads them, never rounding up past the limit', () => {
+    expect(typeName('application/pdf')).toBe('PDF');
+    expect(typeName('image/webp')).toBe('image/webp');
+    expect(sizeName(5 * 1024 * 1024)).toBe('5 MB');
+    expect(sizeName(1024 * 1024 - 1)).toBe('1023.9 KB');
+    expect(sizeName(10)).toBe('10 bytes');
+  });
+
   it('encodes canonical base64 across slices', () => {
     const bytes = new Uint8Array(0x8000 * 2 + 3).map((_, i) => i % 251);
     expect(toBase64(bytes)).toBe(Buffer.from(bytes).toString('base64'));

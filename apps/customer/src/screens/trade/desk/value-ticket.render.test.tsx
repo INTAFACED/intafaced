@@ -166,6 +166,18 @@ describe('the spot ticket sized in dollars', () => {
     await vi.waitFor(() => expect(document.querySelector('[data-line="amount"]')?.textContent).toBe('0.00033 PURR'));
   });
 
+  it('choosing USDC puts the cursor in Total, and the field that follows is a figure with no tab stop', async () => {
+    await ticket({ sizeUnit: 'base' });
+    const figure = (name: string) => field(name).closest('[data-figure]') !== null;
+    expect([figure('Amount'), figure('Total')]).toEqual([false, true]);
+    const usdc = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-unit"] button')].find((b) => b.textContent === 'USDC')!;
+    await act(async () => usdc.click());
+    expect(document.activeElement).toBe(field('Total'));
+    expect(field('Total').readOnly).toBe(false);
+    expect([figure('Amount'), figure('Total')]).toEqual([true, false]);
+    expect(field('Amount').tabIndex).toBe(-1);
+  });
+
   it('says what the order comes to after rounding: 15 at 4.6 in whole coins is 3, which is 13.8', async () => {
     const fine = market;
     market = { ...market, lotSize: '1' };

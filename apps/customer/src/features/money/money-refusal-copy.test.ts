@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { moneyRefusalWords, REFUSAL_CHECKED_WRITES, REFUSED_BEFORE_POSTING, settleRefusal } from './money-refusal-copy';
+import {
+  moneyRefusalCopy,
+  moneyRefusalWords,
+  REFUSAL_CHECKED_WRITES,
+  REFUSED_BEFORE_POSTING,
+  settleRefusal,
+  withPlainRefusal,
+} from './money-refusal-copy';
 import { editedRequestChanged } from './components';
 import type { ApiResult } from '../../shared/api';
 
@@ -12,6 +19,31 @@ const failure = (status: number | undefined, code: string | undefined, reason: '
 });
 
 describe('words for the bank’s typed refusals', () => {
+  it('has a sentence in every language for every code it covers', () => {
+    expect(REFUSED_BEFORE_POSTING.size).toBeGreaterThan(40);
+    for (const locale of ['en', 'es', 'fr'] as const) {
+      expect(moneyRefusalCopy.coverage(locale).missing, locale).toEqual([]);
+      for (const code of REFUSED_BEFORE_POSTING) expect(moneyRefusalWords(code, locale), `${locale} ${code}`).toBeTruthy();
+    }
+    // The other languages are real translations, not the English sentence repeated.
+    expect(moneyRefusalWords('bank.cards_disabled', 'es')).not.toBe(moneyRefusalWords('bank.cards_disabled', 'en'));
+    expect(moneyRefusalWords('bank.cards_disabled', 'fr')).not.toBe(moneyRefusalWords('bank.cards_disabled', 'en'));
+  });
+  it('never shows a raw code, or a promise about later, in any language', () => {
+    for (const locale of ['en', 'es', 'fr'] as const)
+      for (const code of REFUSED_BEFORE_POSTING) {
+        const words = moneyRefusalWords(code, locale)!;
+        expect(words, `${locale} ${code}`).not.toMatch(/\b[a-z]+\.[a-z0-9]+_[a-z0-9_]+\b/);
+        expect(words, `${locale} ${code}`).not.toMatch(/\byet\b|coming soon|for now|pas encore|aún no|todavía no/i);
+        expect(words.trim().length).toBeGreaterThan(10);
+      }
+  });
+  it('reads the code case-insensitively and gives nothing for a code it does not know', () => {
+    expect(moneyRefusalWords('BANK.BUSINESS_DIRECTORY_UNSET')).toContain('People lookup');
+    expect(moneyRefusalWords('bank.something_new')).toBeNull();
+    expect(moneyRefusalWords(undefined)).toBeNull();
+    expect(moneyRefusalWords('')).toBeNull();
+  });
   it('covers the refusals of cards, team, payroll, lookups and transfer notes', () => {
     for (const code of [
       'bank.card_limit_exceeded',
@@ -135,6 +167,17 @@ describe('reading a refusal that has come back', () => {
       'transfers.updateSchedule',
     ]);
   });
+  it('reads a duplicate space name as changing nothing, with a way out', () => {
+    const settled = settleRefusal(
+      { ok: false, reason: 'error', status: 409, code: 'bank.space_name_taken', message: 'bank.space_name_taken' },
+      'spaces.create',
+    );
+    expect(settled.refusedFirst).toBe(true);
+    expect(settled.outcome).toMatchObject({
+      reason: 'error',
+      message: expect.stringMatching(/Pick another name\. Nothing was changed\.$/),
+    });
+  });
   it('reads a shared pot refusal as changing nothing, and a viewer’s refused transfer as sending nothing', () => {
     for (const code of [
       'bank.joint_unset',
@@ -154,6 +197,20 @@ describe('reading a refusal that has come back', () => {
     );
     expect(viewer.refusedFirst).toBe(true);
     expect(viewer.outcome).toMatchObject({ reason: 'error', message: expect.stringContaining('Nothing was sent.') });
+  });
+  it('a refused freeze of a pot’s card says why in the pot’s words, and that nothing changed', () => {
+    const viewer = settleRefusal(
+      { ok: false, reason: 'error', status: 403, code: 'bank.space_forbidden', message: 'bank.space_forbidden' },
+      'sharedPots.freezeCard',
+    );
+    expect(viewer.refusedFirst).toBe(true);
+    expect(viewer.outcome).toMatchObject({
+      message: 'You can see this shared pot, but only its owner and contributors can freeze its card. Nothing was changed.',
+    });
+    expect(moneyRefusalWords('bank.card_not_found', 'en', 'sharedPots.freezeCard')).toBe(
+      'No card is linked to this pot any more. Nothing was changed.',
+    );
+    expect(moneyRefusalWords('bank.shared_pot_invalid', 'en', 'sharedPots.linkCard')).toMatch(/^This pot already has a linked card/);
   });
   it('reads a standing-order edit refusal as changing nothing, a stale revision included', () => {
     for (const code of [
@@ -224,6 +281,13 @@ describe('reading a refusal that has come back', () => {
     const change = settleRefusal(failure(400, 'bank.card_not_found'), 'cards.setLimits');
     expect(change.refusedFirst).toBe(true);
   });
+  it('says a payroll over the limit must stay below it, not that a second person must decide', () => {
+    const settled = settleRefusal(failure(400, 'bank.business_self_approve'), 'business.runPayroll');
+    expect(settled.refusedFirst).toBe(true);
+    expect((settled.outcome as { message: string }).message).toContain('must stay below the approval limit');
+    const approval = failure(400, 'bank.business_self_approve');
+    expect(settleRefusal(approval, 'business.approve').outcome).toBe(approval);
+  });
   it('leaves an unknown outcome unconfirmed: no status, no code, an unknown code or a lost ledger answer', () => {
     for (const bad of [
       failure(undefined, 'bank.card_limit_exceeded'),
@@ -235,6 +299,17 @@ describe('reading a refusal that has come back', () => {
       expect(settled.refusedFirst).toBe(false);
       expect(settled.outcome).toBe(bad);
     }
+  });
+  it('passes a success straight through', () => {
+    const ok: ApiResult<unknown> = { ok: true, data: { id: 'x' } };
+    expect(settleRefusal(ok, 'cards.setLimits')).toEqual({ outcome: ok, refusedFirst: false });
+  });
+  it('puts plain words on a failed read without touching one it has no words for', () => {
+    expect(withPlainRefusal({ code: 'bank.business_directory_unset', message: 'operator text' }).message).toContain(
+      'People lookup is not set up',
+    );
+    const other = { code: 'x.y', message: 'keep me' };
+    expect(withPlainRefusal(other)).toBe(other);
   });
 });
 

@@ -24,7 +24,7 @@ export function InformationRequests({ portal, merchantId, role }: { portal: Port
   return <OwnersRequests portal={portal} merchantId={merchantId} />;
 }
 
-function OwnerOnlyRequests() {
+export function OwnerOnlyRequests() {
   const { t } = requestsCopy.useCopy();
   return (
     <Section title={t('title')} description={t('body')}>

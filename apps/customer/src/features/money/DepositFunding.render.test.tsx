@@ -86,6 +86,18 @@ describe('deposit address panel', () => {
     expect(address).not.toHaveBeenCalled();
   });
 
+  it('names the decimal places the bank reports for the asset once a network is chosen, and none when it reports none', async () => {
+    const withPrecision = { status: 'ready', data: { assets: [{ ...catalogue.assets[0]!, precision: 6 }] } } as const;
+    const facts = () =>
+      Object.fromEntries([...host.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
+    await mount(<DepositAddressPanel asset="USDT" catalogue={withPrecision as never} networkId="ethereum" />);
+    expect(facts()).toMatchObject({ 'Minimum deposit': '10 USDT', 'Decimal places': '6' });
+    await act(async () => root!.render(<DepositAddressPanel asset="USDT" catalogue={withPrecision as never} networkId="" />));
+    expect(facts()).not.toHaveProperty('Decimal places');
+    await act(async () => root!.render(<DepositAddressPanel asset="USDT" catalogue={ready as never} networkId="ethereum" />));
+    expect(facts()).not.toHaveProperty('Decimal places');
+  });
+
   it('with no network chosen asks for one first and requests nothing', async () => {
     await mount(<DepositAddressPanel asset="USDT" catalogue={ready as never} networkId="" />);
     expect(host.textContent).toContain('Choose an asset and a network');
@@ -151,7 +163,7 @@ describe('deposit address panel', () => {
 });
 
 describe('deposit network picker', () => {
-  it('lists the published networks with none chosen, and is off with the reason when none are published (kept as a needed money test, project-state decision PR #4536)', async () => {
+  it('lists the published networks with none chosen, and is off with the reason when none are published', async () => {
     await mount(
       <DepositNetworkPicker asset="USDT" catalogue={ready as never} networkId="" onNetwork={() => undefined} reload={() => undefined} />,
     );
@@ -180,6 +192,22 @@ describe('deposit network picker', () => {
     const options = [...host.querySelector('select')!.options];
     expect(options.filter((o) => o.dataset.halted === 'true').map((o) => o.value)).toEqual(['base']);
     expect(options.filter((o) => o.value && o.dataset.halted === undefined).map((o) => o.value)).toEqual(['ethereum', 'tron']);
+  });
+
+  it('with custody unset keeps the old blocker reason and offers no retry; a failed read offers one', async () => {
+    await mount(
+      <DepositNetworkPicker asset="USDT" catalogue={unset as never} networkId="" onNetwork={() => undefined} reload={() => undefined} />,
+    );
+    expect(host.textContent).toContain('crypto custody');
+    expect(button('Try again')).toBeUndefined();
+    const failed = { status: 'failed', failure: { ok: false, reason: 'unreachable', message: 'x' } };
+    await act(async () =>
+      root!.render(
+        <DepositNetworkPicker asset="USDT" catalogue={failed as never} networkId="" onNetwork={() => undefined} reload={() => undefined} />,
+      ),
+    );
+    expect(host.textContent).toContain('We could not load the networks');
+    expect(button('Try again')).toBeDefined();
   });
 
   it('a pair the supported asset list does not allow is listed switched off with that reason, and no address is asked for', async () => {
@@ -240,5 +268,21 @@ describe('deposit network picker', () => {
     expect(readFundingNotices).toHaveBeenCalledWith(expect.anything(), 'USDT', 'tron', expect.anything());
     expect(host.querySelector(`[data-testid="funding-incident-${incident.id}"]`)!.textContent).toContain('Incident on USDT on Tron');
     expect(host.querySelector('[data-testid="deposit-halted"]')).not.toBeNull();
+  });
+
+  it('a pair outside the registry’s spelling carries no notice, so none is asked for', async () => {
+    const odd = { status: 'ready', data: { assets: [{ assetId: 'usdt.e', networks: catalogue.assets[0]!.networks }] } };
+    await mount(<DepositAddressPanel asset="usdt.e" catalogue={odd as never} networkId="ethereum" />);
+    expect(readFundingNotices).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="funding-notices"]')!.getAttribute('data-state')).toBe('none');
+  });
+
+  it('an unreadable supported asset list is named in the picker, with a retry', async () => {
+    const failed = { status: 'failed', failure: { ok: false, reason: 'error', message: 'x', code: 'bank.asset_registry_unavailable' } };
+    await mount(
+      <DepositNetworkPicker asset="USDT" catalogue={failed as never} networkId="" onNetwork={() => undefined} reload={() => undefined} />,
+    );
+    expect(host.textContent).toContain('The list of supported assets and networks could not be read');
+    expect(host.querySelector('select')!.disabled).toBe(true);
   });
 });

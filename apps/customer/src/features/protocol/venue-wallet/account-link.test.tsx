@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { VenueConnection, VenueMadeWallet } from './venue-wallet-api';
 import { AccountLinkNote, accountLinkOf } from './AccountLink';
+import { NetworkSwitch } from './NetworkSwitch';
 import { venueWalletCopy } from './venue-wallet-copy';
 
 /**
@@ -40,5 +41,48 @@ describe('a browser wallet and the account (the grant needs the account’s reco
     // Another wallet's verdict says nothing about this one: its own record decides.
     expect(accountLinkOf([conn({})], ADDRESS, NOW, { address: '0x' + 'cd'.repeat(20), status: 'disconnected' })).toBe('live');
     expect(accountLinkOf([], ADDRESS, NOW, { address: '0x' + 'cd'.repeat(20), status: 'live' })).toBe('none');
+  });
+
+  it('a wallet connected in the browser only is told to connect it to the account, with the one link to do it', () => {
+    const html = renderToStaticMarkup(<AccountLinkNote link="none" href="/wallet/venue" t={t} />);
+    expect(html).toContain('Connected in this browser only');
+    expect(html).toContain('href="/wallet/venue"');
+    expect(html).toContain('Connect to my account');
+    const expired = renderToStaticMarkup(<AccountLinkNote link="expired" href="/wallet/venue" t={t} />);
+    expect(expired).toContain('href="/wallet/venue"');
+    expect(expired).toContain('Sign again');
+    const live = renderToStaticMarkup(<AccountLinkNote link="live" href="/wallet/venue" t={t} />);
+    expect(live).toContain('Connected to your account');
+    expect(live).not.toContain('href="/wallet/venue"');
+    // The room is not in this build: the note still says what is missing, with no dead link.
+    expect(renderToStaticMarkup(<AccountLinkNote link="none" href={null} t={t} />)).not.toContain('href=');
+  });
+});
+
+describe('/wallet/venue on another network (the room switches the wallet itself)', () => {
+  it('a wallet on another network gets a Switch network button in the room; on the right one, nothing', () => {
+    let switched = 0;
+    const wrong = renderToStaticMarkup(
+      <NetworkSwitch
+        guard={{ ok: false, code: 'chain_mismatch', configured: 84532, observed: 421614 }}
+        problem={null}
+        onSwitch={() => switched++}
+        t={t}
+      />,
+    );
+    expect(wrong).toContain('Switch network');
+    expect(wrong).toContain('data-venue-network="chain_mismatch"');
+    expect(renderToStaticMarkup(<NetworkSwitch guard={{ ok: true }} problem={null} onSwitch={() => undefined} t={t} />)).toBe('');
+    expect(renderToStaticMarkup(<NetworkSwitch guard={null} problem={null} onSwitch={() => undefined} t={t} />)).toBe('');
+    const failed = renderToStaticMarkup(
+      <NetworkSwitch
+        guard={{ ok: false, code: 'chain_mismatch', configured: 84532, observed: 421614 }}
+        problem="did not switch"
+        onSwitch={() => undefined}
+        t={t}
+      />,
+    );
+    expect(failed).toContain('did not switch');
+    expect(switched).toBe(0);
   });
 });

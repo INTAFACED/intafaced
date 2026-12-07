@@ -6,8 +6,10 @@ vi.mock('../../../../../shared/preferences', async (original) => {
 });
 import { actorName } from '../account/actors';
 import type { ActivityItem } from '../account/schemas';
-import { list, noop, plain } from '../account/testing';
+import { failed, list, noop, plain } from '../account/testing';
+import { parsePortalRoute } from '../../routes';
 import type { ListFilters } from '../../ui/FilterRow';
+import { actionWords, activityHref } from './model';
 import { ActivityView } from './Activity';
 
 const item = (patch: Partial<ActivityItem>): ActivityItem => ({
@@ -69,6 +71,9 @@ const base = {
 const html = (extra: Partial<Parameters<typeof ActivityView>[0]> = {}) => renderToString(<ActivityView {...base} {...extra} />);
 
 describe('activity', () => {
+  it('is routed', () => {
+    expect(parsePortalRoute('/pay/activity')).toEqual({ room: 'activity' });
+  });
   it('shows names for people, "You" for yourself and "INTAFACED" for operators, never a founder identity or a raw id', () => {
     const out = html();
     expect(out).toContain('You');
@@ -96,5 +101,42 @@ describe('activity', () => {
     expect(out).toContain('Verification: Approved');
     expect(out).toContain('Payout requested');
     expect(out).toContain('Payout requests show when they were asked for and where they stand now.');
+  });
+  it('names a payout approval by what was done and where it stands now, in the Approvals page words', () => {
+    const used = item({ id: 'a9', action: 'payout_consumed', objectType: 'approval', objectId: 'ap9', detail: { status: 'consumed' } });
+    const out = html({ state: list([used, rows[3]!]) });
+    expect(out).toContain('Status now: Used');
+    expect(out).toContain('Status now: Waiting');
+    expect(out).not.toContain('Consumed');
+  });
+  it('links every row to the page for the thing that changed', () => {
+    const out = html();
+    expect(out).toContain('href="/pay/payments/pay-1"');
+    expect(out).toContain('href="/pay/team"');
+    expect(out).toContain('href="/pay/compliance"');
+    expect(out).toContain('href="/pay/approvals"');
+    expect(activityHref({ objectType: 'dispute', objectId: 'd 1', action: 'responded' })).toBe('/pay/disputes/d%201');
+    expect(activityHref({ objectType: 'webhook', objectId: 'w1', action: 'endpoint_active' })).toBe('/pay/developer/webhooks/w1');
+    expect(activityHref({ objectType: 'webhook', objectId: 'w1', action: 'delivery_failed' })).toBe('/pay/developer/deliveries');
+    expect(activityHref({ objectType: 'export', objectId: 'e1', action: 'export_ready' })).toBe('/pay/reports/exports');
+  });
+  it('turns actions into words', () => {
+    expect(actionWords('export', 'export_ready')).toBe('Ready');
+    expect(actionWords('approval', 'payout_pending')).toBe('Pending');
+    expect(actionWords('dispute', 'evidence_added')).toBe('Evidence added');
+  });
+  it('has filters by type, who, date and search, and an honest count', () => {
+    const out = html({ state: { status: 'ready', items: rows, hasMore: true, more: 'idle' } });
+    expect(out).toContain('role="search"');
+    expect(out).toContain('Everything');
+    expect(out).toContain('Anyone');
+    expect(out).toContain('4 shown');
+    expect(out).toContain('finds one exact');
+  });
+  it('has loading, empty and failure states', () => {
+    expect(html({ state: { status: 'loading' } })).toContain('aria-busy="true"');
+    expect(html({ state: list([]) })).toContain('No activity yet');
+    const bad = failed('pay.merchant_ops_unavailable', 503, 'unreachable');
+    expect(html({ state: { status: 'failed', failure: bad.status === 'failed' ? bad.failure : (null as never) } })).toContain('Try again');
   });
 });

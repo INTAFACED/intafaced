@@ -120,6 +120,11 @@ describe('exitFeeLines', () => {
     feeAsset: 'USDT',
   });
 
+  it('is empty without exit-leg fees, so a plain order shows no exit rows', () => {
+    expect(exitFeeLines({ exitFees: null })).toEqual([]);
+    expect(exitFeeLines({})).toEqual([]);
+  });
+
   it('lists the take-profit as maker and the stop-loss as taker, with the service’s own figures', () => {
     expect(
       exitFeeLines({ exitFees: { side: 'sell', takeProfit: leg('maker', 1, '0.0011'), stopLoss: leg('taker', 2, '0.0018') } }),

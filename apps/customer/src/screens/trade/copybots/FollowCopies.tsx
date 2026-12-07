@@ -256,7 +256,7 @@ const SKIP_WORDS: Record<string, string> = {
   refused: 'The copy was refused',
 };
 /** The words for a skip reason id; an id this screen does not know reads as a plain refusal, never as the id. */
-const skipWords = (reason: string) => SKIP_WORDS[reason] ?? 'The copy was refused';
+export const skipWords = (reason: string) => SKIP_WORDS[reason] ?? 'The copy was refused';
 
 /** Leader trades this follow did not copy, newest first, each with its reason in words (CB-copy-11). */
 export function SkippedCopies({ follow, api }: { follow: Follow; api: RoomApi }) {

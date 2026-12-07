@@ -40,7 +40,7 @@ export interface FuturesParams {
   readonly kind: string;
 }
 
-function readFuturesParams(search: string): FuturesParams {
+export function readFuturesParams(search: string): FuturesParams {
   const params = new URLSearchParams(search);
   const view = params.get('view');
   return {
@@ -52,7 +52,7 @@ function readFuturesParams(search: string): FuturesParams {
   };
 }
 
-function writeFuturesParams(params: FuturesParams): string {
+export function writeFuturesParams(params: FuturesParams): string {
   const out = new URLSearchParams({ product: 'futures' });
   if (params.view !== 'open') out.set('view', params.view);
   for (const key of ['symbol', 'origin', 'label', 'kind'] as const) if (params[key] !== '') out.set(key, params[key]);

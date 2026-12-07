@@ -28,10 +28,10 @@ export interface DeskLayout {
   readonly links?: DeskLinks;
 }
 
-const WIDTH_MIN = 10;
-const WIDTH_MAX = 32;
+export const WIDTH_MIN = 10;
+export const WIDTH_MAX = 32;
 /** The fixed-width widgets together never take more than this, so the chart and its ticket always keep room. */
-const FIXED_TOTAL_MAX = 56;
+export const FIXED_TOTAL_MAX = 56;
 
 /** Classic is today's desk (markets | chart and ticket | book, 216 and 264 px at the 16 px root); Advanced adds the tape. */
 const PRESETS: Record<PresetId, DeskLayout> = {
@@ -110,4 +110,9 @@ export function resizeWidget(layout: DeskLayout, id: SizedWidget, deltaRem: numb
   const next = Math.round(Math.min(ceiling, Math.max(WIDTH_MIN, current + deltaRem)) * 4) / 4;
   if (next === current) return layout;
   return { ...layout, widths: { ...layout.widths, [id]: next } };
+}
+
+/** The grid's columns for the layout, start to end. */
+export function gridColumns(layout: DeskLayout): string {
+  return layout.order.map((id) => (id === 'chart' ? 'minmax(0, 1fr)' : `${layout.widths[id]}rem`)).join(' ');
 }

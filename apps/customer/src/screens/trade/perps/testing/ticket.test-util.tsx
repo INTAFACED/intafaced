@@ -22,3 +22,7 @@ export const type = (el: HTMLInputElement, value: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
+
+export const NEW_PARTS = ['perps-ticket-size', 'perps-ticket-price', 'perps-ticket-estimate', 'perps-ticket-clear'];
+
+export const NEW_KEYS = ['Increase size', 'Decrease size', 'Increase price', 'Decrease price', 'Clear'];

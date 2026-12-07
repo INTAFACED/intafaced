@@ -70,6 +70,12 @@ describe('Chain home search', () => {
     expect(networks()).toContain('Checking Base Sepolia test network');
     expect(networks()).not.toContain('Found');
   });
+  it('says Not found on this network for a hash the indexer does not know', async () => {
+    answers.set(A, { ok: false, reason: 'not_mounted', message: 'protocol.not_found', code: 'NOT_FOUND' });
+    await search(A);
+    expect(networks()).toContain('Base Sepolia test network: Not found on this network');
+    expect(networks()).toContain('Local test chain: not checked: this explorer reads only Base Sepolia test network');
+  });
   it('lists each other network the indexer searched with its own answer: found with block, not found, or not checked with why', async () => {
     answers.set(A, tx(A));
     networkAnswers.set(A, {

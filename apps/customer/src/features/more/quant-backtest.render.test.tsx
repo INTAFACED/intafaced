@@ -36,6 +36,7 @@ const render = () => {
   vi.unstubAllGlobals();
   return html;
 };
+const named = (name: string) => ({ name, cash: '', blocks: [], drawdown: '', notional: '', kill: '' });
 
 describe('Quant Backtest form', () => {
   beforeEach(() => {
@@ -49,5 +50,48 @@ describe('Quant Backtest form', () => {
     expect(html).not.toContain('Evidence-based out-of-sample verdict');
     expect(html).not.toContain('Evidence verdict');
     expect(html).not.toContain('Declared verdict');
+  });
+
+  it('with no local draft it points to Studio instead of a free-text Strategy ID', () => {
+    const html = render();
+    expect(html).toContain('Create a strategy in Studio first');
+    expect(html).toContain('href="/quant/studio"');
+    expect(html).not.toContain('Strategy ID');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>.*?Review historical analysis/);
+    expect(html).toContain('Choose a strategy draft');
+    expect(html).not.toContain('whole strategy');
+    expect(html).toContain('It does not run your strategy.');
+  });
+
+  it('with an unnamed draft it asks for a name', () => {
+    draft.current = named('   ');
+    expect(render()).toContain('Give your Studio draft a name first');
+  });
+
+  it('lists the named local draft in a picker', () => {
+    draft.current = named('Momentum test');
+    const html = render();
+    expect(html).toContain('<option value="Momentum test">Momentum test</option>');
+    expect(html).toContain('Choose a draft');
+    expect(html).not.toContain('Create a strategy in Studio first');
+    expect(html).toMatch(/Only the draft’s name is sent, as a label for this analysis; its rules are not run\./);
+  });
+
+  it('shows plain-English cost models, never the raw model names or engineering words', () => {
+    const html = render();
+    for (const raw of [
+      'venue-schedule',
+      'order-book-replay',
+      'measured-distribution',
+      'tiered-venue-schedule',
+      'measured-impact',
+      'event-replay',
+    ])
+      expect(html).not.toContain(`>${raw}<`);
+    expect(html).toContain('Venue’s published fee schedule');
+    expect(html).toContain('Replay of the recorded order book');
+    expect(html).toContain('Measured delay times');
+    expect(html).not.toMatch(/data lake|performance producer|catalogue reference/i);
+    expect(html).not.toContain('fees model');
   });
 });

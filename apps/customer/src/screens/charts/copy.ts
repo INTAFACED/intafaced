@@ -277,3 +277,5 @@ const messages = {
 } as const;
 
 export const chartsCopy = defineCopy('charts.workbench', messages);
+/** The English source catalogue, for the copy guard in copy-yet.test.ts. */
+export const chartsMessages: Readonly<Record<string, string>> = messages;

@@ -33,6 +33,23 @@ const submit = (form: HTMLFormElement) =>
   act(async () => void form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
 
 describe('Trading settings', () => {
+  it('keeps the order summary on and says why, and shows the share row as not available', async () => {
+    await show();
+    const [summary] = host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    expect(summary!.checked).toBe(true);
+    expect(summary!.disabled).toBe(true);
+    expect(host.textContent).toContain('Market orders always show it.');
+    expect(host.textContent).toContain('Not available. A shared order needs a share window, and none is set');
+  });
+
+  it('stores the clear-amount choice', async () => {
+    await show();
+    const box = host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1]!;
+    expect(box.checked).toBe(true);
+    await act(async () => box.click());
+    expect(currentPreferences().resetSizeOnSubmit).toBe(false);
+  });
+
   it('saves a valid quick-size list, and refuses a bad one without changing what is stored', async () => {
     await show();
     const input = host.querySelector<HTMLInputElement>('form input')!;

@@ -7,9 +7,10 @@ vi.mock('../../../../../shared/preferences', async (original) => {
 });
 import type { PortalApi } from '../../api';
 import { groups } from '../../home-layout/groups';
+import { parsePortalRoute } from '../../routes';
 import { bpsPercent, isPlatformAccount, parsePercentToBps } from '../account/model';
 import type { Grant, PermissionEvent, SubMerchant, SubSummary } from '../account/schemas';
-import { noop, plain, ready } from '../account/testing';
+import { failed, noop, plain, ready } from '../account/testing';
 import { NetworkChildView } from './NetworkChild';
 import { NetworkView } from './Network';
 import { PermissionsView } from './Permissions';
@@ -43,6 +44,11 @@ const summary = (patch: Partial<SubSummary> = {}): SubSummary => ({
 });
 
 describe('network', () => {
+  it('routes the network pages', () => {
+    expect(parsePortalRoute('/pay/network')).toEqual({ room: 'network' });
+    expect(parsePortalRoute(`/pay/network/${A}`)).toEqual({ room: 'network-child', param: A });
+    expect(parsePortalRoute('/pay/permissions')).toEqual({ room: 'permissions' });
+  });
   it('is for platform accounts only, in the menu and on the page', () => {
     expect(isPlatformAccount('payfac')).toBe(true);
     expect(isPlatformAccount('gateway')).toBe(false);
@@ -53,11 +59,34 @@ describe('network', () => {
       .map(([href]) => href);
     expect(platformOnly).toEqual(['/pay/network', '/pay/permissions']);
   });
+  it('lists the businesses, each opening its own page, with the fee as a percent', () => {
+    const out = renderToString(
+      <NetworkView
+        portal={{} as PortalApi}
+        merchantId="m"
+        subs={ready([node(A), node(B, { feeBps: null, status: 'pending', kybStatus: 'none' })])}
+        reload={noop}
+        mayCreate
+      />,
+    );
+    expect(out).toContain(`href="/pay/network/${A}"`);
+    expect(out).toContain('1.50%');
+    expect(out).toContain('Not set up');
+    expect(out).toContain('Add a business');
+    plain(out);
+  });
   it('has an empty state, and refuses adding for anyone but the owner with a reason', () => {
     const out = renderToString(<NetworkView portal={{} as PortalApi} merchantId="m" subs={ready([])} reload={noop} mayCreate={false} />);
     expect(out).toContain('No businesses in your network yet');
     expect(out).toContain('Only the account owner can add a business.');
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Add business<\/button>/);
+  });
+  it('names the blocker when the network read is not switched on', () => {
+    const out = renderToString(
+      <NetworkView portal={{} as PortalApi} merchantId="m" subs={failed('pay.not_built', 501, 'not_supported')} reload={noop} mayCreate />,
+    );
+    expect(out).toContain('the network pages are not connected here');
+    expect(out).not.toContain('Coming soon');
   });
   it('turns a typed fee into whole basis points, and refuses anything else', () => {
     expect(parsePercentToBps('1.5')).toBe(150);
@@ -83,6 +112,24 @@ describe('one business in the network', () => {
     expect(out).toContain('Payment refund');
     expect(out).toContain('Manage permissions');
     plain(out);
+  });
+  it('says plainly when the person has no access to payments or grants', () => {
+    const out = renderToString(
+      <NetworkChildView
+        node={ready(node(A))}
+        summary={ready(summary({ volume: null, recentPayments: null, grants: null }))}
+        reload={noop}
+      />,
+    );
+    expect(out).toContain('You don’t have access to this business’s payments');
+    expect(out).toContain('You don’t have access to see who holds permissions');
+  });
+  it('keeps the facts and names the blocker when the summary is not switched on', () => {
+    const out = renderToString(
+      <NetworkChildView node={ready(node(A))} summary={failed('pay.not_built', 501, 'not_supported')} reload={noop} />,
+    );
+    expect(out).toContain('Summary is not connected here');
+    expect(out).toContain('1.50%');
   });
 });
 
@@ -121,10 +168,24 @@ describe('permissions', () => {
     reloadAll: noop,
     ...extra,
   });
+  it('lists access given and its history, with a reviewed grant and take-back', () => {
+    const out = renderToString(<PermissionsView {...props()} />);
+    expect(out).toContain('Access given');
+    expect(out).toContain('Take back');
+    expect(out).toContain('Give access');
+    expect(out).toContain('was given access to Payment');
+    expect(out).toContain('TEST reason');
+    plain(out);
+  });
   it('needs a reason, and only the owner may change anything', () => {
     const out = renderToString(<PermissionsView {...props({ mayWrite: false })} />);
     expect(out).toContain('Only the account owner can change permissions.');
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Give access<\/button>/);
     expect(renderToString(<PermissionsView {...props()} />)).toContain('Add a reason of at least 3 characters.');
+  });
+  it('sends someone with no network to add a business first', () => {
+    const out = renderToString(<PermissionsView {...props({ subs: ready([]) })} />);
+    expect(out).toContain('Add a business');
+    expect(out).toContain('/pay/network');
   });
 });

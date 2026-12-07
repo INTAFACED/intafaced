@@ -27,7 +27,7 @@ import { numberFormatter } from '@intafaced/i18n/display';
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 
 /** A decimal-string percentage with one decimal place, in the reader's number format (33,3 in French). */
-const localPercent = (value: string, language: string, fixed = true) =>
+export const localPercent = (value: string, language: string, fixed = true) =>
   numberFormatter({ minimumFractionDigits: fixed ? 1 : 0, maximumFractionDigits: fixed ? 1 : 2 }, language).format(Number(value));
 
 /** A share done, 0 to 100, as the kit's meter with its percent as words. */

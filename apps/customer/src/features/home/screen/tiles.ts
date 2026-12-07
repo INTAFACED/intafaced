@@ -18,7 +18,7 @@ export const HOME_TILES = [
   { id: 'watchlist', column: 'side', pro: false },
 ] as const;
 export type HomeTileId = (typeof HOME_TILES)[number]['id'];
-const HOME_TILE_IDS: readonly HomeTileId[] = HOME_TILES.map((tile) => tile.id);
+export const HOME_TILE_IDS: readonly HomeTileId[] = HOME_TILES.map((tile) => tile.id);
 
 const known = (id: string): id is HomeTileId => (HOME_TILE_IDS as readonly string[]).includes(id);
 

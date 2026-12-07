@@ -221,4 +221,17 @@ describe('a sync group command', () => {
     await rerender();
     expect(chipsOf(1)).toEqual(['SMA 20']);
   });
+
+  it('does not reach a chart that joins the group after the command was issued', async () => {
+    await open();
+    await chooseLayout('grid');
+    await setGroup(1, 'blue');
+    await setGroup(2, 'none');
+    await addFrom(0, 'sma', 'Simple moving average', true);
+    expect(chipsOf(0)).toEqual(['SMA 20']);
+    expect(chipsOf(1)).toEqual(['SMA 20']);
+    expect(chipsOf(2)).toEqual([]);
+    await setGroup(2, 'blue');
+    expect(chipsOf(2)).toEqual([]);
+  });
 });

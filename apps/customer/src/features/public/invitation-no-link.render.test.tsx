@@ -57,4 +57,9 @@ describe('/invite with no invitation link', () => {
     expect(card()).not.toMatch(/after sign-in/);
     expect(host.querySelector('[data-testid="invitation__primary"]')!.getAttribute('href')).toBe('/uc/promotion');
   });
+
+  it('a signed-out visitor reads that the tools come after sign-in', async () => {
+    await open();
+    expect(card()).toContain('Your personal invitation tools are available after sign-in.');
+  });
 });

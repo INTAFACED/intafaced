@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 // The perp desk's alerts panel and alert dialog: create, edit and delete go through notify-api.ts to svc-notify's own
 // records, with exactly what the person chose; a refusal is named; a bad price sends nothing; signed out, a sign-in link.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, useState as useStateHook } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiClient } from '../../../shared/api';
 import type { VenueMarket } from '../../../features/trade/venue-api';
+import { savePreferences } from '../../../shared/preferences';
 import { clockTime } from '../../../shared/time';
 import type { PriceAlert } from '../../notifications/notify-api';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
@@ -160,6 +163,11 @@ const trigger = () => choice('Trigger');
 const marketKey = () => q<HTMLButtonElement>('[data-testid="perps-alert-market"]')!;
 const shownMarket = () => marketKey().textContent;
 const search = () => q('[data-testid="perps-market-search"]');
+function chooseMarket(typed: string, symbol: string) {
+  act(() => marketKey().click());
+  type(search()!.querySelector('input')!, typed);
+  act(() => byLabel(`Choose ${symbol}`)!.click());
+}
 const posted = (path: string) => calls.filter((c) => c.path === path).map((c) => c.body);
 
 describe('the perp desk alerts panel', () => {
@@ -248,6 +256,58 @@ describe('the perp desk alerts panel', () => {
     expect(q('[data-testid="perps-alert-dialog"] [role="alert"]')?.textContent).toBe('BTC-PERP is not a market the venue lists.');
   });
 
+  it('the market is a key that opens the desk’s market search over every market the venue lists, and a press on the mark puts it in the target (#12735, #13289)', async () => {
+    act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
+    await settle();
+    expect(marketKey().getAttribute('aria-label')).toBe('Market: BTC-PERP. Search markets');
+    expect(marketKey().querySelector('svg')).not.toBeNull();
+    expect(search()).toBeNull();
+    act(() => marketKey().click());
+    // Every market the venue lists, perps and spot pairs, with the search's own filters.
+    expect([...search()!.querySelectorAll('li[data-symbol]')].map((li) => li.getAttribute('data-symbol')).sort()).toEqual([
+      'BTC-PERP',
+      'ETH-PERP',
+      'PURR-USDC',
+    ]);
+    expect([...search()!.querySelectorAll('[aria-label="Filter markets"] button')].map((b) => b.textContent)).toEqual([
+      'All',
+      'Perps',
+      'Spot',
+    ]);
+    // Choosing from it opens nothing: no link to another desk.
+    expect(search()!.querySelector('a')).toBeNull();
+    act(() => byLabel('Choose ETH-PERP')!.click());
+    expect(search()).toBeNull();
+    expect(shownMarket()).toBe('ETH-PERP');
+    expect(document.activeElement).toBe(marketKey());
+    expect(q('[data-testid="perps-alert-dialog"]')).not.toBeNull();
+    type(field('Target price'), '3100');
+    act(() => byText('Mark: 3000')!.click());
+    expect(field('Target price').value).toBe('3000');
+    // The mark is not a target of the person's own: it follows the market they pick next.
+    chooseMarket('btc', 'BTC-PERP');
+    expect(field('Target price').value).toBe('60000');
+  });
+
+  it('Escape closes the market search alone, and a press inside it closes neither the dialog nor the panel (#13289)', async () => {
+    act(() => root.render(<Desk />));
+    await settle();
+    act(() => byText('Add alert')!.click());
+    act(() => marketKey().click());
+    const input = search()!.querySelector('input')!;
+    act(() => input.focus());
+    act(() => void input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    await settle();
+    expect(search()).toBeNull();
+    expect(q('[data-testid="perps-alert-dialog"]')).not.toBeNull();
+    expect(q('[data-testid="perps-alerts"]')).not.toBeNull();
+    expect(shownMarket()).toBe('BTC-PERP');
+    act(() => marketKey().click());
+    act(() => void search()!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true })));
+    expect(q('[data-testid="perps-alert-dialog"]')).not.toBeNull();
+    expect(q('[data-testid="perps-alerts"]')).not.toBeNull();
+  });
+
   it('a spot pair typed in the market search is chosen, and the alert is made on that pair; one the venue no longer lists is refused with today’s words (#13289)', async () => {
     act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
     await settle();
@@ -282,6 +342,63 @@ describe('the perp desk alerts panel', () => {
     };
     expect(posted('notify.createAlert')).toEqual([sent, sent]);
     expect(q('[data-testid="perps-alert-dialog"]')).toBeNull();
+  });
+
+  it("opened from a chart on another market, the dialog names that chart's market, its mark and its tick (#12312)", async () => {
+    act(() => root.render(<Desk panel={false} start={{ mode: 'create', symbol: 'ETH-PERP' }} />));
+    await settle();
+    expect(shownMarket()).toBe('ETH-PERP');
+    expect(field('Target price').value).toBe('3000');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
+    act(() => byLabel('Increase target price')!.click());
+    expect(field('Target price').value).toBe('3000.01');
+  });
+
+  it("opened from the bell on the chart's last price, the target is that price, not the mark, and nothing is sent until Save (#12903)", async () => {
+    act(() => root.render(<Desk panel={false} start={{ mode: 'create', symbol: 'ETH-PERP', price: '3012.5' }} />));
+    await settle();
+    expect(shownMarket()).toBe('ETH-PERP');
+    expect(field('Target price').value).toBe('3012.5');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
+    expect(posted('notify.createAlert')).toEqual([]);
+  });
+
+  it('closing the editor with Escape gives the keyboard back to the hub, so the next Escape closes the hub (#12088)', async () => {
+    act(() => root.render(<Desk />));
+    await settle();
+    const add = byText('Add alert')!;
+    act(() => {
+      add.focus();
+      add.click();
+    });
+    const dialog = q('[data-testid="perps-alert-dialog"]')!;
+    expect(document.activeElement).toBe(dialog);
+    const escape = () =>
+      act(() => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+    escape();
+    expect(q('[data-testid="perps-alert-dialog"]')).toBeNull();
+    expect(q('[data-testid="perps-alerts"]')!.contains(document.activeElement)).toBe(true);
+    escape();
+    expect(q('[data-testid="perps-alerts"]')).toBeNull();
+  });
+
+  it('Escape closes the panel after a delete took the focused key away (#12731)', async () => {
+    answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
+    answers['notify.deleteAlert'] = () => trpc({ deleted: true });
+    act(() => root.render(<Desk />));
+    await settle();
+    const remove = host.querySelector<HTMLButtonElement>('[data-testid="perps-alert-row"] button[aria-label^="Delete"]')!;
+    answers['notify.alerts'] = () => trpc({ items: [], evaluation: LIVE });
+    act(() => {
+      remove.focus();
+      remove.click();
+    });
+    await settle();
+    expect(q('[data-testid="perps-alert-row"]')).toBeNull();
+    act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(q('[data-testid="perps-alerts"]')).toBeNull();
   });
 
   it('a fired alert moves from Manage to Activity with its price and time, and is there after a reload (#12735)', async () => {
@@ -333,6 +450,72 @@ describe('the perp desk alerts panel', () => {
     expect(q('time')!.getAttribute('datetime')).toBe(firedAt);
   });
 
+  it('groups fired alerts under a heading for each day in the person’s zone, newest day first, each row its market, rule, price and time (#13289)', async () => {
+    // This year's days, so each heading names no year whenever the test runs.
+    const year = new Date().getUTCFullYear();
+    const at = (day: string, time: string) => `${year}-${day}T${time}:00.000Z`;
+    const trig = (seq: number, symbol: string, firedAt: string, targetPrice: string) => ({
+      alertId: `${seq}`.padStart(8, '0') + '-1111-4111-8111-111111111111',
+      seq: 1,
+      marketId: symbol,
+      condition: 'greater_than',
+      targetPrice,
+      markPrice: targetPrice,
+      firedAt,
+      notificationId: null,
+      deliveries: [],
+      webhook: null,
+    });
+    const older = [trig(1, 'ETH-PERP', at('11-30', '08:15'), '3000'), trig(2, 'BTC-PERP', at('11-30', '10:40'), '61000')];
+    const newer = [trig(3, 'PURR-USDC', at('12-02', '12:05'), '0.21')];
+    answers['notify.alertTriggers'] = () => trpc({ retentionDays: 7, items: [...older, ...newer] });
+    // The person's zone in Settings: UTC, so the days and times are those above, named.
+    act(() => void savePreferences({ timeZone: 'UTC', timeZoneChosen: true }));
+    act(() => root.render(<Desk />));
+    await settle();
+    const days = [...host.querySelectorAll('[data-testid="perps-alert-day"]')];
+    expect(days.map((day) => day.querySelector('h3')?.textContent)).toEqual(['2 December', '30 November']);
+    expect(days.map((day) => day.getAttribute('aria-label'))).toEqual(['2 December', '30 November']);
+    const rowsOf = (day: Element) => [...day.querySelectorAll('[data-testid="perps-alert-fired"]')].map((li) => li.textContent);
+    expect(rowsOf(days[0]!)).toEqual(['PURR-USDCRose above 0.2112:05 UTC']);
+    expect(rowsOf(days[1]!)).toEqual(['BTC-PERPRose above 6100010:40 UTC', 'ETH-PERPRose above 300008:15 UTC']);
+    act(() => void savePreferences({ timeZone: 'device', timeZoneChosen: false }));
+  });
+
+  it('Right, Left, Home and End move between Activity and Manage, and only the chosen tab is a Tab stop', async () => {
+    answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
+    act(() => root.render(<Desk />));
+    await settle();
+    const tabs = () => [...host.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]')];
+    const press = (key: string, held: KeyboardEventInit = {}) =>
+      act(
+        () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held })),
+      );
+    /** The tab that is focused, once it is the one selected and the only one in the Tab order. */
+    const chosen = () => {
+      const at = tabs().findIndex((tab) => tab === document.activeElement);
+      expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(tabs().map((_, i) => String(i === at)));
+      expect(tabs().map((tab) => tab.tabIndex)).toEqual(tabs().map((_, i) => (i === at ? 0 : -1)));
+      return tabs()[at]?.textContent;
+    };
+    act(() => tabs()[1]!.focus());
+    expect(chosen()).toBe('Manage');
+    press('ArrowLeft');
+    expect(chosen()).toBe('Activity');
+    press('ArrowLeft');
+    expect(chosen()).toBe('Manage');
+    press('ArrowRight');
+    expect(chosen()).toBe('Activity');
+    press('End');
+    expect(chosen()).toBe('Manage');
+    press('Home');
+    expect(chosen()).toBe('Activity');
+    // With Shift or Alt the arrows are the desk's own keys.
+    press('ArrowRight', { shiftKey: true });
+    press('ArrowRight', { altKey: true });
+    expect(chosen()).toBe('Activity');
+  });
+
   it('keeps the fired alerts where the platform keeps no log, and names a log that can’t be read', async () => {
     answers['notify.alerts'] = () => trpc({ items: [row({ status: 'fired', firedAt: '2026-12-02T09:30:00.000Z' })], evaluation: LIVE });
     answers['notify.alertTriggers'] = () => refusal(412, 'notify.alert_trigger_log_retention_unset');
@@ -348,6 +531,14 @@ describe('the perp desk alerts panel', () => {
     await settle();
     expect(host.querySelectorAll('[data-testid="perps-alert-fired"]')).toHaveLength(1);
     expect(byText('Try again')).toBeDefined();
+  });
+
+  it('says when no alert can fire', async () => {
+    answers['notify.alerts'] = () =>
+      trpc({ items: [], evaluation: { markSource: 'dark', canFire: false, code: 'alert.price_unavailable' } });
+    act(() => root.render(<Desk />));
+    await settle();
+    expect(q('[data-testid="perps-alerts-cannot-fire"]')?.textContent).toContain('the venue’s prices can’t be read');
   });
 
   it('signed out, offers sign-in and calls nothing', async () => {
@@ -372,3 +563,29 @@ describe('stepping a price', () => {
 
 // The dialog's layout is its stylesheet's: a native select never wraps, so it keeps room for a dropdown indicator, and on a
 // phone takes the dialog's whole width.
+describe('the trigger field', () => {
+  const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/alerts.css'), 'utf8');
+  const block = (selector: string, from = 0) => {
+    const start = css.indexOf(`${selector} {`, from);
+    expect(start, `${selector} in alerts.css`).toBeGreaterThanOrEqual(0);
+    return css.slice(start, css.indexOf('}', start));
+  };
+
+  it('draws a dropdown indicator at the end of the select, with room kept for it', () => {
+    const mark = block('.pda-form .lt-field::after');
+    expect(mark).toMatch(/content: '';/);
+    expect(mark).toMatch(/background: var\(--lit-text-2\);/);
+    expect(mark).toMatch(/clip-path: polygon\(/);
+    expect(mark).toMatch(/pointer-events: none;/);
+    expect(block('.pda-form .lt-field > select')).toMatch(/padding-inline-end: /);
+  });
+
+  // On a computer the select's room for its words is measured in a browser, each trigger as drawn in the select's font:
+  // desk-fit/alert-trigger-select-shows-each-trigger-whole.pw.mjs (issue 14038).
+
+  it("on a phone, stacks each field so the select takes the dialog's whole width", () => {
+    const narrow = css.indexOf('@container room (max-width: 1023px)');
+    expect(narrow).toBeGreaterThanOrEqual(0);
+    expect(block('.pda-form .lt-field', narrow)).toMatch(/grid-template-columns: minmax\(0, 1fr\);/);
+  });
+});

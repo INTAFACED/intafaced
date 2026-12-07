@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { proposalRequest, proposalResult } from './campaign-proposal';
+import { COPY_MAX, HEADLINE_MAX, proposalRequest, proposalResult } from './campaign-proposal';
 
 describe('campaign proposal request', () => {
   it('sends only a trimmed headline and copy, never publish or budget fields', () => {
     expect(proposalRequest('  Spring  ', ' Join us ')).toEqual({ headline: 'Spring', copy: 'Join us' });
     expect(Object.keys(proposalRequest('a', 'b')!)).toEqual(['headline', 'copy']);
+  });
+  it('refuses empty or oversize input before any request', () => {
+    expect(proposalRequest('', 'x')).toBeNull();
+    expect(proposalRequest('x', '   ')).toBeNull();
+    expect(proposalRequest('x'.repeat(HEADLINE_MAX + 1), 'x')).toBeNull();
+    expect(proposalRequest('x', 'x'.repeat(COPY_MAX + 1))).toBeNull();
   });
 });
 

@@ -5,7 +5,10 @@ vi.mock('../../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-import { isMerchantArea } from './model';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NotLiveCard } from './NotLiveCard';
+import { reason } from './copy';
+import { currentHref, isMerchantArea } from './model';
 
 describe('portal chrome', () => {
   it('tells portal pages from the rest of the app', () => {
@@ -36,5 +39,20 @@ describe('portal chrome', () => {
     for (const path of ['/pay/limits', '/pay/disputes', '/pay/settings', '/pay/invoices/i1', '/pay/links/l1'])
       expect(isMerchantArea(path), path).toBe(true);
     expect(isMerchantArea('/home')).toBe(false);
+  });
+  it('marks exactly one menu item current', () => {
+    expect(currentHref('/pay/payments/abc')).toBe('/pay/payments');
+    expect(currentHref('/pay/merchant')).toBe('/pay/merchant');
+    expect(currentHref('/home')).toBeUndefined();
+  });
+});
+
+describe('NotLiveCard', () => {
+  it('names what it is waiting for first, then what the feature will do, in plain words', () => {
+    const html = renderToStaticMarkup(<NotLiveCard reason={reason('reasonFees')}>You’ll be able to send invoices.</NotLiveCard>);
+    expect(html).toContain('Pricing is not set for this account: INTAFACED sets merchant fees');
+    expect(html).toContain('You’ll be able to send invoices.');
+    expect(html.indexOf('Pricing is not set for this account')).toBeLessThan(html.indexOf('send invoices'));
+    expect(html).not.toMatch(/coming soon|backend|Arrives|\(W\d\)/i);
   });
 });

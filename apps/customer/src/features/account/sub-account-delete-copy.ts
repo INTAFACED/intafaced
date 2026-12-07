@@ -35,4 +35,5 @@ const messages = {
   refusedDelegated: 'Sign in on this device. An API key or a sub-account cannot delete a sub-account.',
 } as const;
 
+export const subAccountDeleteMessages = messages;
 export const subAccountDeleteCopy = defineCopy('account.subaccountDelete', messages);

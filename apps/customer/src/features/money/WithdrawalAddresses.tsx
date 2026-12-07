@@ -160,7 +160,7 @@ export function AddressTable({
 }
 
 /** The saved-destination read in its three states. A refusal goes through the shared refusal copy; no row is invented. */
-function AddressBook({
+export function AddressBook({
   resource,
   reload,
   now,
@@ -287,7 +287,7 @@ function approveHereWords(code: string | undefined, t: ReturnType<typeof withdra
  * after a fresh confirmation. The bank tells the devices apart from the access tokens, never from anything sent here, and
  * refuses the device that saved it, saying where to approve instead.
  */
-function ApproveHere({ row, onApproved }: { row: Destination; onApproved?: () => void }) {
+export function ApproveHere({ row, onApproved }: { row: Destination; onApproved?: () => void }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
   const [confirming, setConfirming] = useState(false);

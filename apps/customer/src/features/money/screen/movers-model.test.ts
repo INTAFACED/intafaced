@@ -16,6 +16,25 @@ const row = (asset: string, changeRatio: string | null, extra: Partial<MoneyRow>
 });
 
 describe('moversOf', () => {
+  it('ranks rises biggest first and falls biggest first, at most three a side', () => {
+    const view = {
+      rows: [
+        row('A', '0.01'),
+        row('B', '0.05'),
+        row('C', '-0.02'),
+        row('D', '-0.10'),
+        row('E', '0.02'),
+        row('F', '0.03'),
+        row('G', '-0.01'),
+      ],
+    };
+    const movers = moversOf(view);
+    expect(movers.best.map((r) => r.asset)).toEqual(['B', 'F', 'E']);
+    expect(movers.worst.map((r) => r.asset)).toEqual(['D', 'C', 'G']);
+    expect(movers.flat).toEqual([]);
+    expect(movers.unranked).toEqual([]);
+  });
+
   it('leaves dollar coins and unpriced coins out, names coins with no 24 h figure, and keeps a flat coin apart', () => {
     const view = {
       rows: [

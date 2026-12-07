@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, render, perps } from '../testing/desk-render.test-util';
+import { mockState, host, render, perps, blotter, tabTo } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { VenueOrder } from '../../../../features/trade/venue-api';
@@ -92,5 +92,16 @@ describe('Place again in the desk’s Recent orders', () => {
     render(perps());
     act(() => savePreferences({ hideBalances: true }));
     expect(again('0xc0ffee')!.getAttribute('aria-label')).toBe('Place again: Buy BTC-PERP');
+  });
+
+  it('is no part of History’s record of the same orders', () => {
+    mockState.recent = [row({ venueClientOrderId: '0xc0ffee', status: 'canceled' })];
+    mockState.orders = [];
+    render(perps());
+    expect(again('0xc0ffee')).not.toBeNull();
+    tabTo('History');
+    const history = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
+    expect(history.querySelector('tr[data-client-order-id="0xc0ffee"]')).not.toBeNull();
+    expect(history.querySelector('td[data-cell="again"], button[aria-label^="Place again"]')).toBeNull();
   });
 });

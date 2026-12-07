@@ -43,6 +43,15 @@ describe("the acquiring partner's terms in the rooms (CUSTODY-DELTA §1.3: unkno
     expect(text(<PartnerShortfallLine terms={terms()} />)).toBe('Who covers a shortfall: not known');
   });
 
+  it('a feature the partner says it does not offer reads "not offered by the partner"', () => {
+    expect(text(<PartnerInstantPayoutLine terms={terms({ instantPayout: { known: true, offered: false } })} test />)).toBe(
+      'Instant payout: not offered by the partner',
+    );
+    expect(text(<PartnerCurrencyNotes terms={terms({ currencies: { known: true, offered: ['USDC'] } })} assets={['USDT', 'USDC']} />)).toBe(
+      'USDT: not offered by the partner',
+    );
+  });
+
   it('an offered instant payout with no fee given reads its fee "not known"; a given fee is the partner\'s exact figure', () => {
     expect(
       text(<PartnerInstantPayoutLine terms={terms({ instantPayout: { known: true, offered: true, fee: { known: false } } })} test />),

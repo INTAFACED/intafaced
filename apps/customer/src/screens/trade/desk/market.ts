@@ -88,7 +88,7 @@ export function toDeskMarket(listing: DeskListing): DeskMarket {
   };
 }
 
-const NAMED_MODES = ['OPEN', 'POST_ONLY', 'LIMIT_ONLY', 'CANCEL_ONLY', 'REDUCE_ONLY', 'HALTED'] as const;
+export const NAMED_MODES = ['OPEN', 'POST_ONLY', 'LIMIT_ONLY', 'CANCEL_ONLY', 'REDUCE_ONLY', 'HALTED'] as const;
 export type NamedMode = (typeof NAMED_MODES)[number];
 
 /**

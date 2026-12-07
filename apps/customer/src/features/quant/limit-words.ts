@@ -4,7 +4,7 @@
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** "1234567" → "1,234,567". A value that is not a whole number is returned as it is. */
-function grouped(value: string): string {
+export function grouped(value: string): string {
   return /^\d+$/.test(value) ? value.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : value;
 }
 

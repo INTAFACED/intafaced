@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-import { LaunchParticipation } from './LaunchRooms';
+import { Campaigns } from './Campaigns';
+import { LaunchJourney, LaunchParticipation } from './LaunchRooms';
 import { MiningRooms, RewardsView, SharesView, WorkersView } from './MiningRooms';
 import type { Resource } from '../../shared/resource';
 import type { MiningHealth } from './mining-journey';
@@ -36,9 +37,28 @@ vi.mock('../session', async (original) => {
 });
 
 describe('rooms with no backing service', () => {
+  it('Campaigns opens on the catalogue reading the published campaigns, not on an empty list', () => {
+    const html = renderToStaticMarkup(<Campaigns />);
+    expect(html).toContain('Reading the published campaigns');
+    expect(html).not.toContain('No campaign can be listed');
+    expect(html).not.toContain('Coming soon');
+  });
+  it('Launch lays out seven issuer steps and blocks all but the check and the draft', () => {
+    const html = renderToStaticMarkup(<LaunchJourney onTab={() => undefined} />);
+    expect((html.match(/depth-step depth-step--/g) ?? []).length).toBe(7);
+    expect((html.match(/depth-step--blocked/g) ?? []).length).toBe(5);
+    expect(html).toContain('Blocked: issuance is on hold');
+  });
   it('Launch participation reads as unavailable, not zero', () => {
     const html = renderToStaticMarkup(<LaunchParticipation />);
     expect(html).toContain('Unavailable, not zero');
+  });
+  it('Mining overview shows the pool reading, blocks worker registration and points the other steps to their reads', () => {
+    const html = renderToStaticMarkup(<MiningRooms room="Overview" health={ready(health)} />);
+    expect(html).toContain('connections is not configured');
+    expect((html.match(/depth-step--blocked/g) ?? []).length).toBe(1);
+    expect((html.match(/depth-step--info/g) ?? []).length).toBe(3);
+    expect(html).not.toContain('no way for customers');
   });
   it('Mining rooms say they are loading, not zero, until the pool answers', () => {
     for (const room of ['Workers', 'Shares', 'Rewards'] as const) {
@@ -46,6 +66,63 @@ describe('rooms with no backing service', () => {
       expect(html).not.toContain('No records');
     }
     expect(renderToStaticMarkup(<MiningRooms room="Workers" health={ready(health)} />)).toContain('disabled=""');
+  });
+  it('Mining workers list what the pool returns, with exact weight and no hashrate unit', () => {
+    const read = {
+      resource: {
+        status: 'ready' as const,
+        data: {
+          asOf: '2026-10-18T03:00:00.000Z',
+          windowMinutes: 60,
+          workers: [
+            {
+              id: 'w1',
+              name: 'rig-a',
+              createdAt: '2026-10-10T08:00:00.000Z',
+              hashrate: '12345678901234567890',
+              hashrateReason: null,
+              minDifficulty: '512',
+              mode: 'pooled' as const,
+            },
+            {
+              id: 'w2',
+              name: 'rig-b',
+              createdAt: '2026-10-11T08:00:00.000Z',
+              hashrate: null,
+              hashrateReason: 'no_shares_in_window' as const,
+              minDifficulty: null,
+              mode: 'solo' as const,
+            },
+          ],
+          defaultDifficulty: null,
+          defaultDifficultyReason: 'mining.default_difficulty_unset' as const,
+          nextCursor: 'c1',
+        },
+      },
+      reload: () => undefined,
+    };
+    const html = renderToStaticMarkup(<WorkersView read={read} minutes={60} onMinutes={() => undefined} />);
+    expect(html).toContain('rig-a');
+    expect(html).toContain('12,345,678,901,234,567,890');
+    expect(html).toContain('No accepted shares in this window');
+    expect(html).not.toMatch(/H\/s|hashes per second\b(?!,)/);
+    expect(html).not.toContain('no_shares_in_window');
+    // Opens /mining/workers and sets a minimum difficulty: the set minimum, "Automatic" where none, and a blank default says so.
+    expect(html).toMatch(/<td class="lt-num">512<\/td>/);
+    expect(html).toMatch(/<td class="lt-num">Automatic<\/td>/);
+    expect(html).toContain('The pool has no published default difficulty.');
+    expect(html).toContain('type="search"');
+    expect(html).toContain('Next page');
+    expect(html).not.toContain('First page');
+    expect(html).toContain('Minimum difficulty');
+    expect(html).toContain('does not apply it to the jobs it sends');
+    // Each rig shows its mode, and the room offers Pooled or Solo by rig name.
+    expect(html).toMatch(/<td lang="und">rig-a<\/td><td>Pooled<\/td>/);
+    expect(html).toMatch(/<td lang="und">rig-b<\/td><td>Solo<\/td>/);
+    expect(html).toContain('Pooled or solo');
+    expect(html).toMatch(/type="radio" name="mining-worker-mode" checked="" value="pooled"/);
+    expect(html).toContain('value="solo"');
+    expect(html).toContain('Save mode');
   });
   it('Mining workers name a TEST testnet proof of work, a blank one by its code, and refuse solo credit by its code', () => {
     const read = {
@@ -128,6 +205,23 @@ describe('rooms with no backing service', () => {
     );
     expect(none).toContain('No worker name matches this filter');
     expect(none).not.toContain('You have no workers yet');
+  });
+  it('Mining workers say so when the pool lists none', () => {
+    const read = {
+      resource: {
+        status: 'ready' as const,
+        data: {
+          asOf: '2026-10-18T03:00:00.000Z',
+          windowMinutes: 60,
+          workers: [],
+          defaultDifficulty: null,
+          defaultDifficultyReason: 'mining.default_difficulty_unset' as const,
+          nextCursor: null,
+        },
+      },
+      reload: () => undefined,
+    };
+    expect(renderToStaticMarkup(<WorkersView read={read} minutes={60} onMinutes={() => undefined} />)).toContain('You have no workers yet');
   });
   it('Mining shares add the windows exactly and number them instead of printing ids', () => {
     const read = {

@@ -115,6 +115,40 @@ describe('Academy Coach panel (J-agents-17)', () => {
     done();
   });
 
+  it('says not covered with no citation list', async () => {
+    answers = [{ ok: true, data: { status: 'not_covered', citations: [] } }];
+    const { host, ask, done } = await mount();
+    await ask('TEST how do rockets reach Mars?');
+    const region = host.querySelector('[aria-label="Coach answer"]')!;
+    expect(region.textContent).toContain('The curriculum does not cover this.');
+    expect(region.querySelectorAll('a')).toHaveLength(0);
+    done();
+  });
+
+  it.each([
+    ['agents.advice_forbidden', 'The Coach does not give financial advice.'],
+    ['agents.coach_engine_unavailable', 'The Coach engine is unavailable on this deployment.'],
+    ['agents.request_id_replay', 'Ask in different words to get a new answer.'],
+    ['agents.run_in_progress', 'The Coach is still answering this question.'],
+  ])('maps the typed refusal %s to its words and shows the code', async (code, words) => {
+    answers = [{ ok: true, data: { status: 'refused', code } }];
+    const { host, ask, done } = await mount();
+    await ask('TEST question');
+    const alert = host.querySelector('[role="alert"]')!;
+    expect(alert.getAttribute('data-refusal-code')).toBe(code);
+    expect(alert.textContent).toContain(words);
+    expect(alert.textContent).toContain(code);
+    done();
+  });
+
+  it('maps a forbidden scope answer to its typed refusal', async () => {
+    answers = [{ ok: false, reason: 'forbidden', message: 'agents.execute_scope_unset' }];
+    const { host, ask, done } = await mount();
+    await ask('TEST question');
+    expect(host.querySelector('[role="alert"]')!.getAttribute('data-refusal-code')).toBe('agents.execute_scope_unset');
+    done();
+  });
+
   it('recovers a lost reply by re-reading with the same request id, never a new one', async () => {
     answers = [
       { ok: false, reason: 'uncertain', message: 'lost' },

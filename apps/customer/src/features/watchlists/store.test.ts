@@ -1,5 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { refusalCode } from './store';
+import { watchlistsStoredSchema, refusalCode } from './store';
+
+const stored = {
+  namespace: 'trade.watchlists',
+  version: 3,
+  outcome: 'stored',
+  value: [
+    {
+      id: 'majors',
+      name: 'Majors',
+      flag: null,
+      sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['BTC/USDT', 'ETH/USDT'] }],
+    },
+  ],
+};
+
+describe('watchlistsStoredSchema', () => {
+  it('parses a real set reply: the record plus the stored outcome', () => {
+    const parsed = watchlistsStoredSchema.safeParse(stored);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.version).toBe(3);
+  });
+
+  it('refuses a set reply with another outcome', () => {
+    expect(watchlistsStoredSchema.safeParse({ ...stored, outcome: 'queued' }).success).toBe(false);
+  });
+
+  it('accepts a cleared record (value null) on a set reply', () => {
+    expect(watchlistsStoredSchema.safeParse({ ...stored, value: null }).success).toBe(true);
+  });
+});
 
 describe('refusalCode', () => {
   it('returns the identity code the service sent', () => {

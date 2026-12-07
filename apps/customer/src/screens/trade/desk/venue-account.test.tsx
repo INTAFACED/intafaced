@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -93,6 +95,64 @@ afterEach(() => {
   host.remove();
   if (announce) window.removeEventListener('eip6963:requestProvider', announce);
   announce = null;
+});
+
+describe('VenueAccountPanel stays inside the narrow desk ticket column', () => {
+  it('renders the connected wallet address with wrapping monospace (`lt-mono`), never non-wrapping `lt-num`', async () => {
+    installConnectedWallet(WIDE_ADDR);
+    await act(async () => {
+      root.render(
+        <SessionProvider>
+          <WalletProvider>
+            <VenueAccountPanel
+              status={STATUS}
+              market={MARKET}
+              balances={BALANCES}
+              onDeposit={() => undefined}
+              onWithdraw={() => undefined}
+              onFlatten={() => undefined}
+              withdrawal={null}
+            />
+          </WalletProvider>
+        </SessionProvider>,
+      );
+    });
+    const addr = host.querySelector('[data-testid="venue-wallet-address"]');
+    expect(addr?.textContent).toBe(WIDE_ADDR);
+    expect(addr?.classList.contains('lt-mono')).toBe(true);
+    expect(addr?.classList.contains('lt-num')).toBe(false);
+
+    // Confirm the kit rule `lt-mono` breaks anywhere and does not set `white-space: nowrap`.
+    const templatesCss = readFileSync(resolve(process.cwd(), '../../packages/ui/src/lit/templates/templates.css'), 'utf8');
+    const monoBlock = templatesCss.match(/\.lt-mono\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(monoBlock).toContain('overflow-wrap: anywhere');
+    expect(monoBlock).not.toContain('white-space: nowrap');
+  });
+
+  it('stacks the Flatten note and button outside the two-column `.lt-kv` row so a long symbol never spills past the panel', async () => {
+    installConnectedWallet(WIDE_ADDR);
+    await act(async () => {
+      root.render(
+        <SessionProvider>
+          <WalletProvider>
+            <VenueAccountPanel
+              status={STATUS}
+              market={MARKET}
+              balances={BALANCES}
+              onDeposit={() => undefined}
+              onWithdraw={() => undefined}
+              onFlatten={() => undefined}
+              withdrawal={null}
+            />
+          </WalletProvider>
+        </SessionProvider>,
+      );
+    });
+    const account = host.querySelector('[data-testid="venue-account"]');
+    const flatten = [...(account?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === 'Flatten JSEAA4026C');
+    expect(flatten).toBeDefined();
+    expect(flatten?.closest('dl.lt-kv')).toBeNull();
+  });
 });
 
 describe('Flatten’s note says "all" only when it is all', () => {

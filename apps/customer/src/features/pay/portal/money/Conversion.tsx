@@ -26,6 +26,7 @@ import { leaveTo } from '../../../../app/location';
 
 // The list and each order's own page are on the record-list template (`./ConversionOrders`); this file keeps the
 // quote-and-convert flow, which is on its own template.
+export { ConversionChip } from './ConversionOrders';
 
 /** The tab-kept request id is named by the settlement alone: no amount, address or quote in the key. */
 export const conversionRequestScope = (settlementId: string | null) => `conversion:${settlementId ?? 'none'}`;

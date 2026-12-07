@@ -2,11 +2,13 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { SECURITY_PROTECTIONS } from '@intafaced/contracts/notify-security-page-procedures';
 import { SecurityView } from './SecurityRoom';
+import { securityCopy } from './security-copy';
 import type { SecurityPage } from './security-data';
 
 // the Security page shows a protection's line only while svc-notify answers it, which is only while its live
 // check passes. Each line here is checked hidden when its check is red or missing (left out of the answer) and shown
 // when it is green (in the answer), with its exact wording.
+const words = securityCopy.forLocale('en');
 const LINES = {
   'tls-inbound': 'Connections to INTAFACED use hybrid post-quantum key exchange (X25519MLKEM768)',
   'tls-outbound': 'Our servers’ connections to the venue and partners use it too',
@@ -20,6 +22,10 @@ const escaped = (text: string) => renderToString(<>{text}</>);
 const ALL = SECURITY_PROTECTIONS.map((p) => p.id);
 
 describe('/security', () => {
+  it('words each protection exactly as agreed', () => {
+    for (const id of ALL) expect(words.t(id)).toBe(LINES[id]);
+  });
+
   for (const id of ALL) {
     it(`${id}: shown while its check is green, hidden while it is red or missing`, () => {
       const green = render({ protections: [{ id, checkedAt: CHECKED }] });

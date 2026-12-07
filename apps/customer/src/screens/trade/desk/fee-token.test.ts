@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { betaRoomList } from '../../../app/beta-volt';
+import { rooms } from '../../../app/navigation';
+import betaScreens from '../../../app/beta-screens.json';
 import type { ApiClient } from '../../../shared/api';
 import { feeTokenChoice, feeTokenFetcher, type FeeToken } from './fee-token';
 
@@ -91,5 +94,15 @@ describe('the reads', () => {
     expect(await feeTokenFetcher(blank.client, true)(signal)).toMatchObject({ ok: true, data: { terms: null } });
     const down = api({ '/fees/published': { ok: false, reason: 'error', message: 'down' } });
     expect(await feeTokenFetcher(down.client, true)(signal)).toMatchObject({ ok: false });
+  });
+
+  it('skips svc-token calls when /token is hidden on the beta', async () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    const terms = api({ '/fees/published': { ok: true, data: { feeToken: TERMS } } });
+    expect(await feeTokenFetcher(terms.client, true)(signal)).toEqual({
+      ok: true,
+      data: { terms: TERMS, access: null, accessRefused: null, ladder: null },
+    });
+    expect(terms.calls).toEqual(['/fees/published']);
   });
 });

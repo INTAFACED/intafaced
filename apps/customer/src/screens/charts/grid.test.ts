@@ -8,6 +8,7 @@ import {
   limitedLayoutAfter,
   layoutRefusal,
   reasonFor,
+  resize,
   withVisible,
   type CellSetting,
   type LimitRead,
@@ -52,6 +53,13 @@ describe('chart grid', () => {
     ]);
     expect(followers(cells, 0)).toEqual([1]);
     expect(followers(cells, 3)).toEqual([]);
+  });
+
+  it('moves border weight without letting a track go below a fifth', () => {
+    expect(resize([1, 1], 0.25)).toEqual([1.5, 0.5]);
+    const [a, b] = resize([1, 1], 0.9);
+    expect(a).toBeCloseTo(1.6);
+    expect(b).toBeCloseTo(0.4);
   });
 
   it('reads back only a well-formed stored grid', () => {

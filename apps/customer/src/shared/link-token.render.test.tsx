@@ -42,6 +42,13 @@ it('reads a fragment token and clears the fragment too', () => {
   expect(location.href.endsWith('/freeze/confirm')).toBe(true);
 });
 
+it('reads nothing when the link carries no token, and leaves a bare address as it is', () => {
+  history.replaceState(null, '', '/status/manage');
+  act(() => root.render(<Page />));
+  expect(seen[0]).toBe('');
+  expect(location.pathname).toBe('/status/manage');
+});
+
 it('reads the query it is given, and still takes the query out of the address bar', () => {
   history.replaceState(null, '', '/approveAddress?token=other');
   act(() => root.render(<Page given="?token=given" />));

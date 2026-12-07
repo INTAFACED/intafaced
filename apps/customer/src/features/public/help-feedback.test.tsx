@@ -112,6 +112,14 @@ describe('rating a published answer (J-support-public-01 #8)', () => {
     expect(text()).toContain('Write a few words about what you need');
   });
 
+  it('says when the first vote on this version stands', async () => {
+    world.answer = (input) => vote({ ...input, helpful: true }, { earlier: true });
+    await mount();
+    await act(async () => button('No').click());
+    await act(async () => host.querySelector('form')!.requestSubmit());
+    expect(text()).toContain('You already rated this version of the answer, so your first vote stands.');
+  });
+
   it('says a request did not open when the first vote stands, and points to the desk', async () => {
     world.answer = (input) => vote(input);
     await mount();

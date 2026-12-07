@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../../shared/api';
 import { settleFailure } from './alerts-model';
 import { submitCreate } from './alerts-actions';
-import { isIntent, type AlertIntent } from './notify-api';
+import { isCrossing, isIntent, type AlertIntent } from './notify-api';
 
 const USER = 'user-1';
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -126,5 +126,10 @@ describe('a repeating alert', () => {
       kind: 'refused',
       refusal: 'repeatRejected',
     });
+  });
+  it('only a crossing can repeat', () => {
+    expect(['crossing', 'crossing_up', 'crossing_down'].every((c) => isCrossing(c as never))).toBe(true);
+    expect(isCrossing('greater_than')).toBe(false);
+    expect(isCrossing('less_than')).toBe(false);
   });
 });

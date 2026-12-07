@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Candle, Loadable } from '../../../data/types';
 import type { DeskMarket } from '../../trade/desk/market';
 import type { ChartHost } from '../chart-host';
@@ -204,6 +204,23 @@ afterEach(() => {
 });
 
 describe('a fresh workbench', () => {
+  it('draws a volume bar in the dimmed gain or loss colour of its candle, never the text colour (#14330)', async () => {
+    localStorage.clear();
+    // TEST bars: an even bar closes above its open, an odd one below.
+    const mixed = bars(240).map((b, i) => (i % 2 === 0 ? b : { ...b, o: String(Number(b.c) + 1) }));
+    const box = fake.host.element as HTMLElement;
+    document.body.append(box);
+    box.style.setProperty('--market-vol-up', 'rgb(1, 2, 3)');
+    box.style.setProperty('--market-vol-down', 'rgb(4, 5, 6)');
+    box.style.setProperty('--lit-text-1', 'rgb(9, 9, 9)');
+    await render({ bars: mixed });
+    const volume = fake.made.find((s) => !s.removed && s.pane === 1);
+    const colours = (volume?.data ?? []) as Array<{ color?: string }>;
+    expect(colours[0]?.color).toBe('rgb(1, 2, 3)');
+    expect(colours[1]?.color).toBe('rgb(4, 5, 6)');
+    expect(new Set(colours.map((p) => p.color))).toEqual(new Set(['rgb(1, 2, 3)', 'rgb(4, 5, 6)']));
+  });
+
   it('starts with Volume on, and removing it is kept', async () => {
     localStorage.clear();
     await render();
@@ -231,6 +248,13 @@ describe('the indicator dialog', () => {
     expect(drawn.every((s) => s.pane === 1)).toBe(true);
     expect(store().studies[0]).toMatchObject({ kind: 'rsi', inputs: { period: '14' } });
   });
+
+  it('says a search with no match in words', async () => {
+    await render();
+    await click(buttonNamed('Indicators', host));
+    await typeInto(document.querySelector('.st-search input[role="searchbox"]'), 'zzz');
+    expect(document.body.textContent).toContain('No indicator matches zzz.');
+  });
 });
 
 describe('settings', () => {
@@ -250,6 +274,47 @@ describe('settings', () => {
     const expected = highs.slice(0, 50).reduce((a, b) => a + b, 0) / 50;
     expect(overlay?.data[49]?.value).toBeCloseTo(Number(expected.toFixed(2)), 10);
     expect(overlay?.data[48]?.value).toBeUndefined();
+  });
+
+  it('each indicator added takes a colour of its own, and the settings name the colours (#13389)', async () => {
+    await render();
+    await addStudy('sma', 'Simple moving average');
+    await addStudy('ema', 'Exponential moving average');
+    await addStudy('vwap', 'Volume-weighted average price');
+    await addStudy('bollinger', 'Bollinger Bands');
+    const colours = store().studies.map((s: { color: string }) => s.color);
+    expect(colours).toHaveLength(4);
+    expect(new Set(colours).size).toBe(4);
+    await click(buttonNamed('Settings for Simple moving average 20'));
+    const offered = [...(field('Colour') as HTMLSelectElement).options];
+    expect(offered.slice(0, 3).map((o) => o.textContent)).toEqual(['Amber', 'Yellow', 'Pink']);
+    expect(offered[0]!.style.color).toBe('var(--lit-study-1)');
+  });
+
+  it("the desk's price chart names each indicator with its value, in its line's colour, with no setting turned on (#13389)", async () => {
+    await render();
+    await addStudy('sma', 'Simple moving average');
+    await addStudy('ema', 'Exponential moving average');
+    await render({ menu: { managing: false, rows: () => null } });
+    const labels = [...fake.host.element.querySelectorAll<HTMLElement>('[data-testid="study-price-labels"] > p')];
+    expect(labels.map((p) => p.querySelector('.st-pane-label-name')?.textContent)).toEqual(['SMA 20', 'EMA 20']);
+    expect(labels[0]!.querySelector('.st-pane-label-value')?.textContent).toBe('104.50');
+    const colours = labels.map((p) => [...p.querySelectorAll('span')].map((span) => span.style.color));
+    expect(colours).toEqual([
+      ['var(--lit-study-1)', 'var(--lit-study-1)'],
+      ['var(--lit-study-3)', 'var(--lit-study-3)'],
+    ]);
+  });
+
+  it('a blank period keeps Apply disabled and says so, and fills nothing in', async () => {
+    await render();
+    await addStudy('sma', 'Simple moving average');
+    await click(buttonNamed('Settings for Simple moving average 20'));
+    await typeInto(field('Period'), '');
+    expect(document.body.textContent).toContain('Enter a period');
+    expect((buttonNamed('Apply') as HTMLButtonElement).disabled).toBe(true);
+    // The draft is not applied: the saved study keeps its default period, and the chart keeps the line it had.
+    expect(store().studies[0].inputs.period).toBe('20');
   });
 
   it('a removed study comes back with the settings it was removed with', async () => {
@@ -282,7 +347,44 @@ describe('visibility per interval', () => {
   });
 });
 
+describe('the object tree', () => {
+  it('lists every study in the tree slot; hiding one there hides it on this interval only, and Remove removes it', async () => {
+    const slot = document.createElement('div');
+    document.body.appendChild(slot);
+    onTestFinished(() => slot.remove());
+    await render({ treeSlot: slot });
+    await addStudy('sma', 'Simple moving average');
+    const rows = () => [...slot.querySelectorAll('[data-study-id]')];
+    expect(rows().map((r) => r.getAttribute('data-study-id'))).toEqual(store().studies.map((st: { id: string }) => st.id));
+    expect(rows().map((r) => r.getAttribute('data-study-id'))).toContain('sma-1');
+    const sma = () => slot.querySelector('[data-study-id="sma-1"]')!;
+    const inTree = (text: string) => [...sma().querySelectorAll('button')].find((b) => b.textContent === text);
+    await click(inTree('Hide on 15m'));
+    expect(store().studies.find((s: { id: string }) => s.id === 'sma-1')!.hiddenOn).toEqual(['15m']);
+    expect(sma().getAttribute('data-shown-here')).toBe('false');
+    expect(legend()).toContain('Hidden on this interval');
+    await click(inTree('Show on 15m'));
+    expect(store().studies.find((s: { id: string }) => s.id === 'sma-1')!.hiddenOn).toEqual([]);
+    await click(inTree('Remove Simple moving average 20'));
+    expect(rows().map((r) => r.getAttribute('data-study-id'))).not.toContain('sma-1');
+    expect(rows()).toHaveLength(store().studies.length);
+  });
+});
+
 describe('legend and data window', () => {
+  it('with the legend always shown, the last bar’s values show without a pointer', async () => {
+    await render();
+    await addStudy('sma', 'Simple moving average');
+    expect(legend()).not.toMatch(/\d\.\d\d/);
+    await click(host.querySelector('.st-check input[type="checkbox"]'));
+    const closes = bars(240)
+      .slice(-20)
+      .map((b) => Number(b.c));
+    const sma20 = (closes.reduce((a, b) => a + b, 0) / 20).toFixed(2);
+    const row = host.querySelector('[data-study="sma-1"]');
+    expect(row?.textContent).toContain(sma20);
+  });
+
   it('the data window reads every series at the bar under the pointer', async () => {
     await render();
     await addStudy('sma', 'Simple moving average');
@@ -298,6 +400,26 @@ describe('legend and data window', () => {
 });
 
 describe('refusals say what is missing', () => {
+  it('Ichimoku with 40 bars names the 52 bars it needs and draws no cloud', async () => {
+    await render({ bars: bars(40) });
+    await addStudy('ichimoku', 'Ichimoku Cloud');
+    expect(legend()).toContain('Leading B: Needs 52 bars');
+    expect(fake.made.filter((s) => !s.removed).map((s) => s.def)).toContain('LineSeries');
+  });
+
+  it('a market with no volume says so for the volume study', async () => {
+    await render({ bars: bars(30, '0') });
+    await addStudy('volume', 'Volume');
+    expect(legend()).toContain('This market has no volume in the loaded bars.');
+  });
+
+  it('a market with no public trades says so for volume delta', async () => {
+    world.tape = { status: 'empty' };
+    await render();
+    await addStudy('delta', 'Volume delta');
+    expect(legend()).toContain('No public trades for this market.');
+  });
+
   it('on a market with no trades (no bars), volume delta and the profile both say there are no public trades and draw nothing', async () => {
     world.tape = { status: 'empty' };
     await render({ bars: [] });
@@ -372,6 +494,13 @@ describe('a sync group command reaches every chart once', () => {
     expect(chips()).toEqual(['SMA 20']);
     expect(group.onApplied).toHaveBeenCalledWith(3);
     expect(store().studies.map((s: { kind: string }) => s.kind)).toEqual(['sma']);
+  });
+
+  it('a chart that already applied the command does not add it again', async () => {
+    const group = link({ appliedNonce: () => 3 });
+    await render({ group });
+    expect(chips()).toEqual([]);
+    expect(group.onApplied).not.toHaveBeenCalled();
   });
 });
 

@@ -164,6 +164,13 @@ describe('Flatten sells whole steps and names what stays unsold', () => {
     );
   });
 
+  it('a Flatten that sells every unit names nothing unsold', async () => {
+    await ticket({ side: 'sell', type: 'market' });
+    await act(async () => handle.current!.flatten('3', '4', '0'));
+    await vi.waitFor(() => expect(document.querySelector('[data-line="amount"]')?.textContent).toBe('3 PURR'));
+    expect(unsold()).toBeNull();
+  });
+
   it('a review asked again because the venue’s numbers moved still names the 0.9979 unsold', async () => {
     await ticket({ side: 'sell', type: 'market' });
     await act(async () => handle.current!.flatten('2', '4', '0.9979'));

@@ -6,6 +6,7 @@ vi.mock('../../../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
+import { parsePortalRoute } from '../../routes';
 import { AnalyticsView } from './Analytics';
 import { useAnalyticsState } from './Controls';
 import { DeclinesView } from './Declines';
@@ -111,6 +112,14 @@ describe('volume page', () => {
     expect(out).toContain('/pay/payments?date=custom&amp;from=');
     expect(out).toContain('Captured volume');
   });
+  it('gives each asset its own chart and a table of exact amounts as the fallback', () => {
+    const out = renderToString(<Volume resource={loaded()} />);
+    expect(out).toContain('Captured USDT');
+    expect(out).toContain('Captured USD');
+    expect(out).toContain('role="img"');
+    expect(out).toContain('By period');
+    expect(out).toContain('300.10');
+  });
   it('labels test money', () => {
     expect(renderToString(<Volume resource={loaded()} test />)).toContain('TEST');
     expect(renderToString(<Volume resource={loaded()} />)).not.toContain('>TEST<');
@@ -124,6 +133,22 @@ describe('volume page', () => {
     const out = renderToString(<Volume resource={loaded({ source: 'daily', points: points.map((p) => ({ ...p, count: null })) })} />);
     expect(out).toContain('Counts are not in the daily totals');
     expect(out).toContain('no payment counts');
+  });
+  it('explains an empty period instead of showing zeros', () => {
+    const out = renderToString(<Volume resource={loaded({ points: [] })} />);
+    expect(out).toContain('No captured payments in this period');
+    expect(out).not.toContain('pp-kpi');
+  });
+  it('says what is wrong with a custom period that is not finished', () => {
+    expect(renderToString(<Volume resource={null} />)).toContain('Pick a first and last day');
+  });
+  it('shows the refusal in words when the read fails', () => {
+    const out = renderToString(
+      <Volume resource={{ status: 'failed', failure: { ok: false, reason: 'forbidden', message: 'x', code: '' } as never }} />,
+    );
+    expect(out).not.toContain('pp-kpi');
+    expect(out).toContain('Ask the account owner to change your role');
+    expect(out).not.toContain('Try again');
   });
 });
 
@@ -148,6 +173,25 @@ describe('fees page', () => {
   });
   it('shows a rate only when the service sends one', () => {
     expect(renderToString(<FeesPage resource={{ status: 'ready', data: data({ effectiveRate: '2.9%' }) }} />)).toContain('2.9%');
+  });
+  it('names why the whole page is off when the fee summary is not switched on', () => {
+    const out = renderToString(
+      <FeesPage
+        resource={{
+          status: 'failed',
+          failure: { ok: false, reason: 'not_mounted', message: 'pay.not_built', code: 'pay.not_built' } as never,
+        }}
+      />,
+    );
+    expect(out).toContain('Fee analytics are not switched on');
+    expect(out).toContain('Not connected here');
+  });
+});
+
+describe('addresses', () => {
+  it('routes volume and fees', () => {
+    expect(parsePortalRoute('/pay/analytics')?.room).toBe('analytics');
+    expect(parsePortalRoute('/pay/analytics/fees')?.room).toBe('analytics-fees');
   });
 });
 

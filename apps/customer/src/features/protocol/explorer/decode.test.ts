@@ -42,6 +42,15 @@ describe('decodeInput', () => {
   it('an unknown method keeps its selector and invents no names', () => {
     expect(decodeInput('0xdeadbeef0000', TO)).toEqual({ kind: 'unknown', selector: '0xdeadbeef' });
   });
+
+  it('a creation and an empty input are said so', () => {
+    expect(decodeInput('0x6080', null)).toEqual({ kind: 'creation' });
+    expect(decodeInput('0x', TO)).toEqual({ kind: 'empty' });
+  });
+
+  it('a truncated known call is not decoded', () => {
+    expect(decodeInput('0xa9059cbb00', TO)).toEqual({ kind: 'unknown', selector: '0xa9059cbb' });
+  });
 });
 
 describe('units', () => {

@@ -100,6 +100,7 @@ vi.mock('./owner-values', async (original) => ({
         : { status: 'error', retry: () => undefined },
 }));
 import ChartsScreen from './index';
+import { WATCHLIST_DRAG_TYPE } from '../../features/watchlists/links';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -176,6 +177,16 @@ afterEach(() => {
 });
 
 describe('chart workbench', () => {
+  it('draws the market in the address at the default 15m and names it', async () => {
+    await open();
+    expect(host.querySelector('.cw-page')?.getAttribute('data-market')).toBe('BTC/USDT');
+    expect(host.querySelector('[data-testid="price-chart"]')).not.toBeNull();
+    expect(pressed()).toEqual(['15m']);
+    expect(world.asked).toContain('BTC/USDT:15m');
+    expect((host.querySelector('.cw-head select') as HTMLSelectElement).value).toBe('BTC/USDT');
+    expect(host.querySelector('a.cw-link')?.getAttribute('href')).toBe('/trade/spot/BTC-USDT');
+  });
+
   it('a halted market shows the halt as its chip, a banner with the time, and refuses the trade link by name', async () => {
     const since = Date.now() - 60_000;
     world.lifecycle = { status: 'ready', data: { state: 'HALTED', effectiveAt: since, evidenceRefs: [] }, asOf: 0 };
@@ -262,6 +273,11 @@ describe('chart workbench', () => {
       }),
     );
   const note = () => host.querySelector('.cg-note');
+  const layoutOf = () => host.querySelector('.cg-area')?.getAttribute('data-layout');
+  const altG = () =>
+    act(async () =>
+      host.querySelector('.cg')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, altKey: true, code: 'KeyG', key: 'g' })),
+    );
 
   it('shows one chart while a stored layout waits for the owner limit, and says it is loading', async () => {
     storedGrid('grid');
@@ -297,6 +313,83 @@ describe('chart workbench', () => {
     expect(note()?.getAttribute('data-code')).toBe('trade.chart.owner_value_unavailable');
   });
 
+  it('shows a stored layout once the limit allows it, with no note', async () => {
+    storedGrid('two-across');
+    await open();
+    expect(host.querySelectorAll('section.cw')).toHaveLength(2);
+    expect(note()).toBeNull();
+  });
+
+  it('Alt+G skips a layout the limit refuses, and does nothing while the limit loads', async () => {
+    world.owner = { ...world.owner, chartCountLimit: 2 };
+    storedGrid('two-down');
+    await open();
+    expect(layoutOf()).toBe('two-down');
+    await altG();
+    // The four-chart grid is refused at a limit of two, so the cycle goes on to one chart.
+    expect(layoutOf()).toBe('single');
+  });
+
+  it('Alt+G does nothing while the limit is loading', async () => {
+    storedGrid('two-down');
+    world.ownerStatus = 'loading';
+    await open();
+    await altG();
+    expect(layoutOf()).toBe('single');
+    expect(JSON.parse(localStorage.getItem('charts-grid:u1:main')!).layout).toBe('two-down');
+  });
+
+  it('lists no Tab shortcut, and the keys do nothing while the help list is open', async () => {
+    await open();
+    await click(button('Keyboard shortcuts'));
+    const list = host.ownerDocument.querySelector('[data-testid="shortcut-list"]');
+    expect(list?.textContent).not.toContain('next chart');
+    expect(list?.textContent).not.toContain('Tab');
+    await altG();
+    expect(layoutOf()).toBe('single');
+  });
+
+  it('keeps the bars of a replay as they were when it started, when the bars change under it', async () => {
+    world.candles = ready([bar(0, '1'), bar(60_000, '2'), bar(120_000, '3'), bar(180_000, '4')]);
+    await open();
+    await click(button('Bar replay'));
+    const back = host.querySelector<HTMLInputElement>('input[name="back"]')!;
+    back.value = '1';
+    await act(async () => back.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    const position = () => host.querySelector('[data-testid="replay-position"]')?.textContent;
+    expect(position()).toBe('Replay: bar 3 of 4');
+    // Older history arrives mid-replay: the cut and the count stay on the bars the replay started with.
+    world.candles = ready([bar(-120_000, '0'), bar(-60_000, '0.5'), bar(0, '1'), bar(60_000, '2'), bar(120_000, '3'), bar(180_000, '4')]);
+    await click(button('Step'));
+    expect(position()).toBe('Replay: bar 4 of 4');
+    expect(host.querySelector('[data-testid="price-chart"]')?.getAttribute('data-last')).toBe('4');
+  });
+
+  it('says why a replay with one bar cannot start, without a bar count of 0', async () => {
+    world.candles = ready([bar(0, '1')]);
+    await open();
+    await click(button('Bar replay'));
+    const back = host.querySelector<HTMLInputElement>('input[name="back"]')!;
+    back.value = '1';
+    await act(async () => back.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    const text = host.querySelector('[data-testid="replay-note"]')?.textContent ?? '';
+    expect(text).toContain('no earlier bar to replay from');
+    expect(text).not.toContain('at most 0');
+  });
+
+  it('maximises the chart in focus on Alt+Enter and brings the others back on the same key', async () => {
+    await open();
+    await choose('Layout', 'two-across');
+    const cell = host.querySelector<HTMLElement>('[data-cell="1"]')!;
+    const key = (init: KeyboardEventInit) =>
+      act(async () => cell.querySelector('section')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init })));
+    await key({ key: 'Enter', altKey: true });
+    expect(host.querySelector('.cg-area')?.getAttribute('data-maximised')).toBe('1');
+    expect(host.querySelector<HTMLElement>('[data-cell="0"]')!.style.display).toBe('none');
+    await key({ key: 'Enter', altKey: true });
+    expect(host.querySelector('.cg-area')?.getAttribute('data-maximised')).toBe('');
+  });
+
   it('says which way the chart is fed: read every 10 seconds, then live once a frame arrives', async () => {
     const socket = new FakeSocket();
     await open('/charts/BTC-USDT', '', () => socket);
@@ -319,6 +412,46 @@ describe('chart workbench', () => {
     expect(host.querySelector('section.cw')?.getAttribute('data-feed')).toBe('stream');
   });
 
+  it('says so for an interval the stream does not serve', async () => {
+    await open('/charts/BTC-USDT', '?interval=3m', () => new FakeSocket());
+    expect(host.querySelector('[data-testid="chart-feed"]')?.textContent).toContain('This interval refreshes every 10 seconds');
+  });
+
+  it('shows the empty, error and refused states from the candle read', async () => {
+    world.candles = { status: 'empty' };
+    await open();
+    expect(host.textContent).toContain('No trades in this period');
+    expect(host.textContent).toContain('This market has no volume in the loaded bars.');
+    act(() => root?.unmount());
+    world.candles = { status: 'error', retry: () => undefined };
+    root = null;
+    await open();
+    expect(host.textContent).toContain('Couldn’t load the chart');
+  });
+
+  it('names a market that is not listed instead of drawing a chart', async () => {
+    await open('/charts/DOGE-USDT');
+    expect(host.querySelector('[data-testid="price-chart"]')).toBeNull();
+    expect(host.textContent).toContain('We couldn’t find that market');
+    expect(host.querySelector('a[href="/trade"]')).not.toBeNull();
+  });
+
+  it('shows a skeleton while the market list loads', async () => {
+    world.markets = { status: 'loading' };
+    await open();
+    expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
+  });
+
+  it('names the symbol and interval and offers every chart style, kept for this device', async () => {
+    await open();
+    expect(host.querySelector('[data-testid="chart-title"]')?.textContent).toBe('BTC/USDT · 15m');
+    const styles = [...host.querySelectorAll('[aria-label="Chart style"] button')].map((node) => node.textContent);
+    expect(styles).toEqual(['Candles', 'Bars', 'Line', 'Area', 'Columns', 'Heikin Ashi']);
+    await click(button('Heikin Ashi'));
+    expect(host.querySelector('[data-testid="price-chart"]')?.getAttribute('data-mode')).toBe('heikin-ashi');
+    expect(JSON.parse(localStorage.getItem('charts-workbench:u1:main')!).mode).toBe('heikin-ashi');
+  });
+
   it('changes the colour scheme and refuses a price source the service does not publish', async () => {
     await open();
     const select = (label: string) =>
@@ -335,5 +468,75 @@ describe('chart workbench', () => {
     const note = host.querySelector('[data-code="trade.chart.basis_unpublished"]');
     expect(note?.textContent).toContain('Best bid is unavailable here');
     expect(select('Price source').value).toBe('last');
+  });
+
+  it('names an interval in the address that the chart does not offer and stays on the current one', async () => {
+    await open('/charts/BTC-USDT', '?interval=3d');
+    const note = host.querySelector('[data-code="trade.datafeed.interval_unsupported"]');
+    expect(note?.textContent).toContain('doesn’t offer the 3d interval');
+    expect(pressed()).toEqual(['15m']);
+  });
+
+  it('states how deep the loaded history goes', async () => {
+    world.history = { status: 'loaded', bars: [bar(-60_000, '1')], earliest: -60_000, since: -120_000 };
+    await open();
+    expect(host.querySelector('[data-testid="chart-depth"]')?.textContent).toContain('3 bars loaded');
+    expect(host.querySelector('[data-testid="chart-depth"]')?.textContent).toContain('keeps the last 720 bars');
+  });
+
+  it('keeps the chart drop zone active across a child reload during a watchlist drag and clears it on drop or cancel', async () => {
+    world.candles = { status: 'loading' };
+    await open('/charts/ETH-USDT', '?interval=1h');
+    const split = host.querySelector('.cw-split')!;
+    const dropZone = host.querySelector('[data-testid="cw-split-chart"]')!;
+    const dragEvent = (type: string, data: Record<string, string>) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', {
+        value: {
+          types: Object.keys(data),
+          getData: (key: string) => data[key] ?? '',
+        },
+      });
+      return event;
+    };
+
+    // Unrelated drags never switch the chart drop zone into watchlist-drag mode.
+    await act(async () => {
+      split.dispatchEvent(dragEvent('dragstart', { 'text/plain': 'unrelated' }));
+    });
+    expect(dropZone.getAttribute('data-watchlist-drag')).toBeNull();
+
+    // Starting a watchlist drag marks the drop zone so inner loading/chart swaps cannot detach the drag target.
+    await act(async () => {
+      split.dispatchEvent(dragEvent('dragstart', { [WATCHLIST_DRAG_TYPE]: 'BTC/USDT', 'text/plain': 'BTC/USDT' }));
+    });
+    expect(dropZone.getAttribute('data-watchlist-drag')).toBe('true');
+
+    // Swapping the chart from loading skeleton to live bars mid-drag leaves the drop zone marked.
+    world.candles = ready([bar(0, '1'), bar(60_000, '2')]);
+    await act(async () => {
+      root!.render(<ChartsScreen path="/charts/ETH-USDT" search="?interval=1h" params={{ symbol: 'ETH-USDT' }} />);
+    });
+    expect(host.querySelector('[data-testid="price-chart"]')).not.toBeNull();
+    expect(dropZone.getAttribute('data-watchlist-drag')).toBe('true');
+
+    // Dropping opens the dragged market and clears the drag mark.
+    const drop = dragEvent('drop', { [WATCHLIST_DRAG_TYPE]: 'BTC/USDT' });
+    await act(async () => {
+      dropZone.dispatchEvent(drop);
+    });
+    expect(drop.defaultPrevented).toBe(true);
+    expect(location.pathname).toBe('/charts/BTC-USDT');
+    expect(dropZone.getAttribute('data-watchlist-drag')).toBeNull();
+
+    // A cancelled drag clears the drag mark when dragend fires on window.
+    await act(async () => {
+      dropZone.dispatchEvent(dragEvent('dragenter', { [WATCHLIST_DRAG_TYPE]: 'ETH/USDT' }));
+    });
+    expect(dropZone.getAttribute('data-watchlist-drag')).toBe('true');
+    await act(async () => {
+      window.dispatchEvent(new Event('dragend'));
+    });
+    expect(dropZone.getAttribute('data-watchlist-drag')).toBeNull();
   });
 });

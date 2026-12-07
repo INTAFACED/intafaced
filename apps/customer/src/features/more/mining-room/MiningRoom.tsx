@@ -177,7 +177,7 @@ function OverviewView({ read }: { read: Read<PoolOverview> }) {
 }
 
 /** How to point a rig at the pool: each value with its copy button, and the worker name for the rig typed here. */
-function ConnectView({ read }: { read: Read<PoolConnection> }) {
+export function ConnectView({ read }: { read: Read<PoolConnection> }) {
   const { t } = miningPoolCopy.useCopy();
   const [rig, setRig] = useState('');
   const { resource } = read;

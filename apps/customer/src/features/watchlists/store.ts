@@ -39,7 +39,7 @@ export interface RecordStore<T> {
 }
 
 /** The stored reply of a set: the record as the account now holds it, with the outcome. */
-const watchlistsStoredSchema = watchlistsPreferenceSchema.extend({ outcome: z.literal('stored') });
+export const watchlistsStoredSchema = watchlistsPreferenceSchema.extend({ outcome: z.literal('stored') });
 /** The stored reply of a saved-screens set (`trade.screens`). */
 const savedScreensStoredSchema = savedScreensPreferenceSchema.extend({ outcome: z.literal('stored') });
 

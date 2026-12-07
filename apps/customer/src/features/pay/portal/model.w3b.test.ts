@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { csvCell } from './csv';
-import { activeHalts, isUuid, paymentLinks, paymentRefunds, usagePct } from './model';
+import { buildCsv, csvCell } from './csv';
+import { activeHalts, isUuid, matchesSearch, nextLimit, paymentLinks, paymentRefunds, readLimit, spanParts, usagePct } from './model';
 import {
   bpsPercent,
+  closestToLimit,
+  actorName,
   decisionBlock,
   decisionLanded,
   isCheckedPending,
@@ -10,15 +12,31 @@ import {
   isCalcAmount,
   latestApproval,
   limitRows,
+  minReasonOk,
   payoutState,
   roleMayDecide,
   statementTies,
 } from './money/model';
-import { paymentSteps, refundable, successRate } from './payments/model';
-import { paymentEventSchema, type Approval, type PaymentEvent, type Settlement } from './schemas';
+import { paymentSteps, readSort, refundable, sortRows, successRate } from './payments/model';
+import { paymentEventSchema, type Approval, type PaymentEvent, type Payment, type Settlement } from './schemas';
 
 // TEST DATA only.
 const NOW = Date.parse('2026-10-15T12:00:00.000Z');
+const pay = (patch: Partial<Payment> = {}): Payment => ({
+  id: 'aa000001-0000-4000-8000-000000000001',
+  merchantId: 'm',
+  profileId: null,
+  amount: '100',
+  assetId: 'USDT',
+  method: 'TEST-card',
+  railAdapter: 'crypto-native',
+  railRef: 'TEST-ref-1',
+  status: 'captured',
+  capturedAmount: '100',
+  refundedAmount: '0',
+  createdAt: '2026-10-14T00:00:00.000Z',
+  ...patch,
+});
 const ev = (event: string, payload: Record<string, unknown>, ts: string): PaymentEvent => ({
   id: 'e',
   event,
@@ -59,6 +77,39 @@ const stl = (patch: Partial<Settlement> = {}): Settlement => ({
 });
 
 describe('payment list helpers', () => {
+  it('matches search against any field and treats blank as everything', () => {
+    expect(matchesSearch(['abc', null], '  ')).toBe(true);
+    expect(matchesSearch([null, undefined], 'x')).toBe(false);
+    expect(matchesSearch(['Hello'], 'ELL')).toBe(true);
+  });
+  it('sorts by time and by exact amount, never by a float', () => {
+    const rows = [
+      pay({ id: 'a', amount: '9.000000000000000002', createdAt: '2026-10-01T00:00:00.000Z' }),
+      pay({ id: 'b', amount: '9.000000000000000001', createdAt: '2026-10-03T00:00:00.000Z' }),
+      pay({ id: 'c', amount: '10', createdAt: '2026-10-02T00:00:00.000Z' }),
+    ];
+    const ids = (s: Parameters<typeof sortRows>[1]) =>
+      sortRows(
+        rows,
+        s,
+        (r) => r.createdAt,
+        (r) => r.amount,
+      ).map((r) => r.id);
+    expect(ids('newest')).toEqual(['b', 'c', 'a']);
+    expect(ids('oldest')).toEqual(['a', 'c', 'b']);
+    expect(ids('largest')).toEqual(['c', 'a', 'b']);
+    expect(ids('smallest')).toEqual(['b', 'a', 'c']);
+  });
+  it('allows only the page sizes the service accepts', () => {
+    expect(readLimit('100')).toBe(100);
+    expect(readLimit('7')).toBe(25);
+    expect(readLimit('')).toBe(25);
+    expect(nextLimit(25)).toBe(50);
+    expect(nextLimit(100)).toBe(200);
+    expect(nextLimit(200)).toBe(200);
+    expect(readSort('largest')).toBe('largest');
+    expect(readSort('x')).toBe('newest');
+  });
   it('computes a success rate that is not 100% when there were no payments', () => {
     expect(successRate([])).toEqual({ total: 0, succeeded: 0, failed: 0, pct: null });
     expect(
@@ -209,6 +260,12 @@ describe('approvals', () => {
     expect(decisionLanded('reject', 'voided')).toBe(false);
     expect(decisionLanded('reject', 'approved')).toBe(false);
   });
+  it('shows a name where there is one and a short id otherwise', () => {
+    const names = new Map([['u-1', 'Accounts']]);
+    expect(actorName('u-1', names)).toBe('Accounts');
+    expect(actorName('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', names)).toBe('aaaaaaaa…');
+    expect(actorName('short', names)).toBe('short');
+  });
   it('lets owner, admin and finance decide, and leaves an unknown role to the service', () => {
     expect([roleMayDecide('owner'), roleMayDecide('admin'), roleMayDecide('finance'), roleMayDecide(null)]).toEqual([
       true,
@@ -217,6 +274,24 @@ describe('approvals', () => {
       true,
     ]);
     expect([roleMayDecide('developer'), roleMayDecide('viewer')]).toEqual([false, false]);
+  });
+  it('wants a reason of 3 to 500 characters, trimmed', () => {
+    expect([
+      minReasonOk(''),
+      minReasonOk('ab'),
+      minReasonOk('  ab '),
+      minReasonOk('abc'),
+      minReasonOk('x'.repeat(500)),
+      minReasonOk('x'.repeat(501)),
+    ]).toEqual([false, false, false, true, true, false]);
+  });
+  it('turns a length of time into the largest sensible unit', () => {
+    expect(spanParts(30_000)).toEqual({ n: 0, unit: 'minutes' });
+    expect(spanParts(59 * 60_000)).toEqual({ n: 59, unit: 'minutes' });
+    expect(spanParts(3 * 3600_000)).toEqual({ n: 3, unit: 'hours' });
+    expect(spanParts(47 * 3600_000)).toEqual({ n: 47, unit: 'hours' });
+    expect(spanParts(72 * 3600_000)).toEqual({ n: 3, unit: 'days' });
+    expect(spanParts(-5000)).toEqual({ n: 0, unit: 'minutes' });
   });
 });
 
@@ -274,6 +349,10 @@ describe('limits', () => {
     expect(usagePct('1', '3')).toBe(33.3);
     expect(usagePct('99999999999999999999', '99999999999999999999.999999999999999999')).toBeLessThanOrEqual(100);
   });
+  it('finds the limit closest to being used up', () => {
+    expect(closestToLimit(limitRows(usage, null))?.kind).toBe('beneficiaries_per_day');
+    expect(closestToLimit(limitRows(null, null))).toBeNull();
+  });
   it('computes how old a time-only read is, and refuses to call an unreadable time live', () => {
     expect(freshnessAt('2026-10-15T11:59:40.000Z', NOW)).toEqual({ asOf: '2026-10-15T11:59:40.000Z', lagSeconds: 20 });
     expect(freshnessAt('2026-10-15T12:00:05.000Z', NOW).lagSeconds).toBe(0);
@@ -322,6 +401,10 @@ describe('pricing and pauses', () => {
 });
 
 describe('csv', () => {
+  it('quotes every cell, doubles quotes, and puts the generated-at and as-of times on every row', () => {
+    const csv = buildCsv(['a', 'b'], [['x "y"', 'z']], { generatedAt: 'G', asOf: 'A' });
+    expect(csv).toBe('"a","b","generated_at","as_of"\r\n"x ""y""","z","G","A"\r\n');
+  });
   it('defuses a cell a spreadsheet would run as a formula, but leaves a plain negative number alone', () => {
     expect(csvCell('=SUM(A1)')).toBe(`"'=SUM(A1)"`);
     expect(csvCell('+1+1')).toBe(`"'+1+1"`);

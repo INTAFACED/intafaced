@@ -165,6 +165,17 @@ describe('Report a sensitive payment-note remark (J-p2p-04 #5)', () => {
     expect(notice.textContent).toContain('The other person on this order reported a remark in a payment note.');
     expect(host.querySelector('[data-testid="order-remark-report"]')).toBeNull();
   });
+
+  it('is not offered on an order that was never funded, open or cancelled', async () => {
+    await render(<ReportRemark trade={trade('created', null)} pay={payWith({})} userId={SELLER} />);
+    expect(host.querySelector('[data-testid="order-remark-report"]')).toBeNull();
+    act(() => root?.unmount());
+    await render(<ReportRemark trade={trade('cancelled', null)} pay={payWith({})} userId={SELLER} />);
+    expect(host.querySelector('[data-testid="order-remark-report"]')).toBeNull();
+    act(() => root?.unmount());
+    await render(<ReportRemark trade={trade('cancelled')} pay={payWith({})} userId={SELLER} />);
+    expect(host.querySelector('[data-testid="order-remark-report"]')).not.toBeNull();
+  });
 });
 
 describe('Payment-note rules on the order (P-ads-merchant-19)', () => {

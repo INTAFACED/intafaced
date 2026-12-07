@@ -25,4 +25,16 @@ describe('useMediaRoomConnection', () => {
     expect(held!.room.current).toBeNull();
     expect(held!.generation.current).not.toBe(begun);
   });
+
+  it('goes quietly when nothing was connected', () => {
+    let held: ReturnType<typeof useMediaRoomConnection<HangUp>> | null = null;
+    function Probe() {
+      held = useMediaRoomConnection<HangUp>();
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe />));
+    expect(() => act(() => root.unmount())).not.toThrow();
+    expect(held!.generation.current).toBe(1);
+  });
 });

@@ -7,6 +7,7 @@ vi.mock('../../../../shared/preferences', async (original) => {
 });
 
 import type { Resource } from '../../../../shared/resource';
+import { parsePortalRoute } from '../routes';
 import { TopUpView } from './TopUp';
 
 const draw = (resource: Resource<unknown>) => renderToString(<TopUpView resource={resource} retry={() => undefined} />);
@@ -14,6 +15,10 @@ const refused = (code: string, reason: 'error' | 'unreachable' = 'error') =>
   ({ status: 'failed', failure: { ok: false, reason, code, message: code } }) as const;
 
 describe('Top up (J-merchant-07 #5, M-money-out-02)', () => {
+  it('lives at /pay/money/top-up', () => {
+    expect(parsePortalRoute('/pay/money/top-up')).toEqual({ room: 'money-top-up' });
+  });
+
   it('with no top-up rail: says it is not set up, keeps the form, and Request is off with the reason', () => {
     const out = draw(refused('pay.topup_unconfigured'));
     // The shared not-live card (PortalFailure through registerNotLive), not a refusal the room draws itself.
@@ -34,6 +39,14 @@ describe('Top up (J-merchant-07 #5, M-money-out-02)', () => {
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Request<\/button>/);
     expect(out).toContain('Request is off until we know top up is set up for your account.');
     expect(out).not.toContain('Request is off because');
+  });
+
+  it('while loading Request is off and the note still names why', () => {
+    const out = draw({ status: 'loading' });
+    expect(out).toMatch(
+      /<button[^>]*aria-describedby="[^"]+"[^>]*disabled=""[^>]*>Request<\/button>|<button[^>]*disabled=""[^>]*aria-describedby="[^"]+"[^>]*>Request<\/button>/,
+    );
+    expect(out).toContain('Request is off until we know top up is set up for your account.');
   });
 
   it('Request and Amount follow the service: off when the read refuses, on once it answers', () => {

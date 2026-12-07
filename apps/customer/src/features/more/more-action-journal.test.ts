@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../shared/api';
 import type { JournalPorts } from '../../shared/minimal-original-journal';
-import { createMoreActionJournal, morePendingKey } from './more-action-journal';
+import { createMoreActionJournal, moreJournalPorts, morePendingKey } from './more-action-journal';
+import { moreActionCopy } from './more-action-copy';
 
 const key = morePendingKey('owner', 'market'),
   marker = { id: 'original-id', title: 'Original public title', reference: 'original-ref' };
@@ -128,6 +129,15 @@ describe('More original admission and caller-owned proof', () => {
     expect(result.ok).toBe(false);
     expect(f.get()).toBe(changed);
   });
+  it('keeps legacy whitespace bytes through failed feature recovery', async () => {
+    const legacy = ' { "title": "Public title", "reference": "original-ref", "id": "legacy" } ';
+    const f = fixture(legacy),
+      read = vi.fn(async () => uncertain);
+    expect(await f.model.recover(legacy, read, live, live)).toBe(uncertain);
+    expect(read).toHaveBeenCalledWith('original-ref');
+    expect(f.get()).toBe(legacy);
+    expect(f.writes).toEqual([]);
+  });
   it('keeps unknown without inventing a recover capability', async () => {
     const f = fixture(JSON.stringify({ id: 'legacy', title: 'Earlier request' })),
       read = vi.fn();
@@ -226,5 +236,23 @@ describe('More original admission and caller-owned proof', () => {
     expect((await model.execute(marker, run, live, live)).ok).toBe(false);
     expect(run).not.toHaveBeenCalled();
     expect(f.writes).toEqual([]);
+  });
+  it('delegates actual coordination to the old more-action key', async () => {
+    const request = vi.fn(async (_name: string, _options: LockOptions, callback: (lock: null) => unknown) => callback(null));
+    vi.stubGlobal('navigator', { locks: { request } });
+    try {
+      await moreJournalPorts(key)
+        .locks()!
+        .request(`intafaced.original:${key}`, { ifAvailable: true }, () => null);
+      expect(request).toHaveBeenCalledWith(`more-action:${key}`, { ifAvailable: true }, expect.any(Function));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('has complete local recovery copy in EN ES FR', () => {
+    for (const locale of ['en', 'es', 'fr'] as const)
+      for (const name of ['storageTitle', 'cleanup', 'retryCleanup', 'storageBody'] as const) {
+        expect(moreActionCopy.forLocale(locale).languageFor(name)).toBe(locale);
+      }
   });
 });

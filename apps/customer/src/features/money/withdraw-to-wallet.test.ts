@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Destination } from './contracts';
-import { WALLET_NOT_CONNECTED, walletFill, walletGone, walletSavedNetwork } from './withdraw-to-wallet';
+import { WALLET_NOT_CONNECTED, asksForWallet, walletFill, walletGone, walletSavedNetwork } from './withdraw-to-wallet';
 
 const WALLET = '0x52908400098527886e0f7030069857d2e4169ee7';
 const OFFERED = [{ networkId: 'ethereum' }, { networkId: 'base' }];
@@ -16,6 +16,15 @@ const row = (over: Partial<Destination> = {}): Destination => ({
   network: 'base',
   state: 'active',
   ...over,
+});
+
+describe('asksForWallet: the address bar asks for the wallet fill with exactly one to=wallet', () => {
+  it('reads to=wallet and nothing else', () => {
+    expect(asksForWallet('?to=wallet')).toBe(true);
+    expect(asksForWallet('?asset=USDT&to=wallet')).toBe(true);
+    for (const search of ['', '?to=Wallet', '?to=', '?to=wallet&to=wallet', '?to=bank', '?wallet'])
+      expect(asksForWallet(search), search).toBe(false);
+  });
 });
 
 describe('walletFill: the destination comes from the connected account only', () => {
@@ -37,6 +46,9 @@ describe('walletFill: the destination comes from the connected account only', ()
     expect(walletFill(true, { status: 'connected', address: '0x1234', chainId: 84532 })).toEqual(none);
     expect(walletFill(true, { status: 'connected', address: `${WALLET} `, chainId: 84532 })).toEqual(none);
     expect(WALLET_NOT_CONNECTED).toBe('wallet.not_connected');
+  });
+  it('is checking while the wallet is asked', () => {
+    expect(walletFill(true, { status: 'connecting', address: null, chainId: null })).toEqual({ state: 'checking' });
   });
 });
 
@@ -66,5 +78,11 @@ describe('walletGone: a fill that was in use goes when the wallet disconnects or
   it('is gone on disconnect or another account', () => {
     expect(walletGone(filled, { state: 'none', code: WALLET_NOT_CONNECTED })).toBe(true);
     expect(walletGone(filled, { ...filled, address: '0x0000000000000000000000000000000000000001' })).toBe(true);
+  });
+  it('is not gone for the same account (any case), a chain switch, or a fill that never held an address', () => {
+    expect(walletGone(filled, { ...filled, address: WALLET.toUpperCase().replace('0X', '0x') })).toBe(false);
+    expect(walletGone(filled, { ...filled, chainId: 1 })).toBe(false);
+    expect(walletGone({ state: 'none', code: WALLET_NOT_CONNECTED }, { state: 'none', code: WALLET_NOT_CONNECTED })).toBe(false);
+    expect(walletGone({ state: 'off' }, filled)).toBe(false);
   });
 });

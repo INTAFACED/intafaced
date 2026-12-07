@@ -107,4 +107,21 @@ describe('supported assets and networks', () => {
     await act(async () => root!.render(<SupportedAssetsView resource={assets} reload={() => undefined} sourceRecords />));
     expect(row('OLD').querySelector('a')!.getAttribute('href')).toBe('/money/balance/OLD?source=all');
   });
+
+  it('an empty registry says nothing is published; a refusal is named with a retry; loading shows no rows', async () => {
+    await mount(<SupportedAssetsView resource={ready([])} reload={() => undefined} />);
+    expect(host.textContent).toContain('No asset is published');
+    expect(host.querySelector('table')).toBeNull();
+    const reload = vi.fn();
+    const failed = { status: 'failed', failure: { ok: false, reason: 'unreachable', message: 'The service did not answer' } } as const;
+    await act(async () => root!.render(<SupportedAssetsView resource={failed} reload={reload} />));
+    expect(host.querySelector('table')).toBeNull();
+    const retry = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Try again');
+    expect(retry).toBeDefined();
+    await act(async () => retry!.click());
+    expect(reload).toHaveBeenCalledTimes(1);
+    await act(async () => root!.render(<SupportedAssetsView resource={{ status: 'loading' }} reload={() => undefined} />));
+    expect(host.querySelector('[role="status"]')).not.toBeNull();
+    expect(host.querySelector('table')).toBeNull();
+  });
 });

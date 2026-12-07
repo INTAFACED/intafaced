@@ -8,6 +8,21 @@ import type { Offer, Reputation, TakeQuote, Trade } from '../schemas';
 export type OrderBucket = 'active' | 'disputed' | 'completed' | 'cancelled';
 export type OrderFilter = OrderBucket | 'all';
 
+export function orderBucket(trade: Pick<Trade, 'status'>): OrderBucket {
+  switch (trade.status) {
+    case 'created':
+    case 'escrowed':
+    case 'fiat_sent':
+      return 'active';
+    case 'disputed':
+      return 'disputed';
+    case 'released':
+      return 'completed';
+    case 'cancelled':
+      return 'cancelled';
+  }
+}
+
 export type StepId = 'created' | 'escrowed' | 'fiat_sent' | 'closed';
 export type StepState = 'done' | 'current' | 'pending' | 'unknown' | 'stopped';
 export type Role = 'buyer' | 'seller' | 'observer';

@@ -107,6 +107,17 @@ describe('the Social widget', () => {
     expect(testId('social-widget-body')!.dataset.state).toBe('gate');
   });
 
+  it('says an unread record and offers Try again, which reads it again', async () => {
+    readFails = true;
+    await draw(<SocialPanel />);
+    expect(testId('social-widget-body')!.dataset.state).toBe('failed');
+    readFails = false;
+    await act(async () => testId('social-retry')!.click());
+    await settle();
+    await settle();
+    expect(testId('social-widget-body')!.dataset.state).toBe('gate');
+  });
+
   it('asks a signed-out person to sign in and reads nothing', async () => {
     userId = null;
     await draw(<SocialPanel />);

@@ -8,7 +8,7 @@ vi.mock('../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-import { channelBlock, deliveryIntent, NO_DELIVERY_CHOICE, webhookProblem } from './AlertDelivery';
+import { AlertDelivery, channelBlock, deliveryIntent, NO_DELIVERY_CHOICE, webhookProblem, type DeliveryChoice } from './AlertDelivery';
 import { TriggerLog } from './TriggerLog';
 import type { ChannelRow } from './notify-api';
 
@@ -33,6 +33,48 @@ afterEach(() => {
 });
 
 describe('the delivery choice', () => {
+  it('a ticked email or push with no sender names the dependency beside it; the webhook rule is published', () => {
+    const value: DeliveryChoice = { email: true, push: true, webhookUrl: '' };
+    act(() =>
+      root.render(
+        <AlertDelivery
+          value={value}
+          onChange={() => undefined}
+          disabled={false}
+          facts={{
+            channels: { status: 'ready', value: offRows },
+            policy: { status: 'ready', value: { ports: [443], retrySeconds: [5, 5, 5], timeoutMs: 5000 } },
+          }}
+        />,
+      ),
+    );
+    const text = host.textContent ?? '';
+    expect(text).toContain('Email needs an email delivery service. It is switched off in this build.');
+    expect(text).toContain('Push needs a push delivery service. It is switched off in this build.');
+    expect(host.querySelector('[data-not-connected="vendor.email"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="alerts-webhook-policy"]')?.textContent).toBe(
+      'A webhook may use port 443. If your endpoint answers with a 5xx error other than 504, or cannot be reached, it is sent again after 5, 5 and 5 seconds. Any other answer is not sent again.',
+    );
+  });
+
+  it('webhooks switched off: the field is closed and the reason is shown', () => {
+    act(() =>
+      root.render(
+        <AlertDelivery
+          value={NO_DELIVERY_CHOICE}
+          onChange={() => undefined}
+          disabled={false}
+          facts={{
+            channels: { status: 'ready', value: offRows },
+            policy: { status: 'ready', value: { ports: null, retrySeconds: null, timeoutMs: 5000 } },
+          }}
+        />,
+      ),
+    );
+    expect(host.querySelector<HTMLInputElement>('input[type="url"]')?.disabled).toBe(true);
+    expect(host.textContent).toContain('Webhooks are switched off: the platform has not set which ports they may use.');
+  });
+
   it('helpers: blocks from the service status, the intent sends only ticked channels', () => {
     expect(channelBlock({ status: 'ready', value: offRows }, 'email')).toBe('off');
     expect(

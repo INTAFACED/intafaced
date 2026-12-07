@@ -68,6 +68,24 @@ describe('the desk chart’s open-order lines', () => {
       ['97550', 'buy', 'Line order:{"kind":"Order kind stopLimit","side":"Line buy","size":"0.2"}'],
     ]);
   });
+
+  it.each([
+    ['stopMarket', [STOP_LIMIT.trigger!.price]],
+    ['stopLimit', [STOP_ENTRY.trigger!.price]],
+  ] as const)('leaves out the %s orders when that kind is off', (kind, prices) => {
+    const lines = openOrderLines(
+      'BTC-PERP',
+      position(),
+      [LIMIT, STOP_ENTRY, STOP_LIMIT],
+      look({ orderKinds: { ...DEFAULT_CHART_LOOK.orderKinds, [kind]: false } }),
+      t,
+    );
+    expect(lines.map((line) => line.price)).toEqual(prices);
+  });
+
+  it('without a position, a reduce-only trigger is an order of its own and is drawn', () => {
+    expect(openOrderLines('BTC-PERP', undefined, [EXIT], DEFAULT_CHART_LOOK, t).map((line) => line.price)).toEqual(['94000']);
+  });
 });
 
 describe('a held position’s protections', () => {
@@ -135,5 +153,10 @@ describe('the position’s lines', () => {
     const losing = position({ unrealisedPnl: '-480' });
     const [down] = positionLines(losing, []);
     expect(chartLineOf(down!, t, losing, 'percent').title).toBe('Line entry percent:{"side":"side_long","size":"0.5","result":"-1.00"}');
+  });
+
+  it('a stop or target line carries the order it is drawn from, so its kind can be shown or hidden', () => {
+    const lines = positionLines(position(), [EXIT]);
+    expect(lines.find((line) => line.kind === 'stop')?.order).toBe(EXIT);
   });
 });

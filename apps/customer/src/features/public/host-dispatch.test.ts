@@ -12,6 +12,21 @@ const json = (body: unknown, status = 200, type = 'application/json') =>
   (async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': type } })) as typeof fetch;
 
 describe('host dispatch receipt', () => {
+  it('shows three served hosts from a served receipt', () => {
+    const view = hostDispatchView({
+      schemaVersion: 1,
+      checkedAt: '2026-10-29T10:00:00.000Z',
+      status: 'served',
+      hosts: [served('apex', 'https://a.test'), served('app', 'https://b.test'), served('join', 'https://c.test')],
+    });
+    expect(view.source).toBe('receipt');
+    expect(view.rows.map((row) => [row.role, row.host, row.result])).toEqual([
+      ['apex', 'https://a.test', 'served'],
+      ['app', 'https://b.test', 'served'],
+      ['join', 'https://c.test', 'served'],
+    ]);
+  });
+
   it('names the host a refusal is for, and its typed code', () => {
     const view = hostDispatchView({
       schemaVersion: 1,

@@ -101,7 +101,7 @@ export function mergeMessages(
  * The first message of the viewer's unread run. The service counts unread as the other side's messages newer than the
  * last read, so those are exactly the last `unread` messages from anyone but the viewer.
  */
-function firstUnreadId(messages: readonly ChatMessage[], viewer: string | null, unread: number): string | null {
+export function firstUnreadId(messages: readonly ChatMessage[], viewer: string | null, unread: number): string | null {
   if (unread <= 0) return null;
   let left = unread;
   for (let index = messages.length - 1; index >= 0; index--) {
@@ -124,16 +124,16 @@ export function chatTime(iso: string, locale: string, now: number): string {
 }
 
 export const POLL_ACTIVE_MS = 5_000;
-const POLL_IDLE_MAX_MS = 30_000;
-const POLL_CLOSED_MS = 30_000;
-const POLL_ERROR_MAX_MS = 60_000;
+export const POLL_IDLE_MAX_MS = 30_000;
+export const POLL_CLOSED_MS = 30_000;
+export const POLL_ERROR_MAX_MS = 60_000;
 
 /**
  * How long to wait before the next read. There is no push channel for order chat (svc-ws carries market and trade
  * data only), so the thread is read on a timer: quick while it is busy, slower each quiet round, slow after errors,
  * and not at all while the page is hidden (reading would mark messages read that nobody saw).
  */
-function pollDelay(input: { quietRounds: number; failures: number; closed: boolean }): number {
+export function pollDelay(input: { quietRounds: number; failures: number; closed: boolean }): number {
   if (input.failures > 0) return Math.min(POLL_ERROR_MAX_MS, POLL_ACTIVE_MS * 2 ** input.failures);
   if (input.closed) return POLL_CLOSED_MS;
   return Math.min(POLL_IDLE_MAX_MS, Math.round(POLL_ACTIVE_MS * 1.5 ** input.quietRounds));

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
 import type { Order } from '../../../features/trade/trade-api';
 import {
+  MAX_SEED,
+  parseSeed,
   triggerProblem,
   MAX_SLICES,
   algoClientId,
@@ -10,6 +12,7 @@ import {
   chaseDistanceBps,
   CREATE_BLOCKER_CODE,
   createBlocker,
+  defaultIntervalMs,
   findGroup,
   matchesPrefix,
   newNonce,
@@ -24,6 +27,7 @@ import {
 } from './model';
 import { blotterCsv, buildBlotter, childParents, filterBlotter, inAlgoWindow } from './blotter';
 import { TEST_ORDERS, TEST_WINDOWS } from './fixtures';
+import { roomWords } from '../rooms/refusals';
 import { execCopy } from './copy';
 
 const draft: PlanDraft = {
@@ -87,6 +91,11 @@ describe('schedule plan', () => {
     const r = planSchedule({ ...draft, total: '0', durationMs: 500, intervalMs: 0, limit: '0.005', kind: 'pov', participationBps: 20_000 });
     expect(r.plan).toBeNull();
     expect(r.problems).toEqual(['total', 'duration', 'interval', 'limit', 'participation']);
+  });
+  it('defaults to twelve slices on whole seconds', () => {
+    expect(defaultIntervalMs(3_600_000)).toBe(300_000);
+    expect(defaultIntervalMs(5_000)).toBe(1000);
+    expect(defaultIntervalMs(1000)).toBe(1000);
   });
 });
 
@@ -239,6 +248,11 @@ describe('blotter', () => {
     expect(inAlgoWindow({ symbol: 'ETH/USDT', side: 'buy', time: w[0]!.fromMs + 1 }, w)).toBe(false);
     expect(inAlgoWindow({ symbol: 'BTC/USDT', side: 'buy', time: w[0]!.toMs + 1 }, w)).toBe(false);
   });
+  it('filters by source, side and market', () => {
+    expect(filterBlotter(rows, { market: 'all', side: 'all', source: 'scaled', parent: 'all' })).toHaveLength(2);
+    expect(filterBlotter(rows, { market: 'all', side: 'sell', source: 'all', parent: 'all' }).every((r) => r.side === 'sell')).toBe(true);
+    expect(filterBlotter(rows, { market: 'ETH/USDT', side: 'all', source: 'all', parent: 'all' })).toHaveLength(0);
+  });
   it("links an algo child and its fills to their schedule by the schedule's own list of children, outside any time window", () => {
     const child = { ...TEST_ORDERS.manual, id: 'o-20', symbol: 'ETH/USDT', clientOrderId: 'algo:algo-u1-p1:3' } as Order;
     const other = { ...TEST_ORDERS.manual, id: 'o-21', symbol: 'ETH/USDT', clientOrderId: 'algo:algo-u1-p2:0' } as Order;
@@ -287,6 +301,23 @@ describe('blotter', () => {
   });
 });
 
+describe('roomWords', () => {
+  it('keeps the service sentence for a code it has no words for, and the code as small text', () => {
+    const w = roomWords({ code: 'trade.something_new', message: 'The venue paused this market.' });
+    expect(w.body).toBe('The venue paused this market.');
+    expect(w.code).toBe('trade.something_new');
+  });
+  it('keeps shared words, not the service sentence, for a code outside the trade family', () => {
+    expect(roomWords({ code: 'ledger.something_new', message: 'svc-ledger posting 42 failed' }).body).not.toContain('svc-ledger');
+  });
+  it('knows the price band code', () => {
+    expect(roomWords({ code: 'trade.price_band', message: 'ignored' }).title).toBe('Price is too far from the market');
+  });
+  it('does not use the service sentence for a code it already explains', () => {
+    expect(roomWords({ code: 'scope.denied', message: 'raw words' }).body).not.toBe('raw words');
+  });
+});
+
 describe('device note ownership', () => {
   const desk = { kind: 'place', id: 'desk:9', symbol: 'BTC/USDT' } as const;
   it('never lets a room release a spot desk note', () => {
@@ -328,6 +359,16 @@ describe('device note ownership', () => {
 });
 
 describe('random sizes and trigger price', () => {
+  it('a seed is a whole number from 0 to the service limit', () => {
+    expect(parseSeed('2310')).toBe(2310);
+    expect(parseSeed(' 0 ')).toBe(0);
+    expect(parseSeed(String(MAX_SEED))).toBe(MAX_SEED);
+    expect(parseSeed(String(MAX_SEED + 1))).toBeNull();
+    expect(parseSeed('')).toBeNull();
+    expect(parseSeed('1.5')).toBeNull();
+    expect(parseSeed('-1')).toBeNull();
+  });
+
   it('a blank trigger is no trigger; a typed one must be above zero', () => {
     expect(triggerProblem('')).toBe(false);
     expect(triggerProblem('  ')).toBe(false);

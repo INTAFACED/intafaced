@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../../shared/api';
-import { academyPendingKey, createAcademyGrantApi } from './academy-grant-api';
+import { academyJournalPorts, academyPendingKey, createAcademyGrantApi, recordsFor } from './academy-grant-api';
 import type { JournalPorts } from '../../shared/minimal-original-journal';
+import { academyGrantCopy } from './academy-grant-copy';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const certId = 'foundations-v1',
@@ -67,6 +68,25 @@ function fixture() {
   return { bytes, state, ports, api, create, grant: create() };
 }
 describe('Academy original grant business-fact recovery', () => {
+  it('delegates the journal port to the same real-lock name as old Academy actions', async () => {
+    const called: string[] = [];
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: async (name: string, _options: unknown, work: (lock: unknown) => unknown) => {
+          called.push(name);
+          return work({ name });
+        },
+      },
+    });
+    try {
+      await academyJournalPorts(owner)
+        .locks()!
+        .request(`intafaced.original:${key}`, { ifAvailable: true }, () => {});
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(called).toEqual([`more-action:${key}`]);
+  });
   it('persists only exact public original metadata before one dispatch and survives independent callers', async () => {
     const f = fixture();
     const result = await f.grant.execute(
@@ -267,5 +287,9 @@ describe('Academy original grant business-fact recovery', () => {
       data,
     });
     expect(f.bytes.has(key)).toBe(false);
+  });
+  it('grant records validate entire response and complete authored EN/ES/FR copy', () => {
+    expect(recordsFor(owner, 50).safeParse([record]).success).toBe(true);
+    for (const locale of ['en', 'es', 'fr'] as const) expect(academyGrantCopy.coverage(locale).missing).toEqual([]);
   });
 });

@@ -119,6 +119,25 @@ describe('DepositAddressesView', () => {
     expect(host.querySelector('[data-testid="deposit-addresses-cap"]')!.textContent).toContain('have not set how many addresses');
   });
 
+  it('makes an address with its name and reloads; a refusal at the cap names the cap', async () => {
+    const reload = vi.fn();
+    const create = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, data: item({ addressIndex: 3, label: 'Payroll', expiresAt: '2026-11-23T12:00:00.000Z' }) })
+      .mockResolvedValueOnce({ ok: false, code: 'bank.deposit_address_cap_reached' });
+    await mount(<DepositAddressesView network={network} list={ready({})} reload={reload} actions={{ create, rename: never }} now={NOW} />);
+    await type(host.querySelector('section > label input') as HTMLInputElement, ' Payroll ');
+    await act(async () => button('Add another address').click());
+    expect(create).toHaveBeenCalledWith('Payroll');
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain('Address 3 is ready.');
+    await act(async () => button('Add another address').click());
+    expect(create).toHaveBeenLastCalledWith(null);
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe(
+      'You already hold 3 open addresses here, the most allowed. One frees up when an address expires.',
+    );
+  });
+
   it('shows an extra address’s memo with its own copy, and starts each rename from the saved name', async () => {
     await mount(
       <DepositAddressesView
@@ -138,5 +157,31 @@ describe('DepositAddressesView', () => {
     await act(async () => button('Cancel').click());
     await act(async () => rowButton(1, 'Rename').click());
     expect((rowOf(1).querySelector('input') as HTMLInputElement).value).toBe('Savings');
+  });
+
+  it('renames an address, or clears the name with an empty field', async () => {
+    const reload = vi.fn();
+    const rename = vi.fn().mockResolvedValue({ ok: true, data: item({}) });
+    await mount(<DepositAddressesView network={network} list={ready({})} reload={reload} actions={{ create: never, rename }} now={NOW} />);
+    await act(async () => rowButton(1, 'Rename').click());
+    await type(rowOf(1).querySelector('input') as HTMLInputElement, '');
+    await act(async () => button('Save name').click());
+    expect(rename).toHaveBeenCalledWith(1, null);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when the list cannot be read, with a retry', async () => {
+    const reload = vi.fn();
+    await mount(
+      <DepositAddressesView
+        network={network}
+        list={{ status: 'failed', failure: { ok: false, reason: 'http', code: 'bank.deposit_custody_unset', message: 'x' } as never }}
+        reload={reload}
+        actions={{ create: never, rename: never }}
+      />,
+    );
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe('Your addresses could not be loaded.');
+    await act(async () => button('Try again').click());
+    expect(reload).toHaveBeenCalled();
   });
 });

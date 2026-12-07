@@ -164,6 +164,21 @@ export function customerCopyCoverage(locale: UiLocale) {
     return { namespace, total: keys.length, translated: keys.length - missing.length, missing };
   });
 }
+/** Every registered catalog with its written text per language. For tests that guard customer wording; the UI never calls it. */
+export function registeredCopy(): Array<{ namespace: string; messages: Record<string, Partial<Record<string, string>>> }> {
+  const flat = (values: Partial<Record<string, CopyMessage>>) => {
+    const entries: Array<[string, string]> = [];
+    for (const [key, value] of Object.entries(values)) {
+      if (value === undefined || !hasWrittenEntry(values, key)) continue;
+      for (const [form, text] of formsOf(value)) if (typeof text === 'string') entries.push([form ? `${key}#${form}` : key, text]);
+    }
+    return Object.fromEntries(entries);
+  };
+  return [...registered].map(([namespace, catalogs]) => ({
+    namespace,
+    messages: Object.fromEntries(Object.entries(catalogs).map(([locale, values]) => [locale, flat(values ?? {})])),
+  }));
+}
 export function renderedUiLanguage(locale: UiLocale): UiLocale {
   return locale === 'en' || customerCopyCoverage(locale).some((row) => row.translated > 0) ? locale : 'en';
 }

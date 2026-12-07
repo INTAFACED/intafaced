@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { PersonalPayApi } from './pay-api';
 import type { Offer, OfferPage } from './schemas';
 import { BoardPages, OfferPrice } from './P2POffers';
+import { p2pReturn } from './p2p-return';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -93,5 +94,19 @@ describe('P2P board (P-trade-orders-01)', () => {
     expect(host.querySelector('[data-testid="p2p-offer-needs-feed"]')?.textContent).toBe(
       'Needs a market feed: no EUR / USDT reference price is published, so this ad cannot be priced or taken.',
     );
+  });
+
+  it('a floating ad with a reference shows it', async () => {
+    await show(<OfferPrice offer={offer(1, { priceType: 'float', price: '1.01', referencePrice: '0.93' })} />);
+    expect(host.querySelector('[data-testid="p2p-offer-needs-feed"]')).toBeNull();
+    expect(host.textContent).toContain('Reference price');
+  });
+
+  it('the board keeps its maker, method, amount and sort in the address, and drops anything malformed', () => {
+    const maker = '00000000-0000-4000-8000-000000000009';
+    expect(p2pReturn(`/p2p?makerId=${maker}&methodId=test-bank-transfer&fiatAmount=20.5&sort=price_desc`).href).toBe(
+      `/p2p?makerId=${maker}&methodId=test-bank-transfer&fiatAmount=20.5&sort=price_desc`,
+    );
+    expect(p2pReturn('/p2p?makerId=nope&methodId=a%20b&fiatAmount=-1&sort=newest').href).toBe('/p2p');
   });
 });

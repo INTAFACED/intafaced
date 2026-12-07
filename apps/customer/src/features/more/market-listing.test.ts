@@ -14,6 +14,10 @@ describe('reviewablePurchase', () => {
     ];
     expect(reviewablePurchase(rows, L)?.id).toBe('released');
   });
+  it('is none when nothing has settled', () => {
+    expect(reviewablePurchase([{ id: 'p', listingId: L, status: 'pending' }], L)).toBeNull();
+    expect(reviewablePurchase([], L)).toBeNull();
+  });
 });
 
 describe('reviewKey', () => {

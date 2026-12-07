@@ -109,4 +109,47 @@ describe('deposit records', () => {
     expect(text).toContain('3 of 12 confirmations');
     expect(text).toContain('Waiting: this network has no minimum deposit set.');
   });
+
+  it('says a reorg reversal and a reversal the balance could not cover in words', async () => {
+    await mount(
+      view([
+        record({ id: 'r', status: 'reversed', reason: 'chain_reorg', creditedAt: '2026-10-20T10:20:00.000Z' }),
+        record({ id: 'u', status: 'needs_review', reason: 'reversal_unfunded', creditedAt: '2026-10-20T10:20:00.000Z' }),
+      ]),
+    );
+    const text = host.textContent ?? '';
+    expect(text).toContain('Reversed');
+    expect(text).toContain(
+      'The network rewrote the block this deposit was in, so it did not arrive. Anything credited from it was taken back once.',
+    );
+    expect(text).toContain('the funds are already spent, so support is reviewing it.');
+  });
+
+  it('offers more only while the total is larger than what is shown', async () => {
+    await mount(view([record()], 3));
+    expect(host.textContent).toContain('Showing 1 of 3');
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'Load more')).toBe(true);
+    act(() => root?.unmount());
+    root = null;
+    await mount(view([record()], 1));
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'Load more')).toBe(false);
+  });
+
+  it('names an empty filter result and a custody that is off', async () => {
+    await mount(view([]));
+    expect(host.textContent).toContain('No deposit records match');
+    act(() => root?.unmount());
+    root = null;
+    await mount(
+      <DepositRecordsView
+        resource={failed('bank.deposit_custody_unset')}
+        reload={noop}
+        filters={{}}
+        onFilters={noop}
+        assets={[]}
+        onMore={noop}
+      />,
+    );
+    expect(host.textContent).toContain('cannot be shown because crypto custody isn’t connected');
+  });
 });

@@ -47,6 +47,17 @@ describe('/status', () => {
     expect(html).toContain('Not reported');
     expect(html).not.toContain('>Open<');
   });
+  it('labels each mode cell with its column, so on a phone each market stacks as labelled rows, never a squeezed three-column table (#11454)', () => {
+    load = {
+      status: 'ready',
+      asOf: 1,
+      data: [{ symbol: 'BTC/USDT', state: null, reasonCode: null, observedAt: null }],
+    };
+    const html = renderToString(<StatusPage />);
+    const row = html.slice(html.indexOf('data-testid="status-mode-BTC/USDT"'));
+    const cells = [...row.slice(0, row.indexOf('</tr>')).matchAll(/<td([^>]*)>/g)].map((hit) => hit[1]);
+    expect(cells).toEqual([' data-label="Market"', ' data-label="Mode"', ' data-label="What it means"']);
+  });
   it("names a market's maintenance window on its row, with a blank end as End time not set (J-cex-spot-14 #5)", () => {
     load = {
       status: 'ready',
@@ -174,6 +185,35 @@ describe('/status components', () => {
     const html = renderToString(<StatusPage />);
     expect(html).toContain('Uptime window is not set');
     expect(html).not.toContain('status-uptime-trading');
+  });
+  it('shows an incident with its timeline, newest first, and the affected component by name', () => {
+    pageLoad = {
+      status: 'ready',
+      asOf: 1,
+      data: page({
+        overall: 'partial_outage',
+        components: [row({ state: 'partial_outage', basis: 'incident', incidentId: 'i1' })],
+        incidents: [
+          {
+            id: 'i1',
+            title: 'Slow fills',
+            impact: 'major',
+            components: ['trading'],
+            openedAt: '2026-10-23T11:00:00.000Z',
+            resolvedAt: null,
+            updates: [
+              { id: 'u1', body: 'Investigating', impact: 'major', publishedAt: '2026-10-23T11:00:00.000Z', resolves: false },
+              { id: 'u2', body: 'Fix deployed', impact: null, publishedAt: '2026-10-23T11:30:00.000Z', resolves: false },
+            ],
+          },
+        ],
+      }),
+    };
+    const html = renderToString(<StatusPage />);
+    expect(html).toContain('Partial outage');
+    expect(html).toContain('From a published incident');
+    expect(html.replace(/<!-- -->/g, '')).toContain('Affects: Trading');
+    expect(html.indexOf('Fix deployed')).toBeLessThan(html.indexOf('Investigating'));
   });
   it('shows a published postmortem under its resolved incident, and says so when postmortems cannot be read', () => {
     const resolved = {

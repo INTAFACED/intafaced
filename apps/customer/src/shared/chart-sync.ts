@@ -39,7 +39,7 @@ export interface SyncedChart {
 }
 
 /** The charts that follow `from` for one part: the others in its group with the part on, when it has the part on too. */
-function syncFollowers(charts: readonly SyncedChart[], from: string, part: 'crosshair' | 'range'): SyncedChart[] {
+export function syncFollowers(charts: readonly SyncedChart[], from: string, part: 'crosshair' | 'range'): SyncedChart[] {
   const leader = charts.find((one) => one.id === from);
   if (!leader || leader.group === null || !leader[part]) return [];
   return charts.filter((one) => one.id !== from && one.group === leader.group && one[part]);

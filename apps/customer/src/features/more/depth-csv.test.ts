@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvCell } from './depth-csv';
+import { csvCell, toCsv } from './depth-csv';
 
 describe('depth CSV export', () => {
   it('quotes separators and doubles quotes', () => {
@@ -13,5 +13,8 @@ describe('depth CSV export', () => {
     expect(csvCell('+1')).toBe("'+1");
     expect(csvCell('-2')).toBe("'-2");
     expect(csvCell('@cmd')).toBe("'@cmd");
+  });
+  it('writes a header and CRLF rows', () => {
+    expect(toCsv(['a', 'b'], [[1, 'x,y']])).toBe('a,b\r\n1,"x,y"\r\n');
   });
 });

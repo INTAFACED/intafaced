@@ -16,6 +16,10 @@ describe('partnerEnquiryHref', () => {
     expect(partnerEnquiryHref('javascript:alert(1)')).toBeNull();
     expect(partnerEnquiryHref('https://user:pw@join.example.org')).toBeNull();
   });
+
+  it('allows plain http only on this machine', () => {
+    expect(partnerEnquiryHref('http://localhost:5199')).toBe('http://localhost:5199/partner');
+  });
 });
 
 describe('participation rooms', () => {

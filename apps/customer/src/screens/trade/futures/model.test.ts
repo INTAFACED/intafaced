@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Position } from '@intafaced/exchange-contract/schemas';
 import {
   allInCost,
+  bpsToPct,
   closeAllPlan,
   fundingEstimate,
   healthOf,
@@ -10,6 +11,7 @@ import {
   liquidationDistancePct,
   maxSizeEstimate,
   percentOfSize,
+  stableOrder,
   totalsOf,
   worstHealth,
 } from './model';
@@ -136,6 +138,13 @@ describe('funding, sizing and presets', () => {
 });
 
 describe('ordering, staleness and plans', () => {
+  it('keeps oldest first so rows do not jump', () => {
+    expect(
+      stableOrder([position({ id: 'b', timestamp: 5 }), position({ id: 'a', timestamp: 9 }), position({ id: 'c', timestamp: 5 })]).map(
+        (p) => p.id,
+      ),
+    ).toEqual(['b', 'c', 'a']);
+  });
   it('treats an unknown age as stale', () => {
     expect(isStale(null, 1_000, 500)).toBe(true);
     expect(isStale(900, 1_000, 500)).toBe(false);
@@ -149,5 +158,8 @@ describe('ordering, staleness and plans', () => {
       position({ id: null }),
     ]);
     expect(plan.map((p) => p.id)).toEqual(['a', 'b']);
+  });
+  it('turns basis points into percent', () => {
+    expect(bpsToPct(6250)).toBe('62.50');
   });
 });

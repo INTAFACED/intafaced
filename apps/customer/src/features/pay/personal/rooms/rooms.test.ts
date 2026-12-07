@@ -23,6 +23,10 @@ const samples: Record<string, string> = {
 };
 
 describe('personal Pay rooms (PP-order-02)', () => {
+  it('has a sample for every room, so none is left untested', () => {
+    expect(Object.keys(samples).sort()).toEqual(personalRooms.map((room) => room.id).sort());
+  });
+
   it('opens each address as its own room, with the id from the address', () => {
     for (const room of personalRooms) {
       const match = personalRoomFor(samples[room.id]!);

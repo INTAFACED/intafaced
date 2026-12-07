@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { checkAmount, lookalikeOf, parseAccountId, rememberRecipient, sentBefore, sourcesFrom, type SpaceRow } from './send-model';
+import {
+  checkAmount,
+  handleSkeleton,
+  lookalikeOf,
+  parseAccountId,
+  rememberRecipient,
+  sentBefore,
+  sourcesFrom,
+  type SpaceRow,
+} from './send-model';
 
 const ID = '1F985D42-852D-4B50-A4D9-BDFA0384027C';
 const space = (over: Partial<SpaceRow>): SpaceRow => ({
@@ -44,12 +53,36 @@ describe('sourcesFrom', () => {
     );
     expect(rows.map((row) => row.id)).toEqual(['b']);
   });
+  it('puts the main space first and names a named one', () => {
+    const rows = sourcesFrom([space({ id: 'n', kind: 'named', name: 'Holiday' }), space({ id: 'p', assetId: 'USDT' })], now);
+    expect(rows.map((row) => [row.id, row.name])).toEqual([
+      ['p', null],
+      ['n', 'Holiday'],
+    ]);
+  });
   it('names the partner bank that holds a space, and none for the ledger’s (J-pay-01 #3)', () => {
     const rows = sourcesFrom([space({ id: 'p', heldAt: { label: 'TEST partner bank' } }), space({ id: 'l', assetId: 'BTC' })], now);
     expect(rows.map((row) => [row.id, row.heldAt])).toEqual([
       ['p', 'TEST partner bank'],
       ['l', null],
     ]);
+  });
+  it('keeps every space’s own name for the From line, the main one included', () => {
+    const rows = sourcesFrom([space({ id: 'n', kind: 'named', name: 'Holiday' }), space({ id: 'p', assetId: 'USDT' })], now);
+    expect(rows.map((row) => row.space)).toEqual(['Main', 'Holiday']);
+  });
+  it('lists stablecoins first, even before another asset’s main space (J-pay-01 #3)', () => {
+    const rows = sourcesFrom(
+      [
+        space({ id: 'btc', assetId: 'BTC', balance: '0.01' }),
+        space({ id: 'usd', assetId: 'USD' }),
+        space({ id: 'usdc', assetId: 'USDC', kind: 'named', name: 'Rent' }),
+        space({ id: 'usdt', assetId: 'USDT' }),
+        space({ id: 'aave', assetId: 'AAVE' }),
+      ],
+      now,
+    );
+    expect(rows.map((row) => row.id)).toEqual(['usdt', 'usdc', 'usd', 'aave', 'btc']);
   });
 });
 
@@ -73,6 +106,9 @@ describe('lookalikeOf', () => {
     expect(lookalikeOf('maya_tea_x', saved)).toBeNull();
     expect(lookalikeOf('someone_else', saved)).toBeNull();
     expect(lookalikeOf('cleo_pay', [])).toBeNull();
+  });
+  it('reads a handle the way a glance does', () => {
+    expect(handleSkeleton('@Vv_1i0')).toBe('wllo');
   });
 });
 
@@ -125,5 +161,10 @@ describe('recipient memory', () => {
     };
     expect(sentBefore('me', ID, broken)).toBe(false);
     expect(() => rememberRecipient('me', ID, broken)).not.toThrow();
+  });
+  it('keeps the 50 most recent', () => {
+    const storage = fake();
+    for (let i = 0; i < 60; i++) rememberRecipient('me', `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, storage);
+    expect(JSON.parse(storage.data.get('intafaced.pay.recipients.v1:me')!)).toHaveLength(50);
   });
 });

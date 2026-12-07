@@ -210,7 +210,7 @@ type Provider = (original: () => Autoscale | null) => Autoscale | null;
  * The price scale's range with every one of `prices` in it as well as the bars'. The library answers a null range (not
  * only a null answer) while the series has no bars yet; reading through it would throw inside the chart's paint.
  */
-function takingIn(prices: readonly number[], under?: Provider): (original: () => Autoscale | null) => Autoscale {
+export function takingIn(prices: readonly number[], under?: Provider): (original: () => Autoscale | null) => Autoscale {
   return (original) => {
     const base = under ? under(original) : original();
     const low = Math.min(...prices, base?.priceRange?.minValue ?? Infinity);

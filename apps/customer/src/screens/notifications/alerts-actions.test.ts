@@ -229,6 +229,16 @@ describe('cancel an alert', () => {
       ),
     ).toEqual({ kind: 'unknown' });
   });
+
+  it('maps a refusal', async () => {
+    expect(
+      await submitCancel(
+        client(async () => trpcError(403, 'forbidden', 'FORBIDDEN')),
+        ID,
+        USER,
+      ),
+    ).toEqual({ kind: 'refused', refusal: 'notAllowed' });
+  });
 });
 
 describe('read the alerts', () => {

@@ -73,6 +73,22 @@ describe('Address summary', () => {
 });
 
 describe('Address holdings', () => {
+  it('lists each token’s balance and says how many holdings have no price', async () => {
+    answers.set('explorer.address.holdings', {
+      ok: true,
+      data: {
+        rows: [{ token: { address: TOKEN, symbol: 'TESTA', decimals: 18 }, balance: '1000000000000000000', price: null }],
+        unpriced: 1,
+        more: false,
+        asOfHeight: 9,
+        asOf: '',
+      },
+    });
+    await show(<AddressHoldings address={ADDRESS} />);
+    const row = host.querySelector(`tr[data-token="${TOKEN}"]`)!;
+    expect(row.textContent).toBe('TESTA1No price');
+    expect(byTestId('address-unpriced')).toBe('1 holding has no price: this explorer has no price source.');
+  });
   it('counts several unpriced holdings, shows raw units without decimals, and names a contract that did not answer', async () => {
     const other = `0x${'b'.repeat(40)}`;
     answers.set('explorer.address.holdings', {
@@ -93,6 +109,17 @@ describe('Address holdings', () => {
     expect(text()).toContain('Not answered: the contract did not answer as a token');
     expect(byTestId('address-unpriced')).toBe('2 holdings have no price: this explorer has no price source.');
     expect(text()).toContain('More tokens moved through this address than are listed.');
+  });
+  it('an empty answer is an empty table with a sentence, and a refusal says why', async () => {
+    answers.set('explorer.address.holdings', { ok: true, data: { rows: [], unpriced: 0, more: false, asOfHeight: 9, asOf: '' } });
+    await show(<AddressHoldings address={ADDRESS} />);
+    expect(text()).toContain('The indexer lists no token this address holds on Base Sepolia test network.');
+    expect(byTestId('address-unpriced')).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(host);
+    answers.set('explorer.address.holdings', { ok: false, code: 'indexer.chain_unreachable', message: 'indexer.chain_unreachable' });
+    await show(<AddressHoldings address={ADDRESS} />);
+    expect(text()).toContain('Holdings were not read: the network’s node didn’t answer');
   });
 });
 
@@ -184,5 +211,12 @@ describe('Balance at a past point', () => {
     expect(byTestId('address-past-balance')).toBe('Not indexed after block 6000.');
     await ask('2099-01-01');
     expect(byTestId('address-past-balance')).toBe('Not indexed after block 6000.');
+  });
+  it('refuses what is neither a date nor a block number, and asks nothing', async () => {
+    await show(<PastBalance address={ADDRESS} />);
+    await ask('yesterday');
+    expect(text()).toContain('Enter a date as YYYY-MM-DD or a block number.');
+    expect(byTestId('address-past-balance')).toBeNull();
+    expect(calls.some((call) => call.procedure === 'explorer.address.balanceAt')).toBe(false);
   });
 });

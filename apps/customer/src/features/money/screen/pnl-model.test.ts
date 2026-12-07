@@ -5,6 +5,8 @@ import {
   coinMethod,
   lotAccountFromQuery,
   lotAccounts,
+  lotAssetFromQuery,
+  lotAssets,
   lotsMissingCost,
   lotsOf,
   methodFromQuery,
@@ -149,6 +151,10 @@ describe('pnlView', () => {
     expect(view.assets.map((a) => a.asset)).toEqual(['BTC', 'ETH']);
     expect(view.unrealisedUsd).toBeNull();
   });
+
+  it('an empty book has no assets and no total', () => {
+    expect(pnlView(book({ assets: [], realizedUsd: null }), [])).toEqual({ assets: [], unrealisedUsd: null, realisedUsd: null });
+  });
 });
 
 describe('average price and the method in the link', () => {
@@ -194,6 +200,11 @@ describe('lots', () => {
   });
   const lots = book({ lots: [lot('lot:a:ETH', 'ETH', 'trade'), lot('lot:b:BTC', 'BTC', 'deposit'), lot('lot:c:ETH', 'ETH', 'reward')] });
 
+  it('lists the coins that have lots in the order they first arrived, and the lots of one coin', () => {
+    expect(lotAssets(lots)).toEqual(['ETH', 'BTC']);
+    expect(lotsOf(lots, 'ETH').map((l) => l.id)).toEqual(['lot:a:ETH', 'lot:c:ETH']);
+  });
+
   it('splits the lots of a coin by the account they sit in, main first, and ?account= picks one or all', () => {
     const SPACE = '33333333-3333-4333-8333-333333333333';
     const carried = {
@@ -217,6 +228,12 @@ describe('lots', () => {
     const sale = { assetId: asAssetId('ETH'), disposedAt: '2026-10-22T10:00:00.000Z', matches: [] } as unknown as LotBookSale;
     expect(pickableLots(spaced, sale).map((l) => l.id)).toEqual(['lot:a:ETH', 'lot:c:ETH']);
     expect(spaceOf(book({ spaces: { status: 'unavailable', code: 'tax.own_spaces_unavailable' } }), SPACE)).toBeNull();
+  });
+
+  it('?asset= picks the coin, any case; an unknown or absent one falls back to the first', () => {
+    expect(lotAssetFromQuery('?asset=btc', lotAssets(lots))).toBe('BTC');
+    expect(lotAssetFromQuery('?asset=DOGE', lotAssets(lots))).toBe('ETH');
+    expect(lotAssetFromQuery('', [])).toBeNull();
   });
 
   it('a sale can pick a lot of its own coin that arrived by then; a coin method is read from the saved choices', () => {

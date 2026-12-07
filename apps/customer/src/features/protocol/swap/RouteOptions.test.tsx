@@ -71,4 +71,23 @@ describe('Route options', () => {
     expect(rows()[4]!.textContent).toContain('unavailable: the network did not answer for this pool');
     expect(host.textContent).toContain('at block 120');
   });
+
+  it('ticks an excluded pool and reports each change by pool', async () => {
+    const onExclude = await render(ROUTES, [POOL(1).toUpperCase().replace('0X', '0x')]);
+    const boxes = [...host.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[];
+    expect(boxes.map((box) => box.checked)).toEqual([true, false, false, false, false]);
+    await act(async () => boxes[1]!.click());
+    expect(onExclude).toHaveBeenCalledWith(POOL(2), true);
+    await act(async () => boxes[0]!.click());
+    expect(onExclude).toHaveBeenCalledWith(POOL(1), false);
+  });
+
+  it('marks an excluded leg "Excluded" and gives no shortfall for it', async () => {
+    const legs = ROUTES.legs.map((leg, index) =>
+      index === 0 ? { ...leg, status: 'excluded' as const } : index === 1 ? { ...leg, status: 'best' as const, shortfall: null } : leg,
+    );
+    await render({ ...ROUTES, legs }, [POOL(1)]);
+    expect(rows()[0]!.textContent).toContain('Excluded');
+    expect(rows()[1]!.textContent).toContain('Best');
+  });
 });

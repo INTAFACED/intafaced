@@ -38,6 +38,15 @@ describe('the contact card reads the owner-set details', () => {
     expect(page).not.toContain('data-testid="support-hours"');
   });
 
+  it('shows the set email as the mail link, and the phone and chat hours when set', () => {
+    hook.value = contact({ email: 'help@example.test', phone: '+49 30 1234 5678', chatHours: 'Mon to Fri, 09:00 to 17:00 UTC' });
+    const page = html();
+    expect(page).toContain('href="mailto:help@example.test?');
+    expect(page).toContain('+49 30 1234 5678');
+    expect(page).toContain('Mon to Fri, 09:00 to 17:00 UTC');
+    expect(page).not.toContain('is not set');
+  });
+
   it('does not say "not set" while the answer is still on its way', () => {
     hook.value = contact({ status: 'loading' });
     const page = html();

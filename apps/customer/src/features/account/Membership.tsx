@@ -15,6 +15,7 @@ import { IDENTITY_MEMBERSHIP_OFFER } from '@intafaced/contracts/identity-members
  * its price and perks and nothing to press.
  */
 
+export { membershipOfferSchema };
 export type MembershipOffer = z.infer<typeof membershipOfferSchema>;
 
 function MembershipView({ offer }: { offer: MembershipOffer }) {

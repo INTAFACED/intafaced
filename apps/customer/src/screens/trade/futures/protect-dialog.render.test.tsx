@@ -273,6 +273,47 @@ describe('ProtectDialog busy state while moving or arming exit orders', () => {
     expect(submit).toHaveBeenCalledTimes(2);
     expect(host.querySelector('[data-testid="protection-outcome"]')?.textContent).toBe('Armed on the venue.');
   });
+
+  it('disables Arm exit order while arming is in flight and re-enables after a refusal', async () => {
+    const armCreate = deferred<{ ok: false; message: string; code: string }>();
+    createProtection.mockReturnValueOnce(armCreate.promise);
+
+    act(() => {
+      root.render(
+        <ProtectDialog
+          market={MARKET}
+          position={POSITION}
+          side="long"
+          owner={OWNER}
+          venueName="TEST Venue"
+          run={vi.fn()}
+          onClose={() => undefined}
+        />,
+      );
+    });
+
+    const armButton = buttonByText('Arm exit order');
+    act(() => {
+      setInput(inputByLabel('Trigger price'), '3000');
+    });
+    act(() => {
+      armButton.click();
+    });
+    await flush();
+
+    expect(armButton.disabled).toBe(true);
+    expect(armButton.getAttribute('aria-busy')).toBe('true');
+
+    await act(async () => {
+      armCreate.resolve({ ok: false, message: 'Venue refused.', code: 'venue.refused' });
+      await armCreate.promise;
+    });
+    await flush();
+
+    expect(armButton.disabled).toBe(false);
+    expect(armButton.getAttribute('aria-busy')).toBeNull();
+    expect(host.querySelector('[data-testid="protection-refusal"]')?.textContent).toContain('Venue refused.');
+  });
 });
 
 // A move to a trigger that can't be armed is refused before the old stop is cancelled, so the position keeps it.
@@ -584,6 +625,17 @@ describe('Exit orders on a position that lost its stop', () => {
     render(OPENING);
     expect(warning()?.textContent).toBe('No stop: your stop loss at 2,300 was cancelled while this position stayed open.');
     expect(warning()?.getAttribute('role')).toBe('alert');
+  });
+
+  it('says nothing while a stop is armed, when the venue ended it with a position, or with no fills read', () => {
+    render(OPENING);
+    expect(warning()).toBeNull();
+    mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled', cancelReason: 'position_closed' }];
+    render(OPENING);
+    expect(warning()).toBeNull();
+    mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled' }];
+    render(null);
+    expect(warning()).toBeNull();
   });
 });
 

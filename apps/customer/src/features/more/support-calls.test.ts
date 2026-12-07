@@ -91,6 +91,12 @@ describe('rate', () => {
     });
   });
 
+  it('leaves the note out when it is blank', async () => {
+    const { api, calls } = harness(ok(rating()));
+    await rateRequest(api, { ticketId: T1, userId: ME, score: 4, note: '   ', clientRequestId: 'rate:a' });
+    expect(calls[0]!.body).toEqual({ ticketId: T1, score: 4, clientRequestId: 'rate:a' });
+  });
+
   it('does not believe a rating with a different score or owner', async () => {
     for (const answer of [rating({ score: 1 }), rating({ userId: OTHER }), rating({ ticketId: T2 })]) {
       const { api } = harness(ok(answer));

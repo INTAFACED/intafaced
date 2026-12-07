@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { notifyCopy } from './copy';
 import type { Notification } from './notify-api';
-import { describe as describeNotification, linkFor, whenLabel, type NotifyMarket } from './notify-view';
+import { carriesFigure, describe as describeNotification, linkFor, whenLabel, type NotifyMarket } from './notify-view';
 
 const BTC_ID = '0f7bf12e-3e49-4ad6-920f-25dc5c39e860';
 const markets = new Map<string, NotifyMarket>([[BTC_ID, { id: BTC_ID, base: 'BTC', quote: 'USDT' }]]);
@@ -73,6 +73,30 @@ describe('describe', () => {
   it('keeps a quote asset that is not a dollar coin as a unit after the price', () => {
     const eth = new Map([[BTC_ID, { id: BTC_ID, base: 'ETH', quote: 'BTC' }]]);
     expect(describeNotification(base, eth, copy, 'device').body).toBe('Bought 0.00015 ETH at 64,733.35 BTC');
+  });
+
+  it("says when a price alert fired in the viewer's own zone, not in UTC (#13366)", () => {
+    const fired: Notification = {
+      ...base,
+      kind: 'alert.price.crossed',
+      title: 'Price alert',
+      body: 'BTC-PERP crossed above 53576 (mark 53590) at 2026-12-04 15:49:56 UTC.',
+      params: { firedAt: '2026-12-04 15:49:56 UTC' },
+    };
+    expect(describeNotification(fired, markets, copy, 'UTC+8').body).toMatch(
+      /^BTC-PERP crossed above 53576 \(mark 53590\) at 4 Dec( 2026)?, 23:49 UTC\+8\.$/,
+    );
+  });
+
+  it('uses a clean service sentence for other kinds, but never a catalogue key or an id', () => {
+    const other: Notification = { ...base, kind: 'something.new', title: 'Welcome aboard', body: 'Thanks for joining.' };
+    expect(describeNotification(other, markets, copy, 'device')).toMatchObject({
+      title: 'Welcome aboard',
+      body: 'Thanks for joining.',
+      icon: 'bell',
+    });
+    const raw: Notification = { ...other, title: 'notify.something.new.title', body: `Thing ${BTC_ID}` };
+    expect(describeNotification(raw, markets, copy, 'device')).toMatchObject({ title: 'Account update', body: '' });
   });
 });
 
@@ -160,8 +184,28 @@ describe('linkFor', () => {
 
 describe('whenLabel', () => {
   const now = Date.parse('2026-10-14T12:00:00Z');
+  const at = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString();
+  it('counts up from "Just now"', () => {
+    expect(whenLabel(at(0), now, 'device', copy)).toBe('Just now');
+    expect(whenLabel(at(5), now, 'device', copy)).toBe('5 min ago');
+    expect(whenLabel(at(125), now, 'device', copy)).toBe('2 h ago');
+    expect(whenLabel(at(60 * 30), now, 'device', copy)).toBe('Yesterday');
+  });
   it('then shows the date in the picked zone, and "—" for an unreadable time', () => {
     expect(whenLabel('2026-10-10T23:30:00Z', now, 'UTC+8', copy)).toBe('11 Oct, 07:30 UTC+8');
     expect(whenLabel('not a date', now, 'device', copy)).toBe('—');
+  });
+});
+
+describe('carriesFigure', () => {
+  it('is true for a row that names an amount or a quantity', () => {
+    expect(carriesFigure({ params: { asset: 'USDT', amount: '100' } })).toBe(true);
+    expect(carriesFigure({ params: { qty: '0.5' } })).toBe(true);
+  });
+  it('is false for a row with no figure, or a figure that is not a decimal', () => {
+    expect(carriesFigure({ params: {} })).toBe(false);
+    expect(carriesFigure({ params: { amount: '' } })).toBe(false);
+    expect(carriesFigure({ params: { amount: 100 } })).toBe(false);
+    expect(carriesFigure({ params: { amount: 'lots' } })).toBe(false);
   });
 });

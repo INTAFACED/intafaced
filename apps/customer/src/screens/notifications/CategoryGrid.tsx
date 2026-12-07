@@ -58,7 +58,7 @@ export function CategoryGrid() {
 }
 
 /** The grid itself: one switch per category and channel, each with its reason when it cannot be changed. */
-function CategoryTable({
+export function CategoryTable({
   rows,
   onSet,
 }: {

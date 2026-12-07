@@ -29,6 +29,10 @@ describe('mergeSupportContact', () => {
     for (const bad of ['a@b.co?bcc=x@y.co', 'a@b.co#frag', 'a@b.co&x=1'])
       expect(mergeSupportContact(set({ email: bad }), null).email).toBeNull();
   });
+  it('carries the phone and the chat hours as stored', () => {
+    const merged = mergeSupportContact(set({ phone: '+1 555 010 0199', chatHours: 'Weekdays' }), null);
+    expect(merged).toMatchObject({ phone: '+1 555 010 0199', chatHours: 'Weekdays' });
+  });
   it('an unreadable service leaves only the build address and says so', () => {
     expect(mergeSupportContact({ ok: false }, 'build@example.test')).toEqual({
       status: 'unread',

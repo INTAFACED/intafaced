@@ -136,7 +136,7 @@ export const TILES: readonly Tile[] = [
 ];
 
 /** IA-SPEC 1.4 order, after Your trading: first, since the phone's bottom tabs are plain links and More is its only menu to those rooms. */
-const SECTIONS: readonly Section[] = [
+export const SECTIONS: readonly Section[] = [
   'Your trading',
   'Learn and build',
   'Markets and assets',

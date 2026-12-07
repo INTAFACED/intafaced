@@ -157,7 +157,7 @@ function UsageBar({ pct, label }: { pct: number; label: string }) {
 }
 
 /** The tiers INTAFACED shows merchants, each with its limits and reserve. The merchant's own tier is marked. */
-function TierLadder({ tiers, retry, test }: { tiers: Resource<TierList>; retry: () => void; test: boolean }) {
+export function TierLadder({ tiers, retry, test }: { tiers: Resource<TierList>; retry: () => void; test: boolean }) {
   const { t } = mc.useCopy();
   return (
     <Section id={SECTION.ladder} title={t('tierLadderTitle')} description={t('tierLadderBody')}>

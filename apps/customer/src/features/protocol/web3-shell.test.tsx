@@ -44,6 +44,31 @@ const chain = (configuredChainId: number) => ({
 });
 
 describe('Web3 shell', () => {
+  // The Web3 frame draws the desk's chrome: icons on its phone bar, the bell and the account key in its bar.
+  it("draws the desk's phone bar, each entry an icon over its name, and marks it as covering the page's foot", () => {
+    answers.chain = chain(84532);
+    const html = page('/wallet');
+    const bar = /<nav class="mobile-doors web3-doors"[^>]*>(.*?)<\/nav>/.exec(html);
+    expect(bar?.[0]).toContain('data-obscures="bottom"');
+    const entries = [...(bar?.[1] ?? '').matchAll(/<a [^>]*>(.*?)<\/a>/g)].map((m) => m[1]!);
+    expect(entries.map((entry) => entry.replace(/<svg.*<\/svg>/, ''))).toEqual(['Swap', 'Pools', 'Wallet', 'Explorer', 'All']);
+    for (const entry of entries) expect(entry).toMatch(/^<svg[^>]*aria-hidden="true"/);
+  });
+  it("keeps the desk's notifications and account keys in the bar when signed in, and Log in when signed out", () => {
+    answers.chain = chain(84532);
+    expect(page('/wallet')).not.toContain('aria-label="Account menu"');
+    expect(page('/wallet')).toContain('>Log in</a>');
+    answers.session = { userId: 'u-test' };
+    try {
+      const html = page('/wallet');
+      const bar = /<header[^>]*data-testid="tb"[^>]*>(.*?)<\/header>/.exec(html)?.[1] ?? '';
+      expect(bar).toContain('aria-label="Account menu"');
+      expect(bar).toMatch(/aria-label="Notifications/);
+      expect(bar).not.toContain('>Log in</a>');
+    } finally {
+      answers.session = undefined;
+    }
+  });
   it('shows the testnet chip, the Not INTACHAIN pill, the wallet chip and the nav, and never says Parked', () => {
     answers.chain = chain(84532);
     const html = page('/dex');
@@ -113,6 +138,14 @@ describe('Web3 shell', () => {
     ]);
     expect(swap).not.toMatch(/INTACHAIN mainnet/i);
   });
+  it('names an own-gap Swap blocker in the shared empty state, with no allowlist code', () => {
+    answers.chain = chain(84532);
+    const html = page('/dex');
+    const swap = /<li data-action="swap">([\s\S]*?)<\/li>/.exec(html)?.[1] ?? '';
+    expect(swap).toMatch(/<div class="lt-hint" role="note"><div class="lt-empty">/);
+    expect(swap).toMatch(/<h3 class="lt-empty-title">Blocked: [^<]+<\/h3>/);
+    expect(swap).not.toContain('data-not-connected');
+  });
   it('gives a block page its layout and names the indexer when it cannot be read, never a blank', () => {
     answers.chain = chain(84532);
     answers.keyed['explorer:block:84532:123456'] = {
@@ -142,6 +175,14 @@ describe('Web3 shell', () => {
     const html = page('/chain/tx/not-a-hash');
     expect(html).toContain('data-code="protocol.not_found"');
     expect(html).not.toContain('data-blocker');
+  });
+  it('keeps the wallet room visible with its connect panel, its six sections and the owner-decision QR path', () => {
+    answers.chain = chain(84532);
+    const html = page('/wallet');
+    expect(html).toContain('Connect a wallet');
+    expect(html).toContain('data-code="owner.decision"');
+    for (const section of ['Overview', 'Activity', 'Approvals', 'Session keys', 'Accounts', 'Safety'])
+      expect(html).toContain(`>${section}</button>`);
   });
   it('never renders an empty page for a path no route claims', () => {
     answers.chain = chain(84532);

@@ -91,6 +91,15 @@ describe('a perps-to-spot move the wallet never signed', () => {
     expect(keyOf(resend.mock.calls[0]!)).toBe(keyOf(run.mock.calls[0]!));
     expect(q('spot-short')?.dataset.state).toBe('landed');
   });
+
+  it('waiting on another wallet prompt says nothing has been sent', async () => {
+    run.mockResolvedValue({ kind: 'waiting' });
+    await offer();
+    await act(async () => q('spot-short-move')!.click());
+    expect(q('spot-short-result')?.textContent).toBe(
+      'Your wallet is already asking you to sign this move elsewhere. Nothing is sent until you sign there.',
+    );
+  });
 });
 
 describe('a perps-to-spot move whose answer was lost', () => {

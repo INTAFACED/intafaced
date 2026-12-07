@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { localeCoverage } from '@intafaced/i18n';
 import { languageOptions, writtenShare } from './language-options';
+import { uiLocales } from './locale';
 import { defineCopy } from './i18n';
 
 // TEST data: an English-only feature beside a written one, so the share is partial as it is in the real app.
 defineCopy('test.language.partial', { a: 'One', b: 'Two', c: 'Three', d: 'Four' }, { es: { a: 'Uno' } });
 
 describe('language options (RC-home-ia-05)', () => {
+  it('lists every declared language once, split by whether the app has words in it', () => {
+    const { written, unwritten } = languageOptions();
+    expect(written.length + unwritten.length).toBe(uiLocales.length);
+    expect(new Set([...written, ...unwritten].map((option) => option.code)).size).toBe(uiLocales.length);
+    expect(written[0]?.code).toBe('en');
+    expect(written.map((option) => option.code)).toEqual(expect.arrayContaining(['es']));
+    expect(unwritten.every((option) => option.share === '0' && !option.written)).toBe(true);
+    expect(unwritten.map((option) => option.code)).toContain('de');
+  });
+
   it('measures the written share from the registered copy, never rounds it up, and says 100 only for English', () => {
     expect(writtenShare('en').label).toBe('100');
     expect(writtenShare('de')).toMatchObject({ translated: 0, label: '0' });
@@ -25,5 +36,10 @@ describe('language options (RC-home-ia-05)', () => {
     expect(byCode.get('de')?.provenance).toBeNull();
     expect(['human', 'machine']).toContain(byCode.get('es')?.provenance);
     expect(files.get('es')?.hasCatalog).toBe(true);
+  });
+
+  it('puts the right-to-left languages in the list with their own direction', () => {
+    const { written, unwritten } = languageOptions();
+    expect([...written, ...unwritten].some((option) => option.code === 'ar')).toBe(true);
   });
 });

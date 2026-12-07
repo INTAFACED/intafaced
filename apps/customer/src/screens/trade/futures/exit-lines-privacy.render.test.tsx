@@ -131,3 +131,45 @@ describe('the chart’s stop and target lines under privacy mode', () => {
     expect(line('target')).toContain('Target 3,200 · +10.00 USDC');
   });
 });
+
+describe('the Breakeven key on a phone’s chart', () => {
+  const SIZES: Record<string, [number, number]> = {
+    'exit-line-stop': [210, 24],
+    'exit-line-target': [210, 24],
+    'exit-line-entry': [89, 24],
+    'exit-line-entry-actions': [79, 42],
+  };
+  const sizeOf = (el: HTMLElement) => SIZES[el.dataset.testid ?? ''] ?? [0, 0];
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return sizeOf(this)[0];
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return sizeOf(this)[1];
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const boxOf = (id: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+    const [width, height] = sizeOf(el);
+    const top = parseFloat(el.style.insetBlockStart) - (el.dataset.mark === 'menu' ? 0 : height / 2);
+    const left = parseFloat(el.style.insetInlineStart);
+    return { left, right: left + width, top, bottom: top + height };
+  };
+
+  // The entry is drawn at y = 1000, the stop 35 px under it and the target 35 px above.
+  it.each([
+    ['past the stop', 2000, { left: 8, top: 1048 }],
+    ['beside the stop in a plot that ends under it', 1060, { left: 226, top: 1014 }],
+  ])('goes %s, covering neither the stop nor the target', (_, paneHeight, at) => {
+    draw(false, ['2965', '3035'], paneHeight);
+    const key = boxOf('exit-line-entry-actions');
+    for (const id of ['exit-line-stop', 'exit-line-target', 'exit-line-entry']) {
+      const label = boxOf(id);
+      const apart = key.right <= label.left || label.right <= key.left || key.bottom <= label.top || label.bottom <= key.top;
+      expect(apart, `${id} ${JSON.stringify({ key, label })}`).toBe(true);
+    }
+    expect(key).toMatchObject(at);
+  });
+});

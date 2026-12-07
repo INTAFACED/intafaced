@@ -8,15 +8,19 @@ import {
   hasSymbol,
   listedSymbol,
   moveSymbol,
+  nextSort,
   quoteState,
   removeSymbol,
   renameList,
   rowsOf,
   searchMarkets,
+  setSectionCollapsed,
   slugId,
+  sortRows,
   symbolsOf,
+  type WatchRow,
 } from './model';
-import { exportFileName, exportListCsv, splitCsvLine } from './csv';
+import { exportFileName, exportListCsv, importSummary, readImportCsv, splitCsvLine } from './csv';
 import { readWatchlistView, writeWatchlistView, DEFAULT_VIEW } from './view';
 
 const market = (symbol: string): MarketRow => {
@@ -81,9 +85,37 @@ describe('watchlist lists', () => {
     ]);
     expect(symbolsOf(lists[0]!)).toEqual(['BTC/USDT']);
   });
+
+  it('minimises a section without touching its rows', () => {
+    let lists: WatchlistsValue = createList([], 'Majors');
+    lists = addSymbol(lists, 'majors', 'main', 'BTC/USDT');
+    lists = setSectionCollapsed(lists, 'majors', 'main', true);
+    expect(lists[0]!.sections[0]).toMatchObject({ collapsed: true, symbols: ['BTC/USDT'] });
+  });
 });
 
 describe('sorting and quotes', () => {
+  const rows: WatchRow[] = [
+    { symbol: 'ETH/USDT', market: undefined, ticker: ticker('ETH/USDT', '3000.5', '-0.0100') },
+    { symbol: 'BTC/USDT', market: undefined, ticker: ticker('BTC/USDT', '65000', '0.0250') },
+    { symbol: 'IFC/USDT', market: undefined, ticker: ticker('IFC/USDT', null, null) },
+  ];
+
+  it('sorts by a decimal column exactly, a missing value last in both directions', () => {
+    expect(sortRows(rows, { column: 'last', direction: 'asc' }).map((row) => row.symbol)).toEqual(['ETH/USDT', 'BTC/USDT', 'IFC/USDT']);
+    expect(sortRows(rows, { column: 'last', direction: 'desc' }).map((row) => row.symbol)).toEqual(['BTC/USDT', 'ETH/USDT', 'IFC/USDT']);
+    expect(sortRows(rows, { column: 'change', direction: 'desc' }).map((row) => row.symbol)).toEqual(['BTC/USDT', 'ETH/USDT', 'IFC/USDT']);
+    expect(sortRows(rows, null).map((row) => row.symbol)).toEqual(['ETH/USDT', 'BTC/USDT', 'IFC/USDT']);
+  });
+
+  it('cycles a column through ascending, descending and off', () => {
+    const first = nextSort(null, 'last');
+    expect(first).toEqual({ column: 'last', direction: 'asc' });
+    expect(nextSort(first, 'last')).toEqual({ column: 'last', direction: 'desc' });
+    expect(nextSort({ column: 'last', direction: 'desc' }, 'last')).toBeNull();
+    expect(nextSort({ column: 'last', direction: 'asc' }, 'change')).toEqual({ column: 'change', direction: 'asc' });
+  });
+
   it('reads a quote as no data when there is no ticker or no last price, never a stale value', () => {
     expect(quoteState(undefined)).toBe('no-data');
     expect(quoteState(ticker('IFC/USDT', null, null))).toBe('no-data');
@@ -137,6 +169,18 @@ describe('CSV in and out', () => {
 
   it('reads quoted fields the way the export writes them', () => {
     expect(splitCsvLine('"BTC/USDT","a ""b"", c",3')).toEqual(['BTC/USDT', 'a "b", c', '3']);
+  });
+
+  it('adds the listed rows and refuses only the unknown ones, one row at a time', () => {
+    const csv = 'symbol,section\nBTC/USDT,Main\nDOGE/USDT,Main\nETH/USDT,Main\nBTC-USDT,Main\nnot a symbol,\n';
+    const result = readImportCsv(csv, listing, new Set(['ETH/USDT']));
+    expect(result.accepted).toEqual(['BTC/USDT']);
+    expect(result.already).toBe(2);
+    expect(result.refused).toEqual([
+      { line: 3, value: 'DOGE/USDT', reason: 'unknown symbol' },
+      { line: 6, value: 'not a symbol', reason: 'not a symbol' },
+    ]);
+    expect(importSummary(result)).toBe('1 added, 1 refused: unknown symbol, 1 refused: not a symbol, 2 already listed');
   });
 });
 

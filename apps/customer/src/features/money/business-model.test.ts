@@ -8,10 +8,13 @@ import {
   payrollProblem,
   payrollTotal,
   proposalMatches,
+  recipientQuery,
   proposalOutcome,
+  shortRef,
   companySpaces,
   ownSpaceName,
   thresholdProblem,
+  whoMade,
 } from './business-model';
 
 describe('approval actions', () => {
@@ -25,9 +28,17 @@ describe('approval actions', () => {
     expect(approvalActions(approval, 'u2', 'checker')).toEqual(['approve', 'reject']);
     expect(approvalActions(approval, 'u2', 'maker')).toEqual([]);
   });
+  it('shortens an id to its first block', () => {
+    expect(shortRef('a779d840-9715-4517-af5d-d9f7195e466a')).toBe('a779d840');
+  });
   it('offers nothing once decided or when signed out', () => {
     expect(approvalActions({ status: 'approved', makerUserId: 'u1' }, 'u2')).toEqual([]);
     expect(approvalActions({ status: 'pending', makerUserId: 'u1' }, null)).toEqual([]);
+  });
+  it('says who proposed without showing an id', () => {
+    expect(whoMade({ makerUserId: 'u1' }, 'u1')).toBe('you');
+    expect(whoMade({ makerUserId: 'u1' }, 'u2')).toBe('teammate');
+    expect(whoMade({ makerUserId: 'u1' }, null)).toBe('teammate');
   });
 });
 
@@ -83,6 +94,19 @@ describe('who may send and run payroll', () => {
     expect(canSend('checker')).toBe(false);
     expect(canRunPayroll('checker')).toBe(false);
     expect(canSend(null)).toBe(false);
+  });
+});
+
+describe('finding a person by handle or email', () => {
+  it('reads a handle with or without the at sign, and an email, and nothing else', () => {
+    expect(recipientQuery('ada_l')).toEqual({ handle: 'ada_l' });
+    expect(recipientQuery('  @ada_l ')).toEqual({ handle: 'ada_l' });
+    expect(recipientQuery('ada@example.com')).toEqual({ email: 'ada@example.com' });
+    expect(recipientQuery('')).toBeNull();
+    expect(recipientQuery('ab')).toBeNull();
+    expect(recipientQuery('has space')).toBeNull();
+    expect(recipientQuery('a@b')).toBeNull();
+    expect(recipientQuery('@@ada')).toBeNull();
   });
 });
 

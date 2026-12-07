@@ -28,8 +28,8 @@ export const deskPathOf = (kind: 'perpetual' | 'spot', symbol: string) =>
 export type MarketsTab = 'all' | 'favourites' | 'gainers' | 'losers';
 export const MARKETS_TABS: readonly MarketsTab[] = ['all', 'favourites', 'gainers', 'losers'];
 /** The lists the Gainers and Losers tabs show, kept with the layout as a person's own list is; never stored as a watchlist. */
-const GAINERS_LIST = 'venue-gainers';
-const LOSERS_LIST = 'venue-losers';
+export const GAINERS_LIST = 'venue-gainers';
+export const LOSERS_LIST = 'venue-losers';
 /** Favourites when the person has no list of their own yet: an empty list, never the venue's perpetuals. */
 export const FAVOURITES_LIST = 'own-favourites';
 

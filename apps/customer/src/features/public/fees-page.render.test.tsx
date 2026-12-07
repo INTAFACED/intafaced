@@ -87,6 +87,11 @@ describe('/fees', () => {
     expect(html).toContain('Network fee on withdrawals: not set here');
   });
 
+  it('loading and a failed read', () => {
+    expect(renderToString(<FeesView load={{ status: 'loading' }} />)).toContain('Loading the fee schedule');
+    expect(renderToString(<FeesView load={{ status: 'error', retry: () => undefined }} />)).toContain('The fee schedule did not load.');
+  });
+
   it('writes basis points as a percentage without a float', () => {
     expect(bpsAsPercent(0)).toBe('0.00%');
     expect(bpsAsPercent(8)).toBe('0.08%');

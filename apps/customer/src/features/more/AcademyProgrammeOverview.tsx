@@ -194,7 +194,7 @@ function PathProgrammes({ lessons, action }: { lessons: readonly LessonSummary[]
 }
 
 /** Enrolments read back from Academy, then one card per programme whose buttons state why they are off. Pure: state arrives as props. */
-function PathProgrammesView({
+export function PathProgrammesView({
   enrolments,
   reload,
   groups,

@@ -283,4 +283,16 @@ describe('bar replay on the perp chart', () => {
     expect(drawnCloses).toEqual(venue);
     expect(chartOrders.mock.lastCall?.[0]).not.toBeNull();
   });
+
+  it('refuses a start deeper than the bars held, and cuts nothing', () => {
+    draw();
+    const venue = [...drawnCloses];
+    const total = venue.length;
+    pickFromMenu('perps-chart-bar-replay');
+    startReplay(total);
+    expect(byId('perps-chart-replay-note').textContent).toBe(
+      `Only ${total} bars are loaded, so replay can start at most ${total - 1} bars back. Drag the chart back to load more.`,
+    );
+    expect(drawnCloses).toEqual(venue);
+  });
 });

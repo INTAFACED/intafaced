@@ -46,6 +46,10 @@ describe('news filters', () => {
     expect(filterNews(items, { ...allNews, category: 'crypto', language: 'es' }).map((i) => i.id)).toEqual(['c']);
     expect(filterNews(items, { ...allNews, symbol: ' Btc ' }).map((i) => i.id)).toEqual(['b']);
   });
+  it('gives nothing for a language with no items, and treats an empty store as empty', () => {
+    expect(filterNews(items, { ...allNews, language: 'fr' })).toEqual([]);
+    expect(filterNews([], allNews)).toEqual([]);
+  });
   it('cleans the symbol and knows when a filter is on', () => {
     expect(cleanSymbol(' btc/usdt<script> ')).toBe('BTC/USDTSCRIPT');
     expect(filtersActive(allNews)).toBe(false);

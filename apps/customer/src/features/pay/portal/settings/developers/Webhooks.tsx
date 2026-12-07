@@ -168,7 +168,7 @@ export function HealthStrip({ resource }: { resource: HealthResource }) {
   );
 }
 
-function AddEndpoint({
+export function AddEndpoint({
   api,
   canManage,
   onCreated,

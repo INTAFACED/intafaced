@@ -37,7 +37,7 @@ export function InvoiceNewRoom({ portal }: { portal: PortalApi }) {
 }
 
 /** `/pay/invoices/new`: an amount (or line items that add up to it), who it is for, when it is due. Review shows the exact total; a lost reply is safe to resend. */
-function InvoiceCreate({ portal, merchantId }: { portal: PortalApi; merchantId?: string }) {
+export function InvoiceCreate({ portal, merchantId }: { portal: PortalApi; merchantId?: string }) {
   const { t } = c.useCopy();
   const [draft, setDraft] = useState<InvoiceDraft>(() => blankDraft(DEFAULT_ASSET));
   const [touched, setTouched] = useState<Partial<Record<DraftField, boolean>>>({});

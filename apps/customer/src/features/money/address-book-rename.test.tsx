@@ -23,9 +23,35 @@ const row = (over: Partial<Destination> = {}): Destination => ({
 });
 
 describe('address book rows', () => {
+  it('shows the asset, network, tag and status the bank returned', () => {
+    const html = renderToStaticMarkup(
+      <AddressTable
+        rows={[
+          row({
+            assetId: 'USDT',
+            network: 'TRC20',
+            tag: null,
+            state: 'cooling',
+            coolingOffEndsAt: '2026-10-19T00:00:00Z',
+            coolingBlocker: null,
+          }),
+        ]}
+        now={NOW}
+      />,
+    );
+    expect(html).toContain('USDT · TRC20');
+    expect(html).toContain('Cooling off');
+  });
   it('says "Not returned" instead of guessing when the bank gave no asset, network or status', () => {
     const html = renderToStaticMarkup(<AddressTable rows={[row()]} now={NOW} />);
     expect(html.match(/Not returned/g)).toHaveLength(2);
+  });
+  it('offers Rename only when a handler is given, and not on a removed entry', () => {
+    expect(renderToStaticMarkup(<AddressTable rows={[row({ state: 'active' })]} now={NOW} />)).not.toContain('Rename');
+    expect(renderToStaticMarkup(<AddressTable rows={[row({ state: 'active' })]} now={NOW} onRename={() => {}} />)).toContain('Rename');
+    expect(renderToStaticMarkup(<AddressTable rows={[row({ state: 'archived' })]} now={NOW} onRename={() => {}} />)).not.toContain(
+      'Rename',
+    );
   });
   it('reads the rename answer as an address-book entry', () => {
     // The whole entry as the bank answers it: the rename's caller parses with its record's schema.

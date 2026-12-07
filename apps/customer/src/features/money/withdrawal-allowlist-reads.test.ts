@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../../shared/api';
-import { createAllowlistReads } from './withdrawal-allowlist-reads';
+import { createAllowlistReads, requestedChange } from './withdrawal-allowlist-reads';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const other = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -38,6 +38,13 @@ const entry = {
 const wire = (data: unknown) => new Response(JSON.stringify({ result: { data } }));
 
 describe('withdrawal allowlist reads', () => {
+  it('admits only one UUID changeId, lower-casing a canonical one', () => {
+    expect(requestedChange('')).toEqual({ ok: true, id: null });
+    expect(requestedChange('?changeId=' + id.toUpperCase())).toEqual({ ok: true, id });
+    for (const search of ['?changeId=', '?changeId=1', `?changeId=${id}&changeId=${id}`])
+      expect(requestedChange(search)).toEqual({ ok: false });
+  });
+
   it('reads each list on its published procedure with an explicit bound', async () => {
     const urls: string[] = [];
     const api = createApiClient({

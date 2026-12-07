@@ -42,7 +42,7 @@ import { EmptyBook, EmptyChart, EmptyContract, EmptyTicket } from './EmptyDesk';
 import { deskCopy } from './desk-copy';
 import type { DeskFrame } from './desk-parts';
 
-export { totalToCommit } from './VenueTicket';
+export { percentOf, totalToCommit } from './VenueTicket';
 export { closeMarketPrice, closeWorstPrice } from './VenueBlotter';
 export type { AccountNow, ChartLayers, DeskFrame, DeskKeys, DeskParts, SpotChart } from './desk-parts';
 export { FrameHost, WithLayers } from './desk-layers';

@@ -19,6 +19,10 @@ describe('exportListCsv', () => {
     const csv = exportListCsv(list('=HYPERLINK("x")'), undefined);
     expect(csv.split('\n')[1]).toBe(`BTC/USDT,"'=HYPERLINK(""x"")",,,,,`);
   });
+
+  it('leaves a plain section title alone', () => {
+    expect(exportListCsv(list('Majors'), undefined).split('\n')[1]).toBe('BTC/USDT,Majors,,,,,');
+  });
 });
 
 describe('readImportCsv', () => {
@@ -42,5 +46,11 @@ describe('readImportCsv', () => {
     const result = readImportCsv(text, markets, new Set());
     expect(result.tooMany).toBe(true);
     expect(result.accepted).toEqual([]);
+  });
+
+  it('truncates a long refused value in the refusal', () => {
+    const long = `${'A'.repeat(100)}/USDT`;
+    const result = readImportCsv(`${long}\n`, markets, new Set());
+    expect(result.refused[0]!.value.length).toBeLessThanOrEqual(65);
   });
 });

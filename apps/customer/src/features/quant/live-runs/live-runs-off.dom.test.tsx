@@ -38,4 +38,11 @@ describe('/quant/live', () => {
     expect(host.textContent).not.toContain('TRADE_USER_VENUE_URL');
     expect(host.querySelector('[data-testid="live-run-row"]')).toBeNull();
   });
+
+  it('lists the runs when the door is on, and says none when there are none', async () => {
+    rest.mockResolvedValue({ ok: true, data: { runs: [] } });
+    const host = await open();
+    expect(host.querySelector('[data-testid="live-runs-off"]')).toBeNull();
+    expect(host.textContent).toContain('No live run is on this account.');
+  });
 });

@@ -138,6 +138,15 @@ const card = () => [...host.querySelectorAll('article')].find((node) => node.que
 const buttonIn = (scope: ParentNode, name: RegExp) =>
   [...scope.querySelectorAll('button')].find((node) => name.test(node.getAttribute('aria-label') ?? node.textContent ?? ''))!;
 
+it('opens /market on the catalogue template under the Market title, with its section links', async () => {
+  await mount();
+  expect(host.querySelector('h1')?.textContent).toBe('Market');
+  expect(host.querySelector('[data-template="catalogue"]')).not.toBeNull();
+  const links = [...host.querySelectorAll('nav.lt-tabs a')].map((a) => a.getAttribute('href'));
+  expect(links).toEqual(['/market', '/market/mine', '/market/strategy']);
+  expect(host.querySelector('nav.lt-tabs a[aria-current="page"]')?.getAttribute('href')).toBe('/market');
+});
+
 it('draws each listing as a card with its terms, its review state, View and Buy, and the filters a journey uses', async () => {
   await mount();
   const row = card();

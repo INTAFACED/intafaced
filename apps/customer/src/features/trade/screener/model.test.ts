@@ -7,7 +7,9 @@ import {
   boundOf,
   findByName,
   isBadBound,
+  listSymbols,
   orderRows,
+  orderedColumns,
   resultsCsv,
   resultsFileName,
   screen,
@@ -63,9 +65,23 @@ describe('screen', () => {
     expect(symbols(screen(markets, undefined, { ...BLANK_FILTERS, lastMin: '0' }, null))).toEqual([]);
   });
 
+  it('names the first filter that left no row', () => {
+    expect(screen(markets, tickers, { ...BLANK_FILTERS, quote: 'USDT', changeMin: '900' }, null).removedBy).toBe('changeMin');
+    expect(screen(markets, tickers, { ...BLANK_FILTERS, quote: 'EUR', changeMin: '900' }, null).removedBy).toBe('quote');
+    expect(screen(markets, tickers, { ...BLANK_FILTERS, lastMax: '0.01' }, null).removedBy).toBe('lastMax');
+  });
+
   it('screens one watchlist only, and an empty list leaves nothing, named as the list', () => {
     expect(symbols(screen(markets, tickers, BLANK_FILTERS, ['ETH/USDT', 'DOGE/USDT']))).toEqual(['ETH/USDT']);
     expect(screen(markets, tickers, BLANK_FILTERS, []).removedBy).toBe('universe');
+  });
+
+  it('holds the last price range inclusive and the volume bound strict', () => {
+    expect(symbols(screen(markets, tickers, { ...BLANK_FILTERS, lastMin: '3000', lastMax: '65000' }, null))).toEqual([
+      'BTC/USDT',
+      'ETH/USDT',
+    ]);
+    expect(symbols(screen(markets, tickers, { ...BLANK_FILTERS, volumeMin: '0' }, null))).toEqual(['BTC/USDT', 'ETH/USDT', 'ETH/BTC']);
   });
 });
 
@@ -89,6 +105,9 @@ describe('timeframeChange', () => {
       [100 * hour, '100', '110', '100', '110', '1'],
     ];
     expect(timeframeChange(candles, '110', '1h', now)).toBe('0.1');
+  });
+  it('uses the newest earlier bar when the open bar has no trades yet', () => {
+    expect(timeframeChange([[97 * hour, '1', '1', '1', '200', '1']], '100', '1h', now)).toBe('-0.5');
   });
   it('is null with no bar before the open one, or no last price', () => {
     expect(timeframeChange([[100 * hour, '1', '1', '1', '1', '1']], '1', '1h', now)).toBeNull();
@@ -123,6 +142,24 @@ describe('export', () => {
     ]);
     expect(resultsFileName('My Momentum!')).toBe('screen-my-momentum.csv');
     expect(resultsFileName(null)).toBe('screen-results.csv');
+  });
+  it('orders picked columns as the table draws them', () => {
+    expect(orderedColumns(['low', 'last', 'change'])).toEqual(['last', 'change', 'low']);
+  });
+  it('reads a watchlist in section order', () => {
+    const lists = [
+      {
+        id: 'main',
+        name: 'Watchlist',
+        flag: null,
+        sections: [
+          { id: 'a', title: 'A', collapsed: false, symbols: ['ETH/USDT'] },
+          { id: 'b', title: 'B', collapsed: false, symbols: ['BTC/USDT'] },
+        ],
+      },
+    ];
+    expect(listSymbols(lists, 'main')).toEqual(['ETH/USDT', 'BTC/USDT']);
+    expect(listSymbols(lists, 'gone')).toBeNull();
   });
 });
 

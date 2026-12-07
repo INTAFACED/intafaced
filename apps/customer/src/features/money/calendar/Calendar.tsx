@@ -142,7 +142,7 @@ function ItemLink({ item, children }: { item: CalendarItem; children: ReactNode 
   );
 }
 
-function MonthGrid({ month, items, zone }: { month: string; items: readonly CalendarItem[]; zone: Zone }) {
+export function MonthGrid({ month, items, zone }: { month: string; items: readonly CalendarItem[]; zone: Zone }) {
   const { t } = calendarCopy.useCopy();
   const [y, m] = month.split('-').map(Number) as [number, number];
   // Monday first: getUTCDay is 0 for Sunday.
@@ -197,7 +197,7 @@ function MonthGrid({ month, items, zone }: { month: string; items: readonly Cale
   );
 }
 
-function ItemList({ items }: { items: readonly CalendarItem[] }) {
+export function ItemList({ items }: { items: readonly CalendarItem[] }) {
   const { t } = calendarCopy.useCopy();
   return (
     <div role="region" aria-label={t('listView')} tabIndex={0}>

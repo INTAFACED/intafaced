@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAccept, spreadPercent } from './breakdown';
+import { blankParts, canAccept, holdProgress, spreadPercent, validUntilClock } from './breakdown';
 
 const good = { inAmount: '2608.05', outAmount: '1', convertSpreadBps: 20 };
 
@@ -29,5 +29,27 @@ describe('canAccept (BEG-0009)', () => {
     expect(canAccept({ ...good, convertSpreadBps: NaN })).toBe(false);
     expect(canAccept({ ...good, convertSpreadBps: undefined })).toBe(false);
     expect(canAccept(null)).toBe(false);
+  });
+  it('names what is missing', () => {
+    expect(blankParts({ inAmount: '', outAmount: '', convertSpreadBps: null })).toEqual(['pay', 'get', 'spread']);
+    expect(blankParts(good)).toEqual([]);
+  });
+});
+
+describe('validUntilClock', () => {
+  it('formats the expiry as a clock time in the given zone', () => {
+    expect(validUntilClock('2026-10-17T10:00:15.000Z', { timeZone: 'UTC', locale: 'en-GB' })).toBe('10:00:15');
+  });
+  it('is null for an unreadable time', () => {
+    expect(validUntilClock('not a time')).toBeNull();
+  });
+});
+
+describe('holdProgress', () => {
+  it('stays inside 0..max', () => {
+    expect(holdProgress(10, 15_000)).toEqual({ now: 10, max: 15 });
+    expect(holdProgress(99, 15_000)).toEqual({ now: 15, max: 15 });
+    expect(holdProgress(null, 15_000)).toEqual({ now: 0, max: 15 });
+    expect(holdProgress(3, 0)).toEqual({ now: 3, max: 15 });
   });
 });

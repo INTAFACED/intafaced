@@ -115,7 +115,7 @@ export function DepositTerms({ route, t }: { route: VenueDepositRoute; t: T }) {
 }
 
 /** The venue's list of the deposits it has seen for this wallet, newest first. */
-function DepositsOnTheirWay({ deposits, t }: { deposits: readonly VenueDeposit[]; t: T }) {
+export function DepositsOnTheirWay({ deposits, t }: { deposits: readonly VenueDeposit[]; t: T }) {
   return (
     <section aria-label={t('onItsWay')}>
       <h3>{t('onItsWay')}</h3>

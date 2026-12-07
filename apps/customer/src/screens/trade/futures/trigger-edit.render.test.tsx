@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TriggerMoveRequest, VenueIntent, VenueOrder, VenueUp } from '../../../features/trade/venue-api';
-import { type RunAction } from '../../../features/trade/venue/VenueKit';
+import { OrdersTable, type RunAction } from '../../../features/trade/venue/VenueKit';
 import { VenueEditOrder } from '../desk/VenueOrderChanges';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -112,6 +112,21 @@ async function type(label: string, value: string) {
 }
 
 describe('a stop-loss resting on the venue', () => {
+  it('Open orders shows it armed with its trigger and source, not as a market order', async () => {
+    await act(async () =>
+      root.render(
+        <OrdersTable
+          orders={{ venueId: 'test', value: [stop], asOf: '2026-12-02T00:00:00.000Z' }}
+          test
+          onCancel={() => {}}
+          onEdit={() => {}}
+        />,
+      ),
+    );
+    const row = document.body.querySelector(`[data-client-order-id="${STOP}"]`)!;
+    expect(row.querySelector('[data-cell="type"]')?.textContent).toBe('Stop loss: armed, triggers at 95 on the mark price');
+  });
+
   it('Edit shows its trigger, and moving it keeps it a trigger order on the venue', async () => {
     let done = 0;
     await act(async () =>

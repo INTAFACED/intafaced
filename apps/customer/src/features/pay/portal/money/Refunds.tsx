@@ -46,7 +46,7 @@ type Words = ReturnType<typeof mc.useCopy>['t'];
 
 const refundHref = (id: string) => `/pay/refunds/${encodeURIComponent(id)}`;
 const TONE: Record<RefundItem['status'], StatusTone> = { posted: 'action', settled: 'done', reversed: 'failed' };
-function RefundChip({ status }: { status: RefundItem['status'] }) {
+export function RefundChip({ status }: { status: RefundItem['status'] }) {
   const { t } = mc.useCopy();
   return <ToneChip tone={TONE[status]} label={t(`rfStatus_${status}` as 'rfStatus_posted')} tip={t(`rfTip_${status}` as 'rfTip_posted')} />;
 }

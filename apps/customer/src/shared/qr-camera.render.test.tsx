@@ -61,3 +61,12 @@ it('reads the first code the camera sees, and releases the camera when it stops'
   act(() => root.render(<Probe detector={null} onCode={onCode} onDenied={() => undefined} />));
   expect(stop).toHaveBeenCalled();
 });
+
+it('says the camera was refused when the browser refuses it, and opens nothing with no detector', async () => {
+  const onDenied = vi.fn();
+  act(() => root.render(<Probe detector={null} onCode={() => undefined} onDenied={onDenied} />));
+  expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+  (navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('NotAllowedError'));
+  act(() => root.render(<Probe detector={detectorFinding('x')} onCode={() => undefined} onDenied={onDenied} />));
+  await settle(() => expect(onDenied).toHaveBeenCalledTimes(1));
+});

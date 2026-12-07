@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { fillFeeRate, fillRebate, fillZeroFee } from './fill-detail';
+import { fillFeeRate, fillRebate, fillRole, fillZeroFee } from './fill-detail';
 
 // TEST DATA written for these tests.
+describe('fillRole', () => {
+  it('passes maker and taker through and leaves anything else unknown', () => {
+    expect(fillRole({ takerOrMaker: 'maker' })).toBe('maker');
+    expect(fillRole({ takerOrMaker: 'taker' })).toBe('taker');
+    expect(fillRole({ takerOrMaker: null })).toBeNull();
+    expect(fillRole({ takerOrMaker: 'other' as never })).toBeNull();
+  });
+});
 
 describe('fillRebate and fillZeroFee', () => {
   it('reads a rebate only from its own field, and a fee of exactly nothing as zero', () => {

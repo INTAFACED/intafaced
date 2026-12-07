@@ -60,7 +60,7 @@ export type PerpPanelType = (typeof PERP_PANEL_TYPES)[number];
  * The panel types a spot desk draws: the scanner, asset, ladder, trades, P&L, closed trades and both options panels read
  * perpetual figures or draw Long and Short, so a spot desk leaves them out.
  */
-const SPOT_PANEL_TYPES = [
+export const SPOT_PANEL_TYPES = [
   'chart',
   'order-entry',
   'positions',
@@ -272,7 +272,7 @@ const STACKED_AFTER = ['orders', 'order-entry', 'account', 'watchlist'];
  * the markets. A person with a step to take before they can trade (verify, or a wallet: `stepFirst`) has no positions or
  * orders yet, so the account panel, whose main key is that step, comes straight after the chart, in the first screen.
  */
-function stackOf(desk: DeskWorkspaceV2, stepFirst = false): DeskPanel[] {
+export function stackOf(desk: DeskWorkspaceV2, stepFirst = false): DeskPanel[] {
   const chart = desk.panels.find((panel) => panel.type === 'chart');
   const account = desk.panels.find((panel) => panel.type === 'account');
   const ahead = stepFirst && chart && account ? [chart, account] : [];
@@ -643,7 +643,7 @@ function groupCharts(desk: DeskWorkspaceV2, panelId: PanelId): DeskPanel[] {
 }
 
 /** The charts that follow this one for a part: those in its link group with the part on, when it has the part on too. */
-function chartFollowers(desk: DeskWorkspaceV2, panelId: PanelId, part: ChartSyncPart): DeskPanel[] {
+export function chartFollowers(desk: DeskWorkspaceV2, panelId: PanelId, part: ChartSyncPart): DeskPanel[] {
   const panel = desk.panels.find((one) => one.id === panelId);
   if (!panel || panel.type !== 'chart' || !chartSyncOf(panel)[part]) return [];
   return groupCharts(desk, panelId).filter((one) => chartSyncOf(one)[part]);

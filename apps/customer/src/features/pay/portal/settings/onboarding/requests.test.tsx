@@ -5,7 +5,7 @@ vi.mock('../../../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 import { failed, noop, plain, ready } from '../account/testing';
-import { InformationRequestsView } from './Requests';
+import { InformationRequestsView, OwnerOnlyRequests } from './Requests';
 import type { RequestsView } from './requests-api';
 
 // TEST DATA ONLY: the requests, answer and reviewer stand in for what INTAFACED asks.
@@ -58,6 +58,17 @@ const html = (resource: Parameters<typeof InformationRequestsView>[0]['resource'
 };
 
 describe('information requests on the Compliance page', () => {
+  it('warns when a request is past due, takes an answer to an open one, and shows who closed the other', () => {
+    const out = html(ready(view));
+    expect(out).toContain('An information request is past its due date');
+    expect(out).toContain('Past due');
+    expect(out).toContain('Choose a file to send with your answer');
+    expect(out).toContain('Files up to 1.0 MB. Accepted: PDF, PNG.');
+    expect(out).toContain('Closed by INTAFACED reviewer 99999999');
+    expect(out).toContain('TEST received, thank you');
+    expect(out).toContain('File sent: 2.0 KB, passed the malware check');
+    expect(out.match(/Send answer/g)).toHaveLength(1);
+  });
   it('has no banner when nothing is past due, and answers by note only while no scanner is connected', () => {
     const calm = html(
       ready({
@@ -72,5 +83,11 @@ describe('information requests on the Compliance page', () => {
     expect(calm).toMatch(/<input[^>]*type="file"[^>]*disabled=""/);
     expect(html(ready({ ...view, requests: [] }))).toContain('INTAFACED hasn’t asked for anything more.');
     expect(html(failed('pay.kyb_scan_failed', 503, 'error'))).not.toContain('Send answer');
+  });
+  it('tells a team member that only the owner reads and answers requests, without asking svc-pay', () => {
+    const out = renderToString(<OwnerOnlyRequests />);
+    plain(out);
+    expect(out).toContain('Information requests');
+    expect(out).toContain('Only the account owner can read and answer');
   });
 });

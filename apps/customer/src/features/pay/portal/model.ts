@@ -1,5 +1,6 @@
 import { parseAmount } from '../../../shared/money';
 import type { Freshness, HaltScope, HaltStatus, PaymentEvent, Series, Snapshot } from './schemas';
+import { capKinds } from './schemas';
 
 /**
  * Pure helpers for the merchant portal. Money here is only ever compared or formatted: amounts are decimal
@@ -121,9 +122,21 @@ export const readLimit = (raw: string): number => {
   return (LIST_LIMITS as readonly number[]).includes(n) ? n : DEFAULT_LIMIT;
 };
 
-const sortKeys = ['newest', 'oldest', 'largest', 'smallest'] as const;
+export const sortKeys = ['newest', 'oldest', 'largest', 'smallest'] as const;
 
 export type SortKey = (typeof sortKeys)[number];
+
+/** Search looks only at what is already on screen: ids, references and method names. Case does not matter. */
+export const matchesSearch = (fields: ReadonlyArray<string | null | undefined>, q: string): boolean => {
+  const needle = q.trim().toLowerCase();
+  return needle === '' || fields.some((f) => (f ?? '').toLowerCase().includes(needle));
+};
+
+export const compareAmounts = (a: string, b: string) => {
+  const x = parseAmount(a);
+  const y = parseAmount(b);
+  return x === y ? 0 : x < y ? -1 : 1;
+};
 
 export const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null);
 

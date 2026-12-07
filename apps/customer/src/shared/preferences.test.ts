@@ -33,6 +33,10 @@ afterEach(() => {
 });
 
 describe('time zone: the browser clock unless the person picked one', () => {
+  it('defaults to the device clock', async () => {
+    const p = await setup();
+    expect(p.currentPreferences().timeZone).toBe('device');
+  });
   it('treats an older stored UTC (written as a default) as unset', async () => {
     const p = await setup(JSON.stringify({ language: 'en', timeZone: 'UTC' }));
     expect(p.currentPreferences().timeZone).toBe('device');

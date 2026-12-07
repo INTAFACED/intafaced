@@ -338,7 +338,7 @@ const fr = {
   cardControlGone: 'Ce blocage n’est plus sur cette carte. Actualisez la carte. Rien n’a été modifié.',
 } satisfies Record<keyof typeof en, string>;
 
-const moneyRefusalCopy = defineCopy('customer.money.refusals', en, { es, fr });
+export const moneyRefusalCopy = defineCopy('customer.money.refusals', en, { es, fr });
 
 type Key = keyof typeof en;
 const WORDS: Readonly<Record<string, Key>> = {

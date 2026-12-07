@@ -24,7 +24,7 @@ const CATCH_UP_EVERY_MS = 1_000;
 const CATCH_UP_READS = 30;
 
 /** What a row shows as its spender: a pool the factory lists by its pair, anything else by its address. */
-function spenderText(row: ProtocolAllowanceRow, tokens: readonly ProtocolSwapToken[], poolLabel: (pair: string) => string) {
+export function spenderText(row: ProtocolAllowanceRow, tokens: readonly ProtocolSwapToken[], poolLabel: (pair: string) => string) {
   if (!row.pool) return row.spender;
   const symbol = (address: string) =>
     tokens.find((token) => token.address.toLowerCase() === address.toLowerCase())?.symbol ?? shortContract(address);

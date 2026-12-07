@@ -24,6 +24,7 @@ import { AgentsTeam } from './AgentsTeam';
 import { AgentApprovalsRoom } from './agent-approvals/AgentApprovalsRoom';
 import { AgentConnect } from './AgentConnect';
 import { AgentRunPage, agentRunId } from './AgentRun';
+import { agentRunCopy } from './agent-run-copy';
 import { Blueprint } from './Blueprint';
 import { BlueprintSharedRoom } from './BlueprintSharedCard';
 import { BlueprintRoom } from './blueprint-room/BlueprintRoom';
@@ -336,7 +337,7 @@ function MoreRooms({ path }: { path: string }) {
 /** The second segment of a room address: "workers" for /mining/workers. */
 const section = (path: string) => (path.split(/[?#]/)[0] ?? '').split('/')[2] ?? '';
 /** The tab each section's own address opens its room on, so /mining/workers is not the same page as /mining (Phantom 24 Oct). */
-const SECTION_TABS: { launch: Record<string, LaunchTab>; token: Record<string, TokenTab>; mining: Record<string, MiningTab> } = {
+export const SECTION_TABS: { launch: Record<string, LaunchTab>; token: Record<string, TokenTab>; mining: Record<string, MiningTab> } = {
   launch: { new: 'Journey', check: 'Check', requirements: 'Requirements', mine: 'Participation' },
   token: { governance: 'Governance', economy: 'Economy', burn: 'Burn' },
   mining: { workers: 'Workers', shares: 'Shares', rewards: 'Rewards', status: 'Status' },

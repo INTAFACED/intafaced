@@ -1,5 +1,5 @@
 /** Every page the portal renders. The registry test checks each one has exactly one owner. */
-const PORTAL_ROOMS = [
+export const PORTAL_ROOMS = [
   'conversion',
   'conversion-new',
   'conversion-order',

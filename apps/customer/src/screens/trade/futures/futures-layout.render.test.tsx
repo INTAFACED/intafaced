@@ -5,6 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueGatedContract, VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
+import { deskCopy } from './desk-copy';
+import { ticketCopy } from './ticket-copy';
+import { tabsCopy } from './tabs-copy';
+import { positionsCopy } from './positions-copy';
+import { triggersCopy } from './triggers-copy';
+import { futuresRefusal } from './refusals';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -142,6 +148,77 @@ function render(node: React.ReactElement) {
   const mounted = root;
   act(() => mounted.render(node));
 }
+
+describe('/trade/futures compact gating layout and plain copy (#6177)', () => {
+  it('omits the empty Contracts panel when perpetuals exist and renders the gated list as one compact strip above the desk', () => {
+    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />);
+
+    expect(host.querySelector('[data-testid="venue-contracts"]')).toBeNull();
+
+    const gated = host.querySelector('[data-testid="venue-gated-list"]');
+    expect(gated).not.toBeNull();
+    const header = gated!.querySelector('.lt-row.lt-row-between');
+    expect(header).not.toBeNull();
+    expect(header!.querySelector('[data-testid="venue-gated-as-of"]')).not.toBeNull();
+
+    const list = gated!.querySelector('ul');
+    expect(list?.className).toContain('lt-toolbar');
+    expect(list?.className).not.toContain('lt-stack');
+
+    const gold = gated!.querySelector('[data-testid="venue-gate"][data-symbol="XAU-PERP"]');
+    expect(gold?.getAttribute('data-open')).toBe('false');
+    expect(gold?.querySelector('[data-code="trade.venue.market_halted"]')?.textContent).toContain('XAU-PERP halted');
+
+    const ticket = host.querySelector('[data-testid="venue-ticket"]');
+    expect(ticket).not.toBeNull();
+  });
+
+  it('keeps the Contracts empty notice and gated list when no perpetuals are listed', () => {
+    mockState.markets = [];
+    render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol={null} frame={flatFrame} />);
+
+    expect(host.querySelector('[data-testid="venue-contracts"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="venue-no-contract"]')?.textContent).toContain('No futures contract is listed');
+    expect(host.querySelector('[data-testid="venue-gated-list"]')).not.toBeNull();
+  });
+
+  it('uses plain customer wording across futures copy without internal service phrasing', () => {
+    const samples = [
+      deskCopy.t('Plane off reason'),
+      deskCopy.t('No contracts reason'),
+      deskCopy.t('Chart no candles reason'),
+      deskCopy.t('Risk unknown hint'),
+      ticketCopy.t('Unknown figure'),
+      ticketCopy.t('Confirm body', { total: '10', asset: 'USDT' }),
+      ticketCopy.t('Confirm body unknown'),
+      ticketCopy.t('Off not orderable'),
+      ticketCopy.t('Off missing figures'),
+      ticketCopy.t('No mark reason'),
+      tabsCopy.t('Orders footer'),
+      tabsCopy.t('History footer'),
+      tabsCopy.t('Funding payments reason'),
+      tabsCopy.t('Liquidations unavailable reason'),
+      positionsCopy.t('Positions mark unavailable'),
+      positionsCopy.t('Unknown why maintenance'),
+      positionsCopy.t('Unknown why collateral'),
+      positionsCopy.t('Unknown why pnl'),
+      positionsCopy.t('Margin recompute'),
+      positionsCopy.t('Margin reduce note'),
+      positionsCopy.t('Leverage cap unknown'),
+      positionsCopy.t('Close summary no mark', { contract: 'BTC/USDT:USDT', side: 'Long', size: '0.1' }),
+      positionsCopy.t('Detail description'),
+      positionsCopy.t('Protect estimate unknown'),
+      triggersCopy.t('Cancel other', { reason: 'expired' }),
+      futuresRefusal({ code: 'trade.futures_disabled' }).body,
+      futuresRefusal({ status: 501 }).body,
+      futuresRefusal({ status: 502 }).title,
+    ];
+    for (const line of samples) {
+      expect(line, line).not.toMatch(/\b(the|this|futures|trading) service\b/i);
+    }
+    expect(futuresRefusal({ code: 'trade.futures_disabled' }).code).toBe('trade.futures_disabled');
+  });
+});
 
 describe('the desk’s Long and Short bring the ticket into view and keep it there while the desk loads (#12137)', () => {
   // happy-dom lays nothing out: the ticket's place on the page is `ticketTop`, and the page's scroll is the root's.
