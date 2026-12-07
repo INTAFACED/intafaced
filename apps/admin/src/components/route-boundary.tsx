@@ -11,9 +11,9 @@ import { Chip, type ChipTone } from '@/components/chip';
  * down the operator shell, and must not paint an empty users/orders/finance
  * table as if the queue were live and vacant.
  */
-type RouteBoundaryKind = 'loading' | 'not-found' | 'error';
+export type RouteBoundaryKind = 'loading' | 'not-found' | 'error';
 
-interface RouteBoundaryCopy {
+export interface RouteBoundaryCopy {
   readonly kind: RouteBoundaryKind;
   readonly chip: string;
   readonly chipTone: ChipTone;
@@ -23,7 +23,7 @@ interface RouteBoundaryCopy {
   readonly follow: string;
 }
 
-const ROUTE_BOUNDARY_COPY: Record<RouteBoundaryKind, RouteBoundaryCopy> = {
+export const ROUTE_BOUNDARY_COPY: Record<RouteBoundaryKind, RouteBoundaryCopy> = {
   loading: {
     kind: 'loading',
     chip: 'loading',

@@ -11,8 +11,8 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const numOrNull = (v: unknown): v is number | null => v === null || num(v);
 const setting = (v: unknown): v is 'unset' | 'published' => v === 'unset' || v === 'published';
 
-type HoldState = 'requested' | 'under_review' | 'released';
-interface HoldRow {
+export type HoldState = 'requested' | 'under_review' | 'released';
+export interface HoldRow {
   readonly id: string;
   readonly sendId: string;
   readonly state: HoldState;
@@ -111,7 +111,7 @@ function parseControls(raw: unknown): HoldControls | null {
 }
 
 /** The most the service lists in one read; the desk asks for all of it and never sums or pages on its own. */
-const QUEUE_LIMIT = 100;
+export const QUEUE_LIMIT = 100;
 
 export interface HoldDesk {
   readonly asOf: string;
