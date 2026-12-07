@@ -7,7 +7,6 @@
 import type { Order } from '../../../features/trade/trade-api';
 import { add, dec, ratio, str, sub, times } from '../../../data/decimal';
 import { floorToStep, minus, notional, onStep, positive, priceLadder, splitEqual, splitWeighted } from '../rooms/math';
-import type { BatchItem } from '../rooms/api';
 import type { Pending } from '../buy/write-lock';
 
 export type Side = 'buy' | 'sell';
@@ -365,14 +364,6 @@ export interface BatchSummary {
   placed: number;
   refused: number;
   unknown: number;
-}
-
-export function summarizeBatch(results: readonly BatchItem[]): BatchSummary {
-  return {
-    placed: results.filter((r) => r.status === 'success').length,
-    refused: results.filter((r) => r.status === 'refused').length,
-    unknown: results.filter((r) => r.status === 'unknown').length,
-  };
 }
 
 export interface GroupOrder {

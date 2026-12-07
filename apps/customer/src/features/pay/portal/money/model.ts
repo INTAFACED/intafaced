@@ -65,25 +65,6 @@ export type PayoutRow = {
   payoutRef: string | null;
 };
 
-/** `approvals` is null when they could not be read. */
-export function payoutRows(settlements: readonly Settlement[], approvals: readonly Approval[] | null): PayoutRow[] {
-  return settlements
-    .filter((s) => s.status !== 'pending')
-    .map((s) => {
-      const approval = approvals ? latestApproval(approvals, s.id) : null;
-      return {
-        settlementId: s.id,
-        window: s.window,
-        assetId: s.assetId,
-        amount: s.net,
-        state: payoutState(s, approval, approvals !== null),
-        approval,
-        payoutMethod: s.payoutMethod,
-        payoutRef: s.payoutRef,
-      };
-    });
-}
-
 export type RoleLike = MemberRole | null;
 
 /** Owner, admin and finance can decide payouts. Developers and viewers cannot. A role we could not read is left to the service. */
@@ -105,23 +86,6 @@ export function decisionBlock(
   if (me !== null && a.makerUserId === me) return 'own';
   if (!roleMayDecide(role)) return 'role';
   return null;
-}
-
-export function approvalSummary(rows: readonly Approval[], me: string | null, now: number) {
-  const pending = rows.filter((a) => a.status === 'pending');
-  // A request a teammate already approved is waiting on INTAFACED, not on anyone in the team.
-  const open = pending.filter((a) => !isCheckedPending(a));
-  const oldest = [...pending].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0] ?? null;
-  const next =
-    [...pending].filter((a) => Date.parse(a.expiresAt) > now).sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt))[0] ?? null;
-  return {
-    waiting: pending.length,
-    mine: open.filter((a) => me !== null && a.makerUserId === me).length,
-    forOthers: open.filter((a) => me === null || a.makerUserId !== me).length,
-    signoff: pending.length - open.length,
-    oldest,
-    next,
-  };
 }
 
 /** Whether a decision the service answered actually took effect. A request that was voided or expired in the meantime did not. */
@@ -366,16 +330,6 @@ export function defaultStatementRange(now: number): { from: string; to: string }
 export const STATEMENT_MAX_DAYS = 92;
 export const statementRangeTooWide = (r: { from?: string; to?: string }) =>
   r.from && r.to ? Date.parse(r.to) - Date.parse(r.from) > STATEMENT_MAX_DAYS * 86_400_000 : false;
-
-/** A refund amount a merchant typed, checked against what is left to refund. `null` means fine. */
-export function refundAmountProblem(typed: string, refundable: string): 'empty' | 'format' | 'zero' | 'over' | null {
-  const text = typed.trim();
-  if (!text) return 'empty';
-  if (!/^\d+(\.\d{1,18})?$/.test(text)) return 'format';
-  const v = parseAmount(text);
-  if (v <= 0n) return 'zero';
-  return v > parseAmount(refundable) ? 'over' : null;
-}
 
 /** Refund rate as a percentage with two places, refunded over captured, by integer arithmetic. Null when nothing was captured. */
 export function refundRate(refunded: string, captured: string): string | null {

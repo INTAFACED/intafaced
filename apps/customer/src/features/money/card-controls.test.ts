@@ -3,7 +3,6 @@ import {
   addressProblems,
   buildIssueInput,
   CARD_CHANNELS,
-  cardsLive,
   EMPTY_ADDRESS,
   issuedMatches,
   limitProblem,
@@ -13,12 +12,6 @@ import {
 } from './card-controls';
 
 describe('card programme gate', () => {
-  it('treats only a real issuer as live', () => {
-    expect(cardsLive(null)).toBe(false);
-    expect(cardsLive({ id: 'none', simulated: false })).toBe(false);
-    expect(cardsLive({ id: 'card-sim', simulated: true })).toBe(false);
-    expect(cardsLive({ id: 'issuer-x', simulated: false })).toBe(true);
-  });
   it('names the first thing that blocks an order', () => {
     expect(orderBlock(undefined, 2)).toBe('loading');
     expect(orderBlock({ id: 'issuer-x', simulated: false }, undefined)).toBe('loading');

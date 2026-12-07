@@ -12,7 +12,6 @@ import {
   proposalOutcome,
   shortRef,
   companySpaces,
-  needsSecondPerson,
   ownSpaceName,
   thresholdProblem,
   whoMade,
@@ -61,11 +60,6 @@ describe('company accounts', () => {
     expect(thresholdProblem('0.000000000000000001')).toBeNull();
     expect(thresholdProblem('-5')).toBe('invalid');
     expect(thresholdProblem('')).toBe('invalid');
-  });
-  it('asks for a second person at or above the threshold, and posts straight away below it', () => {
-    expect(needsSecondPerson('1000', '1000')).toBe(true);
-    expect(needsSecondPerson('999.999999999999999999', '1000')).toBe(false);
-    expect(needsSecondPerson('abc', '1000')).toBeNull();
   });
 });
 

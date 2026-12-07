@@ -18,14 +18,6 @@ export interface BatchItem {
   readonly refused: boolean;
 }
 
-export function batchItemLabel(item: BatchItem): 'refused' | 'placed' {
-  return item.refused ? 'refused' : 'placed';
-}
-
-export function placedCount(items: readonly BatchItem[]): number {
-  return items.filter((item) => !item.refused).length;
-}
-
 export type ScaleOutcome = 'lost' | 'unauthorized' | 'forbidden' | 'accounted' | 'refused';
 
 /** True while a second batch must not be sent. */

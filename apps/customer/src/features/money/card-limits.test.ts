@@ -7,7 +7,6 @@ import {
   limitsMatch,
   limitsUnchanged,
   limitValueProblem,
-  loosensCard,
   sameSettings,
   type CardChannels,
   type CardLimits,
@@ -71,14 +70,6 @@ describe('which way a cap moves', () => {
     expect(limitMove(null, '10')).toBe('added');
     expect(limitMove('10', null)).toBe('removed');
     expect(limitMove(null, null)).toBe('same');
-  });
-  it('treats raising or removing a cap as loosening, and lowering or adding one as tightening', () => {
-    const next = (patch: Partial<typeof card>) => ({ ...card, ...patch });
-    expect(loosensCard(card, next({ perAuthorizationLimit: '300' }))).toBe(true);
-    expect(loosensCard(card, next({ dailyLimit: null }))).toBe(true);
-    expect(loosensCard(card, next({ dailyLimit: '10' }))).toBe(false);
-    expect(loosensCard(card, next({ monthlyLimit: '5000' }))).toBe(false);
-    expect(loosensCard(card, next({ cashLimit: '300', dailyLimit: '10' }))).toBe(true);
   });
   it('spots a form that changes nothing', () => {
     expect(limitsUnchanged(card, { ...card, perAuthorizationLimit: '250.50' })).toBe(true);

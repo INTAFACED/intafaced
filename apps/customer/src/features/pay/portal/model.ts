@@ -126,10 +126,6 @@ export const sortKeys = ['newest', 'oldest', 'largest', 'smallest'] as const;
 
 export type SortKey = (typeof sortKeys)[number];
 
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-export const dayStart = (day: string): number | null => (DAY_RE.test(day) ? Date.parse(`${day}T00:00:00.000Z`) : null);
-
 /** Search looks only at what is already on screen: ids, references and method names. Case does not matter. */
 export const matchesSearch = (fields: ReadonlyArray<string | null | undefined>, q: string): boolean => {
   const needle = q.trim().toLowerCase();

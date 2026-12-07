@@ -16,7 +16,6 @@ import {
   payoutHeadroom,
   payoutRowState,
   refundableAmount,
-  refundAmountProblem,
   refundRate,
   roundedDecimal,
   runningView,
@@ -100,17 +99,6 @@ describe('refund amounts', () => {
   const left = refundableAmount('100.000001', '40.5');
   it('works the refundable amount out exactly', () => expect(left).toBe('59.500001'));
   it('never goes below zero', () => expect(refundableAmount('10', '12')).toBe('0'));
-  it('accepts the exact refundable amount and a six-decimal part of it', () => {
-    expect(refundAmountProblem('59.500001', left)).toBeNull();
-    expect(refundAmountProblem('12.345678', left)).toBeNull();
-  });
-  it('refuses more than is left, zero, a blank and a bad format', () => {
-    expect(refundAmountProblem('59.500002', left)).toBe('over');
-    expect(refundAmountProblem('0', left)).toBe('zero');
-    expect(refundAmountProblem('  ', left)).toBe('empty');
-    expect(refundAmountProblem('1,5', left)).toBe('format');
-    expect(refundAmountProblem('-1', left)).toBe('format');
-  });
   it('works the refund rate with integer arithmetic', () => {
     expect(refundRate('10', '200')).toBe('5.00%');
     expect(refundRate('0.000001', '1000000')).toBe('0.00%');

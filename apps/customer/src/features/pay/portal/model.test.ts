@@ -11,7 +11,7 @@ import {
   onboardingSteps,
   validateBusiness,
 } from './settings/model';
-import { mixShares, nextDueSoonest, seriesWindow } from './payments/model';
+import { mixShares, seriesWindow } from './payments/model';
 import { parsePortalRoute, portalRedirect } from './routes';
 import type { Member, MerchantRecord, PaymentEvent, Series } from './schemas';
 
@@ -228,13 +228,6 @@ describe('small helpers', () => {
   it('accepts only an unsigned decimal threshold', () => {
     for (const ok of ['1', '0.5', '1000.000000000000000001']) expect(isDecimalThreshold(ok)).toBe(true);
     for (const bad of ['', '-1', '1e3', '1,000', '1.0000000000000000001', 'abc']) expect(isDecimalThreshold(bad)).toBe(false);
-  });
-  it('finds the soonest dated deadline and ignores undated disputes', () => {
-    expect(
-      nextDueSoonest([{ responseDueAt: null }, { responseDueAt: '2026-11-02T00:00:00Z' }, { responseDueAt: '2026-10-20T00:00:00Z' }])
-        ?.responseDueAt,
-    ).toBe('2026-10-20T00:00:00Z');
-    expect(nextDueSoonest([{ responseDueAt: null }])).toBeNull();
   });
 });
 

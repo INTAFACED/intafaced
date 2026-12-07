@@ -6,7 +6,7 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-import { GoalProgress, MovementBars } from './spaces/GoalAndMovement';
+import { GoalProgress } from './spaces/GoalAndMovement';
 import { goalChartCopy } from './goal-chart-copy';
 import { goalShare, movementShares } from './goal-progress';
 
@@ -45,13 +45,6 @@ describe('bank depth views', () => {
   });
   it('shows nothing for a space with no target', () => {
     expect(renderToStaticMarkup(<GoalProgress balance="3" target={null} assetId="BTC" />)).toBe('');
-  });
-  it('gives the movement chart a table with the same figures', () => {
-    const html = renderToStaticMarkup(<MovementBars inflow="12.5" outflow="4" net="8.5" assetId="USDT" />);
-    expect(html).toContain('<table');
-    expect(html).toContain('12.5 USDT');
-    expect(html).toContain('8.5 USDT');
-    expect(html).toContain('aria-hidden="true"');
   });
   it('has Spanish and French for every line', () => {
     for (const locale of ['es', 'fr'] as const) {

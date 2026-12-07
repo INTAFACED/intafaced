@@ -22,12 +22,11 @@ import {
   scaledGroupOf,
   scaledId,
   scaledPrefix,
-  summarizeBatch,
   type LadderInput,
   type PlanDraft,
 } from './model';
 import { blotterCsv, buildBlotter, childParents, filterBlotter, inAlgoWindow } from './blotter';
-import { TEST_BATCH, TEST_ORDERS, TEST_WINDOWS } from './fixtures';
+import { TEST_ORDERS, TEST_WINDOWS } from './fixtures';
 import { roomWords } from '../rooms/refusals';
 import { execCopy } from './copy';
 
@@ -222,9 +221,6 @@ describe('client ids', () => {
 });
 
 describe('batch results and recovery', () => {
-  it('counts placed, refused and unknown', () => {
-    expect(summarizeBatch(TEST_BATCH)).toEqual({ placed: 2, refused: 1, unknown: 1 });
-  });
   it('finds which orders of a ladder exist, from both lists', () => {
     const rows = findGroup('tst1', 4, [[TEST_ORDERS.scaledOpen], [TEST_ORDERS.scaledClosed]]);
     expect(rows.map((r) => r.order?.id ?? null)).toEqual(['o-1', 'o-2', null, null]);
