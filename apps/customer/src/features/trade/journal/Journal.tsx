@@ -11,6 +11,8 @@ import { ScrollTable, Waiting } from '../../more';
 import { useApi } from '../../session';
 import { TabList, usePolled } from '../../protocol';
 import { displayAmount } from '../../../shared/money';
+import { isVerifyFirst } from '../../../shared/api';
+import { VerifyFirstNote } from '../../../shared/verify-first';
 import { JOURNAL_POLL_MS } from '../venue/poll';
 import { TestMark } from '../venue/volt/VoltVenue';
 import { useAsOfText } from '../venue/VenueKit';
@@ -69,7 +71,10 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
       value={view}
       onChange={choose}
     >
-      {read.failure ? (
+      {read.failure && isVerifyFirst(read.failure) ? (
+        // A rule that really needs verification says so and links to Verification, never the gate's raw sentence.
+        <VerifyFirstNote code={read.failure.code ?? undefined} />
+      ) : read.failure ? (
         <p className="lt-hint" role="alert" data-testid="journal-refused">
           {t('refused', { detail: read.failure.message })}
         </p>

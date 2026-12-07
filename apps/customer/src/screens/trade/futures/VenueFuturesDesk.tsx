@@ -12,6 +12,7 @@ import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   canonicalDecimal,
   draftId,
+  isNotOffered,
   keys,
   leverageBpsOf,
   leverageTimes,
@@ -388,13 +389,22 @@ export function MarketMarginStep({ market, owner, run, test }: { market: VenueMa
   }
 
   const held = read.data?.value ?? null;
+  // The move is offered only once the venue answers this market's margin account: a venue that doesn't publish it
+  // refuses the move too (packages/venue-hyperliquid/src/not-offered.ts), so nothing here asks a person to sign it.
+  const refused = isNotOffered(read.failure);
   return (
     <section className="lt-panel" aria-label={t('Market margin')} data-testid="venue-market-margin">
       <h2 className="lt-panel-title">
         {t('Market margin')} <TestMark test={test} />
       </h2>
       <p data-testid="venue-market-margin-note">{t('Market margin note', { name: rule.name, symbol: market.symbol })}</p>
-      <ReadProblem failure={read.failure} venueName={rule.name} />
+      {refused ? (
+        <p className="lt-quiet" data-line="not-published">
+          {t('Market margin not published')}
+        </p>
+      ) : (
+        <ReadProblem failure={read.failure} venueName={rule.name} />
+      )}
       <dl className="lt-kv">
         <div>
           <dt>{t('Market margin name')}</dt>
@@ -430,19 +440,23 @@ export function MarketMarginStep({ market, owner, run, test }: { market: VenueMa
         </div>
       </dl>
       <AsOfLine of={read.data} />
-      <Field
-        label={t('Market margin amount', { asset: rule.collateralAsset })}
-        aria-label={t('Market margin amount', { asset: rule.collateralAsset })}
-        inputMode="decimal"
-        value={amount}
-        onChange={(e) => setAmount(e.target.value)}
-      />
-      <Button tone="secondary" onClick={() => void move('into_market')}>
-        {t('Market margin in')}
-      </Button>
-      <Button tone="secondary" onClick={() => void move('out_of_market')}>
-        {t('Market margin out')}
-      </Button>
+      {read.data ? (
+        <>
+          <Field
+            label={t('Market margin amount', { asset: rule.collateralAsset })}
+            aria-label={t('Market margin amount', { asset: rule.collateralAsset })}
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+          <Button tone="secondary" onClick={() => void move('into_market')}>
+            {t('Market margin in')}
+          </Button>
+          <Button tone="secondary" onClick={() => void move('out_of_market')}>
+            {t('Market margin out')}
+          </Button>
+        </>
+      ) : null}
       {problem ? (
         <p className="lt-callout lt-callout-bad" role="alert">
           {problem}
