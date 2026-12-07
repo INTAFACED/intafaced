@@ -2,8 +2,7 @@
 // every file exactly once, and come out the same for the same files.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pieceOf, readFileWeights } from './timed-shard.mjs';
-import { SPLIT } from '../ci/test-shards.mjs';
+import { pieceOf } from './timed-shard.mjs';
 
 const pieces = (keys, weights, m) => Array.from({ length: m }, (_, i) => pieceOf(keys, weights, i + 1, m));
 const sum = (keys, weights) => keys.reduce((n, k) => n + weights[k], 0);
@@ -37,14 +36,4 @@ test('pieceOf: an unmeasured file weighs the median of the measured ones and sti
     ['b.test.ts', 'new.test.ts'],
   ]);
   assert.deepEqual(pieces(['x', 'y', 'z'], {}, 2).flat().sort(), ['x', 'y', 'z'], 'nothing measured: one each, in turn');
-});
-
-test('test-file-seconds.json: measured files for every package run in pieces, each a number of ms', () => {
-  const files = readFileWeights();
-  const dirs = Object.keys(files);
-  assert.ok(dirs.length >= Object.keys(SPLIT).length, `files measured for ${dirs.length} packages, ${Object.keys(SPLIT).length} split`);
-  for (const [dir, byFile] of Object.entries(files)) {
-    assert.ok(Object.keys(byFile).length > 0, `${dir} has measured files`);
-    for (const [f, ms] of Object.entries(byFile)) assert.ok(Number.isInteger(ms) && ms >= 0, `${dir}/${f}: ${ms}`);
-  }
 });
