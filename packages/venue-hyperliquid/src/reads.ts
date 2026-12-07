@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { keccak256, toHex } from 'viem';
 import { abs, add, compare, div, max, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
@@ -1694,8 +1694,11 @@ const HL_ADL_RULES_TEXT =
   `previous mark price against the now underwater user". "Backstop liquidated positions have no special treatment in the ` +
   `ADL queue logic." "Auto-deleveraging is an important final safeguard on the solvency of the platform."`;
 
-/** The version of `HL_ADL_RULES_TEXT`: the venue numbers none, so its words' digest; new words are a new version. */
-const HL_ADL_RULES_VERSION = `hyperliquid-adl-${createHash('sha256').update(HL_ADL_RULES_TEXT).digest('hex').slice(0, 12)}`;
+/**
+ * The version of `HL_ADL_RULES_TEXT`: the venue numbers none, so its words' digest; new words are a new version. viem's
+ * keccak256, never `node:crypto`: this file reaches the customer app's browser bundle through `./wallet-reads`.
+ */
+const HL_ADL_RULES_VERSION = `hyperliquid-adl-${keccak256(toHex(HL_ADL_RULES_TEXT)).slice(2, 14)}`;
 
 /** Exact digest of a book's full resting levels, so same-ms reads at different depths share one sequence. */
 function bookDigest(bids: readonly HlBookLevel[], asks: readonly HlBookLevel[]): string {
