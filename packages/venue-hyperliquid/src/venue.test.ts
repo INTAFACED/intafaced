@@ -2091,6 +2091,20 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect((await venue.withdrawal(account, String(NOW + 1))).value).toBeNull();
   });
 
+  it('J-cex-spot-10 #2: withdrawal terms the venue does not publish read not known, never 0; another asset is refused', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    for (const asset of ['USDC', PERP_COLLATERAL_ASSET]) {
+      expect((await venue.withdrawalTerms(asset)).value).toEqual({
+        asset,
+        fee: { known: false },
+        networkFee: { known: false },
+        arrivalSeconds: null,
+      });
+    }
+    await expect(venue.withdrawalTerms('BTC')).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
+  });
+
   it('builder approval in tenths of a bp, agents with their expiry, leverage from the venue', async () => {
     const venue = venueWith(fakeVenue());
     expect((await venue.builderFeeApproval(account, BUILDER)).value).toBe(a('1'));
