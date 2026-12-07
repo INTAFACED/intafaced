@@ -2,7 +2,16 @@
  * Subscriptions — schedule arithmetic, the charge cycle, lifecycle, and the
  * internal runner route. Invoice path only; nothing here pulls.
  */
-export { CADENCES, occurrenceStart, lastOccurrenceBefore, planDue } from './schedule.js';
+export {
+  CADENCES,
+  MAX_CATCH_UP_PER_PASS,
+  occurrenceStart,
+  dueOccurrence,
+  lastOccurrenceBefore,
+  planDue,
+  type Cadence,
+  type DuePlan,
+} from './schedule.js';
 export {
   MAX_ATTEMPTS_PER_CYCLE,
   STALL_REASONS,
@@ -18,14 +27,53 @@ export {
   projectReAnchor,
   resolveSubscriptionFeeBps,
   retryDueAt,
+  type CycleDisposition,
+  type CycleFrame,
+  type CycleStatus,
+  type LastCycle,
+  type StallReason,
 } from './charge-cycle.js';
-export { SubscriptionService } from './subscription-service.js';
 export {
+  SubscriptionService,
+  assertMandateTermsUnchanged,
+  normaliseSubscriptionPath,
+  SUBSCRIPTION_PATHS,
+  type CycleOutcome,
+  type CycleRecord,
+  type ExecutionRecord,
+  type FiringOutcome,
+  type MandateRecord,
+  type MerchantFeeBpsResolver,
+  type SubscriptionInvoiceOpener,
+  type SubscriptionPath,
+  type SubscriptionRecord,
+  type SubscriptionServiceOptions,
+  type RunReport,
+} from './subscription-service.js';
+export {
+  CARD_MANDATE_CHARGE_SOCKET,
+  DUNNING_STALL_REASON,
   MANDATE_PATH_MATRIX,
+  PRECHARGE_NOTIFY_SOCKET,
+  PRECHARGE_NOTIFY_UNPUBLISHED,
+  SUBSCRIPTION_NOTIFY_UNWIRED,
+  SUBSCRIPTION_NOTIFY_FAILED,
+  acknowledgePreChargeNotifyBeforeCharge,
+  assertCardMandateCannotOpenMoney,
   assertChargeTracesToMandate,
   assertPrechargeNotifyUnpublished,
+  dunningAttemptsExhausted,
+  mandateChargeDisposition,
   mandateDunningBound,
+  pathOpensMoney,
   preChargeNotifyGap,
   recordPreChargeNotifyAttempt,
+  subscriptionsProductPosture,
+  type MandateChargeDisposition,
+  type MandatePathRow,
+  type PreChargeNotifyGap,
+  type PreChargeNotifyRecord,
+  type PreChargeNotifyStatus,
+  type SubscriptionPreChargeNotify,
 } from './mandate-product.js';
 export { registerSubscriptionCycleRoutes } from './internal-cycle-routes.js';

@@ -11,9 +11,9 @@ import type { ChainPosture } from './rails/chain-port.js';
  *
  * `pay.chain_not_configured` matches `ChainNotConfiguredError` — same refuse.
  */
-const PAY_CHAIN_UNPROBED = 'pay.chain_unprobed' as const;
-const PAY_CHAIN_SANDBOX = 'pay.chain_sandbox' as const;
-const PAY_CHAIN_NOT_CONFIGURED = 'pay.chain_not_configured' as const;
+export const PAY_CHAIN_UNPROBED = 'pay.chain_unprobed' as const;
+export const PAY_CHAIN_SANDBOX = 'pay.chain_sandbox' as const;
+export const PAY_CHAIN_NOT_CONFIGURED = 'pay.chain_not_configured' as const;
 
 export const payChainReadyHonestySchema = z.discriminatedUnion('status', [
   z.object({
