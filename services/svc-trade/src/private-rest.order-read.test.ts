@@ -1,13 +1,14 @@
 /**
- * #14348: an order id that is no order (`/trade/orders/not-an-order` on the beta) answers the typed not-found, never a
- * 500. A malformed id is refused before any read, the way `/orders/:id/trades` and `/orders/:id/queue` already refuse it,
- * so it never reaches the `uuid` column (whose cast error was the beta's "Internal server error").
+ * An order id that is no order (`/trade/orders/not-an-order`) answers the typed not-found, never a 500. A malformed id
+ * is refused before any read, the way `/orders/:id/trades` and `/orders/:id/queue` refuse it, so it never reaches the
+ * `uuid` column, whose cast error would be an internal server error.
  */
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
+import { partial } from '@intafaced/service-kit/testing';
 import { TradeError } from './spot/types.js';
 
 const SECRET = 'a-trade-private-rest-order-read-edge-secret';
@@ -43,26 +44,29 @@ function read(id: string): never {
 async function get(url: string) {
   const calls: string[] = [];
   const app = Fastify({ logger: false });
-  registerPrivateRest(app, {
-    edgeSecret: SECRET,
-    serviceName: 'svc-trade',
-    getOrder: async (_p: Principal, id: string) => {
-      calls.push(id);
-      return read(id);
-    },
-    orderAmendments: async (_p: Principal, id: string) => {
-      calls.push(id);
-      return read(id);
-    },
-    marketById: async () => null,
-  } as unknown as PrivateRestDeps);
+  registerPrivateRest(
+    app,
+    partial<PrivateRestDeps>({
+      edgeSecret: SECRET,
+      serviceName: 'svc-trade',
+      getOrder: async (_p: Principal, id: string) => {
+        calls.push(id);
+        return read(id);
+      },
+      orderAmendments: async (_p: Principal, id: string) => {
+        calls.push(id);
+        return read(id);
+      },
+      marketById: async () => null,
+    }),
+  );
   await app.ready();
   const res = await app.inject({ method: 'GET', url, headers: headers() });
   await app.close();
   return { res, calls };
 }
 
-describe('GET /api/v1/orders/:id for an id that is no order (#14348)', () => {
+describe('GET /api/v1/orders/:id for an id that is no order', () => {
   it('answers a malformed id with the typed not-found, before any read', async () => {
     const { res, calls } = await get('/api/v1/orders/not-an-order');
     expect(res.statusCode).toBe(404);

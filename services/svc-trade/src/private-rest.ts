@@ -3682,7 +3682,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     if (!principal) return;
 
     try {
-      // A malformed id is no order of the caller's: the same answer as another person's order, before any read (#14348).
+      // A malformed id is no order of the caller's: the same answer as another person's order, before any read.
       if (!ORDER_ID_SHAPE.test(req.params.id)) throw new TradeError('order not found', 'trade.order_not_found');
       const order = await deps.getOrder(principal, req.params.id);
       const market = await deps.marketById(order.marketId);

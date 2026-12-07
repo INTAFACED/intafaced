@@ -252,7 +252,7 @@ export default function PayYourself({
         {parts.total !== null ? (
           <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
         ) : (
-          // No figure to add up: the kit's empty state says why, never a bare line of text (#14348).
+          // No figure to add up: the kit's empty state says why, never a bare line of text.
           <div data-testid="spendable-no-total">
             {parts.parts.some((part) => part.state === 'reading') ? (
               <EmptyState title={t('partReading')} />

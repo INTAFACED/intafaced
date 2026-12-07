@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * #14348: when a source of Spendable now can't be read there is no total, and Home says so in the kit's empty state
+ * When a source of Spendable now can't be read there is no total, and Home says so in the kit's empty state
  * (`lit-empty`, a title and why), never as a bare line of text in the figure's place.
  */
 import { act } from 'react';
