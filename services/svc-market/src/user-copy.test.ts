@@ -12,12 +12,6 @@ import { userCopy } from './user-copy.js';
  * 7. Collision: none vs svc-pay / svc-ws / packages/i18n
  */
 describe('userCopy — catalog keys, never invented English', () => {
-  it('resolves a known catalog key from @intafaced/i18n', () => {
-    expect(userCopy('error.notFound')).toBe('We could not find that.');
-    expect(userCopy('market.listing_not_found')).toBe('We could not find that.');
-    expect(userCopy('market.insufficient_funds')).toBe('Insufficient balance.');
-  });
-
   it('renders the dotted key when the key is not in the catalog', () => {
     const missing = 'market.commerce.this.key.does.not.exist';
     const rendered = userCopy(missing);

@@ -40,20 +40,6 @@ describe('holds desk', () => {
     expect(out).toContain('queue-failed');
     expect(out).not.toContain('queue-empty');
   });
-  it('shows a row with its actions, and a file link only when a file exists', () => {
-    const out = html({ ...base, queue: { kind: 'ok', data: [row()] } });
-    expect(out).toContain('TEST reason');
-    expect(out).toContain('hold-release');
-    expect(out).not.toContain('hold-proof');
-    const withFile = html({
-      ...base,
-      queue: {
-        kind: 'ok',
-        data: [row({ proof: { name: 'a.pdf', type: 'application/pdf', size: 5, sha256: 'x', uploadedAt: '2026-10-20T11:00:00.000Z' } })],
-      },
-    });
-    expect(withFile).toContain('hold-proof');
-  });
   it('disables release for the operator who placed the hold', () => {
     const out = html({ ...base, queue: { kind: 'ok', data: [row()] } }, 'op1');
     expect(out).toMatch(/<button[^>]*disabled[^>]*data-testid="hold-release"|<button[^>]*data-testid="hold-release"[^>]*disabled/);

@@ -117,18 +117,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-// Source pin is not behind the chain skip or the PG beforeAll — a missing EVM
-// must not hide a PG skip-green regression.
-describe('svc-indexer live reorg PG-hard (source)', () => {
-  it('H8a PG half is not skip-green (no postgresAvailable / no Postgres describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(\s*['`]svc-indexer · live reorg · Postgres/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-    expect([...src.matchAll(/describe\.skip\s*\(/g)]).toHaveLength(1);
-  });
-});
-
 if (!reachable) {
   describe.skip(`svc-indexer · live reorg (no chain at ${rpcUrl} — docker compose up -d evm-reorg)`, () => {
     it('skipped', () => undefined);

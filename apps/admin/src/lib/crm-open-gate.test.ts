@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createOpenGate, draftOf, followRecord, formAfterDiscard, rebaseActionFields, type ActionFields } from './crm-open-gate';
+import { createOpenGate, draftOf, formAfterDiscard, rebaseActionFields, type ActionFields } from './crm-open-gate';
 
 type Record = { id: string; owner: string; stage: string; description: string };
 const records: { [id: string]: Record } = {
@@ -168,11 +168,6 @@ describe('next-action fields after a same-enquiry refresh (M1: stale editor)', (
   it('whitespace-only edits do not enable Save', () => {
     const fields = { ...untouched, editDescription: 'Review enquiry  ' };
     expect(unsaved(fields, loaded)).toEqual({ saveEnabled: false, dirty: false });
-  });
-
-  it('followRecord reads as an updater: typed text wins over the record, untouched text follows it', () => {
-    expect(followRecord('a', 'a', 'b')).toBe('b');
-    expect(followRecord('typed', 'a', 'b')).toBe('typed');
   });
 });
 

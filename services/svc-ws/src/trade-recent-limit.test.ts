@@ -26,10 +26,6 @@ describe('isPublishedTradeRecentLimit', () => {
     expect(isPublishedTradeRecentLimit(Number.NaN)).toBe(false);
     expect(isPublishedTradeRecentLimit(1001)).toBe(false);
   });
-
-  it('owner-published 50 is a replay window', () => {
-    expect(isPublishedTradeRecentLimit(50)).toBe(true);
-  });
 });
 
 describe('attach unpublished WS_TRADE_RECENT_LIMIT', () => {

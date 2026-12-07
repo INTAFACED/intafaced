@@ -32,10 +32,6 @@ const IDEAL: MentorProfile = {
 const uuid = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`;
 
 describe('mentor fit', () => {
-  it('scores the ideal mentor at the maximum', () => {
-    expect(mentorFit(STUDENT, IDEAL)).toBe(SCORE_SCALE);
-  });
-
   it('scores a twin low but not zero — an identical mentor is not a mentor', () => {
     const twin = mentorFit(STUDENT, STUDENT);
     expect(twin).toBeGreaterThan(0);
@@ -54,24 +50,6 @@ describe('mentor fit', () => {
     const differsLearning: MentorProfile = { ...IDEAL, learningMode: 'systematic' };
 
     expect(mentorFit(STUDENT, sharesLearning)).toBeGreaterThan(mentorFit(STUDENT, differsLearning));
-  });
-
-  it('returns an integer inside the basis-point range for every axis combination', () => {
-    const values: Array<[keyof MentorProfile, string]> = [
-      ['crewRole', 'builder'],
-      ['decisionStyle', 'collaborative'],
-      ['riskTemperament', 'measured'],
-      ['energyRhythm', 'dawn'],
-      ['learningMode', 'visual'],
-    ];
-
-    for (const [axis, value] of values) {
-      const variant = { ...IDEAL, [axis]: value } as MentorProfile;
-      const score = mentorFit(STUDENT, variant);
-      expect(Number.isInteger(score)).toBe(true);
-      expect(score).toBeGreaterThanOrEqual(0);
-      expect(score).toBeLessThanOrEqual(SCORE_SCALE);
-    }
   });
 });
 

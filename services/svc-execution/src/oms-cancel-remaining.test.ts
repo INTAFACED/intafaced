@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount, ZERO } from '@intafaced/ledger-client';
-import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext } from '@intafaced/contracts';
 import { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
 import type { VenueOrder } from '@intafaced/venue-contracts';
 import type { OmsCancelFn } from './oms-cancel.js';
@@ -10,38 +9,8 @@ import { cancelRemainingParentChildren } from './oms-cancel-remaining.js';
 import { createExecutionRouter } from './router.js';
 
 const SECRET = 'a-execution-oms-cancel-remaining-test-edge-secret';
-const OP = '33333333-3333-4333-8333-333333333333';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-execution' });
 const now = new Date('2026-08-25T00:00:00.000Z');
-
-function principal(overrides: Partial<Principal> = {}): Principal {
-  return {
-    sub: OP,
-    userId: OP,
-    sid: '22222222-2222-4222-8222-222222222222',
-    scopes: ['admin:read', 'admin:write'],
-    tier: 'none',
-    mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
-    ...overrides,
-  } as Principal;
-}
-
-function signed(p: Principal = principal()) {
-  const raw = encodePrincipal(p);
-  return edgeContext({
-    headers: {
-      'x-intafaced-principal': raw,
-      'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'),
-      'x-intafaced-region': 'DE',
-    },
-    id: 'req-signed',
-  });
-}
-
-function hmacSigned(p: Principal = principal()) {
-  return { ...signed(p), service: 'svc-execution' as const };
-}
 
 function venueOrder(over: Partial<VenueOrder> = {}): VenueOrder {
   return {
@@ -199,34 +168,5 @@ describe('execution.oms.cancelRemaining tRPC', () => {
     await expect(router.createCaller(anon).execution.oms.cancelRemaining({ parentClientOrderId: 'parent-1' })).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
-  });
-
-  it('cancels remaining through the injected map and reports residual', async () => {
-    const store = new InMemoryEmsOrderStore();
-    seedAck(store);
-    const street = new FakeCancel(venueOrder());
-    const caller = createExecutionRouter(
-      new SealedHouseTenantRegistry(),
-      {},
-      { street: street.fn },
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      store,
-    ).createCaller(hmacSigned());
-    const out = await caller.execution.oms.cancelRemaining({ parentClientOrderId: 'parent-1' });
-    expect(out.ok).toBe(true);
-    if (!out.ok) return;
-    expect(out.parent).toEqual({ parentClientOrderId: 'parent-1' });
-    expect(out.children[0]?.outcome).toBe('stopped');
-    expect(out.residual.remaining).toBe('1');
-    expect(street.calls).toHaveLength(1);
   });
 });

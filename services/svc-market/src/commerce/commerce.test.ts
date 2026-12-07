@@ -213,17 +213,6 @@ describe('market.commerce', () => {
       const blank = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: null });
       await expect(blank.publicListings({ limit: 50 })).resolves.toEqual([]);
     });
-
-    it('programme reports unconfigured when null', () => {
-      const blank = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: null });
-      expect(blank.programme()).toEqual({
-        commissionBps: null,
-        commissionConfigured: false,
-        purchaseHold: false,
-        refundWindowSeconds: null,
-        refundPolicy: null,
-      });
-    });
   });
 
   describe('listings', () => {

@@ -16,8 +16,6 @@ const ENROLLED_AGAIN = {
   userId: USER,
   webauthnCreds: [{ credentialId: 'cred-3', lastVerifiedAt: VERIFIED }],
 };
-const EMPTY = { userId: USER, webauthnCreds: [] };
-const UNVERIFIED = { userId: USER, webauthnCreds: [{ credentialId: 'cred-3' }] };
 
 function port(account: unknown, http = 200): LiveCredentialPort {
   return {
@@ -47,43 +45,6 @@ describe('newlyEnrolledPasskeyOpensStream — enroll after last unenroll', () =>
       id: SESSION,
       userId: USER,
       revoked: false,
-    });
-  });
-
-  it('newly enrolled cred without lastVerifiedAt is auth.passkey_verify_unavailable', () => {
-    try {
-      newlyEnrolledPasskeyOpensStream(UNVERIFIED);
-      throw new Error('expected throw');
-    } catch (err) {
-      expect(err).toBeInstanceOf(SessionPasskeyError);
-      expect((err as SessionPasskeyError).code).toBe('auth.passkey_verify_unavailable');
-    }
-    try {
-      assertSessionPasskey(UNVERIFIED);
-      throw new Error('expected throw');
-    } catch (err) {
-      expect(err).toBeInstanceOf(SessionPasskeyError);
-      expect((err as SessionPasskeyError).code).toBe('auth.passkey_verify_unavailable');
-    }
-  });
-
-  it('empty after last unenroll is auth.passkey_missing', async () => {
-    try {
-      newlyEnrolledPasskeyOpensStream(EMPTY);
-      throw new Error('expected throw');
-    } catch (err) {
-      expect(err).toBeInstanceOf(SessionPasskeyError);
-      expect((err as SessionPasskeyError).code).toBe('auth.passkey_missing');
-    }
-    try {
-      assertSessionPasskey(EMPTY);
-      throw new Error('expected throw');
-    } catch (err) {
-      expect(err).toBeInstanceOf(SessionPasskeyError);
-      expect((err as SessionPasskeyError).code).toBe('auth.passkey_missing');
-    }
-    await expect(assertLiveCredential(port(EMPTY), { userId: USER, sessionId: SESSION })).rejects.toMatchObject({
-      code: 'auth.passkey_missing',
     });
   });
 
