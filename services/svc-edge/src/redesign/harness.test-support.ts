@@ -43,7 +43,7 @@ export async function redesignApp(routes: readonly RedesignRoute[], upstream: Up
   return app;
 }
 
-export const NO_COUNTERPART: Readonly<Record<string, Readonly<Record<string, string>>>> = z
+const NO_COUNTERPART: Readonly<Record<string, Readonly<Record<string, string>>>> = z
   .record(z.string(), z.record(z.string(), z.string()))
   .parse(readJson('./no-counterpart.json'));
 

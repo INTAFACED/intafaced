@@ -33,7 +33,7 @@ export interface InnerClient {
 /** Headers that describe the outer request's own body or connection, never forwarded onto a read with a different one. */
 const NOT_FORWARDED = new Set(['content-length', 'content-type', 'transfer-encoding', 'connection', 'accept-encoding', 'expect']);
 
-export function forwardedHeaders(req: FastifyRequest): Record<string, string | string[]> {
+function forwardedHeaders(req: FastifyRequest): Record<string, string | string[]> {
   const out: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(req.headers)) {
     if (value === undefined || NOT_FORWARDED.has(name)) continue;

@@ -30,7 +30,7 @@ function readPrivate(path) {
 }
 
 /** The JSON type of one value, as the stored-shape check compares it. */
-export function jsonType(value) {
+function jsonType(value) {
   if (value === null) return 'null';
   if (Array.isArray(value)) return 'array';
   return typeof value;

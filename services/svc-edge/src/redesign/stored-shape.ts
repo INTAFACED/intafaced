@@ -14,7 +14,7 @@ export interface StoredShape {
   readonly fields: Readonly<Record<string, string>> | null;
 }
 
-export function jsonType(value: unknown): string {
+function jsonType(value: unknown): string {
   if (value === null) return 'null';
   if (Array.isArray(value)) return 'array';
   return typeof value;

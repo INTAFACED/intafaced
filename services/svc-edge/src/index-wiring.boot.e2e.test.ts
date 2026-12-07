@@ -269,6 +269,11 @@ beforeAll(async () => {
       );
       return json(res, reply!.status, await reply!.text());
     }
+    if (path === '/trpc/preferences.get') {
+      // The caller's desk settings record, TEST values: one comparison on the shared chart.
+      const value = { chart: { compare: { 'BTC-USD': ['ETH-USD'] } } };
+      return json(res, 200, { result: { data: { namespace: 'trade.desk.settings', version: 1, value } } });
+    }
     if (path.startsWith('/internal/api-keys/')) return json(res, 200, { id: SANDBOX_KEY_ID, userId: USER, revoked: false });
     if (path.startsWith('/trpc/exchangeApiKey') || path === '/trpc/apiKeys.exchange') {
       const { key } = JSON.parse(seen.body) as { key: string };
@@ -337,6 +342,28 @@ describe('index.ts: a session is checked live with identity, under the ownership
     expect(verifyServiceHeaders(read!.headers, INTERNAL, { rawBody, mode: 'require' }).rejected).not.toBeNull();
     // The edge holds its own S2S key and signs its identity calls with it.
     expect(read!.headers[S2S_KID_HEADER]).toBe('svc-edge.boot');
+  });
+});
+
+describe('index.ts: a redesign route answers from the owning service, read through this door as the caller', () => {
+  it("GET /api/redesign/panel/ws/widgets/charts/comparisons answers the stored shape from identity's desk settings, read with the caller's principal", async () => {
+    const before = identity.seen.length;
+    const res = await call(edge, '/api/redesign/panel/ws/widgets/charts/comparisons', {
+      headers: { authorization: await bearer(SESSION) },
+    });
+    expect(res.status, res.text).toBe(200);
+    expect(res.body.assetComparisons).toEqual([{ chartId: null, symbol: 'BTC-USD', comparisons: ['ETH-USD'] }]);
+    const read = identity.seen.slice(before).find((s) => s.url.startsWith('/trpc/preferences.get?'));
+    expect(read, 'the desk settings read reached IDENTITY_URL through the proxy').toBeDefined();
+    expect(read!.headers['x-intafaced-principal'], 'signed as the caller').toBeDefined();
+  });
+
+  it("a caller identity cannot vouch for gets the door's own 503, and the route reads nothing", async () => {
+    const res = await call(edge, '/api/redesign/panel/ws/widgets/charts/comparisons', {
+      headers: { authorization: await bearer(DOWN_SESSION) },
+    });
+    expect(res.status, res.text).toBe(503);
+    expect(res.body.code).toBe('edge.authority_unavailable');
   });
 });
 

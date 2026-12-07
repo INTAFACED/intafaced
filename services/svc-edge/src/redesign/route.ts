@@ -35,7 +35,7 @@ export const refused = (r: InnerRefusal): RedesignAnswer => ({ status: r.status,
 /** A 200 with `body`. */
 export const ok = (body: unknown): RedesignAnswer => ({ status: 200, body });
 
-export function routeParts(key: RedesignRoute['key']): { method: 'GET' | 'PATCH'; path: string; fastifyPath: string } {
+function routeParts(key: RedesignRoute['key']): { method: 'GET' | 'PATCH'; path: string; fastifyPath: string } {
   const space = key.indexOf(' ');
   const method: 'GET' | 'PATCH' = key.startsWith('PATCH ') ? 'PATCH' : 'GET';
   const path = key.slice(space + 1);

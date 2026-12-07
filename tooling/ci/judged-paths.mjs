@@ -32,6 +32,10 @@ export const JUDGE_PATHS = [
     /^apps\/customer\/deployment\/(host-dispatch|render-security-headers|test-banner)\.mjs$/,
     'the host dispatch, headers and TEST banner the journeys import',
   ],
+  [
+    /^services\/svc-edge\/src\/redesign\/(stored-shapes|no-counterpart)\.json$/,
+    "the redesign routes' stored shapes and no-counterpart fields redesign-routes.pw.mjs checks each answer against",
+  ],
   [/^services\/svc-ops\/src\/capital\/test-venue-records\.ts$/, "the TEST venues' records J-ops-console-24 #1 compares the page with"],
   // Everything proof v2's reach reads covered (project-state tooling/proof-v2/request.mjs, reachKind), so the judge can
   // stand in for them: any tests/real-app/ folder, and every tool script under tooling/scripts/ (its unit tests aside).
