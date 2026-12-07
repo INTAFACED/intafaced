@@ -29,6 +29,7 @@ import { pathToFileURL } from 'node:url';
 import { JOB_PROBES, RED_LABELS } from './bisect-main.mjs';
 import { refusalDetail } from './refusal.mjs';
 import { countCall } from './api-count.mjs';
+import { afterReset } from './api-budget.mjs';
 
 const GROUPS = ['apps', 'services', 'packages'];
 export const LAST_GREEN_BRANCH = 'last-green';
@@ -79,21 +80,34 @@ export function decide({ conclusion, attempt }) {
 
 // ── GitHub API ────────────────────────────────────────────────────────────
 export const API = 'https://api.github.com';
+/** afterReset's sleep, replaced by the tests. */
+export const budget = { sleep: undefined };
+/**
+ * One GitHub call. On a red main run (main-trust.yml sets API_BUDGET_WAIT_MIN) a spent hourly budget is waited out once
+ * and asked again (api-budget.mjs afterReset), as the revert's reads do (#13630). On 4-6 Dec 2026 it stopped instead for
+ * 23 red main runs: no re-run, issue or bisect, so the red had no owner until a later red came after the reset
+ * (project-state#4403: run 47537955803 failed twice at 16:21 UTC on 5 Dec; its issue opened at 17:02).
+ */
 async function gh(method, path, body) {
-  const res = await fetch(`${API}${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${process.env.GH_TOKEN}`,
-      accept: 'application/vnd.github+json',
-      'x-github-api-version': '2022-11-28',
-      'content-type': 'application/json',
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  countCall(res);
+  const ask = async () => {
+    const r = await fetch(`${API}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${process.env.GH_TOKEN}`,
+        accept: 'application/vnd.github+json',
+        'x-github-api-version': '2022-11-28',
+        'content-type': 'application/json',
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    countCall(r);
+    return r;
+  };
+  const res = await afterReset(await ask(), ask, budget.sleep ? { sleep: budget.sleep } : {});
   const text = await res.text();
   if (res.status === 403 || res.status === 429) {
-    // AGENTS.md: a 403 or 429 from GitHub is a stop. No retry, no loop. GitHub's own reason goes in the stop line.
+    // AGENTS.md: a 403 or 429 from GitHub is a stop. No retry, no loop (a spent budget waited once above, when allowed).
+    // GitHub's own reason goes in the stop line.
     throw new Error(`GitHub ${res.status} on ${method} ${path}: stopping, not retrying${refusalDetail(res.headers, text)}`);
   }
   return { status: res.status, json: text ? JSON.parse(text) : null };
