@@ -5,7 +5,7 @@ import { approverSessions, makeContext } from '../../../../tooling/scripts/local
 import { EDGE, journeyState, toUnits } from './stack.mjs';
 import { closedMinute, MINUTE, minuteStart } from './clock.mjs';
 import { STEP_MS, drawnOf, drawsAs, heikinAshiOf, libraryPointsOf, near, settledViewOf, viewOf } from './charts-desk-01.mjs';
-import { drawnChart, spyOnCharts } from './chart-drawn.mjs';
+import { drawnChart, mainSeries, spyOnCharts } from './chart-drawn.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { ownSpotMarket, venueListingWrite } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
@@ -600,38 +600,89 @@ test(`${J} #5 jumps to a date on the launch model and sees it, or is told there 
   page,
   stepPicture,
 }) => {
-  await openChart(page, `${CHART}?interval=15m`);
-  const date = page.getByLabel('Go to date', { exact: true }).first();
-  const go = async (ms) => {
-    const at = new Date(ms);
-    await date.fill(new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16));
-    await page.getByRole('button', { name: 'Go', exact: true }).first().click();
-  };
-  const note = page.getByTestId('chart-date-note');
-  // Two years back: older than the 720 bars a 15m chart keeps (7.5 days).
-  await go(Date.now() - 730 * 86_400_000);
-  await expect(note).toContainText('older than the 720 bars this interval keeps');
-  // Inside those 720 bars but two hours before the earliest trade on the TEST venue: no data.
+  // One workspace (issue 13043): a market's chart is the desk's Chart focus layout (`chartFocusHref`, places.ts), and
+  // Go to date is the desk chart's menu item (DeskGoToDate.tsx). The desk reads older candles back from the venue page
+  // by page until it holds the date or the venue answers none: it keeps no 720-bar cap of its own, as the room did, so a
+  // date before the venue's first candle is told there is no data that far back and names that candle. The desk reads
+  // the venue door only for a signed-in person, so this file's account signs in.
+  await spyOnCharts(page);
+  await signIn(page, run.read().account);
+  await page.goto('/trade/futures?symbol=BTC-PERP&open=chart&interval=15m');
+  await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  const desk = page.getByTestId('perps-chart').first();
+  await expect(desk.getByTestId('venue-market')).toHaveAttribute('data-market', SYMBOL);
+  const host = desk.getByTestId('pc-host');
   const step = STEP_MS['15m'];
+  await expect.poll(async () => Number(await host.getAttribute('data-bars')), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => Number(await host.getAttribute('data-first')) % step).toBe(0);
+
+  const form = desk.getByRole('form', { name: 'Go to date', exact: true });
+  const open = async () => {
+    if (await form.isVisible()) return;
+    await desk.getByRole('button', { name: 'Panel menu', exact: true }).click();
+    await page.getByTestId('perps-chart-go-to-date').click();
+    await expect(form).toBeVisible();
+  };
+  // The date as the person's own clock writes it in the field.
+  const local = (ms) =>
+    page.evaluate((at) => {
+      const d = new Date(at);
+      const p = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+    }, ms);
+  const go = async (ms) => {
+    await open();
+    await form.getByRole('textbox', { name: 'Go to date', exact: true }).fill(await local(ms));
+    await form.getByRole('button', { name: 'Go', exact: true }).click();
+  };
+  const note = desk.getByTestId('perps-chart-date-note');
+
+  // The TEST venue's first 15m candle, read straight from its own record: its history starts inside the last 7.5 days.
   const since = (Math.floor(Date.now() / step) - 719) * step;
   await closedMinute(page, since);
   const deep = (await venueCandles(SYMBOL, '15m', 720, since)).value;
-  const earliest = Math.min(...deep.map((row) => Date.parse(row.openAt)));
+  const earliest = Math.min(...deep.map((row) => Math.floor(Date.parse(row.openAt) / step) * step));
   expect(earliest - 2 * 3_600_000, 'TEST venue history starts inside the 7.5-day 15m window').toBeGreaterThan(since);
+
+  // Two years back: the chart reads back to the venue's first candle and says there is no data that far back, naming it.
+  await go(Date.now() - 730 * 86_400_000);
+  await expect(note).toContainText('There’s no data that far back', { timeout: 30_000 });
+  await expect(note).toContainText(String(new Date(earliest).getFullYear()));
+  await expect.poll(async () => Number(await host.getAttribute('data-first')), { timeout: 30_000 }).toBe(earliest);
+  // Two hours before the venue's first trade: no data that far back either, and nothing older is drawn. Closing Go to date
+  // first clears the last answer, so the note read is this date's own.
+  await form.getByRole('button', { name: 'Close go to date', exact: true }).click();
+  await expect(note).toHaveCount(0);
   await go(earliest - 2 * 3_600_000);
-  await expect(note).toContainText('There’s no data that far back: this market has no trades from that date until');
-  // A time that has bars, 100 bars before the newest: centres that bar and clears the note.
-  await canvas(page).focus();
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('+');
-  const before = await drawn(page);
-  const target = before.heldLast - 100 * STEP_MS['15m'];
-  await go(target);
+  await expect(note).toContainText('There’s no data that far back');
+  await expect(host).toHaveAttribute('data-first', String(earliest));
+
+  // A time that has bars, in the middle of what is held: zoomed in, the chart centres the candle open then and clears the note.
+  const box = await host.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, -400);
+  const held = { first: Number(await host.getAttribute('data-first')), last: Number(await host.getAttribute('data-last')) };
+  const bars = (held.last - held.first) / step + 1;
+  expect(bars, 'the venue holds more than 40 15m bars for BTC-PERP').toBeGreaterThan(40);
+  await expect
+    .poll(async () => {
+      const range = (await drawnChart(host)).range;
+      return range !== null && range.to - range.from < bars / 2;
+    })
+    .toBe(true);
+  const target = held.first + Math.floor(bars / 2) * step;
+  await go(target + 7 * 60_000);
+  await expect(desk.getByTestId('perps-chart-date')).toHaveAttribute('data-centred', String(target));
   await expect(note).toHaveCount(0);
   await expect
     .poll(async () => {
-      const [got, v] = [await drawn(page), await view(page)];
-      const index = (target - got.heldFirst) / STEP_MS['15m'];
-      return Math.abs((v.from + v.to) / 2 - index) <= 1 && v.to < got.bars - 1;
+      const drawn = await drawnChart(host);
+      const index = mainSeries(drawn).bars.findIndex((bar) => bar.time * 1000 === target);
+      const middle = (drawn.range.from + drawn.range.to) / 2;
+      return index >= 0 && Math.abs(middle - index) <= 1 && drawn.range.to < mainSeries(drawn).bars.length - 1;
     })
     .toBe(true);
   await stepPicture();
