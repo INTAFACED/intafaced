@@ -1,8 +1,9 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { AccountTier, AccountTierList, AccountTierResult, AccountTierState } from '@intafaced/contracts';
 import { ControlDesk } from '@/components/control-desk';
 import { TIER_TERM_KEYS, TIER_TERM_LABEL } from '@/lib/accounts/tier-terms';
+import { useResource } from '@/lib/hooks/use-resource';
 
 function blankTerms(tier: AccountTier) {
   return TIER_TERM_KEYS.filter((key) => tier.terms[key] === null);
@@ -50,9 +51,10 @@ export function AccountTierPanel({
     setHistory((await historyResponse.json()) as AccountTierResult[]);
   }, [userId]);
 
-  useEffect(() => {
-    void load().catch(() => setError('Identity (svc-identity) did not answer for this account’s tier.'));
-  }, [load]);
+  useResource(
+    () => load().catch(() => setError('Identity (svc-identity) did not answer for this account’s tier.')),
+    `account-tier:${userId}`,
+  );
 
   const refresh = () => {
     void load().catch(() => setError('The tier could not be read again. Inspect the account again.'));

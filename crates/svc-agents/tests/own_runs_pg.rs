@@ -50,7 +50,7 @@ use svc_agents::metering::Metering;
 use svc_agents::metering::meter;
 use svc_agents::metering::ports::{Bus, Ledger, LedgerError, Recipe};
 use svc_agents::own::Own;
-use svc_agents::runtime::funds::{Funds, Reading, Unread};
+use svc_agents::runtime::funds::{Funds, Reading, Rows, Unread};
 use svc_agents::runtime::{Runtime, estimate_input_tokens, usage_cost};
 use svc_agents::self_freeze::{Reading as Freeze, SelfFreezeRead, Unavailable};
 
@@ -213,7 +213,14 @@ impl Ledger for FakeLedger {
 /// The funds a run is checked against: the ledger's available balance for the person.
 struct LedgerFunds(FakeLedger);
 impl Funds for LedgerFunds {
-    fn available(&self, _: &Pool, _: &str, _: &str, _: &str, _: &str) -> Result<Reading, Unread> {
+    fn available(
+        &self,
+        _: &mut dyn Rows,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<Reading, Unread> {
         Ok(Reading::Ledger(self.0.balance()))
     }
 }

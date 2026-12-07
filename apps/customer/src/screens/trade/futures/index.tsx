@@ -49,35 +49,38 @@ import {
 import { deskCopy } from './desk-copy';
 import { isPlaneOff } from './refusals';
 import { useVenueMode } from '../../../features/trade/use-venue-mode';
-import { VenueFuturesDesk } from './VenueFuturesDesk';
-import { PublicVenueDesk } from './PublicVenueDesk';
+import { VenueReconnecting } from '../../../features/trade/venue-loading';
+import PerpsScreen from '../perps';
 import { useVenueMarketStates } from '../../../data/venue-market-states';
 import { RegionNote } from './notes';
 
 type Tab = 'positions' | 'orders' | 'history' | 'funding' | 'adl' | 'calls' | 'tiers' | 'calculator' | 'collateral';
 
 /**
- * Futures desk. In venue mode (B1: `/api/v1/venue/status` says the user-venue door is on) the desk trades the venue's
- * perpetuals on the customer's own venue account (VenueFuturesDesk.tsx); with the door off it is today's desk unchanged.
+ * Futures desk. In venue mode (B1: `/api/v1/venue/status` says the user-venue door is on) it is the perp desk, which trades
+ * the venue's perpetuals on the customer's own venue account (../perps); with the door off it is today's desk unchanged.
  */
 export default function FuturesScreen(props: ScreenProps) {
   const venue = useVenueMode();
   // While venue mode is still being read, a neutral skeleton: never today's desk, which could take an order in that window.
   if (venue.mode === 'checking') {
     return (
-      <div role="status" aria-busy="true">
-        <Skeleton shape="chart" />
-      </div>
+      <>
+        <div role="status" aria-busy="true">
+          <Skeleton shape="chart" />
+        </div>
+        <VenueReconnecting mode={venue} />
+      </>
     );
   }
-  if (venue.mode === 'on') return <VenueFuturesDesk mode={venue} symbol={new URLSearchParams(props.search).get('symbol')} />;
+  if (venue.mode === 'on') return <PerpsScreen {...props} venue={venue} />;
   return <OffFuturesScreen {...props} />;
 }
 
 /**
  * Venue mode off. Signed out, it is off whatever the deployment's door says (the door's status is a private read), so the
- * public market states decide: where they answer, the venue's own perpetuals; where the door is off here, or
- * the read refuses or fails, today's desk as before.
+ * public market states decide: where they answer, the same perp desk a signed-in trader gets, drawn from them;
+ * where the door is off here, or the read refuses or fails, today's desk as before.
  */
 function OffFuturesScreen(props: ScreenProps) {
   const { userId } = useSession();
@@ -92,8 +95,7 @@ function SignedOutFuturesScreen(props: ScreenProps) {
         <Skeleton shape="chart" />
       </div>
     );
-  if (states.status === 'ready')
-    return <PublicVenueDesk states={states.data} requested={new URLSearchParams(props.search).get('symbol')} />;
+  if (states.status === 'ready') return <PerpsScreen {...props} signedOut={states.data} />;
   return <TodayFuturesScreen {...props} />;
 }
 

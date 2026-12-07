@@ -4,8 +4,9 @@ import { createServer } from 'node:http';
 import { test, expect } from './journey.mjs';
 import { signUp, verify } from './desk.mjs';
 import { addAuthenticator, forgetSession } from './identity-factors.mjs';
-import { openBusiness, paidCardPayment, payApiOf, signInWithCode, verifiedBusiness } from './merchant.mjs';
+import { drainPayWebhooks, openBusiness, paidCardPayment, payApiOf, signInWithCode, verifiedBusiness } from './merchant.mjs';
 import { HOOK_PORTS, ORIGIN, restartWith, restartWithSetting, ROOT } from './stack.mjs';
+import { ageRecord } from './test-age.mjs';
 import path from 'node:path';
 
 // J-developer-10, in the running app (docs/roadmap/journeys.json): receive webhooks and verify them. One test per step,
@@ -17,7 +18,8 @@ import path from 'node:path';
 // hatch the URL guard keeps for loopback only (services/svc-pay/src/webhook-url-guard.ts); every other http address is
 // refused, which #1 shows. Each kind of receiver is one path: `/live/` and `/sub/` take everything, `/flaky/` refuses the
 // first copy of each event with 500, `/hang/` never answers, `/gone/` answers 410, `/down/` answers 503 until #10 lets it
-// up. svc-pay's drain runs every 15 s, holds a claimed row for 60 s and gives a receiver 10 s (merchant-webhooks.ts).
+// up. svc-pay's drain runs every 15 s, holds a claimed row for 60 s and gives a receiver 10 s (merchant-webhooks.ts); a step
+// that must see a pass had its chance runs one through svc-pay's signed job door (`drainPayWebhooks`, merchant.mjs).
 // The owner's blank values are seen by restarting svc-pay with one LOCAL TEST value off (tooling/scripts/
 // local-stack-services/pay.mjs), and each restart is undone in a finally.
 const J = 'J-developer-10';
@@ -152,7 +154,9 @@ async function withPayValueOff(envKey, run) {
   }
 }
 
-test(`${J} #1 adds an http address to a live endpoint: https-required; an https name resolving to a private address is refused by the URL guard`, async () => {
+test(`${J} #1 adds an http address to a live endpoint: https-required; an https name resolving to a private address is refused by the URL guard`, async ({
+  stepPicture,
+}) => {
   // The page says it at once and will not send it.
   await page.goto(WEBHOOKS);
   const add = page.locator('#add');
@@ -176,6 +180,7 @@ test(`${J} #1 adds an http address to a live endpoint: https-required; an https 
   await add.getByRole('button', { name: 'Add endpoint' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Add endpoint' }).click();
   await expect(page.getByText('its name leads to a private address').first()).toBeVisible();
+  await stepPicture(page);
   const listed = (await hooksRead('list', { limit: 50 })).items.map((e) => e.url);
   expect(
     listed.filter((u) => u.includes('receiver.example.com')),
@@ -183,7 +188,7 @@ test(`${J} #1 adds an http address to a live endpoint: https-required; an https 
   ).toEqual([]);
 });
 
-test(`${J} #2 adds an endpoint when the cap is blank: cap-unset; with a cap the endpoint is created`, async () => {
+test(`${J} #2 adds an endpoint when the cap is blank: cap-unset; with a cap the endpoint is created`, async ({ stepPicture }) => {
   test.setTimeout(300_000);
   await withPayValueOff('LOCAL_STACK_PAY_WEBHOOK_CAP', async () => {
     await page.goto(WEBHOOKS);
@@ -209,13 +214,14 @@ test(`${J} #2 adds an endpoint when the cap is blank: cap-unset; with a cap the 
   expect((await created).status()).toBe(200);
   const secret = page.getByTestId('secret-reveal');
   await expect(secret.getByRole('heading', { name: 'Signing secret for the new endpoint' })).toBeVisible();
+  await stepPicture(page);
   const row = (await hooksRead('list', { limit: 50 })).items.find((e) => e.url === url);
   expect(row, 'the endpoint is written').toMatchObject({ status: 'active' });
   // It is no receiver of this test's: off again, so later events are not sent to a name that does not exist.
   await hooks('disable', { endpointId: row.id });
 });
 
-test(`${J} #3 subscribes to two event types and a third fires: no delivery is written for the third`, async () => {
+test(`${J} #3 subscribes to two event types and a third fires: no delivery is written for the third`, async ({ stepPicture }) => {
   test.setTimeout(180_000);
   endpoints.sub = await addEndpoint('sub', ['payment.authorized', 'payment.failed']);
   await page.goto(WEBHOOKS);
@@ -234,10 +240,20 @@ test(`${J} #3 subscribes to two event types and a third fires: no delivery is wr
     'the captured event was written for an endpoint that takes it',
   ).toBe(true);
   expect(postsTo('sub', paymentId).map((p) => JSON.parse(p.raw).type)).toEqual(['payment.authorized']);
+  // The person's deliveries for that endpoint: the subscribed event alone, and no row for the third.
+  await page.goto(DELIVERIES);
+  await endpointFilter().selectOption({ value: endpoints.sub.id });
+  const subRows = page.getByRole('row').filter({ hasText: /payment\./ });
+  await expect(subRows).toHaveCount(1);
+  await expect(subRows).toContainText('payment.authorized');
+  await expect(page.getByRole('row').filter({ hasText: 'payment.captured' })).toHaveCount(0);
+  await stepPicture(page);
   await hooks('disable', { endpointId: endpoints.sub.id });
 });
 
-test(`${J} #4 reads the event catalogue: each public type with a payload schema, no internal subject name, ordering and duplicate guidance`, async () => {
+test(`${J} #4 reads the event catalogue: each public type with a payload schema, no internal subject name, ordering and duplicate guidance`, async ({
+  stepPicture,
+}) => {
   const catalogue = await hooksRead('catalogue');
   expect(catalogue.events.map((e) => e.type)).toEqual(['payment.authorized', 'payment.captured', 'payment.refunded', 'payment.failed']);
   for (const event of catalogue.events) {
@@ -264,9 +280,12 @@ test(`${J} #4 reads the event catalogue: each public type with a payload schema,
   await expect(shown.getByTestId('webhook-catalogue-ordering')).toHaveText(catalogue.ordering);
   await expect(shown.getByTestId('webhook-catalogue-duplicates')).toHaveText(catalogue.duplicates);
   for (const subject of ALL_EVENTS.map((e) => e.subject)) expect(await page.content()).not.toContain(subject);
+  await stepPicture(page);
 });
 
-test(`${J} #5 rolls the signing secret with overlap: shown once, two signatures either secret verifies, then only the new one; a blank maximum refuses overlap`, async () => {
+test(`${J} #5 rolls the signing secret with overlap: shown once, two signatures either secret verifies, then only the new one; a blank maximum refuses overlap`, async ({
+  stepPicture,
+}) => {
   test.setTimeout(360_000);
   const OVERLAP = 45;
   const old = endpoints.live.secret;
@@ -315,6 +334,7 @@ test(`${J} #5 rolls the signing secret with overlap: shown once, two signatures 
     expect(refused.body).toContain('pay.webhook_overlap_max_unset');
     await page.goto(`${WEBHOOKS}/${endpoints.live.id}`);
     await expect(page.getByText('INTAFACED has not set a longest overlap, so only 0 is allowed')).toBeVisible();
+    await stepPicture(page);
   });
   const later = await payment('#5-blank');
   await expect.poll(() => postsTo('live', later).length, { timeout: 3 * DRAIN_MS, intervals: [1_000] }).toBe(1);
@@ -324,7 +344,9 @@ test(`${J} #5 rolls the signing secret with overlap: shown once, two signatures 
   );
 });
 
-test(`${J} #6 verifies a delivery with the receiver guide: timestamp, tolerance, raw body, signature, sender IPs; the vector passes, a tampered body fails`, async () => {
+test(`${J} #6 verifies a delivery with the receiver guide: timestamp, tolerance, raw body, signature, sender IPs; the vector passes, a tampered body fails`, async ({
+  stepPicture,
+}) => {
   const guide = await hooksRead('guide');
   expect(guide.headers).toEqual({
     timestamp: 'X-Intafaced-Timestamp',
@@ -363,9 +385,12 @@ test(`${J} #6 verifies a delivery with the receiver guide: timestamp, tolerance,
   await expect(checker.getByTestId('webhook-checker-verdict')).toHaveText(
     'Does not match: this body was not signed with this secret and timestamp.',
   );
+  await stepPicture(page);
 });
 
-test(`${J} #7 my endpoint returns 500 then 200: the same event id and body bytes twice, new timestamps and signatures; the row ends delivered`, async () => {
+test(`${J} #7 my endpoint returns 500 then 200: the same event id and body bytes twice, new timestamps and signatures; the row ends delivered`, async ({
+  stepPicture,
+}) => {
   test.setTimeout(240_000);
   endpoints.flaky = await addEndpoint('flaky', ['payment.captured']);
   const paymentId = await payment('#7');
@@ -390,9 +415,21 @@ test(`${J} #7 my endpoint returns 500 then 200: the same event id and body bytes
   expect(row).toMatchObject({ status: 'delivered', attempts: 2, lastStatusCode: 200 });
   endpoints.flaky.deliveryId = row.id;
   expect((await attemptsOf(row.id)).map((a) => `${a.outcome}:${a.statusCode}`)).toEqual(['failed:500', 'delivered:200']);
+  // The person's deliveries room: the row ends delivered, after a refused attempt and an accepted one.
+  await page.goto(DELIVERIES);
+  await endpointFilter().selectOption({ value: endpoints.flaky.id });
+  const shownRow = page.getByRole('row').filter({ hasText: 'payment.captured' });
+  await expect(shownRow).toHaveCount(1);
+  await expect(shownRow).toContainText('Delivered');
+  await shownRow.getByRole('button', { name: 'Details of payment.captured', exact: true }).click();
+  const tried = page.getByTestId('delivery-attempts').getByTestId('delivery-attempt');
+  await expect(tried).toHaveCount(2);
+  await expect(tried.nth(0)).toContainText('HTTP 500');
+  await expect(tried.nth(1)).toContainText('HTTP 200');
+  await stepPicture(page);
 });
 
-test(`${J} #8 my endpoint times out: the row is unknown, and no second worker sends it while the lease holds`, async () => {
+test(`${J} #8 my endpoint times out: the row is unknown, and no second worker sends it while the lease holds`, async ({ stepPicture }) => {
   test.setTimeout(300_000);
   endpoints.hang = await addEndpoint('hang', ['payment.captured']);
   const paymentId = await payment('#8');
@@ -406,16 +443,33 @@ test(`${J} #8 my endpoint times out: the row is unknown, and no second worker se
   expect(Date.parse(row.nextAttemptAt)).toBeGreaterThanOrEqual(claimedAt + LEASE_MS - 2_000);
   const [attempt] = await attemptsOf(row.id);
   expect(attempt).toMatchObject({ outcome: 'unknown', statusCode: null, error: 'webhook_timeout' });
-  const leaseEnds = Date.parse(row.nextAttemptAt);
-  while (Date.now() < leaseEnds - 1_000) {
+  // Two whole drain passes, each begun after the attempt was recorded and while the lease holds, as the timer's passes
+  // would be: neither claims the row again (svc-pay's job door, instead of waiting the lease out).
+  for (const n of [1, 2]) {
+    expect((await drainPayWebhooks()).ok, `drain pass ${n} ran`).toBe(true);
+    expect(Date.now(), `drain pass ${n} ended while the lease holds`).toBeLessThan(Date.parse(row.nextAttemptAt));
     expect(postsTo('hang', paymentId), 'sent once while the lease holds').toHaveLength(1);
-    await page.waitForTimeout(Math.min(5_000, Math.max(0, leaseEnds - 1_000 - Date.now())));
   }
-  expect(postsTo('hang', paymentId)).toHaveLength(1);
+  // Then the lease's last seconds: the TEST age door makes the row as old as it is 3 s before its lease ends, where the
+  // old wait ended, and one more whole pass there still does not send it.
+  const late = await ageRecord('pay', 'webhook_delivery', row.id, Date.parse(row.nextAttemptAt) - Date.now() - 3_000);
+  expect((await drainPayWebhooks()).ok, 'the late drain pass ran').toBe(true);
+  expect(Date.now(), 'the late drain pass ended while the lease holds').toBeLessThan(Date.parse(late.nextAttemptAt));
+  expect(postsTo('hang', paymentId), 'sent once while the lease holds').toHaveLength(1);
+  expect(await deliveriesOf(endpoints.hang.id)).toMatchObject([{ id: row.id, status: 'unknown', attempts: 1 }]);
+  // The person's deliveries room shows the row as not known, with its one attempt.
+  await page.goto(DELIVERIES);
+  await endpointFilter().selectOption({ value: endpoints.hang.id });
+  const shownRow = page.getByRole('row').filter({ hasText: 'payment.captured' });
+  await expect(shownRow).toHaveCount(1);
+  await expect(shownRow).toContainText('Not known');
+  await shownRow.getByRole('button', { name: 'Details of payment.captured', exact: true }).click();
+  await expect(page.getByTestId('delivery-attempts').getByTestId('delivery-attempt')).toHaveCount(1);
+  await stepPicture(page);
   await hooks('disable', { endpointId: endpoints.hang.id });
 });
 
-test(`${J} #9 my endpoint returns 410: the endpoint is disabled`, async () => {
+test(`${J} #9 my endpoint returns 410: the endpoint is disabled`, async ({ stepPicture }) => {
   test.setTimeout(180_000);
   endpoints.gone = await addEndpoint('gone', ['payment.captured']);
   const paymentId = await payment('#9');
@@ -429,9 +483,12 @@ test(`${J} #9 my endpoint returns 410: the endpoint is disabled`, async () => {
   await page.goto(`${WEBHOOKS}/${endpoints.gone.id}`);
   await expect(page.getByText('Off: we do not send events to this address.')).toBeVisible();
   await expect(page.getByText('Turned off: receiver gone')).toBeVisible();
+  await stepPicture(page);
 });
 
-test(`${J} #10 resends one event and recovers missed ones from /pay/developer/deliveries: each attempt shown, one per resend request id; outside the window refuses; a blank retry policy sends nothing`, async () => {
+test(`${J} #10 resends one event and recovers missed ones from /pay/developer/deliveries: each attempt shown, one per resend request id; outside the window refuses; a blank retry policy sends nothing`, async ({
+  stepPicture,
+}) => {
   test.setTimeout(900_000);
   const flaky = endpoints.flaky;
   // Each attempt with its status and response.
@@ -459,7 +516,8 @@ test(`${J} #10 resends one event and recovers missed ones from /pay/developer/de
   const again = await hooks('deliveries.retry', { deliveryId: flaky.deliveryId, requestId });
   expect(again.retried, 'the same request id queues nothing more').toBe(false);
   await expect.poll(async () => (await attemptsOf(flaky.deliveryId)).length, { timeout: 4 * DRAIN_MS, intervals: [2_000] }).toBe(3);
-  await page.waitForTimeout(2 * DRAIN_MS);
+  // Two whole drain passes after the resend's attempt, as the timer's next two would be: neither sends it again.
+  for (const n of [1, 2]) expect((await drainPayWebhooks()).ok, `drain pass ${n} ran`).toBe(true);
   const attempts = await attemptsOf(flaky.deliveryId);
   expect(attempts.map((a) => `${a.outcome}:${a.resend}`)).toEqual(['failed:false', 'delivered:false', 'delivered:true']);
   expect(postsTo('flaky', flaky.paymentId)).toHaveLength(3);
@@ -539,10 +597,27 @@ test(`${J} #10 resends one event and recovers missed ones from /pay/developer/de
       'INTAFACED has not set a retry policy, so nothing is sent. Events wait here as Waiting until it is set.',
     );
     waiting = await payment('#10-blank-policy');
-    await page.waitForTimeout(3 * DRAIN_MS);
+    // svc-pay writes the delivery row after the capture answers (afterPaymentEvent, fire-and-forget): wait for the row,
+    // so the passes below run on it rather than before it exists.
+    const heldRow = async () => (await deliveriesOf(endpoints.live.id)).find((d) => d.eventId === `payment.captured:${waiting}`);
+    await expect.poll(async () => (await heldRow())?.status, { timeout: 4 * DRAIN_MS, intervals: [1_000] }).toBe('pending');
+    // Two whole drain passes after the row is written: each runs and sends nothing, for the policy is blank.
+    for (const n of [1, 2])
+      expect(await drainPayWebhooks(), `drain pass ${n}`).toEqual({
+        ok: true,
+        delivered: 0,
+        failed: 0,
+        unknown: 0,
+        disabled: 0,
+        paused: 'pay.webhook_retry_policy_unset',
+      });
     expect(postsTo('live', waiting), 'nothing is sent while the policy is blank').toHaveLength(0);
-    const held = (await deliveriesOf(endpoints.live.id)).find((d) => d.eventId === `payment.captured:${waiting}`);
-    expect(held).toMatchObject({ status: 'pending', attempts: 0 });
+    expect(await heldRow()).toMatchObject({ status: 'pending', attempts: 0 });
+    await page.reload();
+    await expect(page.getByTestId('webhook-policy-unset')).toBeVisible();
+    await endpointFilter().selectOption({ value: endpoints.live.id });
+    await expect(page.getByRole('row').filter({ hasText: 'payment.captured' }).first()).toContainText('Waiting');
+    await stepPicture(page);
   });
   // Set again, the waiting event goes out.
   await expect.poll(() => postsTo('live', waiting).length, { timeout: 4 * DRAIN_MS, intervals: [2_000] }).toBe(1);

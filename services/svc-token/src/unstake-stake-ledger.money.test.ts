@@ -14,6 +14,7 @@ import {
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { TokenService } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * L1283. Unstake must refuse when the stake pot and the table amount disagree.
@@ -117,7 +118,7 @@ async function scene(tableAmount: string, potAmount: string) {
     status: 'active',
   };
   const { sql, statusWrites } = unstakeSql(row);
-  const token = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+  const token = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
     emission: DEFAULT_EMISSION_PARAMS,
     buyback: DEFAULT_BUYBACK_PARAMS,

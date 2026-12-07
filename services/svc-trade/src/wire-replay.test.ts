@@ -31,7 +31,6 @@ import { readOrderLinks } from './spot/order-links.js';
 import { readOrderHolds } from './spot/order-holds.js';
 import { createMarketMaintenanceReader } from './market-maintenance-read.js';
 import { createTickerStatsReader } from './spot/ticker-stats.js';
-import { createDropCopyIngestClient } from './spot/drop-copy-ingest.js';
 import type { createMatchingClient } from './spot/matching-client.js';
 import type { createRankPerksClient } from './spot/rank-perks.js';
 import type { createEmailProofClient } from './spot/email-proof.js';
@@ -77,32 +76,24 @@ import { listCallerLiquidations, listFundingPayments, loadPositionLiquidation, r
 import { listFuturesExecutions } from './futures/futures-executions.js';
 import { listPayoutsForUser } from './futures/futures-payouts.js';
 import { presentAccountFees, registerPrivateRest } from './private-rest.js';
-import { bindExpireAt, installGtdGttPlace } from './spot/gtd-gtt-place.js';
-import { bindReduceOnly, installReduceOnlyPlace } from './spot/reduce-only-place.js';
-import { attachBoundClosePosition } from './spot/close-position.js';
-import { bindPostOnly, installPostOnlyPlace } from './spot/post-only-place.js';
-import { bindIoc, installIocPlace } from './spot/ioc-place.js';
-import { bindFok, installFokPlace } from './spot/fok-place.js';
-import { bindIceberg, installIcebergPlace } from './spot/iceberg-place.js';
+import { bindExpireAt, withGtdGttPlace } from './spot/gtd-gtt-place.js';
+import { bindReduceOnly, withReduceOnlyPlace } from './spot/reduce-only-place.js';
+import { attachBoundClosePosition, withClosePosition } from './spot/close-position.js';
+import { bindPostOnly, withPostOnlyPlace } from './spot/post-only-place.js';
+import { bindIoc, withIocPlace } from './spot/ioc-place.js';
+import { bindFok, withFokPlace } from './spot/fok-place.js';
+import { bindIceberg, withIcebergPlace } from './spot/iceberg-place.js';
 import { sqlIcebergDisplay } from './spot/iceberg-door.js';
 import { sqlStopTrigger } from './spot/stop-trigger-door.js';
-import { bindStopLimit, installStopLimitPlace } from './spot/stop-limit-place.js';
-import { bindTrailingStop, installTrailingStopPlace } from './spot/trailing-stop-place.js';
-import { bindOption, installOptionPlace } from './spot/option-place.js';
-import { bindMinQty, installMinQtyPlace } from './spot/min-qty-place.js';
-import { bindAon, installAonPlace } from './spot/aon-place.js';
-import { bindPeg, installPegPlace } from './spot/peg-place.js';
-import { bindAuction, installAuctionPlace } from './spot/auction-place.js';
-import { installSelfTradePlace } from './spot/self-trade-place.js';
-import { installMarketHaltPlace } from './spot/market-halt-place.js';
-import { installVenueHaltPlace } from './spot/venue-halt-place.js';
-import { installMarketReduceOnlyPlace } from './spot/market-reduce-only-place.js';
-import { installMarketPostOnlyPlace } from './spot/market-post-only-place.js';
-import { installMarketPrelaunchPlace } from './spot/market-prelaunch-place.js';
-import { installMarketExpiredPlace } from './spot/market-expired-place.js';
-import { installMarketDelistedPlace } from './spot/market-delisted-place.js';
-import { bindCollar, installCollarPlace } from './spot/collar-place.js';
-import { bindCombo, installComboPlace } from './spot/combo-place.js';
+import { bindStopLimit, withStopLimitPlace } from './spot/stop-limit-place.js';
+import { bindTrailingStop, withTrailingStopPlace } from './spot/trailing-stop-place.js';
+import { bindOption, withOptionPlace, withOptionAmend } from './spot/option-place.js';
+import { bindMinQty, withMinQtyPlace } from './spot/min-qty-place.js';
+import { bindAon, withAonPlace } from './spot/aon-place.js';
+import { bindPeg, withPegPlace } from './spot/peg-place.js';
+import { bindAuction, withAuctionPlace } from './spot/auction-place.js';
+import { bindCollar, withCollarPlace } from './spot/collar-place.js';
+import { bindCombo, withComboPlace } from './spot/combo-place.js';
 import { memoryOutcomeCatalogue, registerOutcomesRest } from './outcomes-rest.js';
 import { registerPositionPreviewRest } from './futures/position-preview-rest.js';
 import { resolveAdmissionLimits } from './futures/pretrade-limits.js';
@@ -113,12 +104,15 @@ import { registerPromoRest } from './spot/promo-rest.js';
 import { registerSpotOrderPreviewRest } from './spot/order-preview-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
 import { registerTierPassGrant } from './spot/tier-pass-internal.js';
+import { registerBotPassDoor } from './algo/bot-pass-door.js';
 import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { UserVenueDoorError } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
+import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
+import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createQuantStrategySource } from './quant/live-run/ports.js';
@@ -183,11 +177,9 @@ import { markBookResolver, parseIndexSpotMarkets } from './futures/mark-from-spo
 import { liquidationPriceFor } from './futures/liquidation-price.js';
 import { registerRiskCalculatorRest } from './futures/risk-calculator-rest.js';
 import { registerCollateralRest } from './futures/collateral-rest.js';
-import { ownerLadderPolicy } from './futures/futures-ladder-owner-gate.js';
-import { publishedLiquidationLimitsFrom } from './futures/liquidation-limits.js';
+import { futuresJobsHostDeps } from './futures/futures-jobs-host.js';
 import type { QuotedMarkSource } from './futures/liquidation-tick.js';
 import type { CancelAllAfterHost } from './spot/cancel-all-after.js';
-import './spot/cancel-all-after.js';
 import { checkEngineSequences, describeRegressions, describeUnavailable, probeEngineSequence } from './spot/sequence-guard.js';
 import { parseOtcDeskLawJson } from './otc/desk-law.js';
 import { createOtcMidSourceFromConfig } from './otc/venue-mid-source.js';
@@ -212,6 +204,7 @@ import { sqlLeaderDirectory } from './copy/leader-directory.js';
 import { createCopyClosePort } from './copy/copy-close.js';
 import { createFollowerFlattenPort } from './copy/follower-flatten-port.js';
 import { sqlCopiedPositions } from './copy/copied-positions.js';
+import { sqlFollowResultMeta } from './copy/follow-result.js';
 import { VenueCopy, SqlVenueFollowStore, isVenueLeaderFillId, sqlPlacedMirrors } from './copy/venue-copy.js';
 import type { PlaceFollowerOrderPort } from './copy/auto-mirror-place.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore } from './market-lifecycle.js';
@@ -221,6 +214,55 @@ import { localTestTapeRetimeEnabled } from './spot/local-test-tape.js';
 import { registerLocalTestTapeRoutes } from './spot/local-test-tape-routes.js';
 import { ageOtcQuote, registerTestAgeDoor } from './test-age-door.js';
 import { logTrpcServerFault } from './trpc-error-log.js';
+import { withBracketPlace } from './spot/bracket-place.js';
+import { withOcoPlace } from './spot/oco-place.js';
+import { withOcoCancel } from './spot/oco-cancel.js';
+import { withNativeQtyUpAmend } from './spot/qty-up-amend.js';
+import { withSelfTradePlace } from './spot/self-trade-place.js';
+import { withMarketHaltPlace } from './spot/market-halt-place.js';
+import { withVenueHaltPlace } from './spot/venue-halt-place.js';
+import { withMarketReduceOnlyPlace } from './spot/market-reduce-only-place.js';
+import { withMarketPostOnlyPlace } from './spot/market-post-only-place.js';
+import { withMarketPrelaunchPlace } from './spot/market-prelaunch-place.js';
+import { withMarketExpiredPlace } from './spot/market-expired-place.js';
+import { withMarketDelistedPlace } from './spot/market-delisted-place.js';
+import { withCancelAllAfter } from './spot/cancel-all-after.js';
+import { layered } from './layered.js';
+
+// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
+const LayeredTradeService = layered(
+  TradeService,
+  withBracketPlace,
+  withOcoPlace,
+  withGtdGttPlace,
+  withReduceOnlyPlace,
+  withClosePosition,
+  withPostOnlyPlace,
+  withIocPlace,
+  withFokPlace,
+  withIcebergPlace,
+  withStopLimitPlace,
+  withOcoCancel,
+  withTrailingStopPlace,
+  withNativeQtyUpAmend,
+  withOptionPlace,
+  withOptionAmend,
+  withMinQtyPlace,
+  withAonPlace,
+  withPegPlace,
+  withAuctionPlace,
+  withSelfTradePlace,
+  withMarketHaltPlace,
+  withVenueHaltPlace,
+  withMarketReduceOnlyPlace,
+  withMarketPostOnlyPlace,
+  withMarketPrelaunchPlace,
+  withMarketExpiredPlace,
+  withMarketDelistedPlace,
+  withCollarPlace,
+  withComboPlace,
+  withCancelAllAfter,
+);
 
 /**
  * The wire replay for svc-trade: every trade call's current answer, recorded before anyone moves its callers.
@@ -240,6 +282,33 @@ import { logTrpcServerFault } from './trpc-error-log.js';
  *
  * `WIRE_REPLAY_WRITE=1` rewrites the recording. Only for a change that is meant to change the wire, named in its PR.
  */
+
+/**
+ * What the replay hands the futures jobs, and what `futuresJobsHostDeps` answered: the replay must start the jobs with
+ * the live host's own answer, never a copy of its wiring.
+ */
+const FUTURES_WIRING = vi.hoisted(() => ({ hostAnswers: [] as unknown[], started: [] as unknown[] }));
+vi.mock('./futures/futures-jobs-host.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./futures/futures-jobs-host.js')>();
+  return {
+    ...real,
+    futuresJobsHostDeps: (...args: Parameters<typeof real.futuresJobsHostDeps>) => {
+      const answer = real.futuresJobsHostDeps(...args);
+      FUTURES_WIRING.hostAnswers.push(answer);
+      return answer;
+    },
+  };
+});
+vi.mock('./futures/futures-jobs.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./futures/futures-jobs.js')>();
+  return {
+    ...real,
+    startFuturesJobs: (deps: Parameters<typeof real.startFuturesJobs>[0]) => {
+      FUTURES_WIRING.started.push(deps);
+      return real.startFuturesJobs(deps);
+    },
+  };
+});
 
 /**
  * Before any import reads the process: every setting `env.ts` and its shared schemas name, and every TRADE_ variable,
@@ -337,7 +406,7 @@ function stub(name: string): never {
 /**
  * The app as `index.ts` builds it, from `const app = Fastify(...)` to the tRPC mount, in its order and with its
  * arguments. Every client that would dial a service, the database or the bus is a stub; a port `index.ts` builds from
- * a setting that is blank here (no NOTIFY_URL, QUANT_URL, drop-copy URL or identity admission secret) is built as it is.
+ * a setting that is blank here (no NOTIFY_URL, QUANT_URL or identity admission secret) is built as it is.
  */
 async function serve(routes: Array<{ method: string; url: string; body: unknown }>) {
   const sql = stub('sql');
@@ -364,7 +433,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const emailProof: ReturnType<typeof createEmailProofClient> = stub('emailProof');
   const affiliateAccrue = stub('affiliateAccrue');
   const affiliatePayout = stub('affiliatePayout');
-  const dropCopyIngest = createDropCopyIngestClient(env.TRADE_FIX_DROPCOPY_INGEST_URL, env.INTERNAL_SERVICE_SECRET, undefined);
   const marketLifecycleStore = new SqlMarketLifecycleEvidenceStore(sql);
   const marketLifecycle = new SqlMarketLifecycleAuthority(sql, matching, {
     spotEnabled: env.TRADE_SPOT_ENABLED,
@@ -381,6 +449,13 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     }
   });
   installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
+  const agentConnectionStore = new SqlAgentConnectionStore(sql);
+  installAgentKeyConfinement(app, {
+    edgeSecret: env.EDGE_PRINCIPAL_SECRET,
+    edgeTrust: edgeTrustFromEnv(env),
+    serviceName: env.SERVICE_NAME,
+    confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
+  });
   retainRawBody(app);
   registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
   registerTrackRecord(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
@@ -398,7 +473,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     TRADE_BOTS_VERIFICATION: env.TRADE_BOTS_VERIFICATION,
     TRADE_BOTS_VERIFICATION_LEVEL: env.TRADE_BOTS_VERIFICATION_LEVEL,
   });
-  const trade = new TradeService(sql, ledger, matching, perks, bus, {
+  const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
     trailingMarkSource: trailingPlacementMarkSource,
     accountAdmission: tradingControls,
     marketLifecycle,
@@ -425,7 +500,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     emailProof,
     affiliateAccrue,
     affiliatePayout,
-    dropCopyIngest,
     holdUnknownTakerMaxAgeMs: env.TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS,
     ifcDiscount: stub('ifcDiscount'),
     onHoldUnknownAlert: (a) => app.log.error({ alert: a }, 'order.hold reply lost'),
@@ -528,11 +602,12 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     agentDesk,
     ownAgentTrading,
     ownAgentRebalance,
-  } = wireVenueAgents({ sql, userVenue, stepUp, outS2s: undefined });
+  } = wireVenueAgents({ sql, userVenue, stepUp, outS2s: undefined, agentConnectionStore });
   const protectionTier: ReturnType<typeof createLiveTierClient> = stub('protectionTier');
   const venueProtections = userVenue
     ? new VenueProtections({
         door: userVenue,
+        entryExits: stub('entryExits'),
         store: new SqlEngineProtectionStore(sql),
         keySeed: env.TRADE_AGENT_KEY_SEED,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
@@ -596,6 +671,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
           bindings: new SqlVenueFollowStore(sql),
           copyStore,
           placedMirrors: sqlPlacedMirrors(sql),
+          resultMeta: sqlFollowResultMeta(sql),
           slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
           admitCopy: (principal, businessId, payload, parent) =>
             trade.admitAccountOperation(principal, 'copy.mirror', businessId, payload, parent),
@@ -822,32 +898,24 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const fundingMaxAbsRate = resolveFundingMaxAbsRateForBoot({ fundingMarketIds, maxAbsRateRaw: env.TRADE_FUTURES_FUNDING_MAX_ABS_RATE });
   const matchedLiquidation: { current: MatchedLiquidationPort | null } = { current: null };
   // With TRADE_FUTURES_JOBS_ENABLED blank no futures job starts; its reads (marks, ladder, published rates) still answer.
-  const futuresJobs = startFuturesJobs({
-    sql,
-    ledger,
-    matching,
-    bus,
-    venueMarkSource: venueMarkConfigured?.source ?? null,
-    markBookFor: markBookResolver(parseIndexSpotMarkets(env.TRADE_FUTURES_INDEX_SPOT_MARKETS), {
-      byId: (marketId) => trade.marketById(marketId),
-      bySymbol: (symbol) => trade.marketBySymbol(symbol),
-    }),
-    stampDepthReads: env.TRADE_FUTURES_MATCHING_ENABLED,
-    ladderPolicy: ownerLadderPolicy(env.TRADE_FUTURES_LADDER_POLICY),
-    config: {
-      enabled: env.TRADE_FUTURES_JOBS_ENABLED,
-      liqIntervalMs: env.TRADE_FUTURES_LIQ_INTERVAL_MS,
+  const futuresJobs = startFuturesJobs(
+    futuresJobsHostDeps(env, {
+      sql,
+      ledger,
+      matching,
+      bus,
+      venueMarkSource: venueMarkConfigured?.source ?? null,
+      markBookFor: markBookResolver(parseIndexSpotMarkets(env.TRADE_FUTURES_INDEX_SPOT_MARKETS), {
+        byId: (marketId) => trade.marketById(marketId),
+        bySymbol: (symbol) => trade.marketBySymbol(symbol),
+      }),
       liquidationFeeFraction,
-      liquidationLimits: publishedLiquidationLimitsFrom(env.TRADE_FUTURES_LIQUIDATION_LIMITS),
-      fundingIntervalMs: env.TRADE_FUTURES_FUNDING_INTERVAL_MS,
-      fundingComputerPollMs: env.TRADE_FUTURES_FUNDING_COMPUTER_POLL_MS,
       fundingMarketIds,
       fundingMaxAbsRate,
-      settlementFixing: env.TRADE_FUTURES_SETTLEMENT_FIXING,
-    },
-    onError: () => undefined,
-    matchedLiquidation,
-  });
+      onError: () => undefined,
+      matchedLiquidation,
+    }),
+  );
   const profitSource = optionalProfitSourceFromConfig(env.TRADE_FUTURES_PROFIT_SOURCE);
   const maxLeverage = parseConfiguredMaxLeverage(env.TRADE_FUTURES_MAX_LEVERAGE);
   const adlDisclosureAcks = sqlAdlDisclosureStore(sql);
@@ -1130,6 +1198,12 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     bootSchedule: feeSchedule,
     snapshotsRunning: env.TRADE_FEE_TIER_JOBS_INTERVAL_MS !== null && env.TRADE_FEE_TIER_JOBS_INTERVAL_MS > 0,
   });
+  registerBotPassDoor(app, {
+    secret: env.INTERNAL_SERVICE_SECRET,
+    s2s: undefined,
+    jobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
+    pass: async () => ({ grids: await grid.tickAll(), algos: await trade.tickAllAlgos() }),
+  });
   registerTierPassGrant(app, {
     sql,
     secret: env.INTERNAL_SERVICE_SECRET,
@@ -1198,30 +1272,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     installRawBody: false,
     catalogue: memoryOutcomeCatalogue([]),
   });
-  installGtdGttPlace(TradeService);
-  installReduceOnlyPlace(TradeService);
   attachBoundClosePosition(app);
-  installPostOnlyPlace(TradeService);
-  installIocPlace(TradeService);
-  installFokPlace(TradeService);
-  installIcebergPlace(TradeService);
-  installStopLimitPlace(TradeService);
-  installTrailingStopPlace(TradeService);
-  installOptionPlace(TradeService);
-  installMinQtyPlace(TradeService);
-  installAonPlace(TradeService);
-  installPegPlace(TradeService);
-  installAuctionPlace(TradeService);
-  installSelfTradePlace(TradeService);
-  installMarketHaltPlace(TradeService);
-  installVenueHaltPlace(TradeService);
-  installMarketReduceOnlyPlace(TradeService);
-  installMarketPostOnlyPlace(TradeService);
-  installMarketPrelaunchPlace(TradeService);
-  installMarketExpiredPlace(TradeService);
-  installMarketDelistedPlace(TradeService);
-  installCollarPlace(TradeService);
-  installComboPlace(TradeService);
   registerPrivateRest(app, {
     userVenueSlippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
     userVenueSpreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
@@ -1488,7 +1539,6 @@ const SERVICES = [
   'svc-token',
   'svc-support',
   'svc-market',
-  'svc-fix',
   'svc-agents',
   'svc-tax',
 ] as const;
@@ -1807,6 +1857,18 @@ describe('the wire replay: svc-trade answers every trade call as recorded', () =
       .filter(([key, a]) => is[key]?.status !== a.status || is[key]?.body !== a.body)
       .map(([key, a]) => `${key}: ${a.status} ${a.body.slice(0, 160)} != ${is[key]?.status} ${is[key]?.body.slice(0, 160)}`);
     expect(diffs).toEqual([]);
+  }, 600_000);
+  it('starts the futures jobs with exactly what futuresJobsHostDeps answers, as index.ts does', async () => {
+    FUTURES_WIRING.hostAnswers.length = 0;
+    FUTURES_WIRING.started.length = 0;
+    const { app } = await serve([]);
+    try {
+      expect(FUTURES_WIRING.started).toHaveLength(1);
+      expect(FUTURES_WIRING.hostAnswers).toHaveLength(1);
+      expect(FUTURES_WIRING.started[0]).toBe(FUTURES_WIRING.hostAnswers[0]);
+    } finally {
+      await app.close();
+    }
   }, 600_000);
   it('names an answer schema on every call but the ones still to do, and that count only falls', async () => {
     const { app, router } = await serve([]);

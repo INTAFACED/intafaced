@@ -20,7 +20,8 @@ const typed = z.string().max(64).optional().nullable();
 const owner = z.string().max(64);
 const symbol = z.string().min(3).max(64);
 
-export const AUTO_TOP_UP_STOPS = ['cap', 'permission_cap'] as const;
+/** `unsettled`: a top-up has no settled answer from the venue yet, so no later top-up is sent until it settles. */
+export const AUTO_TOP_UP_STOPS = ['cap', 'permission_cap', 'unsettled'] as const;
 export const AUTO_TOP_UP_ADD_STATES = ['sending', 'added', 'refused'] as const;
 
 /** One position's auto top-up as the person reads it: every figure a decimal string, the position's from the venue. */
@@ -45,12 +46,16 @@ export const autoTopUpViewSchema = z.object({
     .object({
       agentAddress: z.string(),
       agentName: z.string(),
-      /** Whether the venue lists the agent key approved now. Our engine signs nothing until it does. */
+      /** Whether the venue lists the active agent key approved now. Our engine signs nothing until it does. */
       approved: z.boolean(),
       cap: decimal,
       /** What every top-up under it added, or is adding, on every position. */
       used: decimal,
       room: decimal,
+      validUntil: z.string().nullable().optional(),
+      renewBefore: z.string().nullable().optional(),
+      needsRenewal: z.boolean().optional(),
+      revokePending: z.boolean().optional(),
     })
     .nullable(),
   /** The position's setting, or `null` when auto top-up was never turned on for it. */
@@ -65,7 +70,7 @@ export const autoTopUpViewSchema = z.object({
       room: decimal,
       /** True once the margin was read above the level: the next fall to it is a new crossing. */
       armed: z.boolean(),
-      /** Why the last crossing sent nothing, or `null`. */
+      /** Why the last crossing sent nothing, or why none is sent now (`unsettled`), or `null`. */
       stopped: z.enum(AUTO_TOP_UP_STOPS).nullable(),
     })
     .nullable(),
@@ -81,9 +86,10 @@ export const autoTopUpViewSchema = z.object({
       at: z.string(),
     }),
   ),
-  /** The agent permission the person's wallet is asked to sign, while the venue does not list it. */
+  /** The agent permission action the person's wallet is asked to sign (approve, renew before expiry, or revoke). */
   next: z
     .object({
+      step: z.enum(['approve_agent', 'revoke_agent']).optional(),
       actionKey: z.string(),
       digest: z.string(),
       typedData: z.object({

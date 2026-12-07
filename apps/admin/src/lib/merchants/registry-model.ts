@@ -55,7 +55,6 @@ export function kindFromSlug(slug: string): RegistryKind | null {
   return REGISTRY_KINDS.find((kind) => REGISTRY_INFO[kind].slug === slug) ?? null;
 }
 
-// ── views (what the service returns) ───────────────────────────────────────
 interface Stamp {
   readonly version: number;
   readonly updatedAt: string;
@@ -198,10 +197,8 @@ export function viewKey(kind: RegistryKind, view: RegistryView): string {
   return (view as WalletRouteView).routeId;
 }
 
-// ── forms ───────────────────────────────────────────────────────────────────
 /** Text values exactly as typed. Converted and validated by `buildChange`. */
 export interface RegistryFormValues {
-  // venue
   venueId: string;
   displayName: string;
   mode: string;
@@ -210,7 +207,6 @@ export interface RegistryFormValues {
   minOrder: string;
   maxOrder: string;
   supportedPairs: string;
-  // network
   networkId: string;
   assetCodes: string;
   confirmationsRequired: string;
@@ -523,7 +519,6 @@ export function acceptChange(kind: RegistryKind, raw: unknown): Record<string, u
   return raw;
 }
 
-// ── plain-English refusals ──────────────────────────────────────────────────
 export interface PlainRefusal {
   readonly title: string;
   readonly body: string;
@@ -700,6 +695,13 @@ const BY_STATUS: Record<number, PlainRefusal> = {
   },
 };
 
+/** A write whose answer never came: it may have arrived and been applied, so nothing here says it was not saved. */
+export const OUTCOME_UNKNOWN: PlainRefusal = {
+  title: 'The service did not confirm this change',
+  body: 'This may or may not have been saved.',
+  next: 'Check before sending it again.',
+};
+
 export function explainRefusal(code: string | null, message: string, status: number): PlainRefusal {
   if (code !== null && COPY[code]) return COPY[code]!;
   if (code !== null && CONTROL_COPY[code]) return CONTROL_COPY[code]!;
@@ -717,7 +719,6 @@ export function explainRefusal(code: string | null, message: string, status: num
   );
 }
 
-// ── plain-English summary of a change ───────────────────────────────────────
 const FIELD_LABEL: Record<string, string> = {
   venueId: 'Venue id',
   networkId: 'Network id',

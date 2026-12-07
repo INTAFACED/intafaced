@@ -14,6 +14,7 @@
  * - `useCentredBar`: moves the view so an asked bar is in the middle, keeping the zoom.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { boxColours } from './box-colours';
 
 export interface LogicalRange {
   from: number;
@@ -44,6 +45,12 @@ export interface StageChart<S> {
   applyOptions(options: Record<string, unknown>): void;
   remove(): void;
 }
+
+/**
+ * Removes a chart after every part drawn on it has let go: a parent's cleanup runs before its children's, and the library
+ * throws "Object is disposed" from its next frame when a line, an option or a primitive reaches a chart already removed.
+ */
+export const removeAfterItsPartsLetGo = (chart: { remove(): void }) => queueMicrotask(() => chart.remove());
 
 export interface ChartStageSpec<L, C, S, H> {
   /** Loads the library and returns its engine, if it published one. */
@@ -104,7 +111,7 @@ export function useChartStage<L, C extends StageChart<S>, S, H>(
       if (api) {
         api.unsubscribeCrosshairMove(onMove);
         api.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
-        api.remove();
+        removeAfterItsPartsLetGo(api);
       }
       chart.current = null;
       lib.current = null;
@@ -138,7 +145,8 @@ export function useChartStage<L, C extends StageChart<S>, S, H>(
 export function useChartOptionsInPlace(
   chart: RefObject<{ applyOptions(options: Record<string, unknown>): void } | null>,
   ready: boolean,
-  options: Record<string, unknown>,
+  /** The options, or a function that makes them when they are applied (to read the chart's element then). */
+  options: Record<string, unknown> | (() => Record<string, unknown>),
   key: string,
 ): void {
   const latest = useRef(options);
@@ -146,11 +154,12 @@ export function useChartOptionsInPlace(
   useEffect(() => {
     const api = chart.current;
     if (!ready || !api) return;
-    api.applyOptions(latest.current);
+    const made = latest.current;
+    api.applyOptions(typeof made === 'function' ? made() : made);
   }, [chart, ready, key]);
 }
 
-/** One labelled line. `token` names the colour role (`--if-fg-2`), read from the app's theme when drawn. */
+/** One labelled line. `token` names the colour role (`--lit-text-2`), read from the app's theme when drawn. */
 export interface SeriesLineSpec {
   price: number;
   token: string;
@@ -167,7 +176,7 @@ export interface SeriesLineSpec {
  */
 export function useMainSeriesLines<S extends StageSeries>(
   main: RefObject<S | null>,
-  host: unknown,
+  host: { element: Element } | null,
   lines: readonly SeriesLineSpec[],
   key: string,
   onDrawn?: (drawn: unknown[]) => void,
@@ -179,11 +188,11 @@ export function useMainSeriesLines<S extends StageSeries>(
     const series = main.current;
     if (!series) return;
     if (drawn.current && drawn.current.series === series) for (const line of drawn.current.lines) series.removePriceLine(line);
-    const css = getComputedStyle(document.documentElement);
+    const colour = boxColours(host?.element);
     const made = latest.current.lines.map((line) =>
       series.createPriceLine({
         price: line.price,
-        color: css.getPropertyValue(line.token).trim(),
+        color: colour(line.token),
         lineWidth: line.lineWidth,
         lineStyle: line.lineStyle,
         axisLabelVisible: true,
@@ -259,12 +268,17 @@ const CENTRE_WIDTH_MIN = 20;
 export function useCentredBar(
   chart: RefObject<{ timeScale(): StageTimeScale } | null>,
   focus: { index: number; nonce: number } | null | undefined,
+  /** The bar's number on the chart's scale, which counts from the earliest bar of any series on it. */
+  numberOf: (index: number) => number,
 ): void {
+  const latest = useRef(numberOf);
+  latest.current = numberOf;
   useEffect(() => {
     const api = chart.current;
     if (!focus || !api) return;
+    const at = latest.current(focus.index);
     const range = api.timeScale().getVisibleLogicalRange();
     const width = range ? Math.max(CENTRE_WIDTH_MIN, range.to - range.from) : CENTRE_WIDTH_DEFAULT;
-    api.timeScale().setVisibleLogicalRange({ from: focus.index - width / 2, to: focus.index + width / 2 });
+    api.timeScale().setVisibleLogicalRange({ from: at - width / 2, to: at + width / 2 });
   }, [chart, focus]);
 }

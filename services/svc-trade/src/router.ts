@@ -1,3 +1,10 @@
+import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
+import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
+import { TRADE_OPTIONS_DAY_VOLUME } from '@intafaced/contracts/trade-options-volume-procedures';
+import { unsetOptionsVolume, type OptionsVolumeReader } from './spot/options-outside-quotes.js';
+import { unsetHeadlines, type HeadlinesReader } from './market-facts/headlines.js';
+import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.js';
+import { asFactsTrpc } from './market-facts/outside-json.js';
 import type { VenueGrid } from './grid/venue-grid.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
 import { recurringRouter } from './recurring/router.js';
@@ -5,11 +12,17 @@ import type { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { autoTopUpRouter } from './venue/auto-top-up-router.js';
 import type { VenueRiskAlerts } from './venue/risk-alerts.js';
 import { riskAlertsRouter } from './venue/risk-alerts-router.js';
+import type { MarginUseWatch } from './venue/margin-use-watch.js';
+import { marginUseWorkItemsRouter } from './venue/margin-use-router.js';
+import type { VenueProfitLocks } from './venue/profit-lock.js';
+import { profitLockRouter } from './venue/profit-lock-router.js';
 import { tradeJournalRouter } from './venue/trade-journal-router.js';
 import type { TradeJournalDeps } from './venue/trade-journal.js';
 import type { VenueDailyLossLimits } from './venue/daily-loss-limit.js';
 import { dailyLossRouter } from './venue/daily-loss-router.js';
 import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
+import { entryExitsRouter } from './venue/entry-exits-router.js';
+import type { VenueEntryExits } from './venue/entry-exits.js';
 import type { UserVenueDoor } from './venue/user-venue-door.js';
 import { builderFeeAdminRouter, type BuilderFeeReconReader } from './builder-fee/builder-fee-admin.js';
 import { agentDeskAdminRouter } from './venue/agent-desk-admin.js';
@@ -37,7 +50,7 @@ import {
 } from '@intafaced/contracts/trpc';
 import { AuthError, requireTier, TIER_ORDER, type Principal } from '@intafaced/auth';
 import { checkAccess } from '@intafaced/config';
-import { formatAmount, parseAmount, InsufficientFundsError, LedgerError } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, LedgerError } from '@intafaced/ledger-client';
 import { publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
 import { orderSideSchema, timeInForceSchema } from '@intafaced/contracts/order-enums';
 import { TradeError, type FillRecord, type Market, type OrderRecord, type TimeInForce } from './spot/types.js';
@@ -59,17 +72,13 @@ import { otcMakerRoutingStatus, OTC_MAKER_ROUTING_RESIDUAL } from './otc/maker-r
 import { listOtcMakers, selectOtcMakers, UNPUBLISHED_OTC_MAKER_DIRECTORY } from './otc/maker-directory.js';
 import { otcMidFeedStatus, OTC_MID_FEED_RESIDUAL } from './otc/mid-feed.js';
 import type { OtcDeskService } from './otc/otc-service.js';
-import { copyDetachOutput, copyFlattenOutput, copyPauseOutput, copyResumeOutput, copyStopOutput } from './copy/copy-control-wire.js';
-import {
-  copyDeskStatusOutput,
-  copyOpsStatusOutput,
-  presentCopyOpsStatus,
-  presentCustomerCopyDesk,
-  unmountedCopyDeskFacts,
-} from './copy/desk-status.js';
+import { copyOpsStatusOutput, presentCopyOpsStatus, presentCustomerCopyDesk, unmountedCopyDeskFacts } from './copy/desk-status.js';
 import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, CopyError } from './copy/errors.js';
 import type { LeadDesk } from './copy/lead-applications.js';
-import { refusedAlwaysAnswer } from './copy/lead-answers.js';
+// Each record's answer is held to its handler's own type there (answerKeys, checked when this compiles); the records
+// themselves live in @intafaced/contracts.
+import './desk/answers.js';
+import './otc/answers.js';
 import { signalsRouter } from './signals/router.js';
 import type { SignalDesk } from './signals/signal-desk.js';
 import type { PlatformPauseDesk } from './copy/platform-pauses.js';
@@ -77,13 +86,6 @@ import { TradeOpsError } from './admin/common.js';
 import { logRefusalSpec } from './refusal-spec-log.js';
 import { describeCopyPolicy } from './copy/copy-policy.js';
 import { ListMyFollowsLimitUnsetError, publishedListMyFollowsLimit, type CopyService } from './copy/copy-service.js';
-import {
-  copyCopiedPositionsAnswer,
-  copyFollowPositionsAnswer,
-  copyLeaderProfileAnswer,
-  copyListLeadersAnswer,
-  copyListMyFollowsAnswer,
-} from './copy/follow-answers.js';
 import { publishedCopyPageLimit, refuseLeaderDirectoryRanking } from './copy/leader-listing.js';
 import { refusePnlLinkedCopyFee } from './copy/fee-share.js';
 import { describeFuturesPolicy } from './futures/futures-policy.js';
@@ -91,13 +93,10 @@ import { isPremarket } from './futures/premarket.js';
 import { describeOptionsPolicy } from './spot/options-policy.js';
 import { describeOtcPolicy } from './otc/otc-policy.js';
 import { convertHistoryProcedures } from './convert/convert-history-router.js';
-import { staffAccessMineInputSchema, staffAccessMineOutputSchema } from '@intafaced/contracts/staff-access';
 import { convertHistoryTrpcError } from './convert/convert-history.js';
 import { deskTrpcError } from './desk/errors.js';
 import { copyCloseTrpcError } from './copy/copy-close-errors.js';
 import { VenueCopyRefusal } from './copy/venue-copy.js';
-import { optionsPolicyAnswer } from './desk/answers.js';
-import { otcDeskStatusAnswer, rfqQuoteAnswer } from './otc/answers.js';
 import { algoDeskProcedures, optionsDeskProcedures, rfqHistoryProcedures, scaleProcedures } from './desk/procedures.js';
 import { presentAlgo, presentAlgoDesk, presentScheduleHonesty } from './algo/present.js';
 import { tradingControlsRouter } from './controls/router.js';
@@ -128,6 +127,19 @@ import {
   TRADE_COPY_LEAD_TRADES,
   TRADE_COPY_LEAD_COPIERS,
   TRADE_COPY_PLATFORM_PAUSES,
+  TRADE_COPY_DESK_STATUS,
+  TRADE_COPY_LIST_MY_FOLLOWS,
+  TRADE_COPY_PAUSE,
+  TRADE_COPY_STOP,
+  TRADE_COPY_DETACH,
+  TRADE_COPY_RESUME,
+  TRADE_COPY_LIST_LEADERS,
+  TRADE_COPY_LEADER_PROFILE,
+  TRADE_COPY_FOLLOW_POSITIONS,
+  TRADE_COPY_COPIED_POSITIONS,
+  TRADE_COPY_FLATTEN,
+  TRADE_COPY_SET_PROFIT_SHARE,
+  TRADE_COPY_SET_MAX_RATIO,
 } from '@intafaced/contracts/trade-copy-records';
 import {
   TRADE_CONVERT_PAIRS,
@@ -155,8 +167,11 @@ import {
   TRADE_OTC_SETTLE,
   TRADE_OTC_CONVERT_BOUNDS,
   TRADE_OTC_CONVERT_QUOTE,
+  TRADE_OTC_DESK_STATUS,
 } from '@intafaced/contracts/trade-otc-procedures';
-import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE } from '@intafaced/contracts/trade-rfq-procedures';
+import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE, TRADE_RFQ_QUOTE } from '@intafaced/contracts/trade-rfq-procedures';
+import { TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
+import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 
 /**
  * svc-trade's API (§5.2).
@@ -420,10 +435,6 @@ export function toTrpcError(err: unknown): TRPCError {
       cause: err,
     });
   }
-  if (err instanceof InsufficientFundsError) {
-    return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-  }
-
   if (
     err instanceof FillsMineLimitUnsetError ||
     err instanceof OrderHistoryLimitUnsetError ||
@@ -786,6 +797,13 @@ async function placeAttributedOrder(
   }
 }
 
+/** The outside facts the desk shows; built once at start-up in index.ts. */
+export interface DeskFacts {
+  readonly coins: CoinFactsReader;
+  readonly headlines: HeadlinesReader;
+  readonly optionsVolume: OptionsVolumeReader;
+}
+
 export function createTradeRouter(
   trade: TradeService,
   otc?: OtcDeskService,
@@ -810,6 +828,10 @@ export function createTradeRouter(
   journal?: TradeJournalDeps | null,
   dailyLoss?: VenueDailyLossLimits | null,
   venueDoor?: Pick<UserVenueDoor, 'orderLabelsOf'> | null,
+  profitLocks?: VenueProfitLocks | null,
+  marginUse?: MarginUseWatch | null,
+  entryExits?: VenueEntryExits | null,
+  facts?: DeskFacts | null,
 ) {
   const placeAttempts = new PlaceAttemptBook();
   /** The lead desk's refusals carry their code at the end of the message, where the console reads it. */
@@ -868,10 +890,9 @@ export function createTradeRouter(
      * that names their account, with the operator and the time, newest first.
      */
     staffAccess: router({
-      mine: scopedProcedure('trade:read')
-        .input(staffAccessMineInputSchema)
-        .output(staffAccessMineOutputSchema)
-        .query(async ({ ctx, input }) => {
+      mine: mountRecord(
+        TRADE_STAFF_ACCESS_MINE,
+        async ({ ctx, input }) => {
           if (!admin) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'trade_ops_admin_unconfigured' });
           try {
             return await admin.staffAccessOf(ctx.principal, input);
@@ -880,7 +901,9 @@ export function createTradeRouter(
               throw new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [trade_ops.${err.code}]`, cause: err });
             throw toTrpcError(err);
           }
-        }),
+        },
+        tradeRefusal,
+      ),
     }),
     /** `support.tradeSummary`: read-only, svc-support only (D-ops-06). The case check is svc-support's; this door audits the read. */
     support: supportTradeSummaryRouter(supportSummary),
@@ -895,12 +918,16 @@ export function createTradeRouter(
     autoTopUp: autoTopUpRouter(autoTopUp),
     /** `riskAlerts.*`: margin and liquidation-risk alerts on a position on the person's own venue account (venue/risk-alerts-router.ts). */
     riskAlerts: riskAlertsRouter(riskAlerts),
+    /** `profitLock.*`: the weekly Profit lock on the person's own venue account (venue/profit-lock-router.ts). */
+    profitLock: profitLockRouter(profitLocks),
+    ...(marginUse ? { workItems: marginUseWorkItemsRouter(marginUse) } : {}),
     /** `journal.*`: the perps trade journal of the person's own venue account (venue/trade-journal-router.ts). */
     journal: tradeJournalRouter(journal),
     /** `dailyLoss.*`: the person's opt-in daily loss limit on their own venue account (venue/daily-loss-router.ts). */
     dailyLoss: dailyLossRouter(dailyLoss),
     /** `venueOrderLabels.list`: the person's own order labels, for a browser reading its own orders from the venue (venue/order-labels-router.ts). */
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
+    entryExits: entryExitsRouter(entryExits),
     health: publicProcedure
       .output(z.object({ ok: z.boolean(), service: z.literal('svc-trade') }))
       .query(() => ({ ok: true, service: 'svc-trade' as const })),
@@ -1188,9 +1215,9 @@ export function createTradeRouter(
     otc: router({
       policy: publicProcedure.query(() => describeOtcPolicy()),
 
-      deskStatus: scopedProcedure('trade:read', { module: 'trade' })
-        .output(otcDeskStatusAnswer)
-        .query(() => {
+      deskStatus: mountRecord(
+        TRADE_OTC_DESK_STATUS,
+        () => {
           if (!otc) {
             const deskLaw = OTC_DESK_LAW_RESIDUAL;
             return {
@@ -1211,7 +1238,9 @@ export function createTradeRouter(
             };
           }
           return otc.deskStatus();
-        }),
+        },
+        tradeRefusal,
+      ),
 
       /** Liquidity-provider directory and multi-select check (CB-otc-01). */
       makers: router({
@@ -1321,22 +1350,9 @@ export function createTradeRouter(
      */
     rfq: router({
       ...rfqHistoryProcedures(trade),
-      quote: scopedProcedure('trade:read', { module: 'trade' })
-        .input(
-          z
-            .object({
-              side: orderSideSchema,
-              baseAsset: z.string().min(1).max(32),
-              quoteAsset: z.string().min(1).max(32),
-              qty: z.string(),
-              makerId: z.string().min(1).max(120).optional(),
-              /** CB-otc-01: the providers this request asks, from `otc.makers.list`; the owner's cap is checked in the desk. */
-              makerIds: z.array(z.string().max(120)).max(50).optional(),
-            })
-            .strict(),
-        )
-        .output(rfqQuoteAnswer)
-        .mutation(({ ctx, input }) =>
+      quote: mountRecord(
+        TRADE_RFQ_QUOTE,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
             return otc.rfqQuote(ctx.principal, {
@@ -1348,7 +1364,8 @@ export function createTradeRouter(
               makerIds: input.makerIds,
             });
           }),
-        ),
+        tradeRefusal,
+      ),
 
       accept: mountRecord(
         TRADE_RFQ_ACCEPT,
@@ -1559,8 +1576,30 @@ export function createTradeRouter(
      * Options product policy (trade.options / SOCKET §13).
      * Settlement asset law stamp required before listing — no invented live set.
      */
+    /**
+     * Public facts the desk shows beside a market (the asset panel's Fundamentals and Recent headlines), read from an outside source that
+     * the answer names. No source set: each refuses by name.
+     */
+    facts: router({
+      coin: mountRecord(
+        TRADE_COIN_FACTS,
+        ({ input }) => asFactsTrpc(() => (facts?.coins ?? unsetCoinFacts).coin(input.asset)),
+        tradeRefusal,
+      ),
+      headlines: mountRecord(
+        TRADE_HEADLINES,
+        ({ input }) => asFactsTrpc(() => (facts?.headlines ?? unsetHeadlines).headlines(input)),
+        tradeRefusal,
+      ),
+      optionsVolume: mountRecord(
+        TRADE_OPTIONS_DAY_VOLUME,
+        ({ input }) => asFactsTrpc(() => (facts?.optionsVolume ?? unsetOptionsVolume).dayVolume(input.asset)),
+        tradeRefusal,
+      ),
+    }),
+
     options: router({
-      policy: publicProcedure.output(optionsPolicyAnswer).query(() => describeOptionsPolicy()),
+      policy: mountRecord(TRADE_OPTIONS_POLICY, () => describeOptionsPolicy(), tradeRefusal),
       ...optionsDeskProcedures(trade),
     }),
 
@@ -1574,9 +1613,11 @@ export function createTradeRouter(
     copy: router({
       policy: publicProcedure.query(() => describeCopyPolicy()),
 
-      deskStatus: scopedProcedure('trade:read', { module: 'trade' })
-        .output(copyDeskStatusOutput)
-        .query(() => (copy ? copy.deskStatus() : presentCustomerCopyDesk(unmountedCopyDeskFacts()))),
+      deskStatus: mountRecord(
+        TRADE_COPY_DESK_STATUS,
+        () => (copy ? copy.deskStatus() : presentCustomerCopyDesk(unmountedCopyDeskFacts())),
+        tradeRefusal,
+      ),
 
       opsStatus: scopedProcedure('admin:read')
         .output(copyOpsStatusOutput)
@@ -1672,99 +1713,73 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      pause: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
-        .output(copyPauseOutput)
-        .mutation(({ ctx, input }) =>
+      pause: mountRecord(
+        TRADE_COPY_PAUSE,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
               throw new CopyError('Follow not found', 'trade.copy_not_following');
             }
             return copy.pause(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      stop: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64), closeOnly: z.boolean().optional() }))
-        .output(copyStopOutput)
-        .mutation(({ ctx, input }) =>
+      stop: mountRecord(
+        TRADE_COPY_STOP,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
               throw new CopyError('Follow not found', 'trade.copy_not_following');
             }
             return copy.stop(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      detach: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
-        .output(copyDetachOutput)
-        .mutation(({ ctx, input }) =>
+      detach: mountRecord(
+        TRADE_COPY_DETACH,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
               throw new CopyError('Follow not found', 'trade.copy_not_following');
             }
             return copy.detach(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      flatten: scopedProcedure('trade:write', { module: 'trade' })
-        .input(
-          z.object({
-            followId: z.string().min(1).max(64),
-            requestId: z.string().max(64).nullable().optional(),
-            stepUpApprovalId: z.string().max(128).nullable().optional(),
-          }),
-        )
-        .output(copyFlattenOutput)
-        .mutation(({ ctx, input }) =>
+      flatten: mountRecord(
+        TRADE_COPY_FLATTEN,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
               throw new CopyError('Follow not found', 'trade.copy_not_following');
             }
             return copy.flatten(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
-      resume: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
-        .output(copyResumeOutput)
-        .mutation(({ ctx, input }) =>
+      resume: mountRecord(
+        TRADE_COPY_RESUME,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) {
               throw new CopyError('Follow not found', 'trade.copy_not_following');
             }
             return copy.resume(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
       /**
        * Published leader directory. Listed rows only, stable by listed time.
        * Limit is required. Any sort or order parameter is a ranking refuse.
        */
-      listLeaders: scopedProcedure('trade:read', { module: 'trade' })
-        .input(
-          z
-            .object({
-              limit: z.number().optional(),
-              cursor: z.string().max(500).optional(),
-              sort: z.string().max(64).optional(),
-              order: z.string().max(64).optional(),
-              orderBy: z.string().max(64).optional(),
-              return: z.string().max(64).optional(),
-              profit: z.string().max(64).optional(),
-              copiers: z.string().max(64).optional(),
-              rank: z.string().max(64).optional(),
-              // A ranked category or the trending row: accepted only so it can be refused by name (CB-copy-23).
-              category: z.string().max(64).optional(),
-              trending: z.boolean().optional(),
-              marketMode: z.string().max(16).optional(),
-              q: z.string().max(200).optional(),
-            })
-            .optional(),
-        )
-        .output(copyListLeadersAnswer)
-        .query(({ ctx, input }) =>
+      listLeaders: mountRecord(
+        TRADE_COPY_LIST_LEADERS,
+        ({ ctx, input }) =>
           guard(async () => {
             const query = input ?? {};
             refuseLeaderDirectoryRanking(query);
@@ -1772,18 +1787,19 @@ export function createTradeRouter(
             if (!copy) return { leaders: [], nextCursor: null };
             return copy.listLeaders(ctx.principal, query);
           }),
-        ),
+        tradeRefusal,
+      ),
 
       /** One listed leader's page: listing facts and the metrics the owner defined. Not listed → NOT_FOUND. */
-      leaderProfile: scopedProcedure('trade:read', { module: 'trade' })
-        .input(z.object({ leaderRef: z.string().min(1).max(80) }))
-        .output(copyLeaderProfileAnswer)
-        .query(({ ctx, input }) =>
+      leaderProfile: mountRecord(
+        TRADE_COPY_LEADER_PROFILE,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) throw new CopyError('Leader not found', 'trade.copy_leader_not_found');
             return copy.leaderProfile(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
       /** One listed leader's own spot trades, newest first. Limit is required. */
       leaderTrades: mountRecord(
@@ -1797,26 +1813,26 @@ export function createTradeRouter(
       ),
 
       /** The caller's copied orders on one of their follows, newest first. */
-      followPositions: scopedProcedure('trade:read', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
-        .output(copyFollowPositionsAnswer)
-        .query(({ ctx, input }) =>
+      followPositions: mountRecord(
+        TRADE_COPY_FOLLOW_POSITIONS,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) throw new CopyError('Follow not found', 'trade.copy_not_following');
             return copy.followPositions(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
       /** The caller's copied positions on one of their follows, newest first, with what is still open (CB-copy-09/10). */
-      copiedPositions: scopedProcedure('trade:read', { module: 'trade' })
-        .input(z.object({ followId: z.string().min(1).max(64) }))
-        .output(copyCopiedPositionsAnswer)
-        .query(({ ctx, input }) =>
+      copiedPositions: mountRecord(
+        TRADE_COPY_COPIED_POSITIONS,
+        ({ ctx, input }) =>
           guard(async () => {
             if (!copy) throw new CopyError('Follow not found', 'trade.copy_not_following');
             return copy.copiedPositions(ctx.principal, input);
           }),
-        ),
+        tradeRefusal,
+      ),
 
       /** The caller's own lead earnings: settled fee-share rows and their sum per asset; never a profit figure (J-copy-bots-otc-06 #3). */
       leadEarnings: mountRecord(
@@ -1851,25 +1867,11 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** A profit pre-deduction or profit-share ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #4). */
-      setProfitShare: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.unknown())
-        .output(refusedAlwaysAnswer)
-        .mutation(() =>
-          guard(async () => {
-            refusePnlLinkedCopyFee();
-          }),
-        ),
+      /** A profit pre-deduction or profit-share ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #4). It reads no input. */
+      setProfitShare: mountRecord(TRADE_COPY_SET_PROFIT_SHARE, () => guard(async () => refusePnlLinkedCopyFee()), tradeRefusal),
 
-      /** A maximum ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #5). */
-      setMaxRatio: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.unknown())
-        .output(refusedAlwaysAnswer)
-        .mutation(() =>
-          guard(async () => {
-            refusePnlLinkedCopyFee();
-          }),
-        ),
+      /** A maximum ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #5). It reads no input. */
+      setMaxRatio: mountRecord(TRADE_COPY_SET_MAX_RATIO, () => guard(async () => refusePnlLinkedCopyFee()), tradeRefusal),
 
       /** Close one copied position, whole or by an amount (CB-copy-10). Once per close. */
       closeCopiedPosition: mountRecord(
@@ -2072,16 +2074,16 @@ export function createTradeRouter(
       }),
 
       /** Caller's follows only — product desk list. Omit limit → named refuse, never invent 50. */
-      listMyFollows: scopedProcedure('trade:read', { module: 'trade' })
-        .input(z.object({ limit: z.number().optional() }).optional())
-        .output(copyListMyFollowsAnswer)
-        .query(({ ctx, input }) =>
+      listMyFollows: mountRecord(
+        TRADE_COPY_LIST_MY_FOLLOWS,
+        ({ ctx, input }) =>
           guard(async () => {
             const limit = publishedListMyFollowsLimit(input?.limit);
             if (!copy) return [];
             return copy.listMyFollows(ctx.principal, limit);
           }),
-        ),
+        tradeRefusal,
+      ),
 
       /**
        * Detach follows in every closed region. Unpublished law = all regions.

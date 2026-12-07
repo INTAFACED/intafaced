@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useCommitted } from '../../shared/committed';
+import { useMounted } from '../../shared/outside';
 import { navigate } from '../../app/location';
 import { authoredRefusal, type ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
@@ -6,6 +8,7 @@ import { useResource, type Resource } from '../../shared/resource';
 import { Button, EmptyState, Failure, Field, Loading, Page } from '../../shared/ui';
 import { useSession } from '../session';
 import { amount, date, Section } from './components';
+import { Select } from '@intafaced/ui/lit';
 import { WithdrawForm } from './WithdrawForm';
 import { PartnerHolds } from './PartnerHolds';
 import { asksForWallet } from './withdraw-to-wallet';
@@ -129,10 +132,7 @@ function List({ current }: { current: () => boolean }) {
   const { resource, reload } = useResource((signal) => createWithdrawalReads(api, userId, current).history(filter, null, signal), key);
   const [older, setOlder] = useState<Older | null>(null);
   // The filter and first page the older pages belong to: a page that comes back after either changed is dropped.
-  const shown = useRef({ key, resource });
-  useLayoutEffect(() => {
-    shown.current = { key, resource };
-  });
+  const shown = useCommitted({ key, resource });
   const first = resource.status === 'ready' ? resource.data : null;
   const extra = older && older.key === key && first ? older : null;
   const items = first ? [...first.items, ...(extra?.items ?? [])] : [];
@@ -181,41 +181,32 @@ function List({ current }: { current: () => boolean }) {
         }
       >
         <div className="withdrawal-filters" data-testid="withdrawal-filters">
-          <label className="lt-field">
-            <span>{t('filterCoin')}</span>
-            <select
-              name="withdrawal-coin"
-              value={filter.assetId ?? ''}
-              onChange={(event) => choose({ assetId: event.target.value || null })}
-              aria-describedby={assets.resource.status === 'failed' ? 'withdrawal-coins-unread' : undefined}
-            >
-              <option value="">{t('allCoins')}</option>
-              {[...new Set([...coins, ...(filter.assetId ? [filter.assetId] : [])])].map((coin) => (
-                <option key={coin} value={coin} lang="und">
-                  {coin}
-                </option>
-              ))}
-            </select>
-            {assets.resource.status === 'failed' && <small id="withdrawal-coins-unread">{t('coinsUnread')}</small>}
-          </label>
-          <label className="lt-field">
-            <span>{t('status')}</span>
-            <select
-              name="withdrawal-status"
-              value={filter.status ?? ''}
-              onChange={(event) => {
-                const value = WITHDRAWAL_SHOWN.find((status) => status === event.target.value) ?? null;
-                choose({ status: value });
-              }}
-            >
-              <option value="">{t('allStatuses')}</option>
-              {WITHDRAWAL_SHOWN.map((status) => (
-                <option key={status} value={status}>
-                  {t(`s_${status}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label={t('filterCoin')}
+            name="withdrawal-coin"
+            value={filter.assetId ?? ''}
+            onChange={(value) => choose({ assetId: value || null })}
+            aria-describedby={assets.resource.status === 'failed' ? 'withdrawal-coins-unread' : undefined}
+            options={[
+              { value: '', label: t('allCoins') },
+              ...[...new Set([...coins, ...(filter.assetId ? [filter.assetId] : [])])].map((coin) => ({
+                value: coin,
+                label: coin,
+                lang: 'und',
+              })),
+            ]}
+            hint={assets.resource.status === 'failed' ? <span id="withdrawal-coins-unread">{t('coinsUnread')}</span> : undefined}
+          />
+          <Select
+            label={t('status')}
+            name="withdrawal-status"
+            value={filter.status ?? ''}
+            onChange={(value) => choose({ status: WITHDRAWAL_SHOWN.find((status) => status === value) ?? null })}
+            options={[
+              { value: '', label: t('allStatuses') },
+              ...WITHDRAWAL_SHOWN.map((status) => ({ value: status, label: t(`s_${status}`) })),
+            ]}
+          />
         </div>
         <ReadResult resource={resource} retry={refresh}>
           {() => (
@@ -248,7 +239,7 @@ function List({ current }: { current: () => boolean }) {
                           <time dateTime={item.createdAt}>{date(item.createdAt)}</time>
                         </div>
                         <a
-                          className="button button--secondary withdrawal-open"
+                          className="lt-button lt-button-secondary withdrawal-open"
                           href={href(item.id)}
                           aria-label={t('detailFor', { id: item.id })}
                           onClick={(event) => {
@@ -502,7 +493,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
         )}
       </ReadResult>
       <a
-        className="button button--secondary withdrawal-return"
+        className="lt-button lt-button-secondary withdrawal-return"
         href="/uc/withdraw"
         onClick={(event) => {
           if (!active()) event.preventDefault();
@@ -516,13 +507,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
 
 export function Withdrawal({ context, search }: { context: WithdrawalReadContext; search: string }) {
   const { t } = withdrawalCopy.useCopy();
-  const mounted = useRef(true);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   const current = () => mounted.current && context.current();
   const requested = requestedWithdrawal(search);
   if (!context.current()) return <p role="status">{t('changed')}</p>;
@@ -550,7 +535,7 @@ export function Withdrawal({ context, search }: { context: WithdrawalReadContext
           <List current={current} />
         )}
         {listing && (
-          <p>
+          <p className="money-withdraw-links">
             <a className="text-link" href="/uc/withdraw/approvals">
               {approvalCopy.t('title')} ↗
             </a>{' '}

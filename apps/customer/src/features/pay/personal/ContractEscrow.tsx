@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { decodeEventLog, parseAbi } from 'viem';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Radio } from '@intafaced/ui/lit';
 import type { ProtocolEscrowBuildInput, ProtocolEscrowDeal } from '@intafaced/contracts/protocol-escrow';
 import { useResource } from '../../../shared/resource';
 import { useApi } from '../../session';
@@ -36,9 +36,12 @@ export function useContractEscrowChoice(pay: PersonalPayApi, offer: Offer, buyer
   const { t } = contractEscrowCopy.useCopy();
   const wallet = useWallet();
   const escrow = useResource((signal) => pay.contractEscrow(offer.asset, signal), `pay:contract-escrow:${offer.asset}`);
-  const [kind, setKind] = useState<'ledger' | 'contract'>('ledger');
+  const [picked, setKind] = useState<'ledger' | 'contract' | null>(null);
   const status = escrow.resource;
   const terms: ContractEscrowOffer | null = status.status === 'ready' ? status.data : null;
+  // With the custody switch off the ledger escrow is offered nowhere (`p2p.ledger_escrow_off`): it stays shown, switched
+  // off with its reason, and the contract is the escrow.
+  const ledgerOff = terms !== null && !terms.ledgerEscrow.available;
   const address = wallet.status === 'connected' && wallet.guard?.ok ? wallet.address : null;
   const blocked = !buyerTakes
     ? t('escrowContractBuyerOnly')
@@ -49,9 +52,11 @@ export function useContractEscrowChoice(pay: PersonalPayApi, offer: Offer, buyer
         : terms && !terms.available
           ? t('escrowContractUnavailable', { reason: terms.reason ?? terms.blocker ?? '' })
           : null;
+  // Until the buyer picks, the ledger escrow is the default, or the contract where the ledger escrow is off.
+  const kind = picked ?? (ledgerOff && !blocked ? 'contract' : 'ledger');
   // The order is placed with the contract only while it is chosen, offered and a wallet on the right network is connected.
   const choice: EscrowChoice = kind === 'contract' && !blocked && address ? { kind: 'contract', buyerWallet: address } : { kind: 'ledger' };
-  return { wallet, kind, setKind, terms, address, blocked, choice };
+  return { wallet, kind, setKind, terms, address, blocked, ledgerOff, choice };
 }
 
 export type ContractEscrowChoiceState = ReturnType<typeof useContractEscrowChoice>;
@@ -59,26 +64,23 @@ export type ContractEscrowChoiceState = ReturnType<typeof useContractEscrowChoic
 /** The order form's escrow choice: the ledger, or the contract paying the wallet the buyer connects here. */
 export function ContractEscrowChoice({ state }: { state: ContractEscrowChoiceState }) {
   const { t } = contractEscrowCopy.useCopy();
-  const { wallet, kind, setKind, terms, address, blocked } = state;
+  const { wallet, kind, setKind, terms, address, blocked, ledgerOff } = state;
   const network = terms?.network?.label ?? '';
   return (
     <fieldset className="lt-field" data-testid="take-escrow-type">
       <legend>{t('escrowType')}</legend>
       <p className="lt-hint">{t('escrowChosenAtOrder')}</p>
-      <label>
-        <input type="radio" name="escrow-type" checked={kind === 'ledger'} onChange={() => setKind('ledger')} />{' '}
+      <Radio name="escrow-type" checked={kind === 'ledger' && !ledgerOff} disabled={ledgerOff} onSelect={() => setKind('ledger')}>
         <span>{t('escrowLedger')}</span> <small className="lt-hint">{t('escrowLedgerHint')}</small>
-      </label>
-      <label>
-        <input
-          type="radio"
-          name="escrow-type"
-          checked={kind === 'contract'}
-          disabled={blocked !== null}
-          onChange={() => setKind('contract')}
-        />{' '}
+      </Radio>
+      {ledgerOff ? (
+        <small className="lt-hint" data-testid="take-escrow-ledger-blocker" role="note">
+          {t('escrowLedgerOff')}
+        </small>
+      ) : null}
+      <Radio name="escrow-type" checked={kind === 'contract'} disabled={blocked !== null} onSelect={() => setKind('contract')}>
         <span>{t('escrowContract')}</span> <small className="lt-hint">{network ? t('escrowContractHint', { network }) : null}</small>
-      </label>
+      </Radio>
       {blocked ? (
         <small className="lt-hint" data-testid="take-escrow-contract-blocker" role="note">
           {blocked}

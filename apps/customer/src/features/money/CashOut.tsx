@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { decimalSchema, parseAmount } from '../../shared/money';
 import { Button, Failure, Field, Loading } from '../../shared/ui';
+import { Select } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { cashOutCopy } from './cash-out-copy';
 import { date, funds, useBankRecord } from './components';
@@ -384,16 +385,13 @@ export function CashOut() {
           </div>
         ) : (
           <div className="lt-stack">
-            <label className="lt-field" htmlFor={assetField}>
-              <span>{t('asset')}</span>
-              <select id={assetField} value={asset} onChange={(event) => setAssetId(event.target.value)}>
-                {assets.map((id) => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label={t('asset')}
+              id={assetField}
+              value={asset}
+              onChange={setAssetId}
+              options={assets.map((id) => ({ value: id, label: id }))}
+            />
             <Field
               label={t('amount')}
               inputMode="decimal"
@@ -401,16 +399,13 @@ export function CashOut() {
               onChange={(event) => setAmount(event.target.value)}
               error={amountBad ? t('amountBad') : undefined}
             />
-            <label className="lt-field" htmlFor={accountField}>
-              <span>{t('account')}</span>
-              <select id={accountField} value={account} onChange={(event) => setAccountId(event.target.value)}>
-                {accounts.map((row) => (
-                  <option key={row.accountId} value={row.accountId}>
-                    {row.label} ({row.ibanMasked})
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label={t('account')}
+              id={accountField}
+              value={account}
+              onChange={setAccountId}
+              options={accounts.map((row) => ({ value: row.accountId, label: `${row.label} (${row.ibanMasked})` }))}
+            />
             <div className="lt-actions">
               <Button onClick={see}>{t('see')}</Button>
             </div>

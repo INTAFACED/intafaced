@@ -2,6 +2,11 @@
 //  - /api/v1/markets, /tickers, /ticker/<symbol>, /account/balance        (data layer)
 //  - /api/v1/orders/preview, /orders, /orders/open, /orders/closed         (trade client)
 //  - /api/trade/trpc/convert.quote (GET), convert.accept (POST), convert.list (GET)   (tool client)
+//  - /api/v1/venue/market-states, /venue/tickers: the user-venue door, off (its real answer: a typed 404)
+//  - /api/v1/venue/status: the door off, `{ enabled: false }`, so Convert draws our own book's card
+//  - /api/trade/trpc/convert.pairs: every asset of the open markets, no per-conversion limit set, not paused
+//  - /api/trade/trpc/otc.deskStatus, otc.convertBounds: the quote desk unpublished (svc-trade's own answer with its owner values blank)
+//  - /api/identity/trpc/me (email proved), kyc.status (basic), /api/bank/trpc/business.list (none)
 // The mock keeps a small world (balances) that an accepted order or conversion really changes, so the balance the
 // screen shows after "Done" is what the mock now holds. Overrides replace one answer: a JSON body, a function of the
 // request, 'error' (500), 'hang' (held until release()), or { status, json, headers }. `oldServer: true` makes convert.quote
@@ -23,6 +28,47 @@ import {
   mul,
 } from './trade.fixtures.mjs';
 
+/** The user-venue door's answer while it is off, as svc-trade sends it. */
+const VENUE_OFF = {
+  status: 404,
+  json: { code: 'NotFound', message: 'the user-venue door is off', intafacedCode: 'trade.user_venue_off' },
+};
+/** The quote desk with its owner values blank: svc-trade's own answer (services/svc-trade/src/wire-replay.golden/otc.json). */
+const DESK_LAW_UNSET = 'OTC quotes are not available yet: the spread, minimum stake, and counterparty are not set.';
+const DESK_UNPUBLISHED = {
+  published: false,
+  statusLine: 'published=0 residual=otc_desk_law_unset',
+  residual: DESK_LAW_UNSET,
+  assets: null,
+  minTier: null,
+  makerRouting: {
+    published: false,
+    socket: 'socket.otc-maker-routing',
+    residual: 'Sending this OTC trade to an outside maker is not available yet. Only the platform can be the counterparty.',
+  },
+  midFeed: {
+    wiring: 'flag_off',
+    published: false,
+    socket: 'socket.otc-mid-feed',
+    residual: 'A live OTC reference price is not available yet. The desk will not guess a price.',
+    bootMapAllowed: true,
+    liveObservationFeed: false,
+  },
+  residuals: {
+    deskLaw: DESK_LAW_UNSET,
+    assets: DESK_LAW_UNSET,
+    minTier: DESK_LAW_UNSET,
+    makerRouting: 'Sending this OTC trade to an outside maker is not available yet. Only the platform can be the counterparty.',
+    midFeed: 'A live OTC reference price is not available yet. The desk will not guess a price.',
+  },
+};
+/** Who the harness signs in as (harness/main.tsx). */
+const HARNESS_USER = '00000000-0000-4000-8000-000000000001';
+/** A browser's console line for an answer the mock gave on purpose: the venue door's typed 404 while it is off. */
+export const doorOff = (message) =>
+  message.text().startsWith('Failed to load resource: the server responded with a status of 404') &&
+  /\/api\/v1\/venue\/(market-states|tickers)$/.test(new URL(message.location().url).pathname);
+
 export async function mock(page, overrides = {}) {
   const world = { balances: startingBalances(), quotes: new Map(), orders: [], trades: [], fills: new Map(), counter: 0 };
   const calls = [];
@@ -38,6 +84,20 @@ export async function mock(page, overrides = {}) {
   const trpc = (data) => ({ result: { data } });
 
   const defaults = {
+    venueMarketStates: VENUE_OFF,
+    venueTickers: VENUE_OFF,
+    me: () => trpc({ userId: HARNESS_USER, handle: 'harness_me', emailVerified: true }),
+    kycStatus: () => trpc({ tier: 'basic', records: [] }),
+    businesses: () => trpc([]),
+    venueStatus: () => ({ enabled: false }),
+    convertPairs: () =>
+      trpc({
+        assets: [...new Set(markets.flatMap((market) => [market.base, market.quote]))].map((asset) => ({ asset, maxPerConvert: null })),
+        restricted: [],
+        paused: false,
+      }),
+    deskStatus: () => trpc(DESK_UNPUBLISHED),
+    convertBounds: () => trpc({ convert: null, oneClickBuy: null }),
     markets: () => markets,
     tickers: () => tickers(),
     ticker: ({ symbol }) => wireTicker(symbol),
@@ -141,6 +201,15 @@ export async function mock(page, overrides = {}) {
     else if (path === '/api/v1/orders' && method === 'POST') name = 'place';
     else if (path === '/api/v1/orders/open' || path === '/api/v1/orders/closed') name = 'orders';
     else if (path === '/api/v1/account/trades') name = 'trades';
+    else if (path === '/api/v1/venue/market-states') name = 'venueMarketStates';
+    else if (path === '/api/v1/venue/tickers') name = 'venueTickers';
+    else if (path === '/api/identity/trpc/me') name = 'me';
+    else if (path === '/api/identity/trpc/kyc.status') name = 'kycStatus';
+    else if (path === '/api/bank/trpc/business.list') name = 'businesses';
+    else if (path === '/api/v1/venue/status') name = 'venueStatus';
+    else if (path === '/api/trade/trpc/convert.pairs') name = 'convertPairs';
+    else if (path === '/api/trade/trpc/otc.deskStatus') name = 'deskStatus';
+    else if (path === '/api/trade/trpc/otc.convertBounds') name = 'convertBounds';
     else if (path.endsWith('/convert.quote')) {
       name = 'quote';
       request.input = JSON.parse(url.searchParams.get('input') ?? 'null');

@@ -15,6 +15,8 @@ const world = vi.hoisted(() => ({
   mutate: [] as unknown[],
   asked: [] as Array<{ kind: string; procedure: string; input: unknown }>,
   assertions: 0,
+  // The usage panel's answer, when a test holds it back (otherwise: no calls counted yet).
+  usage: null as Promise<unknown> | null,
 }));
 const api = {
   query: (_service: string, procedure: string, input: unknown) => {
@@ -33,9 +35,9 @@ const api = {
     world.asked.push({ kind: 'mutate', procedure, input });
     return Promise.resolve(world.mutate.shift());
   },
-  // A developer key door's record: answered as the query or mutation it is, by its path.
+  // An identity record: answered as the query or mutation it is, by its path; the API version panel's read has its own answer.
   call: (record: { name: string; path: string; kind: 'query' | 'mutation' }, input: unknown) => {
-    if (record.path.startsWith('developerKeys.'))
+    if (!record.path.startsWith('developer.apiVersion.'))
       return record.kind === 'query' ? api.query('identity', record.path, input) : api.mutate('identity', record.path, input);
     // The API version panel's read (J-developer-16 #5): no account default yet.
     world.asked.push({ kind: 'call', procedure: record.name, input: undefined });
@@ -43,6 +45,7 @@ const api = {
   },
   // The usage panel's read of the edge (J-developer-06 #3): no calls counted yet for this key.
   plain: (_module: string, path: string) => {
+    if (world.usage) return world.usage;
     const keyId = /keys\/([^/]+)\/usage/.exec(path)?.[1] ?? '';
     return Promise.resolve({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:00.000Z', keyId } });
   },
@@ -55,6 +58,7 @@ vi.mock('../session/webauthn', () => ({
   },
 }));
 
+import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeys } from './ApiKeys';
 import { ApiKeyDetail, keyIdFromPath } from './ApiKeyDetail';
 import { apiKeysCopy } from './api-keys-copy';
@@ -120,10 +124,15 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   // No key has asked for its own rotation unless a test says so.
-  world.queries = { 'developerKeys.rotationRequest': [{ ok: true, data: { request: null } }] };
+  world.queries = {
+    'developerKeys.rotationRequest': [{ ok: true, data: { request: null } }],
+    // The account holds a passkey unless a test says otherwise (only such an account may hold a key).
+    'webauthn.list': [{ ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] }],
+  };
   world.mutate = [];
   world.asked = [];
   world.assertions = 0;
+  world.usage = null;
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -267,6 +276,82 @@ describe('the key list', () => {
   });
 });
 
+describe('an account that can hold no more keys', () => {
+  const described = (el: Element) => host.querySelector(`#${el.getAttribute('aria-describedby')}`)?.textContent;
+  const listed = (limit: number | null, used: number) => ({ ok: true, data: { keys: [], cap: { limit, live: used } } });
+  const form = async (limit: number | null, used: number) => {
+    world.queries['developerKeys.list'] = [listed(limit, used)];
+    world.queries['developerKeys.scopes'] = [{ ok: true, data: { scopes: [] } }];
+    world.queries['subAccounts.list'] = [{ ok: true, data: [] }];
+    await render(<ApiKeyCreate />);
+    await settleUntil(() => buttons(/^Create key$/).length > 0);
+    return [...buttons(/^Create key$/), ...buttons(/^Create with a passkey$/)];
+  };
+
+  it.each([
+    [null, 0, 'The number of keys an account may hold is not set, so new keys are refused.'],
+    [3, 3, 'This account holds as many keys as it may. Revoke one to make another.'],
+  ])('cap %s with %s in use: the list and the form hold Create back with the reason', async (limit, used, reason) => {
+    world.queries['developerKeys.list'] = [listed(limit, used)];
+    await render(<ApiKeys />);
+    await settleUntil(shows(reason));
+    expect(host.querySelector('a[href="/uc/safe/api-keys/new"]')).toBeNull();
+    const [create] = buttons(/^Create a key$/);
+    expect(create!.disabled).toBe(true);
+    expect(described(create!)).toContain(reason);
+    act(() => root?.unmount());
+
+    const submits = await form(limit, used);
+    expect(submits.map((b) => [b.disabled, described(b)])).toEqual([
+      [true, reason],
+      [true, reason],
+    ]);
+  });
+
+  it('offers Create while there is room', async () => {
+    world.queries['developerKeys.list'] = [listed(3, 2)];
+    await render(<ApiKeys />);
+    await settleUntil(shows('2 of 3'));
+    expect(host.querySelector('a[href="/uc/safe/api-keys/new"]')).not.toBeNull();
+    act(() => root?.unmount());
+    expect((await form(3, 2)).map((b) => b.disabled)).toEqual([false, false]);
+  });
+});
+
+describe('an account with no passkey (#13336)', () => {
+  const form = async (passkeys: unknown) => {
+    world.queries['developerKeys.list'] = [list([])];
+    world.queries['developerKeys.scopes'] = [{ ok: true, data: { scopes: [] } }];
+    world.queries['subAccounts.list'] = [{ ok: true, data: [] }];
+    world.queries['webauthn.list'] = [passkeys];
+    await render(<ApiKeyCreate />);
+    await settleUntil(() => buttons(/^Create key$/).length > 0);
+  };
+  const notice =
+    'This account has no passkey yet. Only an account with a passkey can hold API keys, so add one on Security before you make a key.';
+
+  it('is told before filling the form that a key needs a passkey, with the way to Security', async () => {
+    await form({ ok: true, data: [] });
+    const said = host.querySelector('[data-testid="api-keys__needs-passkey"]');
+    expect(said?.getAttribute('role')).toBe('status');
+    expect(said?.textContent).toContain(notice);
+    expect(said?.querySelector('a')?.getAttribute('href')).toBe('/uc/safe');
+    expect(said?.querySelector('a')?.textContent).toBe('Add a passkey on Security');
+    // The notice comes before the first field a trader fills.
+    const name = host.querySelector('input[name="name"]')!;
+    expect(said!.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says nothing when the account holds a passkey, or when its passkeys could not be read', async () => {
+    await form({ ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] });
+    expect(host.textContent).not.toContain(notice);
+    act(() => root?.unmount());
+    await form({ ok: false, reason: 'unavailable', code: 'unavailable', message: 'down' });
+    expect(host.textContent).not.toContain(notice);
+    expect(buttons(/^Create key$/)).toHaveLength(1);
+  });
+});
+
 describe('the key detail', () => {
   it('reads the key id from the path only when it is one', () => {
     expect(keyIdFromPath(`/uc/safe/api-keys/${KEY.toUpperCase()}`)).toBe(KEY);
@@ -275,15 +360,55 @@ describe('the key detail', () => {
   });
 
   it('shows the end date as its last day, idle expiry not set, and the IP policy', async () => {
-    world.queries['developerKeys.get'] = [detail({ ...live, expiresAt: '2026-11-29T00:00:00.000Z' })];
+    world.queries['developerKeys.get'] = [detail({ ...live, expiresAt: '2099-01-01T00:00:00.000Z' })];
     await render(<ApiKeyDetail keyId={KEY} />);
     const region = host.querySelector('section[aria-label="Key detail"]')!;
-    expect(region.textContent).toContain('Works through 2026-11-28 (UTC)');
+    expect(region.textContent).toContain('Works through 2098-12-31 (UTC)');
     expect(region.textContent).toMatch(/Idle expiry\s*not set/);
     expect(region.textContent).toContain('IP policy');
     expect(region.textContent).toContain('Only from 203.0.113.7');
     expect(region.textContent).toContain('An empty address list refuses every call.');
     expect(world.asked[0]).toEqual({ kind: 'query', procedure: 'developerKeys.get', input: { keyId: KEY } });
+  });
+
+  describe('on a fixed clock', () => {
+    // Only Date is faked: the settle loop's setTimeout stays real, and no test here waits with settleUntil, whose
+    // five-second limit reads Date.now() and would never pass on a frozen clock.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-30T12:00:00.000Z'));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    const expiryOf = async (expiresAt: string) => {
+      world.queries['developerKeys.get'] = [detail({ ...live, expiresAt })];
+      await render(<ApiKeyDetail keyId={KEY} />);
+      const region = host.querySelector('section[aria-label="Key detail"]')!;
+      return {
+        expiry: host.querySelector('[data-testid="api-keys__expiry"]')!.textContent,
+        state: /State\s*(Active|Ended|Revoked)/.exec(region.textContent ?? '')?.[1],
+      };
+    };
+
+    it('a key whose end has passed reads Ended with its last day, and its state is Ended', async () => {
+      expect(await expiryOf('2026-11-30T00:00:00.000Z')).toEqual({
+        expiry: 'Ended. Its last day was 2026-11-29 (UTC).',
+        state: 'Ended',
+      });
+    });
+
+    it('a key that ends at this very instant has already ended', async () => {
+      expect(await expiryOf('2026-11-30T12:00:00.000Z')).toEqual({
+        expiry: 'Ended. Its last day was 2026-11-30 (UTC).',
+        state: 'Ended',
+      });
+    });
+
+    it('a key that ends later still works through its last day, and its state is Active', async () => {
+      const { expiry, state } = await expiryOf('2026-12-01T00:00:00.000Z');
+      expect(expiry).toMatch(/^Works through 2026-11-30 \(UTC\)\. It stops at .+\.$/);
+      expect(state).toBe('Active');
+    });
   });
 
   it('an empty address list says the key refuses every call when the list is required, and any address when not', async () => {
@@ -316,18 +441,18 @@ describe('the key detail', () => {
     world.queries['developerKeys.get'] = [detail(live)];
     world.mutate = [
       { ok: false, reason: 'refused', status: 412, code: 'auth.step_up_required', message: 'confirm' },
-      { ok: true, data: { record: { ...live, expiresAt: '2026-12-02T00:00:00.000Z' } } },
+      { ok: true, data: { record: { ...live, expiresAt: '2099-01-02T00:00:00.000Z' } } },
     ];
     await render(<ApiKeyDetail keyId={KEY} />);
-    host.querySelector<HTMLInputElement>('input[name="expiry"]')!.value = '2026-12-01';
+    host.querySelector<HTMLInputElement>('input[name="expiry"]')!.value = '2099-01-01';
     await act(async () => host.querySelector<HTMLFormElement>('form')!.requestSubmit());
     await settleUntil(shows('A later end date needs a passkey.'));
-    expect(world.asked.filter((a) => a.kind === 'mutate')[0]!.input).toEqual({ keyId: KEY, expiresAt: '2026-12-02T00:00:00.000Z' });
+    expect(world.asked.filter((a) => a.kind === 'mutate')[0]!.input).toEqual({ keyId: KEY, expiresAt: '2099-01-02T00:00:00.000Z' });
     await act(async () => buttons(/Save with a passkey/)[0]!.click());
     await settleUntil(shows('The end date is saved.'));
     expect(world.assertions).toBe(1);
     expect(world.asked.filter((a) => a.kind === 'mutate')[1]!.input).toMatchObject({ factorProof: { webauthn: { id: 'cred' } } });
-    expect(host.textContent).toContain('Works through 2026-12-01 (UTC)');
+    expect(host.textContent).toContain('Works through 2099-01-01 (UTC)');
   });
 
   it("shows a key's own rotation request and approves it with a passkey, sending only the request id", async () => {
@@ -349,6 +474,33 @@ describe('the key detail', () => {
       input: { requestId, factorProof: { webauthn: { id: 'cred' } } },
     });
     expect(world.asked).toContainEqual({ kind: 'query', procedure: 'developerKeys.rotationRequest', input: { keyId: KEY } });
+  });
+
+  it('nothing that loads after the key moves its Rotate button: the rotation request and usage arrive below it (#13486)', async () => {
+    const requestId = '2d8e4f3a-5b6c-4d7e-8f9a-0b1c2d3e4f5a';
+    let answerRequest!: (value: unknown) => void;
+    let answerUsage!: (value: unknown) => void;
+    world.queries['developerKeys.get'] = [detail(live)];
+    world.queries['developerKeys.rotationRequest'] = [new Promise((resolve) => (answerRequest = resolve))];
+    world.usage = new Promise((resolve) => (answerUsage = resolve));
+    await render(<ApiKeyDetail keyId={KEY} />);
+    const rotate = buttons(/^Rotate$/)[0]!;
+    expect(rotate).toBeDefined();
+    // Everything drawn before the button in the page, as it stands while the other reads are still out.
+    const above = () =>
+      [...host.querySelectorAll('*')]
+        .filter((el) => !el.contains(rotate) && el.compareDocumentPosition(rotate) & Node.DOCUMENT_POSITION_FOLLOWING)
+        .map((el) => el.outerHTML)
+        .join('');
+    const before = above();
+    await act(async () => {
+      answerRequest({ ok: true, data: { request: { requestId, keyId: KEY, overlapSeconds: 0, createdAt: '2026-11-07T10:00:00.000Z' } } });
+      answerUsage({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:00.000Z', keyId: KEY } });
+    });
+    await settleUntil(shows('Rotation request'));
+    expect(host.textContent).toContain('Rotation request');
+    expect(buttons(/^Rotate$/)[0]).toBe(rotate);
+    expect(above()).toBe(before);
   });
 
   it('asks for a day before sending anything', async () => {

@@ -12,6 +12,7 @@ import { explorerCopy, type ExplorerTranslate } from './copy';
 import { nativeAmount } from './decode';
 import { createExplorerApi, type ExplorerAddressInternalPage } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * The live parts of an address page (D-explorer-03): its kind and balance, the tokens it holds, the value moved to or
@@ -207,7 +208,7 @@ export function AddressInternal({ address }: { address: string }) {
   );
   const headers = [t('hdrHash'), t('hdrBlock'), t('hdrTime'), t('hdrKind'), t('hdrFrom'), t('hdrTo'), t('hdrMove')];
   const { resource } = internal;
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
   const kindWords = { call: t('moveCall'), create: t('moveCreate'), selfdestruct: t('moveSelfdestruct') } as const;
   let body: ReactNode;
   if (chain.status === 'failed')
@@ -353,11 +354,15 @@ export function PastBalance({ address }: { address: string }) {
       result = t('pastBalanceAt', {
         amount: nativeAmount(resource.data.balance),
         height: String(resource.data.height),
-        time: new Date(resource.data.timestamp * 1000).toLocaleString(renderedLocale, {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-          timeZone: 'UTC',
-        }),
+        time: localeDateTime(
+          new Date(resource.data.timestamp * 1000),
+          {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+            timeZone: 'UTC',
+          },
+          renderedLocale,
+        ),
       });
     else if (resource.data) {
       const { after, earliestHeight, latestHeight } = resource.data;

@@ -15,11 +15,11 @@
  *   node tooling/scripts/local-test-gates.mjs withdraw-limit <tier> <asset> unset|test  clear one TEST withdrawal limit, or put it back
  *   node tooling/scripts/local-test-gates.mjs withdraw-fee <network> unset|test  clear one TEST network's withdrawal fee, or put it back
  *   node tooling/scripts/local-test-gates.mjs withdraw-terms  publish TEST withdrawal limits, the fee quote policy, the network rules and the custody policy in svc-pay, and list the TEST fraud address in svc-bank
+ *   node tooling/scripts/local-test-gates.mjs options    list the TEST paper options again, publish their lifecycles
  *   node tooling/scripts/local-test-gates.mjs futures    list the TEST perpetual, publish TEST derivatives terms and quiz
  *   node tooling/scripts/local-test-gates.mjs halt <SYMBOL>    halt one book in matching (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs engine-drop <SYMBOL> <orderId>   LOCAL TEST fault: one resting order leaves the book and its cancel is lost (restarts trade; trade keeps its hold)
  *   node tooling/scripts/local-test-gates.mjs trade-audit --kind <k> --account <userId>   svc-trade operator audit rows, as one JSON line
- *   node tooling/scripts/local-test-gates.mjs adapter-status   read-only: svc-fix's and svc-ws's own status, read from each adapter, as one JSON line
  *   node tooling/scripts/local-test-gates.mjs resume <SYMBOL>  resume a halted book (two-person approval)
  *   node tooling/scripts/local-test-gates.mjs posting-freeze on|off   the platform posting freeze in svc-ledger (two founders)
  *   node tooling/scripts/local-test-gates.mjs posting-freeze lift-leaked   lift a LOCAL TEST freeze a journey left on
@@ -340,6 +340,12 @@ export function openableMarkets(markets) {
   );
 }
 
+/** Markets that get a TEST lifecycle publication: every openable book, and the paper options, which have no book. */
+export function lifecycleMarkets(markets) {
+  const open = new Set(openableMarkets(markets));
+  return markets.filter((m) => open.has(m) || (m.option === true && m.paper === true && m.active));
+}
+
 /** Accounts that still need a `full` record: `have` maps userId -> Set of approved tiers. */
 export function needsFullTier(users, approved) {
   return users.filter((u) => !(approved.get(u.id) ?? new Set()).has('full') && !(approved.get(u.id) ?? new Set()).has('institutional'));
@@ -462,6 +468,23 @@ export function listAccountsAndTiers(secrets) {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Read-only: the support requests (svc-support's tickets) the named accounts opened, oldest first, each subject and body
+ * on one line (the first 500 characters). The beta's reporter files an issue per request (tooling/beta/beta-reports.mjs).
+ */
+export function listSupportRequests(secrets, userIds) {
+  const ids = userIds.filter((id) => UUID_RE.test(id));
+  if (ids.length === 0) return [];
+  const oneLine = (col, n) => `regexp_replace(left(${col}, ${n}), '\\s+', ' ', 'g')`;
+  return psqlRead(
+    secrets,
+    'svc_support',
+    `SELECT id::text, user_id, category, status, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+            ${oneLine('subject', 200)}, ${oneLine('body', 500)}
+       FROM support.tickets WHERE user_id IN (${ids.map((id) => `'${id}'`).join(', ')}) ORDER BY created_at, id`,
+  ).map(([id, userId, category, status, at, subject, body]) => ({ id, userId, category, status, at, subject, body }));
+}
+
 /** Read-only: each named account's newest live session (not revoked, not expired), as a Map userId -> sessionId. */
 export function liveSessions(secrets, userIds) {
   const ids = userIds.filter((id) => UUID_RE.test(id));
@@ -474,6 +497,25 @@ export function liveSessions(secrets, userIds) {
        ORDER BY user_id, created_at DESC, id`,
   );
   return new Map(rows.map(([userId, sessionId]) => [userId, sessionId]));
+}
+
+/**
+ * Ends every live session of the named accounts (the beta's `revoke`, #12398), the way svc-identity ends them on a
+ * compromise (account/compromise.ts): `revoked = true`, which Edge reads on every call. Only `@local-test.invalid`
+ * accounts. Returns how many sessions it ended.
+ */
+export function endSessions(secrets, userIds) {
+  const ids = userIds.filter((id) => UUID_RE.test(id));
+  if (ids.length === 0) return 0;
+  const rows = psqlRead(
+    secrets,
+    'svc_identity',
+    `UPDATE identity.sessions SET revoked = true
+      WHERE revoked = false AND user_id IN (${ids.map((id) => `'${id}'`).join(', ')})
+        AND user_id IN (SELECT id FROM identity.users WHERE email LIKE '%@local-test.invalid')
+      RETURNING id::text`,
+  );
+  return rows.filter((row) => row.length === 1 && UUID_RE.test(row[0])).length;
 }
 
 /**
@@ -1107,7 +1149,7 @@ export async function listMarkets(ctx) {
 }
 
 export async function publishLifecycles(ctx) {
-  const markets = openableMarkets(await listMarkets(ctx));
+  const markets = lifecycleMarkets(await listMarkets(ctx));
   const out = [];
   for (const m of markets) {
     const latest = await signedTrade(ctx, 'GET', `/internal/market-lifecycle/${encodeURIComponent(m.id)}`);
@@ -1365,32 +1407,6 @@ export async function tradeAudit(ctx, { kind, account }) {
 
 /** The one line `trade-audit` prints its rows on; every other line it prints is the stack's own log. */
 export const TRADE_AUDIT_LINE = 'TRADE_AUDIT_JSON ';
-
-/**
- * The protocol adapters' own status, read straight from each adapter (not through the edge or the console), signed as
- * svc-edge with this stack's read keys: svc-fix's FIX sessions and CompID map, and svc-ws's SBE consumers
- * (J-cex-spot-20 #3). A read only.
- */
-export async function adapterStatus(ctx) {
-  const read = async (service, url, secret) => {
-    const res = await fetch(url, {
-      redirect: 'error',
-      headers: ctx.contracts.serviceAuthHeadersForBody('svc-edge', secret, ''),
-      signal: AbortSignal.timeout(15_000),
-    });
-    const body = await res.json().catch(() => null);
-    if (res.status !== 200 || !body) throw new Error(`${service} status answered ${res.status}: ${JSON.stringify(body).slice(0, 300)}`);
-    return body;
-  };
-  const [fix, sbe] = await Promise.all([
-    read('svc-fix', `${ctx.url('fix')}/internal/status`, ctx.secrets.fixStatusRead),
-    read('svc-ws', `${ctx.url('ws')}/internal/sbe/consumers`, ctx.secrets.wsStatusRead),
-  ]);
-  return { fix, sbe };
-}
-
-/** The one line `adapter-status` prints the adapters' status on. */
-export const ADAPTER_STATUS_LINE = 'ADAPTER_STATUS_JSON ';
 
 // ── The platform posting freeze (svc-ledger, two founders) ─────────────────
 
@@ -2711,6 +2727,27 @@ export async function seedSpotTestListings(ctx) {
   }
 }
 
+/** List the TEST paper option contracts (`TEST_OPTION_LISTINGS`) and the one TEST live contract once each, through the repo's own seed tool. */
+export async function seedOptionTestListings(ctx) {
+  const { createRequire } = await import('node:module');
+  const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
+  const { TEST_OPTION_LISTINGS, localTestDatabaseUrl, insertOptionTestListing, insertLiveOptionTestListing } =
+    await import('./seed-options-test-listing.mjs');
+  const databaseUrl = localTestDatabaseUrl(localDbUrl(ctx));
+  assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
+  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+  try {
+    for (const listing of TEST_OPTION_LISTINGS) {
+      const row = await insertOptionTestListing(sql, listing);
+      ctx.log(`TEST paper option ${row.symbol} listed as ${row.id} (${MARKERS.label})`);
+    }
+    const live = await insertLiveOptionTestListing(sql);
+    ctx.log(`TEST live option ${live.symbol} listed as ${live.id}, its orders refused (${MARKERS.label})`);
+  } finally {
+    await sql.end();
+  }
+}
+
 /** Publish the TEST business verification requirements (`TEST_KYB_ENTITY_TYPES`) and upload rules once, as svc-pay's own role. */
 export async function seedPayKybRequirements(ctx) {
   const { createRequire } = await import('node:module');
@@ -3031,14 +3068,14 @@ export async function approvePending(ctx, sessions = null, { userIds = null } = 
         token,
       );
       const ok = data(res)?.status === 'approved';
-      out.push({ handle: who, recordId: r.id, tier: r.tier, ok, why: ok ? 'approved' : refusalText(res) });
+      out.push({ handle: who, userId: r.userId, recordId: r.id, tier: r.tier, ok, why: ok ? 'approved' : refusalText(res) });
       ctx.log(
         ok
           ? `verify ${who}: ${r.tier} approved by ${pair.a.op.handle}, confirmed by ${pair.b.op.handle} (${MARKERS.label}); record ${r.id}`
           : `verify ${who}: REFUSED ${refusalText(res)}`,
       );
     } catch (err) {
-      out.push({ handle: who, recordId: r.id, tier: r.tier, ok: false, why: String(err.message ?? err) });
+      out.push({ handle: who, userId: r.userId, recordId: r.id, tier: r.tier, ok: false, why: String(err.message ?? err) });
       ctx.log(`verify ${who}: FAILED ${String(err.message ?? err).slice(0, 300)}`);
     }
   }
@@ -3488,7 +3525,7 @@ export async function scopedConsoleSession(ctx, without) {
 
 /** The CLI's help: every command and its arguments, printed for one this script does not know. */
 export function gatesUsage() {
-  return 'usage: local-test-gates.mjs apply | operators | lifecycle | open | terms | assets | deposit-terms | withdrawal-limits | withdraw-terms | withdraw-limit <tier> <assetId> unset|test | withdraw-fee <networkId> unset|test | futures | limits | charts | chart-class <SYMBOL> <dataClass> | chart-count <key> <n> | risk <SYMBOL> k=v... | p2p | verify | kyc-reject <handle> <reasonCode> | kyc-capability-off <handle> <capability> <reasonCode> | trading-restrict <handle> restrict [<reasonCode>] | restore | account-close <handle> final <reasonCode> | halt <SYMBOL> | resume <SYMBOL> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
+  return 'usage: local-test-gates.mjs apply | operators | lifecycle | open | terms | assets | deposit-terms | withdrawal-limits | withdraw-terms | withdraw-limit <tier> <assetId> unset|test | withdraw-fee <networkId> unset|test | options | futures | limits | charts | chart-class <SYMBOL> <dataClass> | chart-count <key> <n> | risk <SYMBOL> k=v... | p2p | verify | kyc-reject <handle> <reasonCode> | kyc-capability-off <handle> <capability> <reasonCode> | trading-restrict <handle> restrict [<reasonCode>] | restore | account-close <handle> final <reasonCode> | halt <SYMBOL> | resume <SYMBOL> | posting-freeze on|off | age <handle> <seconds> | scoped-session --without <scope> | status';
 }
 
 async function main() {
@@ -3567,10 +3604,14 @@ async function main() {
     } else if (cmd === 'futures') {
       await seedFuturesListing(ctx);
       await publishFuturesTerms(ctx);
+    } else if (cmd === 'options') {
+      await seedOptionTestListings(ctx);
+      await publishLifecycles(ctx);
     } else if (cmd === 'apply') {
       // The TEST perpetual and TEST spot markets are listed first, so the lifecycle, book and limit steps below include it.
       await seedFuturesListing(ctx);
       await seedSpotTestListings(ctx);
+      await seedOptionTestListings(ctx);
       await seedPayKybRequirements(ctx);
       await publishFuturesTerms(ctx);
       for (const r of await publishLifecycles(ctx)) say(`  lifecycle ${r.symbol.padEnd(10)} ${r.status}`);
@@ -3649,8 +3690,6 @@ async function main() {
       const account = flag('--account');
       if (!kind || !account) die('usage: local-test-gates.mjs trade-audit --kind <kind> --account <userId>', 2);
       say(`${TRADE_AUDIT_LINE}${JSON.stringify(await tradeAudit(ctx, { kind, account }))}`);
-    } else if (cmd === 'adapter-status') {
-      say(`${ADAPTER_STATUS_LINE}${JSON.stringify(await adapterStatus(ctx))}`);
     } else if (cmd === 'posting-freeze') {
       // lift-leaked: the journey harness's guard lifts a LOCAL TEST freeze a journey left on (journey-freeze-guard.mjs).
       const r =

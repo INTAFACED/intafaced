@@ -6,6 +6,7 @@ import { MemoryCopyFollowStore } from './follow-store.js';
 import { UNPUBLISHED_COPY_FEE_SHARE_LAW, type CopyFeeShareLaw, type CopyJurisdictionLaw } from './fee-share-law.js';
 import { CopyError } from './errors.js';
 import type { CopiedPosition } from './copied-positions.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 
 const FOLLOWER = '00000000-0000-4000-8000-000000000001';
 const LEADER = '00000000-0000-4000-8000-000000000002';
@@ -25,7 +26,7 @@ const publishedJur: CopyJurisdictionLaw = {
   allowedRegions: ['SG'],
 };
 
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 function lookupFillFee(feeAmount: string): LookupFollowerFillFeePort {
   return async (fillId) => ({
@@ -490,7 +491,7 @@ describe('CopyService', () => {
       }),
     ).rejects.toMatchObject({ code: 'trade.copy_market_not_permitted' });
 
-    now = new Date('2027-01-01T00:00:00.000Z');
+    now = new Date('2100-01-01T00:00:00.000Z');
     await expect(
       svc.planMirrorForFollow(principal, {
         followId: follow.followId,
@@ -755,6 +756,7 @@ describe('CopyService', () => {
     );
 
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       lookupFollowerFillFee: lookupFillFee('1'),
@@ -778,6 +780,48 @@ describe('CopyService', () => {
     });
     expect(settled.settled).toBe(true);
     expect(settled.cappedLeaderShare).toBe('0.5');
+    expect(formatAmount((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount)).toBe('0.5');
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('settleFeeShare with no ledger door refuses before reserving, books nothing, and the fill settles once a door is wired', async () => {
+    const ledger = new MemoryLedger();
+    await ledger.post(recipes.deposit({ userId: FOLLOWER, assetId: 'USDT', amount: parseAmount('100'), rail: 'test', railRef: 'no-door' }));
+    await ledger.post(
+      recipes.feeCharge({
+        mode: 'asset',
+        chargeId: 'no-door',
+        userId: FOLLOWER,
+        module: 'trade',
+        assetId: 'USDT',
+        amount: parseAmount('10'),
+      }),
+    );
+    const store = new MemoryCopyFollowStore();
+    const opts = {
+      store,
+      feeShareLaw: publishedFee,
+      jurisdictionLaw: publishedJur,
+      lookupFollowerFillFee: lookupFillFee('1'),
+      lookupLeaderFill: anyLeaderFill(),
+    };
+    const doorless = new CopyService(ledger, opts);
+    const follow = await doorless.follow(principal, {
+      leaderId: LEADER,
+      region: 'SG',
+      permittedMarkets: ['BTC-USDT'],
+      maxNotionalPerOrder: '1000',
+      maxAggregateExposure: '10000',
+      expiresAt: futureExpiry,
+    });
+    await planOneMirror(doorless, follow.followId, 'fill-no-door');
+    const settle = { followId: follow.followId, fillId: 'fill-no-door', assetId: 'USDT', followerFillNotional: '1000', protocolFeeBps: 10 };
+    await expect(doorless.settleFeeShare(principal, settle)).rejects.toMatchObject({ code: 'trade.copy_settle_refused' });
+    expect((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount).toBe(0n);
+
+    const wired = new CopyService(ledger, { ...opts, feeSharePoster: tradeLedgerOver(ledger) });
+    const settled = await wired.settleFeeShare(principal, settle);
+    expect(settled.settled).toBe(true);
     expect(formatAmount((await ledger.balance(userAvailable(LEADER, 'USDT'))).amount)).toBe('0.5');
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
@@ -808,6 +852,7 @@ describe('CopyService', () => {
 
     const fillId = 'fill-actual-fee';
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       lookupLeaderFill: anyLeaderFill(),
@@ -900,6 +945,7 @@ describe('CopyService', () => {
       }),
     );
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       lookupLeaderFill: async (fillId) => {
@@ -979,6 +1025,7 @@ describe('CopyService', () => {
       }),
     );
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       lookupLeaderFill: async (fillId) => {
@@ -1048,6 +1095,7 @@ describe('CopyService', () => {
       }),
     );
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       lookupLeaderFill: anyLeaderFill(),
@@ -1110,6 +1158,7 @@ describe('CopyService', () => {
     );
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -1488,6 +1537,7 @@ describe('CopyService', () => {
 
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: tightCap,
       jurisdictionLaw: publishedJur,
       store,
@@ -1563,6 +1613,7 @@ describe('CopyService', () => {
     );
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: tightCap,
       jurisdictionLaw: publishedJur,
       store,
@@ -1612,6 +1663,7 @@ describe('CopyService', () => {
     const ledger = new MemoryLedger();
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: feeLaw,
       jurisdictionLaw: publishedJur,
       store,
@@ -1732,6 +1784,7 @@ describe('CopyService', () => {
 
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -1839,6 +1892,7 @@ describe('CopyService', () => {
     const ledger = new MemoryLedger();
     await seedHouseFees(ledger, 'copy-expired-follow');
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       now: () => now,
@@ -1879,6 +1933,7 @@ describe('CopyService', () => {
       }),
     );
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       lookupFollowerFillFee: lookupFillFee('1'),
@@ -1926,6 +1981,7 @@ describe('CopyService', () => {
     );
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -1952,6 +2008,7 @@ describe('CopyService', () => {
     const ledger = new MemoryLedger();
     await seedHouseFees(ledger, 'copy-pre-follow');
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       now: () => followedAt,
@@ -2003,6 +2060,7 @@ describe('CopyService', () => {
     );
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2063,6 +2121,7 @@ describe('CopyService', () => {
     );
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2130,6 +2189,7 @@ describe('CopyService', () => {
     );
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2204,6 +2264,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'copy-pending-no-double-reserve', '100');
     const store = new CrashAfterPostStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: tightCap,
       jurisdictionLaw: publishedJur,
       store,
@@ -2267,6 +2328,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'copy-reserve-before-stamp', '100');
     const store = new CrashAfterReserveStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: tightCap,
       jurisdictionLaw: publishedJur,
       store,
@@ -2327,6 +2389,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'copy-stamp0-no-rereserve', '100');
     const store = new CrashAfterReserveStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2377,6 +2440,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'copy-stamp-zero-row', '100');
     const store = new ZeroRowStampStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2421,6 +2485,7 @@ describe('CopyService', () => {
     );
     const store = new ZeroRowStampStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2464,6 +2529,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'cap-retry-release', '100');
     const store = new MemoryCopyFollowStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: tightCap,
       jurisdictionLaw: publishedJur,
       store,
@@ -2519,6 +2585,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'cap-retry-no-gross', '100');
     const store = new CrashAfterPostStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: tightCap,
       jurisdictionLaw: publishedJur,
       store,
@@ -2582,6 +2649,7 @@ describe('CopyService', () => {
     await seedHouseFees(ledger, 'cap-retry-no-zero-skip', '100');
     const store = new CrashAfterPostStore();
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: decayToZero,
       jurisdictionLaw: publishedJur,
       store,
@@ -2626,6 +2694,7 @@ describe('CopyService', () => {
     const fills = new Map<string, FollowerFillFee>();
     const owners = new Map<string, string>([['fill-late-row', LEADER]]);
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,
@@ -2683,6 +2752,7 @@ describe('CopyService', () => {
     const store = new MemoryCopyFollowStore();
     const owners = new Map<string, string>([['fill-killed-unclaim', LEADER]]);
     const svc = new CopyService(ledger, {
+      feeSharePoster: tradeLedgerOver(ledger),
       feeShareLaw: publishedFee,
       jurisdictionLaw: publishedJur,
       store,

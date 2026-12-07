@@ -68,6 +68,7 @@ pub struct StoredRun {
     pub metered: Option<bool>,
     pub action_id: Option<String>,
     pub provenance: Option<Json>,
+    pub request_digest: Option<String>,
     pub created_at: Instant,
     pub updated_at: Instant,
 }
@@ -80,7 +81,7 @@ pub fn run_key_of(session_id: &str, request_id: &str) -> String {
 fn columns() -> String {
     format!(
         "id::text, run_key, user_id, session_id::text, request_id, agent_id, task, state, reply, cost::text, asset_id, \
-         metered, action_id::text, provenance::text, {}, {}",
+         metered, action_id::text, provenance::text, request_digest, {}, {}",
         ms("created_at"),
         ms("updated_at")
     )
@@ -112,8 +113,9 @@ fn run_of(r: &postgres::Row) -> Result<StoredRun, RunError> {
             .map(json::parse)
             .transpose()
             .map_err(|e| RunError::Other(e.message))?,
-        created_at: Instant(r.try_get(14)?),
-        updated_at: Instant(r.try_get(15)?),
+        request_digest: r.try_get(14)?,
+        created_at: Instant(r.try_get(15)?),
+        updated_at: Instant(r.try_get(16)?),
     })
 }
 
@@ -126,17 +128,41 @@ pub fn admit(
     agent_id: &str,
     task: Option<&str>,
 ) -> Result<(StoredRun, bool), RunError> {
+    admit_with_digest(pool, user_id, session_id, request_id, agent_id, task, None)
+}
+
+/// [`admit`] bound to the canonical digest of the request payload.
+pub fn admit_with_digest(
+    pool: &Pool,
+    user_id: &str,
+    session_id: &str,
+    request_id: &str,
+    agent_id: &str,
+    task: Option<&str>,
+    request_digest: Option<&str>,
+) -> Result<(StoredRun, bool), RunError> {
     let key = run_key_of(session_id, request_id);
+    // No conflict target: `run_key` and `(session_id, request_id)` name the same row (the key is made from them), and
+    // Postgres absorbs a racing insert only on a key the target names, so a target of one let the loser raise 23505 on
+    // the other (intafaced#8909).
     db::transaction_retrying(pool, IsolationLevel::ReadCommitted, 1, |tx| {
         let inserted = tx.query(
             &format!(
-                "INSERT INTO agents.agent_runs (run_key, user_id, session_id, request_id, agent_id, task, state)
-                 VALUES ($1::text, $2::text, $3::text::uuid, $4::text, $5::text, $6::text, 'admitted')
-                 ON CONFLICT (run_key) DO NOTHING
+                "INSERT INTO agents.agent_runs (run_key, user_id, session_id, request_id, agent_id, task, request_digest, state)
+                 VALUES ($1::text, $2::text, $3::text::uuid, $4::text, $5::text, $6::text, $7::text, 'admitted')
+                 ON CONFLICT DO NOTHING
                  RETURNING {}",
                 columns()
             ),
-            &[&key, &user_id, &session_id, &request_id, &agent_id, &task],
+            &[
+                &key,
+                &user_id,
+                &session_id,
+                &request_id,
+                &agent_id,
+                &task,
+                &request_digest,
+            ],
         )?;
         if let Some(row) = inserted.first() {
             let run = run_of(row)?;
@@ -401,6 +427,8 @@ pub struct RunInput<'a> {
     pub request_id: &'a str,
     pub task: &'a str,
     pub asset_id: &'a str,
+    /// Canonical request payload digest: when set, a retry with a different payload under the same request id refuses.
+    pub request_digest: Option<&'a str>,
     /// `provenanceOf`: a research answer's provenance from its reply, stored in the same write as the reply.
     pub provenance_of: Option<&'a dyn Fn(&str) -> Json>,
 }
@@ -414,15 +442,24 @@ pub fn run_recorded(
     now: Instant,
     call: impl FnOnce() -> Result<ThinkResult, RunError>,
 ) -> Result<(ThinkResult, StoredRun), RunError> {
-    let (run, admitted) = admit(
+    let (run, admitted) = admit_with_digest(
         pool,
         input.user_id,
         input.session_id,
         input.request_id,
         input.agent_id,
         Some(input.task),
+        input.request_digest,
     )?;
-    if !admitted && (run.agent_id != input.agent_id || run.task.as_deref() != Some(input.task)) {
+    let digest_conflict = match (run.request_digest.as_deref(), input.request_digest) {
+        (Some(stored), Some(incoming)) => stored != incoming,
+        _ => false,
+    };
+    if !admitted
+        && (run.agent_id != input.agent_id
+            || run.task.as_deref() != Some(input.task)
+            || digest_conflict)
+    {
         return Err(RunError::Agent(denied(
             "agents.request_id_replay",
             "agents.error.request_id_replay",

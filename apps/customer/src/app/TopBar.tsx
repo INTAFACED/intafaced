@@ -1,9 +1,13 @@
-import { Suspense, lazy, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useId, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
-import { SegmentedControl, Tooltip, TooltipContent, TooltipTrigger, BrandBar } from '@intafaced/ui';
+import { BrandBar, BrandMark, Button, Segmented, Tooltip, TooltipContent, TooltipTrigger } from '@intafaced/ui/lit';
 import { useSession } from '../features/session/session';
 import { usePreferences, savePreferences } from '../shared/preferences';
-import { proCopy } from '../screens/home/pro-copy';
+import { useBarSlots } from '../shared/bar-slots';
+import { useEventListener, useTimeout } from '../shared/outside';
+import { useBannerOffset } from '../shared/banner-offset';
+import { proCopy } from '../features/home/screen/pro-copy';
 import { BellPopover } from '../screens/notifications/BellPopover';
 import { currentReturnLocation } from './location';
 import { defaultDeskPair, doorLabel, markMenuSpotNavigation, safeReturnTo, type Door } from './navigation';
@@ -16,6 +20,7 @@ import { TopSearch } from './TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { groups } from '../features/pay/portal/home-layout/groups';
 import { ShellSwitch } from '../features/protocol/ShellSwitch';
+import { lazyRoom } from '../shared/lazy-room';
 
 /** Marks generic menu clicks to the default spot pair so VenueSpotGate opens the active venue's default spot market. */
 const DEFAULT_SPOT_HREF = `/trade/spot/${defaultDeskPair}`;
@@ -25,40 +30,16 @@ const onSpotMenuClick = (href: string) => {
 
 // The merchant portal's chrome and menu load only when a merchant page or the Pay menu needs them.
 export const preloadMerchantChrome = () => import('../features/pay/portal/chrome/Chrome').then((m) => ({ default: m.MerchantTopBar }));
-const MerchantTopBar = lazy(preloadMerchantChrome);
-const GroupedMenu = lazy(() => import('../features/pay/portal/home-layout/Navigation').then((m) => ({ default: m.GroupedMenu })));
-
-/** Sets `--if-banner-offset` to the TEST banner's height (28 px; deployment/test-banner.mjs), or 0 when there is no banner, and marks the banner as covering the top edge. */
-export function useBannerOffset() {
-  useEffect(() => {
-    const apply = () => {
-      const banner = document.getElementById('local-test-stack-banner');
-      // The fixed banner covers the top edge too, so the Lit look's focus padding counts it (a11y trackObscuringBars).
-      if (banner && !banner.hasAttribute('data-obscures')) banner.setAttribute('data-obscures', 'top');
-      document.documentElement.style.setProperty(
-        '--if-banner-offset',
-        banner ? `${Math.round(banner.getBoundingClientRect().height)}px` : '0px',
-      );
-    };
-    apply();
-    const observer = new MutationObserver(apply);
-    observer.observe(document.body, { childList: true });
-    return () => observer.disconnect();
-  }, []);
-}
+const MerchantTopBar = lazyRoom(preloadMerchantChrome);
+const GroupedMenu = lazyRoom(() => import('../features/pay/portal/home-layout/Navigation').then((m) => ({ default: m.GroupedMenu })));
 
 /** Closes a popup on Escape, an outside press and focus leaving it. */
 function usePopup() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !ref.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, [open]);
+  useEventListener<PointerEvent>(open ? document : null, 'pointerdown', (event) => {
+    if (event.target instanceof Node && !ref.current?.contains(event.target)) setOpen(false);
+  });
   return { open, setOpen, ref };
 }
 
@@ -94,21 +75,25 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLLIElement>(null);
   const link = useRef<HTMLAnchorElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [hiding, setHiding] = useState<number | null>(null);
   const menuId = useId();
   const groupedPay =
     tab.door === 'Pay' &&
     groups.some((g) => g.items.some(([href]) => location.pathname === href || location.pathname.startsWith(href + '/')));
   const hasMenu = Boolean(groupedPay) || tab.items.length > 0;
   const show = () => {
-    clearTimeout(timer.current);
+    setHiding(null);
     if (hasMenu) setOpen(true);
   };
-  const hideSoon = () => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setOpen(false), 140);
-  };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const hideSoon = () => setHiding((count) => (count ?? 0) + 1);
+  useTimeout(
+    () => {
+      setHiding(null);
+      setOpen(false);
+    },
+    hiding === null ? null : 140,
+    hiding,
+  );
   return (
     <li
       ref={wrapper}
@@ -151,7 +136,6 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
         {hasMenu && <ChevronDown size={14} aria-hidden="true" className="tb-chev" />}
       </a>
       {hasMenu && open && (
-        // TODO(B1): swap to the Base UI NavigationMenu in @intafaced/ui (same rows, same copy).
         <div data-testid="tb-menu" className="tb-popover tb-menu" id={menuId} role="group" aria-label={doorLabel(tab.door, language)}>
           {groupedPay ? (
             <Suspense fallback={null}>
@@ -182,7 +166,8 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
   );
 }
 
-function AccountButton({ onSignOut }: { onSignOut: () => void }) {
+/** The account key and its menu: the desk's bar and the Web3 frame's both carry it. */
+export function AccountButton({ onSignOut }: { onSignOut: () => void }) {
   const { t } = shellCopy.useCopy();
   const { open, setOpen, ref } = usePopup();
   const button = useRef<HTMLButtonElement>(null);
@@ -201,9 +186,9 @@ function AccountButton({ onSignOut }: { onSignOut: () => void }) {
         if (!(event.relatedTarget instanceof Node && ref.current?.contains(event.relatedTarget))) setOpen(false);
       }}
     >
-      <button
+      <Button
+        tone="bare"
         ref={button}
-        type="button"
         className="tb-icon-button"
         aria-label={t('Account menu')}
         aria-haspopup="true"
@@ -212,12 +197,88 @@ function AccountButton({ onSignOut }: { onSignOut: () => void }) {
         onClick={() => setOpen(!open)}
       >
         <ShellIcon name="user" size={18} />
-      </button>
+      </Button>
       {open && (
         <div className="tb-popover tb-account-menu" id={id}>
           <AccountMenuBody close={() => setOpen(false)} onSignOut={onSignOut} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** The notifications key in a room's own bar, whose bell is already its alerts: the redesign's mark. */
+const Sparkle = () => (
+  <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+    <path d="M8 1.2 9.45 5.6 13.8 7 9.45 8.4 8 12.8 6.55 8.4 2.2 7l4.35-1.4L8 1.2Z" />
+    <path d="M12.6 10.8l.55 1.65L14.8 13l-1.65.55L12.6 15.2l-.55-1.65L10.4 13l1.65-.55.55-1.65Z" />
+  </svg>
+);
+
+/** The app's doors, its search and its switches behind the logo, in a room's own top bar (`bar-slots.ts`). */
+function AppLinks({
+  tabs,
+  door,
+  here,
+  language,
+}: {
+  tabs: readonly TabSpec[];
+  door: Door | undefined;
+  here: string;
+  language: Parameters<typeof doorLabel>[1];
+}) {
+  const { t } = shellCopy.useCopy();
+  const { open, setOpen, ref } = usePopup();
+  const key = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  return (
+    <div
+      className="tb-account"
+      ref={ref}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        setOpen(false);
+        key.current?.focus();
+      }}
+    >
+      <Button
+        tone="bare"
+        ref={key}
+        className="tb-links-key"
+        aria-label={t('Main navigation')}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <BrandMark size={22} title="" />
+        <ChevronDown size={12} aria-hidden="true" />
+      </Button>
+      {open ? (
+        <div className="tb-popover tb-account-menu tb-links" id={id}>
+          <TopSearch />
+          <nav aria-label={t('Main navigation')}>
+            <ul>
+              {tabs.map((tab) => (
+                <li key={tab.door}>
+                  <a
+                    className="tb-account-item"
+                    href={tab.href}
+                    aria-current={door === tab.door ? 'page' : undefined}
+                    onClick={() => {
+                      onSpotMenuClick(tab.href);
+                      setOpen(false);
+                    }}
+                  >
+                    {doorLabel(tab.door, language)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <ModeControl />
+          <ShellSwitch current="exchange" here={here} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -231,12 +292,11 @@ function ModeControl() {
   const { t: tp } = proCopy.useCopy();
   const { layoutMode } = usePreferences();
   return (
-    <SegmentedControl
-      size={28}
-      aria-label={tp('Switch name')}
+    <Segmented
+      label={tp('Switch name')}
       value={layoutMode}
-      onValueChange={(value) => savePreferences({ layoutMode: value === 'pro' ? 'pro' : 'simple' })}
-      items={[
+      onChange={(value) => savePreferences({ layoutMode: value })}
+      options={[
         { value: 'simple', label: t('Simple') },
         { value: 'pro', label: t('Pro') },
       ]}
@@ -273,6 +333,7 @@ export function TopBar({
   const { language, layoutMode } = usePreferences();
   const { session, restoring } = useSession();
   useBannerOffset();
+  const slots = useBarSlots();
   const tabs = tabSpecs(layoutMode, Boolean(session));
   const here = typeof location === 'undefined' ? path : path + location.search;
   const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`;
@@ -281,6 +342,23 @@ export function TopBar({
       <Suspense fallback={null}>
         <MerchantTopBar path={path} account={<AccountButton onSignOut={onSignOut} />} />
       </Suspense>
+    );
+  if (slots)
+    return (
+      <>
+        {createPortal(<AppLinks tabs={tabs} door={door} here={here} language={language} />, slots.links)}
+        {createPortal(session ? <BellPopover path={path} icon={<Sparkle />} /> : null, slots.notices)}
+        {createPortal(
+          session ? (
+            <AccountButton onSignOut={onSignOut} />
+          ) : restoring ? null : (
+            <a className="tb-login" href={signIn}>
+              {t('Log in')}
+            </a>
+          ),
+          slots.account,
+        )}
+      </>
     );
   return (
     <>
@@ -320,7 +398,7 @@ export function TopBar({
         </div>
         {children}
       </header>
-      {session ? null : (
+      {session || restoring ? null : (
         <div className="tb-switch-row min-[1280px]:hidden">
           <ShellSwitch current="exchange" here={here} />
         </div>

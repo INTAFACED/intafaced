@@ -629,6 +629,10 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
             reject(socket, 403, 'Forbidden');
             return;
           }
+          if (principal.sub_account) {
+            reject(socket, 403, 'Forbidden');
+            return;
+          }
           userId = principal.userId;
           expiresAtMs = principal.expiresAt.getTime();
           hasWrite = principal.scopes.includes('trade:write');
@@ -638,7 +642,6 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
           subject = {
             userId,
             credential: apiKeyId ? { kind: 'api_key', apiKeyId } : { kind: 'session', sessionId },
-            ...(principal.sub_account ? { subAccountId: principal.sub_account } : {}),
           };
         } catch (err) {
           // A spent token is named, so a client knows to fetch a fresh one rather than suspect its credential.

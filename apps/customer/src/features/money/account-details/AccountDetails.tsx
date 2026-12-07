@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Select } from '@intafaced/ui/lit';
 import type { Resource } from '../../../shared/resource';
 import { ReadFailure, ReadLoading } from '../../../shared/read-state';
@@ -118,7 +118,11 @@ export function AccountDetailsByCurrency() {
   const read = useBankRecord(BANK_ACCOUNT_DETAILS_LIST, { profile: profiles.active });
   const [currency, setCurrency] = useState('');
   // Another profile has its own rows: the choice starts again.
-  useEffect(() => setCurrency(''), [profiles.active]);
+  const [profileSeen, setProfileSeen] = useState(profiles.active);
+  if (profiles.active !== profileSeen) {
+    setProfileSeen(profiles.active);
+    setCurrency('');
+  }
   if (read.resource.status !== 'ready' || read.resource.data.currencies.length === 0) {
     return <AccountDetailsBody resource={read.resource} reload={read.reload} />;
   }

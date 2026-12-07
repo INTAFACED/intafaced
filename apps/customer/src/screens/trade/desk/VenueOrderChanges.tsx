@@ -9,10 +9,12 @@ import {
   type VenuePreview,
   type VenueUp,
 } from '../../../features/trade/venue-api';
-import { useVenueApi, type ActionResult, type RunAction } from '../../../features/trade/venue/VenueKit';
-import { Button } from '@intafaced/ui/lit';
+import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../../features/trade/venue/VenueKit';
+import { Button, Field } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
+import { TriggerEdit } from '../futures/TriggerEdit';
+import { cancelThenPlace, type CancelThenPlace } from './cancel-then-place';
 import { spotVenueCopy } from './venue-copy';
 
 // J-cex-spot-05 on the venue spot desk: a resting venue order lowered (in place where the venue amends in place, else a
@@ -90,20 +92,46 @@ function replaced(t: T, answer: ActionResult, newId: string): Note {
   };
 }
 
-/**
- * Change one resting order. A lower amount at the same price is the venue's amend in place where it offers one (the
- * order keeps its place in the queue), otherwise a cancel-and-replace, reviewed first and signed once. A new price is
- * always a cancel-and-replace, reviewed first. A higher amount is refused by the door from the venue's own record.
- */
-export function VenueEditOrder({
-  order,
-  market,
-  status,
-  owner,
-  run,
-  onDone,
-  onClose,
-}: {
+/** The answer of a cancel and then a place (`cancelThenPlace`), in words that say what rests now. */
+function cancelledThenPlaced(t: T, result: CancelThenPlace, reviewed: { id: string; price: string; lock: string }): Note {
+  switch (result.kind) {
+    case 'not_cancelled': {
+      const bad = notDone(t, result.answer);
+      return result.detail !== null || !bad ? { tone: 'bad', text: t('Replace nothing changed', { detail: result.detail ?? '' }) } : bad;
+    }
+    case 'gone':
+      return { tone: 'bad', text: t('Replace gone') };
+    case 'filled':
+      return { tone: 'bad', text: t('Replace filled', { filled: displayAmount(result.filled) }) };
+    case 'unsure':
+      return { tone: 'bad', text: t('Replace cancel unsure') };
+    case 'placed': {
+      const answer = result.answer;
+      if (answer.kind === 'unknown') return { tone: 'bad', text: t('Replace placed unknown') };
+      const bad = notDone(t, answer);
+      if (bad) {
+        const detail =
+          answer.kind === 'refused'
+            ? answer.message
+            : answer.kind === 'outcome' && !answer.outcome.accepted
+              ? answer.outcome.refusal.detail
+              : bad.text;
+        return { ...bad, text: t('Replace refused after cancel', { detail }) };
+      }
+      const order = answer.kind === 'outcome' && answer.outcome.accepted ? answer.outcome.order : null;
+      return {
+        tone: 'good',
+        text: t('Replace done', {
+          id: order?.venueClientOrderId ?? reviewed.id,
+          price: displayAmount(order?.price ?? reviewed.price),
+          lock: order ? `${displayAmount(order.locked)} ${order.lockedAsset}` : reviewed.lock,
+        }),
+      };
+    }
+  }
+}
+
+type EditProps = {
   order: VenueOrder;
   market: VenueMarket | null;
   status: VenueUp;
@@ -111,7 +139,24 @@ export function VenueEditOrder({
   run: RunAction;
   onDone: () => void;
   onClose: () => void;
-}) {
+};
+
+/**
+ * Change one resting order. A trigger order (a stop or target resting on the venue) changes only its trigger, by the
+ * venue's trigger move, so it stays a trigger order: never a cancel-and-replace with a plain order, which on a long's
+ * stop below the mark would sell at once. Any other order is changed by `LimitEdit`.
+ */
+export function VenueEditOrder(props: EditProps) {
+  const { order } = props;
+  return order.trigger ? <TriggerEdit {...props} order={{ ...order, trigger: order.trigger }} /> : <LimitEdit {...props} />;
+}
+
+/**
+ * Change one resting order. A lower amount at the same price is the venue's amend in place where it offers one (the
+ * order keeps its place in the queue), otherwise a cancel-and-replace, reviewed first and signed once. A new price is
+ * always a cancel-and-replace, reviewed first. A higher amount is refused by the door from the venue's own record.
+ */
+function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditProps) {
   const { t } = spotVenueCopy.useCopy();
   const venue = useVenueApi();
   const [ask, signing] = useAsk(run);
@@ -126,6 +171,7 @@ export function VenueEditOrder({
   const draft = useRef<string | null>(null);
   const cloid = order.venueClientOrderId ?? '';
   const inPlace = status.amendsInPlace === true;
+  const split = status.replacesCarryBuilderFee === false;
   const samePrice = price.trim() !== '' && cmp(price, order.price) === 0;
   const amountOk = amount.trim() !== '' && cmp(amount, '0') > 0;
 
@@ -192,11 +238,37 @@ export function VenueEditOrder({
   const confirm = () =>
     send(async () => {
       if (!review) return;
+      if (split) {
+        const result = await cancelThenPlace({
+          ask,
+          order,
+          replacement: review.intent,
+          key: review.key,
+          readBack: async (id) => {
+            const back = await venue.orderByClientId(owner, id);
+            return back.ok ? back.data.value : undefined;
+          },
+        });
+        const placed = result.kind === 'placed' && result.answer.kind === 'outcome' ? result.answer : null;
+        if (result.kind === 'gone' || result.kind === 'filled' || placed) draft.current = null;
+        const newId = placed?.outcome.accepted ? placed.outcome.order?.venueClientOrderId : null;
+        if (newId) heldKeys(owner).set(newId, review.intent.clientOrderKey);
+        return setNote(
+          cancelledThenPlaced(t, result, {
+            id: review.intent.clientOrderKey,
+            price: review.intent.price,
+            lock: `${displayAmount(review.preview.lock.amount)} ${review.preview.lock.asset}`,
+          }),
+        );
+      }
       const answer = await ask(
         { kind: 'replace_order', symbol: order.symbol, venueClientOrderId: cloid, order: review.intent },
         { actionKey: review.key },
       );
       if (answer.kind === 'outcome') draft.current = null;
+      const placed = answer.kind === 'outcome' && answer.outcome.accepted ? answer.outcome.legs?.[1] : undefined;
+      const newId = placed?.accepted ? placed.order?.venueClientOrderId : null;
+      if (newId) heldKeys(owner).set(newId, review.intent.clientOrderKey);
       setNote(replaced(t, answer, review.intent.clientOrderKey));
     });
 
@@ -240,7 +312,7 @@ export function VenueEditOrder({
       {review ? (
         <div data-testid="venue-replace-review">
           <p>
-            {t('Replace review', {
+            {t(split ? 'Replace review split' : 'Replace review', {
               old: displayAmount(order.price),
               amount: displayAmount(review.intent.amount),
               price: displayAmount(review.intent.price),
@@ -444,10 +516,12 @@ export function VenueCancelMany({
       )}
       {most >= 1 && labelOf ? (
         <p className="lt-row">
-          <label className="lt-field">
-            <span>{t('Cancel label field')}</span>
-            <input aria-label={t('Cancel label field')} value={label} onChange={(e) => setLabel(e.target.value)} />
-          </label>{' '}
+          <Field
+            label={t('Cancel label field')}
+            aria-label={t('Cancel label field')}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+          />{' '}
           <Button tone="secondary" disabled={!owner || wanted === ''} onClick={() => open({ kind: 'label', label: wanted })}>
             {t('Cancel label')}
           </Button>

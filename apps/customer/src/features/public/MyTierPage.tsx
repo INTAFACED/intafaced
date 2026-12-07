@@ -1,5 +1,6 @@
 // volt-room: /fees/my-tier
 import { useMemo, type ReactNode } from 'react';
+import { Button } from '@intafaced/ui/lit';
 import { FirstState, ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { BadgePercent } from 'lucide-react';
 import { useDataEnv, useSource } from '../../data/hooks';
@@ -91,9 +92,9 @@ export function MyTierView({
             {load.status === 'error' ? (
               <p role="alert">
                 {copy.t('failed')}{' '}
-                <button type="button" className="lt-link" onClick={load.retry}>
+                <Button tone="quiet" onClick={load.retry}>
                   {copy.t('retry')}
-                </button>
+                </Button>
               </p>
             ) : null}
             {load.status === 'refused' ? <p role="alert">{refusalCopy(load.code).title}</p> : null}
@@ -111,6 +112,7 @@ export function MyTierView({
                 <p>{copy.t('ownBookOffBody')}</p>
               </section>
             ) : null}
+            {load.status === 'ready' && load.data && !ownBook ? <Programme tier={load.data} /> : null}
             {apply}
           </>
         }
@@ -248,6 +250,39 @@ function Tier({ tier }: { tier: FeeTier }) {
           </table>
         )}
       </section>
+    </>
+  );
+}
+
+/**
+ * Our VIP programme's own part with our own book off (J-cex-spot-10 #7): the venue sets the person's rates, and our
+ * programme still gives its benefits. The benefits tier the person is on, a VIP trial's until it ends or else the
+ * regular one, and the benefits table; never a volume window, thresholds or snapshots of ours, which count nothing.
+ */
+function Programme({ tier }: { tier: FeeTier }) {
+  const copy = feeTierCopy.useCopy();
+  const name = (tierId: string) => (tierId === 'regular' ? copy.t('regular') : tierId);
+  const { program } = tier;
+  return (
+    <>
+      <section aria-labelledby="tier-programme-title" data-tier-page="programme">
+        <h2 id="tier-programme-title" data-tier={tier.tier}>
+          {copy.t('programmeTitle', { tier: name(tier.tier) })}
+        </h2>
+        <p>
+          {tier.trial ? (
+            <span data-tier-page="trial">{copy.t('programmeFromTrial', { time: snapshotTime(tier.trial.endsAt) })}</span>
+          ) : (
+            copy.t('programmeNoTrial')
+          )}
+        </p>
+      </section>
+      <Benefits
+        benefits={program?.benefits ?? null}
+        tiers={program ? ['regular', ...program.thresholds.map((threshold) => threshold.tierId)] : []}
+        yours={tier.tier}
+        name={name}
+      />
     </>
   );
 }

@@ -47,6 +47,7 @@ import {
 import { mountProtocolRecord } from '../record-mount.js';
 import { isZeroAddress } from '../chain/availability.js';
 import { feeRefusal } from './fee-relay.js';
+import { TokenBlockedError } from '../address-risk/trust-desk.js';
 
 /**
  * Router v2 swaps (D-swap-03, D-swap-intents-01, -02): how a token may be approved, the permits a person signs, the best
@@ -310,7 +311,13 @@ export async function buildPermit(deps: SwapV2Deps, input: ProtocolBuildPermitIn
 }
 
 /** Every simple path of exactly `hops` pools from `tokenIn` to `tokenOut` (no token twice), at most MAX_PATH_CANDIDATES. */
-export function candidatePaths(pairs: ProtocolSwapPairs, tokenIn: Address, tokenOut: Address, hops: number) {
+export function candidatePaths(
+  pairs: ProtocolSwapPairs,
+  tokenIn: Address,
+  tokenOut: Address,
+  hops: number,
+  blocked: ReadonlySet<string> = new Set(),
+) {
   const key = (address: string) => address.toLowerCase();
   const edges = new Map<string, Array<{ pool: Address; other: Address }>>();
   for (const pool of pairs.pools) {
@@ -334,6 +341,7 @@ export function candidatePaths(pairs: ProtocolSwapPairs, tokenIn: Address, token
     }
     for (const edge of edges.get(key(at)) ?? []) {
       const last = pools.length + 1 === hops;
+      if (blocked.has(key(edge.other))) continue;
       if (path.some((token) => key(token) === key(edge.other))) continue;
       if (last !== (key(edge.other) === key(tokenOut))) continue;
       walk([...path, edge.other], [...pools, edge.pool]);
@@ -341,6 +349,26 @@ export function candidatePaths(pairs: ProtocolSwapPairs, tokenIn: Address, token
   };
   walk([getAddress(tokenIn)], []);
   return found;
+}
+
+/**
+ * The blocklisted tokens among the pools' tokens other than the two ends, lowercased: the blocklist gate covers every token
+ * a path names, so no path is walked through one. A store that cannot answer refuses, never routes unchecked.
+ */
+async function blockedMiddles(deps: SwapV2Deps, pairs: ProtocolSwapPairs, input: ProtocolPathsInput): Promise<Set<string>> {
+  if (input.hops < 2) return new Set();
+  const ends = new Set([input.tokenIn.toLowerCase(), input.tokenOut.toLowerCase()]);
+  const middles = [...new Set(pairs.pools.flatMap((pool) => [pool.token0, pool.token1]).map((token) => token.toLowerCase()))].filter(
+    (token) => !ends.has(token),
+  );
+  if (middles.length === 0) return new Set();
+  try {
+    await deps.routable(middles);
+    return new Set();
+  } catch (err) {
+    if (!(err instanceof TokenBlockedError)) throw err;
+    return new Set(err.tokens.map((token) => token.toLowerCase()));
+  }
 }
 
 /**
@@ -363,7 +391,16 @@ export async function bestPath(deps: SwapV2Deps, input: ProtocolPathsInput): Pro
   const pairs = await deps.pairs();
   const blockNumber = BigInt(pairs.blockNumber);
   const amount = BigInt(input.amount);
-  const candidates = candidatePaths(pairs, input.tokenIn as Address, input.tokenOut as Address, input.hops);
+  const from = getAddress(input.tokenIn);
+  const to = getAddress(input.tokenOut);
+  const blocked = await blockedMiddles(deps, pairs, input);
+  const candidates = candidatePaths(pairs, from, to, input.hops, blocked);
+  if (candidates.length === 0 && blocked.size > 0) {
+    const named = candidatePaths(pairs, from, to, input.hops)
+      .flatMap((candidate) => candidate.path.map((token) => token.toLowerCase()))
+      .filter((token) => blocked.has(token));
+    if (named.length > 0) throw new TokenBlockedError([...new Set(named)]);
+  }
   const quoted = await Promise.allSettled(
     candidates.map((candidate) =>
       client.readContract({

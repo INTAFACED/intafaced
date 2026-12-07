@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProtocolEmbeddedWalletProvider } from '@intafaced/contracts/protocol-embedded-wallet';
-import { clientRefusal, embeddedRefusal } from './EmbeddedWalletRoom';
+import { clientRefusal, embeddedRefusal } from './use-embedded-wallet';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { embeddedWalletClient, ownerProviderClient, testProviderClient } from './provider-client';
 
@@ -28,7 +28,14 @@ describe('embedded wallet refusals', () => {
     const down = embeddedRefusal(failed('wallet.embedded_provider_down'), TEST, t);
     expect(down.variant).toBe('unreachable');
     expect(down.body).toBe('TEST wallet provider is not answering. Nothing was made, signed or sent. Try again in a moment.');
-    expect(clientRefusal('down', TEST, t)).toMatchObject({ body: down.body, reference: 'wallet.embedded_provider_down' });
+    // Down before the passkey: nothing was signed or sent, in the same words.
+    expect(clientRefusal('down', TEST, t, true)).toMatchObject({ body: down.body, reference: 'wallet.embedded_provider_down' });
+    // Down after it, the provider's answer lost: never said to have done nothing.
+    const lost = clientRefusal('down', TEST, t);
+    expect(lost).toMatchObject({ variant: 'unreachable', reference: 'wallet.embedded_provider_down' });
+    expect(lost.body).toBe(
+      'TEST wallet provider stopped answering after your passkey, so whether it signed or sent anything is not known. Check your wallet before you try again.',
+    );
   });
 
   it('#1 a blocked region names its reason', () => {
@@ -77,7 +84,7 @@ describe('the TEST provider client', () => {
     const tx = { chainId: 1, to: '0x0', data: '0x', value: '0x0', nonce: 0 };
     for (const result of [await client.exportKey('w'), await client.addRecoveryPasskey('w'), await client.sendTransaction('w', tx)])
       expect(result).toEqual({ ok: false, failure: 'unsupported' });
-    expect(await client.read('eth_chainId', [])).toBeNull();
+    expect(await client.read('eth_chainId', [], 421614)).toBeNull();
   });
 
   it('signs only after the passkey answers the provider’s challenge for that exact message', async () => {
@@ -110,7 +117,8 @@ describe('the TEST provider client', () => {
     expect(await noPasskey.signMessage('w1', 'm')).toEqual({ ok: false, failure: 'passkey' });
     expect(calls).toEqual(['challenge']);
     const down = testProviderClient({ post: async () => null, assert: async () => ({ ok: true, data: ASSERTION }) });
-    expect(await down.signMessage('w1', 'm')).toEqual({ ok: false, failure: 'down' });
+    // No answer to the challenge: the provider was never asked to sign, so nothing was.
+    expect(await down.signMessage('w1', 'm')).toEqual({ ok: false, failure: 'down', nothingSent: true });
     const unreachable = testProviderClient({
       post: record(502, { error: 'provider_unreachable' }),
       assert: async () => ({ ok: true, data: ASSERTION }),

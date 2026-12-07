@@ -19,8 +19,9 @@ import { assertEmailProved } from '../email-proof.js';
 import { MatchingNoBookError, type EngineDepth } from '../matching-client.js';
 import { presentAlgoProgress, type AlgoProgressView, type CreateTwapInput, type TwapParent } from '../../algo/index.js';
 import type { PovBasis } from '../../algo/types.js';
-import type { ChaseChildState } from '../../algo/twap-engine.js';
+import type { AlgoTickReport, ChaseChildState } from '../../algo/twap-engine.js';
 import { captureAlgoPlaceGrant, parseAlgoPlaceGrant, principalFromAlgoGrant } from '../../algo/durable-principal.js';
+import { assertBotVerification } from '../../algo/bots-verification.js';
 import { gateAlgoCreate } from '../../algo/create-gate.js';
 import { alignLookbackVolumes, sliceCount, timeframeForSliceInterval } from '../../algo/volume-plan.js';
 import type { TwapParentRecord } from '../../algo/parent-store.js';
@@ -33,8 +34,6 @@ import {
 } from '../../algo/hydrate-on-mutate.js';
 import { TradeError, type OrderSide } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
-
-// ── Algo TWAP (D-S-04) — schedule emits children; parent holds no value ─────
 
 /** Levels read to size one side of the book (the engine's depth ceiling). */
 export const OPPOSITE_BOOK_LEVELS = 500;
@@ -115,6 +114,10 @@ export async function createTwap(
   // so a later balance change cannot turn the same clientAlgoId into a refusal.
   const replay = await svc.replayStoredAlgo(principal.userId, input.clientAlgoId);
   if (replay) return replay;
+
+  // The person's verification level is theirs, not the market's: a person below it is refused that way before any
+  // market or book state is read, so a closed market or a book still filling never answers in its place.
+  assertBotVerification(svc.botVerification, principal.tier);
 
   const market = await svc.requireMarket(input);
   // TWAP is spot-only by name (see `assertSpotSurface`), not because
@@ -459,8 +462,8 @@ export async function tickAlgo(svc: TradeServiceInternal, parentId: string) {
   return result;
 }
 
-/** Drive all active algos once. Hydrates durable active parents first. */
-export async function tickAllAlgos(svc: TradeServiceInternal) {
+/** Drive all active algos once. Hydrates durable active parents first. Answers what each parent's tick did. */
+export async function tickAllAlgos(svc: TradeServiceInternal): Promise<AlgoTickReport[]> {
   const active = await svc.algoStore.listActive();
   for (const rec of active) {
     if (!svc.algo.get(rec.parent.id)) {
@@ -468,11 +471,12 @@ export async function tickAllAlgos(svc: TradeServiceInternal) {
     }
     svc.installAlgoPlaceGrant(rec);
   }
-  await svc.algo.tickAll();
+  const reports = await svc.algo.tickAll();
   for (const rec of active) {
     const live = svc.algo.get(rec.parent.id);
     if (live) await persistAlgoMutation(svc.algo, svc.algoStore, live);
   }
+  return reports;
 }
 
 /**

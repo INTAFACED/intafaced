@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Button, EmptyState, Failure, Loading, Page } from '../../shared/ui';
-import type { Resource } from '../../shared/resource';
+import { useRef, useState, type FormEvent } from 'react';
+import { Checkbox, Select, TextArea } from '@intafaced/ui/lit';
+import { Button, EmptyState, Failure, Field, Loading, Page } from '../../shared/ui';
+import { useResource, type Resource } from '../../shared/resource';
+import type { ApiClient, ApiResult } from '../../shared/api';
 import { useSession } from '../session';
 import { date, type ActionSpec, useBankRecord } from './components';
 import { type Destination, type DestinationCheck, type DestinationReadiness, type WithdrawAsset } from './contracts';
@@ -217,30 +219,18 @@ export function readinessWords(
  * (`ramps.destinations.readiness`), with the lock and cooling-off rules its send path applies. A new address is refused
  * with the time its cooling-off ends and a locked account with the lock. Nothing is sent from here.
  */
-export function UseAddress({ row, onClose, onApproved }: { row: Destination; onClose: () => void; onApproved?: () => void }) {
+function UseAddress({ row, onClose, onApproved }: { row: Destination; onClose: () => void; onApproved?: () => void }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
-  const [answer, setAnswer] = useState<DestinationReadiness | null>(null);
+  const readiness = useResource(
+    () => api.call(BANK_RAMPS_DESTINATIONS_READINESS, { destinationId: row.destinationId }),
+    `destination-readiness:${row.destinationId}`,
+  );
+  const answer: DestinationReadiness | null = readiness.resource.status === 'ready' ? readiness.resource.data : null;
   // The refusal's code, or '' when the bank gave none; worded at render, in the language shown then.
-  const [failed, setFailed] = useState<string | null>(null);
+  const failed = readiness.resource.status === 'failed' ? (readiness.resource.failure.code ?? '') : null;
   // Approved here: the waiting answer no longer stands, and the approval says what happens next.
   const [approvedHere, setApprovedHere] = useState(false);
-  useEffect(() => {
-    let live = true;
-    api
-      .call(BANK_RAMPS_DESTINATIONS_READINESS, { destinationId: row.destinationId })
-      .then((result) => {
-        if (!live) return;
-        if (result.ok) setAnswer(result.data);
-        else setFailed(result.code ?? '');
-      })
-      .catch(() => {
-        if (live) setFailed('');
-      });
-    return () => {
-      live = false;
-    };
-  }, [api, row.destinationId]);
   const problem = failed === null ? null : (moneyRefusalWords(failed) ?? t('aUseFailed'));
   const words = answer ? readinessWords(answer, row.label ?? shortenAddress(row.ref), t) : null;
   return (
@@ -381,7 +371,7 @@ function approvalMailWords(code: string | undefined, t: ReturnType<typeof withdr
  * the account. The answer says the link was asked for and until when it works, never that it arrived. Asking again
  * replaces the open link, so only the newest email works.
  */
-export function ApprovalMail({ destinationId, openUntil }: { destinationId: string; openUntil: string | null }) {
+function ApprovalMail({ destinationId, openUntil }: { destinationId: string; openUntil: string | null }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
   const [busy, setBusy] = useState(false);
@@ -418,6 +408,11 @@ export function ApprovalMail({ destinationId, openUntil }: { destinationId: stri
 }
 
 type ProofOffer = { proofId: string; message: string; expiresAt: string };
+type ProofStart = Promise<ApiResult<ProofOffer>>;
+
+/** Asks the bank for a message to sign for one saved address: the person's press of Prove, or of Start again, asks. */
+const startProof = (api: ApiClient, destinationId: string): ProofStart =>
+  api.call(BANK_RAMPS_DESTINATIONS_OWNERSHIP_START, { destinationId });
 
 /**
  * Prove a saved wallet by signing (W-withdraw-17). Opening it asks the bank for a message naming the address; the
@@ -425,17 +420,28 @@ type ProofOffer = { proofId: string; message: string; expiresAt: string };
  * only: signing proves control of the wallet, and nothing here changes where money goes. A wrong wallet, a lapsed
  * message or text that is not a signature is refused in the customer's words, and the message stays to sign again.
  */
-export function ProveOwnership({ row, onProved, onClose }: { row: Destination; onProved: () => void; onClose: () => void }) {
+function ProveOwnership({
+  row,
+  started,
+  onProved,
+  onClose,
+}: {
+  row: Destination;
+  /** The ask the press of Prove made for this row's message. */
+  started: ProofStart;
+  onProved: () => void;
+  onClose: () => void;
+}) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
-  const [offer, setOffer] = useState<ProofOffer | null>(null);
   const [signature, setSignature] = useState('');
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [said, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [provedUntil, setProvedUntil] = useState<string | null>(null);
-  // One offer per opening, also when a development render mounts the panel twice.
-  const asked = useRef(false);
+  // One offer per press, also when a development render mounts the panel twice: the panel only reads the ask's answer.
+  const [ask, setAsk] = useState({ turn: 0, started });
+  const asked = useResource(() => ask.started, `wallet-proof:${row.destinationId}:${ask.turn}`);
   const address = shortenAddress(row.ref);
   const words = (code: string | undefined) => {
     switch (code) {
@@ -454,25 +460,17 @@ export function ProveOwnership({ row, onProved, onClose }: { row: Destination; o
         return moneyRefusalWords(code) ?? t('aProveFailed');
     }
   };
+  const offer = asked.resource.status === 'ready' ? asked.resource.data : null;
+  const problem = said ?? (asked.resource.status === 'failed' ? words(asked.resource.failure.code) : null);
   const [lapsed, setLapsed] = useState(false);
   // While an offer is open the bank answers the same one again, so asking twice is harmless.
   const start = () => {
     setProblem(null);
     setLapsed(false);
-    setOffer(null);
     setSignature('');
-    void api
-      .call(BANK_RAMPS_DESTINATIONS_OWNERSHIP_START, { destinationId: row.destinationId })
-      .then((answer) => (answer.ok ? setOffer(answer.data) : setProblem(words(answer.code))))
-      .catch(() => setProblem(t('aProveFailed')));
+    const again = startProof(api, row.destinationId);
+    setAsk((current) => ({ turn: current.turn + 1, started: again }));
   };
-  useEffect(() => {
-    if (asked.current) return;
-    asked.current = true;
-    start();
-    // Asked once for the row this panel opened on.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   async function verify(event: FormEvent) {
     event.preventDefault();
     if (!offer || busy || !signature.trim()) return;
@@ -501,11 +499,15 @@ export function ProveOwnership({ row, onProved, onClose }: { row: Destination; o
       {!offer && !problem && <p role="status">{t('aProveStarting')}</p>}
       {offer && !provedUntil && !lapsed && (
         <form className="lt-stack" onSubmit={verify} noValidate>
-          <label data-testid="field" className="lt-field">
-            <span>{t('aProveMessage')}</span>
-            <textarea readOnly value={offer.message} rows={6} lang="und" data-testid="wallet-proof-message" />
-            <small>{t('aProveUntil', { time: date(offer.expiresAt) })}</small>
-          </label>
+          <TextArea
+            label={t('aProveMessage')}
+            readOnly
+            value={offer.message}
+            rows={6}
+            lang="und"
+            data-testid="wallet-proof-message"
+            hint={t('aProveUntil', { time: date(offer.expiresAt) })}
+          />
           <p>
             <Button
               variant="ghost"
@@ -520,22 +522,20 @@ export function ProveOwnership({ row, onProved, onClose }: { row: Destination; o
             </Button>
             {copied && <small role="status"> {t('aProveCopied')}</small>}
           </p>
-          <label data-testid="field" className="lt-field">
-            <span>{t('aProveSignature')}</span>
-            <textarea
-              value={signature}
-              onChange={(event) => {
-                setSignature(event.target.value);
-                setProblem(null);
-              }}
-              rows={3}
-              lang="und"
-              autoComplete="off"
-              spellCheck={false}
-              aria-describedby="wallet-proof-signature-hint"
-            />
-            <small id="wallet-proof-signature-hint">{t('aProveSignatureHint')}</small>
-          </label>
+          <TextArea
+            label={t('aProveSignature')}
+            value={signature}
+            onChange={(value) => {
+              setSignature(value);
+              setProblem(null);
+            }}
+            rows={3}
+            lang="und"
+            autoComplete="off"
+            spellCheck={false}
+            id="wallet-proof-signature"
+            hint={t('aProveSignatureHint')}
+          />
           <Button type="submit" variant="primary" disabled={busy || !signature.trim()}>
             {t('aProveSubmit')}
           </Button>
@@ -565,7 +565,7 @@ const EMPTY: Draft = { label: '', assetId: '', network: '', address: '', tag: ''
  * What is wrong with a draft, field by field, before anything is sent. The bank checks the same rules again; this only
  * stops a mistyped entry from costing a confirmation code.
  */
-export function draftProblems(draft: Draft, assets: readonly WithdrawAsset[]) {
+function draftProblems(draft: Draft, assets: readonly WithdrawAsset[]) {
   const asset = assets.find((a) => a.assetId === draft.assetId);
   const label = checkLabel(draft.label.trim());
   const address = checkAddress(draft.address);
@@ -678,84 +678,74 @@ function AddForm({ onSaved }: { onSaved: () => void }) {
   return (
     <>
       <form className="lt-stack" onSubmit={submit} noValidate aria-label={t('aAddTitle')}>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aLabel')}</span>
-          <input
-            value={draft.label}
-            onChange={(event) => set({ label: event.target.value })}
-            autoComplete="off"
-            aria-invalid={shown('label') ? true : undefined}
-            aria-describedby="address-label-hint"
-          />
-          <small id="address-label-hint" role={shown('label') ? 'alert' : undefined}>
-            {t(shown('label') ?? 'aLabelHint')}
-          </small>
-        </label>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aAsset')}</span>
-          <select
-            value={draft.assetId}
-            onChange={(event) => {
-              const next = assets.find((a) => a.assetId === event.target.value);
-              set({ assetId: event.target.value, network: next?.defaultNetworkId ?? next?.networks[0]?.networkId ?? '' });
-            }}
-            aria-invalid={shown('asset') ? true : undefined}
-          >
-            <option value="">{t('aAssetAny')}</option>
-            {assets.map((a) => (
-              <option key={a.assetId} value={a.assetId}>
-                {a.assetId}
-              </option>
-            ))}
-          </select>
-          {shown('asset') && <small role="alert">{t('aAssetPick')}</small>}
-        </label>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aNetwork')}</span>
-          <select
-            value={draft.network}
-            onChange={(event) => set({ network: event.target.value })}
-            disabled={!asset}
-            aria-invalid={shown('network') ? true : undefined}
-            aria-describedby="address-network-hint"
-          >
-            {!asset && <option value="">{t('aNetworkFirst')}</option>}
-            {asset?.networks.map((n) => (
-              <option key={n.networkId} value={n.networkId}>
-                {n.label}
-              </option>
-            ))}
-          </select>
-          <small id="address-network-hint">{t('aNetworkHint')}</small>
-        </label>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aAddress')}</span>
-          <input
-            value={draft.address}
-            onChange={(event) => set({ address: event.target.value })}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            aria-invalid={shown('address') ? true : undefined}
-            aria-describedby="address-hint"
-          />
-          <small id="address-hint" role={shown('address') ? 'alert' : undefined}>
-            {t(shown('address') ?? 'aAddressHint')}
-          </small>
-        </label>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aTag')}</span>
-          <input
-            value={draft.tag}
-            onChange={(event) => set({ tag: event.target.value })}
-            autoComplete="off"
-            aria-invalid={shown('tag') ? true : undefined}
-            aria-describedby="address-tag-hint"
-          />
-          <small id="address-tag-hint" role={shown('tag') ? 'alert' : undefined}>
-            {t(shown('tag') ?? 'aTagHint')}
-          </small>
-        </label>
+        <Field
+          label={t('aLabel')}
+          value={draft.label}
+          onChange={(event) => set({ label: event.target.value })}
+          autoComplete="off"
+          hint={<span id="address-label-hint">{t('aLabelHint')}</span>}
+          error={
+            shown('label') ? (
+              <span id="address-label-hint" role="alert">
+                {t(shown('label')!)}
+              </span>
+            ) : undefined
+          }
+        />
+        <Select
+          label={t('aAsset')}
+          value={draft.assetId}
+          onChange={(value) => {
+            const next = assets.find((a) => a.assetId === value);
+            set({ assetId: value, network: next?.defaultNetworkId ?? next?.networks[0]?.networkId ?? '' });
+          }}
+          aria-invalid={shown('asset') ? true : undefined}
+          options={[{ value: '', label: t('aAssetAny') }, ...assets.map((a) => a.assetId)]}
+          hint={shown('asset') ? <span role="alert">{t('aAssetPick')}</span> : undefined}
+        />
+        <Select
+          label={t('aNetwork')}
+          value={draft.network}
+          onChange={(value) => set({ network: value })}
+          disabled={!asset}
+          aria-invalid={shown('network') ? true : undefined}
+          aria-describedby="address-network-hint"
+          options={[
+            ...(asset ? [] : [{ value: '', label: t('aNetworkFirst') }]),
+            ...(asset?.networks.map((n) => ({ value: n.networkId, label: n.label })) ?? []),
+          ]}
+          hint={<span id="address-network-hint">{t('aNetworkHint')}</span>}
+        />
+        <Field
+          label={t('aAddress')}
+          value={draft.address}
+          onChange={(event) => set({ address: event.target.value })}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          hint={<span id="address-hint">{t('aAddressHint')}</span>}
+          error={
+            shown('address') ? (
+              <span id="address-hint" role="alert">
+                {t(shown('address')!)}
+              </span>
+            ) : undefined
+          }
+        />
+        <Field
+          label={t('aTag')}
+          value={draft.tag}
+          onChange={(event) => set({ tag: event.target.value })}
+          autoComplete="off"
+          hint={<span id="address-tag-hint">{t('aTagHint')}</span>}
+          error={
+            shown('tag') ? (
+              <span id="address-tag-hint" role="alert">
+                {t(shown('tag')!)}
+              </span>
+            ) : undefined
+          }
+        />
         {lookalike && (
           <div className="lt-stack" role="alert" data-testid="address-lookalike">
             <strong>{t('aLookalikeTitle')}</strong>
@@ -764,17 +754,16 @@ function AddForm({ onSaved }: { onSaved: () => void }) {
                 ? t('aLookalikeBody', { saved: lookalike.label, address: lookalike.refMasked })
                 : t('aLookalikeBodyUnnamed', { address: lookalike.refMasked })}
             </p>
-            <label className="money-check">
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={(event) => {
-                  setChecked(event.target.checked);
-                  setUntickedShown(false);
-                }}
-              />
-              <span>{t('aLookalikeConfirm')}</span>
-            </label>
+            <Checkbox
+              className="money-check"
+              checked={checked}
+              onCheckedChange={(next) => {
+                setChecked(next);
+                setUntickedShown(false);
+              }}
+            >
+              {t('aLookalikeConfirm')}
+            </Checkbox>
             {untickedShown && !checked && <small role="alert">{t('aLookalikeUnticked')}</small>}
           </div>
         )}
@@ -827,7 +816,7 @@ export function WithdrawalAddresses({ open }: { open?: (spec: ActionSpec) => voi
   const book = useBankRecord(BANK_RAMPS_DESTINATIONS_LIST, undefined);
   const [removing, setRemoving] = useState<Destination | null>(null);
   const [removed, setRemoved] = useState<string | null>(null);
-  const [proving, setProving] = useState<Destination | null>(null);
+  const [proving, setProving] = useState<{ row: Destination; started: ProofStart } | null>(null);
   const [using, setUsing] = useState<Destination | null>(null);
   // Renaming changes only the label (`bank:write`), so it needs no confirmation.
   const rename = open
@@ -862,12 +851,20 @@ export function WithdrawalAddresses({ open }: { open?: (spec: ActionSpec) => voi
               setRemoved(null);
               setRemoving(row);
             }}
-            onProve={(row) => setProving(row)}
+            onProve={(row) => setProving({ row, started: startProof(api, row.destinationId) })}
             onUse={(row) => setUsing(row)}
           />
           {using && <UseAddress key={using.destinationId} row={using} onClose={() => setUsing(null)} onApproved={book.reload} />}
           {removed && <p role="status">{t('aRemoved', { label: removed })}</p>}
-          {proving && <ProveOwnership key={proving.destinationId} row={proving} onProved={book.reload} onClose={() => setProving(null)} />}
+          {proving && (
+            <ProveOwnership
+              key={proving.row.destinationId}
+              row={proving.row}
+              started={proving.started}
+              onProved={book.reload}
+              onClose={() => setProving(null)}
+            />
+          )}
         </DepthPanel>
         <DepthPanel title={t('aAddTitle')}>
           <AddForm onSaved={book.reload} />

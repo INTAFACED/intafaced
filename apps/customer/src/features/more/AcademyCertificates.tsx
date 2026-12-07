@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ApiResult } from '../../shared/api';
-import { useResource } from '../../shared/resource';
+import { held, useResource } from '../../shared/resource';
 import { Button, Field } from '@intafaced/ui/lit';
 import { KitRead, Section, Waiting } from './volt-parts';
 import { KitDetails } from './volt-action';
@@ -432,7 +432,7 @@ function VerifyAnswer({ code }: { code: string }) {
 }
 
 /** The holder as the public check shows it: the name only when the holder agreed to share it. Nothing is shown while that is unknown. */
-export function SheetHolder({ code }: { code: string }) {
+function SheetHolder({ code }: { code: string }) {
   const api = useApi();
   const { t } = copy.useCopy();
   const holder = useResource((signal) => verifyCertificate(api, code, signal), `sheet-holder:${code}`);
@@ -509,20 +509,30 @@ export function VerifyPanel({ reference, onReference }: { reference: string; onR
     setLookup({ status: 'done', code, result });
   }
   // A link such as /academy/certificates?verify=<code> checks the code it carries.
-  useEffect(() => {
-    const first = parseVerifyCode(param('verify'));
-    if (first.kind === 'code') void check(first.code);
-    return () => controller.current?.abort();
-  }, []);
+  const [arrival] = useState(() => parseVerifyCode(param('verify')));
+  const arrivalRead = useResource(
+    (signal) => (arrival.kind === 'code' ? verifyCertificate(api, arrival.code, signal) : held<never>()),
+    `academy-certificate-verify:${arrival.kind === 'code' ? arrival.code : ''}`,
+  );
+  const shown: Lookup =
+    lookup.status !== 'idle' || arrival.kind !== 'code'
+      ? lookup
+      : arrivalRead.resource.status === 'loading'
+        ? { status: 'checking', code: arrival.code }
+        : {
+            status: 'done',
+            code: arrival.code,
+            result: arrivalRead.resource.status === 'ready' ? { ok: true, data: arrivalRead.resource.data } : arrivalRead.resource.failure,
+          };
 
-  const reason = lookup.status === 'checking' ? t('verifyChecking') : parsed.kind === 'code' ? null : t('verifyNeedCode');
+  const reason = shown.status === 'checking' ? t('verifyChecking') : parsed.kind === 'code' ? null : t('verifyNeedCode');
   return (
     <Section title={t('verifyTitle')}>
       <form
         className="lt-stack"
         onSubmit={(event) => {
           event.preventDefault();
-          if (parsed.kind === 'code' && lookup.status !== 'checking') void check(parsed.code);
+          if (parsed.kind === 'code' && shown.status !== 'checking') void check(parsed.code);
         }}
       >
         <p className="lt-muted">
@@ -548,9 +558,9 @@ export function VerifyPanel({ reference, onReference }: { reference: string; onR
         <GuardedButton type="submit" reasonId="academy-verify-reason" reason={reason}>
           {t('verifyAction')}
         </GuardedButton>
-        {lookup.status === 'checking' && <Waiting label={t('verifyChecking')} />}
-        {lookup.status === 'done' && !lookup.result.ok && <AcademyRefusal failure={lookup.result} retry={() => void check(lookup.code)} />}
-        {lookup.status === 'done' && lookup.result.ok && <VerifyResult code={lookup.code} certificate={lookup.result.data} />}
+        {shown.status === 'checking' && <Waiting label={t('verifyChecking')} />}
+        {shown.status === 'done' && !shown.result.ok && <AcademyRefusal failure={shown.result} retry={() => void check(shown.code)} />}
+        {shown.status === 'done' && shown.result.ok && <VerifyResult code={shown.code} certificate={shown.result.data} />}
       </form>
     </Section>
   );

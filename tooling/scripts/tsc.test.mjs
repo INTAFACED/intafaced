@@ -30,7 +30,7 @@ function repo() {
   writeFileSync(join(root, 'pkg', 'src', 'a.ts'), 'export const a: number = 1;\n');
   writeFileSync(join(root, 'pkg', 'src', 'b.ts'), "import { a } from './a.js';\nexport const b: number = a + 1;\n");
   writeFileSync(join(root, '.gitignore'), 'node_modules/\n');
-  const git = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8' });
+  const git = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   git('init', '-q', '-b', 'main');
   git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init');
   git('add', '.');
@@ -263,7 +263,10 @@ test('every package.json script and every tool runs tsc only through tooling/scr
   );
   assert.ok(!spawnsTsc(' * a hand-typed `npx tsc` takes it too.'));
   assert.ok(!spawnsTsc("spawnSync(process.execPath, [join(ROOT, 'tooling', 'scripts', 'tsc.mjs'), '-p', config])"));
-  const git = (...a) => spawnSync('git', a, { cwd: REPO, encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
+  const git = (...a) =>
+    spawnSync('git', a, { cwd: REPO, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+      .stdout.split('\n')
+      .filter(Boolean);
   const offenders = [];
   for (const file of git('ls-files', '*package.json', 'package.json'))
     for (const [name, script] of Object.entries(JSON.parse(readFileSync(join(REPO, file), 'utf8')).scripts ?? {}))

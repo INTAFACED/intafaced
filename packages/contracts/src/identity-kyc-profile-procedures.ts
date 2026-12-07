@@ -5,17 +5,20 @@ import {
   kycDocumentTypesInputSchema,
   kycDocumentTypesSchema,
   kycProfileDraftSchema,
+  kycProfileGetInputSchema,
   kycProfileSchema,
   kycProfileStartInputSchema,
+  kycProfileSubmissionSchema,
   kycProfileSubmitInputSchema,
   kycProfileUploadInputSchema,
+  submissionBirthDateReal,
 } from './identity-kyc-profile.js';
 
 /**
- * svc-identity guided verification (`kyc.profile.*`, `kyc.documentTypes.read`), one record per call: the caller's own
- * draft, never another person's (no `userId` input). `kyc.profile.saveStep` is not a record yet: its `fields` input is
- * checked per step by the service, which answers `kyc.profile_invalid` naming the fields, and a portable schema of it
- * would refuse a malformed step before that answer.
+ * svc-identity guided verification (`kyc.profile.*`, `kyc.documentTypes.read`), one record per call: the customer
+ * doors work only on the caller's own draft (no `userId` input), while `kyc.profile.get` is the `admin:compliance`
+ * MFA + four-eyes read of one submitted request's sealed profile. `kyc.profile.saveStep` lives in
+ * `identity-kyc-procedures.ts` (its `fields` input is checked per step by the service).
  */
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
@@ -128,10 +131,41 @@ export const IDENTITY_KYC_PROFILE_SUBMIT = defineProcedure({
   ],
 });
 
+/**
+ * Compliance opens the sealed profile submitted with one guided verification request (`recordId`).
+ * MFA and a four-eyes approval bound to `recordId` are required (same privilege class as `kyc.getDocument`);
+ * only the operator who requested the approval may spend it.
+ */
+export const IDENTITY_KYC_PROFILE_GET = defineProcedure({
+  ...base,
+  name: 'identity.kyc.profile.get',
+  kind: 'mutation',
+  path: 'kyc.profile.get',
+  access: { caller: 'scope', scope: 'admin:compliance' },
+  refusals: {
+    ...UNCONFIGURED,
+    'kyc.profile_not_found': 'NOT_FOUND',
+    'kyc.profile_reader_missing': 'FORBIDDEN',
+  },
+  input: kycProfileGetInputSchema,
+  output: kycProfileSubmissionSchema,
+  accept: {
+    birthDateReal: {
+      says: "the submitted profile's date of birth, when entered, is a real calendar date from 1900 to today",
+      holds: replyHolds(kycProfileSubmissionSchema, submissionBirthDateReal),
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { recordId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: { recordId: 'not-a-uuid' } },
+  ],
+});
+
 export const IDENTITY_KYC_PROFILE_PROCEDURES = [
   IDENTITY_KYC_DOCUMENT_TYPES_READ,
   IDENTITY_KYC_PROFILE_READ,
   IDENTITY_KYC_PROFILE_START,
   IDENTITY_KYC_PROFILE_UPLOAD,
   IDENTITY_KYC_PROFILE_SUBMIT,
+  IDENTITY_KYC_PROFILE_GET,
 ] as const;

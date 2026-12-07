@@ -1,7 +1,7 @@
+import { useVenueRead } from './shared-read';
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { usePolled } from '../../protocol';
-import { canonicalDecimal, draftId, keys, type AsOf, type VenueBalance } from '../venue-api';
+import { canonicalDecimal, draftId, isNotOffered, keys, type AsOf, type VenueBalance } from '../venue-api';
 import {
   AsOfLine,
   BalanceTable,
@@ -36,7 +36,7 @@ export function SubAccountsPanel({
 }) {
   const { t } = venueCopy.useCopy();
   const venue = useVenueApi();
-  const subs = usePolled((signal) => venue.subAccounts(owner, signal), `subs:${owner}`, VENUE_POLL_MS);
+  const subs = useVenueRead((signal) => venue.subAccounts(owner, signal), `subs:${owner}`, VENUE_POLL_MS);
   const [name, setName] = useState('');
   const [chosen, setChosen] = useState('');
   const coins = (balances?.value ?? []).filter((b) => !/^0(\.0*)?$/.test(b.free));
@@ -92,7 +92,11 @@ export function SubAccountsPanel({
         {t('Sub-accounts')} <TestMark test={test} />
       </h2>
       <p className="lt-quiet">{t('Sub-accounts why')}</p>
-      {subs.failure ? (
+      {isNotOffered(subs.failure) ? (
+        <p className="lt-quiet" data-line="not-published">
+          {t('Sub-accounts not published')}
+        </p>
+      ) : subs.failure ? (
         <p className="lt-note lt-note-bad" role="alert" data-refusal={subs.failure.code}>
           {t('Sub-accounts not offered', { detail: subs.failure.message })}
         </p>
@@ -101,13 +105,19 @@ export function SubAccountsPanel({
       {list.map((s) => (
         <SubAccountBalances key={s.subAccount} owner={owner} subAccount={s.subAccount} name={s.name} />
       ))}
-      <label className="lt-field">
-        <span>{t('Sub-account name')}</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} aria-label={t('Sub-account name')} />
-      </label>
-      <Button tone="secondary" onClick={() => void open()}>
-        {t('Open sub-account')}
-      </Button>
+      {/* Opening one is offered only once the venue answers its sub-accounts: a venue that publishes none refuses the
+          opening too (packages/venue-hyperliquid/src/not-offered.ts), so nothing here asks a person to sign it. */}
+      {subs.data ? (
+        <>
+          <label className="lt-field">
+            <span>{t('Sub-account name')}</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} aria-label={t('Sub-account name')} />
+          </label>
+          <Button tone="secondary" onClick={() => void open()}>
+            {t('Open sub-account')}
+          </Button>
+        </>
+      ) : null}
       {list.length > 0 ? (
         <>
           <label className="lt-field">
@@ -152,7 +162,7 @@ export function SubAccountsPanel({
 function SubAccountBalances({ owner, subAccount, name }: { owner: string; subAccount: string; name: string }) {
   const { t } = venueCopy.useCopy();
   const venue = useVenueApi();
-  const read = usePolled((signal) => venue.balances(owner, signal, subAccount), `sb:${owner}:${subAccount}`, VENUE_POLL_MS);
+  const read = useVenueRead((signal) => venue.balances(owner, signal, subAccount), `sb:${owner}:${subAccount}`, VENUE_POLL_MS);
   const rows = read.data?.value ?? [];
   return (
     <div data-testid="venue-sub-account" data-sub-account={subAccount}>
@@ -162,7 +172,7 @@ function SubAccountBalances({ owner, subAccount, name }: { owner: string; subAcc
       ) : read.data ? (
         <p className="lt-quiet">{t('No balances')}</p>
       ) : null}
-      <AsOfLine asOf={read.data?.asOf ?? null} />
+      <AsOfLine of={read.data} />
     </div>
   );
 }

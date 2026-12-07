@@ -1,6 +1,10 @@
 import type { AssetClass, ScheduleKey } from '@intafaced/contracts';
 import type { Amount } from '@intafaced/ledger-client';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
+import type { EngineSubmitRequest } from './matching-client.js';
+import type { OrderStatus } from './order-status.js';
+
+export type { OrderStatus };
 
 /**
  * The domain, in memory.
@@ -20,7 +24,6 @@ export type MarketStatus = 'pending' | 'active' | 'halted' | 'delisted';
 export type OrderSide = 'buy' | 'sell';
 export type OrderType = 'market' | 'limit';
 export type TimeInForce = 'GTC' | 'IOC' | 'FOK' | 'PO' | 'MOC' | 'GTD' | 'GTT';
-export type OrderStatus = 'pending' | 'open' | 'filled' | 'cancelled' | 'rejected' | 'expired' | 'recovery_required' | 'hold_unknown';
 export type RecoveryReason = 'SUBMIT_UNKNOWN' | 'CANCEL_UNKNOWN' | 'AMEND_UNKNOWN' | 'RECONCILIATION_REQUIRED';
 export type AmendPriority = 'retained' | 'lost';
 export type Liquidity = 'maker' | 'taker';
@@ -132,8 +135,10 @@ export interface Market {
   readonly futuresFamily?: 'linear' | 'inverse' | null;
   /** Asset a futures market settles in. Null on non-futures. Never defaulted to anything but the quote asset. */
   readonly futuresSettleAsset?: string | null;
-  /** Futures contract multiplier as recorded on the row. Null when the market never recorded one. */
+  /** Contract multiplier as recorded on the row (futures and options). Null when the market never recorded one. */
   readonly contractSize?: Amount | null;
+  /** An options market's contract terms. Absent on every other kind, and on reads that did not select them. */
+  readonly option?: { readonly type: 'call' | 'put'; readonly strike: Amount; readonly expiryAt: Date };
 }
 
 /** One amend or replace of an order, as listed by GET /api/v1/orders/:id/amendments. */
@@ -190,6 +195,8 @@ export interface OrderRecord {
   readonly reconciliationKey: string | null;
   /** Frozen PX-S01 authorization used for the original submit. */
   readonly lifecycleProof: LifecycleAdmissionProof | null;
+  /** Exact matching-engine submit request built at placement; null on rows written before it was stored. */
+  readonly engineRequest?: EngineSubmitRequest | null;
   /** Original order for a cancel/replace replacement, otherwise null. */
   readonly replacementOf: string | null;
   /** Exact replacement request digest, otherwise null. */
@@ -530,6 +537,18 @@ export type TradeErrorCode =
    * The zero hold stays unfunded. Not a live match and not a second book.
    */
   | 'trade.paper_fill_refused'
+  /** TRADE_PAPER_OPTIONS_START_BALANCE is blank: no paper options balance, so no paper option order or read. */
+  | 'trade.paper_options_balance_unset'
+  /** A paper option buy costs more than the paper buying power. */
+  | 'trade.paper_options_buying_power'
+  /** A paper option sell above the contracts held and not already offered: paper sells only close. */
+  | 'trade.paper_option_no_position'
+  /** A paper option contract without complete terms (strike, expiry, contract size) takes no paper order. */
+  | 'trade.paper_option_terms_incomplete'
+  | 'trade.paper_option_expired'
+  | 'trade.paper_option_not_marketable'
+  | 'trade.paper_option_post_only'
+  | 'trade.paper_option_asset_mismatch'
   | 'trade.hold_uncovered'
   /**
    * An engine cancel event says part of the order filled, and that fill is not
@@ -537,6 +556,18 @@ export type TradeErrorCode =
    * about to spend. Hold stays; the bus redelivers the cancel, within its delivery budget.
    */
   | 'trade.cancel_ahead_of_fill'
+  /**
+   * The engine's live remainder says part of the order filled (or changed) and
+   * that fill is not in `trade.fills` yet. Releasing now would hand back the
+   * hold the fill is about to spend and cut `qty` below what the engine executed.
+   */
+  | 'trade.amend_ahead_of_fill'
+  /**
+   * The order has a fill written to `trade.fills` that the ledger has not paid (its fill event was abandoned).
+   * Closing now would leave the unpaid slice in the hold for good. Hold stays; the fill-booking control pays the fill
+   * and closes the order (`trade-service/fill-booking.ts`).
+   */
+  | 'trade.fill_unpaid'
   /**
    * `finalize` refused an engine-miss release (#8560): the miss was not first sighted the owner's floor ago with no
    * listing since, or trade.fills show a fill. Reconcile only; the hold stays.
@@ -815,7 +846,9 @@ export type TradeErrorCode =
   /** Historical book snapshot interval (`TRADE_HISTORY_BOOK_INTERVAL_MS`) is blank; no book dataset is built. */
   | 'trade.history_book_interval_unset'
   /** Requested historical dataset id does not exist. */
-  | 'trade.history_dataset_not_found';
+  | 'trade.history_dataset_not_found'
+  /** A correction names a venue file, which exists and is the venue's record as read: it is never corrected. */
+  | 'trade.history_venue_file_not_corrected';
 
 export class TradeError extends Error {
   /** Exact decimal strings and asset codes. Absent when the refusal has no amounts. */

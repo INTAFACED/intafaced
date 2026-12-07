@@ -8,7 +8,7 @@ import { composeServiceBlock } from '@intafaced/config/compose';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 
-export function adminComposeBlock(): string {
+function adminComposeBlock(): string {
   const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
   return composeServiceBlock(compose, 'admin');
 }

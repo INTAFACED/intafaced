@@ -11,6 +11,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { createP2pRouter } from './router.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-ads-merchant-21: one review per party on a released trade.
@@ -72,7 +73,7 @@ describe('svc-p2p order reviews (P-ads-merchant-21)', () => {
   }, 30_000);
 
   function service(reviewEditWindowSeconds?: number) {
-    return new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    return new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
       ...(reviewEditWindowSeconds === undefined ? {} : { reviewEditWindowSeconds }),

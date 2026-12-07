@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SupportError, SupportService } from './support-service.js';
 import { MemorySupportStore } from './store.js';
+import { SUPPORT_COMMENT_SECRET_REFUSED } from './comment-secrets.js';
 import {
   SUPPORT_ASSISTANT_MODEL_UNSET,
   SUPPORT_FEEDBACK_RATE_EXCEEDED,
@@ -97,6 +98,28 @@ describe('article feedback and search logs (SP-kb-03)', () => {
     expect(second).toEqual({ ...vote, earlier: true });
     expect(await support.listMyTickets({ userId: USER, limit: 10 })).toHaveLength(1);
     expect(await support.kbFeedbackSummary({ limit: 10 })).toEqual([{ articleId: 'kb-fb-withdraw', version: 1, helpful: 0, unhelpful: 1 }]);
+  });
+
+  it('refuses a comment holding a card number or a recovery phrase, and stores no vote and no request (#10355)', async () => {
+    const { support } = clocked({ feedbackRateLimit: 10, feedbackRateWindowSeconds: 3600 });
+    await publish(support, 'kb-fb-secret');
+    const phrase = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
+    for (const [i, comment] of ['My card 4111 1111 1111 1111 did not work', `my phrase: ${phrase}`].entries()) {
+      for (const openRequest of [true, false]) {
+        await expect(
+          support.kbFeedback({
+            userId: USER,
+            id: 'kb-fb-secret',
+            helpful: false,
+            comment,
+            openRequest,
+            clientRequestId: `fb-secret-${i}-${openRequest}`,
+          }),
+        ).rejects.toMatchObject({ code: SUPPORT_COMMENT_SECRET_REFUSED });
+      }
+    }
+    expect(await support.listMyTickets({ userId: USER, limit: 10 })).toEqual([]);
+    expect(await support.kbFeedbackSummary({ limit: 10 })).toEqual([]);
   });
 
   it('refuses a request that is not an unhelpful vote with a comment, and stores nothing', async () => {

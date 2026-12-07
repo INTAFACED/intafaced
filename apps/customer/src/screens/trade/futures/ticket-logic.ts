@@ -7,8 +7,10 @@
 import { compare, dec, fractionDigits, isPositive, ratio, str, sub, times, toFixedString, ZERO } from '../../../data/decimal';
 import type { FuturesListing, PositionPreview } from './api';
 import { allInCost, maxSizeEstimate, percentOfSize } from './model';
+import type { SizeUnit } from '@intafaced/contracts/desk-settings-preferences';
 
-export type SizeUnit = 'base' | 'contracts';
+/** The unit a size is typed in: the contract's, so the account's desk settings keep the same choice. */
+export type { SizeUnit };
 export type Side = 'long' | 'short';
 
 /** The numbers a preview and an open are for. A preview answers only the form it was asked about. */
@@ -37,7 +39,7 @@ export const sameForm = (a: FormKey, b: FormKey): boolean =>
   a.priceCorrection === b.priceCorrection;
 
 /** The max-order refusal a split answers. */
-export const MAX_ORDER_REFUSAL = 'trade.limit_max_order';
+const MAX_ORDER_REFUSAL = 'trade.limit_max_order';
 
 /**
  * The review as a split would see it: the same preview without the max-order line, when the service named a split and
@@ -114,7 +116,7 @@ export function previewLiquidationDistance(preview: Pick<PositionPreview, 'markP
 }
 
 /** The service left a key figure out, or said no. Either way the trader may not open on this preview. */
-export function missingFigures(preview: PositionPreview): boolean {
+function missingFigures(preview: PositionPreview): boolean {
   return (
     preview.markPrice === null ||
     preview.orderValue === null ||

@@ -7,37 +7,45 @@
     gap: var(--if-space-2);
     flex-wrap: nowrap;
     justify-content: flex-end;
-    min-width: 0;
+    min-inline-size: 0;
+  }
+  /* The bell and the account key end the bar's first line, as on the desk. */
+  .web3-bar .web3-keys {
+    flex: none;
+    flex-wrap: nowrap;
+    margin-inline-start: var(--if-space-4);
   }
   .web3-chip {
-    border: 1px solid var(--tb-line);
-    border-radius: var(--if-r-pill);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-key);
     padding: var(--if-space-0-5) var(--if-space-2-5);
-    font-size: var(--if-text-xs);
-    color: var(--tb-fg-2);
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
+    color: var(--lit-text-2);
     white-space: nowrap;
     flex: none;
   }
   /* Only the network chip gives way on a narrow bar; its whole sentence stays in its title. */
   .web3-chip[data-chip='network'] {
     flex: 0 1 auto;
-    min-width: 0;
+    min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .web3-chip--pill {
-    color: var(--tb-fg);
+    color: var(--lit-text-1);
   }
   /* Below a wide desktop the chips take a line of their own under the switch and the nav: at 1440 the six sections, the
      Algo dev tool, the three chips and the sign-in links do not fit one line, and the network chip was cut to "B…". */
   @media (max-width: 99.9375rem) {
     .web3-bar {
-      height: auto;
-      min-height: 48px;
-      padding-block: var(--if-space-1-5);
       flex-wrap: wrap;
     }
+    .web3-bar .web3-keys {
+      margin-inline-start: auto;
+    }
     .web3-chips {
+      order: 1;
       flex-basis: 100%;
       flex-wrap: wrap;
       justify-content: flex-start;
@@ -45,9 +53,20 @@
   }
   /* The edge refused this region: one line above the room, in words. */
   .web3-region-notice {
-    margin: var(--if-space-3) var(--if-space-4) 0;
+    margin-block: var(--if-space-3) 0;
+    margin-inline: var(--if-space-4);
     padding: var(--if-space-2-5) var(--if-space-3);
-    border: 1px solid var(--color-warning);
-    border-radius: 6px;
+    border: 1px solid var(--lit-warn-text);
+    border-radius: var(--lit-radius-control);
+  }
+}
+/* The wrapped bar grows to hold its chips. Outside the layer: volt.css fixes every bar's height there, and an unlayered
+   rule wins over a layered one. */
+@media (max-width: 99.9375rem) {
+  :root .tb.web3-bar {
+    block-size: auto;
+    min-block-size: var(--lit-topbar-h);
+    padding-block: var(--if-space-1-5);
+    row-gap: var(--if-space-1-5);
   }
 }

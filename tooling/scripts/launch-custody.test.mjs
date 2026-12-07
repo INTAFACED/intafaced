@@ -1,4 +1,5 @@
 // Proves launch's custody switch has one home that the beta and CI's launch-desk journeys both read (#11077).
+// Before a push: runs from .githooks/pre-push when the push changes a journey file (it takes under a second).
 // Run: node --test tooling/scripts/launch-custody.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -92,6 +93,15 @@ test("a launch-desk journey's custodial part file keeps today's switch; its othe
   assert.equal(fileCustody('J-derivatives-01-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
   assert.equal(fileCustody('J-derivatives-01-venue.pw.mjs', readLaunchJourneyIds()), 'off');
   assert.equal(fileCustody('J-charts-desk-01-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
+  assert.equal(fileCustody('J-cex-spot-18-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
+  assert.equal(fileCustody('J-cex-spot-10-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
+  assert.equal(fileCustody('J-charts-desk-14-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
+  assert.equal(fileCustody('J-derivatives-02-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
+  assert.equal(fileCustody('J-portfolio-03-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
+  assert.equal(fileCustody('J-portfolio-03-venue.pw.mjs', readLaunchJourneyIds()), 'off');
+  assert.equal(fileCustody('J-derivatives-06-custodial.pw.mjs', readLaunchJourneyIds()), 'on');
+  assert.equal(fileCustody('J-derivatives-06-venue.pw.mjs', readLaunchJourneyIds()), 'off');
+  assert.equal(fileCustody('J-charts-desk-14.pw.mjs', readLaunchJourneyIds()), 'off');
   assert.equal(fileCustody('J-charts-desk-01-venue.pw.mjs', readLaunchJourneyIds()), 'off');
   assert.equal(fileCustody('J-cex-spot-03.pw.mjs', readLaunchJourneyIds()), 'off');
 });

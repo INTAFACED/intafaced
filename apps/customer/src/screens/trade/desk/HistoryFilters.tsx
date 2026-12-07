@@ -1,6 +1,6 @@
 import { deskCopy } from './copy';
 import { Button } from '@intafaced/ui/lit';
-import { Select } from '@intafaced/ui/lit/templates';
+import { ListSelect } from '@intafaced/ui/lit/templates';
 import { isFiltering, NO_HISTORY_FILTER, type HistoryFilter } from './history-filter';
 
 type Key = keyof HistoryFilter;
@@ -43,7 +43,7 @@ export function HistoryFilters({ filter, onFilter }: { filter: HistoryFilter; on
             <span className="lt-label" id={id}>
               {heading[key]}
             </span>
-            <Select
+            <ListSelect
               size="sm"
               labelledBy={id}
               value={filter[key]}

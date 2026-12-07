@@ -98,9 +98,9 @@ export type IncidentLookup = (incidentId: string) => Promise<IncidentState>;
 /** The identity client's refusal: identity answered with a 4xx. A timeout, a 5xx or an unreadable answer is not one. */
 const identityRefused = (err: unknown) => err instanceof Error && /identity refused consume \(4\d\d\)/.test(err.message);
 
-export const postmortemTarget = (incidentId: string) => `postmortem:${incidentId}`;
+const postmortemTarget = (incidentId: string) => `postmortem:${incidentId}`;
 
-export function postmortemHash(row: Pick<Postmortem, 'incidentId' | 'body' | 'version'>): string {
+function postmortemHash(row: Pick<Postmortem, 'incidentId' | 'body' | 'version'>): string {
   const payload = JSON.stringify({ kind: 'postmortem', incidentId: row.incidentId, body: row.body, version: row.version });
   return `sha256:${createHash('sha256').update(payload).digest('hex')}`;
 }
@@ -280,4 +280,3 @@ export class MemoryPostmortemStore implements PostmortemStore {
     });
   }
 }
-export { POSTMORTEMS_LIST_MAX };

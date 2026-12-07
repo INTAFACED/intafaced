@@ -45,6 +45,7 @@ function userSql(user: { email: string; totp_secret: string | null }): Sql {
   const fn = async (strings: TemplateStringsArray) => {
     const q = strings.join('?');
     if (q.includes('SELECT email, totp_secret')) return [{ ...user, webauthn_creds: [] }]; // webauthn_creds is NOT NULL jsonb
+    if (q.includes('FROM account_security_locks')) return [];
     throw new Error(`unexpected sql: ${q}`);
   };
   return Object.assign(fn, { json: (v: unknown) => v }) as Sql;

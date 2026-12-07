@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
+import { helpArticle } from '@intafaced/contracts/customer-public-help-guards';
+export { helpArticle } from '@intafaced/contracts/customer-public-help-guards';
 
 export type HelpSelection = { kind: 'browse' } | { kind: 'article'; id: string; version?: number } | { kind: 'invalid' };
 export function helpSelection(path: string, search: string): HelpSelection {
@@ -26,26 +28,6 @@ export function helpSelection(path: string, search: string): HelpSelection {
     return { kind: 'invalid' };
   }
 }
-const generation = z.number().int().positive().safe();
-export const helpArticle = z
-  .object({
-    id: z
-      .string()
-      .min(1)
-      .max(200)
-      .refine((value) => Boolean(value.trim())),
-    titleKey: z.string().min(1),
-    bodyKey: z.string().min(1),
-    published: z.boolean().optional(),
-    version: generation.optional(),
-    revision: generation.optional(),
-    /** Text typed in the desk (SP-kb-01), shown as text. A catalogue-keyed answer has none. */
-    title: z.string().min(1).optional(),
-    body: z.string().min(1).optional(),
-    language: z.string().min(2).optional(),
-    sectionId: z.string().min(1).optional(),
-  })
-  .refine((article) => article.published !== false);
 export type HelpArticle = z.infer<typeof helpArticle>;
 export const helpVersion = (article: HelpArticle) => article.version ?? article.revision;
 export function exactHelpArticle(selection: Extract<HelpSelection, { kind: 'article' }>) {

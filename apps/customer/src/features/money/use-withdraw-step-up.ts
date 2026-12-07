@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { useRoomAbort } from '../../shared/room-abort';
 import type { ApiResult } from '../../shared/api';
 import { useSession } from '../session';
 import { isStepUpCode, mintWithdrawToken, type WithdrawStepUpMethod } from './withdraw-step-up';
@@ -17,12 +18,7 @@ export function useWithdrawStepUp({ run, onDone }: { run: (token: string) => Pro
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'code' | 'passkey' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const alive = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    alive.current = controller;
-    return () => controller.abort();
-  }, []);
+  const alive = useRoomAbort();
   const gone = () => alive.current?.signal.aborted ?? true;
 
   const wordsFor = (result: Failed) =>

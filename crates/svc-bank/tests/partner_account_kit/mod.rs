@@ -305,6 +305,7 @@ pub fn door(db: &TestDb, ledger: &MemLedger, lock: &Lock, s: Setup) -> BankDoor 
         partner: s.partner,
         receipt_secret: Some(RECEIPTS.to_owned()),
         security_lock: s.security_lock.unwrap_or_else(|| Box::new(lock.clone())),
+        kyc_gates: None,
         ledger: Box::new(ledger.clone()),
         gate: Gate::new(s.pool_max),
     };

@@ -12,6 +12,7 @@ import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { checkGovernanceSettings, proposalWindow } from './governance-settings.js';
 import { TokenError, TokenService } from './token-service.js';
 import { TEST_VOTE_SIGNATURE, testVoteSignatures } from './vote-signature.testkit.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * MC-token-02 (J-more-catalogue-10). The founders' voting delay and period, governance roles, and a moderator's cancel.
@@ -109,7 +110,7 @@ describe('MC-token-02 governance settings, roles and cancel', () => {
 
   beforeEach(async () => {
     ledger = new MemoryLedger();
-    token = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+    token = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
       assetId: 'IFC',
       emission: DEFAULT_EMISSION_PARAMS,
       buyback: DEFAULT_BUYBACK_PARAMS,

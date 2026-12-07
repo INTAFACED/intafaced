@@ -7,7 +7,7 @@
 //!   any record, book or event; a valid proof is journalled whole and survives a restart; a legacy record without one
 //!   still replays.
 //!
-//! Where the Rust differs: the TypeScript replays with `replay(journal.read())` while the journal is still open. A
+//! Where the Rust differs: the TypeScript replays with `replay(&journal.read().unwrap())` while the journal is still open. A
 //! `FileJournal` holds its file's one writer lock, so here the door is dropped (its journal closed, as
 //! `journal.close()`) and a fresh engine is started cold on the same file (`recover`, which is `replay` over every
 //! record); the book it rebuilds is the one read. The TypeScript's `recover()` returns `{ records, markets }`, which is
@@ -254,7 +254,7 @@ fn disk_kinds(path: &std::path::Path) -> Vec<String> {
         .collect()
 }
 
-/// `replay(journal.read()).get(MARKET).toState()`: the book a cold start on the file rebuilds.
+/// `replay(&journal.read().unwrap()).get(MARKET).toState()`: the book a cold start on the file rebuilds.
 fn replayed_state(path: &std::path::Path) -> Json {
     let (door, _, _) = mount_file(path);
     let engine = door.engine();
@@ -548,7 +548,7 @@ mod lifecycle_proof {
 
     fn journalled_proof(door: &MatchingDoor) -> Option<Json> {
         let engine = door.engine();
-        let first = engine.journal().read().first().cloned().unwrap();
+        let first = engine.journal().read().unwrap().first().cloned().unwrap();
         assert_eq!(first.kind(), Some("submit"));
         first
             .0

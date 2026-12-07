@@ -2,8 +2,8 @@ import { memo, useEffect, useMemo, useRef, useState, type HTMLAttributes, type R
 import type { OrderBook as WireBook, Trade } from '@intafaced/exchange-contract/schemas';
 import { buildBook, buyShare, type BookRow } from './book-math';
 import { deskCopy } from './copy';
-import { Bone, StateBlock } from '@intafaced/ui/lit';
-import { Select, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
+import { Bone, Button, StateBlock } from '@intafaced/ui/lit';
+import { ListSelect, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice, refusalCopy, type Loadable, type TickerRow } from '../../../data';
 import { useTape } from './data';
 import { useFlash, useNow, useTickDirection } from './hooks';
@@ -277,7 +277,8 @@ function BookView({ market, book, ticker, onPick }: Omit<BookProps, 'zone' | 'on
     <div data-testid="dk-bk" className="lt-stack" ref={body}>
       <div className="lt-row lt-row-between">
         <div className="lt-row" role="group" aria-label={t('Order book')}>
-          <button
+          <Button
+            tone="bare"
             type="button"
             className="lt-icon-button"
             aria-pressed={view === 'both'}
@@ -285,8 +286,9 @@ function BookView({ market, book, ticker, onPick }: Omit<BookProps, 'zone' | 'on
             onClick={() => setView('both')}
           >
             <Glyph top="var(--lit-down-text)" bottom="var(--lit-up-text)" />
-          </button>
-          <button
+          </Button>
+          <Button
+            tone="bare"
             type="button"
             className="lt-icon-button"
             aria-pressed={view === 'bids'}
@@ -294,8 +296,9 @@ function BookView({ market, book, ticker, onPick }: Omit<BookProps, 'zone' | 'on
             onClick={() => setView('bids')}
           >
             <Glyph top="var(--lit-up-text)" bottom="var(--lit-up-text)" />
-          </button>
-          <button
+          </Button>
+          <Button
+            tone="bare"
             type="button"
             className="lt-icon-button"
             aria-pressed={view === 'asks'}
@@ -303,9 +306,9 @@ function BookView({ market, book, ticker, onPick }: Omit<BookProps, 'zone' | 'on
             onClick={() => setView('asks')}
           >
             <Glyph top="var(--lit-down-text)" bottom="var(--lit-down-text)" />
-          </button>
+          </Button>
         </div>
-        <Select
+        <ListSelect
           size="sm"
           label={t('Group prices by')}
           value={String(places)}

@@ -229,6 +229,10 @@ export function createDropCopyWebSocketGateway(options: DropCopyWebSocketGateway
             reject(socket, 403, 'Forbidden');
             return;
           }
+          if (principal.sub_account) {
+            reject(socket, 403, 'Forbidden');
+            return;
+          }
           userId = principal.userId;
           expiresAtMs = principal.expiresAt.getTime();
           sessionId = principal.sid;
@@ -236,7 +240,6 @@ export function createDropCopyWebSocketGateway(options: DropCopyWebSocketGateway
           subject = {
             userId,
             credential: apiKeyId ? { kind: 'api_key', apiKeyId } : { kind: 'session', sessionId },
-            ...(principal.sub_account ? { subAccountId: principal.sub_account } : {}),
           };
         } catch {
           reject(socket, 401, 'Unauthorized');

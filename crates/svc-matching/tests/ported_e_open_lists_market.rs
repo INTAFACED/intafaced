@@ -10,7 +10,7 @@
 //! - "an opened market with no orders reads as an empty ladder": its line `depth(MARKET, null)` throws "refuse to
 //!   invent 50". Here the window is a required `usize` (`MatchingEngine::depth`), held by the type; the rest of the test
 //!   is ported.
-//! - `replayOpenedMarkets(journal.read())` in "survives a restart": a TypeScript replay helper; here replay is the
+//! - `replayOpenedMarkets(journal.read().unwrap())` in "survives a restart": a TypeScript replay helper; here replay is the
 //!   engine's cold start, and the recovered engine's `markets` and `is_listed` are asserted.
 #![allow(
     clippy::unwrap_used,
@@ -58,7 +58,7 @@ fn build() -> MatchingEngine {
 /// `build(journal)` then `recover()`: a cold start on a copy of the engine's journal.
 fn reboot(engine: &MatchingEngine) -> MatchingEngine {
     let mut journal = MemoryJournal::new();
-    for r in engine.journal().read() {
+    for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     let mut next = engine_on(journal);

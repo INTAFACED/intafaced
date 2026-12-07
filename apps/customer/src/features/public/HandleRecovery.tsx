@@ -1,4 +1,7 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { useMounted } from '../../shared/outside';
+import { useLeave } from '../../shared/leave';
+import { useFocusStep } from '../../shared/focus-step';
 import { Button, Field } from '@intafaced/ui/lit';
 import { singleFlight } from '../../shared/password';
 import { passwordCopy } from '../../shared/password-copy';
@@ -23,22 +26,14 @@ export function HandleRecovery() {
   const [sent, setSent] = useState(false);
   const [problem, setProblem] = useState<RecoveryProblem | null>(null);
   const flight = useRef(singleFlight()).current;
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const abort = useRef<AbortController | null>(null);
   const field = useRef<HTMLFormElement | null>(null);
   const problemId = useId();
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      abort.current?.abort();
-    };
-  }, []);
+  useLeave(() => abort.current?.abort());
   // The panel replaces its button, so focus moves to the new email field.
-  useEffect(() => {
-    if (open) field.current?.querySelector<HTMLInputElement>('input')?.focus();
-  }, [open]);
+  useFocusStep([open], () => (open ? field.current?.querySelector<HTMLInputElement>('input') : null));
 
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -171,7 +171,11 @@ if (composed) {
 }
 
 // ── 2 · what each service requires ───────────────────────────────────────────
-const serviceEnvFiles = execFileSync('git', ['ls-files', 'services/*/src/env.ts'], { cwd: ROOT, encoding: 'utf8' })
+const serviceEnvFiles = execFileSync('git', ['ls-files', 'services/*/src/env.ts'], {
+  cwd: ROOT,
+  encoding: 'utf8',
+  maxBuffer: 256 * 1024 * 1024,
+})
   .split('\n')
   .filter(Boolean);
 

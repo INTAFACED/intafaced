@@ -1,10 +1,11 @@
 import { keyRateLimitSchema } from '@intafaced/contracts/api-rate-limits';
 import { z } from 'zod';
-import { publicProcedure, router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { publicProcedure, router, scopedOrServiceProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError, assertDelegateCannotGrant, type AuthService } from './auth/auth-service.js';
 import { optionalFactorProof, guardedApiKeyAction } from './auth/api-key-fresh-factor.js';
 import { ATTRIBUTION_MISSING, AttributionError, attributedSurfaces, requireAttribution } from './auth/four-eyes.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { userCopy } from './user-copy.js';
 
 const stampView = z.object({
@@ -110,6 +111,7 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
         .mutation(async ({ ctx, input }) => {
           try {
             assertDelegateCannotGrant(ctx.principal.kid);
+            assertNotOrderKeyOnLegacyDoor(input.scopes);
             return await guardedApiKeyAction(
               auth,
               ctx.principal,
@@ -174,7 +176,7 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
           }
         }),
 
-      assert: publicProcedure
+      assert: scopedOrServiceProcedure('identity:read')
         .input(z.object({ keyId: z.string().optional(), sessionId: z.string().optional() }))
         .output(
           z.object({
@@ -183,14 +185,55 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
             attribution: surfacesView,
           }),
         )
-        .mutation(async ({ input }) => {
+        .mutation(async ({ ctx, input }) => {
           try {
             const stamp = requireAttribution({ sessionId: input.sessionId, apiKeyId: input.keyId });
+            let liveKey: { id: string; userId: string } | null = null;
             if (stamp.apiKeyId) {
-              const live = await auth.assertApiKeyLive(stamp.apiKeyId);
-              return { id: live.id, userId: live.userId, attribution: attributedSurfaces(stamp) };
+              try {
+                liveKey = await auth.assertApiKeyLive(stamp.apiKeyId);
+              } catch (err) {
+                if (err instanceof AuthError && (err.code === 'auth.api_key_denied' || err.code === 'auth.api_key_revoked')) {
+                  throw new AuthError('API key not found', 'auth.not_found');
+                }
+                throw err;
+              }
+              if (ctx.caller.kind === 'principal' && liveKey.userId !== ctx.caller.principal.userId) {
+                throw new AuthError('API key not found', 'auth.not_found');
+              }
             }
-            return { id: stamp.sessionId, userId: null, attribution: attributedSurfaces(stamp) };
+            let liveSession: { id: string; userId: string } | null = null;
+            if (stamp.sessionId) {
+              try {
+                liveSession = await auth.assertSessionLive(stamp.sessionId);
+              } catch (err) {
+                if (err instanceof AuthError && (err.code === 'auth.session_denied' || err.code === 'auth.session_revoked')) {
+                  throw new AuthError('Session not found', 'auth.not_found');
+                }
+                throw err;
+              }
+              if (ctx.caller.kind === 'principal' && liveSession.userId !== ctx.caller.principal.userId) {
+                throw new AuthError('Session not found', 'auth.not_found');
+              }
+              if (liveKey && liveSession.userId !== liveKey.userId) {
+                throw new AuthError('Session not found', 'auth.not_found');
+              }
+            }
+            const verifiedStamp = {
+              sessionId: liveSession?.id ?? null,
+              apiKeyId: liveKey?.id ?? null,
+            };
+            if (liveKey) {
+              return { id: liveKey.id, userId: liveKey.userId, attribution: attributedSurfaces(verifiedStamp) };
+            }
+            if (!liveSession) {
+              throw new AuthError('Session not found', 'auth.not_found');
+            }
+            return {
+              id: liveSession.id,
+              userId: liveSession.userId,
+              attribution: attributedSurfaces(verifiedStamp),
+            };
           } catch (err) {
             mapAttributionErr(err);
           }

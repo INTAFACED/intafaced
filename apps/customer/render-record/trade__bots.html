@@ -59,15 +59,13 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -91,8 +89,10 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
-<div data-slot="page" data-width="full" data-density="comfortable" class="w-full min-w-0 px-(--if-gutter) text-fg py-6 max-w-none cb-page">
+<div class="desk-room">
+<div class="lt-page" data-scale="auto">
+<div data-slot="page" class="lt-page-grid cb-page" data-layout="full">
+<div class="lt-page-col" data-span="all">
 <nav class="lt-tabs" aria-label="Trading rooms" data-region="section-tabs">
 <a href="/trade/spot/BTC-USDT" class="lt-tab">Spot</a>
 <a href="/trade/margin" class="lt-tab">Margin</a>
@@ -104,41 +104,37 @@
 <a href="/execution" class="lt-tab">Execution</a>
 <a href="/otc" class="lt-tab">Quote desk</a>
 </nav>
-<header data-slot="page-header" data-density="comfortable" class="flex flex-col gap-3 pb-4">
-<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-<div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-<h1 data-slot="page-header-title" class="m-0 text-xl font-semibold text-fg">Bots</h1>
-<p data-slot="page-header-description" class="m-0 text-fg-2 text-base">Pick a bot, set its size and limits, see what it will cost before it starts, and stop it any time.</p>
-<div data-slot="page-header-meta" class="flex flex-wrap items-center gap-2 pt-1 text-xs text-fg-2">
+</div>
+<div class="lt-page-col" data-span="all">
+<header class="lt-title-row">
+<div>
+<h1 class="lt-title">Bots</h1>
+<div class="lt-description">Pick a bot, set its size and limits, see what it will cost before it starts, and stop it any time.</div>
+<div class="lt-actions">
 <span class="cb-meta">
-<span data-slot="badge" data-tone="warn" data-variant="soft" data-density="comfortable" class="inline-flex items-center gap-1 whitespace-nowrap rounded-xs h-6 px-2 text-xs bg-warn/15 text-warn">TEST account: no real money</span>
-<span role="status" data-slot="status-chip" data-freshness="unknown" data-density="comfortable" title="Could not be read" class="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-fg-2">
-<svg data-shape="dashed" aria-hidden="true" viewBox="0 0 12 12" class="size-3 shrink-0" fill="none" stroke="currentColor" stroke-width="1.5">
-<circle cx="6" cy="6" r="4.5" stroke-dasharray="2 2">
-</circle>
-<path d="M4.9 4.9a1.15 1.15 0 1 1 1.6 1.05c-.35.2-.5.4-.5.8" stroke-linecap="round" stroke-width="1">
-</path>
-<circle cx="6" cy="8.6" r="0.55" fill="currentColor" stroke="none">
-</circle>
-</svg>
+<span class="lit-tag" data-tone="warn">TEST account: no real money</span>
+<span class="lt-chip" role="status" data-freshness="unknown" title="Could not be read">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>
 <span>
 <span data-part="word">Unknown</span>
 </span>
-<span class="sr-only">Could not be read</span>
+<span class="lt-sr">Could not be read</span>
 </span>
 </span>
-</div>
 </div>
 </div>
 </header>
+</div>
+<div class="lt-page-col lt-stack" data-span="all">
 <div class="lt-refusal" role="alert" data-refusal="refused" data-tone="warn">
 <p class="lt-refusal-title">Can’t reach the service</p>
 <p class="lt-refusal-body">Nothing was changed. Check your connection and try again.</p>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
-<section data-slot="page-section" data-density="comfortable" aria-labelledby="_r_3_" class="flex min-w-0 flex-col gap-6">
-<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3">
-<h2 id="_r_3_" data-slot="page-section-title" class="m-0 min-w-0 font-semibold text-fg text-md">Bot types</h2>
+<section data-slot="page-section" aria-labelledby="_r_3_" class="lt-stack lt-room-section">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 id="_r_3_" class="lt-panel-title">Bot types</h2>
 </div>
 <ul class="cb-types" aria-label="Bot types">
 <li>
@@ -167,56 +163,40 @@
 </li>
 </ul>
 </section>
-<section data-slot="page-section" data-density="comfortable" aria-labelledby="_r_4_" class="flex min-w-0 flex-col gap-6">
-<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3">
-<h2 id="_r_4_" data-slot="page-section-title" class="m-0 min-w-0 font-semibold text-fg text-md">My bots</h2>
-<div data-slot="page-section-actions" class="flex flex-wrap items-center gap-2">
+<section data-slot="page-section" aria-labelledby="_r_4_" class="lt-stack lt-room-section">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 id="_r_4_" class="lt-panel-title">My bots</h2>
+<div class="lt-panel-aside">
 <span class="cb-meta">
-<span role="status" data-slot="status-chip" data-freshness="unknown" data-density="comfortable" title="Could not be read" class="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-fg-2">
-<svg data-shape="dashed" aria-hidden="true" viewBox="0 0 12 12" class="size-3 shrink-0" fill="none" stroke="currentColor" stroke-width="1.5">
-<circle cx="6" cy="6" r="4.5" stroke-dasharray="2 2">
-</circle>
-<path d="M4.9 4.9a1.15 1.15 0 1 1 1.6 1.05c-.35.2-.5.4-.5.8" stroke-linecap="round" stroke-width="1">
-</path>
-<circle cx="6" cy="8.6" r="0.55" fill="currentColor" stroke="none">
-</circle>
-</svg>
+<span class="lt-chip" role="status" data-freshness="unknown" title="Could not be read">
+<span class="lt-chip-mark" aria-hidden="true">
+</span>
 <span>
 <span data-part="word">Unknown</span>
 </span>
-<span class="sr-only">Could not be read</span>
+<span class="lt-sr">Could not be read</span>
 </span>
-<button type="button" tabindex="0" data-slot="button" data-variant="ghost" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-transparent text-fg-2 hover:bg-hover hover:text-fg active:bg-field h-7 px-3 text-sm rounded-pill">Refresh</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="sm">Refresh</button>
 </span>
 </div>
 </div>
-<div data-slot="table" data-density="comfortable" data-status="error" class="relative w-full">
-<div data-slot="table-scroll" role="region" aria-label="My bots" class="w-full overflow-x-auto">
-<table role="grid" style="min-width: 940px;" class="w-full table-fixed border-separate border-spacing-0 text-fg">
-<caption class="sr-only">My bots</caption>
-<colgroup>
-<col>
-<col style="width: 88px;">
-<col style="width: 140px;">
-<col style="width: 112px;">
-<col style="width: 140px;">
-<col style="width: 200px;">
-<col style="width: 120px;">
-</colgroup>
+<div class="lt-table-scroll" tabindex="0" role="region" aria-label="My bots">
+<table class="lt-table" data-mode="simple" role="grid">
+<caption class="lt-sr">My bots</caption>
 <thead>
-<tr class="h-(--if-table-head-h)">
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-3 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 left-0 z-20">Bot</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-3 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Side</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-3 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">State</th>
-<th scope="col" data-align="end" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-3 text-right overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Filled</th>
-<th scope="col" data-align="end" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-3 text-right overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Total</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-3 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Started</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-3 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Manage</th>
+<tr>
+<th scope="col" data-align="start">Bot</th>
+<th scope="col" data-align="start">Side</th>
+<th scope="col" data-align="start">State</th>
+<th scope="col" data-align="end">Filled</th>
+<th scope="col" data-align="end">Total</th>
+<th scope="col" data-align="start">Started</th>
+<th scope="col" data-align="start">Manage</th>
 </tr>
 </thead>
 <tbody>
-<tr data-slot="table-error-row">
-<td colspan="7" class="p-0">
+<tr data-slot="table-error-row" data-empty="">
+<td colspan="7">
 <div class="lt-refusal" role="alert" data-refusal="refused" data-tone="warn">
 <p class="lt-refusal-title">Can’t reach the service</p>
 <p class="lt-refusal-body">Nothing was changed. Check your connection and try again.</p>
@@ -226,7 +206,6 @@
 </tr>
 </tbody>
 </table>
-</div>
 </div>
 <div class="lt-refusal" role="alert" data-refusal="refused" data-tone="warn">
 <p class="lt-refusal-title">Can’t reach the service</p>
@@ -237,166 +216,209 @@
 <span>My bots lists the bots you started in the last 3 months. Open an older one below with its reference.</span>
 </p>
 <form class="cb-byid">
-<div data-slot="field" data-density="comfortable" data-orientation="vertical" class="flex min-w-0 flex-col gap-1.5">
-<div data-slot="field-label-row" class="flex min-w-0 items-center justify-between gap-2">
-<label id="base-ui-_r_5_" for="base-ui-_r_6_" data-slot="field-label" class="min-w-0 font-medium text-fg-2 data-disabled:opacity-40 text-sm">Open a bot that isn’t listed</label>
+<div class="lit-field-control">
+<label for="_r_5_">Open a bot that isn’t listed</label>
+<input autocomplete="off" id="_r_5_" data-slot="input" value="">
 </div>
-<div class="min-w-0">
-<div data-slot="input" data-kind="text" data-density="comfortable" class="flex w-full min-w-0 items-center gap-2 rounded-sm border bg-field text-fg transition-colors duration-(--if-t-fast) ease-if h-(--if-ctl-h) text-base px-3 border-transparent hover:bg-raised has-[input:focus-visible]:outline-solid has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
-<input id="base-ui-_r_6_" autocomplete="off" data-slot="input-control" class="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-fg-3 disabled:cursor-not-allowed text-start" type="text" value="" aria-labelledby="base-ui-_r_5_">
-</div>
-</div>
-</div>
-<button type="submit" data-disabled="" tabindex="0" disabled="" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-10 px-5 text-base rounded-pill">Open</button>
+<button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Open</button>
 </form>
 </section>
-<div data-orientation="horizontal" data-activation-direction="none" data-slot="tabs" class="flex flex-col">
-<div data-orientation="horizontal" data-activation-direction="none" role="tablist" data-slot="tabs-list" aria-label="Bot sections" class="relative flex items-stretch gap-6 overflow-x-auto [scrollbar-width:none] border-b border-line">
-<button type="button" data-active="" data-orientation="horizontal" data-activation-direction="none" aria-disabled="false" tabindex="0" role="tab" aria-selected="true" id="base-ui-_r_7_" data-composite-item-active="" data-slot="tabs-tab" class="relative inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap text-base font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-active:text-fg data-disabled:pointer-events-none data-disabled:opacity-40 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" aria-controls="base-ui-_r_8_">Catalogue</button>
-<button type="button" data-orientation="horizontal" data-activation-direction="none" aria-disabled="false" tabindex="-1" role="tab" aria-selected="false" id="base-ui-_r_9_" data-slot="tabs-tab" class="relative inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap text-base font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-active:text-fg data-disabled:pointer-events-none data-disabled:opacity-40 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Paper strategies</button>
-<span data-orientation="horizontal" data-activation-direction="none" role="presentation" hidden="" data-slot="tabs-indicator" class="pointer-events-none absolute bottom-0 left-(--active-tab-left) h-0.5 w-(--active-tab-width) transition-[left,width] duration-(--if-t-tab) ease-if bg-fg" style="--active-tab-left: 0px; --active-tab-right: 0px; --active-tab-top: 0px; --active-tab-bottom: 0px; --active-tab-width: 0px; --active-tab-height: 0px;">
-</span>
+<div class="lt-tabs" role="tablist" aria-label="Bot sections">
+<button type="button" role="tab" id="_r_6_-tab-catalogue" aria-controls="_r_6_-panel-catalogue" aria-selected="true" tabindex="0" class="lt-tab">Catalogue</button>
+<button type="button" role="tab" id="_r_6_-tab-paper" aria-controls="_r_6_-panel-paper" aria-selected="false" tabindex="-1" class="lt-tab">Paper strategies</button>
 </div>
-<div data-orientation="horizontal" data-activation-direction="none" id="base-ui-_r_8_" role="tabpanel" tabindex="0" data-index="0" data-slot="tabs-panel" class="flex-1 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" aria-labelledby="base-ui-_r_7_">
-<section data-slot="page-section" data-density="comfortable" aria-labelledby="_r_10_" class="flex min-w-0 flex-col gap-6">
-<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line pb-3">
-<h2 id="_r_10_" data-slot="page-section-title" class="m-0 min-w-0 font-semibold text-fg text-md">Bot catalogue</h2>
+<div class="lt-tab-panel" role="tabpanel" id="_r_6_-panel-catalogue" aria-labelledby="_r_6_-tab-catalogue">
+<section data-slot="page-section" aria-labelledby="_r_7_" class="lt-stack lt-room-section">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 id="_r_7_" class="lt-panel-title">Bot catalogue</h2>
 </div>
-<div data-slot="table" data-density="comfortable" data-status="ready" class="relative w-full">
-<div data-slot="table-scroll" role="region" aria-label="Bot catalogue" tabindex="0" class="w-full overflow-x-auto outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-<table style="min-width: 1000px;" class="w-full table-fixed border-separate border-spacing-0 text-fg">
-<caption class="sr-only">Bot catalogue</caption>
-<colgroup>
-<col style="width: 220px;">
-<col style="width: 300px;">
-<col style="width: 300px;">
-<col style="width: 260px;">
-<col>
-</colgroup>
+<div class="lt-table-scroll" tabindex="0" role="region" aria-label="Bot catalogue">
+<table class="lt-table" data-mode="simple">
+<caption class="lt-sr">Bot catalogue</caption>
 <thead>
-<tr class="h-(--if-table-head-h)">
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-3 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 left-0 z-20">Bot</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-3 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">What it does</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-3 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">What you provide</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-3 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Status</th>
-<th scope="col" data-align="start" class="border-b border-line bg-bg text-xs font-normal text-fg-2 px-3 text-left overflow-hidden text-ellipsis whitespace-nowrap sticky top-0 z-10">Action</th>
+<tr>
+<th scope="col" data-align="start">Bot</th>
+<th scope="col" data-align="start">What it does</th>
+<th scope="col" data-align="start">What you provide</th>
+<th scope="col" data-align="start">Status</th>
+<th scope="col" data-align="start">Action</th>
 </tr>
 </thead>
 <tbody>
-<tr data-slot="table-row" data-row-index="0" class="h-(--if-table-row-h) group/row transition-colors duration-(--if-t-fast) ease-if hover:bg-hover aria-selected:bg-hover">
-<td data-align="start" data-label="Bot" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg sticky left-0 z-5 bg-bg group-hover/row:bg-hover group-aria-selected/row:bg-hover">Time-weighted (TWAP)</td>
-<td data-align="start" data-label="What it does" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<tr data-slot="table-row" data-row="">
+<td data-label="Bot" data-align="start">
+<bdi>Time-weighted (TWAP)</bdi>
+</td>
+<td data-label="What it does" data-align="start">
+<bdi>
 <span class="cb-wrap">Splits one order into equal slices over a set time</span>
+</bdi>
 </td>
-<td data-align="start" data-label="What you provide" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="What you provide" data-align="start">
+<bdi>
 <span class="cb-wrap">Market, side, amount, run time, gap between slices</span>
+</bdi>
 </td>
-<td data-align="start" data-label="Status" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="Status" data-align="start">
+<bdi>
 <span class="cb-statuscell">
-<span data-slot="badge" data-tone="warn" data-variant="soft" data-density="comfortable" class="inline-flex items-center gap-1 whitespace-nowrap rounded-xs h-6 px-2 text-xs bg-warn/15 text-warn">Unknown</span>
+<span class="lit-tag" data-tone="warn">Unknown</span>
 <small>The bot service did not answer. Try again in a moment.</small>
 </span>
+</bdi>
 </td>
-<td data-align="start" data-label="Action" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="Action" data-align="start">
+<bdi>
 <span class="lt-muted">Not available</span>
+</bdi>
 </td>
 </tr>
-<tr data-slot="table-row" data-row-index="1" class="h-(--if-table-row-h) group/row transition-colors duration-(--if-t-fast) ease-if hover:bg-hover aria-selected:bg-hover">
-<td data-align="start" data-label="Bot" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg sticky left-0 z-5 bg-bg group-hover/row:bg-hover group-aria-selected/row:bg-hover">Volume-weighted (VWAP)</td>
-<td data-align="start" data-label="What it does" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<tr data-slot="table-row" data-row="">
+<td data-label="Bot" data-align="start">
+<bdi>Volume-weighted (VWAP)</bdi>
+</td>
+<td data-label="What it does" data-align="start">
+<bdi>
 <span class="cb-wrap">Sizes slices to follow the market’s usual trading volume</span>
+</bdi>
 </td>
-<td data-align="start" data-label="What you provide" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="What you provide" data-align="start">
+<bdi>
 <span class="cb-wrap">Same as TWAP, plus enough volume history</span>
+</bdi>
 </td>
-<td data-align="start" data-label="Status" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="Status" data-align="start">
+<bdi>
 <span class="cb-statuscell">
-<span data-slot="badge" data-tone="warn" data-variant="soft" data-density="comfortable" class="inline-flex items-center gap-1 whitespace-nowrap rounded-xs h-6 px-2 text-xs bg-warn/15 text-warn">Unknown</span>
+<span class="lit-tag" data-tone="warn">Unknown</span>
 <small>The bot service did not answer. Try again in a moment.</small>
 </span>
+</bdi>
 </td>
-<td data-align="start" data-label="Action" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="Action" data-align="start">
+<bdi>
 <span class="lt-muted">Not available</span>
+</bdi>
 </td>
 </tr>
-<tr data-slot="table-row" data-row-index="2" class="h-(--if-table-row-h) group/row transition-colors duration-(--if-t-fast) ease-if hover:bg-hover aria-selected:bg-hover">
-<td data-align="start" data-label="Bot" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg sticky left-0 z-5 bg-bg group-hover/row:bg-hover group-aria-selected/row:bg-hover">Participation (POV)</td>
-<td data-align="start" data-label="What it does" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<tr data-slot="table-row" data-row="">
+<td data-label="Bot" data-align="start">
+<bdi>Participation (POV)</bdi>
+</td>
+<td data-label="What it does" data-align="start">
+<bdi>
 <span class="cb-wrap">Trades a fixed share of the market’s live volume</span>
+</bdi>
 </td>
-<td data-align="start" data-label="What you provide" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="What you provide" data-align="start">
+<bdi>
 <span class="cb-wrap">Same as TWAP, plus a volume share</span>
+</bdi>
 </td>
-<td data-align="start" data-label="Status" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="Status" data-align="start">
+<bdi>
 <span class="cb-statuscell">
-<span data-slot="badge" data-tone="warn" data-variant="soft" data-density="comfortable" class="inline-flex items-center gap-1 whitespace-nowrap rounded-xs h-6 px-2 text-xs bg-warn/15 text-warn">Unknown</span>
+<span class="lit-tag" data-tone="warn">Unknown</span>
 <small>The bot service did not answer. Try again in a moment.</small>
 </span>
+</bdi>
 </td>
-<td data-align="start" data-label="Action" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="Action" data-align="start">
+<bdi>
 <span class="lt-muted">Not available</span>
+</bdi>
 </td>
 </tr>
-<tr data-slot="table-row" data-row-index="3" class="h-(--if-table-row-h) group/row transition-colors duration-(--if-t-fast) ease-if hover:bg-hover aria-selected:bg-hover">
-<td data-align="start" data-label="Bot" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg sticky left-0 z-5 bg-bg group-hover/row:bg-hover group-aria-selected/row:bg-hover">Grid</td>
-<td data-align="start" data-label="What it does" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<tr data-slot="table-row" data-row="">
+<td data-label="Bot" data-align="start">
+<bdi>Grid</bdi>
+</td>
+<td data-label="What it does" data-align="start">
+<bdi>
 <span class="cb-wrap">Buys low and sells high inside a price range</span>
+</bdi>
 </td>
-<td data-align="start" data-label="What you provide" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="What you provide" data-align="start">
+<bdi>
 <span class="cb-wrap">Market, investment, a price range and a grid count</span>
+</bdi>
 </td>
-<td data-align="start" data-label="Status" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="Status" data-align="start">
+<bdi>
 <span class="cb-statuscell">
-<span data-slot="badge" data-tone="warn" data-variant="soft" data-density="comfortable" class="inline-flex items-center gap-1 whitespace-nowrap rounded-xs h-6 px-2 text-xs bg-warn/15 text-warn">Can’t reach the service</span>
+<span class="lit-tag" data-tone="warn">Can’t reach the service</span>
 </span>
+</bdi>
 </td>
-<td data-align="start" data-label="Action" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="Action" data-align="start">
+<bdi>
 <span class="lt-muted">Not available</span>
+</bdi>
 </td>
 </tr>
-<tr data-slot="table-row" data-row-index="4" class="h-(--if-table-row-h) group/row transition-colors duration-(--if-t-fast) ease-if hover:bg-hover aria-selected:bg-hover">
-<td data-align="start" data-label="Bot" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg sticky left-0 z-5 bg-bg group-hover/row:bg-hover group-aria-selected/row:bg-hover">Recurring buy (DCA)</td>
-<td data-align="start" data-label="What it does" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<tr data-slot="table-row" data-row="">
+<td data-label="Bot" data-align="start">
+<bdi>Recurring buy (DCA)</bdi>
+</td>
+<td data-label="What it does" data-align="start">
+<bdi>
 <span class="cb-wrap">Buys a fixed amount on a schedule</span>
+</bdi>
 </td>
-<td data-align="start" data-label="What you provide" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="What you provide" data-align="start">
+<bdi>
 <span class="cb-wrap">An amount, a schedule, and USDC on your own venue account. Set it up from a coin page.</span>
+</bdi>
 </td>
-<td data-align="start" data-label="Status" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="Status" data-align="start">
+<bdi>
 <span class="cb-statuscell">
-<span data-slot="badge" data-tone="lime" data-variant="soft" data-density="comfortable" class="inline-flex items-center gap-1 whitespace-nowrap rounded-xs h-6 px-2 text-xs bg-lime-soft text-accent-text">Ready</span>
+<span class="lit-tag" data-tone="accent">Ready</span>
 </span>
+</bdi>
 </td>
-<td data-align="start" data-label="Action" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
-<button type="button" tabindex="0" data-slot="button" data-variant="primary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-lime text-on-lime hover:bg-lime-hover active:bg-lime-press h-7 px-3 text-sm rounded-pill">Set up</button>
+<td data-label="Action" data-align="start">
+<bdi>
+<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="sm">Set up</button>
+</bdi>
 </td>
 </tr>
-<tr data-slot="table-row" data-row-index="5" class="h-(--if-table-row-h) group/row transition-colors duration-(--if-t-fast) ease-if hover:bg-hover aria-selected:bg-hover">
-<td data-align="start" data-label="Bot" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg sticky left-0 z-5 bg-bg group-hover/row:bg-hover group-aria-selected/row:bg-hover">Strategy from Quant Studio</td>
-<td data-align="start" data-label="What it does" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<tr data-slot="table-row" data-row="">
+<td data-label="Bot" data-align="start">
+<bdi>Strategy from Quant Studio</bdi>
+</td>
+<td data-label="What it does" data-align="start">
+<bdi>
 <span class="cb-wrap">Runs your own rules on paper, with no money</span>
+</bdi>
 </td>
-<td data-align="start" data-label="What you provide" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="What you provide" data-align="start">
+<bdi>
 <span class="cb-wrap">A saved strategy in Quant Studio</span>
+</bdi>
 </td>
-<td data-align="start" data-label="Status" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
+<td data-label="Status" data-align="start">
+<bdi>
 <span class="cb-statuscell">
-<span data-slot="badge" data-tone="warn" data-variant="soft" data-density="comfortable" class="inline-flex items-center gap-1 whitespace-nowrap rounded-xs h-6 px-2 text-xs bg-warn/15 text-warn">Paper only</span>
+<span class="lit-tag" data-tone="warn">Paper only</span>
 <small>A strategy can’t trade live. It runs on paper.</small>
 </span>
+</bdi>
 </td>
-<td data-align="start" data-label="Action" class="px-3 text-base text-left overflow-hidden text-ellipsis whitespace-nowrap text-fg">
-<button type="button" tabindex="0" data-slot="button" data-variant="secondary" class="inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium transition-[background-color,filter,color] duration-(--if-t-fast) ease-if data-disabled:cursor-not-allowed data-disabled:opacity-40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus bg-field text-fg hover:bg-raised active:bg-pill-active h-7 px-3 text-sm rounded-pill">See strategies</button>
+<td data-label="Action" data-align="start">
+<bdi>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">See strategies</button>
+</bdi>
 </td>
 </tr>
 </tbody>
 </table>
 </div>
-</div>
 <p class="lt-hint" role="note" data-tone="neutral">
 <span>Bots that are not built show their real status. Nothing here is simulated unless it says Paper.</span>
 </p>
 </section>
+</div>
 </div>
 </div>
 </div>
@@ -447,5 +469,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

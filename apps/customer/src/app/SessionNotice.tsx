@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '@intafaced/ui/lit';
 import { useSession } from '../features/session/session';
 import { shellCopy } from './shell-copy';
 
@@ -60,9 +61,9 @@ function SubaccountBar() {
           {t('Confirming the sub-account again. Actions are refused until it answers; nothing runs as your main account.')}
         </p>
       )}
-      <button type="button" className="lt-link" disabled={state === 'busy'} onClick={() => void leave()}>
+      <Button tone="bare" className="lt-link" disabled={state === 'busy'} onClick={() => void leave()}>
         {t('Switch back to the main account')}
-      </button>
+      </Button>
       {state === 'failed' && <p role="alert">{t('The main account could not be reached. Try again.')}</p>}
     </section>
   );

@@ -59,15 +59,13 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -101,14 +99,242 @@
 <div class="lt-grid lt-grid-main-side">
 <div class="lt-col-main">
 <section class="lt-region" data-region="sections" aria-label="Activity">
-<div class="lt-stack">
-<section aria-labelledby="more-learn-and-build">
-<h2 data-testid="more-h2" id="more-learn-and-build">Learn and build</h2>
-<ul class="lt-rows">
+<div class="more-hub">
+<div class="more-hub-columns">
+<section class="more-panel" aria-labelledby="more-your-trading">
+<h2 data-testid="more-h2" class="more-panel-title" id="more-your-trading">Your trading</h2>
+<ul class="lt-rows more-tiles">
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/academy" data-tile="academy">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-graduation-cap" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/trade" data-tile="markets">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column lucide-bar-chart-2" aria-hidden="true">
+<path d="M5 21v-6">
+</path>
+<path d="M12 21V3">
+</path>
+<path d="M19 21V9">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Markets</span>
+<span data-testid="more-tile__line" class="lt-hint">Prices for every market</span>
+</span>
+</a>
+</li>
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/trade/spot/BTC-USDT" data-tile="spot">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trending-up" aria-hidden="true">
+<path d="M16 7h6v6">
+</path>
+<path d="m22 7-8.5 8.5-5-5L2 17">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Spot</span>
+<span data-testid="more-tile__line" class="lt-hint">Charts, order book and orders</span>
+</span>
+</a>
+</li>
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/trade/buy" data-tile="buy">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-from-line" aria-hidden="true">
+<path d="m18 9-6-6-6 6">
+</path>
+<path d="M12 3v14">
+</path>
+<path d="M5 21h14">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Buy and sell</span>
+<span data-testid="more-tile__line" class="lt-hint">Buy crypto in a few steps</span>
+</span>
+</a>
+</li>
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/trade/convert" data-tile="convert">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-repeat-2" aria-hidden="true">
+<path d="m2 9 3-3 3 3">
+</path>
+<path d="M13 18H7a2 2 0 0 1-2-2V6">
+</path>
+<path d="m22 15-3 3-3-3">
+</path>
+<path d="M11 6h6a2 2 0 0 1 2 2v10">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Convert</span>
+<span data-testid="more-tile__line" class="lt-hint">Swap one asset for another</span>
+</span>
+</a>
+</li>
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/trade/futures" data-tile="futures">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-calendar-clock" aria-hidden="true">
+<path d="M16 2v3">
+</path>
+<path d="M17 15.5v1.7l1 .625">
+</path>
+<path d="M21 8.936V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h3.935">
+</path>
+<path d="M3 9h9.873">
+</path>
+<path d="M8 2v3">
+</path>
+<circle cx="17" cy="17" r="5">
+</circle>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Futures</span>
+<span data-testid="more-tile__line" class="lt-hint">Perpetual and dated contracts</span>
+</span>
+</a>
+</li>
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/trade/futures?open=account" data-tile="trading-account">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true">
+<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
+</path>
+<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Trading account</span>
+<span data-testid="more-tile__line" class="lt-hint">Your trading funds and venue transfers</span>
+</span>
+</a>
+</li>
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/money/activity" data-tile="activity">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rotate-ccw-clock lucide-history" aria-hidden="true">
+<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8">
+</path>
+<path d="M3 3v5h5">
+</path>
+<path d="M12 7v5l4 2">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Activity</span>
+<span data-testid="more-tile__line" class="lt-hint">Trades, orders and transfers</span>
+</span>
+</a>
+</li>
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/money/pnl" data-tile="pnl">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trending-up" aria-hidden="true">
+<path d="M16 7h6v6">
+</path>
+<path d="m22 7-8.5 8.5-5-5L2 17">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Profit and loss</span>
+<span data-testid="more-tile__line" class="lt-hint">What your trades have made or lost</span>
+</span>
+</a>
+</li>
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/trade/orders" data-tile="orders">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clipboard-list" aria-hidden="true">
+<rect width="8" height="4" x="8" y="2" rx="1" ry="1">
+</rect>
+<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2">
+</path>
+<path d="M12 11h4">
+</path>
+<path d="M12 16h4">
+</path>
+<path d="M8 11h.01">
+</path>
+<path d="M8 16h.01">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Order history</span>
+<span data-testid="more-tile__line" class="lt-hint">Past orders with their fills and fees</span>
+</span>
+</a>
+</li>
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/trade/positions" data-tile="positions">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layers lucide-layers-3" aria-hidden="true">
+<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z">
+</path>
+<path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12">
+</path>
+<path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Positions</span>
+<span data-testid="more-tile__line" class="lt-hint">Your open futures positions</span>
+</span>
+</a>
+</li>
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/trade/journal" data-tile="journal">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-book-open" aria-hidden="true">
+<path d="M12 5v16">
+</path>
+<path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Journal</span>
+<span data-testid="more-tile__line" class="lt-hint">Your closed futures trades</span>
+</span>
+</a>
+</li>
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/trade/risk/rules" data-tile="risk">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-octagon-exclamation-point lucide-alert-octagon lucide-octagon-alert" aria-hidden="true">
+<path d="M12 16h.01">
+</path>
+<path d="M12 8v4">
+</path>
+<path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Risk rules</span>
+<span data-testid="more-tile__line" class="lt-hint">A daily loss limit on your venue account</span>
+</span>
+</a>
+</li>
+</ul>
+</section>
+<section class="more-panel" aria-labelledby="more-learn-and-build">
+<h2 data-testid="more-h2" class="more-panel-title" id="more-learn-and-build">Learn and build</h2>
+<ul class="lt-rows more-tiles">
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/academy" data-tile="academy">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-graduation-cap" aria-hidden="true">
 <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z">
 </path>
 <path d="M22 10v6">
@@ -124,9 +350,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/agents" data-tile="agents">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bot" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/agents" data-tile="agents">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bot" aria-hidden="true">
 <path d="M12 8V4H8">
 </path>
 <rect width="16" height="12" x="4" y="8" rx="2">
@@ -148,9 +374,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/quant" data-tile="quant">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-flask-conical" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/quant" data-tile="quant">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-flask-conical" aria-hidden="true">
 <path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2">
 </path>
 <path d="M6.453 15h11.094">
@@ -166,9 +392,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/blueprint" data-tile="blueprint">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-fingerprint-pattern lucide-fingerprint" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/blueprint" data-tile="blueprint">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-fingerprint-pattern lucide-fingerprint" aria-hidden="true">
 <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4">
 </path>
 <path d="M14 13.12c0 2.38 0 6.38-1 8.88">
@@ -198,13 +424,13 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-markets-and-assets">
-<h2 data-testid="more-h2" id="more-markets-and-assets">Markets and assets</h2>
-<ul class="lt-rows">
+<section class="more-panel" aria-labelledby="more-markets-and-assets">
+<h2 data-testid="more-h2" class="more-panel-title" id="more-markets-and-assets">Markets and assets</h2>
+<ul class="lt-rows more-tiles">
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/market" data-tile="market">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-store" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/market" data-tile="market">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-store" aria-hidden="true">
 <path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5">
 </path>
 <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244">
@@ -221,9 +447,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/launch" data-tile="launch">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rocket" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/launch" data-tile="launch">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rocket" aria-hidden="true">
 <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5">
 </path>
 <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09">
@@ -242,9 +468,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/token" data-tile="token">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-coins" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/token" data-tile="token">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-coins" aria-hidden="true">
 <path d="M13.744 17.736a6 6 0 1 1-7.48-7.48">
 </path>
 <path d="M15 6h1v4">
@@ -263,9 +489,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/mining" data-tile="mining">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-pickaxe" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/mining" data-tile="mining">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-pickaxe" aria-hidden="true">
 <path d="m14 13-8.381 8.38a1 1 0 0 1-3.001-3L11 9.999">
 </path>
 <path d="M15.973 4.027A13 13 0 0 0 5.902 2.373c-1.398.342-1.092 2.158.277 2.601a19.9 19.9 0 0 1 5.822 3.024">
@@ -285,13 +511,13 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-money-and-pay">
-<h2 data-testid="more-h2" id="more-money-and-pay">Money and pay</h2>
-<ul class="lt-rows">
+<section class="more-panel" aria-labelledby="more-money-and-pay">
+<h2 data-testid="more-h2" class="more-panel-title" id="more-money-and-pay">Money and pay</h2>
+<ul class="lt-rows more-tiles">
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/bank" data-tile="bank">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-landmark" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/bank" data-tile="bank">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-landmark" aria-hidden="true">
 <path d="M10 18v-7">
 </path>
 <path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z">
@@ -313,9 +539,25 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/pay/merchant" data-tile="merchant">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-building-complex lucide-building-2" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/bank/spaces" data-tile="spaces">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet" aria-hidden="true">
+<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1">
+</path>
+<path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4">
+</path>
+</svg>
+</span>
+<span class="lt-lines">
+<span data-testid="more-tile__title">Spaces</span>
+<span data-testid="more-tile__line" class="lt-hint">Organise funds for your goals</span>
+</span>
+</a>
+</li>
+<li>
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/pay/merchant" data-tile="merchant">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-building-complex lucide-building-2" aria-hidden="true">
 <path d="M10 12h4">
 </path>
 <path d="M10 8h4">
@@ -335,9 +577,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/p2p" data-tile="p2p">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-users" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/p2p" data-tile="p2p">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-users" aria-hidden="true">
 <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2">
 </path>
 <path d="M16 3.128a4 4 0 0 1 0 7.744">
@@ -356,13 +598,13 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-rewards">
-<h2 data-testid="more-h2" id="more-rewards">Rewards</h2>
-<ul class="lt-rows">
+<section class="more-panel" aria-labelledby="more-rewards">
+<h2 data-testid="more-h2" class="more-panel-title" id="more-rewards">Rewards</h2>
+<ul class="lt-rows more-tiles">
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/uc/promotion" data-tile="promotions">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-gift" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/uc/promotion" data-tile="promotions">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-gift" aria-hidden="true">
 <path d="M12 7v14">
 </path>
 <path d="M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8">
@@ -380,9 +622,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/campaigns" data-tile="campaigns">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-megaphone" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/campaigns" data-tile="campaigns">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-megaphone" aria-hidden="true">
 <path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z">
 </path>
 <path d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14">
@@ -399,13 +641,13 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-web3">
-<h2 data-testid="more-h2" id="more-web3">Web3</h2>
-<ul class="lt-rows">
+<section class="more-panel" aria-labelledby="more-web3">
+<h2 data-testid="more-h2" class="more-panel-title" id="more-web3">Web3</h2>
+<ul class="lt-rows more-tiles">
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/dex" data-tile="dex">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-left-right" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/dex" data-tile="dex">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-left-right" aria-hidden="true">
 <path d="M8 3 4 7l4 4">
 </path>
 <path d="M4 7h16">
@@ -423,9 +665,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/chain" data-tile="chain">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link-2" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/chain" data-tile="chain">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-link-2" aria-hidden="true">
 <path d="M9 17H7A5 5 0 0 1 7 7h2">
 </path>
 <path d="M15 7h2a5 5 0 1 1 0 10h-2">
@@ -441,9 +683,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/protocol" data-tile="protocol">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-network" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/protocol" data-tile="protocol">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-network" aria-hidden="true">
 <rect x="16" y="16" width="6" height="6" rx="1">
 </rect>
 <rect x="2" y="16" width="6" height="6" rx="1">
@@ -463,9 +705,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/predict" data-tile="predict">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-target" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/predict" data-tile="predict">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-target" aria-hidden="true">
 <circle cx="12" cy="12" r="10">
 </circle>
 <circle cx="12" cy="12" r="6">
@@ -483,13 +725,13 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-help">
-<h2 data-testid="more-h2" id="more-help">Help</h2>
-<ul class="lt-rows">
+<section class="more-panel" aria-labelledby="more-help">
+<h2 data-testid="more-h2" class="more-panel-title" id="more-help">Help</h2>
+<ul class="lt-rows more-tiles">
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/support" data-tile="help">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-question-mark lucide-help-circle lucide-circle-help" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/support" data-tile="help">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-circle-question-mark lucide-help-circle lucide-circle-help" aria-hidden="true">
 <circle cx="12" cy="12" r="10">
 </circle>
 <path d="M9 9.5a3 2.5 0 016 0c0 2-2 2-3 3.5">
@@ -506,13 +748,13 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-account">
-<h2 data-testid="more-h2" id="more-account">Account</h2>
-<ul class="lt-rows">
+<section class="more-panel" aria-labelledby="more-account">
+<h2 data-testid="more-h2" class="more-panel-title" id="more-account">Account</h2>
+<ul class="lt-rows more-tiles">
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/uc/account" data-tile="account">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/uc/account" data-tile="account">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
 <circle cx="12" cy="7" r="4">
@@ -526,9 +768,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/uc/safe" data-tile="security">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shield-check" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/uc/safe" data-tile="security">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shield-check" aria-hidden="true">
 <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z">
 </path>
 <path d="m9 12 2 2 4-4">
@@ -542,9 +784,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/verification" data-tile="verification">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-badge-check lucide-verified" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/verification" data-tile="verification">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-badge-check lucide-verified" aria-hidden="true">
 <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z">
 </path>
 <path d="m16 9-5.5 5.5L8 12">
@@ -558,9 +800,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/view" data-tile="display">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sliders-horizontal" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/view" data-tile="display">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sliders-horizontal" aria-hidden="true">
 <path d="M10 5H3">
 </path>
 <path d="M12 19H3">
@@ -588,9 +830,9 @@
 </a>
 </li>
 <li>
-<a data-testid="more-tile" class="lt-row-link" href="/notifications" data-tile="notifications">
-<span data-testid="more-tile__icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/notifications" data-tile="notifications">
+<span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
@@ -605,21 +847,24 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-all-services">
-<h2 data-testid="more-h2" id="more-all-services">All services</h2>
+</div>
+<section class="more-panel more-index" aria-labelledby="more-all-services">
+<div class="more-panel-head">
+<h2 data-testid="more-h2" class="more-panel-title" id="more-all-services">All services</h2>
 <p class="lt-hint">Every page in the app, by area</p>
-<div class="lt-stack">
-<section aria-labelledby="more-index-Home">
+</div>
+<div class="more-index-groups">
+<section class="more-index-group" aria-labelledby="more-index-Home">
 <h3 id="more-index-Home">Home</h3>
-<ul class="lt-rows">
+<ul class="more-index-links">
 <li>
 <a class="lt-link" href="/home" data-service="/home">Home</a>
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-index-Money">
+<section class="more-index-group" aria-labelledby="more-index-Money">
 <h3 id="more-index-Money">Money</h3>
-<ul class="lt-rows">
+<ul class="more-index-links">
 <li>
 <a class="lt-link" href="/money" data-service="/money">Money</a>
 </li>
@@ -754,9 +999,9 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-index-Trade">
+<section class="more-index-group" aria-labelledby="more-index-Trade">
 <h3 id="more-index-Trade">Trade</h3>
-<ul class="lt-rows">
+<ul class="more-index-links">
 <li>
 <a class="lt-link" href="/trade" data-service="/trade">Markets</a>
 </li>
@@ -779,12 +1024,6 @@
 <a class="lt-link" href="/trade/copy" data-service="/trade/copy">Copy</a>
 </li>
 <li>
-<a class="lt-link" href="/trade/screener" data-service="/trade/screener">Screener</a>
-</li>
-<li>
-<a class="lt-link" href="/trade/markets/downloads" data-service="/trade/markets/downloads">Data downloads</a>
-</li>
-<li>
 <a class="lt-link" href="/copy/lead/apply" data-service="/copy/lead/apply">Apply to lead</a>
 </li>
 <li>
@@ -794,7 +1033,10 @@
 <a class="lt-link" href="/trade/risk" data-service="/trade/risk">Risk control</a>
 </li>
 <li>
-<a class="lt-link" href="/trade/account" data-service="/trade/account">Trading account</a>
+<a class="lt-link" href="/trade/journal" data-service="/trade/journal">Journal</a>
+</li>
+<li>
+<a class="lt-link" href="/trade/risk/rules" data-service="/trade/risk/rules">Risk rules</a>
 </li>
 <li>
 <a class="lt-link" href="/trade/staking" data-service="/trade/staking">Staking</a>
@@ -828,9 +1070,9 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-index-Pay">
+<section class="more-index-group" aria-labelledby="more-index-Pay">
 <h3 id="more-index-Pay">Pay</h3>
-<ul class="lt-rows">
+<ul class="more-index-links">
 <li>
 <a class="lt-link" href="/pay" data-service="/pay">Pay</a>
 </li>
@@ -884,14 +1126,17 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-index-More">
+<section class="more-index-group" aria-labelledby="more-index-More">
 <h3 id="more-index-More">More</h3>
-<ul class="lt-rows">
+<ul class="more-index-links">
 <li>
 <a class="lt-link" href="/more" data-service="/more">More</a>
 </li>
 <li>
 <a class="lt-link" href="/academy" data-service="/academy">Academy</a>
+</li>
+<li>
+<a class="lt-link" href="/learn" data-service="/learn">Learn</a>
 </li>
 <li>
 <a class="lt-link" href="/agents" data-service="/agents">Agents</a>
@@ -979,9 +1224,9 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-index-Web3">
+<section class="more-index-group" aria-labelledby="more-index-Web3">
 <h3 id="more-index-Web3">Web3</h3>
-<ul class="lt-rows">
+<ul class="more-index-links">
 <li>
 <a class="lt-link" href="/dex" data-service="/dex">DEX</a>
 </li>
@@ -996,14 +1241,20 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-index-Account">
+<section class="more-index-group" aria-labelledby="more-index-Account">
 <h3 id="more-index-Account">Account</h3>
-<ul class="lt-rows">
+<ul class="more-index-links">
 <li>
 <a class="lt-link" href="/uc/account" data-service="/uc/account">Account</a>
 </li>
 <li>
+<a class="lt-link" href="/account/investing" data-service="/account/investing">Account overview</a>
+</li>
+<li>
 <a class="lt-link" href="/uc/safe" data-service="/uc/safe">Security</a>
+</li>
+<li>
+<a class="lt-link" href="/uc/safe/post-quantum" data-service="/uc/safe/post-quantum">Post-quantum account</a>
 </li>
 <li>
 <a class="lt-link" href="/uc/safe/staff-access" data-service="/uc/safe/staff-access">Staff access</a>
@@ -1052,9 +1303,9 @@
 </li>
 </ul>
 </section>
-<section aria-labelledby="more-index-Information">
+<section class="more-index-group" aria-labelledby="more-index-Information">
 <h3 id="more-index-Information">Information</h3>
-<ul class="lt-rows">
+<ul class="more-index-links">
 <li>
 <a class="lt-link" href="/help" data-service="/help">Help centre</a>
 </li>
@@ -1107,6 +1358,9 @@
 <a class="lt-link" href="/developers/idempotency" data-service="/developers/idempotency">Idempotent order placement</a>
 </li>
 <li>
+<a class="lt-link" href="/developers/downloads" data-service="/developers/downloads">Data downloads</a>
+</li>
+<li>
 <a class="lt-link" href="/lab" data-service="/lab">Lab</a>
 </li>
 <li>
@@ -1114,6 +1368,9 @@
 </li>
 <li>
 <a class="lt-link" href="/rulebook" data-service="/rulebook">Trading rulebook</a>
+</li>
+<li>
+<a class="lt-link" href="/security" data-service="/security">Security</a>
 </li>
 <li>
 <a class="lt-link" href="/fees/my-tier" data-service="/fees/my-tier">My fee tier</a>
@@ -1176,5 +1433,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

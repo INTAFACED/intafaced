@@ -341,11 +341,17 @@ impl Freeze for Open {
     }
 }
 
+/// The custodial layer, kept and switched on: this suite proves its posts (AGENTS.md floor 1).
 fn partner_wiring() -> PartnerWiring {
+    partner_wiring_at("on")
+}
+
+/// The wiring with `LEDGER_CUSTODY_LAYER` as given.
+fn partner_wiring_at(custody_layer: &str) -> PartnerWiring {
     PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
+        custody_layer: custody_layer.to_owned(),
         cash_legs: None,
         pay_in: None,
     }
@@ -603,7 +609,11 @@ impl Bank {
     }
     /// `bank.sorter.sweep(10, now)`.
     fn sweep(&self, now: Instant) -> (i64, i64, i64) {
-        let partner = partner_wiring();
+        self.sweep_at(now, "on")
+    }
+    /// [`Self::sweep`] with `LEDGER_CUSTODY_LAYER` as given.
+    fn sweep_at(&self, now: Instant, custody_layer: &str) -> (i64, i64, i64) {
+        let partner = partner_wiring_at(custody_layer);
         let spaces = spaces_wiring(&self.ledger);
         let w = transfers_wiring(&self.identity, self.min);
         let custody = partner.custody(&self.store);
@@ -1166,4 +1176,25 @@ fn the_sweep_job_door_sorts_a_payment_its_send_never_sorted_and_answers_the_repo
     );
     assert_eq!(b.ledger.pot(&bills.id), "60");
     assert_eq!(b.ledger.pot(&savings.id), "40");
+}
+
+#[test]
+fn with_the_custody_layer_off_each_split_is_refused_no_partner_bank_before_svc_ledger_and_moves_nothing()
+ {
+    let Some(b) = bank() else { return };
+    b.bob_pays("100");
+    let (bills, savings, sorter_id) = b.sixty_forty();
+    b.backdate(&sorter_id);
+    assert_eq!(b.sweep_at(later(), "off").0, 1);
+    assert_eq!(
+        b.legs(&sorter_id),
+        vec![
+            rejected("bank.no_partner_bank"),
+            rejected("bank.no_partner_bank")
+        ]
+    );
+    assert_eq!(b.ledger.pot(&bills.id), "0");
+    assert_eq!(b.ledger.pot(&savings.id), "0");
+    assert_eq!(b.ledger.main(ADA), "100");
+    assert_eq!(b.ledger.sorter_moves(), 0);
 }

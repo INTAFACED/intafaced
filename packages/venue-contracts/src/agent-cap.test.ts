@@ -11,6 +11,7 @@ import {
   type AgentDrainBounds,
   type AgentCapVenue,
   type MaybeKnown,
+  type PendingAgentOrder,
   type PreparedVenueAction,
   type UserVenueAccount,
   type UserVenueBalance,
@@ -45,6 +46,7 @@ const market = (symbol: string, kind: 'spot' | 'perpetual', base: string): UserV
   kind,
   baseAsset: base,
   quoteAsset: 'USDC',
+  marginBalance: kind === 'perpetual' ? 'USDC' : null,
   orderTypes: ['limit', 'market'],
   timeInForce: ['GTC', 'IOC', 'ALO'],
   marginModes: kind === 'spot' ? [] : ['cross', 'isolated'],
@@ -699,6 +701,82 @@ describe('council round 1 (#7577): the ways past the cap it found', () => {
     ); // 200 held + 200 reserved
     signer.settle(ioc.venueClientOrderId!);
     expect((await signer.sign(prepared(buy('ETH-USDC', '0.05', '2000', 'order:agent-1:ioc:3')), cap300)).check.inUse).toBe(A('200'));
+  });
+
+  it('#12651: counts durable pending orders and leverage cuts from the pending loader, without double-counting in-memory reservations', async () => {
+    const w: World = {
+      balances: [{ asset: 'USDC', free: A('350'), locked: A('0'), total: A('350') }],
+      openOrders: [],
+      positions: [],
+      leverageBps: 20_000, // 2x on BTC-PERP
+    };
+    const raw = vi.fn(async (p: PreparedVenueAction): Promise<VenueSignature> => ({
+      digest: p.digest,
+      signature: '0xsig',
+      signedBy: p.signer.address,
+    }));
+    let storedOrders = new Map<string, PendingAgentOrder[]>([
+      ['0xstored-perp', [{ symbol: 'BTC-PERP', side: 'buy', reduceOnly: false, notional: A('300') }]],
+    ]);
+    let storedLeverage: { readonly symbol: string; readonly leverageBps: number }[] = [];
+    const signer = new CappedAgentSigner({
+      sign: raw,
+      venue: fakeVenue(w, true),
+      marks: () => ({ known: false }),
+      bounds: OPEN_BOUNDS,
+      priceMarks: ORDER_MARKS,
+      pending: async () => ({ orders: storedOrders, leverage: storedLeverage }),
+      now: () => T0,
+    });
+
+    // Stored 300 notional perp at 2x venue leverage commits 150 USDC, even when the incoming order is spot ETH-USDC.
+    const r1 = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.03', '2000', 'order:agent-1:p:1')), cap));
+    expect(r1.code).toBe('agent_cap_exceeded');
+    expect(r1.detail).toContain('50 USDC of room');
+    expect(raw).not.toHaveBeenCalled();
+
+    // A stored unsettled leverage cut to 1x makes the same 300 notional perp commit 300 USDC (0 room left).
+    storedLeverage = [{ symbol: 'BTC-PERP', leverageBps: 10_000 }];
+    const r2 = await refusal(signer.sign(prepared(buy('ETH-USDC', '0.01', '2000', 'order:agent-1:p:2')), cap));
+    expect(r2.code).toBe('agent_cap_exceeded');
+    expect(r2.detail).toContain('0 USDC of room');
+    expect(raw).not.toHaveBeenCalled();
+
+    // Once settled (no longer returned by pending), room opens back up.
+    storedOrders = new Map();
+    storedLeverage = [];
+    const p3 = prepared(buy('ETH-USDC', '0.05', '2000', 'order:agent-1:p:3'));
+    const ok = await signer.sign(p3, cap);
+    expect(ok.check.inUse).toBe(A('0'));
+    // If the same cloid is in BOTH in-memory #orders and durable pending, it is counted once (100, not 200).
+    storedOrders = new Map([[p3.venueClientOrderId!, [{ symbol: 'ETH-USDC', side: 'buy', reduceOnly: false, notional: A('100') }]]]);
+    const ok2 = await signer.sign(prepared(buy('ETH-USDC', '0.05', '2000', 'order:agent-1:p:4')), cap);
+    expect(ok2.check.inUse).toBe(A('100'));
+    expect(ok2.check.room).toBe(A('100'));
+    expect(raw).toHaveBeenCalledTimes(2);
+  });
+
+  it('#12651: fails closed when the durable pending loader throws', async () => {
+    const w: World = {
+      balances: [{ asset: 'USDC', free: A('350'), locked: A('0'), total: A('350') }],
+      openOrders: [],
+      positions: [],
+      leverageBps: null,
+    };
+    const raw = vi.fn();
+    const signer = new CappedAgentSigner({
+      sign: raw,
+      venue: fakeVenue(w),
+      marks: () => ({ known: false }),
+      bounds: OPEN_BOUNDS,
+      priceMarks: ORDER_MARKS,
+      pending: async () => {
+        throw new Error('store unavailable');
+      },
+      now: () => T0,
+    });
+    await expect(signer.sign(prepared(buy('ETH-USDC', '0.01', '2000', 'order:agent-1:p:err')), cap)).rejects.toThrow('store unavailable');
+    expect(raw).not.toHaveBeenCalled();
   });
 });
 

@@ -2,8 +2,8 @@
 html,
 body {
   margin: 0;
-  background: var(--if-bg);
-  color: var(--if-fg);
+  background: var(--lit-page);
+  color: var(--lit-text-1);
 }
 body {
   min-height: 100vh;
@@ -16,28 +16,28 @@ body {
   gap: var(--if-space-8);
   height: 48px;
   padding: 0 var(--if-space-6);
-  border-bottom: 1px solid var(--if-line);
-  font: 500 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
+  border-block-end: 1px solid var(--lit-line-strong);
+  font: 500 0.9286rem/1.4286rem var(--lit-font-ui);
 }
 .harness-bar a {
-  color: var(--if-fg-2);
+  color: var(--lit-text-2);
   text-decoration: none;
 }
 .harness-bar a:first-child {
-  color: var(--if-fg);
+  color: var(--lit-text-1);
   font-weight: 700;
-  font-size: var(--if-text-md);
+  font-size: 1rem;
 }
 .harness-bar a[aria-current='page'] {
-  color: var(--if-fg);
+  color: var(--lit-text-1);
 }
 .harness-bar span {
   margin-left: auto;
-  color: var(--if-fg-3);
-  font-size: var(--if-text-xs);
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
 }
 .harness-bar .harness-test {
   margin-left: var(--if-space-4);
-  color: var(--if-warn-text);
+  color: var(--lit-warn-text);
   font-weight: 600;
 }

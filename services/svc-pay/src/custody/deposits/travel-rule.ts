@@ -8,23 +8,25 @@ import type {
   PayDepositTravelRuleView,
   PayTravelRuleField,
 } from '@intafaced/contracts';
-import {
-  PAY_DEPOSIT_WALLET_TYPES,
-  PAY_TRAVEL_RULE_FIELDS,
-  payDepositTravelRuleDeclareInputSchema,
-  payDepositTravelRuleGetInputSchema,
-  payDepositTravelRuleViewSchema,
-} from '@intafaced/contracts/pay-custody-deposit';
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { PAY_DEPOSIT_WALLET_TYPES, PAY_TRAVEL_RULE_FIELDS } from '@intafaced/contracts/pay-custody-deposit';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { founderProcedure, type FounderContext } from '../../namespaces/founder-procedure.js';
 import type { FounderAuthority } from '../../founder-authority.js';
 import { reasonSchema } from '../../registries/schemas.js';
 import type { MessageCipher } from '../../travel-rule/cipher.js';
 import { fieldSchema, heldDepositViewSchema } from '@intafaced/contracts/pay-call-schemas';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-import { PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_LIST } from '@intafaced/contracts/pay-founder-admin-procedures';
+import {
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_LIST,
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_MARK_COUNTERPARTY_PENDING,
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_RELEASE,
+} from '@intafaced/contracts/pay-founder-admin-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../../record-refusal.js';
+import {
+  PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET,
+  PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE,
+} from '@intafaced/contracts/pay-custody-deposit-procedures';
 
 /**
  * The inbound travel rule on customer crypto deposits (W-deposit-07, W-compliance-notices-05; J-wallet-03 #1-#3).
@@ -103,9 +105,6 @@ const inboundRuleViewSchema = z
 export type InboundRuleView = z.infer<typeof inboundRuleViewSchema>;
 
 export type HeldDepositView = z.infer<typeof heldDepositViewSchema>;
-
-const depositActionInputSchema = z.object({ depositId: z.string().uuid(), reason: reasonSchema }).strict();
-const releaseResultSchema = z.object({ deposit: heldDepositViewSchema, credited: z.boolean() }).strict();
 
 interface RecordRow {
   deposit_id: string;
@@ -206,8 +205,6 @@ const MAY_MOVE: Record<PayDepositTravelRuleState, readonly PayDepositTravelRuleS
 export class DepositTravelRuleService {
   constructor(private readonly deps: DepositTravelRuleDeps) {}
 
-  // ── owner rules ─────────────────────────────────────────────────────────────
-
   async setRule(actor: string, input: InboundRuleSetInput): Promise<InboundRuleView> {
     const [row] = await this.deps.sql<RuleRow[]>`
       INSERT INTO pay.travel_rule_inbound_rule_events (asset_id, applies, threshold, fields, reason, set_by)
@@ -223,8 +220,6 @@ export class DepositTravelRuleService {
         FROM pay.travel_rule_inbound_rule_events ORDER BY asset_id, seq DESC`;
     return rows.map(ruleView);
   }
-
-  // ── records ─────────────────────────────────────────────────────────────────
 
   private async load(q: Queryable, depositId: string, lock = false): Promise<RecordRow | undefined> {
     // Lock in its own statement, then read the latest event afresh (as the outbound record does). The deposit row is locked
@@ -413,14 +408,16 @@ export function createDepositTravelRuleRouter(deps: DepositTravelRuleDeps & { fo
       ({ input }) => wrap(() => service.listForUser(input.userId, input.limit)),
       { refusalOf: payRefusal, founder },
     ),
-    markCounterpartyPending: founder
-      .input(depositActionInputSchema)
-      .output(heldDepositViewSchema)
-      .mutation(({ ctx, input }) => wrap(() => service.markCounterpartyPending(actorOf(ctx), input.depositId, input.reason))),
-    release: founder
-      .input(depositActionInputSchema)
-      .output(releaseResultSchema)
-      .mutation(({ ctx, input }) => wrap(() => service.release(actorOf(ctx), input.depositId, input.reason))),
+    markCounterpartyPending: mountRecord(
+      PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_MARK_COUNTERPARTY_PENDING,
+      ({ ctx, input }) => wrap(() => service.markCounterpartyPending(actorOf(ctx), input.depositId, input.reason)),
+      { refusalOf: payRefusal, founder },
+    ),
+    release: mountRecord(
+      PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_RELEASE,
+      ({ ctx, input }) => wrap(() => service.release(actorOf(ctx), input.depositId, input.reason)),
+      { refusalOf: payRefusal, founder },
+    ),
   });
 }
 
@@ -433,14 +430,16 @@ export function createDepositTravelRuleCustomerRouter(deps: DepositTravelRuleDep
   return router({
     custodyDeposit: router({
       travelRule: router({
-        get: scopedProcedure('trade:read', { module: 'ledger' })
-          .input(payDepositTravelRuleGetInputSchema)
-          .output(payDepositTravelRuleViewSchema)
-          .query(({ ctx, input }) => wrap(() => service.forCustomer(ctx.principal.userId, input.depositId))),
-        declare: scopedProcedure('trade:write', { module: 'ledger' })
-          .input(payDepositTravelRuleDeclareInputSchema)
-          .output(payDepositTravelRuleViewSchema)
-          .mutation(({ ctx, input }) => wrap(() => service.declare(ctx.principal.userId, input))),
+        get: mountRecord(
+          PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET,
+          ({ ctx, input }) => wrap(() => service.forCustomer(ctx.principal.userId, input.depositId)),
+          payRefusal,
+        ),
+        declare: mountRecord(
+          PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE,
+          ({ ctx, input }) => wrap(() => service.declare(ctx.principal.userId, input)),
+          payRefusal,
+        ),
       }),
     }),
   });

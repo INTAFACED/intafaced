@@ -11,12 +11,23 @@ The Customer app on the latest `main`, always on, on TEST funds only, for the ow
 - **Where each tester is:** `node tooling/beta/beta-host.mjs testers` on the box (`--json` for the same as data): one
   block per invited account, by account id: signed up, wallet made, funded, desk reached, first order, the venue's
   refusals with their words, errors, the last thing they did, and STUCK with why (an error after their last stage, or no
-  new stage for 30 minutes short of a first order).
+  new stage for 30 minutes short of a first order), and each help request they opened from /support, in their words.
+- **A tester's trouble reaches a builder** (#11218): every 5 minutes the supervisor's reports pass
+  (`tooling/beta/beta-reports.mjs`) files each STUCK invited tester, and each help request, as one `bug` + `beta` issue
+  on this repo, by account id, stage, last call and the venue's refusal words; never an email, a viewer token or the
+  tester's own words. A tester seen stuck again gets a comment on their issue. The agents' own walks are never filed.
+  What was filed is in `~/.intafaced/beta/reports.json`; `beta-reports.mjs pass --dry` shows the next pass's plan.
+  Help works on the beta: its `launch-desk` profile runs svc-support.
 - **Move it now:** `node tooling/beta/beta-host.mjs move` on the box, for a fix testers need before the daily slot.
 - **Move it back:** `node tooling/beta/beta-host.mjs back [<sha>]` on the box, for a commit that came up but broke
   testers: within 15 seconds it goes back to `<sha>`, a commit on main (default: the one before the commit served), and
   holds there until main moves past the main of that moment; `status` names the held commit and why, and `move` ends the
   hold at once (#11065).
+- **Keep it for the launch candidate:** `node tooling/beta/beta-host.mjs keep <sha> <until> [<by>]`, which the 48-hour
+  tester script asks for the build whose own run proves every launch journey: within 15 seconds the beta moves to
+  `<sha>`, a commit on main, and stays there until `<until>` (at most 30 hours from the ask), so a tester's whole day and
+  the build's count read the same build; `keep <sha> now` or `move` ends it, and a kept commit that fails to come up
+  ends it too.
 
 ## How it works
 
@@ -29,8 +40,9 @@ changed: a merge to main is on the link within about 35 minutes. The mailbox pag
 
 **Only the launch desk runs.** The beta starts the stack with `LOCAL_STACK_PROFILE=launch-desk`
 (`tooling/scripts/local-stack-profile.mjs`): identity, edge, customer, notify, bank, ops, pay, ledger and its
-rail-statements, protocol and its TEST wallet provider, indexer, trade, ws, the TEST venue adapter, NATS, Postgres and the
-TEST chain. Every other service stays in the repo and in CI, and is off here: its health row reads `off`, and edge answers
+rail-statements, protocol and its TEST wallet provider, indexer, trade, ws, support, tax (Profit and loss), agents,
+p2p (contract escrow), the TEST venue adapter, NATS, Postgres and the TEST chain. Every other service stays in the repo
+and in CI, and is off here: its health row reads `off`, and edge answers
 its routes as not connected here (`EDGE_UPSTREAMS_OFF`), which the app says plainly. `status` names each running process
 and their count.
 
@@ -77,32 +89,70 @@ the stack started and fails when any address names a host other than this machin
 chain, venue, bank or card rail. It also checks that the page carries the TEST banner. A failed check stops the stack.
 Blank prices and limits refuse, as on every test stack. Every rail is a TEST stand-in (`docs/LOCAL-TEST-STACK.md`).
 
+**The nightly backup** (`tooling/beta/beta-backup.mjs`, #12400): at the first round after 19:17 UTC (03:17 in Bali;
+`BETA_BACKUP_AT=HH:MM` in the service's environment sets another), `serve` dumps the stack's Postgres (every database
+and its roles, with `tooling/infra/backup/pg-backup.sh`) and copies `invited.json`, `granted.json`,
+`testnet-funded.json`, `reports.json`, `served.json` and the stack's `state/secrets.json`, each with its checksum, into
+`~/.intafaced/beta/backups/<UTC stamp>/` (the newest 3 stay). It sends that folder off the box with `restic` into the
+repository `~/.intafaced/beta/backup.env` names (mode 600, `NAME=value` lines: `RESTIC_REPOSITORY`,
+`RESTIC_PASSWORD_FILE` and the store's own credentials, restic's variables), encrypted with that password, keeping a
+copy a day for 14 days. Then the restore test reads the copy back from the store, checks every checksum and state file,
+restores the dump into a scratch database on the stack's server, counts its tables against the live database's, and
+drops it. A failed night is tried again two hours later. What happened is `~/.intafaced/beta/backup.json`, and
+`beta-host.mjs status` says it among the limits: `ok` only for a copy off the box under a day old; with no
+`backup.env`, the copy stays on the box and the line warns. One now: `node tooling/beta/beta-host.mjs backup`. To
+restore the box: `restic restore latest --tag intafaced-beta --target /tmp/r`, put the files back, and restore the dump
+with `pg-backup.sh restore <dir>` into a fresh server.
+
+**Sized for a room of testers** (#12400): svc-ws starts with 1,000 sockets per address and per hub
+(`BETA_WS_SOCKETS` in `beta-host.mjs`): 50 testers on one network, 4 tabs each, at most 2 sockets a tab, and a
+reconnect wave that opens them all again before the old ones close (`tooling/beta/beta-sockets.test.mjs`). A desk tab
+on the venue opens no socket (2 Dec): it reads its book and candles over HTTP.
+
 ## Sign in as a test customer, on the phone
 
 1. Open `https://beta.intafaced.com/`. Cloudflare asks for your email. Enter an invited one, then type the 6-digit code
    Cloudflare mails you. You stay signed in for a week on that browser.
-2. Open `https://beta-mail.intafaced.com/` in a second tab. The TEST mailbox names your token (your login email, with
-   every other character a dash, then a short code of it) and shows only mail to TEST addresses that start with it, so each person sees only the
-   codes for the accounts they created. Back in the app, tap **Sign up**. Enter an email that is your token, or your
-   token, a dot and anything (for example `alice-gmail-com-1a2b3c4d5e.1@local-test.invalid`), a handle, a password of your choice,
-   a country, "No, I am not a US person", and a birth date. Tap **Create account**.
+2. Open `https://beta-mail.intafaced.com/` in a second tab. The TEST mailbox leads with **Sign up with
+   `<your address>`**, a **Copy** button and **Back to the beta**. That address is your token (your login email, with
+   every other character a dash, then a short code of it), a dot and `1`, at `local-test.invalid`; the mailbox shows
+   only mail to TEST addresses that start with your token, so each person sees only the codes for the accounts they
+   created. Back in the app, tap **Sign up**. Enter that address (or your token, a dot and anything else, for example
+   `alice-gmail-com-1a2b3c4d5e.2@local-test.invalid`), a handle, a password of your choice, a country, "No, I am not a
+   US person", and a birth date. Tap **Create account**. Any other address, your own email included, is refused by the
+   beta's front with the address to use and the mailbox's link (`tooling/beta/beta-front.mjs`, #11217): its code
+   could never reach you, and it would never be approved or funded. The same holds for every other call that takes an
+   address (code and password sign-in, the password reset, an email change; #11578): sign in with your TEST address or
+   your handle.
 3. The app asks for the code from the email. The mailbox tab shows the newest code for your address. Type it in and tap **Confirm and open my account**. A new browser signing in
    later is asked for a device code: it is in the same mailbox.
-4. You are on Home, in Volt, dark. To unlock the rooms that need a verified person, open **Verification**, request
+4. You are on Home, in the kit's look, dark (its values are Volt's until the new palette lands). To unlock the
+   rooms that need a verified person, open **Verification**, request
    **Full**, enter any country code, and submit. Within a minute the stack's TEST approvers approve it and 1000 TEST
-   USDT reach the account, with nobody in the loop (below). Sign out and in once so the app sees it, then trade.
+   USDT reach the account, with nobody in the loop (below). The open app reloads by itself once it is approved and
+   once the funds land, so it shows Full and the balance with no sign-out (#11217); then trade.
 
 Everything you see is TEST: prices, balances and limits carry the TEST label, and nothing can move real money.
 
+**Just looking? Turn on the tour** (#14350): open `https://beta.intafaced.com/__tour/on` once, signed in through the
+beta login. It sends you to the site; from there click forward with nothing to type. In this browser only, the tour
+types into empty fields what a tester would: a fresh TEST address of yours (your token, `.tour` and a time stamp, at
+`local-test.invalid`; each browser starts its own, #14409), each mailed code (the sign-up, sign-in and device codes, your own newest only), About you, a
+password and the Full verification request. It presses nothing, and every check runs as for anyone. A small chip,
+bottom left, shows the address and password in use, **Start over** (signs out and starts again with a new address) and
+**Turn off** (or open `/__tour/off`).
+
 **Invited testers are approved and funded automatically** (`tooling/beta/beta-invited.mjs`, #10243). The front passes
 each Access-verified viewer's token to the mailbox, and the mailbox records it in `~/.intafaced/beta/invited.json`;
-every invited person opens the mailbox for their sign-up code. Every 15 seconds `serve` runs one pass: an account whose
+every invited person opens the mailbox for their sign-up code. An Access service token (the automated public walk's)
+names no email: the front passes the one walker token `SERVICE_VIEWER` (`tooling/beta/beta-front.mjs`, #11637), so the
+walk signs up at that token, a dot and its handle, and reads only that mail. Every 15 seconds `serve` runs one pass: an account whose
 address is a recorded token, or the token, a dot and more, at `local-test.invalid` has its pending Full (or Basic)
 request approved through the stack's two-person TEST door, and once it holds Full gets 1000 TEST USDT through the real
 ledger, once per account (a fixed ledger reference) and for at most 3 accounts per person
 (`~/.intafaced/beta/granted.json`; the agents' own invite, whose walks each sign up anew, is not capped, #11104). The same 1000 TEST USDT is kept in that account's TEST partner account, where the
 launch model holds a person's money and which Home and Money read (#10632); every pass puts it back after an svc-bank
-restart, as that person, while they are signed in, and the beta starts svc-ops with `LOCAL_STACK_VALUATION_PRICES=test`
+restart through svc-bank's signed loopback tool door (#12422, #12441), whether or not they are signed in, and the beta starts svc-ops with `LOCAL_STACK_VALUATION_PRICES=test`
 (the ops profile's labelled TEST price list, `USDC=1,USDT=1`) so Home and Money value that holding with a TEST total.
 Once such an account has made its own embedded wallet (`/wallet/embedded`), the same pass sends 25 TEST USDC to that
 wallet on Hyperliquid's TEST network, for the futures desk (`tooling/beta/beta-testnet.mjs`, #10842): it reads the
@@ -114,6 +164,16 @@ run id was lost waits 20 minutes, or until the address shows the funds, before i
 a tester wait, never a second send. Below 25 free TEST USDC at the funder, nothing is sent and `round.log` says so once.
 Any other account, uninvited or made on the box, gets nothing. The pass's lines are in `round.log`. Test, on the box: `node tooling/beta/beta-host.mjs invited-test --checkout ~/.intafaced/beta/checkout
 --watch`, run as below.
+
+**Remove a tester** (#12398): `node tooling/beta/beta-host.mjs revoke <their Access email>`. Their token leaves
+`invited.json` for good (kept under `revoked`): the front refuses them every request, the mailbox refuses them and never
+records them again, no pass approves or funds their accounts or keeps their TEST partner grant, and every live session of
+their accounts on the beta stack ends. `revoke` does not touch Cloudflare: removing their seat on the Access invite list is a
+separate step, by hand, in the Cloudflare dashboard.
+
+**Sign-up on the beta** takes the mailed code: the front refuses the stack's code-less `auth.register` door, which the dev
+stack keeps open for its own tools, and any request whose raw path is not its normal form (a `.` or `..` segment, `%2e`
+included, or a backslash), so no path reaches a call the front's address check did not read.
 
 **Approve or fund anyone else (an agent, on the box).** Run these under the user's systemd manager, as the stack runs.
 An agent's own shell may not read the stack's processes, and then the tools refuse with "not active".
@@ -176,7 +236,9 @@ intafaced-beta-front.service`; the tunnel's log names its connections (`journalc
 
 Install once on the box, from the beta checkout: `node ~/.intafaced/beta/checkout/tooling/beta/beta-host.mjs install`.
 The beta's units (supervisor and stack, front, tunnel by a drop-in) run at CPU and IO weight 1000, ahead of builders,
-and the stack keeps 2G under memory pressure; each round keeps them so (`syncPriority`, #11062). Check:
-`systemctl --user show intafaced-beta.service intafaced-beta-front.service intafaced-beta-tunnel.service -p CPUWeight -p IOWeight -p MemoryLow`.
+and the beta service keeps 2G under memory pressure (`MemoryLow=2G`) and `OOMScoreAdjust=-500` (#11062, #12444); each
+round keeps the unit files so (`syncPriority`). `OOMScoreAdjust` takes effect on the supervisor at its next restart and
+on stack children as that supervisor restarts them. Check:
+`systemctl --user show intafaced-beta.service intafaced-beta-front.service intafaced-beta-tunnel.service -p CPUWeight -p IOWeight -p MemoryLow -p OOMScoreAdjust`.
 Stop: `systemctl --user stop intafaced-beta.service`, then `node tooling/beta/beta-host.mjs stop`.
 Close the public door alone: `systemctl --user disable --now intafaced-beta-tunnel.service`.

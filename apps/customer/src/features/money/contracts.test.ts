@@ -1,7 +1,7 @@
 import { replyAccepted } from '@intafaced/contracts/procedure';
 import { BANK_TRANSFERS_CREATE } from '@intafaced/contracts/bank-transfers-2-procedures';
 import { describe, expect, it } from 'vitest';
-import { BANK_BUSINESS_RESOLVE_RECIPIENT_SPACE } from '@intafaced/contracts/bank-business-procedures';
+import { BANK_BUSINESS_PENDING, BANK_BUSINESS_RESOLVE_RECIPIENT_SPACE } from '@intafaced/contracts/bank-business-procedures';
 import { BANK_CARDS_ISSUE, BANK_CARDS_SET_CHANNELS, BANK_CARDS_SET_LIMITS } from '@intafaced/contracts/bank-cards-2-procedures';
 import { cardSchema, myRoleSchema, pendingApprovalsSchema, teamSchema } from './contracts';
 
@@ -87,6 +87,32 @@ describe('what the team reads return', () => {
       receiverOwnerHandle: 'zed',
       makerHandleReason: 'handle_unresolved',
     });
+  });
+  it("keeps who made and who decided a waiting payment through the record, so the room can tell yours from a teammate's (#9792)", () => {
+    const waiting = {
+      id: 'a',
+      accountId: 'b',
+      makerUserId: 'u1',
+      checkerUserId: null,
+      fromSpaceId: 'f',
+      toSpaceId: 't',
+      assetId: 'USDT',
+      amount: '12.5',
+      status: 'pending',
+      transferId: null,
+      holdLedgerTxId: null,
+      ledgerTxId: null,
+      createdAt: '2026-10-18T00:00:00Z',
+      makerHandle: 'max',
+      makerHandleReason: null,
+      receiverOwnerHandle: 'zed',
+      receiverOwnerHandleReason: null,
+      receiverOwnerName: 'Zed Z',
+    };
+    // `api.call` reads the reply through the record first, then through the room's own schema.
+    const viaRecord = BANK_BUSINESS_PENDING.output.parse([waiting]);
+    expect(viaRecord[0]).toMatchObject({ makerUserId: 'u1', checkerUserId: null });
+    expect(pendingApprovalsSchema.safeParse(viaRecord).success).toBe(true);
   });
   it('reads a role as one of the three the bank has', () => {
     expect(myRoleSchema.parse({ role: 'maker' })).toEqual({ role: 'maker' });

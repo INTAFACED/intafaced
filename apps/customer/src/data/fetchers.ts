@@ -7,15 +7,15 @@
 import { z } from 'zod';
 import { balancesSchema, ohlcvSchema, tickerSchema } from '@intafaced/exchange-contract/schemas';
 import type { ApiClient, ApiResult } from '../shared/api';
-import { decimalSchema } from '../shared/money';
 import { listingSchema } from '../features/trade/listing';
+import { balanceEntrySchema, marketLifecycleSchema } from '@intafaced/contracts/customer-data-fetchers';
 import type { BalanceEntry, OhlcvRow, RawTicker } from './derive';
 import type { Fetcher } from './poll';
 import type { MarketRow, Timeframe } from './types';
 
 /** What the market list sends today, plus the fields the unlocks (U4) will add. */
 const marketListingSchema = listingSchema.extend({
-  lifecycle: z.object({ state: z.string() }).passthrough().nullish(),
+  lifecycle: marketLifecycleSchema.nullish(),
   listedAt: z.string().nullish(),
   listing: z.enum(['open', 'upcoming', 'delisting', 'delisted', 'halted']).nullish().catch(null),
   delistsAt: z.string().nullish().catch(null),
@@ -24,7 +24,7 @@ const marketListingSchema = listingSchema.extend({
 const rawTickerSchema = tickerSchema.extend({ sparkline: z.array(z.string()).nullish(), windowStart: z.number().nullish() });
 
 const balancesResponseSchema = balancesSchema.extend({
-  balances: z.record(z.string(), z.object({ free: decimalSchema, used: decimalSchema, total: decimalSchema })),
+  balances: z.record(z.string(), balanceEntrySchema),
 });
 
 function mapResult<A, B>(result: ApiResult<A>, map: (value: A) => B): ApiResult<B> {

@@ -5,8 +5,10 @@
 # main's journeys never see the key: they replay those recordings strictly (`hl-recorded`). When the recordings changed,
 # this run opens or updates one pull request with them, so the replay follows the venue; a red run opens or updates one
 # issue, and the next green run closes it. Until a file opts in, the run finds none and stops after its first step.
-# The key is used only from main's own copy of this file (the owner allowed it in CI from main, project-state decision
-# PR #3883; hl-testnet-send.yml uses it the same way). TEST funds only: the test network's money is not real.
+# The key is used only from main's own copy of this file (the owner allowed a capped testnet-only key in CI from main,
+# project-state decision PR #3989; TEST funds only: nothing trades or is sent on mainnet). This browser suite uses its
+# own dedicated testnet-only secret `HL_TESTNET_DAILY_KEY` (zero mainnet funds), never `HL_TESTNET_TRADER_KEY` (which
+# holds real mainnet USDC for hl-faucet-activate.yml, #12387).
 # The pull request is opened with the INTAFACED App's token, so its checks and journeys run as on any pull request; when
 # the App can't mint one, with this run's own token, whose pull request starts no checks until someone pushes to it.
 name: Hyperliquid venue daily
@@ -57,6 +59,18 @@ jobs:
             echo "$files" | tr ' ' '\n'
           fi
 
+      # Never pass secrets.HL_TESTNET_TRADER_KEY (which holds real mainnet USDC for hl-faucet-activate.yml) to this
+      # 90-minute browser suite (#12387). Fail fast before building if the dedicated testnet-only secret is not set.
+      - name: Require dedicated testnet-only daily key
+        if: steps.plan.outputs.files != ''
+        env:
+          DAILY_KEY_SET: ${{ secrets.HL_TESTNET_DAILY_KEY != '' }}
+        run: |
+          if [ "$DAILY_KEY_SET" != "true" ]; then
+            echo "::error::HL_TESTNET_DAILY_KEY secret is not set. Provision a dedicated testnet-only wallet (zero mainnet funds, funded via hl-testnet-send.yml) and store it in HL_TESTNET_DAILY_KEY; never share HL_TESTNET_TRADER_KEY with the browser suite."
+            exit 1
+          fi
+
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.plan.outputs.files != ''
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -79,14 +93,6 @@ jobs:
       - name: Install
         if: steps.plan.outputs.files != ''
         run: pnpm install --frozen-lockfile
-      # svc-fix's pinned JDK and Maven archives, the same cache Real-app journeys keeps.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.plan.outputs.files != ''
-        with:
-          path: |
-            ${{ runner.temp }}/stack-state/java-tools/jdk.tgz
-            ${{ runner.temp }}/stack-state/java-tools/maven.tgz
-          key: java-tools-${{ runner.os }}-${{ hashFiles('services/svc-fix/scripts/ensure-toolchain.mjs') }}
       - name: Install the browser
         if: steps.plan.outputs.files != ''
         timeout-minutes: 15
@@ -118,7 +124,7 @@ jobs:
           JOURNEY_FILES: ${{ steps.plan.outputs.files }}
           HL_VENUE_LIVE: '1'
           LOCAL_STACK_LIVE_TEST_NETWORK: 'on'
-          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_TRADER_KEY }}
+          HL_TESTNET_TRADER_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
           JOURNEY_RUN_ID: hl-daily-${{ github.run_id }}
         run: pnpm exec playwright test --config apps/customer/tests/real-app/real-app.playwright.config.mjs --trace off
 
@@ -150,13 +156,29 @@ jobs:
           path: packages/venue-hyperliquid/recordings
           retention-days: 7
           if-no-files-found: error
+      # A failed step's screenshot and page snapshot (error-context.md) say what the desk showed; without them a step that
+      # stops on a missing sheet or row cannot be read (#13608: Review pressed, no sheet, no word why). Traces stay off.
+      - name: Keep the failed steps' pictures
+        if: failure() && steps.plan.outputs.files != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hl-venue-results
+          path: /tmp/intafaced-real-app/results
+          if-no-files-found: warn
+          retention-days: 7
+      # Each service's log from a minute before to a minute after every failed step, then its last 2000 lines, as Real-app
+      # journeys prints them (tooling/ci/stack-log-window.mjs), to this job's output, which masks secrets (#13780: the
+      # last 100 lines began after J-derivatives-01 #6 had failed, so its cause was not in the run).
       - name: Stack logs
         if: failure() && steps.plan.outputs.files != ''
         run: |
-          for f in "$LOCAL_STACK_STATE"/logs/*.log; do
-            [ -f "$f" ] || continue
-            echo "::group::$f"; tail -100 "$f" || true; echo "::endgroup::"
-          done
+          node tooling/ci/stack-log-window.mjs "$JOURNEY_REPORT" "$LOCAL_STACK_STATE/logs" || {
+            echo "::warning::stack-log-window.mjs failed; printing each log's last 2000 lines"
+            for f in "$LOCAL_STACK_STATE"/logs/*.log; do
+              [ -f "$f" ] || continue
+              echo "::group::$f"; tail -2000 "$f" || true; echo "::endgroup::"
+            done
+          }
       - name: Stop the stack
         if: always() && steps.plan.outputs.files != ''
         run: node tooling/scripts/local-test-stack.mjs stop || true
@@ -180,7 +202,7 @@ jobs:
         id: app-token
         if: env.APP_KEY_SET == 'true'
         continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: Iv23lihKJK3UhiuiTgLa
           private-key: ${{ secrets.INTAFACED_APP_KEY }}

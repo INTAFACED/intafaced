@@ -21,6 +21,7 @@ export class PricingError extends Error {
     readonly code:
       | 'p2p.unsupported_fiat'
       | 'p2p.reference_price_unavailable'
+      | 'p2p.price_out_of_range'
       | 'p2p.amount_below_min'
       | 'p2p.amount_above_max'
       | 'p2p.insufficient_offer_liquidity'

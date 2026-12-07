@@ -12,7 +12,7 @@ import { requireSupportOps } from './support-service.js';
  * that does not exist yet, and the desk never keeps a second customer table. Whether per-segment visibility is wanted at
  * all is a thread decision; the audience column ships without it, so no restriction is claimed that cannot be enforced.
  */
-export function kbSegmentRefusal(cap: number | null): string {
+function kbSegmentRefusal(cap: number | null): string {
   return cap === null ? SUPPORT_KB_SEGMENT_CAP_UNSET : SUPPORT_KB_SEGMENT_MEMBERSHIP_UNWIRED;
 }
 

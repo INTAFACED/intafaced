@@ -47,6 +47,9 @@ import {
 } from './amm/fee-relay.js';
 import { priceTokens, type PriceSetting } from './amm/prices.js';
 import { createTokensRouter } from './amm/tokens-router.js';
+import { createPqAccountRouter } from './pq-account/router.js';
+import type { RelaySendStore } from './pq-account/relay-cap.js';
+import type { PqAccountSetting } from './pq-account/pq-account.js';
 import { createPortfolioRouter } from './amm/portfolio-router.js';
 import { portfolioChain } from './amm/portfolio.js';
 import { contractChain, createContractSourceRouter, type ContractChain } from './contract-source/router.js';
@@ -117,7 +120,13 @@ import {
 } from './address-book/router.js';
 import { createVenueWalletRouter, unwiredVenueConnectionStore } from './venue-wallet/router.js';
 import type { VenueConnectionDeps } from './venue-wallet/connection.js';
-import { createEmbeddedWalletRouter, unwiredEmbeddedWalletStore, type EmbeddedWalletRouterDeps } from './embedded-wallet/router.js';
+import {
+  createEmbeddedWalletRouter,
+  paidSignatureDeps,
+  unwiredEmbeddedWalletStore,
+  type EmbeddedWalletRouterDeps,
+} from './embedded-wallet/router.js';
+import { spendPaidSignature } from './embedded-wallet/paid-signatures.js';
 import {
   issueChallenge,
   LISTING_CHALLENGE_TTL_UNSET,
@@ -375,7 +384,16 @@ export interface ProtocolRouterDeps {
    * Absent = not wired: the provider setting reads blank and creating refuses `wallet.embedded_provider_unset`.
    */
   embeddedWallet?: EmbeddedWalletRouterDeps;
+  /** The post-quantum account's factory and relayer (J-wallet-27). Absent or null: turning it on refuses by name. */
+  pqAccount?: () => PqAccountSetting | null;
+  /** Where each relayer send of the post-quantum account is counted against the day's cap. Absent: every send fails. */
+  pqRelaySends?: RelaySendStore;
 }
+
+/** An unwired relayer-send store counts nothing, so the relayer is never asked rather than asked without a cap. */
+const unwiredRelaySendStore: RelaySendStore = {
+  take: () => Promise.reject(new Error('post-quantum relayer send store is not wired')),
+};
 
 /** An unwired label store answers nothing: every read and report fails as a server error rather than inventing a record. */
 const unwiredAddressRiskStore: AddressRiskStore = {
@@ -499,6 +517,15 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
       sanctions: () => null,
     }),
   };
+
+  const embeddedWalletDeps = deps.embeddedWallet;
+  const venueWalletRouterDeps = embeddedWalletDeps
+    ? {
+        ...venueWalletDeps,
+        spend: (input: Parameters<typeof spendPaidSignature>[1]) => spendPaidSignature(paidSignatureDeps(embeddedWalletDeps), input),
+        embedded: embeddedWalletDeps.store,
+      }
+    : venueWalletDeps;
 
   const addressRiskDeps: AddressRiskDeps = {
     chainId: () => chain.config.chainId,
@@ -822,7 +849,7 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
       now: () => new Date(),
     }),
     // ── Venue wallet connection (J-wallet-09): src/venue-wallet/router.ts ──
-    venueWallet: createVenueWalletRouter(venueWalletDeps),
+    venueWallet: createVenueWalletRouter(venueWalletRouterDeps),
     // ── Embedded self-custody wallet (J-wallet-22): src/embedded-wallet/router.ts ──
     embeddedWallet: createEmbeddedWalletRouter(
       deps.embeddedWallet ?? {
@@ -830,6 +857,17 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
         setting: () => ({ kind: 'unset' }),
       },
     ),
+    pqAccount: createPqAccountRouter({
+      chain: () => chain.client,
+      chainId: () => chain.config.chainId,
+      rpcUrl: () => chain.config.rpcUrl,
+      setting: () => deps.pqAccount?.() ?? null,
+      wallets: embeddedWalletDeps?.store ?? unwiredEmbeddedWalletStore,
+      spend: async (input) => (embeddedWalletDeps ? spendPaidSignature(paidSignatureDeps(embeddedWalletDeps), input) : undefined),
+      post: deps.postRelay ?? postJson,
+      relaySends: deps.pqRelaySends ?? unwiredRelaySendStore,
+      toTrpcError,
+    }),
 
     // ── Session keys list (D-portfolio-wallet-02): src/session/list.ts ──
     sessions: router({
@@ -873,8 +911,6 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
       market: () => deps.lendingMarket?.() ?? null,
       toTrpcError,
     }),
-
-    // ── Registry (a read model, not custody) ──────────────────────────────
 
     /**
      * AMM (`protocol.amm`) — constant-product pools on the Protocol Plane.
@@ -961,8 +997,9 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
             });
           return readPairs(factory);
         },
+        /** A refusal already shaped keeps its code (a blocked token stays `protocol.token_blocked`); only a chain failure is classified. */
         toTrpcError: (err) =>
-          err instanceof TRPCError || err instanceof SwapSlippageError
+          err instanceof TRPCError || err instanceof SwapSlippageError || err instanceof TokenBlockedError
             ? toTrpcError(err)
             : toTrpcError(classifyChainError(err, 'amm.v2', chain.config.rpcUrl)),
       }),

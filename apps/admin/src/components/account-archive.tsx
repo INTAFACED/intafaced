@@ -1,9 +1,10 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { AccountArchiveProposals, AccountArchiveResult, AccountArchiveState } from '@intafaced/contracts';
 import { ControlDesk } from '@/components/control-desk';
 import { ARCHIVE_REASON_CODES, type AccountArchiveReasonCode } from '@/lib/desk/approval-packet';
 import { archivedNote } from '@/lib/accounts/archive-copy';
+import { useResource } from '@/lib/hooks/use-resource';
 
 const REASON_LABEL: Record<AccountArchiveReasonCode, string> = {
   dormant: 'Dormant',
@@ -59,12 +60,14 @@ export function AccountArchive({
     setHistory((await historyResponse.json()) as AccountArchiveResult[]);
   }, [userId, onState]);
 
-  useEffect(() => {
-    void load().catch(() => {
-      onState?.(undefined);
-      setError('Identity (svc-identity) did not answer for this record’s archive state.');
-    });
-  }, [load, onState]);
+  useResource(
+    () =>
+      load().catch(() => {
+        onState?.(undefined);
+        setError('Identity (svc-identity) did not answer for this record’s archive state.');
+      }),
+    `account-archive:${userId}`,
+  );
 
   const refresh = () => {
     void load().catch(() => setError('The archive state could not be read again. Inspect the account again.'));

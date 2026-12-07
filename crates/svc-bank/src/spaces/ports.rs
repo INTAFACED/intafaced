@@ -352,8 +352,10 @@ pub enum PostFailure {
     Unknown(String),
 }
 
-/// `DEFINITE_POST_REFUSAL_CODES`: refusals the ledger makes before it commits anything under the key.
-pub const DEFINITE_POST_REFUSALS: [&str; 5] = [
+/// `DEFINITE_POST_REFUSAL_CODES`: refusals the ledger makes before it commits anything under the key, and svc-bank's
+/// own refusal of a customer-balance post with the custodial layer off, made before svc-ledger is asked.
+pub const DEFINITE_POST_REFUSALS: [&str; 6] = [
+    "bank.no_partner_bank",
     "ledger.insufficient_funds",
     "ledger.invalid_entry",
     "ledger.unbalanced",

@@ -37,6 +37,7 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   'Sign in title': 'Sign in to trade futures',
   'Sign in body': 'Positions, margin and orders belong to your account.',
   'Sign in': 'Sign in',
+  'Sign in to trade': 'Sign in to trade',
   'Plane off title': 'Futures trading is switched off',
   'Plane off reason':
     'Futures trading is currently paused. Open positions stay as they are. Nothing can be opened or changed until it resumes.',
@@ -61,18 +62,9 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   'Contract not found title': 'That contract is not listed',
   'Contract not found body': 'Choose a contract from the list.',
 
-  // Signed out, with the venue on: the venue's contracts, chart and book (PublicVenueDesk.tsx)
-  'Venue prices': 'Prices and book from {venue}',
+  // Signed out, with the venue on: the order panel's reason (DeskContracts.tsx)
   'Sign in ticket reason': 'Sign in to open a position on {contract}.',
-  'Book error title': 'Couldn’t load the order book',
-  'Book not published': 'The venue publishes no order book for this contract.',
-  'Book empty': 'No orders on either side of the book right now.',
-  Asks: 'Asks',
-  Bids: 'Bids',
-  'Price in': 'Price ({asset})',
-  'Size in': 'Size ({asset})',
 
-  // Chart
   Chart: 'Chart',
   'Chart intervals': 'Chart intervals',
   'Chart style': 'Chart style',
@@ -93,6 +85,7 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   L: 'L',
   C: 'C',
   Change: 'Change',
+  Vol: 'Vol',
 
   // Risk summary
   'Risk summary': 'Risk',

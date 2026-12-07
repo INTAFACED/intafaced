@@ -65,7 +65,7 @@ export function NetworkChildView({
                 {t('netBack')}
               </a>
               <h2>
-                {name} <Chip kind="merchant" value={base.status} />
+                {name} {base.status === null ? null : <Chip kind="merchant" value={base.status} />}
               </h2>
               <p className="lt-hint">
                 {t('netAdded')} <DateTime value={base.createdAt} />
@@ -79,7 +79,7 @@ export function NetworkChildView({
             <Section title={t('netFactsTitle')}>
               <Facts
                 items={[
-                  [t('fVerification'), <Chip kind="kyb" value={base.kybStatus} />],
+                  [t('fVerification'), base.kybStatus === null ? t('notSet') : <Chip kind="kyb" value={base.kybStatus} />],
                   [t('colFee'), base.feeBps === null ? t('notSet') : bpsPercent(base.feeBps)],
                   [t('netDepth'), String(base.depth)],
                 ]}

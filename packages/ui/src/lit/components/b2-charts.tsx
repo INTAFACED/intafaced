@@ -277,9 +277,14 @@ export function Candles({
 
 /**
  * Which stretches of a time window hold data: one track, each covered range drawn where it falls and the gaps left
- * empty, so a gap reads as a gap. `from` and `to` are the window (ISO times); a range too short to see keeps a sliver.
+ * empty, so a gap reads as a gap. `from` and `to` are the window (ISO times); a range too short to see keeps a sliver,
+ * grown first into the gap after it and then the gap before it, never past a third of either gap or the window's
+ * edge, so it never paints a gap over and a capture at either edge stays visible.
  * Times become floats here only to place pixels. `rangeTestId` marks each range for a room's journey test.
  */
+/** The narrowest a covered range is drawn, in percent of the track, while its gaps leave room. */
+const SLIVER = 0.5;
+
 export function Coverage({
   label,
   from,
@@ -296,14 +301,27 @@ export function Coverage({
   const start = Date.parse(from);
   const span = Math.max(1, Date.parse(to) - start);
   const at = (iso: string) => Math.min(100, Math.max(0, ((Date.parse(iso) - start) / span) * 100));
+  const placed = ranges.map((range) => ({ range, left: at(range.from), right: at(range.to) }));
+  const lefts = placed.map((p) => p.left).filter((left) => left > 0);
+  const rights = placed.map((p) => p.right).filter((right) => right < 100);
+  const roomAfter = (right: number) => {
+    const next = Math.min(...lefts.filter((left) => left > right));
+    return Number.isFinite(next) ? (next - right) / 3 : 100 - right;
+  };
+  const roomBefore = (left: number) => {
+    const previous = Math.max(...rights.filter((right) => right < left));
+    return Number.isFinite(previous) ? (left - previous) / 3 : left;
+  };
+  const drawn = placed.map(({ range, left, right }) => {
+    const missing = Math.max(0, SLIVER - (right - left));
+    const grownAfter = Math.min(missing, roomAfter(right));
+    const grownBefore = Math.min(missing - grownAfter, roomBefore(left));
+    return { range, start: left - grownBefore, size: right - left + grownBefore + grownAfter };
+  });
   return (
     <div className="lt-coverage" role="img" aria-label={label}>
-      {ranges.map((range) => (
-        <span
-          key={range.from}
-          data-testid={rangeTestId}
-          style={{ insetInlineStart: `${at(range.from)}%`, inlineSize: `${Math.max(0.5, at(range.to) - at(range.from))}%` }}
-        />
+      {drawn.map(({ range, start, size }) => (
+        <span key={range.from} data-testid={rangeTestId} style={{ insetInlineStart: `${start}%`, inlineSize: `${size}%` }} />
       ))}
     </div>
   );

@@ -1,5 +1,5 @@
 // The one budget every package's vitest run gets: 30 s a test, 30 s a hook, and on a shared machine at most
-// INTAFACED_LOCAL_JOBS workers (tooling/scripts/local-jobs.mjs; unset, vitest's own default).
+// INTAFACED_LOCAL_JOBS workers, each with a bounded heap (tooling/scripts/local-jobs.mjs; unset, vitest's own default).
 //
 // vitest's defaults (5 s a test, 10 s a hook) are shorter than a schema reset or a seed on a loaded CI runner. Each
 // package used to copy its own budget into its own config, and the ones that never did went red for it: svc-pay's
@@ -11,7 +11,7 @@
 // Every vitest config spreads it (`test: { ...TEST_BUDGET, ... }`); tooling/vitest/budget.test.mjs fails a package whose
 // tests run on vitest without it. A package that needs longer says so after the spread, as tooling/pay-sim does.
 import { fileURLToPath } from 'node:url';
-import { localWorkers } from '../scripts/local-jobs.mjs';
+import { localWorkerHeap, localWorkers } from '../scripts/local-jobs.mjs';
 import { RESULTS_ENV } from '../ci/test-results-reporter.mjs';
 
 /**
@@ -34,15 +34,29 @@ const RESULTS_REPORTER = fileURLToPath(new URL('../ci/test-results-reporter.mjs'
  * reads it). Naming any reporter replaces vitest's defaults, so they are named too, as vitest picks them: `default`, and
  * `github-actions` on GitHub's runners. Unset, nothing: vitest picks its own.
  */
-export function testResults(env = process.env) {
+function testResults(env = process.env) {
   if (!env[RESULTS_ENV]) return {};
   return { reporters: ['default', ...(env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), RESULTS_REPORTER] };
 }
+
+// The workers' node flags, each part's together: two spreads of `execArgv` would keep only the last.
+const EXEC_ARGV = [...(nodeStorageOff().execArgv ?? []), ...localWorkerHeap()];
 
 export const TEST_BUDGET = Object.freeze({
   testTimeout: 30_000,
   hookTimeout: 30_000,
   ...localWorkers(),
-  ...nodeStorageOff(),
+  ...(EXEC_ARGV.length ? { execArgv: EXEC_ARGV } : {}),
   ...testResults(),
 });
+
+/**
+ * The pool a config that prefers worker threads may use: threads only when the workers take no node flags. Node refuses
+ * a worker thread `--max-old-space-size` (and `--no-experimental-webstorage`): ERR_WORKER_INVALID_EXEC_ARGV, no test
+ * file runs. apps/customer moved to threads (#14459) while a shared machine bounds each worker's heap
+ * (INTAFACED_LOCAL_JOBS), so every Customer test failed there and the pre-push hook refused every push touching it
+ * (#14481). With flags, processes, which take them; with none (CI on Node 22), threads, as before.
+ */
+export function workerPool(budget = TEST_BUDGET) {
+  return budget.execArgv?.length ? 'forks' : 'threads';
+}

@@ -9,6 +9,7 @@ import { MemoryLedger } from '@intafaced/ledger-client';
 import { InstrumentService } from './instrument-service.js';
 import { MerchantService } from './merchant-service.js';
 import { P2pError, P2pService } from './p2p-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * First approval must re-read live reputation the same way unfreeze already
@@ -114,7 +115,7 @@ describe('first approval — live reputation, not the apply-time snapshot', () =
     await db!.truncateAll();
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
-    p2p = new P2pService(sql, ledger, bus, { instruments });
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { instruments });
     merchants = new MerchantService(sql, p2p);
   });
 

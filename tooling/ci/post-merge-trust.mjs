@@ -12,6 +12,10 @@
  *                                      already red before this job existed, or an issue closed by hand), open one
  *                                      naming the last green run and the commits since, if one is within 100 runs
  *   green                              close that check's issue when this commit includes every red it names
+ *   Customer Money browser checks only, on the break: start main-bisect.yml between the last green run's commit and this
+ *   one with the failed steps' Playwright configs (bisect-main.mjs BROWSER_CHECK), so the commit that broke it is found
+ *   and its revert opens with no hand, as a red CI's is (intafaced#13596). A failed step that runs no config (the build,
+ *   the browser) probes every config the workflow runs.
  *
  * Real-app journeys (per journey step; the run's own conclusion is its verdict against the baseline of steps not built
  * yet, tooling/ci/journey-verdict.mjs, and this job compares steps whatever that verdict is):
@@ -37,7 +41,12 @@
  *   A step that failed, then passed on its retry, on main, that no set-aside tracks (set-aside.json's `flaky`; a pass,
  *   money step or not, by the lead's decision of 12 Nov 2026 under OWNER 296 and 297): open one "Flaky step on main:
  *   <step>" issue, labelled `flaky`, naming its area, unless one is open already (or the older "Flaky money step on
- *   main" one). Its owner closes it with the fix; the step never counts as proven from that run meanwhile.
+ *   main" one): then comment once per run on that one, naming the run and its attempt (#8838). Its owner closes it with the fix; the step never counts as proven from that run meanwhile.
+ *   A run file with no journey steps (a look sweep, a `*.pw.mjs` beside the journeys) whose test fails on every try:
+ *   open one "Run file red on main: <file>" issue, labelled `regression`, naming the run and its failing tests, unless
+ *   one is open already; it closes on the first run where that file ran and every test in it passed. The run's verdict
+ *   counts only journey steps, so without this such a file stayed red on main unseen until the seal held a PR that
+ *   edited it (#14166, #13712).
  *   An open `flaky` issue one of whose steps fails outright in this run and in the run before it, both on commits newer
  *   than the one it was filed on, also gets `regression`, so it goes out first (#11160; flakyPromotions).
  *
@@ -50,10 +59,10 @@
  */
 import { runJobs } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readReport } from './journey-verdict.mjs';
+import { isJourneyFile, readReport } from './journey-verdict.mjs';
 import { countCall } from './api-count.mjs';
 
 export const JOURNEYS_WORKFLOW = 'Real-app journeys';
@@ -117,6 +126,62 @@ export function stepChanges(before, now) {
   return { newlyPassing: sortKeys(newlyPassing), newlyFailing: sortKeys(newlyFailing) };
 }
 
+/** The issue for a run file with no journey steps that is red on main (#14166). */
+export const RUN_FILE_ISSUE_PREFIX = 'Run file red on main: ';
+export const runFileIssueTitle = (file) => `${RUN_FILE_ISSUE_PREFIX}${file}`;
+
+/**
+ * Each run file with no journey steps in a report, by the verdict's reading (journey-verdict.mjs readReport `runTests`):
+ * { red: [{ file, failing: [{ title, status, first }] }], green: [file] }. A file is green only when every test in it
+ * passed (a pass on the retry counts, as it does for the seal); a file the run did not hold is neither. Pure, sorted.
+ */
+export function runFileStates(report) {
+  const red = [];
+  const green = [];
+  for (const [file, byTitle] of Object.entries(readReport(report).runTests ?? {})) {
+    // A journey file's tests with no step title (`part of #n`, a blocked clause) are the verdict's to judge, once they
+    // have passed on main; one that never passed is work not built yet, never a regression (#14211).
+    if (isJourneyFile(file)) continue;
+    const failing = Object.entries(byTitle)
+      .filter(([, x]) => x !== 'passed')
+      .map(([title, x]) => ({ title, status: x.status, first: x.first }));
+    if (failing.length) red.push({ file, failing: failing.sort((a, b) => a.title.localeCompare(b.title, 'en')) });
+    else green.push(file);
+  }
+  const byName = (a, b) => a.localeCompare(b, 'en');
+  return { red: red.sort((a, b) => byName(a.file, b.file)), green: green.sort(byName) };
+}
+
+/**
+ * Which "Run file red on main" issues to open and which to close, against the open ones. An open one on a journey file
+ * closes as filed in error (`journey: true`): journey files are no run files (#14211). Pure.
+ */
+export function runFileIssueActions({ red, green }, issues) {
+  const openBy = new Map(
+    issues.filter((i) => i.title.startsWith(RUN_FILE_ISSUE_PREFIX)).map((i) => [i.title.slice(RUN_FILE_ISSUE_PREFIX.length), i]),
+  );
+  const journey = [...openBy].filter(([file]) => isJourneyFile(file)).map(([file, issue]) => ({ file, issue, journey: true }));
+  return {
+    open: red.filter((r) => !openBy.has(r.file)),
+    close: [...green.filter((f) => openBy.has(f)).map((file) => ({ file, issue: openBy.get(file) })), ...journey],
+  };
+}
+
+/** The body of a "Run file red on main" issue. Pure. */
+export function runFileIssueBody({ file, failing }, { sha, runId, runUrl }, max = 20) {
+  const line = (t) => `- \`${t.title}\` (${t.status})${t.first ? `: ${t.first.slice(0, 200)}` : ''}`;
+  return [
+    `\`${file}\` has ${failing.length} failing test${failing.length === 1 ? '' : 's'} on \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})), each on every try. It holds no journey step, so the run's verdict does not count it and the run can read green.`,
+    '',
+    ...failing.slice(0, max).map(line),
+    ...(failing.length > max ? [`- and ${failing.length - max} more (the run's report has them all)`] : []),
+    '',
+    'Until it is green, the seal holds every pull request that edits this file. Fix the file or the code it reads; never skip a test to get past it.',
+    '',
+    '_Opened by tooling/ci/post-merge-trust.mjs. It closes itself on the first run on main where every test in this file passes._',
+  ].join('\n');
+}
+
 /** What to do with a finished whole-run check. `previous` is the conclusion of the finished run before it. */
 export function decideCheck({ conclusion, attempt, previous }) {
   if (conclusion === 'success') return 'green';
@@ -141,6 +206,64 @@ const OUTSIDE_CAUSES = {
 export const outsideCause = (check) => (OUTSIDE_CAUSES[check] ? ['', OUTSIDE_CAUSES[check]] : []);
 
 export const checkIssueTitle = (check) => `Broken on main: ${check}`;
+
+/** The whole-run check whose break is bisected and reverted, and the workflow its steps come from. */
+export const MONEY_CHECK = 'Customer Money browser checks';
+export const MONEY_WORKFLOW_FILE = '.github/workflows/customer-money-browser.yml';
+/** The roll-up job's one step (#14094): red whenever a part is, never a red of its own, so it names no config. */
+export const MONEY_ROLLUP_STEP = 'Every part passed';
+
+/** Each step of the money check's workflow that runs one Playwright config, step name -> config path. Pure. */
+export function browserCheckSteps(workflowText) {
+  const steps = new Map();
+  let name = null;
+  for (const line of String(workflowText).split('\n')) {
+    const n = /^\s*- name:\s*(.+?)\s*$/.exec(line);
+    if (n) {
+      name = n[1].replace(/^(['"])(.*)\1$/, '$2');
+      continue;
+    }
+    const r = /^\s*run:\s*pnpm exec playwright test --config (\S+)\s*$/.exec(line);
+    if (r && name) steps.set(name, r[1]);
+  }
+  return steps;
+}
+
+/**
+ * The configs a red money run is bisected on: its failed steps' configs, the roll-up's aside. When a failed step runs no config (the build,
+ * the browser, the install) or no step is marked failed (a time limit), every config the workflow runs: the probe builds
+ * first, so a build break is found too. `jobs` the run's latest jobs with their steps. Pure.
+ */
+export function failingBrowserChecks(jobs, steps) {
+  const all = [...new Set(steps.values())];
+  const failed = (jobs ?? [])
+    .flatMap((j) => (j.steps ?? []).filter((s) => s.conclusion === 'failure').map((s) => s.name))
+    .filter((n) => n !== MONEY_ROLLUP_STEP);
+  const named = failed.map((n) => steps.get(n));
+  return failed.length && named.every(Boolean) ? [...new Set(named)] : all;
+}
+
+/** main-bisect.yml's dispatch for a money break between `good` and `bad`. Pure. */
+export const moneyBisectDispatch = ({ good, bad, configs, runId }) => ({
+  ref: 'main',
+  inputs: { good, bad, tests: configs.join('\n'), red_run: String(runId) },
+});
+
+/** Start the bisect of a money break, which opens the culprit's revert (main-bisect.yml revert-open). Says what it did. */
+async function startMoneyBisect({ repo, runId, sha }, good) {
+  const steps = browserCheckSteps(readFileSync(MONEY_WORKFLOW_FILE, 'utf8'));
+  const jobs = await runJobs(`/repos/${repo}/actions/runs/${runId}/jobs?filter=latest`, async (p) => (await gh('GET', p)).json);
+  const configs = failingBrowserChecks(jobs, steps);
+  if (!configs.length) return `bisect not started: ${MONEY_WORKFLOW_FILE} runs no Playwright config`;
+  const r = await gh(
+    'POST',
+    `/repos/${repo}/actions/workflows/main-bisect.yml/dispatches`,
+    moneyBisectDispatch({ good, bad: sha, configs, runId }),
+  );
+  return [204, 0].includes(r.status)
+    ? `bisect started between ${good.slice(0, 10)} and ${sha.slice(0, 10)} on ${configs.join(', ')}`
+    : `bisect not started: HTTP ${r.status}`;
+}
 export const timeLimitIssueTitle = (check) => `Broken on main: ${check} (time limit)`;
 export const journeyIssueTitle = (journey) => `Journey broken on main: ${journey}`;
 export const setAsideIssueTitle = (row) => `Set aside on main until ${String(row.until).slice(0, 10)}: ${row.step.replace('#', ' #')}`;
@@ -198,15 +321,41 @@ export function flakyIssueBody(row, runUrl, sha) {
   ].join('\n');
 }
 
-/** Which flaky rows get an issue: `rows` is set-aside.json's `flaky`, `issues` the open ones (by title, old or new). */
+/**
+ * What each flaky row gets: `rows` is set-aside.json's `flaky`, `issues` the open ones (by title, old or new). A step
+ * with no open issue opens one; a step whose issue is open gets a comment on it, so the issue itself shows that it
+ * happened again (#8838: #7962 was handed out 13 times while its recurrences showed only inside run artifacts). Pure.
+ */
 export function flakyIssueActions(rows, issues) {
-  const open = new Set((issues ?? []).filter((i) => i.state === 'open').map((i) => i.title));
+  const open = new Map((issues ?? []).filter((i) => i.state === 'open').map((i) => [i.title, i]));
   const seen = new Set();
-  return (rows ?? []).filter((r) => {
-    if (typeof r?.step !== 'string' || seen.has(r.step)) return false;
+  const acts = { open: [], comment: [] };
+  for (const r of rows ?? []) {
+    if (typeof r?.step !== 'string' || seen.has(r.step)) continue;
     seen.add(r.step);
-    return !open.has(flakyIssueTitle(r)) && !open.has(oldFlakyIssueTitle(r));
-  });
+    const issue = open.get(flakyIssueTitle(r)) ?? open.get(oldFlakyIssueTitle(r));
+    if (issue) acts.comment.push({ row: r, issue });
+    else acts.open.push(r);
+  }
+  return acts;
+}
+
+const flakyAgainMark = (row, runId) => `<!-- flaky-again: ${row.step} run ${runId} -->`;
+
+/** The comment on a step's open flaky issue when it passed only on its retry again: the fact its body states. Pure. */
+export function flakyAgainBody({ row, runId, runUrl, attempt }) {
+  return [
+    `\`${row.step.replace('#', ' #')}\` failed, then passed on its retry, on main in [run ${runId}](${runUrl})${attempt ? `, attempt ${attempt}` : ''}.`,
+    '',
+    flakyAgainMark(row, runId),
+    '_Written by tooling/ci/post-merge-trust.mjs._',
+  ].join('\n');
+}
+
+/** Whether `comments` (an issue's) already say this step passed only on its retry in this run. Pure. */
+export function flakyAgainPosted(comments, row, runId) {
+  const mark = flakyAgainMark(row, runId);
+  return (comments ?? []).some((c) => typeof c?.body === 'string' && c.body.includes(mark));
 }
 
 /**
@@ -423,15 +572,38 @@ async function timedOutJobs(repo, runId) {
   return timedOutJobNames(jobs);
 }
 
+const MAIN_EVENTS = new Set(['push', 'workflow_dispatch', 'schedule']);
+
+/** The newest finished green run of this workflow on main created after `createdAt`, or null. Pure. */
+export function newerGreenRun(runs, runId, createdAt) {
+  return (
+    (runs ?? [])
+      .filter(
+        (r) =>
+          r.id !== Number(runId) &&
+          r.created_at > createdAt &&
+          MAIN_EVENTS.has(r.event) &&
+          (!r.status || r.status === 'completed') &&
+          r.conclusion === 'success',
+      )
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0] ?? null
+  );
+}
+
+async function completedMainRuns(repo, workflowId) {
+  const { json } = await gh('GET', `/repos/${repo}/actions/workflows/${workflowId}/runs?branch=main&status=completed&per_page=100`);
+  return json?.workflow_runs ?? [];
+}
+
 /**
  * Finished runs of this workflow on main created before `runId`, newest first, at most `want` of them. Skipped runs and
  * runs replaced by a newer one are left out; a run cancelled by a time limit counts as "timed_out".
  */
-async function earlierRuns(repo, workflowId, runId, createdAt, want) {
-  const { json } = await gh('GET', `/repos/${repo}/actions/workflows/${workflowId}/runs?branch=main&status=completed&per_page=100`);
-  const runs = (json?.workflow_runs ?? [])
+async function earlierRuns(repo, workflowId, runId, createdAt, want, completed) {
+  const all = completed ?? (await completedMainRuns(repo, workflowId));
+  const runs = all
     // A pull request from a fork's own `main` branch reports head_branch "main" too; only main's own runs count.
-    .filter((r) => r.id !== Number(runId) && r.created_at < createdAt && ['push', 'workflow_dispatch', 'schedule'].includes(r.event))
+    .filter((r) => r.id !== Number(runId) && r.created_at < createdAt && MAIN_EVENTS.has(r.event))
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
   const out = [];
   let lookups = 0;
@@ -526,10 +698,16 @@ function summary(lines) {
 }
 
 async function wholeRunCheck(ctx) {
-  const { repo, name, runId, attempt, conclusion, sha, runUrl, earlier } = ctx;
+  const { repo, name, runId, attempt, conclusion, sha, runUrl, earlier, newerGreen } = ctx;
   const prev = earlier[0];
   const action = decideCheck({ conclusion, attempt, previous: prev?.conclusion });
   console.log(`${name} run ${runId} attempt ${attempt}: ${conclusion} (previous: ${prev?.conclusion ?? 'none'}) -> ${action}`);
+  if (newerGreen && (action === 'rerun' || action === 'broken' || action === 'still-red')) {
+    console.log(
+      `${name} run ${runId} attempt ${attempt}: ${conclusion}, superseded by newer green run ${newerGreen.id} (${newerGreen.head_sha.slice(0, 10)}); no re-run or issue`,
+    );
+    return;
+  }
   if (action === 'rerun') {
     const r = await gh('POST', `/repos/${repo}/actions/runs/${runId}/rerun-failed-jobs`, undefined, { alreadyRunningOk: true });
     console.log(
@@ -546,17 +724,23 @@ async function wholeRunCheck(ctx) {
       '',
       ...breakingCommitLines(commits, url),
       ...outsideCause(name),
+      ...(name === MONEY_CHECK
+        ? ['', 'Main bisect searches these commits for the one that broke it and opens its revert, which merges by itself.']
+        : []),
       '',
       '_Opened by tooling/ci/post-merge-trust.mjs. Nothing is skipped or blocked; fix or revert the commit._',
     ].join('\n');
     console.log(await upsertIssue(repo, checkIssueTitle(name), body, ISSUE_LABELS.break));
+    if (name === MONEY_CHECK) console.log(await startMoneyBisect(ctx, prev.head_sha));
     return;
   }
   if (action === 'still-red') {
     if (!prev) return;
     const open = await findOpenIssue(repo, checkIssueTitle(name));
     if (open) return console.log(`#${open.number} already tracks it`);
-    const lastGreen = (await earlierRuns(repo, ctx.workflowId, runId, ctx.createdAt, 100)).find((r) => r.conclusion === 'success');
+    const lastGreen = (await earlierRuns(repo, ctx.workflowId, runId, ctx.createdAt, 100, ctx.completed)).find(
+      (r) => r.conclusion === 'success',
+    );
     const range = lastGreen ? await between(repo, lastGreen.head_sha, sha) : null;
     console.log(
       await upsertIssue(
@@ -636,9 +820,11 @@ async function lostShardCheck({ repo, runId, sha, runUrl, attempt }, missing, wh
 }
 
 /** Opens (or comments on) the time-limit issue when jobs hit their limit; closes it on a run where none did. */
-async function timeLimitCheck({ repo, name, runId, sha, runUrl, timedOut }) {
+async function timeLimitCheck({ repo, name, runId, sha, runUrl, timedOut, newerGreen }) {
   const title = timeLimitIssueTitle(name);
   if (timedOut.length) {
+    if (newerGreen)
+      return `- Time limit: ${timedOut.join(', ')}: superseded by newer green [run ${newerGreen.id}](${newerGreen.html_url}) on \`${newerGreen.head_sha.slice(0, 10)}\`, no issue opened`;
     const body = [
       `${timedOut.map((j) => `\`${j}\``).join(', ')} hit a time limit on \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})), so ${timedOut.length === 1 ? 'its' : 'their'} journeys did not finish and count as not passing.`,
       '',
@@ -685,8 +871,11 @@ async function setAsideCheck({ repo, runId, runUrl }) {
   return lines;
 }
 
-/** One open `flaky` issue per step that passed only on its retry in this run and no set-aside tracks. */
-async function flakyCheck({ repo, runId, runUrl, sha }) {
+/**
+ * One open `flaky` issue per step that passed only on its retry in this run and no set-aside tracks; a step whose issue
+ * is open gets one comment on it per run.
+ */
+async function flakyCheck({ repo, runId, runUrl, sha, attempt, createdAt }) {
   const list = await journeyReport(repo, runId, 'set-aside.json');
   // `moneyFlaky`: the same list in a run from before 12 Nov 2026.
   const rows = list?.flaky ?? list?.moneyFlaky ?? [];
@@ -694,7 +883,20 @@ async function flakyCheck({ repo, runId, runUrl, sha }) {
   const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title "on main" Flaky`);
   const { json: found } = await gh('GET', `/search/issues?q=${q}&per_page=100`);
   const lines = [];
-  for (const row of flakyIssueActions(rows, found?.items ?? [])) {
+  const acts = flakyIssueActions(rows, found?.items ?? []);
+  for (const { row, issue } of acts.comment) {
+    // A comment for this run is newer than the run, so only those are read (an issue may hold more than a page).
+    const since = createdAt ? `&since=${encodeURIComponent(createdAt)}` : '';
+    const { json: comments } = await gh('GET', `/repos/${repo}/issues/${issue.number}/comments?per_page=100${since}`);
+    if (!Array.isArray(comments)) {
+      lines.push(`- ${row.step} passed only on its retry again: #${issue.number}'s comments not read, so none written`);
+      continue;
+    }
+    if (flakyAgainPosted(comments, row, runId)) continue;
+    await gh('POST', `/repos/${repo}/issues/${issue.number}/comments`, { body: flakyAgainBody({ row, runId, runUrl, attempt }) });
+    lines.push(`- ${row.step} passed only on its retry again: commented on #${issue.number}`);
+  }
+  for (const row of acts.open) {
     const { json } = await gh('POST', `/repos/${repo}/issues`, {
       title: flakyIssueTitle(row),
       body: flakyIssueBody(row, runUrl, sha),
@@ -727,6 +929,41 @@ async function promoteFlaky({ repo, runId, sha, createdAt }, now, prev, prevRun)
   return lines;
 }
 
+/** Opens a "Run file red on main" issue for each red run file with no journey steps; closes one whose file is green. */
+async function runFileCheck({ repo, runId, sha, runUrl }, report) {
+  const states = runFileStates(report);
+  if (!states.red.length && !states.green.length) return null;
+  const { json: issues } = await gh(
+    'GET',
+    `/search/issues?q=${encodeURIComponent(`repo:${repo} is:issue is:open in:title "${RUN_FILE_ISSUE_PREFIX.trim()}"`)}&per_page=100`,
+  );
+  if (!Array.isArray(issues?.items)) return ['- Open run-file issues not read, so none was opened or closed.'];
+  const { open, close } = runFileIssueActions(states, issues.items);
+  const lines = [];
+  for (const row of open) {
+    const { json } = await gh(
+      'POST',
+      `/repos/${repo}/issues`,
+      newIssuePayload(runFileIssueTitle(row.file), runFileIssueBody(row, { sha, runId, runUrl }), ISSUE_LABELS.break),
+    );
+    lines.push(`- ${row.file}: ${row.failing.length} failing, opened #${json?.number}`);
+  }
+  const tracked = new Set(issues.items.map((i) => i.title));
+  for (const row of states.red)
+    if (tracked.has(runFileIssueTitle(row.file))) lines.push(`- ${row.file}: ${row.failing.length} failing, its issue is open`);
+  for (const { file, issue, journey } of close) {
+    await closeIssue(
+      repo,
+      issue,
+      journey
+        ? `\`${file}\` is a journey file: the verdict judges its tests with no step title once they have passed on main, and one that never passed is work not built yet (#14211). Closing.\n\n_Closed by tooling/ci/post-merge-trust.mjs._`
+        : `Every test in \`${file}\` passes on \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})). Closing.\n\n_Closed by tooling/ci/post-merge-trust.mjs._`,
+    );
+    lines.push(journey ? `- ${file}: a journey file, closed #${issue.number}` : `- ${file}: green again, closed #${issue.number}`);
+  }
+  return lines;
+}
+
 async function journeysCheck(ctx) {
   const timeLine = await timeLimitCheck(ctx);
   if (timeLine) summary(['### Journeys time limit', '', timeLine]);
@@ -735,41 +972,53 @@ async function journeysCheck(ctx) {
   const flakyLines = await flakyCheck(ctx);
   if (flakyLines?.length) summary(['### Steps that passed only on their retry', '', ...flakyLines]);
   // A shard that sent no report: re-run its failed jobs once, after this attempt's own checks above, and judge the next
-  // attempt instead (project-state #1786, 10 Nov). Never a shard that reported, and never the whole run.
+  // attempt instead (project-state #1786, 10 Nov). Never a shard that reported, and never the whole run. When a newer
+  // finished green run on main already superseded this run (#12784), neither re-run nor open a lost-shard issue.
   const { missing, jobs } = await missingShardReports(ctx.repo, ctx.runId);
-  const again = shardRerun({ attempt: ctx.attempt, conclusion: ctx.conclusion, jobs, missing });
-  if (again.rerun) {
-    const r = await gh('POST', `/repos/${ctx.repo}/actions/runs/${ctx.runId}/rerun-failed-jobs`, undefined, { alreadyRunningOk: true });
-    // Hand the verdict to the next attempt only when GitHub took the re-run (or one is already going); a refused or
-    // failed request falls through, so this attempt's red is still judged and reported (CI review note on 65c75ec16).
-    if (rerunTaken(r))
-      return summary([
+  if (missing.length && ctx.newerGreen) {
+    summary([
+      '### Shards with no report',
+      '',
+      `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. Superseded by newer green [run ${ctx.newerGreen.id}](${ctx.newerGreen.html_url}) on \`${ctx.newerGreen.head_sha.slice(0, 10)}\`, so no re-run and no issue.`,
+    ]);
+  } else {
+    const again = shardRerun({ attempt: ctx.attempt, conclusion: ctx.conclusion, jobs, missing });
+    if (again.rerun) {
+      const r = await gh('POST', `/repos/${ctx.repo}/actions/runs/${ctx.runId}/rerun-failed-jobs`, undefined, { alreadyRunningOk: true });
+      // Hand the verdict to the next attempt only when GitHub took the re-run (or one is already going); a refused or
+      // failed request falls through, so this attempt's red is still judged and reported (CI review note on 65c75ec16).
+      if (rerunTaken(r))
+        return summary([
+          '### Shards with no report',
+          '',
+          `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. Re-ran the failed jobs once (${r.status}); no shard that reported is re-run, and the next attempt is judged instead.`,
+        ]);
+      summary([
         '### Shards with no report',
         '',
-        `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. Re-ran the failed jobs once (${r.status}); no shard that reported is re-run, and the next attempt is judged instead.`,
+        `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. GitHub didn't take the re-run (${r.status}), so this attempt is judged as it is: their journeys count as not passing.`,
+        await lostShardCheck(ctx, missing, `GitHub didn't take its re-run (${r.status})`),
       ]);
-    summary([
-      '### Shards with no report',
-      '',
-      `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. GitHub didn't take the re-run (${r.status}), so this attempt is judged as it is: their journeys count as not passing.`,
-      await lostShardCheck(ctx, missing, `GitHub didn't take its re-run (${r.status})`),
-    ]);
-  } else if (missing.length)
-    summary([
-      '### Shards with no report',
-      '',
-      `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. Their journeys count as not passing${again.why ? `; not re-run: ${again.why}` : ''}.`,
-      await lostShardCheck(ctx, missing, again.why ? `not re-run: ${again.why}` : null),
-    ]);
-  else {
-    const closed = await lostShardCheck(ctx, [], null);
-    if (closed) summary(['### Shards with no report', '', closed]);
+    } else if (missing.length)
+      summary([
+        '### Shards with no report',
+        '',
+        `${missing.length} shard(s) sent no report on attempt ${ctx.attempt}: ${missing.join(', ')}. Their journeys count as not passing${again.why ? `; not re-run: ${again.why}` : ''}.`,
+        await lostShardCheck(ctx, missing, again.why ? `not re-run: ${again.why}` : null),
+      ]);
+    else {
+      const closed = await lostShardCheck(ctx, [], null);
+      if (closed) summary(['### Shards with no report', '', closed]);
+    }
   }
   const { repo, runId, sha, runUrl, earlier } = ctx;
   const now = await journeyReport(repo, runId);
   if (!now)
     return summary([`### Journeys against earlier runs`, '', `Run ${runId} kept no journey report, so there is nothing to compare.`]);
   const nowStates = stepStates(now);
+  // Run files with no journey steps: the verdict leaves them out, so their red is told here (#14166).
+  const fileLines = await runFileCheck(ctx, now);
+  if (fileLines?.length) summary(['### Run files with no journey steps', '', ...fileLines]);
   const [prevRun] = earlier;
   const prev = prevRun ? await journeyReport(repo, prevRun.id) : null;
   const lines = ['### Journeys against earlier runs', ''];
@@ -830,8 +1079,24 @@ async function main() {
   const conclusion = runConclusion(rawConclusion, timedOut);
   if (!COUNTED.has(conclusion)) return console.log(`${name} run ${runId}: ${conclusion}, nothing to compare`);
   const journeys = name === JOURNEYS_WORKFLOW;
-  const earlier = await earlierRuns(repo, workflowId, runId, run.created_at, 1);
-  const ctx = { repo, name, runId, attempt, conclusion, sha, runUrl, earlier, timedOut, workflowId, createdAt: run.created_at };
+  const completed = await completedMainRuns(repo, workflowId);
+  const earlier = await earlierRuns(repo, workflowId, runId, run.created_at, 1, completed);
+  const newerGreen = newerGreenRun(completed, runId, run.created_at);
+  const ctx = {
+    repo,
+    name,
+    runId,
+    attempt,
+    conclusion,
+    sha,
+    runUrl,
+    earlier,
+    completed,
+    newerGreen,
+    timedOut,
+    workflowId,
+    createdAt: run.created_at,
+  };
   return journeys ? journeysCheck(ctx) : wholeRunCheck(ctx);
 }
 

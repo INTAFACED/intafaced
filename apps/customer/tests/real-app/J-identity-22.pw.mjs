@@ -5,7 +5,8 @@ import { CHAIN_ID, connectWhenAsked, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueRecord } from './venue.mjs';
 import { venueOff, venueOn } from './venue-reads.mjs';
-import { api, DEVICE_KEY, EDGE, journeyState, mailedCodes, ORIGIN, signOutBrowser, signUpInBrowser, testPerson, tool } from './stack.mjs';
+import { aboutYou, reachAboutYou, sheetRefusal } from './way-in.mjs';
+import { api, DEVICE_KEY, EDGE, journeyState, ORIGIN, signOutBrowser, signUpInBrowser, testPerson, tool } from './stack.mjs';
 
 // J-identity-22, in the running app (docs/roadmap/journeys.json): the app lets nobody in until the country list is set.
 // Starts on the TEST stack with identity's blocked-countries list set; every person here is a TEST person. #1 restarts
@@ -27,16 +28,28 @@ test.afterAll(() => venueOff());
 
 /**
  * Identity restarted on one blocked-countries list (`LOCAL_STACK_IDENTITY_SCREENING`, tooling/scripts/local-stack-services/
- * identity.mjs): `unset` (no list), `rows` (the TEST copy of Hyperliquid's list), or `null` for the stack's own list. With
+ * identity.mjs): `unset` (no list), `rows` (the TEST copy of Hyperliquid's list), `only` (the given list alone, without
+ * the rows a dev stack adds to it), or `null` for the stack's own list. With
  * `list`, identity takes that TEST list from this caller's environment for the restart, as the stack passes any caller's
  * list through. This process's environment is put back as it was.
  */
 function identityList(mode, list) {
-  const keys = ['LOCAL_STACK_IDENTITY_SCREENING', 'INTAFACED_SANCTIONS_REGIONS', 'INTAFACED_SANCTIONS_LIST_SOURCE'];
+  const keys = [
+    'LOCAL_STACK_IDENTITY_SCREENING',
+    'INTAFACED_SANCTIONS_REGIONS',
+    'INTAFACED_SANCTIONS_LIST_SOURCE',
+    'LOCAL_STACK_IDENTITY_SANCTIONS_LIST',
+  ];
   const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   if (mode === null) delete process.env.LOCAL_STACK_IDENTITY_SCREENING;
   else process.env.LOCAL_STACK_IDENTITY_SCREENING = mode;
-  if (list) Object.assign(process.env, { INTAFACED_SANCTIONS_REGIONS: list.regions, INTAFACED_SANCTIONS_LIST_SOURCE: list.source });
+  // With `list` the names the trading checks screen are blank too, so an account made then has not passed them.
+  if (list)
+    Object.assign(process.env, {
+      INTAFACED_SANCTIONS_REGIONS: list.regions,
+      INTAFACED_SANCTIONS_LIST_SOURCE: list.source,
+      LOCAL_STACK_IDENTITY_SANCTIONS_LIST: 'off',
+    });
   try {
     tool('local-test-stack.mjs', 'restart', 'identity');
   } finally {
@@ -91,25 +104,18 @@ test(`${J} #1 with the blocked-countries list switched off for one restart, sign
   await signOutBrowser(page.context());
   const newcomer = testPerson('jn');
 
+  // A newcomer on "About you" when the list goes blank. (After it, the sheet's first screen refuses them already.)
+  await reachAboutYou(page, newcomer);
+
   identityList('unset');
   try {
-    // Sign-up: refused on the page with the reason and its code; the code step never opens and nothing is mailed.
-    await page.goto('/register');
-    await page.getByRole('radio', { name: 'Email', exact: true }).check();
-    await page.getByLabel('Email address', { exact: true }).fill(newcomer.email);
-    await page.getByLabel('Handle', { exact: true }).fill(newcomer.handle);
-    await page.getByLabel('Password', { exact: true }).fill(newcomer.password);
-    await page.getByRole('combobox', { name: 'Country you live in', exact: true }).selectOption('DE');
-    await page.getByRole('radio', { name: 'No, I am not a US person', exact: true }).check();
-    await page.getByLabel('Date of birth', { exact: true }).fill('1990-05-01');
-    await page.getByRole('button', { name: 'Create account', exact: true }).click();
-    const refusedUp = page.getByRole('alert');
-    await expect(refusedUp).toContainText('Sign-up is paused: the blocked-countries list is not set. Nothing was created.', {
+    // Sign-up: refused on "About you" with the reason and its code, and no account is made.
+    await aboutYou(page, newcomer);
+    await expect(sheetRefusal(page)).toContainText('Sign-up is paused: the blocked-countries list is not set. Nothing was created.', {
       timeout: 15_000,
     });
-    await expect(refusedUp.locator('small')).toHaveText('identity.screening_unset');
-    await expect(page.getByRole('heading', { name: 'Check your email', exact: true })).toHaveCount(0);
-    expect(mailedCodes(newcomer.email)).toEqual([]);
+    await expect(sheetRefusal(page).locator('small')).toHaveText('Reference · identity.screening_unset');
+    await expect(page.getByRole('dialog', { name: 'About you', exact: true })).toBeVisible();
 
     // Sign-in: the known person's right password is refused by identity with the same typed reason, and no session opens.
     const answer = await signInAnswer(known);
@@ -150,7 +156,7 @@ test(`${J} #2 with the TEST list back, a person whose account was made before th
   test.setTimeout(480_000);
   // A Cuba resident signs up while identity's list does not yet list Cuba.
   const cuban = testPerson('jc');
-  identityList(null, BEFORE_CUBA);
+  identityList('only', BEFORE_CUBA);
   try {
     await signUpInBrowser(page, cuban, { country: 'CU' });
     await signOutBrowser(page.context());

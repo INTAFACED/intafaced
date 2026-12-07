@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { useSession } from '../session';
 import { Tabs } from '../../shared/ui';
 import { t as copyText } from './copy';
@@ -11,13 +10,12 @@ import { AcademyCourseConversation } from './AcademyCourseMessages';
 import { AcademyInboxRoom } from './academy-inbox/AcademyInboxRoom';
 import { academySectionRedirect, academyTabHref, academyTabs, type AcademyRoute } from './academy-lms';
 import { navigate } from '../../app/location';
+import { useWhenSet } from '../../shared/outside';
 
 /** `/academy` and everything under it. An old `?section=` link is replaced by the tab's own address before anything reads. */
 export function AcademyRoom({ pathname, search, route }: { pathname: string; search: string; route: AcademyRoute }) {
   const redirect = academySectionRedirect(pathname, search);
-  useEffect(() => {
-    if (redirect) navigate(redirect, true);
-  }, [redirect]);
+  useWhenSet(redirect || null, (to) => navigate(to, true));
   const { userId } = useSession();
   if (redirect) return null;
   // A shared certificate link opens the same public check for everyone, signed in or not.

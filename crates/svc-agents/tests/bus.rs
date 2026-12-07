@@ -89,6 +89,10 @@ fn each_durable_is_the_one_the_stream_already_holds() {
             "supportAccountFrozen",
             "agents-identity-support-account-freeze-frozen",
         ),
+        (
+            "staffAccountFrozen",
+            "agents-identity-staff-account-freeze-frozen",
+        ),
         ("fillSettled", "agents-own-trigger-fill-settled"),
     ];
     assert_eq!(

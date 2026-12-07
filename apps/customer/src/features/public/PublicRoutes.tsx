@@ -1,9 +1,8 @@
 import { Suspense, type ComponentType } from 'react';
-import { BrandLockup, BrandWordmark } from '@intafaced/ui';
+import { BrandLockup, BrandWordmark } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Page, EmptyState } from '../../shared/ui';
 import { AuthForm } from './AuthForm';
-import { SignUp } from './SignUp';
 import { CannotSignIn } from './CannotSignIn';
 import { ConfirmEmail } from './ConfirmEmail';
 import { RecoverAccount } from './RecoverAccount';
@@ -23,13 +22,13 @@ import { NoticeRoom } from './notices/NoticeRoom';
 import { AboutPage } from './AboutPage';
 import { AppPage } from './AppPage';
 import { PartnerPage } from './PartnerPage';
-import { HomePage } from './HomePage';
 import { LabPage } from './LabPage';
 import { OfficialChannelsRoom } from './help/OfficialChannelsRoom';
 import { MulePolicyRoom } from './help/MulePolicyRoom';
 import { FeesPage } from './FeesPage';
 import { MyTierPage } from './MyTierPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
+import { SecurityRoom } from './security/SecurityRoom';
 import { StatusRoom } from './status-room/StatusRoom';
 import { StatusSubscriptionPage } from './StatusSubscription';
 import { GuestChat, GuestNewRequest, GuestRequest, GuestVerify } from '../more';
@@ -66,7 +65,7 @@ export function PublicHeader({ path }: { path: string }) {
     <header className="public-header" data-layer="nav">
       <Brand />
       <nav aria-label={t('Public navigation')}>
-        <a href="/trade/markets">{t('Markets')}</a>
+        <a href="/trade">{t('Markets')}</a>
         <a href="/fees">{t('Fees')}</a>
         <a href="/help">{t('Help')}</a>
       </nav>
@@ -74,7 +73,7 @@ export function PublicHeader({ path }: { path: string }) {
       <details className="public-menu">
         <summary>{t('Menu')}</summary>
         <nav aria-label={t('Public navigation')}>
-          <a href="/trade/markets">{t('Markets')}</a>
+          <a href="/trade">{t('Markets')}</a>
           <a href="/fees">{t('Fees')}</a>
           <a href="/help">{t('Help')}</a>
         </nav>
@@ -121,11 +120,7 @@ export function PublicRoutes({
     <div className="public-shell">
       {!framed && <PublicHeader path={path} />}
       <Body id={framed ? undefined : 'main'}>
-        {path === '/' ? (
-          <HomePage />
-        ) : path === '/register' ? (
-          <SignUp />
-        ) : path === '/confirm-email' ? (
+        {path === '/confirm-email' ? (
           <ConfirmEmail />
         ) : path === '/cannot-sign-in' ? (
           <CannotSignIn />
@@ -184,6 +179,8 @@ export function PublicRoutes({
           <MyTierPage />
         ) : path === '/rulebook' ? (
           <RulebookRoom />
+        ) : path === '/security' ? (
+          <SecurityRoom />
         ) : path === '/app' ? (
           <AppPage />
         ) : path === '/lab' ? (

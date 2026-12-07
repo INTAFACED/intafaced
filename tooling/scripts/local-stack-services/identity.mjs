@@ -68,9 +68,12 @@ export async function confirmLocalFounderEmails({ STATE, marker, edgeUrl, say })
  *   refusal stays on, so sign-up's and sign-in's "the list is not set" can be seen (J-identity-01 #9, J-identity-22 #1).
  * - `rows`: the TEST copy of Hyperliquid's restricted list, the unsigned config rows (`SANCTIONED_LIST_ROWS`, read on a
  *   dev stack only) (J-identity-22 #2).
+ * - `only`: the caller's own list alone, without the unsigned rows a dev stack otherwise adds to it, as a list
+ *   was before a row was added (J-identity-22 #2).
  */
 function screeningSwitch(env) {
   const mode = process.env.LOCAL_STACK_IDENTITY_SCREENING;
+  if (mode === 'only') return { ...env, INTAFACED_UNSIGNED_SANCTIONS_ROWS: 'off' };
   if (mode !== 'unset' && mode !== 'rows') return env;
   const out = { ...env };
   delete out.INTAFACED_SANCTIONS_REGIONS;
@@ -108,6 +111,17 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
           'LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey',
         )
       : {}),
+    // With the owner's provider on, an account whose email starts with `LOCAL_STACK_EMBEDDED_WALLET_WALKERS` (the
+    // automated walkers' sign-up prefix) gets its new wallet at the TEST provider; `LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK`
+    // names the one walker account opted in to the owner's provider (#11567).
+    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' && process.env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS
+      ? {
+          IDENTITY_EMBEDDED_WALLET_WALKERS: `TEST:${process.env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS}`,
+          ...(process.env.LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK
+            ? { IDENTITY_EMBEDDED_WALLET_OWNER_WALK: `TEST:${process.env.LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK}` }
+            : {}),
+        }
+      : {}),
     IDENTITY_TRADE_ADMISSION_SECRET: secrets.tradeAdmission,
     IDENTITY_PAY_ADMISSION_SECRET: secrets.payAdmission,
     // Owner pay-scope grant. Identity asks pay at login. Unset leaves sessions without pay:*.
@@ -138,26 +152,28 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
       : { IDENTITY_MAIL_TRANSPORT: 'local-outbox', IDENTITY_LOCAL_MAIL_OUTBOX: path.join(STATE, 'email-outbox.log') }),
     // LOCAL TEST ONLY: texted codes (a phone to sign in with, J-identity-02 #1) go to a LOCAL-TEST outbox file beside the
     // mail one, never to a phone; refused at boot outside APP_ENV dev or test. No SMS provider is connected.
-    IDENTITY_SMS_TRANSPORT: 'local-outbox',
-    IDENTITY_LOCAL_SMS_OUTBOX: path.join(STATE, 'sms-outbox.log'),
+    // `LOCAL_STACK_IDENTITY_SMS=off` on a start or restart leaves the text transport out, as a build with no SMS provider
+    // runs, so Security's "texted codes need a provider" notice can be seen (J-identity-01 #7).
+    ...(process.env.LOCAL_STACK_IDENTITY_SMS === 'off'
+      ? {}
+      : { IDENTITY_SMS_TRANSPORT: 'local-outbox', IDENTITY_LOCAL_SMS_OUTBOX: path.join(STATE, 'sms-outbox.log') }),
     IDENTITY_EMAIL_CONFIRM_TTL_SECONDS: '600',
     IDENTITY_EMAIL_CONFIRM_RATE_MAX: '5',
     IDENTITY_EMAIL_CONFIRM_RATE_WINDOW_SECONDS: '3600',
+    IDENTITY_EMAIL_CONFIRM_SOURCE_RATE_MAX: testValue('IDENTITY_EMAIL_CONFIRM_SOURCE_RATE_MAX'),
     // LOCAL TEST ONLY, not owner decisions: another confirmation mail after 10 s (short, so a journey can see the early
     // refusal and still send five in an hour), and five wrong codes inside the hour hold the codes (J-identity-01 #7).
     IDENTITY_EMAIL_CONFIRM_RESEND_SECONDS: '10',
+    // The TEST age door (packages/service-kit test-age.ts): a journey makes one person's confirmation requests older, so
+    // the interval between two mails passes without being waited out (J-identity-01 #6 #7b). svc-identity refuses to
+    // start with it outside APP_ENV dev/test or under NODE_ENV=production.
+    TEST_AGE_DOOR: 'on',
     IDENTITY_EMAIL_CONFIRM_CODE_MAX_ATTEMPTS: '5',
     // LOCAL TEST ONLY. Sign-up refuses until the owner publishes its numbers (I-signin-sessions-18,
-    // I-kyc-compliance-06). These are for this stack, not owner decisions: a code lives 10 minutes, five wrong
-    // codes lock it, a new code after 30 seconds, ten sign-ups per address an hour. AQ is closed so the
+    // I-kyc-compliance-06). These are for this stack, not owner decisions. AQ is closed so the
     // journey can show the per-country switch refusing; it says nothing about any real country.
     IDENTITY_FLOW_SUBJECT_KEY: secrets.identityFlowSubject,
     IDENTITY_SIGNUP_MIN_AGE_YEARS: '18',
-    IDENTITY_SIGNUP_CODE_TTL_SECONDS: '600',
-    IDENTITY_SIGNUP_CODE_MAX_ATTEMPTS: '5',
-    IDENTITY_SIGNUP_RESEND_SECONDS: '30',
-    IDENTITY_SIGNUP_REQUEST_MAX: '10',
-    IDENTITY_SIGNUP_REQUEST_WINDOW_SECONDS: '3600',
     IDENTITY_SIGNUP_CLOSED_COUNTRIES: 'AQ',
     // Sign-in by a mailed code (J-identity-02 #3): TEST values from the profile file, not owner decisions.
     IDENTITY_LOGIN_CODE_TTL_SECONDS: testValue('IDENTITY_LOGIN_CODE_TTL_SECONDS'),
@@ -165,6 +181,7 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     IDENTITY_LOGIN_CODE_RESEND_SECONDS: testValue('IDENTITY_LOGIN_CODE_RESEND_SECONDS'),
     IDENTITY_LOGIN_CODE_REQUEST_MAX: testValue('IDENTITY_LOGIN_CODE_REQUEST_MAX'),
     IDENTITY_LOGIN_CODE_REQUEST_WINDOW_SECONDS: testValue('IDENTITY_LOGIN_CODE_REQUEST_WINDOW_SECONDS'),
+    IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX: testValue('IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX'),
     // Handle change cap (J-pay-03 #2): a TEST value from the profile file, not an owner decision.
     IDENTITY_HANDLE_CHANGE_MAX: testValue('IDENTITY_HANDLE_CHANGE_MAX'),
     // Receive by email or phone (J-pay-03 #6): TEST values from the profile file, not owner decisions. No text sender is
@@ -182,6 +199,7 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     IDENTITY_PASSWORD_RESET_MAX_ATTEMPTS: testValue('IDENTITY_PASSWORD_RESET_MAX_ATTEMPTS'),
     IDENTITY_PASSWORD_RESET_REQUEST_MAX: testValue('IDENTITY_PASSWORD_RESET_REQUEST_MAX'),
     IDENTITY_PASSWORD_RESET_REQUEST_WINDOW_SECONDS: testValue('IDENTITY_PASSWORD_RESET_REQUEST_WINDOW_SECONDS'),
+    IDENTITY_PASSWORD_RESET_SOURCE_REQUEST_MAX: testValue('IDENTITY_PASSWORD_RESET_SOURCE_REQUEST_MAX'),
     IDENTITY_NEW_DEVICE_CHECK: testValue('IDENTITY_NEW_DEVICE_CHECK'),
     IDENTITY_NEW_DEVICE_TTL_SECONDS: testValue('IDENTITY_NEW_DEVICE_TTL_SECONDS'),
     IDENTITY_NEW_DEVICE_MAX_ATTEMPTS: testValue('IDENTITY_NEW_DEVICE_MAX_ATTEMPTS'),

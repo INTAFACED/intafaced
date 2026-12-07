@@ -39,7 +39,7 @@ export const identityOperationAuthoritySchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('payfac_credential'),
       subject: currentAuthorityInputSchema,
-      area: z.enum(['payment', 'settlement.payout']),
+      area: z.enum(['payment', 'payment.refund', 'settlement.payout']),
       proof: payfacProof,
     })
     .strict(),
@@ -50,12 +50,14 @@ export const identityOperationIntentSchema = operationAdmissionInputSchema
   .strict()
   .superRefine((input, ctx) => {
     const authority = input.authority;
+    const expectedPayfacArea =
+      input.operation.kind === 'payout' ? 'settlement.payout' : input.operation.kind === 'payment.refund' ? 'payment.refund' : 'payment';
     if (
       authority.kind === 'payfac_credential' &&
       (input.operation.service !== 'svc-pay' ||
         input.operation.merchantId !== authority.proof.subjectMerchantId ||
         authority.proof.actorMerchantId === authority.proof.subjectMerchantId ||
-        authority.area !== (input.operation.kind === 'payout' ? 'settlement.payout' : 'payment'))
+        authority.area !== expectedPayfacArea)
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -117,6 +119,7 @@ export const identityOperationDecisionSchema = z
           'auth.credential_denied',
           'auth.sub_account_denied',
           'trade.account_restricted',
+          'trade.capability_inactive',
           'identity.account_frozen_self',
         ]),
       })
@@ -127,7 +130,9 @@ export const identityOperationDecisionSchema = z
   .superRefine((decision, ctx) => {
     if (
       decision.status === 'cancelled' &&
-      (decision.code === 'trade.account_restricted' || decision.code === 'identity.account_frozen_self') &&
+      (decision.code === 'trade.account_restricted' ||
+        decision.code === 'trade.capability_inactive' ||
+        decision.code === 'identity.account_frozen_self') &&
       decision.intent.operation.service !== 'svc-trade'
     )
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['code'], message: 'A trading restriction cancels only svc-trade operations' });

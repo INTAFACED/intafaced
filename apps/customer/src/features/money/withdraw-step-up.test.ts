@@ -5,7 +5,7 @@ const assertion = vi.fn();
 vi.mock('../session/webauthn', () => ({ requestPasskeyAssertion: (...args: unknown[]) => assertion(...args) }));
 import { isStepUpCode, mintWithdrawToken } from './withdraw-step-up';
 
-const apiWith = (mutate: ReturnType<typeof vi.fn>) => ({ mutate }) as unknown as ApiClient;
+const apiWith = (call: ReturnType<typeof vi.fn>) => ({ call }) as unknown as ApiClient;
 const minted = { ok: true, data: { accessToken: 'tok', expiresAt: '2026-10-20T16:00:00Z', scopes: ['trade:read', 'trade:withdraw'] } };
 
 describe('the withdrawal confirmation token', () => {
@@ -19,8 +19,8 @@ describe('the withdrawal confirmation token', () => {
     const mutate = vi.fn().mockResolvedValue(minted);
     const result = await mintWithdrawToken(apiWith(mutate), { code: ' 123456 ' });
     expect(result).toEqual({ ok: true, data: { accessToken: 'tok', expiresAt: '2026-10-20T16:00:00Z' } });
-    const [module, procedure, input, , options] = mutate.mock.calls[0]!;
-    expect([module, procedure, input]).toEqual(['identity', 'auth.stepUp', { totpCode: '123456' }]);
+    const [record, input, options] = mutate.mock.calls[0]!;
+    expect([record.module, record.path, input]).toEqual(['identity', 'auth.stepUp', { totpCode: '123456' }]);
     expect(options.keepSessionFor).toContain('auth.mfa_invalid');
   });
 
@@ -35,7 +35,7 @@ describe('the withdrawal confirmation token', () => {
     assertion.mockResolvedValue({ ok: true, data: { id: 'x' } });
     const mutate = vi.fn().mockResolvedValue(minted);
     await mintWithdrawToken(apiWith(mutate), { passkey: true });
-    expect(mutate.mock.calls[0]![2]).toEqual({ webauthn: { id: 'x' } });
+    expect(mutate.mock.calls[0]![1]).toEqual({ webauthn: { id: 'x' } });
   });
 
   it('passes a refused passkey through and sends nothing', async () => {

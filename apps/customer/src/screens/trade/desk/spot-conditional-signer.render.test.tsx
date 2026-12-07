@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { privateKeyToAccount } from 'viem/accounts';
-import { DeskSigningContext } from '../../../features/trade/venue/VenueKit';
+import { DeskSigningContext, heldKeys } from '../../../features/trade/venue/VenueKit';
 import type { SessionSigning } from '../../../features/trade/venue/session-signer';
 import { venueMarketSchema } from '../../../features/trade/venue-api';
 import { VenueConditionalOrders } from './VenueConditionalOrders';
@@ -17,6 +17,10 @@ import { VenueConditionalOrders } from './VenueConditionalOrders';
 const createSpotOrder = vi.fn();
 const submit = vi.fn();
 const walletSign = vi.fn();
+vi.mock('../../../features/protocol/venue-wallet/connect-wallet', async (original) => ({
+  ...(await original<typeof import('../../../features/protocol/venue-wallet/connect-wallet')>()),
+  useConnectWallet: () => async () => ({ ok: true }),
+}));
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../../features/trade/venue/VenueKit')>();
   return {
@@ -142,6 +146,20 @@ describe('a spot stop the venue holds, on a session-key venue', () => {
     expect(signature.signedBy.toLowerCase()).toBe(AGENT);
     expect(signature.signature).toBe(await session.signTypedData(typedData as never));
     expect(host.textContent).toContain('Rests on the venue as its trigger order.');
+    // The desk's Open orders cancels it by this key (J-cex-spot-08 #1): the same key the stop was placed under.
+    expect(heldKeys(OWNER).get('0x01')).toBe('spot-cond:k:venue');
+  });
+
+  it('a refused stop leaves no key for the desk to cancel by', async () => {
+    submit.mockResolvedValue({
+      ok: true,
+      data: { outcome: { definite: true, accepted: false, refusal: { venueId: 'v', code: 'insufficient_balance', detail: 'TEST' } } },
+    });
+    sessionStorage.clear();
+    render({ tradesSignedBy: 'session_key', live });
+    await placeStopLimit();
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="spot-conditional-refusal"]')).not.toBeNull());
+    expect(heldKeys(OWNER).get('0x01')).toBeUndefined();
   });
 
   it('with no session on such a venue, is refused naming the session, and nothing is prepared', async () => {

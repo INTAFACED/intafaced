@@ -6,7 +6,7 @@ import { useSession } from '../../session';
 import { createEmbeddedWalletApi } from './embedded-wallet-api';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { announce, embeddedProvider, EMBEDDED_WALLET_ICON, EMBEDDED_WALLET_RDNS, type Announced } from './embedded-provider';
-import { embeddedWalletClient, type OutcomeReport } from './provider-client';
+import { embeddedWalletClient } from './provider-client';
 
 /**
  * The person's own embedded wallet, offered to every room that looks for a browser wallet (EIP-6963): while the signed-in
@@ -45,6 +45,22 @@ function rememberConnected(walletId: string): void {
     /* blocked storage: the page keeps it */
   }
 }
+const chainKey = (walletId: string) => `if.embedded-wallet.chain.${walletId}`;
+function keptChain(walletId: string): number | undefined {
+  try {
+    const kept = Number(sessionStorage.getItem(chainKey(walletId)));
+    return Number.isSafeInteger(kept) && kept > 0 ? kept : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function rememberChain(walletId: string, chainId: number): void {
+  try {
+    sessionStorage.setItem(chainKey(walletId), String(chainId));
+  } catch {
+    return;
+  }
+}
 
 /** The announcement for this wallet, or null when the page has no client that can reach its provider. */
 export function announcedWallet(
@@ -52,14 +68,13 @@ export function announcedWallet(
   wallet: ProtocolEmbeddedWalletRecord,
   name: string,
   makeClient = embeddedWalletClient,
-  report?: OutcomeReport,
 ): Announced | null {
   const key = `${provider.id}:${provider.test}:${wallet.providerWalletId}:${wallet.address.toLowerCase()}:${name}`;
   const kept = providers.get(key);
   if (kept) return kept;
   // The owner's provider signs only for the wallet it is given (its sub-organisation and address): without it, every
   // signature the page asks for is refused.
-  const client = makeClient(provider, { address: wallet.address, providerWalletId: wallet.providerWalletId }, report);
+  const client = makeClient(provider, { address: wallet.address, providerWalletId: wallet.providerWalletId });
   if (!client) return null;
   const walletId = wallet.providerWalletId;
   const made: Announced = {
@@ -68,8 +83,10 @@ export function announcedWallet(
       client,
       walletId,
       address: wallet.address,
+      chainId: keptChain(walletId),
       authorised: wasConnected(walletId),
       onAuthorised: () => rememberConnected(walletId),
+      onChain: (chainId) => rememberChain(walletId, chainId),
     }),
   };
   providers.set(key, made);
@@ -89,7 +106,7 @@ export function EmbeddedWalletAnnouncer() {
   const provider = read?.provider ?? null;
   const wallet = read?.wallet ?? null;
   const name = provider?.test || wallet?.test ? t('announceNameTest') : t('announceName');
-  const announced = provider && wallet ? announcedWallet(provider, wallet, name, embeddedWalletClient, embedded.report) : null;
+  const announced = provider && wallet ? announcedWallet(provider, wallet, name, embeddedWalletClient) : null;
   const target = typeof window === 'undefined' ? null : window;
   useEventListener(target, 'eip6963:requestProvider', () => {
     if (announced && target) announce(target, announced);

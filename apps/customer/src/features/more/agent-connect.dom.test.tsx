@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /** Every call the room sent. */
 const calls: Array<{ kind: string; target: string; body?: unknown }> = [];
 let doorOff = false;
+/** The owner's agent-account ceiling as svc-trade publishes it: `null` is blank. */
+let ceiling: string | null = '1000.00';
 let connected = false;
 /** The wallet: connected or not, and whether the venue's abandon answers. */
 let walletOn = false;
@@ -39,9 +41,19 @@ const RECORD = {
   id: KEY_ID,
   name: 'TEST assistant',
   prefix: 'ifc_agent_TEST',
+  mode: 'live',
   scopes: ['trade:read', 'trade:write'],
-  kind: 'agent',
+  ipAllowlist: [],
+  requireSignature: true,
+  createdAt: '2026-11-01T00:00:00.000Z',
+  expiresAt: null,
+  lastUsedAt: null,
   revoked: false,
+  revokedAt: null,
+  revokedBy: null,
+  revokeReason: null,
+  accountId: null,
+  kind: 'agent',
 };
 
 vi.mock('../session/session', () => {
@@ -49,8 +61,7 @@ vi.mock('../session/session', () => {
     rest: async (path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
       calls.push({ kind: opts.method ?? 'GET', target: path, body: opts.body });
       if (doorOff) return { ok: false, reason: 'not_mounted', message: 'off', code: 'trade.user_venue_off' };
-      if (path === '/venue/agent-accounts/terms')
-        return { ok: true, data: { ceiling: '1000.00', asset: 'USDC', agentPermission: permission } };
+      if (path === '/venue/agent-accounts/terms') return { ok: true, data: { ceiling, asset: 'USDC', agentPermission: permission } };
       if (path === '/venue/agent-accounts' && opts.method !== 'POST') return { ok: true, data: { accounts: [ACCOUNT] } };
       if (path === '/venue/agent-accounts/connections')
         return {
@@ -58,7 +69,29 @@ vi.mock('../session/session', () => {
           data: { connections: connected ? [{ keyId: KEY_ID, accountId: ACCOUNT.accountId, subAccount: ACCOUNT.subAccount }] : [] },
         };
       if (path === '/venue/agent-accounts' && opts.method === 'POST') {
-        const ask = opts.body as { accountId: string; owner: string };
+        const ask = opts.body as { accountId: string; owner: string; cap: string; stepUpApprovalId: string | null };
+        // As svc-trade does (agent-account.ts `create`): the owner's terms first, then step-up, then the account.
+        if (ceiling === null)
+          return {
+            ok: false,
+            reason: 'error',
+            message: 'the owner has published no ceiling for agent accounts, so none can be made',
+            code: 'agents.account_ceiling_unset',
+          };
+        if (Number(ask.cap) > Number(ceiling))
+          return {
+            ok: false,
+            reason: 'error',
+            message: `a cap of ${ask.cap}.00 USDC is above the ceiling of ${ceiling} USDC`,
+            code: 'agents.account_cap_above_ceiling',
+          };
+        if (!ask.stepUpApprovalId)
+          return {
+            ok: false,
+            reason: 'error',
+            message: 'Confirm this with your passkey or authenticator code first: no confirmation was sent',
+            code: 'identity.step_up_required',
+          };
         return {
           ok: true,
           data: {
@@ -92,13 +125,13 @@ vi.mock('../session/session', () => {
       if (procedure === 'developerKeys.create') {
         if (input.scopes.includes('trade:withdraw'))
           return { ok: false, reason: 'error', message: 'An agent key cannot hold …', code: 'auth.agent_scope_forbidden' };
-        return { ok: true, data: { record: RECORD, key: 'ifc_agent_TEST_key', signingSecret: 'TEST_signing_secret' } };
+        return { ok: true, data: { record: RECORD, key: 'ifc_agent_TEST_key', signingSecret: 'TEST_signing_secret', replayed: false } };
       }
       return { ok: false, reason: 'error', message: 'unexpected' };
     },
-    /** A record call, answered as the query it is, by its path. */
-    call: async (record: { path: string; kind: 'query' | 'mutation' }) =>
-      record.kind === 'query' ? api.query('identity', record.path) : { ok: false, reason: 'error', message: 'unexpected' },
+    /** A record call, answered as the query or mutation it is, by its path. */
+    call: async (record: { path: string; kind: 'query' | 'mutation' }, input: { scopes: string[]; kind: string }) =>
+      record.kind === 'query' ? api.query('identity', record.path) : api.mutate('identity', record.path, input),
   };
   return { useSession: () => ({ api, userId: 'user-1' }) };
 });
@@ -166,6 +199,7 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
   beforeEach(() => {
     calls.length = 0;
     doorOff = false;
+    ceiling = '1000.00';
     connected = false;
     walletOn = false;
     abandonAnswers = true;
@@ -214,9 +248,13 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     (form.querySelector('input[name=fund]') as HTMLInputElement).value = '150';
     await act(async () => form.requestSubmit());
     await settle();
-    // Still said with the step-up, before the create is sent and before any signature.
+    // Still said with the step-up, before any signature. The only create sent so far is the terms check with no
+    // confirmation, which svc-trade answers before it stores anything (agent-account.ts `create`): nothing is made.
     expect(host.querySelector('[data-testid="agent-connect__reach"]')?.textContent).toContain(words);
-    expect(calls.some((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts')).toBe(false);
+    expect(button(host, 'TEST confirm')).toBeDefined();
+    const creates = calls.filter((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts');
+    expect(creates.map((c) => (c.body as { stepUpApprovalId: unknown }).stepUpApprovalId)).toEqual([null]);
+    expect(calls.some((c) => c.target.endsWith('/submit'))).toBe(false);
   });
 
   it("sits in the venue's wallet frame, on the venue's signing network, so the person's wallet can be connected and sign here", async () => {
@@ -239,6 +277,31 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
   });
 
   it.each([
+    [null, '0', 'no agent account can be made (agents.account_ceiling_unset)'],
+    ['500.00', '600', 'a cap of 600.00 USDC is above the ceiling of 500.00 USDC (agents.account_cap_above_ceiling)'],
+  ])(
+    'J-agents-21 #1 #5: with the ceiling %s, a cap of %s is refused in words before step-up is asked for (#13309)',
+    async (owners, cap, words) => {
+      walletOn = true;
+      ceiling = owners;
+      const host = await render();
+      await click(button(host, 'Create agent account'));
+      const form = host.querySelector('[data-testid="agent-connect__create"] form') as HTMLFormElement;
+      (form.querySelector('input[name=cap]') as HTMLInputElement).value = cap === '0' ? '200' : cap;
+      (form.querySelector('input[name=fund]') as HTMLInputElement).value = '150';
+      await act(async () => form.requestSubmit());
+      await settle();
+      const said = host.querySelector('[data-testid="agent-connect__create"] [role=alert]')?.textContent ?? '';
+      expect(said).toContain(words);
+      expect(said).not.toMatch(/^Refused: agents\./);
+      expect(button(host, 'TEST confirm')).toBeUndefined();
+      const posts = calls.filter((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts');
+      expect(posts.map((c) => (c.body as { stepUpApprovalId: unknown }).stepUpApprovalId)).toEqual([null]);
+      expect(calls.some((c) => c.target.endsWith('/submit'))).toBe(false);
+    },
+  );
+
+  it.each([
     [true, 'Nothing moved and no account was made.'],
     [false, 'could not be ended just now'],
   ])(
@@ -256,7 +319,7 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
       const confirm = button(host, 'TEST confirm');
       expect(confirm.dataset.scope).toBe('trade.step_up.venue.agentAccount');
       await click(confirm);
-      const create = calls.find((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts')?.body as Record<string, unknown>;
+      const create = calls.filter((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts').at(-1)?.body as Record<string, unknown>;
       expect(create).toMatchObject({
         owner: '0x00000000000000000000000000000000000000aa',
         asset: 'USDC',

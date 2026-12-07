@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { keyOf } from '../../../shared/object-key';
+import { useInterval } from '../../../shared/outside';
+import { useResource } from '../../../shared/resource';
 import type { PersonalPayApi } from '../pay-api';
 import type { Trade } from '../schemas';
 import { p2pChatCopy } from './p2p-chat-copy';
 import { readUnreadCounts, type UnreadCount } from './p2p-chat-model';
 
 /** How often the counts on a visible order list are read again. */
-export const UNREAD_REFRESH_MS = 60_000;
+const UNREAD_REFRESH_MS = 60_000;
 
 /**
  * Which orders to read: every one once, and on the timer only those still open. A closed order's count changes only if
@@ -23,32 +26,34 @@ export function unreadTargets(trades: ReadonlyArray<{ id: string; status: Trade[
 export function useUnreadCounts(
   pay: PersonalPayApi,
   trades: ReadonlyArray<{ id: string; status: Trade['status'] }>,
+  onCount?: (tradeId: string, count: UnreadCount) => void,
 ): Record<string, UnreadCount> {
   const { all, open } = unreadTargets(trades);
   const [counts, setCounts] = useState<Record<string, UnreadCount>>({});
-  useEffect(() => {
-    if (!all) return;
-    let controller = new AbortController();
-    const run = (key: string) => {
-      if (!key) return;
-      controller.abort();
-      controller = new AbortController();
-      void readUnreadCounts(
+  const shown = `${keyOf(pay)}|${all}|${open}`;
+  const [round, setRound] = useState({ shown, n: 0 });
+  if (round.shown !== shown) setRound({ shown, n: 0 });
+  const n = round.shown === shown ? round.n : 0;
+  useResource(async (signal) => {
+    const key = n === 0 ? all : open;
+    if (key)
+      await readUnreadCounts(
         (tradeId, abort) => pay.chatUnread(tradeId, abort),
         key.split(','),
-        controller.signal,
-        (tradeId, count) => setCounts((previous) => ({ ...previous, [tradeId]: count })),
+        signal,
+        (tradeId, count) => {
+          setCounts((previous) => ({ ...previous, [tradeId]: count }));
+          onCount?.(tradeId, count);
+        },
       );
-    };
-    run(all);
-    const timer = setInterval(() => {
-      if (document.visibilityState !== 'hidden') run(open);
-    }, UNREAD_REFRESH_MS);
-    return () => {
-      clearInterval(timer);
-      controller.abort();
-    };
-  }, [pay, all, open]);
+    return { ok: true, data: null };
+  }, `pay:unread:${shown}:${n}`);
+  useInterval(
+    () => {
+      if (document.visibilityState !== 'hidden' && open) setRound((current) => ({ shown: current.shown, n: current.n + 1 }));
+    },
+    all ? UNREAD_REFRESH_MS : null,
+  );
   return counts;
 }
 
