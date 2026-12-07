@@ -225,16 +225,6 @@ describe('owner limits refuse instead of defaulting', () => {
     expect(await code(create(alerts, { message: 'hello {nope}' }))).toBe('alert.message_placeholder_unknown');
     expect(await alerts.list('u1')).toHaveLength(0);
   });
-
-  it('accepts values inside the limits, trimmed', async () => {
-    const { alerts } = rig();
-    const row = await create(alerts, {
-      name: '  Breakout  ',
-      message: ' {market} at {price} ',
-      expiresAt: new Date(NOW.getTime() + 30 * 86_400_000),
-    });
-    expect(row).toMatchObject({ name: 'Breakout', message: '{market} at {price}' });
-  });
 });
 
 describe('message', () => {

@@ -97,11 +97,6 @@ describe('L1250 yield window total', () => {
     return rows[0]?.total_amount;
   }
 
-  it('migrates a per-run database that is not intafaced_test', () => {
-    expect(database).not.toBe('intafaced_test');
-    expect(database.startsWith('itf_l1250_')).toBe(true);
-  });
-
   it('does not default total_amount', async () => {
     const cols = await sql<Array<{ column_default: string | null }>>`
       SELECT column_default

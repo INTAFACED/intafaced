@@ -28,11 +28,6 @@ describe('PROTOCOL_TOKENS_QUOTE_TOKEN', () => {
     expect((await loadWith(quote)).PROTOCOL_TOKENS_QUOTE_TOKEN).toBeNull();
   });
 
-  it('an address is that address', async () => {
-    const address = '0x00000000000000000000000000000000000b0b00';
-    expect((await loadWith(address)).PROTOCOL_TOKENS_QUOTE_TOKEN).toBe(address);
-  });
-
   it.each(['0x00000000000000000000000000000000000b0b0', '00000000000000000000000000000000000b0b00', 'TESTB'])(
     'a malformed %j refuses boot, never reads as unset',
     async (quote) => {

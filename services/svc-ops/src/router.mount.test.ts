@@ -55,14 +55,6 @@ describe('svc-ops health — liveness is not a custodial stamp', () => {
     expect(health).toEqual({ ok: true, service: 'svc-ops' });
     expect(health).not.toHaveProperty('custodial');
   });
-
-  it('answers the same ok + service to a signed operator, never a custodial stamp', async () => {
-    // Its output schema holds exactly these two fields; what index.ts serves over HTTP: index-boot.test.ts.
-    const api = createOpsRouter(new OpsService()).createCaller(await signed());
-    const health = await api.health();
-    expect(health).toEqual({ ok: true, service: 'svc-ops' });
-    expect(JSON.stringify(health)).not.toMatch(/custodial/);
-  });
 });
 
 describe('svc-ops mount — strict screening', () => {

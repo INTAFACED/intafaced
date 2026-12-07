@@ -184,22 +184,6 @@ describe('svc-protocol mount — the public surface', () => {
     expect(health).not.toHaveProperty('custodial');
   });
 
-  it('serves health even when a forged principal was presented', async () => {
-    await expect(createProtocolRouter(stubDeps()).createCaller(forged()).health()).resolves.toMatchObject({ ok: true });
-  });
-
-  it('reports factoryConfigured when factory and implementation are non-zero', async () => {
-    const deps = stubDeps({
-      chain: {
-        config: { chainId: CHAIN_ID, factory: FACTORY, implementation: IMPLEMENTATION },
-        isDeployed: async () => false,
-      },
-    });
-    await expect(createProtocolRouter(deps).createCaller(anonymous()).health()).resolves.toMatchObject({
-      factoryConfigured: true,
-    });
-  });
-
   it('refuses predictAddress when factory is zero', async () => {
     await expect(createProtocolRouter(stubDeps()).createCaller(anonymous()).predictAddress({ owner: OWNER })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',

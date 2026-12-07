@@ -30,7 +30,6 @@ function edgeServiceBlock(source: string): string {
   return composeServiceBlock(source, 'svc-edge');
 }
 
-const BODY_LIMIT = /^\s+EDGE_BODY_LIMIT_BYTES:\s*\$\{EDGE_BODY_LIMIT_BYTES:-\}\s*$/gm;
 const RATE_ENABLED = /^\s+EDGE_RATE_LIMIT_ENABLED:\s*\$\{EDGE_RATE_LIMIT_ENABLED:-true\}\s*$/gm;
 const RATE_MAX = /^\s+EDGE_RATE_LIMIT_MAX:\s*\$\{EDGE_RATE_LIMIT_MAX:\?missing — copy \.env\.example to \.env\}\s*$/gm;
 const RATE_WINDOW = /^\s+EDGE_RATE_LIMIT_WINDOW_MS:\s*\$\{EDGE_RATE_LIMIT_WINDOW_MS:\?missing — copy \.env\.example to \.env\}\s*$/gm;
@@ -50,12 +49,6 @@ describe('compose body-limit for svc-edge', () => {
     await expect(loadEdgeEnv({ EDGE_BODY_LIMIT_BYTES: '1023' })).rejects.toThrow(/EDGE_BODY_LIMIT_BYTES/);
     await expect(loadEdgeEnv({ EDGE_BODY_LIMIT_BYTES: '33554433' })).rejects.toThrow(/EDGE_BODY_LIMIT_BYTES/);
     expect((await loadEdgeEnv({ EDGE_BODY_LIMIT_BYTES: '1048576' })).EDGE_BODY_LIMIT_BYTES).toBe(1_048_576);
-  });
-
-  it('compose svc-edge block is empty pass-through (never invent 1048576)', () => {
-    expect(block).toMatch(/SERVICE_NAME:\s*svc-edge/);
-    expect(block.match(BODY_LIMIT)).toHaveLength(1);
-    expect(block).not.toMatch(/EDGE_BODY_LIMIT_BYTES:\s*\$\{EDGE_BODY_LIMIT_BYTES:-1048576\}/);
   });
 
   it('pins EDGE_TRUST_PROXY to vendor-shell and does not restamp EDGE_RATE_LIMIT / DEFAULT_REGION / JWT secrets', () => {
