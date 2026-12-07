@@ -24,7 +24,7 @@ export interface OpsSalesQuery {
   cursor?: string | undefined;
 }
 
-export interface OpsSalesRow {
+interface OpsSalesRow {
   vendorId: string;
   assetId: string;
   /** Sum of settled prices. Exact decimal. */

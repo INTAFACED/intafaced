@@ -22,7 +22,6 @@ import { TokenError, type YieldRunResult } from './token-service.js';
  * Lockstep with `FEE_REVENUE_PATHS[].feeModule` — not an operator list.
  */
 export const YIELD_SOURCE_MODULES = ['bank', 'market', 'p2p', 'pay', 'trade'] as const;
-export type YieldSourceModule = (typeof YIELD_SOURCE_MODULES)[number];
 
 export interface YieldJobDeps {
   readonly yieldJobEnabled: boolean;

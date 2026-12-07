@@ -28,7 +28,7 @@ export function workerIdOf(minerId: string, name: string): string {
   return `worker:${minerId}:${name}`;
 }
 
-export type BlankRewardShare = {
+type BlankRewardShare = {
   readonly shareId: string;
   readonly minerId: string;
   readonly weight: bigint | null;

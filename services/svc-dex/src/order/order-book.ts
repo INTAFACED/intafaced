@@ -18,9 +18,9 @@ export const RESTING_ORDER_COPY =
   'Your resting order is held by the platform keeper and is not visible on chain until it fills. The vault funds are on chain.';
 export const RATE_COPY = 'not a guaranteed fixed rate';
 
-export type OrderState = 'open' | 'executing' | 'filled' | 'expired';
+type OrderState = 'open' | 'executing' | 'filled' | 'expired';
 
-export interface OrderFillView {
+interface OrderFillView {
   readonly round: number;
   readonly key: string;
   readonly amountIn: string;
@@ -176,7 +176,7 @@ export function priceOrderHash(parts: {
   return `0x${createHash('sha256').update(canonical).digest('hex')}`;
 }
 
-export function fillKey(orderHash: string, round: number): string {
+function fillKey(orderHash: string, round: number): string {
   return `dex.order.fill:${orderHash}:${round}`;
 }
 
@@ -362,7 +362,7 @@ function storeOrder(row: Row): StoredOrder {
 }
 
 /** Attempt rows kept per order. Older rows are dropped from memory and disk. */
-export const ATTEMPT_TAIL = 50;
+const ATTEMPT_TAIL = 50;
 
 export class OrderBook {
   readonly directory: string;

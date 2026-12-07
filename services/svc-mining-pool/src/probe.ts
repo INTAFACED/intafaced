@@ -12,7 +12,7 @@ export const PROBE_TIMEOUT_UNSET = 'mining.probe_timeout_unset';
 /** This account has used its published presses in the current window. */
 export const PROBE_LIMIT_REACHED = 'mining.probe_limit_reached';
 
-export type ProbeResultName = 'reachable' | 'refused' | 'timed_out';
+type ProbeResultName = 'reachable' | 'refused' | 'timed_out';
 
 export type ProbeView = {
   readonly result: ProbeResultName;

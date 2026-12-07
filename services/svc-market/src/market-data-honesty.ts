@@ -15,15 +15,13 @@ export const MARKET_NOT_NATIVE_EXECUTABLE = 'market.not_native_executable' as co
 export const MARKET_REFERENCE_NOT_BOOK = 'market.reference_not_book' as const;
 export const MARKET_QUOTE_PRICE_INVALID = 'market.quote_price_invalid' as const;
 
-export const MARKET_DATA_CEILING = ['L1', 'L2', 'index'] as const;
+const MARKET_DATA_CEILING = ['L1', 'L2', 'index'] as const;
 
 export type BookProduct = 'L1' | 'L2' | 'L3' | 'queue' | 'executable_l3';
 export type QuoteKind = 'native_executable' | 'implied' | 'synthetic' | 'indicative' | 'index' | 'mark';
 
 const NON_NATIVE_KINDS: ReadonlySet<QuoteKind> = new Set(['implied', 'synthetic', 'indicative']);
 const REFERENCE_KINDS: ReadonlySet<QuoteKind> = new Set(['index', 'mark']);
-
-export type MarketDataHonesty = ReturnType<typeof describeMarketDataHonesty>;
 
 export function describeMarketDataHonesty() {
   return {
@@ -89,7 +87,7 @@ export type QuoteView = {
  * Blank, whitespace, non-decimal, zero, and negative refuse. Not a JS number.
  * The caller's spelling is kept — no new magnitude.
  */
-export function requirePositiveQuotePrice(price: string): string {
+function requirePositiveQuotePrice(price: string): string {
   if (price.length === 0 || /\s/u.test(price)) {
     throw new MarketError('Quote price must be a positive decimal string', MARKET_QUOTE_PRICE_INVALID);
   }

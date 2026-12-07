@@ -30,7 +30,7 @@ import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import type { MarketLedger } from '../ledger-client.js';
 import { claimFlow, HeldPurchases, MARKET_PURCHASE_ALREADY_HELD, type PurchaseHoldConfig, type RefundPolicy } from './held-purchase.js';
 
-export type { PurchaseFlow, PurchaseRecord, PurchaseStatus } from './purchase-record.js';
+export type { PurchaseRecord } from './purchase-record.js';
 
 /** Public `listings` page size unpublished. Blank is not 50. */
 export const MARKET_PUBLIC_LISTINGS_LIST_LIMIT_UNSET = 'market.public_listings_list_limit_unset' as const;
@@ -171,7 +171,7 @@ export interface ListingRecord {
   updatedAt: string;
 }
 
-export interface PublicListingRecord extends ReviewedListingRecord {
+interface PublicListingRecord extends ReviewedListingRecord {
   /** That vendor's listings with status `active`. Integer, not a float. */
   vendorListingCount: number;
 }
@@ -189,7 +189,7 @@ export interface PublicListingsPage {
   nextCursor: string | null;
 }
 
-export interface EarningsSale {
+interface EarningsSale {
   purchaseId: string;
   listingId: string;
   assetId: string;
@@ -200,7 +200,7 @@ export interface EarningsSale {
   settledAt: string;
 }
 
-export interface EarningsAsset {
+interface EarningsAsset {
   assetId: string;
   gross: string;
   commission: string;

@@ -4,7 +4,7 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { assessPerpListing } from './perp-listing-eligibility.js';
 import { MarketError, type VendorService } from './vendor-service.js';
 
-export type PerpProposalStatus = 'proposed' | 'listed_unorderable' | 'orderable';
+type PerpProposalStatus = 'proposed' | 'listed_unorderable' | 'orderable';
 
 export interface ProposePerpInput {
   clientProposalId: string;

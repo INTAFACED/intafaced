@@ -31,14 +31,14 @@ const NONCE = /^[0-9a-f]{1,16}$/;
 export type PowSpec = { readonly dimension: number; readonly targetBits: number; readonly testnet: true };
 
 /** The three settings, all blank: the pool has no proof-of-work definition. Shares are then not checked at all. */
-export function powSpecBlank(env: NodeJS.ProcessEnv): boolean {
+function powSpecBlank(env: NodeJS.ProcessEnv): boolean {
   return [env.MINING_POW_DIMENSION, env.MINING_POW_TARGET_BITS, env.MINING_POW_TESTNET].every(
     (raw) => publishedText(raw, 12, false) === null,
   );
 }
 
 /** The published parameters. Any blank or unusable value refuses `mining.pow_spec_unset`; a mainnet set refuses `audit.external`. */
-export function readPowSpec(env: NodeJS.ProcessEnv): PowSpec {
+function readPowSpec(env: NodeJS.ProcessEnv): PowSpec {
   const dimension = publishedInt(env.MINING_POW_DIMENSION, POW_DIMENSION_MIN, POW_DIMENSION_MAX);
   const targetBits = publishedInt(env.MINING_POW_TARGET_BITS, 1, POW_TARGET_BITS_MAX);
   const network = publishedText(env.MINING_POW_TESTNET, 5, false);
@@ -81,7 +81,7 @@ function matrix(label: 'A' | 'B', header: Buffer, nonce: string, n: number): Uin
 }
 
 /** C = A × B over 32-bit words, wrapping at 2^32. */
-export function matMul(a: Uint32Array, b: Uint32Array, n: number): Uint32Array {
+function matMul(a: Uint32Array, b: Uint32Array, n: number): Uint32Array {
   const c = new Uint32Array(n * n);
   for (let i = 0; i < n; i += 1) {
     for (let j = 0; j < n; j += 1) {
@@ -106,7 +106,7 @@ function leadingZeroBits(digest: Buffer): number {
 }
 
 /** The work digest of one nonce: sha256(header ‖ A×B), the product written as little-endian words. */
-export function powDigest(spec: Pick<PowSpec, 'dimension'>, header: Buffer, nonce: string): Buffer {
+function powDigest(spec: Pick<PowSpec, 'dimension'>, header: Buffer, nonce: string): Buffer {
   const n = spec.dimension;
   const product = matMul(matrix('A', header, nonce, n), matrix('B', header, nonce, n), n);
   const bytes = Buffer.alloc(product.length * 4);
@@ -118,21 +118,4 @@ export function powDigest(spec: Pick<PowSpec, 'dimension'>, header: Buffer, nonc
 export function powValid(spec: PowSpec, header: Buffer, nonce: unknown): nonce is string {
   if (typeof nonce !== 'string' || !NONCE.test(nonce)) return false;
   return leadingZeroBits(powDigest(spec, header, nonce)) >= spec.targetBits;
-}
-
-/** The first nonce from `start` that meets the target (TEST submitters and tests only; a real rig does its own search). */
-export function grindPow(spec: PowSpec, header: Buffer, start = 0): string {
-  for (let at = start; at < start + 2 ** 24; at += 1) {
-    const nonce = at.toString(16);
-    if (powValid(spec, header, nonce)) return nonce;
-  }
-  throw new Error('no nonce met the target in 2^24 tries');
-}
-
-/** The first nonce from `start` that does not meet the target (an invalid share, for tests). */
-export function failingPow(spec: PowSpec, header: Buffer, start = 0): string {
-  for (let at = start; ; at += 1) {
-    const nonce = at.toString(16);
-    if (!powValid(spec, header, nonce)) return nonce;
-  }
 }

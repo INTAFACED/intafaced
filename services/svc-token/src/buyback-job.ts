@@ -23,7 +23,7 @@ export interface BuybackPlaceFill {
   readonly filledQty: Amount;
 }
 
-export interface BuybackSettleInput {
+interface BuybackSettleInput {
   readonly runId: string;
   readonly revenueWindow: { from: Date; to: Date };
   readonly revenueTotal: Record<string, string>;

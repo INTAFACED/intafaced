@@ -27,7 +27,7 @@ export interface ReviewRecord {
 }
 
 /** What `reviews.list` may show. The buyer's id and the purchase id stay off this shape. */
-export interface ReviewPublic {
+interface ReviewPublic {
   id: string;
   listingId: string;
   vendorId: string;
@@ -141,7 +141,7 @@ function requireScore(score: number): number {
 }
 
 /** Half-up at scale 18. Empty input is null, never zero. */
-export function reviewMean(scores: readonly number[]): string | null {
+function reviewMean(scores: readonly number[]): string | null {
   if (scores.length === 0) return null;
   const total = sum(scores.map((score) => parseAmount(String(score))));
   const mean = div(total, parseAmount(String(scores.length)), 'half-up');

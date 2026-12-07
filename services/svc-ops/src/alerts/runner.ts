@@ -2,12 +2,7 @@ import { close, instanceOf, isDue, step } from './evaluate.js';
 import { ALERT_EVALUATOR_ACTOR, ALERT_EVALUATOR_REASON, fingerprintOf, pipelineHeartbeatKey, type AlertDeskStore } from './desk-store.js';
 import type { AlertRuleStore } from './rules.js';
 import type { SignalReader } from './signals.js';
-import type { AlertEventName, AlertOutbox, AlertStateStore } from './state-store.js';
-
-/** The part of the event bus the publisher needs; `@intafaced/events` bus implementations satisfy it. */
-export interface AlertBus {
-  publish(name: AlertEventName, payload: never, opts: { idempotencyKey: string }): Promise<unknown>;
-}
+import type { AlertStateStore } from './state-store.js';
 
 export interface EvaluatorDeps {
   readonly rules: AlertRuleStore;
@@ -85,33 +80,5 @@ export class AlertEvaluator {
       });
     }
     return { evaluated, opened, resolved };
-  }
-}
-
-/**
- * Publishes the outbox in order. A row stays pending until the bus accepts it; a crash between accept and mark republishes the same
- * business key, which the bus drops as a duplicate and consumers handle idempotently.
- */
-export class AlertOutboxPublisher {
-  constructor(
-    private readonly outbox: AlertOutbox,
-    private readonly bus: AlertBus,
-    private readonly now: () => string = () => new Date().toISOString(),
-  ) {}
-
-  async runOnce(limit = 50): Promise<number> {
-    let published = 0;
-    for (const row of await this.outbox.pending(limit)) {
-      try {
-        await this.bus.publish(row.event, row.payload as never, { idempotencyKey: row.idempotencyKey });
-        await this.outbox.markPublished(row.id, this.now());
-        published += 1;
-      } catch (err) {
-        await this.outbox.markFailed(row.id, err instanceof Error ? err.message : 'publish failed');
-        // Keep order: a later row must not overtake a failed one.
-        break;
-      }
-    }
-    return published;
   }
 }

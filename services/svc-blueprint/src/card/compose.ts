@@ -143,7 +143,7 @@ function label(token: string): string {
  * Both quote forms are escaped as well as the three XML criticals, because this
  * output is also interpolated into attribute values.
  */
-export function escapeXml(value: string): string {
+function escapeXml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
