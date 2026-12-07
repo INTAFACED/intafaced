@@ -630,7 +630,7 @@ function Done({
               before: delegatedTo(before, validator?.address),
               after: delegatedTo(after, validator?.address),
               ends: (() => {
-                const d = after.account.delegations.find((x) => x.validator === validator?.address);
+                const d = before.account.delegations.find((x) => x.validator === validator?.address);
                 return d ? localeDateTime(new Date(d.lockUpEndsAt)) : t('asOfUnknown');
               })(),
               venue,
