@@ -159,7 +159,7 @@ export function useChartOptionsInPlace(
   }, [chart, ready, key]);
 }
 
-/** One labelled line. `token` names the colour role (`--if-fg-2`), read from the app's theme when drawn. */
+/** One labelled line. `token` names the colour role (`--lit-text-2`), read from the app's theme when drawn. */
 export interface SeriesLineSpec {
   price: number;
   token: string;

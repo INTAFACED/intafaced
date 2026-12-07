@@ -13,14 +13,14 @@
   .orders-field {
     display: grid;
     gap: var(--if-space-1);
-    font-size: var(--if-text-sm);
+    font-size: var(--lit-type-label-size);
   }
   .orders-field select,
   .orders-field input {
     min-height: 40px;
     padding: 0 var(--if-space-2);
-    border: 1px solid var(--if-line, currentColor);
-    border-radius: var(--if-r-sm, var(--if-r-sm));
+    border: 1px solid var(--lit-line-strong);
+    border-radius: 0.5714rem;
     background: transparent;
     color: inherit;
     font: inherit;
@@ -31,8 +31,8 @@
   .orders-note--good,
   .orders-note--bad {
     padding: var(--if-space-2) var(--if-space-3);
-    border-radius: var(--if-r-sm, var(--if-r-sm));
-    border: 1px solid var(--if-line, currentColor);
+    border-radius: 0.5714rem;
+    border: 1px solid var(--lit-line-strong);
   }
   .orders-table {
     overflow-x: auto;
@@ -48,7 +48,7 @@
     gap: var(--if-space-3);
   }
   .orders-row dt {
-    color: var(--if-fg-2);
+    color: var(--lit-text-2);
   }
   .orders-row dd {
     margin: 0;
@@ -109,7 +109,7 @@
   }
   .orders-sheet-title {
     margin: 0;
-    font-size: var(--if-text-lg);
+    font-size: 1.2143rem;
   }
   .orders-sheet-body {
     flex: 1;

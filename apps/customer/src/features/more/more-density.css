@@ -7,13 +7,12 @@
  */
 .more-density {
   display: contents;
-  --lit-radius-panel: var(--if-r-md);
-  --lit-radius-tile: var(--if-r-md);
-  --lit-type-heading-size: var(--if-text-md);
-  --lit-type-heading-line: var(--if-leading-md);
+  --lit-radius-panel: var(--lit-radius-tile);
+  --lit-type-heading-size: 1rem;
+  --lit-type-heading-line: 1.4286rem;
   --lit-type-heading-tracking: 0;
-  --lit-type-body-size: var(--if-text-base);
-  --lit-type-body-line: var(--if-leading-base);
+  --lit-type-body-size: 0.9286rem;
+  --lit-type-body-line: 1.4286rem;
   --lit-row-h: var(--if-space-12);
   --lit-gap-section: var(--if-space-5);
 }

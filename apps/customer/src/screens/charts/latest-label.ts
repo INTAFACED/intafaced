@@ -40,8 +40,8 @@ export function useLatestLabel(
       {
         coordinate: () => place()?.y ?? 0,
         text: () => latest.current.label.text,
-        textColor: () => colour('--if-bg'),
-        backColor: () => colour('--if-fg-2'),
+        textColor: () => colour('--lit-page'),
+        backColor: () => colour('--lit-text-2'),
         visible: () => {
           const at = place();
           return at !== null && (latest.current.label.behind || at.off);

@@ -572,11 +572,11 @@
   inline-size: 0.6rem;
   block-size: 0.6rem;
   margin-inline-end: 0.35rem;
-  background: var(--if-fg-2);
+  background: var(--lit-text-2);
   opacity: 0.5;
 }
 .pdc-session[data-session='open']::before {
-  background: var(--if-lime);
+  background: var(--lit-text-1);
 }
 
 /* The book and trades column, the ladder's look: P&L at its head, the side keys, the book, zoom at its foot. */

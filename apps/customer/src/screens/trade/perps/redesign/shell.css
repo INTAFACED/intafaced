@@ -6,7 +6,7 @@
   --muted: var(--lit-text-3);
   --green: var(--lit-up);
   --red: var(--lit-down);
-  --hover: var(--if-overlay-hover);
+  --hover: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
   --chip: var(--lit-link-3);
 }
 :where(.rd) *,
@@ -48,8 +48,14 @@
    a background image, so a control's own fill stays under it and the two stack. Icons and words keep their colour. A
    disabled control keeps its fill, takes text 3 and the normal pointer, and doesn't react. */
 .pd {
-  --pd-over: linear-gradient(var(--if-overlay-hover), var(--if-overlay-hover));
-  --pd-press: linear-gradient(var(--if-overlay-press), var(--if-overlay-press));
+  --pd-over: linear-gradient(
+    color-mix(in srgb, var(--lit-text-1) 10%, transparent),
+    color-mix(in srgb, var(--lit-text-1) 10%, transparent)
+  );
+  --pd-press: linear-gradient(
+    color-mix(in srgb, var(--lit-text-1) 15%, transparent),
+    color-mix(in srgb, var(--lit-text-1) 15%, transparent)
+  );
 }
 .pd
   .rd
@@ -147,7 +153,7 @@
   block-size: 1.2857rem;
   border: 0;
   border-radius: 0.2857rem;
-  background-color: var(--if-overlay-hover);
+  background-color: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
 .pd .rd input[type='checkbox']:is(:checked, :indeterminate) {
   background-color: var(--lit-text-1);
