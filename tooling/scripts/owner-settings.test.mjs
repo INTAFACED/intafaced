@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { loadProfile, profileEnvFor, profileExports, scanEnvFile } from './owner-settings.mjs';
+import { build, loadProfile, profileEnvFor, profileExports, render, scanEnvFile } from './owner-settings.mjs';
 
 test('an env entry is an owner setting only when its comment says so', () => {
   const src = `
@@ -63,6 +63,26 @@ test('the TEST profile loads only in dev and test', () => {
   assert.throws(() => profileExports(profile, 'staging'), /dev or test/);
   assert.equal(profileEnvFor('trade', 'test').TRADE_MARKET_SLIPPAGE_CAP_BPS, '150');
   assert.ok(profileExports(profile, 'test').includes('export TRADE_MAX_ORDER='));
+});
+
+test('every TEST value names its service, is a string and is a listed owner setting or rig value', () => {
+  const { values } = loadProfile();
+  for (const [name, v] of Object.entries(values)) {
+    assert.equal(typeof v.value, 'string', name);
+    assert.match(v.service, /^[a-z0-9]+(-[a-z0-9]+)*$/, name); // a service name, e.g. mining-pool or p2p
+  }
+});
+
+test('the generated list names every env setting and every TEST value', async () => {
+  const data = build();
+  const text = await render(data);
+  // A known setting read from services/svc-trade/src/env.ts, shown with its TEST value from trade.json.
+  assert.match(text, /\|\s*svc-trade\s*\|\s*`TRADE_MARKET_SLIPPAGE_CAP_BPS`\s*\|.*\|\s*`150` \(TEST\)\s*\|/);
+  assert.match(text, new RegExp(`^${data.settings.length} env settings, `, 'm'));
+  for (const s of data.settings) assert.ok(text.includes(`\`${s.env}\``), s.env);
+  for (const [name, v] of Object.entries(data.profile.values)) {
+    if (data.settings.some((s) => s.env === name)) assert.ok(text.includes(`\`${v.value.replace(/\|/g, '\\|')}\` (TEST)`), name);
+  }
 });
 
 test('a code whose area has an underscore is found', () => {

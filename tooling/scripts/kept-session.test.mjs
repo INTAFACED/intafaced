@@ -1,8 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keptSession, KEEP_MARGIN_MS } from './kept-session.mjs';
+import { keptSession, tokenEnds, KEEP_MARGIN_MS } from './kept-session.mjs';
 
 const jwt = (exp) => `h.${Buffer.from(JSON.stringify({ exp })).toString('base64url')}.s`;
+
+test('a token is read for its end from its exp', () => {
+  assert.equal(tokenEnds(jwt(1_000)), 1_000_000);
+  assert.equal(tokenEnds('not-a-jwt'), null);
+  assert.equal(tokenEnds(`h.${Buffer.from('{}').toString('base64url')}.s`), null);
+});
 
 test('twenty reads on one session sign in once, so they wait for one authenticator code, not twenty', async () => {
   let now = 0;
