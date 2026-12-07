@@ -236,7 +236,7 @@ export function ReviewDialog({
           </div>
           <div>
             <dt>{t('Time in force')}</dt>
-            <dd data-line="tif">{word(t, 'tif', intent.timeInForce)}</dd>
+            <dd data-line="tif">{word(t, 'tif', intent.timeInForce === 'GTC' ? 'ALO' : intent.timeInForce)}</dd>
           </div>
           <div>
             <dt>{t('Sent once')}</dt>
