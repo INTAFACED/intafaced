@@ -841,7 +841,6 @@ export class SupportService implements SupportContract {
       this.requireClientRequestId(input.clientRequestId);
       const body = input.body.trim();
       if (body === '') throw new SupportError('an internal note needs words', 'support.note_empty');
-      refuseCommentSecret(body);
       await this.getTicket({ userId: input.userId, ticketId: input.ticketId, asOperator: true });
       const result = await this.store.addComment({
         ticketId: input.ticketId,
@@ -858,6 +857,7 @@ export class SupportService implements SupportContract {
         }
         throw new Error(`an internal note was refused for a reason a note cannot have: ${result.reason}`);
       }
+      refuseCommentSecret(body);
       return result.comment;
     });
   }
