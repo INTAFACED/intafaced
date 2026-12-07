@@ -551,7 +551,7 @@ export interface SimSwitches {
   arrivalsNotOffered: boolean;
   /**
    * TEST: in strict real-venue mode, reads the real venue's adapter refuses `not_offered` that this TEST venue answers
-   * anyway, as the labelled TEST stand-in for a rail the real venue does not publish (J-derivatives-07 #6 #7, #14514).
+   * anyway, as the labelled TEST stand-in for a rail the real venue does not publish (J-derivatives-07's deleverage and alert steps).
    * Outside strict mode every read is answered, so the list changes nothing. Empty by default: strict mode refuses
    * everything the adapter refuses.
    */
