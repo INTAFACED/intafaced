@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// #14331: a control that sends an intent kind the real venue adapter refuses `not_offered` before signing
+// A control that sends an intent kind the real venue adapter refuses `not_offered` before signing
 // (packages/venue-hyperliquid/src/not-offered.ts) is offered only once the venue answers the read that feature needs.
 // On the beta's venue the read is refused `not_offered`, so the room says the venue doesn't offer it and draws no
 // field or button that would ask the person to sign something the adapter then refuses. On a venue that answers the read
@@ -64,10 +64,12 @@ const run = vi.fn();
 const buttons = (el: Element) => [...el.querySelectorAll('button')].map((b) => b.textContent?.trim());
 const fields = (el: Element) => [...el.querySelectorAll('input')].map((i) => i.getAttribute('aria-label'));
 
-const MARKET = {
+// Only the fields the margin step reads: its symbol and the deployer's margin account.
+const MARKET_FIELDS: Pick<VenueMarket, 'symbol' | 'marginAccount'> = {
   symbol: 'xyz:TEST-PERP',
   marginAccount: { known: true, value: { name: 'TEST deployer margin', collateralAsset: 'USDC', marginMode: 'isolated' } },
-} as unknown as VenueMarket;
+};
+const MARKET = MARKET_FIELDS as VenueMarket;
 
 it('the venue room offers no sub-account to open where the venue refuses sub-accounts, and says so', () => {
   const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test run={run} onMoved={() => undefined} />);
