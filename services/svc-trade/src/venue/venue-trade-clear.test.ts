@@ -98,7 +98,7 @@ describe('the venue records admit the trading checks’ clear, as the REST door 
 });
 
 /**
- * #14304: the journal, and the desk's Closed trades panel that reads it, read the person's own venue account as the
+ * The journal, and the desk's Closed trades panel that reads it, read the person's own venue account as the
  * labels do. With no journal wired the handler answers `trade.journal_unavailable`, so reaching it means the gate let
  * the person through; the gate's refusal is `denied.kyc_required`.
  */

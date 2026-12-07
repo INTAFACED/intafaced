@@ -39,7 +39,7 @@ import { defineProcedure, type Refusals } from './procedure.js';
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 /**
  * The trade jurisdiction as the venue's REST door runs it, the trading checks' clear counting (svc-trade
- * `venue/venue-trade-clear.ts`): the journal reads the person's own venue account, which that door lets them trade (#14304).
+ * `venue/venue-trade-clear.ts`): the journal reads the person's own venue account, which that door lets them trade.
  */
 const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
 
