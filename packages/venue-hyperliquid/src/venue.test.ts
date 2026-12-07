@@ -46,6 +46,7 @@ import {
 } from './venue.js';
 import type { MsgpackValue } from './msgpack.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
+import { HYPERLIQUID_NOT_OFFERED } from './refuses.js';
 import type { VenueWeightMinute } from './core.js';
 
 const a = parseAmount;
@@ -1951,6 +1952,70 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(fills.map((f) => f.positionBefore)).toEqual([ZERO, a('0.5')]);
   });
 
+  it("liquidations: the account's own liquidation fills, one liquidation per venue order with each fill a part; a counterparty's fill is left out (#14473)", async () => {
+    const fake = fakeVenue();
+    const fill = (over: Record<string, unknown>) => ({
+      coin: 'ETH',
+      px: '1800',
+      sz: '0.2',
+      side: 'A',
+      time: NOW,
+      dir: 'Close Long',
+      startPosition: '0.5',
+      closedPnl: '-40.0',
+      oid: 77,
+      crossed: true,
+      fee: '0.18',
+      tid: 501,
+      feeToken: 'USDC',
+      liquidation: { liquidatedUser: OWNER, markPx: '1801', method: 'market' },
+      ...over,
+    });
+    fake.info.userFillsByTime = () => [
+      fill({ time: NOW + 5, px: '1795', sz: '0.3', startPosition: '0.3', fee: '0.27', tid: 502 }),
+      fill({}),
+      // Not a liquidation: an ordinary close.
+      fill({ oid: 78, tid: 503, time: NOW + 9, liquidation: undefined }),
+      // This account took the other side of someone else's liquidation.
+      fill({
+        oid: 79,
+        tid: 504,
+        side: 'B',
+        dir: 'Open Long',
+        startPosition: '0.0',
+        liquidation: { liquidatedUser: '0x00000000000000000000000000000000000000b2', markPx: '1801', method: 'market' },
+      }),
+      // A short liquidated by the venue's backstop, named by no user.
+      fill({
+        coin: 'BTC',
+        oid: 80,
+        tid: 505,
+        time: NOW + 20,
+        side: 'B',
+        dir: 'Close Short',
+        startPosition: '-0.01',
+        px: '70000',
+        sz: '0.01',
+        fee: '0',
+        liquidation: { markPx: '70010', method: 'backstop' },
+      }),
+    ];
+    const liquidations = (await venueWith(fake).liquidations(account, new Date(NOW))).value;
+    expect(liquidations.map((l) => [l.liquidationId, l.symbol, l.side, l.state, l.startedAt.getTime()])).toEqual([
+      ['77', 'ETH-PERP', 'long', 'done', NOW],
+      ['80', 'BTC-PERP', 'short', 'done', NOW + 20],
+    ]);
+    expect(liquidations[0]!.parts).toEqual([
+      { partId: `${NOW}:ETH:501`, size: a('0.2'), price: a('1800'), fee: a('0.18'), feeAsset: 'USDC', liquidatedAt: new Date(NOW) },
+      { partId: `${NOW + 5}:ETH:502`, size: a('0.3'), price: a('1795'), fee: a('0.27'), feeAsset: 'USDC', liquidatedAt: new Date(NOW + 5) },
+    ]);
+    expect(liquidations[1]!.parts.map((p) => [p.partId, p.fee])).toEqual([[`${NOW + 20}:BTC:505`, ZERO]]);
+  });
+
+  it('liquidations is offered: the simulator in the beta venue mode answers it too (#14473)', () => {
+    expect(HYPERLIQUID_NOT_OFFERED.reads).not.toContain('liquidations');
+  });
+
   it('funding payments: each userFunding period as the venue booked it, its side from the signed size, no mark (#12905)', async () => {
     const fake = fakeVenue();
     const asked: Record<string, unknown>[] = [];
@@ -3838,5 +3903,105 @@ describe('several orders in one signature (#13102): one signed `order` action, e
     const venue = venueWith(fake);
     await refusedWith(venue.prepare(account, ownerSigner, together(ethBuy, ethBuy2)), 'builder_fee_not_approved');
     expect(fake.exchangeBodies).toHaveLength(0);
+  });
+});
+
+describe('our builder fees as the venue records them: its totals and its claims (J-derivatives-17, J-ops-console-27 #8)', () => {
+  // `referral`'s answer for an address that earns builder rewards alone, as the live venue answered it on 7 Dec 2026.
+  const BUILDER_ALONE = {
+    referredBy: null,
+    cumVlm: '0.0',
+    unclaimedRewards: '11.28104499',
+    claimedRewards: '0.0',
+    builderRewards: '11.28104499',
+    referrerState: { stage: 'needToTrade', data: { required: '10000.0' } },
+    rewardHistory: [],
+    tokenToState: [[0, { cumVlm: '0.0', unclaimedRewards: '11.28104499', claimedRewards: '0.0', builderRewards: '11.28104499' }]],
+  };
+  // A builder that has claimed part: earned 12.5 PURR-paid and 3 USDC, 1.25 USDC of it claimed.
+  const CLAIMED = {
+    tokenToState: [
+      [1, { cumVlm: '0.0', unclaimedRewards: '12.5', claimedRewards: '0.0', builderRewards: '12.5' }],
+      [0, { cumVlm: '0.0', unclaimedRewards: '1.75', claimedRewards: '1.25', builderRewards: '3.0' }],
+    ],
+  };
+  // The live shape of an address earning referral rewards too: claimed and unclaimed together exceed its builder rewards.
+  const WITH_REFERRALS = {
+    tokenToState: [
+      [
+        0,
+        {
+          cumVlm: '19956.22',
+          unclaimedRewards: '573366.48898675',
+          claimedRewards: '32541943.9144666605',
+          builderRewards: '30451922.4815499',
+        },
+      ],
+    ],
+  };
+  const LEDGER = [
+    { time: NOW - 5_000, hash: '0x' + 'aa'.repeat(32), delta: { type: 'deposit', usdc: '100.0' } },
+    { time: NOW - 2_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '1.0', token: 'USDC' } },
+    { time: NOW - 1_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '0.25', token: 'USDC' } },
+  ];
+
+  it("the venue's earned total per fee asset is builderRewards, and what is left is unclaimedRewards", async () => {
+    const fake = fakeVenue();
+    fake.info.referral = (body) => (body.user === BUILDER ? CLAIMED : {});
+    const totals = (await venueWith(fake).builderTotals(BUILDER.toUpperCase().replace('0X', '0x'))).value;
+    expect(totals).toEqual({
+      known: true,
+      value: {
+        builder: BUILDER,
+        assets: [
+          { asset: 'PURR', earned: a('12.5'), unclaimed: a('12.5') },
+          { asset: 'USDC', earned: a('3'), unclaimed: a('1.75') },
+        ],
+      },
+    });
+  });
+
+  it('the live answer of an address with builder rewards alone reads exactly', async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => BUILDER_ALONE;
+    expect((await venueWith(fake).builderTotals(BUILDER)).value).toEqual({
+      known: true,
+      value: { builder: BUILDER, assets: [{ asset: 'USDC', earned: a('11.28104499'), unclaimed: a('11.28104499') }] },
+    });
+  });
+
+  it('an address with no rewards yet reads known and empty, never not known', async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => ({ ...BUILDER_ALONE, tokenToState: [] });
+    expect((await venueWith(fake).builderTotals(BUILDER)).value).toEqual({ known: true, value: { builder: BUILDER, assets: [] } });
+  });
+
+  it("referral rewards mixed in: the builder's own unclaimed figure is not known, and no claim is collected as ours", async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => WITH_REFERRALS;
+    fake.info.userNonFundingLedgerUpdates = () => LEDGER;
+    const venue = venueWith(fake);
+    expect((await venue.builderTotals(BUILDER)).value).toEqual({ known: false });
+    await refusedWith(venue.builderClaims(BUILDER), 'not_offered');
+  });
+
+  it("each rewardsClaim is one claim, oldest first, its id the entry's hash and its place among the same hash", async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => CLAIMED;
+    fake.info.userNonFundingLedgerUpdates = (body) => {
+      expect(body).toMatchObject({ user: BUILDER, startTime: 0 });
+      return LEDGER;
+    };
+    const hash = '0x' + 'bb'.repeat(32);
+    expect((await venueWith(fake).builderClaims(BUILDER)).value).toEqual([
+      { claimId: hash, builder: BUILDER, asset: 'USDC', amount: a('1'), claimedAt: new Date(NOW - 2_000) },
+      { claimId: `${hash}/1`, builder: BUILDER, asset: 'USDC', amount: a('0.25'), claimedAt: new Date(NOW - 1_000) },
+    ]);
+  });
+
+  it('a reward in a token spotMeta does not list fails loudly, never as zero', async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => ({ tokenToState: [[999, { unclaimedRewards: '1', claimedRewards: '0', builderRewards: '1' }]] });
+    await expect(venueWith(fake).builderTotals(BUILDER)).rejects.toThrow(/referral token 999 is not in spotMeta/);
   });
 });
