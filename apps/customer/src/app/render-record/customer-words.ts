@@ -15,7 +15,7 @@ const NAMED_BY_STEPS: Record<string, string> = {
   'risk.incident_feed_unset': 'J-home-ia-12 #6: a feed that cannot be read says so "with code"',
 };
 /** The look gate's TEST account's own UID, shown whole on Account (J-identity-10 #1: "The UID in mono type with a Copy button"). */
-const OWN_UID = { value: '00000000-0000-4000-8000-000000000001', rooms: new Set(['/uc', '/uc/account']) };
+const OWN_UID = { value: '00000000-0000-4000-8000-000000000001', rooms: new Set(['/uc', '/account', '/uc/account']) };
 
 /** The text a person sees: drawings, styles, screen-reader-only text, a closed disclosure's body and every tag and attribute removed. */
 export function visibleText(html: string): string {
