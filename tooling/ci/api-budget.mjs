@@ -39,7 +39,8 @@ export function budgetLine(resetSec) {
 /** A fetch answer that is GitHub's primary rate limit: 403 or 429 with no calls remaining. */
 export function isBudgetResponse(res) {
   if (!res || (res.status !== 403 && res.status !== 429)) return false;
-  return String(res.headers?.get?.('x-ratelimit-remaining') ?? '') === '0';
+  // A secondary limit may also read 0 but names its own wait in retry-after: it stays a refusal (AGENTS.md).
+  return String(res.headers?.get?.('x-ratelimit-remaining') ?? '') === '0' && !res.headers?.get?.('retry-after');
 }
 
 /** `gh`'s (or any) text that names the primary rate limit, never a secondary limit. */
