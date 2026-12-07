@@ -202,8 +202,6 @@ test(`${J} #1 opens the order-type menu: only the types this market, region and 
   try {
     await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
     await approveLead(who, `TEST ${J} #1 lead ${Date.now()}`, founders);
-    // This desk is today's custodial one, which a door-on deployment never opens: the door goes off once applied.
-    await restartService('trade', { LOCAL_STACK_USER_VENUE: 'off' });
     await page.goto('/trade/spot/BTC-USDT?lead=1');
     const leadSwitch = page.getByRole('switch', { name: 'Lead trade', exact: true });
     await expect(leadSwitch).toBeVisible({ timeout: 20_000 });
