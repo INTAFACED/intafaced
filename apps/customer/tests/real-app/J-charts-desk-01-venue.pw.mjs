@@ -697,9 +697,7 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
   // part, kept with the account's desk settings: the room's "Red up, green down" is each part's up and down swapped. The
   // price source is the desk chart's panel menu (Price from last trade, best bid or mark price, desk-price-source.ts).
   // The desk reads the venue door only for a signed-in person, so this file's account signs in. What is drawn is read
-  // back from the drawing library's own chart (chart-drawn.mjs). Two desks, a reload and three settings round trips take
-  // more than the default 90 s on CI.
-  test.setTimeout(240_000);
+  // back from the drawing library's own chart (chart-drawn.mjs).
   await spyOnCharts(page);
   await signIn(page, run.read().account);
   const focus = async (path, symbol) => {
@@ -783,24 +781,20 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
   expect(market.kind).toBe('perpetual');
   expect(market.mark.known).toBe(true);
   const note = () => desk.getByTestId('perps-chart-source-note');
-  // The panel menu is drawn again while a freshly opened desk settles (in CI, on the spot desk, its items were detached
-  // under the click until the step ran out of time), so each pick opens the menu and presses the item again until the
-  // press lands.
+  // A pick or Escape closes the panel menu, which leaves the page only once it has faded out: each one waits for that,
+  // so the next press opens a fresh menu, never the closing one's item (in CI it pressed the closing menu's Mark).
   const item = (source) => page.getByTestId(`perps-chart-source-${source}`);
-  const openMenu = async () => {
-    if (!(await item('last').isVisible())) await desk.getByRole('button', { name: 'Panel menu', exact: true }).click({ timeout: 5_000 });
+  const closed = () => expect(item('last')).toHaveCount(0);
+  const pickSource = async (source) => {
+    await desk.getByRole('button', { name: 'Panel menu', exact: true }).click();
+    await item(source).click();
+    await closed();
   };
-  const pickSource = (source) =>
-    expect(async () => {
-      await openMenu();
-      await item(source).click({ timeout: 5_000 });
-    }).toPass({ timeout: 45_000 });
   const sourceChecked = async (source) => {
-    await expect(async () => {
-      await openMenu();
-      await expect(item(source)).toHaveAttribute('aria-checked', 'true', { timeout: 5_000 });
-    }).toPass({ timeout: 45_000 });
+    await desk.getByRole('button', { name: 'Panel menu', exact: true }).click();
+    await expect(item(source)).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Escape');
+    await closed();
   };
   await pickSource('bid');
   await expect(note()).toContainText('Best bid is unavailable here');
