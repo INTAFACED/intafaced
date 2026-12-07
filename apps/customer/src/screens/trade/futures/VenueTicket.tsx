@@ -1,4 +1,5 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
+import { leverageFieldId } from './leverage-field';
 import { useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ticketTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
@@ -1301,6 +1302,14 @@ export function Ticket({
       {problem && !feeCame ? (
         <Refusal code={problemCode} review={reviews}>
           {problem}
+          {problemCode === LEVERAGE_NOT_SET ? (
+            <>
+              {' '}
+              <Button tone="quiet" size="sm" data-testid="venue-go-to-leverage" onClick={() => goToLeverage(market.symbol)}>
+                {t('Go to leverage')}
+              </Button>
+            </>
+          ) : null}
         </Refusal>
       ) : null}
       {offer ? (
@@ -1821,6 +1830,17 @@ function commitBreakdown(p: VenuePreview, opens?: OpeningOrder): CommitBreakdown
 
 export function totalToCommit(p: VenuePreview, opens?: OpeningOrder): string | null {
   return commitBreakdown(p, opens)?.total ?? null;
+}
+
+/** The venue's refusal of a perp order on a market with no leverage set for the account. */
+const LEVERAGE_NOT_SET = 'trade.venue.leverage_not_set';
+
+/** Brings the margin step's leverage box into view and puts the cursor in it (issue 14400). */
+function goToLeverage(symbol: string) {
+  const box = document.getElementById(leverageFieldId(symbol));
+  if (!box) return;
+  box.scrollIntoView({ block: 'center' });
+  box.focus();
 }
 
 /** Why the order was refused. `review` counts the presses of Review, so each refusal comes into view in the docked ticket. */

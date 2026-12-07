@@ -1,4 +1,5 @@
 import { ActionLimitWarning } from '../../../features/trade';
+import { leverageFieldId } from './leverage-field';
 import { useMemo, useRef, useState } from 'react';
 import { DeskTemplate, Skeleton } from '@intafaced/ui/lit/templates';
 import { useVenueMarketStates, useVenueTickers, type VenueMarketStates } from '../../../data';
@@ -542,6 +543,7 @@ export function MarginStep({
             : ''}
       </p>
       <Field
+        id={leverageFieldId(market.symbol)}
         label={t('Leverage x')}
         aria-label={t('Leverage x')}
         inputMode="numeric"
