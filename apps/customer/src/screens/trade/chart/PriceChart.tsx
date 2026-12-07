@@ -284,6 +284,7 @@ export function PriceChart({
     let closed = false;
     let api: ChartApiLike | null = null;
     let onMove: ((param: CrosshairParam) => void) | null = null;
+    let onRange: ((range: { from: number; to: number } | null) => void) | null = null;
     void import('../../../features/trade/vendor/lightweight-charts.standalone.production.js').then(() => {
       const lib = engineOf();
       if (closed || !host.current || !lib) return;
@@ -335,12 +336,26 @@ export function PriceChart({
       panes[1]?.setStretchFactor(1);
       onMove = (param) => setHover(param.time ?? null);
       api.subscribeCrosshairMove(onMove);
+      // The bars in view, as logical bar indexes (0 is the first candle), written on the host as the Charts room's chart
+      // does, so a pan, a zoom or an interval switch keeping the right edge can be read back. Written, not rendered, so a
+      // pan doesn't re-render the chart each frame; no range, no attribute.
+      onRange = (range) => {
+        for (const [name, value] of [
+          ['data-view-from', range?.from],
+          ['data-view-to', range?.to],
+        ] as const) {
+          if (value === undefined) host.current?.removeAttribute(name);
+          else host.current?.setAttribute(name, String(value));
+        }
+      };
+      api.timeScale().subscribeVisibleLogicalRangeChange(onRange);
       setReady((n) => n + 1);
     });
     return () => {
       closed = true;
       handHost.current?.(null);
       if (api && onMove) api.unsubscribeCrosshairMove(onMove);
+      if (api && onRange) api.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       if (api) removeAfterItsPartsLetGo(api);
       chart.current = null;
       engine.current = null;

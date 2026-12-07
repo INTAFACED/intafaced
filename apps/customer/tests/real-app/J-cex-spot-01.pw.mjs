@@ -136,6 +136,8 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
         await expect(rows).toHaveCount(0, { timeout: 1_000 });
         continue;
       }
+      // The best level is drawn on screen, not only present in the page.
+      await expect(row(rows)).toBeVisible({ timeout: 1_000 });
       await expect
         .poll(async () => shownUnits(await row(rows).getByTestId('perps-book-price').innerText()), {
           message: `best ${side} price`,

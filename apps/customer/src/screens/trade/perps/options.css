@@ -354,3 +354,40 @@
 .pdo .chain-head .chain-cell:nth-child(n + 3) {
   text-align: end;
 }
+
+/* The chain's switches as the reference draws them (issue 13829): each choice a round button the size of the browser's
+   own (13), hidden under the words that are pressed, unchanged by the pointer or by being chosen; the words draw the
+   switch, and ring when their button has the keyboard. */
+.pd .pdo-switch {
+  position: relative;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  cursor: pointer;
+}
+.pd .pdo-switch:has(> input:focus-visible) {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: -2px;
+}
+.pd .pdo-switch > input[type='radio'][name] {
+  position: absolute;
+  inline-size: 0.9286rem;
+  block-size: 0.9286rem;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin: 0;
+  border: 0 solid transparent;
+  border-radius: 50%;
+  background: none;
+  color: var(--lit-text-1);
+  font-weight: 400;
+  outline: none;
+  clip-path: inset(50%);
+  transition: none;
+  pointer-events: none;
+}
+.pd .pdo-switch > input[type='radio'][name]::before {
+  content: none;
+}

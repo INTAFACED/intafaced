@@ -949,6 +949,19 @@
   border-block-end: 0;
   box-shadow: inset 0 -1px 0 var(--lit-line);
 }
+/* The handle is drawn at the reference's size, the 4 the head's padding leaves (issue 13829), its title standing out of
+   it; where it takes the pointer is the whole head's height across its width (36 here, a phone's 44), never less than the
+   kit's least target. */
+.pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head > .lt-dialog-move {
+  position: relative;
+  min-block-size: 0.2858rem; /* 4 whole pixels: 0.2857rem lands on 3.98 once laid out */
+}
+.pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head > .lt-dialog-move::before {
+  content: '';
+  position: absolute;
+  inset-block: -1.1429rem;
+  inset-inline: 0;
+}
 /* The close key: the kit's "×" word kept for the reader, a 16px cross drawn in its place. */
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button {
   display: inline-flex;

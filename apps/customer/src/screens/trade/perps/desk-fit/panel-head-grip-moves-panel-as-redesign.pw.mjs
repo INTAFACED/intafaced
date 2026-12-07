@@ -19,6 +19,12 @@ test("desk at 1710x985: every panel head has the redesign's draggable handle, an
   for (let i = 0; i < n; i++) {
     const grip = grips.nth(i);
     if (!(await grip.isVisible())) continue;
+    // A panel below the window (Trade's order ticket, issue 13830) is the last column's second window, never drawn on the
+    // first screen: a point there finds nothing to press, so its keys are read once the column rests on it.
+    if (!(await grip.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight))) {
+      await grip.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      await expect.poll(() => grip.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight + 0.5)).toBe(true);
+    }
     await expect(grip).toHaveAttribute('role', 'button');
     await expect(grip).toHaveAttribute('aria-roledescription', 'draggable');
     await expect(grip).toHaveAccessibleName(/^Move the .+ panel$/);

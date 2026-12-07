@@ -35,6 +35,11 @@ test('desk at 1710x985: the link square is a 44 by 43 key opening the groups to 
   await expect(key).toHaveCount(1);
   expect(await measure(key)).toEqual({ width: 44, height: 43, corners: '0px', motion: 'still' });
 
+  // Trade's ticket waits below the window (issue 13830): the column is scrolled to it and rests on it whole
+  // (restWhole in frame/DeskGrid.tsx) before the pointer comes, so the key is not carried away from under it (issue 14032).
+  await key.scrollIntoViewIfNeeded();
+  await expect.poll(async () => (await ticket.boundingBox()).y).toBeLessThan(985 / 2);
+
   // Under the pointer and while pressed, only the fill changes.
   await page.mouse.move(1, 1);
   const rest = await look(key);

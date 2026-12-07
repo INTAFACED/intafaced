@@ -8,6 +8,7 @@ import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { venueOrderLabelsRouter } from './order-labels-router.js';
 import { entryExitsRouter } from './entry-exits-router.js';
+import { tradeJournalRouter } from './trade-journal-router.js';
 
 const SECRET = 'a-venue-trade-clear-test-edge-secret';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -93,5 +94,33 @@ describe('the venue records admit the trading checks’ clear, as the REST door 
     ).rejects.toMatchObject({
       code: 'FORBIDDEN',
     });
+  });
+});
+
+/**
+ * The journal, and the desk's Closed trades panel that reads it, read the person's own venue account as the
+ * labels do. With no journal wired the handler answers `trade.journal_unavailable`, so reaching it means the gate let
+ * the person through; the gate's refusal is `denied.kyc_required`.
+ */
+describe('the trade journal admits the trading checks’ clear, as the REST door does', () => {
+  const since = '2026-11-01T00:00:00.000Z';
+  const reached = { code: 'SERVICE_UNAVAILABLE', cause: { code: 'trade.journal_unavailable' } };
+  const refused = { code: 'FORBIDDEN', cause: { code: 'denied.kyc_required' } };
+
+  it('reads the closed trades and a replay of a person cleared for trading alone', async () => {
+    const journal = tradeJournalRouter(null).createCaller(as({ tier: 'none', trd: true }));
+    await expect(journal.closedTrades({ owner: OWNER, since, limit: 50 })).rejects.toMatchObject(reached);
+    await expect(journal.replay({ owner: OWNER, since, tradeId: 'fill-1' })).rejects.toMatchObject(reached);
+  });
+
+  it('still refuses a person neither verified nor cleared, with the verification code', async () => {
+    const journal = tradeJournalRouter(null).createCaller(as({ tier: 'none' }));
+    await expect(journal.closedTrades({ owner: OWNER, since, limit: 50 })).rejects.toMatchObject(refused);
+    await expect(journal.replay({ owner: OWNER, since, tradeId: 'fill-1' })).rejects.toMatchObject(refused);
+  });
+
+  it('still refuses a cleared person where the trade rule asks more than basic', async () => {
+    const journal = tradeJournalRouter(null).createCaller(as({ tier: 'none', trd: true }, 'GB'));
+    await expect(journal.closedTrades({ owner: OWNER, since, limit: 50 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });
