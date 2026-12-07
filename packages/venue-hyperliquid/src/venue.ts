@@ -103,6 +103,11 @@ function isApproveAgentTypedData(typed: unknown): typed is UserSignedTypedData {
   );
 }
 
+/**
+ * The longest agent name the venue takes, its ` valid_until <ms>` aside: "Extra agent name must be between 1 and 16
+ * characters long", in the venue's own words.
+ */
+export const AGENT_NAME_MAX_LENGTH = 16;
 /** The expiry the venue reads off the end of an agent's name. */
 const EXPIRY_IN_NAME = / valid_until \d+$/;
 /** How long a revoke's keyless stand-in holds a named agent's slot before the venue prunes it. */
@@ -1042,6 +1047,13 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         if (name.trim() === '') throw refusal(venueId, 'venue_rejected', 'an agent needs a name, so it can be listed and replaced');
         // The venue reads an expiry out of the name, so a name never carries one of its own.
         if (EXPIRY_IN_NAME.test(name)) throw refusal(venueId, 'venue_rejected', 'an agent name cannot end in "valid_until <ms>"');
+        // Refused before the wallet signs: the venue would refuse it only after.
+        if (name.length > AGENT_NAME_MAX_LENGTH)
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            `an agent name is at most ${AGENT_NAME_MAX_LENGTH} characters on this venue: "${name}" has ${name.length}`,
+          );
         let wireName = name;
         if (intent.validUntil !== null) {
           // The venue takes an expiry only in the name: `<name> valid_until <ms>`, at most 180 days ahead

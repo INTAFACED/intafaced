@@ -3,6 +3,9 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
+// Issue 14336: the desk-parity judge (the reference's own pages) reads the gallery's cards with no padding across and square
+// corners (a refused card keeps 2), the chooser's cards with none across and corners 4, Add new 16 tall (its press area
+// still 24) with only its words changing under the pointer and while pressed, and the indicators' rows 40 tall at 14/400.
 // Issue 13015: the settings menu, the settings and shortcuts dialogs, the panel gallery, the new-layout chooser, the
 // alerts and the chart's indicators and interval menus measure as the redesign's screens (S04-S12, C18, C21; px at the
 // redesign's 1710x985, the same at 1440), and nothing in them is cut, on a computer or a phone.
@@ -14,7 +17,8 @@ for (const [width, height] of [
     page,
   }) => {
     await openDesk(page, width, height);
-    // S09: 4 under Add panel, their start edges lined up; cards radius 2, padding 16, titles 13/700.
+    // S09: 4 under Add panel, their start edges lined up; cards square with no padding across (a refused one radius 2),
+    // their words still 16 in from the edge; titles 13/700.
     const add = page.getByTestId('perps-panel-add');
     await add.click();
     const gallery = page.getByTestId('perps-gallery');
@@ -22,12 +26,19 @@ for (const [width, height] of [
     const [addBox, galleryBox] = [await boxOf(add), await boxOf(gallery)];
     expect(galleryBox.top - addBox.bottom).toBeCloseTo(4, 0);
     expect(galleryBox.left).toBeCloseTo(addBox.left, 0);
-    const card = gallery.locator('.lo-widget-card').first();
-    expect(await sized(card, 'border-top-left-radius', 'padding-top', 'padding-left')).toEqual({
-      'border-top-left-radius': '2px',
-      'padding-top': '16px',
-      'padding-left': '16px',
+    const card = gallery.locator('.lo-widget-card:enabled').first();
+    expect(await sized(card, 'border-top-left-radius', 'padding-left', 'padding-right')).toEqual({
+      'border-top-left-radius': '0px',
+      'padding-left': '0px',
+      'padding-right': '0px',
     });
+    const refused = gallery.locator('.lo-widget-card:disabled').first();
+    expect(await sized(refused, 'border-top-left-radius', 'padding-left', 'padding-right')).toEqual({
+      'border-top-left-radius': '2px',
+      'padding-left': '0px',
+      'padding-right': '0px',
+    });
+    expect((await boxOf(card.locator('.lo-widget-title'))).left - (await boxOf(card)).left).toBeCloseTo(17, 0);
     expect(await sized(card.locator('.lo-widget-title'), 'font-size', 'font-weight')).toEqual({
       'font-size': '13px',
       'font-weight': '700',
@@ -44,7 +55,13 @@ for (const [width, height] of [
     const presetsBox = await boxOf(presets);
     expect(presetsBox.width).toBeCloseTo(332, 0);
     expect(presetsBox.top - (await boxOf(plus)).bottom).toBeCloseTo(4, 0);
-    expect(await sized(presets.locator('.lo-preset-card').first(), 'border-top-left-radius')).toEqual({ 'border-top-left-radius': '2px' });
+    const preset = presets.locator('.lo-preset-card').first();
+    expect(await sized(preset, 'border-top-left-radius', 'padding-left', 'padding-right')).toEqual({
+      'border-top-left-radius': '4px',
+      'padding-left': '0px',
+      'padding-right': '0px',
+    });
+    expect((await boxOf(preset.locator('.lo-preset-title'))).left - (await boxOf(preset)).left).toBeCloseTo(17, 0);
     expect(await cutIn(presets)).toEqual([]);
     await plus.click();
 
@@ -61,7 +78,33 @@ for (const [width, height] of [
       'font-weight': '700',
     });
     expect((await sized(alerts, 'border-top-color'))['border-top-color']).toBe('rgba(0, 0, 0, 0)');
-    await page.getByTestId('perps-alerts-new').click();
+    // Add new: 16 tall; under the pointer and while pressed its words change colour and no layer goes over it.
+    const addNew = page.getByTestId('perps-alerts-new');
+    expect((await boxOf(addNew)).height).toBeCloseTo(16, 0);
+    // Drawn 16 tall, it still takes a press anywhere in the 24px target the kit gives every button (WCAG 2.5.8).
+    const newBox = await boxOf(addNew);
+    for (const y of [newBox.top - 3.5, newBox.bottom + 3.5]) {
+      expect(
+        await page.evaluate(
+          ([x, at]) => document.elementFromPoint(x, at)?.closest('[data-testid="perps-alerts-new"]') != null,
+          [newBox.left + newBox.width / 2, y],
+        ),
+      ).toBe(true);
+    }
+    const resting = await sized(addNew, 'color', 'background-image');
+    await addNew.hover();
+    const over = await sized(addNew, 'color', 'background-image');
+    expect(over['background-image']).toBe('none');
+    expect(over.color).not.toBe(resting.color);
+    await page.mouse.down();
+    const held = await sized(addNew, 'color', 'background-image');
+    await page.mouse.up();
+    expect(held['background-image']).toBe('none');
+    expect(held.color).not.toBe(resting.color);
+    await expect(page.getByTestId('perps-alert-dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('perps-alert-dialog')).toHaveCount(0);
+    await addNew.click();
     const modal = page.getByTestId('perps-alert-dialog');
     await expect(modal).toBeVisible();
     const modalBox = await boxOf(modal);
@@ -81,7 +124,7 @@ for (const [width, height] of [
     await page.getByTestId('perps-alerts-bell').click();
     await expect(alerts).toHaveCount(0);
 
-    // C18: the indicators 352 by 400, a 47 head, its title 13/700, its rows at 13/400.
+    // C18: the indicators 352 by 400, a 47 head, its title 13/700, its rows 40 tall at 14/400.
     const chart = page.getByTestId('perps-chart').first();
     await chart.getByTestId('perps-chart-studies').click();
     const studies = page.getByTestId('perps-fly-studies');
@@ -93,10 +136,10 @@ for (const [width, height] of [
       'font-size': '13px',
       'font-weight': '700',
     });
-    expect(await sized(studies.locator('.lo-fly-row').first(), 'font-size', 'font-weight')).toEqual({
-      'font-size': '13px',
-      'font-weight': '400',
-    });
+    for (const row of [studies.locator('.lo-fly-row').first(), studies.locator('[data-action="add-indicator"]')]) {
+      expect(await sized(row, 'font-size', 'font-weight')).toEqual({ 'font-size': '14px', 'font-weight': '400' });
+      expect((await boxOf(row)).height).toBeCloseTo(40, 0);
+    }
     expect(await cutIn(studies)).toEqual([]);
     await page.keyboard.press('Escape');
 
