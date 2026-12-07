@@ -55,8 +55,6 @@ use crate::transfers::moves::{custody_mismatch, resolve_for_debit};
 use pinned_post::{PinnedPost, PinnedTransport, Transport};
 use url_guard::{Resolver, assert_public_webhook_url, resolve_public_addresses, system_resolver};
 
-/// `API_ACCOUNT_TYPES`.
-pub const ACCOUNT_TYPES: [&str; 3] = ["standard", "savings", "joint"];
 /// The partner's answers that mean the payment was not made and never will be under this key (`DEFINITE_REFUSALS`).
 const DEFINITE_REFUSALS: [&str; 5] = [
     "rail.bank",

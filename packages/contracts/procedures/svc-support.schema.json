@@ -10172,7 +10172,11 @@
         "caller": "scope",
         "scope": "support:ops"
       },
-      "refusals": {},
+      "refusals": {
+        "action_approval.missing": "PRECONDITION_FAILED",
+        "action_approval.consume_failed": "PRECONDITION_FAILED",
+        "action_approval.identity_unwired": "PRECONDITION_FAILED"
+      },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -10224,6 +10228,28 @@
           "reason": {
             "type": "string",
             "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+          },
+          "approvalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["expectedRevision", "reason"],
@@ -10334,7 +10360,9 @@
           "input": {
             "maxCount": 5,
             "expectedRevision": 0,
-            "reason": "Five files a request."
+            "reason": "Five files a request.",
+            "approvalId": "apr-1",
+            "operationId": "op-1"
           }
         },
         {
@@ -10342,7 +10370,9 @@
           "input": {
             "allowedTypes": ["image/png", "application/pdf"],
             "expectedRevision": 3,
-            "reason": "Pictures and PDFs."
+            "reason": "Pictures and PDFs.",
+            "approvalId": "apr-2",
+            "operationId": "op-2"
           }
         },
         {
@@ -10391,7 +10421,11 @@
         "caller": "scope",
         "scope": "support:ops"
       },
-      "refusals": {},
+      "refusals": {
+        "action_approval.missing": "PRECONDITION_FAILED",
+        "action_approval.consume_failed": "PRECONDITION_FAILED",
+        "action_approval.identity_unwired": "PRECONDITION_FAILED"
+      },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -10413,6 +10447,28 @@
           "reason": {
             "type": "string",
             "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+          },
+          "approvalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["expectedRevision", "reason"],
@@ -10492,7 +10548,9 @@
           "input": {
             "chatHours": "Mon to Fri, 09:00 to 17:00 UTC",
             "expectedRevision": 0,
-            "reason": "Chat opens."
+            "reason": "Chat opens.",
+            "approvalId": "apr-1",
+            "operationId": "op-1"
           }
         },
         {
@@ -10500,7 +10558,9 @@
           "input": {
             "email": null,
             "expectedRevision": 2,
-            "reason": "The address is retired."
+            "reason": "The address is retired.",
+            "approvalId": "apr-2",
+            "operationId": "op-2"
           }
         },
         {
@@ -12018,7 +12078,7 @@
                                 },
                                 "preset": {
                                   "type": "string",
-                                  "enum": ["classic", "advanced"]
+                                  "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts", "scanner", "pnl", "options"]
                                 },
                                 "panels": {
                                   "minItems": 1,

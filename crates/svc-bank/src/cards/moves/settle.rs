@@ -29,7 +29,6 @@ pub struct PartnerCapture {
 
 /// `CaptureResult`.
 pub struct Captured {
-    pub authorization_id: String,
     pub captured: Amount,
     pub returned: Amount,
     pub capture_ledger_tx_id: Option<String>,
@@ -362,7 +361,6 @@ pub fn capture(
     let round_up = cashback::apply_round_up(m, &card, &authorization, funding, false);
     close_when_used_up(m, &card)?;
     Ok(Captured {
-        authorization_id: authorization.id.clone(),
         captured: funding,
         returned: remainder,
         capture_ledger_tx_id: Some(capture_tx),

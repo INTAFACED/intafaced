@@ -4,6 +4,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { api, fromUnits, journeyState, restartService, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
+import { connectWhenAsked } from './dex.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
 import {
@@ -66,7 +67,11 @@ const state = () => venueRunState(run, J);
 const positionsOf = async (owner) => (await venueRecord(owner, '/positions')).value;
 const openOrdersOf = async (owner) => (await venueRecord(owner, '/open-orders')).value;
 const historyOf = async (owner) => (await venueRecord(owner, '/order-history')).value.map((r) => r.order);
-const switches = async (body) => expect((await testVenue('/test/account-switches', { owner: state().owner, ...body })).status).toBe(200);
+const switches = async (body) => {
+  const res = await testVenue('/test/account-switches', { owner: state().owner, ...body });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return res.body;
+};
 const marketOf = async (symbol) => {
   const m = (await testVenue('/markets', {})).body.value.find((x) => x.symbol === symbol);
   expect(m?.mark?.known, `${symbol}'s mark, as the venue publishes it`).toBe(true);
@@ -347,20 +352,114 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
   test.setTimeout(300_000);
   if ((await positionsOf(state().owner)).length === 0) await holdEverything();
   const { owner, flatten, button } = await desk(page);
-  await hold(page, button, started(flatten));
-  await settled(flatten);
+  const startPositions = await positionsOf(owner);
+  const startOrders = await openOrdersOf(owner);
+  expect(startPositions).toHaveLength(LEGS.length);
+  expect(startOrders.filter((o) => RESTING.includes(o.symbol))).toHaveLength(RESTING.length);
+  const totalLegs = startPositions.length + startOrders.length;
+
+  // Watch the leg submits and the venue read-back requests after the last leg's submit finishes.
+  let submits = 0;
+  let allSubmitsDone = false;
+  let settlePosReq = null;
+  let settleOrdReq = null;
+  const readResponseStarted = new Set();
+  const readResponses = new Map();
+  page.on('request', (req) => {
+    if (!allSubmitsDone || req.method() !== 'GET') return;
+    const p = new URL(req.url()).pathname;
+    if (p === '/api/v1/venue/positions' && !settlePosReq) settlePosReq = req;
+    if (p === '/api/v1/venue/orders/open' && !settleOrdReq) settleOrdReq = req;
+  });
+  page.on('response', (r) => {
+    const p = new URL(r.url()).pathname;
+    if (r.request().method() === 'POST' && p === '/api/v1/venue/submit') {
+      submits += 1;
+      if (submits === totalLegs) allSubmitsDone = true;
+      return;
+    }
+    if (r.request().method() === 'GET' && (p === '/api/v1/venue/positions' || p === '/api/v1/venue/orders/open')) {
+      const req = r.request();
+      readResponseStarted.add(req);
+      void r
+        .json()
+        .catch(() => null)
+        .then((body) => {
+          readResponses.set(req, { status: r.status(), asOf: body?.asOf ?? null, value: body?.value ?? null });
+        });
+    }
+  });
+
+  // Hold the venue's account read-back (/positions and /open-orders) before the final leg finishes, so every leg can
+  // reach done while the read-back is still in flight at the venue.
+  await switches({ submitDelayMs: 1000 });
+  let releasedAt = 0;
+  try {
+    await hold(page, button, started(flatten));
+    const doneLegs = flatten.locator('[data-testid="venue-flatten-legs"] li[data-state="done"]');
+    await expect(doneLegs).toHaveCount(totalLegs - 1, { timeout: 30_000 });
+    await switches({ holdAccountReads: true });
+    await expect(doneLegs).toHaveCount(totalLegs, { timeout: 20_000 });
+    await expect.poll(() => submits, { timeout: 10_000 }).toBe(totalLegs);
+
+    // Every leg is done, while the venue read-back is held: "All clear" must not show yet.
+    await expect(flatten.getByTestId('venue-flatten-verdict')).toHaveCount(0);
+    await expect(flatten).not.toContainText('All clear');
+    await expect.poll(() => Boolean(settlePosReq && settleOrdReq), { timeout: 10_000 }).toBe(true);
+    await expect
+      .poll(
+        async () => {
+          const held = (await switches({})).heldReads;
+          return held.positions >= 1 && held.openOrders >= 1;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true);
+    // Let React flush any render triggered by the last leg finishing; the verdict still waits for the held read-back.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    expect(readResponseStarted.has(settlePosReq), 'the read-back /positions is still held at the venue').toBe(false);
+    expect(readResponseStarted.has(settleOrdReq), 'the read-back /open-orders is still held at the venue').toBe(false);
+    await expect(flatten.getByTestId('venue-flatten-verdict')).toHaveCount(0);
+    await expect(flatten).not.toContainText('All clear');
+    await expect(button).toHaveText('Flattening…');
+
+    // Release the held venue read-back: now "All clear" appears with the read-back's own timestamp.
+    releasedAt = Date.now();
+    await switches({ holdAccountReads: false, submitDelayMs: 0 });
+    await settled(flatten);
+  } finally {
+    await switches({ holdAccountReads: false, submitDelayMs: 0 });
+  }
+
+  await expect.poll(() => readResponses.has(settlePosReq) && readResponses.has(settleOrdReq), { timeout: 10_000 }).toBe(true);
+  const posRead = readResponses.get(settlePosReq);
+  const ordRead = readResponses.get(settleOrdReq);
+  expect(posRead).toMatchObject({ status: 200, value: [] });
+  expect(ordRead).toMatchObject({ status: 200, value: [] });
+  expect(Number.isNaN(Date.parse(posRead.asOf))).toBe(false);
+  expect(Number.isNaN(Date.parse(ordRead.asOf))).toBe(false);
+  expect(Date.parse(posRead.asOf)).toBeGreaterThanOrEqual(releasedAt);
+  expect(Date.parse(ordRead.asOf)).toBeGreaterThanOrEqual(releasedAt);
+  const expectedReadAt = Date.parse(posRead.asOf) >= Date.parse(ordRead.asOf) ? posRead.asOf : ordRead.asOf;
+
   const verdict = flatten.getByTestId('venue-flatten-verdict');
   await expect(verdict).toHaveAttribute('data-verdict', 'clear');
   await expect(verdict).toContainText('All clear');
   await expect(verdict).toContainText('reads no open position and no open order');
-  // The time it was read, as the venue stamped its read.
+  // The exact time the venue stamped its read-back is the <time> element's, its words in the trader's own clock.
   const readAt = await verdict.locator('time').getAttribute('datetime');
-  expect(Number.isNaN(Date.parse(readAt))).toBe(false);
-  expect(Math.abs(Date.now() - Date.parse(readAt))).toBeLessThan(120_000);
+  expect(readAt).toBe(expectedReadAt);
+  const ownClock = await page.evaluate((iso) => {
+    const at = new Date(iso);
+    const month = at.toLocaleString('en-GB', { month: 'short' });
+    const year = at.getFullYear() === new Date().getFullYear() ? '' : ` ${at.getFullYear()}`;
+    return `${at.getDate()} ${month}${year}, ${[at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':')}`;
+  }, expectedReadAt);
+  await expect(verdict.locator('time')).toHaveText(ownClock);
   // The venue's own record agrees: nothing open.
   expect(await positionsOf(owner)).toEqual([]);
   expect(await openOrdersOf(owner)).toEqual([]);
-  // The rooms, from the venue: no position, no open order.
+  // The desk's blotter tabs, from the venue: no position, no open order.
   const blotter = page.getByTestId('venue-blotter');
   await expect(blotter.getByTestId('venue-positions')).toContainText('No open position on the venue.', { timeout: 20_000 });
   await blotter
@@ -374,7 +473,34 @@ test(`${J} #3 waits for every leg to finish: "All clear" only after the venue's 
     .or(blotter.getByRole('button', { name: 'Positions', exact: true }))
     .first()
     .click();
+  // Capture the step picture while "All clear" and its read-back time are on screen, before opening the rooms: the verdict
+  // line sits under the legs in the account panel's own scroll, so it is brought into view first.
+  await verdict.scrollIntoViewIfNeeded();
   await stepPicture();
+
+  // The positions room (/trade/positions, now the desk's Positions panel, its All venues tab), read from the venue: empty,
+  // with its venue timestamp and no alert.
+  await page.goto('/trade/futures?open=positions');
+  const posWallet = page.getByTestId('venue-wallet-address');
+  await connectWhenAsked(page, posWallet);
+  await expect(posWallet).toHaveText(owner);
+  const positionsRoom = page.getByTestId('positions-all');
+  await expect(positionsRoom).toContainText('No open positions on any connected venue.', { timeout: 30_000 });
+  await expect(positionsRoom.locator('tbody tr')).toHaveCount(0);
+  await expect(positionsRoom.getByTestId('venue-as-of')).toBeVisible();
+  await expect(positionsRoom.locator('[role="alert"]')).toHaveCount(0);
+
+  // The orders room (/trade/orders, Open orders view), read from the venue: empty, with no alert.
+  await page.goto('/trade/orders');
+  const ordWallet = page.getByTestId('venue-wallet-address');
+  await connectWhenAsked(page, ordWallet);
+  await expect(ordWallet).toHaveText(owner);
+  await page.getByRole('group', { name: 'Show', exact: true }).getByRole('button', { name: 'Open orders', exact: true }).click();
+  await expect(page).toHaveURL(/view=open/);
+  const ordersRoom = page.getByTestId('venue-open-orders');
+  await expect(ordersRoom).toContainText('No open orders on your connected wallet.', { timeout: 30_000 });
+  await expect(ordersRoom.locator('tbody tr')).toHaveCount(0);
+  await expect(ordersRoom.locator('[role="alert"]')).toHaveCount(0);
 });
 
 test(`${J} #4 flattens again with positions open while the venue fails the close of one market (TEST switch): "Not all clear", naming the market still open and the venue's reason; every other leg done; a Retry for that leg alone`, async ({

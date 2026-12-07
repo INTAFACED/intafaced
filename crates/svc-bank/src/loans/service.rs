@@ -1704,8 +1704,6 @@ fn draw_record(d: &Deps<'_>, loan_id: &str) -> Result<(String, String), Refusal>
 /// One accrued day.
 pub struct AccruedDay {
     pub date: String,
-    pub interest: Amount,
-    pub basis: Amount,
     pub already: bool,
 }
 
@@ -1778,8 +1776,6 @@ pub fn accrue(d: &Deps<'_>, loan_id: &str, until: Instant) -> Result<Accrued, Re
             debt += actual;
             out.push(AccruedDay {
                 date: day,
-                interest: actual,
-                basis: debt - actual,
                 already: true,
             });
             continue;
@@ -1788,8 +1784,6 @@ pub fn accrue(d: &Deps<'_>, loan_id: &str, until: Instant) -> Result<Accrued, Re
         charged += interest;
         out.push(AccruedDay {
             date: day,
-            interest,
-            basis: debt - interest,
             already: false,
         });
     }

@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { ADDRESS_BOOK_LABEL_MAX, WALLET_GROUP_NAME_MAX } from '@intafaced/contracts/protocol-address-book';
-import { Button } from '@intafaced/ui/lit';
-import { Checkbox } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox } from '@intafaced/ui/lit';
 import { DataTable, Dialog, EmptyState, Field, Panel } from '../volt/parts';
 import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
@@ -274,18 +273,17 @@ function NewGroupDialog({
         />
         <fieldset>
           <legend>{t('groupMembers')}</legend>
-          <Checkbox
-            label={t('groupThisWallet')}
-            checked={chosen.has(book.owner)}
-            onChange={(event) => toggle(book.owner, event.target.checked)}
-          />
+          <Checkbox checked={chosen.has(book.owner)} onCheckedChange={(checked) => toggle(book.owner, checked)}>
+            {t('groupThisWallet')}
+          </Checkbox>
           {book.contacts.map((contact) => (
             <Checkbox
               key={contact.id}
-              label={contact.label}
               checked={chosen.has(contact.address)}
-              onChange={(event) => toggle(contact.address, event.target.checked)}
-            />
+              onCheckedChange={(checked) => toggle(contact.address, checked)}
+            >
+              {contact.label}
+            </Checkbox>
           ))}
         </fieldset>
         {problem && <p role="alert">{problem}</p>}

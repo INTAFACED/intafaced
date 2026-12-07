@@ -12,6 +12,7 @@ import {
   type LiquidationPositionRow,
   type QuotedMarkSource,
 } from './liquidation-tick.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const gate = vi.hoisted(() => ({ asked: [] as unknown[], refuse: false }));
 
@@ -63,7 +64,7 @@ async function tick() {
     closer: { markLiquidated: async () => undefined },
     attempts: memoryLiquidationAttemptStore(),
     acceptedMarks: memoryAcceptedMarkStore(),
-    ledger: {
+    ledger: tradeLedgerOver({
       async post(req: PostRequest) {
         posts.push(req);
         return { id: `tx-${posts.length}`, idempotencyKey: req.idempotencyKey } as never;
@@ -72,7 +73,7 @@ async function tick() {
         const amount = ref.ownerType === 'house' && ref.ownerId === 'insurance-fund' ? insurance : 0n;
         return { account: ref, accountId: `${ref.ownerType}:${ref.ownerId}`, amount };
       },
-    },
+    }),
     now: () => AT,
     ladder: deepFullCloseLadder(),
   });

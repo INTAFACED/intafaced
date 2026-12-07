@@ -177,6 +177,9 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
 
   function parent(over: Partial<TwapParent> & Pick<TwapParent, 'id' | 'side' | 'status'>): TwapParent {
     const now = new Date('2026-10-18T00:00:00.000Z');
+    // Made a minute ago by the real clock: the algo list shows only the last ALGO_LIST_HISTORY_MONTHS of algos, so a
+    // fixed creation date would drop out of it once the clock moves on.
+    const made = new Date(Date.now() - 60_000);
     return {
       userId: ALICE,
       subAccountId: null,
@@ -187,8 +190,8 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
       durationMs: 60_000,
       sliceIntervalMs: 1_000,
       limitPrice: null,
-      createdAt: now,
-      startedAt: now,
+      createdAt: made,
+      startedAt: made,
       nextDueAt: now,
       projectedEndsAt: new Date(now.getTime() + 60_000),
       scheduleStretchReason: null,

@@ -95,6 +95,80 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     expect(() => w.sim.setTriggerSources('BTC-USDC', ['mark'])).toThrow(/cash spot/);
   });
 
+  it('a TEST control lets cash spot hold stops judged on its last trade (J-cex-spot-08 #1): locked at placement, off the book until a trade crosses, cancel releases', async () => {
+    const w = world();
+    await seedTestVenue(w.sim);
+    const SPOT = 'BTC-USDC';
+    w.sim.deposit(w.account, 'BTC', a('4'), 'chain:spot-stop:btc');
+    w.sim.deposit(w.account, 'USDC', a('200000'), 'chain:spot-stop:usdc');
+    const spot = (over: Partial<PlaceUserOrderIntent>) => order({ symbol: SPOT, reduceOnly: false, builderFee: null, ...over });
+    const stop = (price: bigint) => ({ price, source: 'last' as const, role: 'stop_loss' as const });
+    const balance = async (asset: string) => (await w.sim.balances(w.account)).value.find((b) => b.asset === asset)!;
+    const { bids, asks } = (await w.sim.book(SPOT, 10)).value;
+    const bid = bids[0]!.price;
+    // Off: cash spot takes no trigger order, and a mark is never a spot source.
+    expect((await w.sim.markets(null)).value.find((m) => m.symbol === SPOT)!.triggerSources).toEqual([]);
+    await expect(w.sim.prepare(w.account, { role: 'owner', address: w.account.owner }, spot({ trigger: stop(bid) }))).rejects.toMatchObject(
+      {
+        refusal: { code: 'not_offered' },
+      },
+    );
+    w.sim.setTriggerSources(SPOT, ['last']);
+    expect((await w.sim.markets(null)).value.find((m) => m.symbol === SPOT)!.triggerSources).toEqual(['last']);
+    // A last trade to judge on: the account buys a little at the best ask.
+    expect(await w.run(spot({ side: 'buy', type: 'limit', timeInForce: 'IOC', amount: a('0.01'), price: asks[0]!.price }))).toMatchObject({
+      accepted: true,
+      order: { status: 'filled' },
+    });
+    const last = asks[0]!.price;
+    // A sell stop-limit of 1 BTC, triggering a tick under the best bid, limit at the best bid: the venue locks 1 BTC now.
+    const before = await balance('BTC');
+    const trigger = bids[1]!.price;
+    const placed = await w.run(
+      spot({ type: 'limit', timeInForce: 'GTC', price: bids[2]!.price, trigger: stop(trigger), clientOrderKey: 'order:spot-stop:sell' }),
+    );
+    expect(placed).toMatchObject({ accepted: true, order: { status: 'open', locked: a('1'), lockedAsset: 'BTC', reduceOnly: false } });
+    const held = await byKey(w, 'order:spot-stop:sell');
+    expect(held.trigger).toMatchObject({ price: trigger, source: 'last', state: 'waiting' });
+    expect((await balance('BTC')).locked - before.locked).toBe(a('1'));
+    expect((await balance('BTC')).free).toBe(before.free - a('1'));
+    // Not on the book: the asks are exactly what they were.
+    expect((await w.sim.book(SPOT, 10)).value.asks.some((l) => l.price === bids[2]!.price)).toBe(false);
+    // A buy stop locks its quote the same way; cancelled while waiting, it never fires and its lock returns whole.
+    const usdc = await balance('USDC');
+    const buy = await w.run(
+      spot({
+        side: 'buy',
+        type: 'limit',
+        timeInForce: 'GTC',
+        price: asks[3]!.price,
+        amount: a('0.5'),
+        trigger: stop(asks[2]!.price),
+        clientOrderKey: 'order:spot-stop:buy',
+      }),
+    );
+    expect(buy).toMatchObject({ accepted: true, order: { status: 'open', lockedAsset: 'USDC', trigger: { state: 'waiting' } } });
+    expect((await balance('USDC')).locked - usdc.locked).toBe((await byKey(w, 'order:spot-stop:buy')).locked);
+    expect((await byKey(w, 'order:spot-stop:buy')).locked).toBeGreaterThan(ZERO);
+    expect(await w.run({ kind: 'cancel_order', symbol: SPOT, clientOrderKey: 'order:spot-stop:buy' })).toMatchObject({ accepted: true });
+    expect(await balance('USDC')).toEqual(usdc);
+    // The account sells into the best bid: the last trade is now under the trigger, and the stop fires once on the venue.
+    expect(last).toBeGreaterThan(trigger);
+    expect(
+      await w.run(spot({ type: 'limit', timeInForce: 'IOC', amount: bids[0]!.amount + bids[1]!.amount, price: bids[1]!.price })),
+    ).toMatchObject({ accepted: true, order: { status: 'filled' } });
+    // The fired limit sells its 1 BTC into the next bid, no lower than its limit, and nothing stays locked.
+    expect(await byKey(w, 'order:spot-stop:sell')).toMatchObject({
+      status: 'filled',
+      filled: a('1'),
+      locked: ZERO,
+      trigger: { state: 'triggered' },
+    });
+    expect((await fillsOf(w, 'order:spot-stop:sell')).every((f) => f.price >= bids[2]!.price)).toBe(true);
+    expect((await balance('BTC')).locked).toBe(before.locked);
+    w.sim.setTriggerSources(SPOT, []);
+  });
+
   it('#1 a take profit and a stop loss rest on the venue, waiting and off the book, each with its own venue order id', async () => {
     const w = await long();
     const book = (await w.sim.book(ETH, 10)).value;

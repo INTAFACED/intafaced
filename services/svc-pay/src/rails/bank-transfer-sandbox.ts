@@ -8,6 +8,7 @@ import {
   RAIL_HEALTH_MAX_STALENESS_MS,
   RAIL_MARKED_DOWN,
   RAIL_SANDBOX_ONLY,
+  type CaptureRailStatus,
   type PaymentIntent,
   type RailAdapter,
   type RailCapability,
@@ -61,6 +62,7 @@ interface BankAccount {
   authorized: Amount | null;
   payerNames: readonly (string | null)[];
   captured: boolean;
+  capturedAt?: Date;
 }
 
 export const BANK_TRANSFER_SANDBOX_SECRET_ENV = 'PAY_BANK_TRANSFER_SANDBOX_WEBHOOK_SECRET';
@@ -125,8 +127,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     return { ok: true };
   }
 
-  // ── Test controls ──────────────────────────────────────────────────────────
-
   /** The next rail call fails, once. */
   failNext(code = 'bank.unavailable', reason = 'Simulated bank failure'): void {
     this.forcedFailure = { code, reason };
@@ -157,8 +157,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     this.transfers.set(event.railRef, list);
     return true;
   }
-
-  // ── The interface ──────────────────────────────────────────────────────────
 
   /**
    * Before anything has arrived: `pending`, with the reference the payer quotes. Once the transfers to that reference
@@ -237,8 +235,21 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     const forced = this.takeForcedFailure(ref, account.authorized, account.assetId);
     if (forced) return forced;
     // Idempotent: the transfer was taken once, and asking again answers the same.
+    if (!account.captured) account.capturedAt = this.now();
     account.captured = true;
     return this.result(account, 'captured', account.authorized);
+  }
+
+  async queryCapture(ref: string): Promise<CaptureRailStatus> {
+    const account = this.accounts.get(ref);
+    if (!account || !account.captured || account.authorized === null) return { status: 'not_captured' };
+    return {
+      status: 'captured',
+      railRef: account.ref,
+      amount: account.authorized,
+      assetId: account.assetId,
+      at: account.capturedAt ?? this.now(),
+    };
   }
 
   async refund(ref: string, amount: Amount): Promise<RailResult> {
@@ -289,8 +300,6 @@ export class BankTransferSandboxAdapter implements RailAdapter {
     const timestamp = Math.floor(at.getTime() / 1000).toString();
     return { headers: { 'x-bank-signature': signPayload(this.options.secret, timestamp, body), 'x-bank-timestamp': timestamp }, body };
   }
-
-  // ── internals ──────────────────────────────────────────────────────────────
 
   private transfersIn(ref: string, assetId: string): InboundTransfer[] {
     return (this.transfers.get(ref) ?? []).filter((t) => t.assetId === assetId);

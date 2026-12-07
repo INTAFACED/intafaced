@@ -38,6 +38,8 @@ import { App } from './App';
 import { readFileSync } from 'node:fs';
 
 const sheet = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+// The frame's sheet (the top bars and their brand) and the look's sheet beside it.
+const SHELL = sheet('./shell.css');
 const VOLT = sheet('./volt.css');
 const PUBLIC = sheet('../features/public/public.css');
 const BRAND = sheet('../../../../packages/ui/src/brand/brand.css');
@@ -102,7 +104,9 @@ describe('every top bar carries the mark and the wordmark at every width', () =>
 
   it('no stylesheet hides the brand at any width (a 390 phone included)', () => {
     // The sheets are read as written (a read that came back empty would pass anything).
-    for (const sheet of [VOLT, PUBLIC, BRAND]) expect(sheet).toContain('brand');
+    for (const sheet of [SHELL, PUBLIC, BRAND]) expect(sheet).toContain('brand');
+    expect(VOLT).toContain('lit-');
+    expect(hidingRules(SHELL)).toEqual([]);
     expect(hidingRules(VOLT)).toEqual([]);
     expect(hidingRules(PUBLIC)).toEqual([]);
     expect(hidingRules(BRAND)).toEqual([]);

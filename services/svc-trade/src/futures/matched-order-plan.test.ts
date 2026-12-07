@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
+import { callKey } from './close-calls.js';
 import {
   FUTURES_PRICE_BAND_UNSET,
   SCALE,
@@ -23,7 +25,7 @@ import {
   priceBandAround,
   protectiveLimit,
   reduceFillProfitId,
-  reduceFillRecipes,
+  reduceFillCalls,
   reducingSide,
   SPLIT_MAX_CHILDREN,
   splitPlan,
@@ -281,17 +283,17 @@ describe('matched order plan: reduce-only, the bankruptcy bound and the reduce f
   });
 
   it('the keys hang off the fill intent: loss, release and profit legs, none of them random', () => {
-    const legs = reduceFillRecipes({
+    const legs = reduceFillCalls({
       fillKey: 'm:7:p',
       positionId: 'p',
-      userId: 'u',
+      userId: '11111111-1111-4111-8111-111111111111',
       assetId: 'USDT',
       plan: { fromMargin: A('1'), fromInsurance: 0n, release: A('2') },
     });
-    expect(legs.loss?.idempotencyKey).toBe('futures.loss:fill:m:7:p:loss');
-    expect(legs.release?.idempotencyKey).toBe('futures.margin.release:p:fill:m:7:p:release');
+    expect(legs.loss && callKey(legs.loss)).toBe('futures.loss:fill:m:7:p:loss');
+    expect(legs.release && callKey(legs.release)).toBe('futures.margin.release:p:fill:m:7:p:release');
     expect(reduceFillProfitId('m:7:p')).toBe('fill:m:7:p:profit');
-    const none = reduceFillRecipes({
+    const none = reduceFillCalls({
       fillKey: 'm:8:p',
       positionId: 'p',
       userId: 'u',
@@ -466,10 +468,11 @@ describe('trading fees per fill (migration 0099)', () => {
 
   it('a reducing fill whose share is all fee posts a fee-only release; no fee and no share posts none', () => {
     const base = { fillKey: 'm:9:p', positionId: 'p', userId: '11111111-1111-4111-8111-111111111111', assetId: 'USDT' };
-    const feeOnly = reduceFillRecipes({ ...base, plan: { fromMargin: A('10'), fromInsurance: 0n, release: 0n }, fee: A('0.05') });
-    expect(feeOnly.release?.meta).toMatchObject({ fee: A('0.05').toString() });
-    expect(feeOnly.release?.entries).toHaveLength(2);
-    const none = reduceFillRecipes({ ...base, plan: { fromMargin: A('10'), fromInsurance: 0n, release: 0n }, fee: 0n });
+    const feeOnly = reduceFillCalls({ ...base, plan: { fromMargin: A('10'), fromInsurance: 0n, release: 0n }, fee: A('0.05') });
+    const feeOnlyPost = feeOnly.release && postRecipeRequest(feeOnly.release).request;
+    expect(feeOnlyPost?.meta).toMatchObject({ fee: A('0.05').toString() });
+    expect(feeOnlyPost?.entries).toHaveLength(2);
+    const none = reduceFillCalls({ ...base, plan: { fromMargin: A('10'), fromInsurance: 0n, release: 0n }, fee: 0n });
     expect(none.release).toBeNull();
   });
 });

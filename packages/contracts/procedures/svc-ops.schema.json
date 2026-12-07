@@ -7914,7 +7914,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting"]
+                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting", "margin_use"]
                 }
               },
               {

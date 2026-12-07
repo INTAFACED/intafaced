@@ -218,7 +218,7 @@ describe('Real exposure paths use owner admission (isolated PostgreSQL)', () => 
       min_notional, maker_bps, taker_bps, status, display_name, listed_at) VALUES (${marketId}, ${symbol}, 'BTC', 'USDT', 'futures', '0.01', '0.01', '0.01', '1', 10, 20, 'active', 'BTC perpetual', ${now})`;
     const marks = memoryMarkBook();
     marks.set({ marketId, symbol, price: '100', quality: 'mid', asOfMs: now.getTime() });
-    const positions = new PositionService(db.sql, ledger, {
+    const positions = new PositionService(db.sql, tradeLedgerOver(ledger), {
       emailProof: new StubEmailProof(),
       accountAdmission: controls,
       marks: marks.source(),

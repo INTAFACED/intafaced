@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useResource } from '../../shared/resource';
-import { useStillShown } from '../../shared/still-shown';
+import { useMounted } from '../../shared/outside';
 import { Button } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Details } from './catalogue-parts';
@@ -12,7 +12,7 @@ export function AcademyGrantRecords({ action, titles }: { action: AcademyAction;
   const { userId } = useSession();
   const { t, Copy, requestedLocale } = copy.useCopy();
   const context = action.readContext;
-  const alive = useStillShown();
+  const alive = useMounted(true);
   const current = () => alive.current && action.isCurrent();
   const [seen, setSeen] = useState({ context, reads: 0, limit: 50 });
   const fresh = seen.context !== context;

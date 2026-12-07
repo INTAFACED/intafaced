@@ -3,9 +3,7 @@ import { abs, div, formatAmount, mul, sub, ZERO, type Amount } from '@intafaced/
 /**
  * CROSS-CHECKING — §27's "cross-checked" market data.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * A SINGLE VENUE DISAGREEING WITH EVERY OTHER IS A SIGNAL, NOT A PRICE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Sequence checks catch a book that stopped matching the venue's. They cannot
  * catch a book that matches a venue which is itself wrong — a halted market
@@ -16,9 +14,7 @@ import { abs, div, formatAmount, mul, sub, ZERO, type Amount } from '@intafaced/
  * book at a price that is not the market. The only thing that catches them is
  * the other venues.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * MEDIAN, NOT MEAN
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * The mean is defined by the outlier. One venue quoting ten times the market
  * drags the consensus toward itself, and the check ends up flagging the four
@@ -29,9 +25,7 @@ import { abs, div, formatAmount, mul, sub, ZERO, type Amount } from '@intafaced/
  * both are equidistant from it, and the arithmetic cannot say which one is
  * wrong. It is not that two is a weak check — it is that two is NO check.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT THIS FUNCTION MUST NEVER DO
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * It does not pick a price. It does not repair a book. It does not substitute a
  * healthy venue for a diverged one — §27's honesty rule is that a bad venue is
@@ -41,9 +35,7 @@ import { abs, div, formatAmount, mul, sub, ZERO, type Amount } from '@intafaced/
  * It returns a verdict. The caller excludes, reports, and quotes from what is
  * left — or refuses to quote, which is also a valid outcome.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * MIDS, NOT LAST-TRADED PRICES
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * The comparison is on mid — `(bestBid + bestAsk) / 2`. Deliberately not the
  * last print: a stale last-trade on a thin venue is the single most misleading

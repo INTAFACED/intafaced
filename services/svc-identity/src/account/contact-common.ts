@@ -292,7 +292,7 @@ export async function killPasswordResetProofs(tx: Queryable, userId: string, now
   `;
   await tx`
     UPDATE auth_flows SET status = 'consumed', consumed_at = ${now}
-    WHERE user_id = ${userId} AND kind = 'password_reset' AND consumed_at IS NULL
+    WHERE user_id = ${userId} AND kind IN ('password_reset', 'login_code') AND consumed_at IS NULL
   `;
 }
 

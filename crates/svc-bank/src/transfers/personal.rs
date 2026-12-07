@@ -672,7 +672,13 @@ fn same_transfer(row: &TransferRow, ask: &review::SendAsk<'_>) -> bool {
         && row.request_id.as_deref() == ask.request_id
 }
 
-fn lock_sender(tx: &mut Transaction<'_>, user_id: &str, asset_id: &str) -> Result<(), Refusal> {
+/// One sender's sends in one asset, one at a time, so a limit check and the reservation it allows are never split by
+/// another send (a one-off or a standing-order run).
+pub(crate) fn lock_sender(
+    tx: &mut Transaction<'_>,
+    user_id: &str,
+    asset_id: &str,
+) -> Result<(), Refusal> {
     tx.execute(
         "SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))",
         &[&user_id, &asset_id],
@@ -727,6 +733,16 @@ pub fn send(d: &Deps<'_>, i: &SendInput<'_>) -> Result<Sent, Box<SendFailed>> {
         Some(_) => None,
         None => Some(Amount::ZERO),
     };
+
+    // A fresh transfer checks the sender's live KYC capability before reserving; replays of an already-reserved transfer stay open.
+    if with(d.store, |c| by_id(c, i.transfer_id))?.is_none() {
+        crate::kyc_gates::assert_capability_active(
+            d.w.kyc_gates.as_deref(),
+            i.actor_user_id,
+            crate::kyc_gates::transfer_capability_for_asset(&from.asset_id),
+            "a send",
+        )?;
+    }
 
     let reserved = in_tx(d.store, |tx| {
         lock_sender(tx, i.actor_user_id, &from.asset_id)?;
@@ -1412,9 +1428,15 @@ pub fn settle_withdrawal(d: &Deps<'_>, w: &Withdrawal<'_>) -> Result<Json, Refus
         if d.custody.bank_for(w.from_user_id).is_some() {
             return Err(moves::partner_path_not_built().into());
         }
-        // Refused while the owner's security lock holds, unless this key already holds the send.
+        // Refused while the owner's security lock holds or the transfer capability is not active, unless this key already holds the send.
         if d.ledger.tx_by_key(&key).map_err(Refusal::Other)?.is_none() {
             ports::assert_security_lock_open(d.w.lock.as_ref(), w.from_user_id, "a withdrawal")?;
+            crate::kyc_gates::assert_capability_active(
+                d.w.kyc_gates.as_deref(),
+                w.from_user_id,
+                crate::kyc_gates::transfer_capability_for_asset(w.asset_id),
+                "a withdrawal",
+            )?;
         }
         // No edge stands in front of this door, so the sender's own account state is asked here.
         moves::assert_can_send(d, w.from_user_id)?;

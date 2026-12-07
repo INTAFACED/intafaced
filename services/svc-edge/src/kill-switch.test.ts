@@ -387,21 +387,20 @@ it('halts every module for corrupt rows rather than silently dropping them', () 
 });
 
 describe('resolvedPathname — the guard and the proxy must agree', () => {
-  it('resolves a dot segment the way the proxy does, rather than matching the raw target', () => {
-    // `new URL` collapses these, so the guard must too or it is answering a
-    // question about a path nobody will be served.
-    expect(resolvedPathname('/api/trade/../identity/trpc/auth.login')).toBe('/api/identity/trpc/auth.login');
-    expect(resolvedPathname('/api/v1/../identity/trpc/auth.login')).toBe('/api/identity/trpc/auth.login');
-    expect(resolvedPathname('/api/trade/./orders')).toBe('/api/trade/orders');
-  });
-
-  it('collapses a percent-encoded dot segment too, rather than refusing it', () => {
-    // Checked against this Node rather than assumed: `new URL` decodes %2e and
-    // resolves these exactly like `..`, so the resolved path is already the one
-    // the proxy will use and there is nothing to refuse.
-    expect(resolvedPathname('/api/trade/%2e%2e/identity/trpc/auth.login')).toBe('/api/identity/trpc/auth.login');
-    expect(resolvedPathname('/api/trade/%2E%2E/identity/trpc/auth.login')).toBe('/api/identity/trpc/auth.login');
-    expect(resolvedPathname('/api/trade/%2e/orders')).toBe('/api/trade/orders');
+  it('refuses a dot segment in the raw target before normalising, so no check reads one path and the proxy another (#12398)', () => {
+    // `new URL` would collapse these into another path than the raw target names: a front or guard that read the raw
+    // target (the beta's public front did) answered a question about a path nobody would be served. No single answer.
+    expect(resolvedPathname('/api/trade/../identity/trpc/auth.login')).toBeNull();
+    expect(resolvedPathname('/api/v1/../identity/trpc/auth.login')).toBeNull();
+    expect(resolvedPathname('/api/trade/./orders')).toBeNull();
+    expect(resolvedPathname('/api/trade/%2e%2e/identity/trpc/auth.login')).toBeNull();
+    expect(resolvedPathname('/api/trade/%2E%2E/identity/trpc/auth.login')).toBeNull();
+    expect(resolvedPathname('/api/trade/.%2e/identity/trpc/auth.login')).toBeNull();
+    expect(resolvedPathname('/api/trade/%2e/orders')).toBeNull();
+    expect(resolvedPathname('/api/trade/..')).toBeNull();
+    expect(resolvedPathname('/api/trade/..\\identity/trpc/auth.login')).toBeNull();
+    expect(resolvedPathname('/api/trade/..?x=1')).toBeNull();
+    expect(resolvedPathname('http://edge.invalid/api/trade/../identity/trpc/auth.login')).toBeNull();
   });
 
   it('refuses a dot segment hidden behind an encoded slash — the one URL leaves alone', () => {
@@ -425,6 +424,8 @@ describe('resolvedPathname — the guard and the proxy must agree', () => {
   it('leaves an ordinary path alone, including tRPC dots and a query string', () => {
     expect(resolvedPathname('/api/trade/trpc/orders.create')).toBe('/api/trade/trpc/orders.create');
     expect(resolvedPathname('/api/v1/orders?symbol=BTC/USDT')).toBe('/api/v1/orders');
+    expect(resolvedPathname('/api/trade/trpc/orders.list?input=../..')).toBe('/api/trade/trpc/orders.list');
+    expect(resolvedPathname('/api/trade/trpc/orders..list')).toBe('/api/trade/trpc/orders..list');
     expect(resolvedPathname('/health')).toBe('/health');
     expect(resolvedPathname('/admin/status')).toBe('/admin/status');
   });
@@ -433,14 +434,10 @@ describe('resolvedPathname — the guard and the proxy must agree', () => {
     const state = new KillSwitchState();
     state.set('identity', true, OPERATOR, WHY);
 
-    // What the guard now decides on is the resolved path, so the answer is the
-    // same one the upstream would give.
-    const resolved = resolvedPathname('/api/trade/../identity/trpc/auth.login');
-    expect(resolved).not.toBeNull();
-    expect(state.decide(resolved!, 'POST')).toMatchObject({ module: 'identity', refused: true });
-
-    // And the raw target — what the old guard matched — is what made it look safe.
+    // The raw target — what the old guard matched — looked safe; the resolver now gives it no path at all, which every
+    // guard and the proxy refuse (control-plane.ts, index.ts).
     expect(state.decide('/api/trade/../identity/trpc/auth.login', 'POST')).toMatchObject({ refused: false });
+    expect(resolvedPathname('/api/trade/../identity/trpc/auth.login')).toBeNull();
   });
 });
 

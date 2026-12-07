@@ -3,9 +3,9 @@ import { RECOVERY_LABEL_MAX, recoveryViewSchema, type RecoveryKeyChange, type Re
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, Field, TextArea } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { recoveryKeysCopy as copy } from './recovery-keys-copy';
 import { cleanHandle, resolveHandle } from '../../data/identity';
@@ -232,10 +232,14 @@ export function RecoveryKeys() {
               {t('madeUnsure')}
             </p>
           )}
-          <label className="lt-field">
-            <span>{t('madeField', { label: shown.label })}</span>
-            <textarea readOnly rows={3} value={shown.key.text} lang="zxx" data-security-sensitive="true" />
-          </label>
+          <TextArea
+            label={t('madeField', { label: shown.label })}
+            readOnly
+            rows={3}
+            value={shown.key.text}
+            lang="zxx"
+            data-security-sensitive="true"
+          />
           <div className="lt-actions">
             <Button
               tone="secondary"

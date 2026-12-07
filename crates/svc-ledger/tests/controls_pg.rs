@@ -243,7 +243,7 @@ impl Kit {
             false,
             None,
         );
-        posting::post(&self.store, &p, None, "dual", &request).unwrap();
+        posting::post(&self.store, &p, None, "dual", &request, None).unwrap();
     }
 
     /// One of INTAFACED's own records, as `builderFeeEarn` and `partnerFeeEarn` book them: house fees debited, what the
@@ -257,8 +257,20 @@ impl Kit {
         owed: &str,
         amount: &str,
     ) {
+        self.post_own_asset(key, module, reason, fees, owed, ("USDT", amount));
+    }
+
+    fn post_own_asset(
+        &self,
+        key: &str,
+        module: &str,
+        reason: &str,
+        fees: &str,
+        owed: &str,
+        (asset, amount): (&str, &str),
+    ) {
         let request = j(&format!(
-            r#"{{"idempotencyKey":"{key}","module":"{module}","reason":"{reason}","meta":{{}},"entries":[{{"account":{{"ownerType":"house","ownerId":"{fees}","assetId":"USDT","kind":"available"}},"direction":"debit","amount":"{amount}"}},{{"account":{{"ownerType":"treasury","ownerId":"{owed}","assetId":"USDT","kind":"available"}},"direction":"credit","amount":"{amount}"}}]}}"#
+            r#"{{"idempotencyKey":"{key}","module":"{module}","reason":"{reason}","meta":{{}},"entries":[{{"account":{{"ownerType":"house","ownerId":"{fees}","assetId":"{asset}","kind":"available"}},"direction":"debit","amount":"{amount}"}},{{"account":{{"ownerType":"treasury","ownerId":"{owed}","assetId":"{asset}","kind":"available"}},"direction":"credit","amount":"{amount}"}}]}}"#
         ));
         let p = Posting::new(
             Arc::new(MemoryBus::default()),
@@ -272,7 +284,7 @@ impl Kit {
             false,
             None,
         );
-        posting::post(&self.store, &p, None, "dual", &request).unwrap();
+        posting::post(&self.store, &p, None, "dual", &request, None).unwrap();
     }
 
     /// A user's available account of one asset.
@@ -1916,6 +1928,236 @@ fn fails_a_replay_now_when_two_accounts_drift_by_amounts_that_cancel_in_the_asse
     );
 }
 
+/// #12413: a past replay compares each account's `balance_after` against its entries, never per-asset sums alone, so
+/// opposite per-account errors (+5 and -5) cannot cancel.
+#[test]
+fn fails_a_past_replay_when_two_accounts_balance_after_errors_cancel_in_the_asset_total_12413() {
+    let Some(k) = Kit::new() else { return };
+    const CUT: i64 = 1_795_000_000_000;
+    let funded = |user: &str| {
+        k.fund_on(
+            user,
+            "USDT",
+            "100",
+            "test",
+            &format!("recon-past-cancel-{user}"),
+            || CUT - 1_000,
+        );
+        k.user_account(user, "USDT")
+    };
+    let a = funded("abcdeaaa-5555-4555-8555-000000000101");
+    let b = funded("abcdeaaa-5555-4555-8555-000000000102");
+    let defined = k
+        .define(&body(
+            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":["$A","$B"]},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0"},
+                "reason":"$R","activate":true}"#,
+            &[("$A", &a), ("$B", &b)],
+        ))
+        .unwrap();
+    let mut c = k.sql();
+    c.batch_execute("ALTER TABLE ledger_entries DISABLE TRIGGER ledger_entries_immutable")
+        .unwrap();
+    c.execute(
+        "UPDATE ledger_entries SET balance_after = balance_after + 5 WHERE account_id = $1::text::uuid",
+        &[&a],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE ledger_entries SET balance_after = balance_after - 5 WHERE account_id = $1::text::uuid",
+        &[&b],
+    )
+    .unwrap();
+    c.batch_execute("ALTER TABLE ledger_entries ENABLE TRIGGER ledger_entries_immutable")
+        .unwrap();
+
+    let past = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","asOf":"$AT","margin":"0","approvalId":"appr-past-cancel","operationId":"$OP"}"#,
+            &[
+                ("$ID", &st(&defined, "id")),
+                ("$AT", &Instant(CUT).iso()),
+                ("$OP", &k.next_op()),
+            ],
+        ))
+        .unwrap();
+    assert_eq!(st(&past, "status"), "FAIL");
+    assert_equal(
+        at(&past, "phase"),
+        r#"{"status":"set","value":"invariant"}"#,
+    );
+    assert_equal(
+        at(&past, "assets"),
+        r#"[{"assetId":"USDT","observed":"10","expected":"0","difference":"10","tolerance":"0"}]"#,
+    );
+
+    // The same cancelling balance_after corruption fails at the current instant too even when accounts.balance matches.
+    let now = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-now-cancel-ba","operationId":"$OP"}"#,
+            &[("$ID", &st(&defined, "id")), ("$OP", &k.next_op())],
+        ))
+        .unwrap();
+    assert_eq!(st(&now, "status"), "FAIL");
+    assert_equal(at(&now, "phase"), r#"{"status":"set","value":"invariant"}"#);
+    assert_equal(
+        at(&now, "assets"),
+        r#"[{"assetId":"USDT","observed":"10","expected":"0","difference":"10","tolerance":"0"}]"#,
+    );
+}
+
+/// #12413: drifts under tolerance on individual accounts are summed per asset before comparing against tolerance,
+/// both for cached balances at the current instant and for `balance_after` at a past instant; a single account drifting
+/// above tolerance still fails as today.
+#[test]
+fn fails_a_replay_when_many_account_drifts_under_tolerance_sum_past_tolerance_12413() {
+    let Some(k) = Kit::new() else { return };
+    const CUT: i64 = 1_795_000_000_000;
+    let mut ids = Vec::with_capacity(12);
+    for i in 0..12 {
+        let user = format!("abcdeaaa-5555-4555-8555-0000000002{i:02}");
+        k.fund_on(
+            &user,
+            "USDT",
+            "100",
+            "test",
+            &format!("recon-small-drift-{i}"),
+            || CUT - 1_000,
+        );
+        ids.push(k.user_account(&user, "USDT"));
+    }
+    let ids_json = ids
+        .iter()
+        .map(|id| format!(r#""{id}""#))
+        .collect::<Vec<_>>()
+        .join(",");
+    let defined = k
+        .define(&body(
+            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":[$IDS]},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0.01"},
+                "reason":"$R","activate":true}"#,
+            &[("$IDS", &ids_json)],
+        ))
+        .unwrap();
+    let control_id = st(&defined, "id");
+
+    // Two accounts drifting by 0.004 each (sum 0.008 <= 0.01) stay within tolerance.
+    let mut c = k.sql();
+    c.execute(
+        "UPDATE accounts SET balance = balance + 0.004 WHERE id = $1::text::uuid",
+        &[&ids[0]],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE accounts SET balance = balance - 0.004 WHERE id = $1::text::uuid",
+        &[&ids[1]],
+    )
+    .unwrap();
+    let within = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-small-within","operationId":"$OP"}"#,
+            &[("$ID", &control_id), ("$OP", &k.next_op())],
+        ))
+        .unwrap();
+    assert_eq!(st(&within, "status"), "PASS");
+
+    // Twelve accounts each drifting by 0.009 (individually < 0.01, alternating signs) sum to 0.108 > 0.01 and fail.
+    for (i, id) in ids.iter().enumerate() {
+        let bal = if i % 2 == 0 { "100.009" } else { "99.991" };
+        c.execute(
+            "UPDATE accounts SET balance = $2::text::numeric WHERE id = $1::text::uuid",
+            &[id, &bal],
+        )
+        .unwrap();
+    }
+    let now_many = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-small-now","operationId":"$OP"}"#,
+            &[("$ID", &control_id), ("$OP", &k.next_op())],
+        ))
+        .unwrap();
+    assert_eq!(st(&now_many, "status"), "FAIL");
+    assert_equal(
+        at(&now_many, "phase"),
+        r#"{"status":"set","value":"invariant"}"#,
+    );
+    assert_equal(
+        at(&now_many, "assets"),
+        r#"[{"assetId":"USDT","observed":"0.108","expected":"0","difference":"0.108","tolerance":"0.01"}]"#,
+    );
+
+    // Same pattern in `balance_after` at a past instant (with cached balances restored) fails too.
+    c.batch_execute("ALTER TABLE ledger_entries DISABLE TRIGGER ledger_entries_immutable")
+        .unwrap();
+    for (i, id) in ids.iter().enumerate() {
+        let ba = if i % 2 == 0 { "100.009" } else { "99.991" };
+        c.execute(
+            "UPDATE accounts SET balance = 100 WHERE id = $1::text::uuid",
+            &[id],
+        )
+        .unwrap();
+        c.execute(
+            "UPDATE ledger_entries SET balance_after = $2::text::numeric WHERE account_id = $1::text::uuid",
+            &[id, &ba],
+        )
+        .unwrap();
+    }
+    c.batch_execute("ALTER TABLE ledger_entries ENABLE TRIGGER ledger_entries_immutable")
+        .unwrap();
+    let past_many = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","asOf":"$AT","margin":"0","approvalId":"appr-small-past","operationId":"$OP"}"#,
+            &[
+                ("$ID", &control_id),
+                ("$AT", &Instant(CUT).iso()),
+                ("$OP", &k.next_op()),
+            ],
+        ))
+        .unwrap();
+    assert_eq!(st(&past_many, "status"), "FAIL");
+    assert_equal(
+        at(&past_many, "phase"),
+        r#"{"status":"set","value":"invariant"}"#,
+    );
+    assert_equal(
+        at(&past_many, "assets"),
+        r#"[{"assetId":"USDT","observed":"0.108","expected":"0","difference":"0.108","tolerance":"0.01"}]"#,
+    );
+
+    // Single account drift above tolerance at the current instant still fails as today.
+    let single_user = "abcdeaaa-5555-4555-8555-000000000299";
+    k.fund(single_user, "USDT", "100", "test", "recon-single-drift");
+    let single_id = k.user_account(single_user, "USDT");
+    let single_ctrl = k
+        .define(&body(
+            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":["$A"]},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0.01"},
+                "reason":"$R","activate":true}"#,
+            &[("$A", &single_id)],
+        ))
+        .unwrap();
+    c.execute(
+        "UPDATE accounts SET balance = 105 WHERE id = $1::text::uuid",
+        &[&single_id],
+    )
+    .unwrap();
+    let single_run = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-single-drift","operationId":"$OP"}"#,
+            &[("$ID", &st(&single_ctrl, "id")), ("$OP", &k.next_op())],
+        ))
+        .unwrap();
+    assert_eq!(st(&single_run, "status"), "FAIL");
+    assert_equal(
+        at(&single_run, "phase"),
+        r#"{"status":"set","value":"invariant"}"#,
+    );
+    assert_equal(
+        at(&single_run, "assets"),
+        r#"[{"assetId":"USDT","observed":"5","expected":"0","difference":"5","tolerance":"0.01"}]"#,
+    );
+}
+
 #[test]
 fn reconciles_one_rails_boundary_against_that_rails_own_statement_equal_is_pass_a_gap_is_fail_a_blank_url_is_unset_with_its_code()
  {
@@ -2272,6 +2514,233 @@ fn reconciles_our_own_records_at_a_venue_and_a_partner_against_each_ones_report_
     }
 }
 
+#[test]
+fn an_asset_omitted_from_an_outside_report_is_a_named_missing_break_and_never_turns_another_assets_break_into_unset()
+ {
+    let Some(k) = Kit::new() else { return };
+    // Ledger holds 100 USDT and 1 BTC owed by venue `recon-omit` (treasury credits: -100 USDT, -1 BTC).
+    k.post_own_asset(
+        "builder-fee:recon-omit:acct:fill-usdt",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-omit",
+        ("USDT", "100"),
+    );
+    k.post_own_asset(
+        "builder-fee:recon-omit:acct:fill-btc",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-omit",
+        ("BTC", "1"),
+    );
+    let defined = k
+        .define(&body(
+            r#"{"template":"outside_balance","accountSet":{"mode":"query","reports":{"venue":"recon-omit"}},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"critical","tolerance":{"default":"0"},
+                "reason":"$R","activate":true}"#,
+            &[],
+        ))
+        .unwrap();
+    let id = st(&defined, "id");
+    let reported_usdt = Arc::new(Mutex::new(Some("-90".to_owned())));
+    let base = {
+        let reported_usdt = reported_usdt.clone();
+        serve(move |req| {
+            let reporter = req.query("reporter").unwrap_or_default();
+            let place = req.query("place").unwrap_or_default();
+            let body = match reported_usdt.lock().unwrap().as_deref() {
+                Some(usdt) => format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","asOf":"2026-01-01T00:00:00.000Z","balances":[{{"assetId":"USDT","amount":"{usdt}"}}]}}"#
+                ),
+                None => format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","reported":false}}"#
+                ),
+            };
+            (200, Vec::new(), body)
+        })
+    };
+    let report = format!("{base}/report");
+    let run = |sources: &Http| {
+        k.run_from(
+            &body(
+                r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-omit","operationId":"$OP"}"#,
+                &[("$ID", &id), ("$OP", &k.next_op())],
+            ),
+            sources,
+        )
+        .unwrap()
+    };
+
+    // Outside report says -90 USDT (10 out) and omits BTC: FAIL, never UNSET; BTC is named missing on the outside side.
+    let broken = run(&reporting(&[("venue", &report)]));
+    assert_match(
+        &broken,
+        r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","compared":1}"#,
+    );
+    assert_equal(
+        at(&broken, "assets"),
+        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"0","missing":"outside"},
+            {"assetId":"USDT","observed":"-100","expected":"-90","difference":"-10","tolerance":"0"}]"#,
+    );
+
+    // Even when USDT agrees (-100), omitting BTC from a reported outside side is still FAIL naming missing: outside.
+    *reported_usdt.lock().unwrap() = Some("-100".to_owned());
+    let missing_only = run(&reporting(&[("venue", &report)]));
+    assert_match(
+        &missing_only,
+        r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","compared":1}"#,
+    );
+    assert_equal(
+        at(&missing_only, "assets"),
+        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"0","missing":"outside"},
+            {"assetId":"USDT","observed":"-100","expected":"-100","difference":"0","tolerance":"0"}]"#,
+    );
+
+    // When the whole source is unset (blank URL or not reported), the run still folds to UNSET with no missing break.
+    let blank_url = run(&reporting(&[]));
+    assert_match(
+        &blank_url,
+        r#"{"status":"UNSET","outsideSide":"unset","errorCode":{"status":"unset"}}"#,
+    );
+    assert!(
+        arr(&blank_url, "assets")
+            .iter()
+            .all(|a| st(a, "expected") == "unset" && a.get("missing").is_none())
+    );
+    *reported_usdt.lock().unwrap() = None;
+    let not_reported = run(&reporting(&[("venue", &report)]));
+    assert_match(
+        &not_reported,
+        &format!(
+            r#"{{"status":"UNSET","outsideSide":"unset","errorCode":{{"status":"set","value":"{NOT_REPORTED}"}}}}"#
+        ),
+    );
+}
+
+#[test]
+fn a_reports_control_fails_on_a_proven_venue_break_or_omitted_asset_even_when_partner_is_unset_or_not_reported()
+ {
+    let Some(k) = Kit::new() else { return };
+    // Ledger holds 1000 USDC and 1 BTC on venue `recon-vb`, and 500 USDC on partner `recon-pb`.
+    k.post_own_asset(
+        "builder-fee:recon-vb:acct:fill-usdc",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-vb",
+        ("USDC", "1000"),
+    );
+    k.post_own_asset(
+        "builder-fee:recon-vb:acct:fill-btc",
+        "trade",
+        "trade.builder_fee.earned",
+        "fees:builder",
+        "venue-builder-fee:recon-vb",
+        ("BTC", "1"),
+    );
+    k.post_own_asset(
+        "partner-fee:earned:recon-pb:pay-usdc",
+        "merchant",
+        "partner_fee.earned",
+        "fees:merchant",
+        "partner-fee-receivable:recon-pb",
+        ("USDC", "500"),
+    );
+    let defined = k
+        .define(&body(
+            r#"{"template":"outside_balance","accountSet":{"mode":"query","reports":{"venue":"recon-vb","partner":"recon-pb"}},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"critical","tolerance":{"default":"0"},
+                "reason":"$R","activate":true}"#,
+            &[],
+        ))
+        .unwrap();
+    let id = st(&defined, "id");
+
+    let venue_balances = Arc::new(Mutex::new(
+        r#"[{"assetId":"USDC","amount":"-200"},{"assetId":"BTC","amount":"-1"}]"#.to_owned(),
+    ));
+    let base = {
+        let venue_balances = venue_balances.clone();
+        serve(move |req| {
+            let reporter = req.query("reporter").unwrap_or_default();
+            let place = req.query("place").unwrap_or_default();
+            let body = if reporter == "venue" {
+                let balances = venue_balances.lock().unwrap().clone();
+                format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","asOf":"2026-01-01T00:00:00.000Z","balances":{balances}}}"#
+                )
+            } else {
+                format!(
+                    r#"{{"source":"report","reporter":"{reporter}","place":"{place}","reported":false}}"#
+                )
+            };
+            (200, Vec::new(), body)
+        })
+    };
+    let report = format!("{base}/report");
+    let venue_only = reporting(&[("venue", &report)]);
+    let both = reporting(&[("venue", &report), ("partner", &report)]);
+    let run = |sources: &Http| {
+        k.run_from(
+            &body(
+                r#"{"controlId":"$ID","reason":"$R","approvalId":"appr-vb","operationId":"$OP"}"#,
+                &[("$ID", &id), ("$OP", &k.next_op())],
+            ),
+            sources,
+        )
+        .unwrap()
+    };
+
+    // Proven 800 USDC venue break: FAIL with phase outside and failing evidence when partner is unset or not reported.
+    for (sources, partner_as_of) in [(&venue_only, "unset"), (&both, "not_reported")] {
+        let broken = run(sources);
+        assert_match(
+            &broken,
+            r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","errorCode":{"status":"unset"},"compared":2}"#,
+        );
+        assert_equal(
+            at(&broken, "assets"),
+            r#"[{"assetId":"BTC","observed":"-1","expected":"-1","difference":"0","tolerance":"0"},
+                {"assetId":"USDC","observed":"-1000","expected":"-200","difference":"-800","tolerance":"0"}]"#,
+        );
+        assert_eq!(st(&arr(&broken, "reports")[1], "asOf"), partner_as_of);
+    }
+
+    // Venue matches USDC (-1000) and omits BTC: FAIL with missing: outside even when partner is unset or not reported.
+    *venue_balances.lock().unwrap() = r#"[{"assetId":"USDC","amount":"-1000"}]"#.to_owned();
+    for (sources, partner_as_of) in [(&venue_only, "unset"), (&both, "not_reported")] {
+        let omitted = run(sources);
+        assert_match(
+            &omitted,
+            r#"{"status":"FAIL","phase":{"status":"set","value":"outside"},"outsideSide":"snapshot","errorCode":{"status":"unset"},"compared":1}"#,
+        );
+        assert_equal(
+            at(&omitted, "assets"),
+            r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"0","missing":"outside"},
+                {"assetId":"USDC","observed":"-1000","expected":"-1000","difference":"0","tolerance":"0"}]"#,
+        );
+        assert_eq!(st(&arr(&omitted, "reports")[1], "asOf"), partner_as_of);
+    }
+
+    // When venue matches both assets, an unset or not-reported partner still makes the run UNSET.
+    *venue_balances.lock().unwrap() =
+        r#"[{"assetId":"USDC","amount":"-1000"},{"assetId":"BTC","amount":"-1"}]"#.to_owned();
+    let partner_unset = run(&venue_only);
+    assert_match(
+        &partner_unset,
+        r#"{"status":"UNSET","outsideSide":"unset","errorCode":{"status":"unset"}}"#,
+    );
+    let partner_not_reported = run(&both);
+    assert_match(
+        &partner_not_reported,
+        &format!(
+            r#"{{"status":"UNSET","outsideSide":"unset","errorCode":{{"status":"set","value":"{NOT_REPORTED}"}}}}"#
+        ),
+    );
+}
+
 /// The open-items server's state: what it lists, its status, and every body and signature it was sent.
 #[derive(Default)]
 struct ItemsState {
@@ -2463,7 +2932,8 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     let Some(k) = Kit::new() else { return };
     let user = "abcdeaaa-8888-4888-8888-000000000004";
     k.fund(user, "USDT", "7", "recon-items-b", "recon-items-b-1");
-    // The ledger also holds BTC on the rail; the statement never names BTC, so BTC stays unset on every run below.
+    // The ledger also holds BTC on the rail. Giving BTC a matching statement figure keeps the USDT residual and
+    // no-tolerance cases driven solely by USDT's residual, while a separate run below omits BTC to test `missing: outside`.
     k.fund(user, "BTC", "1", "recon-items-b", "recon-items-b-2");
     let defined = k
         .define(&body(
@@ -2475,10 +2945,11 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
         .unwrap();
     let id = st(&defined, "id");
     // USDC: custody holds 4 the ledger never booked (a held first deposit posts nothing, so the ledger has no USDC account).
+    let with_btc = r#"[{"assetId":"USDT","amount":"-10"},{"assetId":"USDC","amount":"-4"},{"assetId":"BTC","amount":"-1"}]"#;
+    let without_btc = r#"[{"assetId":"USDT","amount":"-10"},{"assetId":"USDC","amount":"-4"}]"#;
     let state = Arc::new(Mutex::new(ItemsState {
         status: 200,
-        statement: r#"[{"assetId":"USDT","amount":"-10"},{"assetId":"USDC","amount":"-4"}]"#
-            .to_owned(),
+        statement: with_btc.to_owned(),
         ..ItemsState::default()
     }));
     let base = items_server(&state, "recon-items-b", user, "0xb");
@@ -2505,28 +2976,43 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     let set_listed = |l: Vec<Listed>| state.lock().unwrap().listed = l;
     let listed = || state.lock().unwrap().listed.clone();
 
-    // USDT is one unit over its items (a residual of 1 within a tolerance of 1 still FAILs); USDC is explained exactly by
-    // its held deposit; BTC is unset. FAIL: a known break is never hidden behind the unset asset.
+    // USDT is one unit over its items (a residual of 1 within a tolerance of 1 still FAILs); BTC and USDC have residual 0;
+    // ETH is named only by an open item (so it stays unset). FAIL: a known residual is never hidden behind an unset asset.
     set_listed(vec![
         held("dep-b-usdt", "USDT", "2"),
         held("dep-b-usdc", "USDC", "4"),
+        held("dep-b-eth", "ETH", "1"),
     ]);
     let broken = run("");
     assert_eq!(st(&broken, "status"), "FAIL");
     assert_equal(
         at(&broken, "assets"),
-        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"1","reconcilingItems":"0"},
+        r#"[{"assetId":"BTC","observed":"-1","expected":"-1","difference":"0","tolerance":"1","reconcilingItems":"0","residual":"0"},
+            {"assetId":"ETH","observed":"0","expected":"unset","difference":"unset","tolerance":"1","reconcilingItems":"1"},
             {"assetId":"USDC","observed":"0","expected":"-4","difference":"4","tolerance":"1","reconcilingItems":"4","residual":"0"},
             {"assetId":"USDT","observed":"-7","expected":"-10","difference":"3","tolerance":"1","reconcilingItems":"2","residual":"1"}]"#,
     );
 
-    // With USDT explained too, only the unset BTC is left: UNSET, not PASS.
+    // With USDT explained too, only the unset ETH item row is left: UNSET, not PASS.
     let mut more = listed();
     more.push(held("dep-b-usdt-2", "USDT", "1"));
     set_listed(more);
     let unset = run("");
     assert_eq!(st(&unset, "status"), "UNSET");
     assert_match(asset(&unset, "USDT"), r#"{"residual":"0"}"#);
+
+    // Without the item-only ETH row, omitting BTC from the reported statement FAILs by name (`missing: outside`), not UNSET or PASS.
+    set_listed(vec![
+        held("dep-b-usdt", "USDT", "2"),
+        held("dep-b-usdc", "USDC", "4"),
+        held("dep-b-usdt-2", "USDT", "1"),
+    ]);
+    state.lock().unwrap().statement = without_btc.to_owned();
+    let missing_btc = run("");
+    assert_eq!(st(&missing_btc, "status"), "FAIL");
+    assert_match(asset(&missing_btc, "BTC"), r#"{"missing":"outside"}"#);
+    assert_match(asset(&missing_btc, "USDT"), r#"{"residual":"0"}"#);
+    state.lock().unwrap().statement = with_btc.to_owned();
 
     // svc-pay lists what is open now: a run at a past instant cannot take items out. UNSET with its code, nothing asked.
     let before = asked();
@@ -2548,7 +3034,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     run("");
     assert_eq!(asked() - reads, 2);
 
-    // An item svc-pay saw after the statement's as-of is in neither side: left out, the run still judged and PASS-able.
+    // An item svc-pay saw after the statement's as-of is in neither side: left out, the run still judged and PASSes.
     let mut with_late = listed();
     with_late.push(Listed {
         seen: Some("2026-01-01T00:00:00.001Z".to_owned()),
@@ -2556,7 +3042,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     });
     set_listed(with_late);
     let late = run("");
-    assert_eq!(st(&late, "status"), "UNSET");
+    assert_eq!(st(&late, "status"), "PASS");
     let ids: Vec<String> = arr(&late, "reconcilingItems")
         .iter()
         .map(|i| st(i, "id"))
@@ -2587,7 +3073,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     state.lock().unwrap().closing = None;
     set_listed(closing.clone());
 
-    // A scheduled run on this rail reads the tick's instant, not a past one, so it is judged (UNSET here by BTC alone).
+    // A scheduled run on this rail reads the tick's instant, not a past one, so it is judged and PASSes.
     k.run_due(&sources);
     let scheduled: (String, String, i64, i64) = {
         let r = k
@@ -2602,7 +3088,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
             .unwrap();
         (r.get(0), r.get(1), r.get(2), r.get(3))
     };
-    assert_eq!((scheduled.0.as_str(), scheduled.1.as_str()), ("UNSET", ""));
+    assert_eq!((scheduled.0.as_str(), scheduled.1.as_str()), ("PASS", ""));
     assert!(scheduled.2 >= scheduled.3);
 
     // A residual still FAILs when an asset only the items name has no tolerance: the tolerance plays no part with items.

@@ -8,7 +8,7 @@ import { p2pChatCopy } from './p2p-chat-copy';
 import { readUnreadCounts, type UnreadCount } from './p2p-chat-model';
 
 /** How often the counts on a visible order list are read again. */
-export const UNREAD_REFRESH_MS = 60_000;
+const UNREAD_REFRESH_MS = 60_000;
 
 /**
  * Which orders to read: every one once, and on the timer only those still open. A closed order's count changes only if

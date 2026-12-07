@@ -3,8 +3,7 @@ import { NAVIGATOR_ONCHAIN_TEST_CHAIN_ID, type NavigatorOnchainBinding } from '@
 import type { ProtocolSessionKey, ProtocolSessionsList } from '@intafaced/contracts/protocol-sessions';
 import { Button, Field, Select, Tag } from '@intafaced/ui/lit';
 import { useResource } from '../../shared/resource';
-import { useTimeout, useWhenSet } from '../../shared/outside';
-import { useStillShown } from '../../shared/still-shown';
+import { useMounted, useTimeout, useWhenSet } from '../../shared/outside';
 import { ServiceOffNotice } from '../../shared/service-off';
 import { useApi } from '../session';
 import {
@@ -41,7 +40,7 @@ const FOLLOW_MS = 120_000;
 const CATCH_UP_EVERY_MS = 1_000;
 const CATCH_UP_READS = 30;
 /** The choices of expiry, in seconds. The longest stays 5 minutes under the 30-day limit, so a clock a little ahead of the chain's is never refused. */
-export const EXPIRY_SECONDS = { '1h': 3_600, '1d': 86_400, '7d': 604_800, '30d': 2_592_000 - 300 } as const;
+const EXPIRY_SECONDS = { '1h': 3_600, '1d': 86_400, '7d': 604_800, '30d': 2_592_000 - 300 } as const;
 type Expiry = keyof typeof EXPIRY_SECONDS;
 /** Allowlist codes the signer read can answer with, drawn by the shared service-off notice. */
 const SERVICE_OFF = ['rail.crypto', 'audit.external'] as const;
@@ -57,7 +56,7 @@ export function keyStatus(binding: NavigatorOnchainBinding, key: ProtocolSession
 }
 
 /** True when the key on the chain carries exactly the scope, cap and expiry the binding recorded. */
-export function sameGrant(binding: NavigatorOnchainBinding, key: ProtocolSessionKey): boolean {
+function sameGrant(binding: NavigatorOnchainBinding, key: ProtocolSessionKey): boolean {
   const same = (a: readonly string[], b: readonly string[]) =>
     a.length === b.length && a.every((entry) => b.some((other) => other.toLowerCase() === entry.toLowerCase()));
   return (
@@ -371,7 +370,7 @@ function OnChainControls({
   }
 
   // A sent call is followed until it is mined; then the chain is read again until its block reaches the call's.
-  const shown = useStillShown();
+  const shown = useMounted(true);
   const followed = useRef<string | undefined>(undefined);
   followed.current = pending?.hash;
   async function follow(hash: string) {

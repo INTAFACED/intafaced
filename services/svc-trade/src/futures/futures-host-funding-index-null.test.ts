@@ -13,13 +13,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { fakeMarket } from '../public-rest.js';
 import { publicRestDoor } from './testing/doors.js';
 import { startFuturesJobs } from './futures-jobs.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const PERP = fakeMarket({ id: 'm-perp', symbol: 'BTC/USDT-PERP', kind: 'futures' });
 
 function jobs() {
   return startFuturesJobs({
     sql: {} as never,
-    ledger: { post: vi.fn(), balance: vi.fn() },
+    ledger: tradeLedgerOver({ post: vi.fn(), balance: vi.fn() }),
     matching: { depth: vi.fn(async () => ({ bids: [], asks: [], sequence: 0 })) } as never,
     bus: null,
     now: () => new Date(1_700_000_000_000),

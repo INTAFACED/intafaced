@@ -168,7 +168,7 @@ const heldKey = (storeKey: string): string => `held/${storeKey}`;
 const scanRefused = (): SupportError => new SupportError('attachment did not pass the scanner', 'support.attachment_scan_refused');
 
 /** The owner setting a blank comment cap names (`SUPPORT_COMMENT_CAP`). */
-export const SUPPORT_COMMENT_CAP_KEY = 'support.comment_cap';
+const SUPPORT_COMMENT_CAP_KEY = 'support.comment_cap';
 
 /**
  * Text a person writes onto a request (its subject and body, a reply, a staff note, a status note, an escalation summary,
@@ -232,7 +232,7 @@ export function assertOperatorQueueLimit(limit: number | undefined): number {
 export const LIST_ALL_LIMIT_UNSET = 'support.list_all_limit_unset' as const;
 
 /** Existing support ops list door max (listQueue) — not a newly invented default. */
-export const LIST_ALL_LIMIT_MAX = 500;
+const LIST_ALL_LIMIT_MAX = 500;
 
 /** Owner-published listAll page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListAllTicketsLimit(limit: number | undefined): number {
@@ -250,7 +250,7 @@ export function assertListAllTicketsLimit(limit: number | undefined): number {
 export const LIST_MINE_LIMIT_UNSET = 'support.list_mine_limit_unset' as const;
 
 /** Existing support list door max (listQueue / listAll) — not a newly invented default. */
-export const LIST_MINE_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_MINE_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
 /** Owner-published listMine page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListMineTicketsLimit(limit: number | undefined): number {
@@ -268,7 +268,7 @@ export function assertListMineTicketsLimit(limit: number | undefined): number {
 export const LIST_COMMENTS_LIMIT_UNSET = 'support.list_comments_limit_unset' as const;
 
 /** Existing support list door max (listQueue / listAll / listMine) — not a newly invented default. */
-export const LIST_COMMENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_COMMENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
 /** Owner-published listComments page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListCommentsLimit(limit: number | undefined): number {
@@ -297,7 +297,7 @@ export function assertListAttachmentsLimit(limit: number | undefined): number {
 export const LIST_EVENTS_LIMIT_UNSET = 'support.list_events_limit_unset' as const;
 
 /** Existing support list door max (listQueue / listAll / listMine / listComments) — not a newly invented default. */
-export const LIST_EVENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_EVENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
 /** Owner-published events page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListEventsLimit(limit: number | undefined): number {
@@ -312,7 +312,7 @@ export function assertListEventsLimit(limit: number | undefined): number {
 }
 
 /** setKbAudience got something outside public, signed_in and staff. */
-export const KB_AUDIENCE_INVALID = 'support.kb_audience_invalid' as const;
+const KB_AUDIENCE_INVALID = 'support.kb_audience_invalid' as const;
 
 /**
  * The reader of a help door, from the signed principal and nothing else.
@@ -334,7 +334,7 @@ function audiencesFor(viewer: SupportKbViewer): SupportKbAudience[] {
 export const LIST_KB_LIMIT_UNSET = 'support.list_kb_limit_unset' as const;
 
 /** Existing support list door max (listQueue / listAll / listMine / listComments) — not a newly invented default. */
-export const LIST_KB_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
+const LIST_KB_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
 
 /** Owner-published listKb page size. Blank / non-finite / <1 refuses. Never invent 100. */
 export function assertListKbLimit(limit: number | undefined): number {
@@ -1432,6 +1432,7 @@ export class SupportService implements SupportContract {
     active?: boolean;
     expectedRevision: number;
     reason: string;
+    approval?: { readonly approvedBy: string; readonly approvalId: string };
   }): Promise<ResponseTargetPolicy> {
     const actor = await this.staff.get(input.actorId);
     if (actor?.role !== 'lead') throw new SupportError('only a lead can change response targets', 'support.not_lead');
@@ -1443,6 +1444,7 @@ export class SupportService implements SupportContract {
         by: input.actorId,
         reason: input.reason,
         at: this.now().toISOString(),
+        ...(input.approval ? { approval: input.approval } : {}),
       });
     } catch (err) {
       if (err instanceof ResponseTargetError) throw new SupportError(err.code, err.code);
@@ -2699,10 +2701,6 @@ export class SupportService implements SupportContract {
       throw new SupportError('client request id is required', 'support.client_request_id_required');
     }
   }
-}
-
-export function requireSupportWrite(principal: Principal): void {
-  requireScope(principal, 'support:write');
 }
 
 export function requireSupportOps(principal: Principal): void {

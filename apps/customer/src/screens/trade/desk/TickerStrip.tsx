@@ -11,6 +11,7 @@ import { useMarketLifecycle } from '../../charts/market-state';
 import { TEST_EVIDENCE_PREFIX } from '../../charts/data-status';
 import type { Preferences } from '../../../shared/preferences';
 import type { ReactNode } from 'react';
+import { Button } from '@intafaced/ui/lit';
 
 interface Props {
   market: DeskMarket;
@@ -43,8 +44,8 @@ function MaintenanceStat({ window, zone }: { window: NonNullable<DeskMarket['mai
       : when.kind === 'hours'
         ? when.n === 1
           ? t('Maintenance in one hour')
-          : t('Maintenance in hours', { n: when.n })
-        : t('Maintenance in minutes', { n: when.n });
+          : t('Maintenance in hours', { count: when.n })
+        : t('Maintenance in minutes', { count: when.n });
   return (
     <div data-testid="dk-maintenance">
       <dt>{text}</dt>
@@ -95,7 +96,8 @@ export const TickerStrip = memo(function TickerStrip({ market, ticker, favorite,
             </span>
           ) : null}
           {picker}
-          <button
+          <Button
+            tone="bare"
             type="button"
             className="lt-icon-button"
             aria-pressed={favorite}
@@ -103,7 +105,7 @@ export const TickerStrip = memo(function TickerStrip({ market, ticker, favorite,
             onClick={onToggleFavorite}
           >
             <Star size={16} aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
-          </button>
+          </Button>
         </div>
         <div className="lt-row lt-row-baseline">
           {loading ? (

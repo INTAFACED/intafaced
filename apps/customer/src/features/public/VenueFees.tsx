@@ -2,11 +2,11 @@ import { useMemo } from 'react';
 import { useDataEnv, useSource } from '../../data/hooks';
 import type { Loadable } from '../../data/types';
 import { useResource } from '../../shared/resource';
-import { useEmbeddedWalletAddress } from '../protocol';
 import {
+  WalletBar,
   bpsToPercent,
   rateShown,
-  useOwner,
+  useTradingWallet,
   useVenueApi,
   useVenueMode,
   venueApi,
@@ -16,7 +16,7 @@ import {
   type VenuePublicFees,
 } from '../trade';
 import { venueFeesCopy } from './venue-fees-copy';
-import { FeesTestMark as TestMark, FeesVenueFrame as VenueFrame, FeesWalletBar as WalletBar } from './venue-fees-kit';
+import { FeesTestMark as TestMark, FeesVenueFrame as VenueFrame } from './venue-fees-kit';
 
 type T = ReturnType<typeof venueFeesCopy.useCopy>['t'];
 type Rate = VenueFeeRates['makerFeeBps'];
@@ -31,7 +31,7 @@ function RateCell({ rate, t }: { rate: Rate; t: T }) {
 }
 
 /** The venue's published tiers: each from its volume, with its spot and perpetual maker and taker rates. */
-export function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current?: string | null; t: T }) {
+function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current?: string | null; t: T }) {
   if (!schedule.tiers) return <p data-fees="venue-tiers-blank">{t('tiersNotSet')}</p>;
   return (
     <table className="lt-table" data-fees="venue-tiers">
@@ -232,22 +232,21 @@ export function VenueTier() {
  */
 function VenueTierBody() {
   const { t } = venueFeesCopy.useCopy();
-  const connected = useOwner();
-  const made = useEmbeddedWalletAddress();
-  const owner = connected ?? made;
+  const trading = useTradingWallet();
+  const owner = trading.address;
   return (
     <section aria-labelledby="tier-venue" data-tier-page="venue">
       <h2 id="tier-venue">{t('tierTitle')}</h2>
       <p>{t('tierLead')}</p>
-      {connected || !made ? (
-        <WalletBar />
-      ) : (
+      {trading.source === 'made' ? (
         <p data-tier-owner="made">
           {t('tierMadeWallet')}{' '}
           <span className="lt-mono lt-wrap" data-testid="tier-made-address">
-            {made}
+            {trading.address}
           </span>
         </p>
+      ) : (
+        <WalletBar />
       )}
       {owner ? <OwnerTier owner={owner} /> : null}
     </section>

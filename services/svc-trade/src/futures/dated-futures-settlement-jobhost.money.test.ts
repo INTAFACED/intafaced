@@ -29,6 +29,7 @@ import { DATED_FUTURES_SETTLEMENT_PRICE_UNSET } from './dated-futures-settlement
 import { startFuturesJobs } from './futures-jobs.js';
 import { futuresJobsHostDeps } from './futures-jobs-host.js';
 import { tradeEnvWith, tradeRouterPaths } from './testing/doors.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -128,7 +129,7 @@ describe('H6 JobHost money hitch (source)', () => {
     // last trade, mark or loader override, so a dated market settles only at an owner decimal.
     const parts = {
       sql: {} as never,
-      ledger: new MemoryLedger(),
+      ledger: tradeLedgerOver(new MemoryLedger()),
       matching: {} as never,
       bus: null,
       liquidationFeeFraction: null,
@@ -212,7 +213,7 @@ describe('svc-trade dated futures settlement H6 JobHost money', () => {
     const clock = captureIntervals();
     const handle = startFuturesJobs({
       sql,
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       matching: { depth: async () => ({ bids: [], asks: [], sequence: 0 }) } as never,
       bus: null,
       now: () => AFTER,
@@ -258,7 +259,7 @@ describe('svc-trade dated futures settlement H6 JobHost money', () => {
     const clock = captureIntervals();
     const handle = startFuturesJobs({
       sql,
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       matching: { depth: async () => ({ bids: [], asks: [], sequence: 0 }) } as never,
       bus: null,
       now: () => AFTER,

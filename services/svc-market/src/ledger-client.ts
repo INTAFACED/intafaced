@@ -1,4 +1,4 @@
-import { createHttpLedgerClient, type HttpLedgerOptions, type LedgerClient } from '@intafaced/ledger-client';
+import { createHttpLedgerClient, type HttpLedgerOptions, type LedgerClient, type MemoryLedger } from '@intafaced/ledger-client';
 import { createHttpRecipePoster, recipePosterOver, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
@@ -29,16 +29,16 @@ const READ_BUDGET = { timeoutMs: 3_000, retries: 1, deadlineMs: 5_000 } as const
 /**
  * What svc-market asks of svc-ledger: each purchase posting by its recipe's name on the `postRecipe` door
  * (`marketPurchase`, `marketPurchaseHold`, `marketPurchaseRefund`, `marketPurchaseRelease`), and the ledger builds the
- * post; `balance`, to read each leg's account id when it checks a receipt; and `getTxByKey`, which the HTTP client does
- * not expose (below). There is no raw `post` here.
+ * post; `balance`, to read each leg's account id when it checks a receipt; and `getTxByKey`, to recover a booked
+ * transaction (including its verified `meta` and entries) after a lost acknowledgement. There is no raw `post` here.
  */
 export interface MarketLedger extends RecipePoster {
   balance: LedgerClient['balance'];
   getTxByKey: LedgerClient['getTxByKey'];
 }
 
-/** The same door in process, over any ledger (the in-memory one in tests): it books what the door books. */
-export function marketLedgerOver(ledger: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'>): MarketLedger {
+/** The same door in process, over any in-memory ledger (in tests): it books what the door books. */
+export function marketLedgerOver(ledger: Pick<MemoryLedger, 'post' | 'balance' | 'getTxByKey'>): MarketLedger {
   return {
     ...recipePosterOver(ledger),
     balance: (ref) => ledger.balance(ref),
@@ -79,15 +79,6 @@ export function createLedgerClient(
   return {
     postRecipe: (call) => writer.postRecipe(call),
     balance: (ref) => reader.balance(ref),
-    // DELIBERATELY NOT the shared client's lookups, unlike svc-pay. The `txById` / `txByKey` doors do not carry a
-    // transaction's `meta`, so a lookup answers `meta: {}`, while `CommerceService.requireMatchingReceipt` refuses any
-    // receipt whose meta differs from the `marketPurchase` recipe's (always non-empty: purchaseId, listingId, commission).
-    // Wiring the lookups in would turn every resumed purchase (money moved, settle crashed) into a permanent
-    // `market.purchase_receipt_mismatch`. Until that check compares only what the door carries, a lookup stays unexposed,
-    // exactly as before: `postedMarketPurchase` reads the throw as "unknown", and a resume re-posts under the same key
-    // (idempotent) and checks the receipt the POST returns, which does carry the request's meta.
-    getTxByKey: async () => {
-      throw new Error('getTxByKey is not exposed over the internal ledger API');
-    },
+    getTxByKey: (key) => reader.getTxByKey(key),
   };
 }

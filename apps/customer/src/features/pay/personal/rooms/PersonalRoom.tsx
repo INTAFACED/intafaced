@@ -7,8 +7,8 @@ import { Button, EmptyState, StatusNote } from '@intafaced/ui/lit';
 import { FileField, FlowTemplate, KeyValue, RefusalBox } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
 import { usePreferences } from '../../../../shared/preferences';
+import { stamp } from '../../../../shared/time';
 import { useCameraFrames } from '../../../../shared/camera-frames';
-import { stamp } from '../../../../screens/money/time';
 import { useSession } from '../../../session';
 import { readRequests, removeRequest } from '../personal-model';
 import { cameraRefusal, payTarget, readCode, scanImage, ScanError, type ScanRefusal } from '../scan';
@@ -16,14 +16,15 @@ import { decodedSegment, type PersonalRoomMatch } from './rooms';
 import { roomsCopy } from './rooms-copy';
 import { SETTINGS_ROOM_IDS, SettingsRoom } from './SettingsRooms';
 import { isServerRequestId } from '../requests';
-import { ServerRequestRoom } from '../../../../screens/pay/ServerRequests';
-import { PersonalRecordRoom } from '../../../../screens/pay/PersonalRecordRooms';
+import { ServerRequestRoom } from '../../screen/ServerRequests';
+import { PersonalRecordRoom } from '../../screen/PersonalRecordRooms';
+import '../../pay-rooms.css';
 
 /** The room on the flow template: its title and line, the body in the flow's main slot, and the way back to Pay under it. */
 function Frame({ title, line, children }: { title: string; line: string; children: ReactNode }) {
   const { t } = roomsCopy.useCopy();
   return (
-    <div data-testid="pay-room">
+    <div data-testid="pay-room" data-lit-empty="inline">
       <FlowTemplate
         title={title}
         description={line}
@@ -267,18 +268,29 @@ export function PersonalRoom({ match }: { match: PersonalRoomMatch }) {
   const { t } = roomsCopy.useCopy();
   const { session } = useSession();
   // The settings rooms are on their template, and say sign in there themselves.
-  if (SETTINGS_ROOM_IDS.has(match.room.id)) return <SettingsRoom match={match} />;
+  if (SETTINGS_ROOM_IDS.has(match.room.id))
+    return (
+      <div className="pay-personal">
+        <SettingsRoom match={match} />
+      </div>
+    );
   if (!session) {
     const loginHref = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
     return (
-      <Frame title={t('pay')} line={t('signIn')}>
-        <a className="lt-button lt-button-primary" href={loginHref}>
-          {t('signInButton')}
-        </a>
-      </Frame>
+      <div className="pay-personal">
+        <Frame title={t('pay')} line={t('signIn')}>
+          <a className="lt-button lt-button-primary" href={loginHref}>
+            {t('signInButton')}
+          </a>
+        </Frame>
+      </div>
     );
   }
-  return <RoomBody match={match} />;
+  return (
+    <div className="pay-personal">
+      <RoomBody match={match} />
+    </div>
+  );
 }
 
 function RoomBody({ match }: { match: PersonalRoomMatch }) {

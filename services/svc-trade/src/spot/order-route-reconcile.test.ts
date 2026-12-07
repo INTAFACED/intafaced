@@ -13,11 +13,11 @@ import {
   recipes,
   userAvailable,
   orderHoldAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
+  POST_IN_FLIGHT_BOUND_SECONDS,
 } from '@intafaced/ledger-client';
 import { fillsProveNoFill } from './trade-service.js';
 import { runEngineLedgerReconcileTick } from './engine-ledger-reconcile.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from './hold-outcome.js';
 import type { Market } from './types.js';
 import { orderIdFor } from './ids.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
@@ -195,7 +195,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
 
       await sql`
         UPDATE trade.orders
-           SET updated_at = now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS + 1})
+           SET updated_at = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1})
          WHERE id = ${orderId}
       `;
 
@@ -243,7 +243,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
         )
       `;
 
-      const wrapped: LedgerClient = {
+      const wrapped: MemoryLedgerBook = {
         post: (req) => ledger.post(req),
         balance: async (ref) => {
           const snap = await ledger.balance(ref);
@@ -482,7 +482,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
       const orderId = await insertPending('tick-old');
       await sql`
         UPDATE trade.orders
-           SET updated_at = now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS + 1})
+           SET updated_at = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1})
          WHERE id = ${orderId}
       `;
       const result = await runEngineLedgerReconcileTick({
@@ -541,7 +541,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
     }
 
     it('moves an order missed past the bound to recovery_required, hold kept, nothing posted', async () => {
-      const orderId = await openAbsent('miss-old', HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS + 1);
+      const orderId = await openAbsent('miss-old', POST_IN_FLIGHT_BOUND_SECONDS + 1);
       const posts = ledger.journal().length;
       const result = await runEngineLedgerReconcileTick({ sql, ledger, matching: quiet });
       expect(result.markedRecoveryRequired).toEqual([orderId]);
@@ -559,7 +559,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
     });
 
     it('leaves an order missed inside the bound, and one never missed, open', async () => {
-      const young = await openAbsent('miss-young', HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS - 60);
+      const young = await openAbsent('miss-young', POST_IN_FLIGHT_BOUND_SECONDS - 60);
       const never = await openAbsent('miss-never', null);
       const result = await runEngineLedgerReconcileTick({ sql, ledger, matching: quiet });
       expect(result.markedRecoveryRequired).not.toContain(young);

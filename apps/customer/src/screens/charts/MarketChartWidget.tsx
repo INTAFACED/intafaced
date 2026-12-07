@@ -27,7 +27,7 @@ import {
   type PriceBasis,
 } from './chart-style';
 import { chartsCopy } from './copy';
-import { Menu, MenuContent, MenuItem, MenuTrigger, refusalCopy, Skeleton, StateBlock } from './deps';
+import { Button, Field, Menu, refusalCopy, Select, Skeleton, StateBlock } from './deps';
 import { HISTORY_DEPTH, locateDate, useChartHistory, withHistory } from './history';
 import { REPLAY_SPEEDS, replayBars, replayStart, useReplay, type ReplayRefusal, type ReplaySpeed } from './replay';
 import { isStreamInterval, mergeLive, useCandleStream } from './live-candles';
@@ -36,6 +36,7 @@ import { intervalLabel, type ChartMode } from './workbench';
 import { WorkbenchChart } from './WorkbenchChart';
 import { useMarkCandles } from './mark-candles';
 import { ChartTrading } from './trading/ChartTrading';
+import { CandleCountdown } from './CandleCountdown';
 import { ChartAlerts } from './alerts/ChartAlerts';
 import { CompareTools } from './CompareTools';
 import { useNow } from '../trade/desk/hooks';
@@ -284,8 +285,7 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   let body: React.ReactNode;
   if (basis === 'mark' && mark.status === 'error')
     body = <StateBlock kind="error" title={t('Couldn’t load the chart')} onRetry={mark.retry} retryLabel={t('Try again')} />;
-  else if (polled.status === 'loading' || (basis === 'mark' && mark.status === 'loading'))
-    body = <Skeleton className="cw-skeleton bg-field" />;
+  else if (polled.status === 'loading' || (basis === 'mark' && mark.status === 'loading')) body = <Skeleton shape="chart" />;
   else if (polled.status === 'empty')
     // Volume is the sum of the market's trades, so a market with no trades has none: the chart says so, as the volume
     // study does on loaded bars with no volume.
@@ -330,6 +330,14 @@ export const MarketChartWidget = memo(function MarketChartWidget({
               replaying={replay.replay !== null}
               orderButton={settings.orderButton}
             />
+            {replay.replay === null ? (
+              <CandleCountdown
+                host={host}
+                bars={bars}
+                interval={interval}
+                offsetMs={serverClock.status === 'ready' ? serverClock.data : 0}
+              />
+            ) : null}
             <ChartAlerts host={host} market={market} replaying={replay.replay !== null} levels={settings.alertLevels} />
           </>
         )}
@@ -384,31 +392,32 @@ export const MarketChartWidget = memo(function MarketChartWidget({
       <div className="cw-bar">
         <div className="cw-chips" role="group" aria-label={t('Chart intervals')}>
           {primaryIntervals.map((id) => (
-            <button key={id} type="button" aria-pressed={interval === id} onClick={() => onInterval(id)}>
+            <Button tone="bare" key={id} type="button" aria-pressed={interval === id} onClick={() => onInterval(id)}>
               {intervalLabel(id)}
-            </button>
+            </Button>
           ))}
           {extraIntervals.length > 0 && (
-            <Menu>
-              <MenuTrigger data-testid="cw-more" className="cw-more" data-active={moreActive || undefined}>
-                {moreActive ? intervalLabel(interval) : t('More intervals')}
-                <span aria-hidden="true"> ▾</span>
-              </MenuTrigger>
-              <MenuContent align="start">
-                {extraIntervals.map((id) => (
-                  <MenuItem key={id} onClick={() => onInterval(id)}>
-                    {intervalLabel(id)}
-                  </MenuItem>
-                ))}
-              </MenuContent>
-            </Menu>
+            <Menu
+              testId="cw-more"
+              size="sm"
+              tone="quiet"
+              align="start"
+              active={moreActive}
+              label={
+                <>
+                  {moreActive ? intervalLabel(interval) : t('More intervals')}
+                  <span aria-hidden="true"> ▾</span>
+                </>
+              }
+              items={extraIntervals.map((id) => ({ key: id, label: intervalLabel(id), onSelect: () => onInterval(id) }))}
+            />
           )}
         </div>
         <div className="cw-chips" role="group" aria-label={t('Chart style')}>
           {CHART_STYLES.map((id) => (
-            <button key={id} type="button" aria-pressed={mode === id} onClick={() => onMode(id)}>
+            <Button tone="bare" key={id} type="button" aria-pressed={mode === id} onClick={() => onMode(id)}>
               {t(STYLE_LABEL[id])}
-            </button>
+            </Button>
           ))}
         </div>
       </div>
@@ -420,50 +429,49 @@ export const MarketChartWidget = memo(function MarketChartWidget({
         </summary>
         <div className="cw-bar cw-bar--options">
           {onScheme && (
-            <label className="cw-select cw-select--inline">
-              <span>{t('Colours')}</span>
-              <select value={scheme} onChange={(event) => onScheme(event.target.value as ColourScheme)}>
-                {COLOUR_SCHEMES.map((id) => (
-                  <option key={id} value={id}>
-                    {t(SCHEME_LABEL[id])}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              className="cw-select cw-select--inline"
+              label={t('Colours')}
+              value={scheme}
+              onChange={(value) => onScheme(value as ColourScheme)}
+              options={COLOUR_SCHEMES.map((id) => ({ value: id, label: t(SCHEME_LABEL[id]) }))}
+            />
           )}
-          <label className="cw-select cw-select--inline">
-            <span>{t('Price source')}</span>
-            <select
-              value={basis}
-              onChange={(event) => {
-                const picked = event.target.value as PriceBasis;
-                const served = PUBLISHED_BASES.includes(picked) || (picked === 'mark' && perpetual);
-                setBasisRefused(served ? null : picked);
-                setBasisPick({ symbol: market.symbol, basis: served ? picked : 'last' });
-              }}
-            >
-              {PRICE_BASES.map((id) => (
-                <option key={id} value={id}>
-                  {t(BASIS_LABEL[id])}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="cw-option" aria-pressed={replayOpen} onClick={() => setReplayOpen((open) => !open)}>
+          <Select
+            className="cw-select cw-select--inline"
+            label={t('Price source')}
+            value={basis}
+            onChange={(value) => {
+              const picked = value as PriceBasis;
+              const served = PUBLISHED_BASES.includes(picked) || (picked === 'mark' && perpetual);
+              setBasisRefused(served ? null : picked);
+              setBasisPick({ symbol: market.symbol, basis: served ? picked : 'last' });
+            }}
+            options={PRICE_BASES.map((id) => ({ value: id, label: t(BASIS_LABEL[id]) }))}
+          />
+          <Button tone="bare" type="button" className="cw-option" aria-pressed={replayOpen} onClick={() => setReplayOpen((open) => !open)}>
             {t('Bar replay')}
-          </button>
-          <button type="button" className="cw-option" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
+          </Button>
+          <Button tone="bare" type="button" className="cw-option" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
             {t('Chart settings')}
-          </button>
-          <button type="button" className="cw-option" aria-pressed={priceLineOpen} onClick={() => setPriceLineOpen((open) => !open)}>
+          </Button>
+          <Button
+            tone="bare"
+            type="button"
+            className="cw-option"
+            aria-pressed={priceLineOpen}
+            onClick={() => setPriceLineOpen((open) => !open)}
+          >
             {t('Price line')}
-          </button>
+          </Button>
           <form className="cw-date" onSubmit={(event) => void goToDate(event)}>
             <label className="cw-select cw-select--inline">
               <span>{t('Go to date')}</span>
               <DateInput type="datetime-local" name="date" required />
             </label>
-            <button type="submit">{t('Go')}</button>
+            <Button tone="bare" type="submit">
+              {t('Go')}
+            </Button>
           </form>
         </div>
         {markets && (
@@ -514,44 +522,50 @@ export const MarketChartWidget = memo(function MarketChartWidget({
                 {t('Replay position', { bar: String(replay.replay.position + 1), bars: String(replay.replay.bars.length) })}
               </span>
               {replay.replay.playing ? (
-                <button type="button" onClick={replay.pause}>
+                <Button tone="bare" type="button" onClick={replay.pause}>
                   {t('Pause')}
-                </button>
+                </Button>
               ) : (
-                <button type="button" onClick={replay.play}>
+                <Button tone="bare" type="button" onClick={replay.play}>
                   {t('Play')}
-                </button>
+                </Button>
               )}
-              <button type="button" onClick={replay.step}>
+              <Button tone="bare" type="button" onClick={replay.step}>
                 {t('Step')}
-              </button>
-              <label className="cw-select cw-select--inline">
-                <span>{t('Replay speed')}</span>
-                <select value={replay.replay.speed} onChange={(event) => replay.speed(Number(event.target.value) as ReplaySpeed)}>
-                  {REPLAY_SPEEDS.map((x) => (
-                    <option key={x} value={x}>{`${x}x`}</option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" onClick={replay.exit}>
+              </Button>
+              <Select
+                className="cw-select cw-select--inline"
+                label={t('Replay speed')}
+                value={String(replay.replay.speed)}
+                onChange={(value) => replay.speed(Number(value) as ReplaySpeed)}
+                options={REPLAY_SPEEDS.map((x) => ({ value: String(x), label: `${x}x` }))}
+              />
+              <Button tone="bare" type="button" onClick={replay.exit}>
                 {t('Exit replay')}
-              </button>
+              </Button>
             </>
           ) : (
             <form className="cw-date" onSubmit={startReplay}>
-              <label className="cw-select cw-select--inline">
-                <span>{t('Bars back')}</span>
-                <input type="number" name="back" min={1} step={1} defaultValue={100} required />
-              </label>
-              <label className="cw-select cw-select--inline">
-                <span>{t('Replay speed')}</span>
-                <select name="speed" defaultValue="1">
-                  {REPLAY_SPEEDS.map((x) => (
-                    <option key={x} value={x}>{`${x}x`}</option>
-                  ))}
-                </select>
-              </label>
-              <button type="submit">{t('Start replay')}</button>
+              <Field
+                className="cw-select cw-select--inline"
+                label={t('Bars back')}
+                type="number"
+                name="back"
+                min={1}
+                step={1}
+                defaultValue={100}
+                required
+              />
+              <Select
+                className="cw-select cw-select--inline"
+                label={t('Replay speed')}
+                name="speed"
+                defaultValue="1"
+                options={REPLAY_SPEEDS.map((x) => ({ value: String(x), label: `${x}x` }))}
+              />
+              <Button tone="bare" type="submit">
+                {t('Start replay')}
+              </Button>
             </form>
           )}
           <span className="lt-muted">{t('Replay note')}</span>

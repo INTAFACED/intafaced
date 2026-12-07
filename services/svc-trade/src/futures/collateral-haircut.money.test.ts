@@ -32,6 +32,7 @@ import {
   withCollateralHaircutOpen,
 } from './collateral-haircut.js';
 import { COLLATERAL_CLASSES, checkCollateralClassForMargin } from './margin-mode.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredPositionService = layeredPositionService(withCollateralHaircutOpen);
@@ -256,7 +257,7 @@ describe('svc-trade collateral haircut F8 money', () => {
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-trade');
     marks = memoryMarkBook();
-    positions = new LayeredPositionService(sql, ledger, {
+    positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

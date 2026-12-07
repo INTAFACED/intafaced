@@ -9,7 +9,7 @@ import {
   parseAmount,
   recipes,
   type Amount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { UserVenueFill } from '@intafaced/venue-contracts';
@@ -358,7 +358,7 @@ describe('runVenueFeeShares', () => {
     await earn(c);
     await claim('claim-1', '0.0009');
     let refuse = true;
-    const short = tradeLedgerOver<Pick<LedgerClient, 'post' | 'getTxByKey'>>({
+    const short = tradeLedgerOver<Pick<MemoryLedgerBook, 'post' | 'getTxByKey'>>({
       getTxByKey: (k) => ledger.getTxByKey(k),
       post: async (req: PostRequest) => {
         if (refuse && req.reason === 'trade.fee_share.owed') throw new LedgerError('Insufficient USDC', 'ledger.insufficient_funds');
@@ -378,7 +378,7 @@ describe('runVenueFeeShares', () => {
     const c = copyFill('sim-fill-1', '0.0009');
     await earn(c);
     await claim('claim-1', '0.0009');
-    const frozen = tradeLedgerOver<Pick<LedgerClient, 'post' | 'getTxByKey'>>({
+    const frozen = tradeLedgerOver<Pick<MemoryLedgerBook, 'post' | 'getTxByKey'>>({
       getTxByKey: (k) => ledger.getTxByKey(k),
       post: async (req: PostRequest) => {
         if (req.reason === 'trade.fee_share.owed') throw new LedgerError('postings frozen', 'ledger.frozen');

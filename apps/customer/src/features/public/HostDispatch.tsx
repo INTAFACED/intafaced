@@ -3,7 +3,7 @@ import { useResource } from '../../shared/resource';
 import { hostDispatchCopy as copy } from './host-dispatch-copy';
 import { hostDispatchOnce, type HostDispatchView } from './host-dispatch';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 
 /** The apex, app and join hosts as the deployment's host check left them: served or not, in words; the typed code that
  *  refused each is on its row's `data-result`. */

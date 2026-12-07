@@ -25,7 +25,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { owner as TEST_OWNER } from '../../apps/customer/src/screens/account/account.fixtures.mjs';
+import { owner as TEST_OWNER } from '../../apps/customer/src/features/account/screen/account.fixtures.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BETA = join(homedir(), '.intafaced', 'beta');
@@ -68,7 +68,7 @@ export const NEVER_TRPC = /auth\.|session|apikey|webauthn|passkey|token|secret|r
 const CARRIES_TOKEN = /eyJ[A-Za-z0-9_-]{10,}|bearer\s/i;
 
 /** The public feed recorded per venue market: each read as the desks ask it, and every chart interval they offer. */
-export const FEED = { bookDepth: [10, 20], tradeLimit: [30, 50], candleIntervals: ['15m', '1h', '4h', '1d'], candleLimit: 240 };
+export const FEED = { bookDepth: [10, 20], tradeLimit: [30, 50], candleIntervals: ['5m', '15m', '1h', '4h', '1d'], candleLimit: 240 };
 
 /** The venue's own fee schedule and a fresh account's rates, read from the venue for the shared zero address. */
 async function venueFeeTier() {
@@ -212,25 +212,23 @@ async function main() {
   await walk();
   await page.goto(PUBLIC + '/');
   await settle();
-  await page.getByRole('link', { name: 'Create your account' }).first().click();
-  await settle();
-  await page.getByLabel('Email address').fill(who.email);
-  await page.getByLabel('Handle').fill(who.handle);
-  await page.getByLabel('Password', { exact: true }).fill(who.password);
-  await page.getByLabel('Country you live in').selectOption('DE');
-  await page.getByRole('radio', { name: 'No, I am not a US person' }).check();
-  await page.getByLabel('Date of birth').fill('1990-05-01');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
-  await page.getByLabel('Code from the email').fill(await mailed('signup-code'));
-  await page.getByRole('button', { name: 'Confirm and open my account' }).click();
-  await page.waitForURL((u) => u.pathname !== '/register');
-  await settle();
-  // Full verification, as a tester asks for it; the beta approves an invited tester's request.
-  await page
-    .getByRole('link', { name: /Verify your identity/ })
-    .first()
-    .click();
+  await page.getByRole('link', { name: 'Sign in to trade' }).first().click();
+  const sheet = page.getByTestId('way-in');
+  const next = () => sheet.getByRole('button', { name: 'Continue', exact: true }).click();
+  await sheet.getByLabel('Email or phone number').fill(who.email);
+  await next();
+  await sheet.getByLabel('Code', { exact: true }).fill(await mailed('signup-code'));
+  await next();
+  await sheet.getByLabel('Legal name').fill('TEST Person');
+  await sheet.getByLabel('Date of birth').fill('1990-05-01');
+  await sheet.getByLabel('Country you live in').selectOption('DE');
+  await sheet.getByLabel('Nationality').selectOption('DE');
+  await sheet.getByRole('radio', { name: 'I am not a US person' }).check();
+  await sheet.getByLabel('Password', { exact: true }).fill(who.password);
+  await next();
+  await page.getByRole('dialog', { name: 'Your wallet' }).waitFor();
+  // Full verification, for the bank's own reads; the beta approves an invited tester's request.
+  await page.goto(PUBLIC + '/verification');
   await page.getByLabel('Level to request').selectOption({ label: 'Full' });
   await page.getByLabel('Country code').fill('DE');
   await page.getByRole('button', { name: 'Review request' }).click();
@@ -262,6 +260,7 @@ async function main() {
     .getByRole('link', { name: /^Sign in/ })
     .first()
     .click();
+  await sheet.getByRole('button', { name: 'Use a password' }).click();
   await page.locator('input[name=identifier]').fill(who.email);
   await page.locator('input[name=password]').fill(who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
@@ -307,6 +306,8 @@ async function main() {
   for (const [name, body] of Object.entries(files)) {
     let text = JSON.stringify(body);
     for (const h of hidden) text = text.split(h).join('demo-tester');
+    // The handle sign-up made for the tester.
+    text = text.replace(/trader_[0-9a-f]{12}/g, 'demo-tester');
     if (who.userId) text = text.split(who.userId).join(TEST_OWNER);
     writeFileSync(join(OUT, name), text + '\n');
   }

@@ -1,53 +1,32 @@
 import { useState } from 'react';
 import {
-  Autocomplete,
-  AutocompleteContent,
-  AutocompleteEmpty,
-  AutocompleteInput,
-  AutocompleteItem,
-  AutocompleteList,
-  Button,
-  Checkbox,
-  ChoiceGroup,
-  Field,
-  Input,
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuSeparator,
-  MenuTrigger,
-  Popover,
-  PopoverContent,
-  PopoverDescription,
-  PopoverTitle,
-  PopoverTrigger,
-  ReviewDialog,
-  Sparkline,
-  Switch,
-  Tabs,
-  TabsList,
-  TabsPanel,
-  TabsTab,
-  Text,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@intafaced/ui';
-import {
   AmountField,
   AssetIcon,
-  Button as VoltButton,
+  Button,
   CardStack,
   CardStackLoading,
+  Checkbox,
+  Field,
   Fold,
   HeroFigure,
   InfoTip,
+  Menu,
   Payee,
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+  Radio,
   Rail,
+  SearchField,
   StatusNote,
+  Switch,
+  Text,
   ToastProvider,
   ToggleChips,
-  Field as VoltField,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   useToast as useVoltToast,
   typeRoles,
   type DoorLink,
@@ -56,12 +35,15 @@ import {
 } from '@intafaced/ui/lit';
 import {
   Candles,
+  Dialog,
   QrCode,
-  Sparkline as LineSpark,
+  Sparkline,
   sortRows,
   Stepper,
   Table,
   TabList,
+  TabPanel,
+  Tabs,
   type Candle as KitCandle,
   type Column,
   type SortState,
@@ -90,6 +72,11 @@ const ROLE_SAMPLE: Record<TypeRole, string> = {
   body: 'Bitcoin, Ether and more, paid from your USDT or USDC balance.',
   label: 'Est. total value',
   micro: 'TEST · ref 4F2A',
+  pane: 'Perp account',
+  caption: 'Account overview',
+  readout: 'TEST · O 57,638.2 H 57,702.0',
+  notice: 'No open positions',
+  menu: 'Moving average',
 };
 
 export function TypeRoles() {
@@ -110,67 +97,65 @@ export function TypeRoles() {
   );
 }
 
+const ORDER_TABS = [
+  { value: 'open', label: 'Open' },
+  { value: 'filled', label: 'Filled' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+
 export function Controls() {
   const [name, setName] = useState('mika');
   const [agree, setAgree] = useState(true);
   const [notify, setNotify] = useState(true);
   const [speed, setSpeed] = useState('standard');
+  const [tab, setTab] = useState('open');
   const nameError = name.length < 3 ? 'Use 3 characters or more.' : undefined;
   return (
     <div className="vk-controls">
       <div className="vk-panel vk-stack">
-        <Field label="Your handle" hint="Shown to people you pay." error={nameError}>
-          <Input value={name} onValueChange={setName} aria-label="Your handle" />
-        </Field>
-        <Field label="Handle with an error" error="That handle is taken.">
-          <Input defaultValue="ana" aria-label="Handle with an error" />
-        </Field>
-        <Field label="A field you cannot change" disabled>
-          <Input defaultValue="mika.tan" aria-label="A field you cannot change" disabled />
-        </Field>
+        <Field
+          label="Your handle"
+          hint="Shown to people you pay."
+          error={nameError}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <Field label="Handle with an error" error="That handle is taken." defaultValue="ana" />
+        <Field label="A field you cannot change" defaultValue="mika.tan" disabled />
       </div>
       <div className="vk-panel vk-stack">
-        <label className="vk-inline">
-          <Checkbox checked={agree} onCheckedChange={setAgree} aria-label="Remember this device" />
-          <span>Remember this device</span>
-        </label>
-        <label className="vk-inline">
-          <Checkbox disabled aria-label="A box you cannot change" />
-          <span>A box you cannot change</span>
-        </label>
-        <label className="vk-inline">
-          <Switch checked={notify} onCheckedChange={setNotify} aria-label="Tell me when it arrives" />
-          <span>Tell me when it arrives</span>
-        </label>
-        <label className="vk-inline">
-          <Switch checked disabled aria-label="A switch you cannot change" />
-          <span>A switch you cannot change</span>
-        </label>
-        <ChoiceGroup
-          label="Delivery speed"
-          items={['standard', 'fast']}
-          labels={{ standard: 'Standard, free', fast: 'Fast, 1.00 USDT TEST' }}
-          value={speed}
-          onChange={setSpeed}
-        />
+        <Checkbox checked={agree} onCheckedChange={setAgree}>
+          Remember this device
+        </Checkbox>
+        <Checkbox disabled>A box you cannot change</Checkbox>
+        <span className="vk-inline">
+          <Switch checked={notify} onChange={setNotify} label="Tell me when it arrives" />
+          <span aria-hidden="true">Tell me when it arrives</span>
+        </span>
+        <span className="vk-inline">
+          <Switch checked disabled onChange={() => {}} label="A switch you cannot change" />
+          <span aria-hidden="true">A switch you cannot change</span>
+        </span>
+        <fieldset className="vk-stack" aria-label="Delivery speed">
+          <Radio name="vk-speed" value="standard" checked={speed === 'standard'} onSelect={() => setSpeed('standard')}>
+            Standard, free
+          </Radio>
+          <Radio name="vk-speed" value="fast" checked={speed === 'fast'} onSelect={() => setSpeed('fast')}>
+            Fast, 1.00 USDT TEST
+          </Radio>
+        </fieldset>
       </div>
       <div className="vk-panel">
-        <Tabs defaultValue="open">
-          <TabsList divider aria-label="Orders">
-            <TabsTab value="open">Open</TabsTab>
-            <TabsTab value="filled">Filled</TabsTab>
-            <TabsTab value="cancelled">Cancelled</TabsTab>
-          </TabsList>
-          <TabsPanel value="open">
-            <Text variant="body">Two open TEST orders.</Text>
-          </TabsPanel>
-          <TabsPanel value="filled">
-            <Text variant="body">Five filled TEST orders.</Text>
-          </TabsPanel>
-          <TabsPanel value="cancelled">
-            <Text variant="body">No cancelled orders.</Text>
-          </TabsPanel>
-        </Tabs>
+        <Tabs id="vk-orders" label="Orders" items={ORDER_TABS} value={tab} onChange={setTab} />
+        <TabPanel id="vk-orders" value="open" current={tab}>
+          <Text variant="body">Two open TEST orders.</Text>
+        </TabPanel>
+        <TabPanel id="vk-orders" value="filled" current={tab}>
+          <Text variant="body">Five filled TEST orders.</Text>
+        </TabPanel>
+        <TabPanel id="vk-orders" value="cancelled" current={tab}>
+          <Text variant="body">No cancelled orders.</Text>
+        </TabPanel>
       </div>
     </div>
   );
@@ -180,46 +165,56 @@ const COINS = ['Bitcoin', 'Ether', 'Solana', 'Tether USD', 'USD Coin'];
 
 export function Overlays() {
   const [review, setReview] = useState(false);
+  const [query, setQuery] = useState('');
+  const found = query.trim() === '' ? [] : COINS.filter((c) => c.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <div className="lt-toolbar">
-      <Menu>
-        <MenuTrigger render={<Button variant="secondary" size={40} data-kit="open-menu" />}>More</MenuTrigger>
-        <MenuContent align="start">
-          <MenuItem>Copy address</MenuItem>
-          <MenuItem>Share receipt</MenuItem>
-          <MenuSeparator />
-          <MenuItem>Report a problem</MenuItem>
-        </MenuContent>
-      </Menu>
+      <Menu
+        label="More"
+        align="start"
+        testId="open-menu"
+        items={[
+          { key: 'copy', label: 'Copy address', onSelect: () => {} },
+          { key: 'share', label: 'Share receipt', onSelect: () => {} },
+          { key: 'report', label: 'Report a problem', onSelect: () => {} },
+        ]}
+      />
       <Tooltip>
-        <TooltipTrigger render={<Button variant="ghost" size={40} data-kit="tooltip" />}>What is the fee?</TooltipTrigger>
+        <TooltipTrigger render={<Button tone="quiet" data-kit="tooltip" />}>What is the fee?</TooltipTrigger>
         <TooltipContent>TEST. The network fee, shown before you confirm.</TooltipContent>
       </Tooltip>
       <Popover>
-        <PopoverTrigger render={<Button variant="secondary" size={40} data-kit="open-popover" />}>Price details</PopoverTrigger>
+        <PopoverTrigger render={<Button data-kit="open-popover" />}>Price details</PopoverTrigger>
         <PopoverContent align="start">
           <PopoverTitle>Price details</PopoverTitle>
-          <PopoverDescription>TEST. 1 BTC = 65,000.00 USDT, held for 30 seconds.</PopoverDescription>
+          <Text variant="body">TEST. 1 BTC = 65,000.00 USDT, held for 30 seconds.</Text>
         </PopoverContent>
       </Popover>
-      <Autocomplete items={COINS}>
-        <AutocompleteInput placeholder="Search coins" aria-label="Search coins" data-kit="autocomplete" />
-        <AutocompleteContent>
-          <AutocompleteEmpty>No coin by that name.</AutocompleteEmpty>
-          <AutocompleteList>
-            {(coin: string) => (
-              <AutocompleteItem key={coin} value={coin}>
-                {coin}
-              </AutocompleteItem>
-            )}
-          </AutocompleteList>
-        </AutocompleteContent>
-      </Autocomplete>
-      <Button variant="primary" size={40} data-kit="open-review" onClick={() => setReview(true)}>
+      <div className="vk-stack">
+        <SearchField
+          label="Search coins"
+          placeholder="Search coins"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          data-kit="search"
+        />
+        {query.trim() === '' ? null : found.length === 0 ? (
+          <Text variant="label" role="status">
+            No coin by that name.
+          </Text>
+        ) : (
+          <ul className="vk-list" aria-label="Coins found">
+            {found.map((coin) => (
+              <li key={coin}>{coin}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <Button tone="primary" data-kit="open-review" onClick={() => setReview(true)}>
         Review send
       </Button>
       {review ? (
-        <ReviewDialog title="Send 250.00 USDT to Mika Tan" closeLabel="Close" onClose={() => setReview(false)}>
+        <Dialog title="Send 250.00 USDT to Mika Tan" closeLabel="Close" onClose={() => setReview(false)}>
           <dl className="vk-kv">
             <div>
               <dt>You send</dt>
@@ -236,14 +231,14 @@ export function Overlays() {
           </dl>
           <Text variant="micro">TEST · nothing is sent from this page</Text>
           <div className="lt-toolbar">
-            <Button variant="ghost" size={48} onClick={() => setReview(false)}>
+            <Button tone="quiet" size="lg" onClick={() => setReview(false)}>
               Back
             </Button>
-            <Button variant="primary" size={48} onClick={() => setReview(false)}>
+            <Button tone="primary" size="lg" onClick={() => setReview(false)}>
               Confirm and send
             </Button>
           </div>
-        </ReviewDialog>
+        </Dialog>
       ) : null}
     </div>
   );
@@ -258,8 +253,8 @@ export function StepsAndSpark() {
         <Stepper labels={['Amount', 'Review', 'Done']} current={1} />
       </div>
       <div className="vk-panel vk-row">
-        <Sparkline values={SPARK} width={120} height={32} direction="up" label="TEST BTC, the last ten hours" />
-        <Sparkline values={[...SPARK].reverse()} width={120} height={32} direction="down" label="TEST ETH, the last ten hours" />
+        <Sparkline values={SPARK} tone="up" label="TEST BTC, the last ten hours" />
+        <Sparkline values={[...SPARK].reverse()} tone="down" label="TEST ETH, the last ten hours" />
       </div>
     </div>
   );
@@ -288,7 +283,7 @@ const LIST_COLUMNS: readonly Column<ListRow>[] = [
     key: 'spark',
     label: 'Last 12h',
     cell: (r) => (
-      <LineSpark label={`${r.symbol}, the last twelve hours`} values={r.spark} size="row" tone={r.change.startsWith('-') ? 'down' : 'up'} />
+      <Sparkline label={`${r.symbol}, the last twelve hours`} values={r.spark} size="row" tone={r.change.startsWith('-') ? 'down' : 'up'} />
     ),
   },
 ];
@@ -421,6 +416,7 @@ const CHART_LABELS = {
   low: 'L',
   close: 'C',
   change: 'Change',
+  volume: 'Vol',
   chart: 'TEST BTC/USDT, 1 hour',
 };
 
@@ -579,7 +575,7 @@ export function MoneyParts() {
           side="end"
           data-testid="kit-tip"
         />
-        <Button variant="ghost" size={32} onClick={() => setHidden((h) => !h)} aria-pressed={hidden}>
+        <Button tone="quiet" size="sm" onClick={() => setHidden((h) => !h)} aria-pressed={hidden}>
           Hide balances
         </Button>
       </div>
@@ -667,29 +663,29 @@ function PayPartsBody() {
         unit="USDT"
         error="More than your 9,218.50 USDT balance. TEST."
       />
-      <VoltField
+      <Field
         label="To"
         value={handle}
         onChange={(e) => setHandle(e.target.value)}
         before="@"
-        after={<VoltButton tone="quiet">Paste</VoltButton>}
+        after={<Button tone="quiet">Paste</Button>}
         hint="Ask for their handle"
       />
       <div className="lt-toolbar">
         <Payee face="Mika Tan" name="Mika Tan" handle="@mika" badge="Member since Nov 2026" confirmed data-testid="kit-payee" />
         <Payee face="@ana" handle="@ana" />
       </div>
-      <StatusNote title="Still confirming" actions={<VoltButton>View activity</VoltButton>}>
+      <StatusNote title="Still confirming" actions={<Button>View activity</Button>}>
         TEST. We are waiting for the bank to confirm this send. Nothing more will be sent.
       </StatusNote>
       <StatusNote tone="warn">TEST. Held for review. We will tell you when it moves.</StatusNote>
-      <StatusNote tone="error" actions={<VoltButton tone="quiet">Try again</VoltButton>}>
+      <StatusNote tone="error" actions={<Button tone="quiet">Try again</Button>}>
         TEST. Recent payments could not load.
       </StatusNote>
       <div className="lt-toolbar">
-        <VoltButton data-kit="show-volt-toast" onClick={() => toast.add({ title: 'Link copied', description: 'TEST.', timeout: 0 })}>
+        <Button data-kit="show-volt-toast" onClick={() => toast.add({ title: 'Link copied', description: 'TEST.', timeout: 0 })}>
           Show a confirmation
-        </VoltButton>
+        </Button>
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { RailRegistry } from './rails/registry.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import { scriptedSql, type SqlCall } from './scripted-sql.testkit.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * A hosted checkout opened on a scripted database: one active TEST link of 10 USDT on one active merchant, no session
@@ -70,7 +71,7 @@ export function scriptedCheckout(
   const rails = new RailRegistry([
     new CryptoNativeAdapter({ chain, secret: 'scripted-checkout-secret-at-least-32-chars', minConfirmations: 6, toleranceSeconds: 300 }),
   ]);
-  const pay = new PayService(sql, new MemoryLedger(), rails, {
+  const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), rails, {
     checkoutRiskBand: 'low',
     routingProfiles: REFERENCE_RAIL_ROUTING_PROFILES.map((p) => (p.railId === 'crypto-native' ? { ...p, successRate: '0.90' } : { ...p })),
     ...options,

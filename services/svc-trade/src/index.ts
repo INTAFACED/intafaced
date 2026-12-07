@@ -1,3 +1,6 @@
+import { coinFactsReader } from './market-facts/coin-facts.js';
+import { headlinesReader } from './market-facts/headlines.js';
+import { optionQuoteSource, optionsVolumeReader } from './spot/options-outside-quotes.js';
 import Fastify from 'fastify';
 import { createRiskStopService } from './futures/risk-stop.js';
 import { registerRiskStopRest } from './futures/risk-stop-rest.js';
@@ -17,6 +20,8 @@ import { JetStreamEventBus } from '@intafaced/events';
 import { busCopyNotices } from './copy/copy-notices.js';
 import { assertNoLocalTestFixtures, edgeTrustFromEnv } from '@intafaced/config';
 import { env } from './env.js';
+import { parseOptionTestQuotes } from './spot/options-test-quotes.js';
+import { parsePaperOptionTestMarks, parsePaperOptionsStartBalance } from './spot/paper-options.js';
 import { MARKETS_LIMIT_MAX, TradeService } from './spot/trade-service.js';
 import { bookHaltFromBoard, createMatchingClient, MatchingUnavailableError } from './spot/matching-client.js';
 import { createMatchingRulebookReader } from './spot/matching-rulebook.js';
@@ -29,7 +34,6 @@ import { createTickerStatsReader } from './spot/ticker-stats.js';
 import { createRankPerksClient } from './spot/rank-perks.js';
 import { createAffiliateAccrueClient } from './spot/affiliate-accrue.js';
 import { createAffiliatePayoutClient } from './spot/affiliate-payout.js';
-import { createDropCopyIngestClient } from './spot/drop-copy-ingest.js';
 import { createSubAccountOwnershipClient } from './spot/sub-account-ownership.js';
 import { createEmailProofClient } from './spot/email-proof.js';
 import { createLedgerClient } from './ledger-client.js';
@@ -118,18 +122,27 @@ import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { UserVenueDoorError, parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
+import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
+import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createIdentityFreezeRead, createQuantStrategySource } from './quant/live-run/ports.js';
 import { SqlLiveRunStore } from './quant/live-run/sql-store.js';
 import { VenueProtections } from './venue/protections.js';
 import { SqlEngineProtectionStore } from './venue/protection-store.js';
+import { SqlEntryExitStore } from './venue/entry-exit-store.js';
+import { VenueEntryExits } from './venue/entry-exits.js';
+import { ServerAgentKeys, SqlServerAgentKeyStore } from './venue/server-agent-keys.js';
 import { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { SqlAutoTopUpStore } from './venue/auto-top-up-store.js';
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
-import { VenueBalanceWatch } from './venue/balance-watch.js';
+import { installPersonLane } from './venue/venue-lane.js';
+import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './venue/balance-watch.js';
+import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
+import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
+import { SqlMarginUseStore } from './venue/margin-use-store.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
 import { busProfitLockNotices, VenueProfitLocks } from './venue/profit-lock.js';
 import { ageProfitLock, SqlProfitLockStore } from './venue/profit-lock-store.js';
@@ -254,18 +267,19 @@ import { sqlLeaderDirectory } from './copy/leader-directory.js';
 import { createCopyClosePort } from './copy/copy-close.js';
 import { createFollowerFlattenPort } from './copy/follower-flatten-port.js';
 import { sqlCopiedPositions } from './copy/copied-positions.js';
+import { sqlFollowResultMeta } from './copy/follow-result.js';
 import { VenueCopy, SqlVenueFollowStore, isVenueLeaderFillId, sqlPlacedMirrors } from './copy/venue-copy.js';
 import { parseCopyPlaceMirrorFlag, type PlaceFollowerOrderPort } from './copy/auto-mirror-place.js';
 import { createJobHost } from './futures/job-host.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore, assertNoLocalTestLifecycleRows } from './market-lifecycle.js';
 import { registerBuybackDoor } from './spot/buyback-door.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
-import { registerLifecycleAdmissionProofDoor } from './lifecycle-admission-proof-door.js';
 import { localTestTapeRetimeEnabled } from './spot/local-test-tape.js';
 import { registerLocalTestTapeRoutes } from './spot/local-test-tape-routes.js';
 import { testAgeDoorOpen } from '@intafaced/service-kit';
 import { ageOtcQuote, registerTestAgeDoor } from './test-age-door.js';
 import { logTrpcServerFault } from './trpc-error-log.js';
+import { installTradeErrorHandler } from './error-handler.js';
 import { withPreTradeCreditPlace, withPreTradeCreditOpen } from './futures/pretrade-credit.js';
 import { withPositionModePlace, withPositionModeOpen } from './futures/position-mode.js';
 import { withNativeQtyUpAmend } from './spot/qty-up-amend.js';
@@ -378,7 +392,6 @@ const subAccounts = createSubAccountOwnershipClient(env.IDENTITY_URL, env.INTERN
 const emailProof = createEmailProofClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const affiliateAccrue = createAffiliateAccrueClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const affiliatePayout = createAffiliatePayoutClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const dropCopyIngest = createDropCopyIngestClient(env.TRADE_FIX_DROPCOPY_INGEST_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const marketLifecycleStore = new SqlMarketLifecycleEvidenceStore(sql);
 const marketLifecycle = new SqlMarketLifecycleAuthority(sql, matching, {
   spotEnabled: env.TRADE_SPOT_ENABLED,
@@ -393,8 +406,17 @@ const bus = await JetStreamEventBus.connect({
 const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
 assertMakerRebatesPayable(feeSchedule);
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+installPersonLane(app);
+installTradeErrorHandler(app);
 // Before any route: every /api/v1 route declares who may call it, and GET /api/v1/routes publishes the list.
 installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
+const agentConnectionStore = new SqlAgentConnectionStore(sql);
+installAgentKeyConfinement(app, {
+  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
+  edgeTrust: edgeTrustFromEnv(env),
+  serviceName: env.SERVICE_NAME,
+  confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
+});
 retainRawBody(app);
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 // A signal provider's own fills, for svc-market's provider criteria (CB-bots-api-signal-05).
@@ -421,6 +443,7 @@ const botVerification = loadBotVerificationPolicy({
   TRADE_BOTS_VERIFICATION: env.TRADE_BOTS_VERIFICATION,
   TRADE_BOTS_VERIFICATION_LEVEL: env.TRADE_BOTS_VERIFICATION_LEVEL,
 });
+const optionsTestQuotes = parseOptionTestQuotes(env.TRADE_OPTIONS_TEST_QUOTES, process.env.APP_ENV);
 const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
   trailingMarkSource: trailingPlacementMarkSource,
   accountAdmission: tradingControls,
@@ -429,6 +452,12 @@ const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
   futuresEnabled: env.TRADE_FUTURES_ENABLED,
   futuresTestSeed: env.TRADE_FUTURES_TEST_SEED,
   optionsSettlementAssetLaw: env.TRADE_OPTIONS_SETTLEMENT_ASSET_LAW,
+  optionsTestQuotes,
+  optionsQuoteSource: optionQuoteSource(env.TRADE_OPTIONS_QUOTE_SOURCE),
+  // The paper options book: paper balances, holds, fills and positions, never posted. Its starting amount is the owner's;
+  // blank refuses every paper option order and read by name.
+  paperOptionsStartBalance: parsePaperOptionsStartBalance(env.TRADE_PAPER_OPTIONS_START_BALANCE),
+  paperOptionMarks: parsePaperOptionTestMarks(env.TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS, process.env.APP_ENV),
   optionsSettlementFixing: env.TRADE_OPTIONS_SETTLEMENT_FIXING,
   futuresSettlementFixing: env.TRADE_FUTURES_SETTLEMENT_FIXING,
   futuresSettleAssets: parseConfiguredSettleAssets(env.TRADE_FUTURES_SETTLE_ASSETS),
@@ -449,7 +478,6 @@ const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
   emailProof,
   affiliateAccrue,
   affiliatePayout,
-  dropCopyIngest,
   holdUnknownTakerMaxAgeMs: env.TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS,
   // A spot fee paid in the platform token is discounted by the owner's stake, read from svc-token at placement.
   ifcDiscount: createIfcDiscountSource(env.TOKEN_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
@@ -609,30 +637,51 @@ const { agentAccountStore, agentAccountValues, agentAccounts, agentOrders, agent
     userVenue,
     stepUp,
     outS2s,
+    agentConnectionStore,
   });
 // A position's protections on the person's own venue account (J-derivatives-03): the venue's trigger orders through the
 // door, and our engine for the kinds the venue lacks, signed by the protection key the person approved. Off with the door.
+const serverAgentKeys = new SqlServerAgentKeyStore(sql);
 const protectionTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const venueProtections = userVenue
-  ? new VenueProtections({
+const protectionFreeze = createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
+const venueEntryExits = userVenue
+  ? new VenueEntryExits({
       door: userVenue,
-      store: new SqlEngineProtectionStore(sql),
-      keySeed: env.TRADE_AGENT_KEY_SEED,
-      // The owner's close tolerance a stop's market exit crosses by (blank: every such stop refuses).
+      store: new SqlEntryExitStore(sql),
+      keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
       closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
-      // The person's level from identity before each order the engine sends (fails closed: nothing is sent).
       liveTier: (userId) => protectionTier.tierOf(userId),
-      // The person's own freeze from identity before each order the engine sends (fails closed: nothing is sent).
-      freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
+      freeze: protectionFreeze,
       now: () => new Date(),
     })
   : null;
+const venueProtections =
+  userVenue && venueEntryExits
+    ? new VenueProtections({
+        door: userVenue,
+        entryExits: venueEntryExits,
+        store: new SqlEngineProtectionStore(sql),
+        keys: serverAgentKeys,
+        keySeed: env.TRADE_AGENT_KEY_SEED,
+        // The owner's close tolerance a stop's market exit crosses by (blank: every such stop refuses).
+        closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
+        // The person's level from identity before each order the engine sends (fails closed: nothing is sent).
+        liveTier: (userId) => protectionTier.tierOf(userId),
+        // The person's own freeze from identity before each order the engine sends (fails closed: nothing is sent).
+        freeze: protectionFreeze,
+        now: () => new Date(),
+      })
+    : null;
 // Conditional spot orders on the person's own venue account (J-cex-spot-08): a stop the venue holds rests there; the
 // rest runs on our engine under the spot-order key the person approved, ticked with the protections. Off with the door.
+let venueAlgoRef: VenueAlgoOrders | null = null;
 const venueSpotConditionals = userVenue
   ? new VenueSpotConditionals({
       door: userVenue,
       store: new SqlSpotConditionalStore(sql),
+      keys: serverAgentKeys,
+      activeAlgoCount: (userId, owner) => venueAlgoRef?.activeCountForOwner(userId, owner) ?? Promise.resolve(0),
+      cancelAlgosForOwner: (userId, owner, reason) => venueAlgoRef?.cancelForOwner(userId, owner, reason) ?? Promise.resolve(),
       keySeed: env.TRADE_AGENT_KEY_SEED,
       liveTier: (userId) => protectionTier.tierOf(userId),
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
@@ -645,6 +694,7 @@ const venueAlgo =
   userVenue && venueSpotConditionals
     ? new VenueAlgoOrders({ door: userVenue, store: new SqlVenueAlgoStore(sql), agent: venueSpotConditionals, now: () => new Date() })
     : null;
+venueAlgoRef = venueAlgo;
 // Auto top-up of an isolated position's margin on the person's own venue account (J-derivatives-06 #4): one agent-signed
 // margin change per crossing of the person's level, within the position's cap and the permission's own cap, ticked with
 // the protections. Off with the door.
@@ -652,11 +702,13 @@ const venueAutoTopUp = userVenue
   ? new VenueAutoTopUp({
       door: userVenue,
       store: new SqlAutoTopUpStore(sql),
+      keys: serverAgentKeys,
       keySeed: env.TRADE_AGENT_KEY_SEED,
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       now: () => new Date(),
     })
   : null;
+const venueDeskUsers = new ActiveUsers(VENUE_DESK_ACTIVE_MS);
 // The private balances stream's source (J-cex-spot-15 #9): one event per change in the balance of each venue account a
 // person's own wallet signed for, with its source and the venue's new total, on the protections' interval, apart from them
 // so a slow venue read never holds a protection back. Reads only; the ledger posts nothing. Off with the door.
@@ -664,20 +716,49 @@ const venueBalanceWatch = userVenue
   ? new VenueBalanceWatch({
       venue: () => userVenue.venue(),
       accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
+      onDesk: {
+        users: () => venueDeskUsers.active(),
+        accountsOf: (venueId, userId) => userVenueStore.ownerSignedAccounts(userId, venueId),
+      },
       store: new SqlBalanceWatchStore(sql),
-      ...(() => {
-        const perMinute = accountPaceSetting(
-          env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE,
-          'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE',
-        );
-        return perMinute === null ? {} : { pace: new AccountPace(perMinute, () => new Date()) };
-      })(),
+      pace: new AccountPace(
+        accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
+          BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
+        () => new Date(),
+      ),
       publish: async (userId, change) => {
         await bus.publish('venueBalanceChanged', { ...change, userId }, { idempotencyKey: `${change.changeId}:${userId}` });
       },
       now: () => new Date(),
     })
   : null;
+const marginUseLevelsSet = (() => {
+  try {
+    return marginUseLevels(env.TRADE_MARGIN_USE_WARN_LEVELS);
+  } catch (err) {
+    if (!(err instanceof MarginUseLevelsUnsetError)) throw err;
+    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: err.code, message: err.message })}\n`);
+    return null;
+  }
+})();
+/** The venue's margin readings our door and the margin-use watch keep, for a founder's ratio history (J-derivatives-26 #8). */
+const venueMarginSamples = new VenueMarginSamples(sql, (err) => app.log.warn({ err }, 'venue margin sample not kept'));
+const marginUseWatch = new MarginUseWatch({
+  venue: userVenue ? () => userVenue.venue() : null,
+  accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
+  store: new SqlMarginUseStore(sql),
+  keepForMarginHistory: (account, read) => venueMarginSamples.keep(account, read),
+  publish: async (w) => {
+    await bus.publish('venueMarginUseWarned', w, { idempotencyKey: w.alertKey });
+  },
+  levels: marginUseLevelsSet,
+  now: () => new Date(),
+  pace: new AccountPace(
+    accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
+      BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
+    () => new Date(),
+  ),
+});
 // Margin and liquidation-risk alerts on a position on the person's own venue account (J-derivatives-06 #6 #7): one alert
 // per crossing of a level, published to svc-notify after its row is written, ticked with the protections. Off with the door.
 // The person's own daily loss limit: its settings (trade.dailyLoss.*); every door checks it (venue/wire.ts).
@@ -710,6 +791,7 @@ if (venueProtections && protectionEngineMs > 0) {
     busy = true;
     Promise.all([
       venueProtections.tick(),
+      venueEntryExits?.tick(),
       venueSpotConditionals?.tick(),
       venueAlgo?.tick(),
       venueAutoTopUp?.tick(),
@@ -741,6 +823,22 @@ if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
         busy = false;
       });
   }, balanceWatchMs).unref();
+}
+const marginUseWatchMs = balanceWatchMs > 0 ? balanceWatchMs : protectionEngineMs;
+if (userVenue && marginUseWatchMs > 0) {
+  let busy = false;
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    marginUseWatch
+      .tick()
+      .catch((err: unknown) =>
+        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.margin_use_watch.tick_failed', message: String(err) })}\n`),
+      )
+      .finally(() => {
+        busy = false;
+      });
+  }, marginUseWatchMs).unref();
 }
 // Live strategy runs on the person's own venue sub-account (J-algo-dev-07): their rows here, the strategy version read
 // from svc-quant as the person, the owner's freeze read from svc-identity. Off with the door; TRADE_QUANT_LIVE not `on`
@@ -801,6 +899,7 @@ const venueCopy =
         bindings: new SqlVenueFollowStore(sql),
         copyStore,
         placedMirrors: sqlPlacedMirrors(sql),
+        resultMeta: sqlFollowResultMeta(sql),
         slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
         admitCopy: (principal, businessId, payload, parent) =>
           trade.admitAccountOperation(principal, 'copy.mirror', businessId, payload, parent),
@@ -985,6 +1084,7 @@ const venueGrid = userVenue
   ? new VenueGrid({
       door: userVenue,
       store: new SqlVenueGridStore(sql),
+      keys: serverAgentKeys,
       policy: loadGridPolicy(process.env),
       verification: () => botVerification,
       keySeed: env.TRADE_AGENT_KEY_SEED,
@@ -1000,6 +1100,7 @@ const recurringBuys = userVenue
   ? new RecurringBuys({
       door: userVenue,
       store: new SqlRecurringStore(sql),
+      keys: serverAgentKeys,
       verification: () => botVerification,
       keySeed: env.TRADE_AGENT_KEY_SEED,
       liveTier: (userId) => venueGridTier.tierOf(userId),
@@ -1060,8 +1161,6 @@ const leadDesk = new LeadDesk({
   },
   ownerDay: copyOwnerDay,
 });
-/** The venue's margin readings our door keeps, for a founder's ratio history (J-derivatives-26 #8). */
-const venueMarginSamples = new VenueMarginSamples(sql, (err) => app.log.warn({ err }, 'venue margin sample not kept'));
 export const appRouter = createTradeRouter(
   trade,
   otc,
@@ -1141,11 +1240,20 @@ export const appRouter = createTradeRouter(
         now: () => new Date(),
         // The warnings the daily loss limit gave, for the "keeping my rules" line (J-portfolio-19 #4).
         warned: (key) => dailyLossStore.warned(key),
+        doorActions: userVenueStore,
       }
     : null,
   venueDailyLoss,
   userVenue,
   venueProfitLocks,
+  marginUseWatch,
+  venueEntryExits,
+  // Public facts the desk shows beside a market, each read from an outside source and named on the wire.
+  {
+    coins: coinFactsReader(env.TRADE_COIN_FACTS_SOURCE),
+    headlines: headlinesReader(env.TRADE_HEADLINES_SOURCE),
+    optionsVolume: optionsVolumeReader(env.TRADE_OPTIONS_QUOTE_SOURCE),
+  },
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
@@ -1286,11 +1394,22 @@ const matchedFuturesFills: { current: MatchedFillsSink | null } = { current: pos
 const stopTriggers = sqlStopTrigger(sql);
 const subscriptions = await subscribeMatchingEvents(bus, trade, undefined, matchedFuturesFills, stopTriggers);
 // The owner's own freeze (J-wallet-13 #1): every agent permission kept here for them is revoked at once, and their live
-// runs stop, on identity's event (src/self-freeze-events.ts). Each door still reads the freeze itself before it acts.
-subscriptions.push(await subscribeSelfFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
+// runs and server-signed trading features stop, on identity's event (src/self-freeze-events.ts). Each door still reads the freeze itself before it acts.
+const freezeConsumers = {
+  liveRuns,
+  agentOrders,
+  ownAgentTrading,
+  recurringBuys,
+  venueGrid,
+  venueAutoTopUp,
+  venueProtections,
+  venueSpotConditionals,
+  venueAlgo,
+};
+subscriptions.push(await subscribeSelfFreeze(bus, freezeConsumers));
 // A support agent's account freeze from a request (J-support-public-20 #7): the same revokes, on identity's event.
-subscriptions.push(await subscribeSupportAccountFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
-subscriptions.push(await subscribeStaffAccountFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
+subscriptions.push(await subscribeSupportAccountFreeze(bus, freezeConsumers));
+subscriptions.push(await subscribeStaffAccountFreeze(bus, freezeConsumers));
 // While TRADE_FUTURES_MATCHING_ENABLED is on, a liquidation works its tranche in the book instead of at the mark.
 matchedLiquidation.current = positions.matchedLiquidation;
 builderFeeWiring.scheduleJobs(futuresJobs.host);
@@ -1306,7 +1425,7 @@ if (venueCopy && userVenue && env.TRADE_BUILDER_FEE_COLLECT === 'on') {
       ledger,
       store: venueFeeShareStore,
       copyFills: () => venueCopy.copiedFills(),
-      claims: claimReader(await userVenue.venue()),
+      claims: claimReader(await userVenue.venue(), builderFeeWiring.unsupportedCapabilities),
       builder: feeShareBuilder,
     });
     if (run.status === 'waiting') app.log.warn({ job: 'copy.venue_fee_shares', reason: run.reason }, 'copy fee shares: nothing recorded');
@@ -1365,6 +1484,19 @@ futuresJobs.host.every('futures.fill_waits', env.TRADE_FUTURES_LIQ_INTERVAL_MS, 
     app.log.error({ job: 'futures.fill_waits', sequence: item.sequence, err: item.message }, 'a waiting futures fill failed to settle');
   }
 });
+futuresJobs.host.every(
+  'futures.margin_adjust_reconcile',
+  PositionService.reconcileIntervalMs(env.TRADE_FUTURES_LIQ_INTERVAL_MS),
+  async () => {
+    const sweep = await positions.reconcilePendingMarginAdjustments();
+    for (const item of sweep.errored) {
+      app.log.error(
+        { job: 'futures.margin_adjust_reconcile', positionId: item.positionId, adjustmentId: item.adjustmentId, err: item.message },
+        'a pending margin adjustment failed to reconcile',
+      );
+    }
+  },
+);
 // One-tap reverse: a close and an open through the book under one request. Its reconciler reports, never places, and
 // runs on the matched-order cadence whenever orders go through the book, since only then can a reverse be served.
 const reverses = createReverseService({
@@ -1463,10 +1595,7 @@ const historyJobs = startHistoryJobs({
     ? {
         store: new SqlVenueHistory(sql, historyDatasets),
         source: {
-          listed: async () => {
-            const read = await userVenue.markets();
-            return { venueId: read.venueId, symbols: read.value.filter((m) => m.kind === 'spot').map((m) => m.symbol) };
-          },
+          listed: () => userVenue.listedSpotSymbols(),
           trades: async (symbol, limit) => (await userVenue.marketTrades(symbol, limit)).value,
           book: async (symbol, depth) => (await userVenue.marketBook(symbol, depth)).value,
         },
@@ -1621,6 +1750,13 @@ const holdUnknownSweep = startHoldUnknownSweepJobs({
   onCancelAllAfterAlert: (r) =>
     app.log.error(r, 'cancel-all-after sweep — a countdown could not cancel (unresolved cancel, or its stored authority lapsed)'),
   onBracketAlert: (r) => app.log.error(r, 'bracket exit sweep — a filled entry has no exit (grant gone) or an exit could not be placed'),
+  onUnpaidFillAlert: (r) =>
+    app.log.error(
+      { examined: r.examined, paid: r.paid, unpaid: r.unpaid, unclosed: r.unclosed },
+      'UNPAID FILL — a fill is written to trade.fills but the ledger has not paid it, or a paid one left its order unclosed; those orders stay open with their holds',
+    ),
+  onStrandedHoldAlert: (r) =>
+    app.log.error({ examined: r.examined, stranded: r.stranded }, 'STRANDED HOLD — a closed order still has money in its hold account'),
   onResult: (r) => {
     if (r.alerts.length === 0) return;
     app.log.error(
@@ -1923,6 +2059,14 @@ registerTierPassGrant(app, {
   s2s: doorS2s,
   scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
 });
+// Paper option contracts past expiry: open paper orders expire and positions settle at intrinsic value.
+setInterval(() => {
+  trade
+    .settlePaperOptions(new Date())
+    .catch((err: unknown) =>
+      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.paper_options.settle_failed', message: String(err) })}\n`),
+    );
+}, 60_000).unref();
 setInterval(() => {
   endExpiredPasses(sql, new Date()).catch((err: unknown) =>
     process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.tier_passes.end_failed', message: String(err) })}\n`),
@@ -1961,12 +2105,6 @@ registerMarketLifecycleRoutes(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
   store: marketLifecycleStore,
-  installRawBody: false,
-});
-registerLifecycleAdmissionProofDoor(app, {
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  admit: (input) => trade.lifecycleProofForSymbol(input.symbol, input.action, input.orderType),
   installRawBody: false,
 });
 registerBuybackDoor(app, {
@@ -2208,6 +2346,7 @@ registerPrivateRest(app, {
   venueConverts,
   // J-cex-spot-07 #5: the statement export on the venue's own records, when the user-venue door is on.
   venueStatements: userVenueRouter ? new VenueStatements(sql) : null,
+  venueDeskUsers,
   venueMarginSamples: userVenueRouter ? venueMarginSamples : null,
   venueAdlAcks: userVenueRouter ? sqlVenueAdlAcks(sql) : null,
   venueBuilderFees: userVenueRouter ? builderFees.ofUser : null,

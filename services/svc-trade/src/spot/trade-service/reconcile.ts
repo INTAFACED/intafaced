@@ -4,14 +4,15 @@
  * Moved out of `trade-service.ts` as it was (owner decision 2026-10-23): `TradeService` keeps one method per
  * function here, which passes itself as `svc`.
  */
-import { formatAmount, parseAmount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { holdAccountOf } from '../buyback-order.js';
 import { withMoneySpan } from '../../tracing.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from '../hold-outcome.js';
 import { TradeError, type ReconcileResult } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import { fillsProveNoFill } from './internal.js';
+import { isCloseWait } from './fill-booking.js';
+import { dbNowText } from './holds.js';
 
 /**
  * CX-9 — open ↔ hold ↔ engine reconcile (Plan P1-5).
@@ -110,20 +111,22 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
       };
     }
 
+    const readStartedAt = order.status === 'pending' ? await dbNowText(svc.sql) : null;
     const holdBal = (await svc.ledger.balance(holdAccountOf(order))).amount;
     const holdBefore = formatAmount(holdBal);
 
-    // ── orphan pending: intent row, never funded ───────────────────────────
     // Same age floor as the scheduled reconcile. Inside it, a hold post can
     // still commit after this balance read; deleting the row would strand it.
     if (order.status === 'pending' && holdBal === 0n) {
-      const removed = await svc.sql<{ id: string }[]>`
-        DELETE FROM trade.orders
-         WHERE id = ${orderId}
-           AND status = 'pending'
-           AND updated_at <= now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS})
-        RETURNING id
-      `;
+      const removed = readStartedAt
+        ? await svc.sql<{ id: string }[]>`
+            DELETE FROM trade.orders
+             WHERE id = ${orderId}
+               AND status = 'pending'
+               AND updated_at <= ${readStartedAt}::timestamptz - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
+            RETURNING id
+          `
+        : [];
       if (removed.length === 0) {
         const current = await svc.findOrder(orderId);
         if (!current) {
@@ -246,7 +249,6 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
       };
     }
 
-    // ── open (or pending-with-hold) + no ledger hold — FAIL CLOSED ────────
     // Spec: open+engine no hold. We treat any open/pending with zero hold as
     // fail-closed: never invent a hold. Cancel only if list says live (free book risk).
     if (holdBal === 0n) {
@@ -275,7 +277,6 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
       };
     }
 
-    // ── open+hold: list then cancel-if-live, or miss → consult fills ───────
     // Engine miss + hold is three shapes (never live / already gone / lost
     // fill). Order row + hold cannot tell them apart. `trade.fills` is the
     // only local proof of no fill. No fills table row and filled_qty 0 is
@@ -331,7 +332,7 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
         try {
           await svc.finalize(orderId, 'cancelled', undefined, { engineLeftQty: parseAmount(pulled.cancellation.remainingQty) });
         } catch (err) {
-          if (!(err instanceof TradeError && err.code === 'trade.cancel_ahead_of_fill')) throw err;
+          if (!isCloseWait(err)) throw err;
           return {
             orderId,
             case: 'open_hold_no_engine_unknown',

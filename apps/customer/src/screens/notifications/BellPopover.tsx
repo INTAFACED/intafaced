@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Bell } from 'lucide-react';
 import './notifications.css';
 import { Button, Popover, PopoverContent, PopoverTitle, PopoverTrigger, StateBlock, navigate } from './deps';
@@ -9,12 +9,12 @@ import { Loading } from './parts';
 import { badgeText, useInboxPolicy, useInboxView, useUnreadCount } from './use-notifications';
 
 /** How many notifications the popover lists; the rest are one click away under "See all". */
-export const POPOVER_ITEMS = 8;
+const POPOVER_ITEMS = 8;
 
 /**
  * The bell in the top bar (UI-SPEC 5.12): the button with its unread badge, and a 400 px popover under it.
  *
- * Props: `path` is the current route; when it changes the unread count is read again (otherwise the count is polled every
+ * Props: `icon` replaces the bell where a room's bar has one of its own already; `path` is the current route; when it changes the unread count is read again (otherwise the count is polled every
  * 60 s). Render it only for a signed-in person and only while the registry says Notifications is live. It brings its own
  * button (`tb-icon-button tb-bell`, `tb-badge` from the shell's CSS), so the top bar passes nothing else. Errors show inside the
  * popover; if the count can't be read the bell simply has no badge.
@@ -22,7 +22,7 @@ export const POPOVER_ITEMS = 8;
 /** The path the bell last saw, across remounts; undefined until the first bell mounts. */
 let lastPath: string | undefined;
 
-export function BellPopover({ path }: { path?: string }) {
+export function BellPopover({ path, icon = <Bell size={18} aria-hidden="true" /> }: { path?: string; icon?: ReactNode }) {
   const copy = notifyCopy.useCopy();
   const unread = useUnreadCount();
   const policy = useInboxPolicy();
@@ -44,7 +44,7 @@ export function BellPopover({ path }: { path?: string }) {
         className="tb-icon-button tb-bell"
         aria-label={unread ? copy.t('Notifications, {count} unread', { count: shown ?? 0 }) : copy.t('Notifications')}
       >
-        <Bell size={18} aria-hidden="true" />
+        {icon}
         {unread ? (
           <span data-testid="tb-badge" className="tb-badge">
             {shown}
@@ -80,7 +80,7 @@ function BellContent({ unread, onClose, innerRef }: { unread: number; onClose: (
         <PopoverTitle data-testid="nf-pop__title" className="nf-pop__title">
           {copy.t('Notifications')}
         </PopoverTitle>
-        <Button variant="ghost" size={28} disabled={!anyUnread || state.status !== 'ready'} onClick={() => void inbox.readAll()}>
+        <Button tone="quiet" size="sm" disabled={!anyUnread || state.status !== 'ready'} onClick={() => void inbox.readAll()}>
           {copy.t('Mark all as read')}
         </Button>
       </div>

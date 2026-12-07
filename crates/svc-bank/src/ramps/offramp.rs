@@ -346,6 +346,14 @@ pub fn offramp(d: &Deps<'_>, input: &OfframpInput<'_>) -> Result<Offramp, Refusa
             assert_holds_open(&hold, "a withdrawal")?;
         }
     }
+    if claimed(d, input.offramp_id, input.user_id)?.is_none() {
+        crate::kyc_gates::assert_capability_active(
+            d.transfers.kyc_gates.as_deref(),
+            input.user_id,
+            "transfer_crypto",
+            "a withdrawal",
+        )?;
+    }
     let hours = cooling::require_hours(d.w.settings.offramp_cooling_hours.as_deref())?;
 
     // A listed address is never stored or sent to; only a send already claimed to that same address carries on.

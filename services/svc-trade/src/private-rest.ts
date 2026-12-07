@@ -37,6 +37,7 @@ import {
   invalidOrder,
   notSupported,
   permissionDenied,
+  logMappedUpstreamError,
   toCcxtError,
   type CcxtErrorResponse,
 } from './ccxt-errors.js';
@@ -93,7 +94,6 @@ import { stopMarketBody, type StopKind } from './spot/stop-market.js';
 import { orderIdFor } from './spot/ids.js';
 import type { OrderHold } from './spot/order-holds.js';
 import type { EdgeTrust } from './edge-trust.js';
-import { rememberRequestPrincipal } from './venue/paid-signatures.js';
 import { carryPlacementBody, schemaBodyOf } from './spot/placement-extras.js';
 import { refuseRetailPriceImprovement } from './spot/rpi.js';
 import { readBracketFromBody } from './spot/bracket-place.js';
@@ -106,6 +106,7 @@ import { attachGridRestRoutes } from './grid/grid-rest.js';
 import { attachRecurringRestRoutes } from './recurring/recurring-rest.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
 import { attachUserVenueRoutes, type UserVenueRestDeps } from './venue/user-venue-rest.js';
+import type { ActiveUsers } from './venue/active-users.js';
 import type { VenueAdlAcks } from './venue/venue-adl-acks.js';
 import { attachAgentAccountRoutes } from './venue/agent-account-rest.js';
 import type { AgentActivity } from './venue/agent-order-calls.js';
@@ -272,6 +273,8 @@ export interface PrivateRestDeps {
   venueConverts?: VenueConverts | null;
   /** The statement export on the venue's own records (J-cex-spot-07 #5). Absent: its routes answer 503. */
   venueStatements?: VenueStatements | null;
+  /** The people on the venue desk now: each call to the user-venue door marks its person. */
+  venueDeskUsers?: Pick<ActiveUsers, 'touch'> | null;
   /** The venue's margin readings, kept for a founder's ratio history (J-derivatives-26 #8). */
   venueMarginSamples?: VenueMarginSamples | null;
   /** Each person's acknowledged version of a venue's auto-deleveraging rules (J-derivatives-07 #5). */
@@ -1414,6 +1417,7 @@ function sendDomainError(reply: FastifyReply, err: unknown): FastifyReply | null
   }
   const mapped = toCcxtError(err);
   if (!mapped) return null;
+  logMappedUpstreamError(reply.log, err, mapped);
   return sendCcxt(reply, mapped);
 }
 
@@ -1459,20 +1463,16 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       void sendCcxt(reply, UNAUTHENTICATED);
       return null;
     }
-    rememberRequestPrincipal(principal, ctx);
     return principal;
   }
 
   attachConvertExportRoute(app, deps.convertExport, requirePrincipal);
   attachConvertRestRoutes(app, deps.convert, { requirePrincipal, requireTradeJurisdiction });
   attachCopyExportRoute(app, deps.copyExport, requirePrincipal);
-  const algoAgentKeyConfined = (orders: AgentOrders | null) => (orders ? (p: Principal) => orders.confined(p) : undefined);
   attachAlgoRestRoutes(app, deps.algo, {
     requirePrincipal,
     requireTradeJurisdiction,
     venueAlgo: deps.venueAlgo ?? null,
-    // An API key connected to an agent account trades only through the assistant's own route (J-agents-21 #9).
-    agentKeyConfined: algoAgentKeyConfined(deps.agentOrders ?? null),
     regionOf: (req) => contextFrom(req).region,
   });
   attachRfqExportRoute(app, deps.rfqExport, requirePrincipal);
@@ -1503,20 +1503,23 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     return true;
   }
 
+  /** The trade jurisdiction for the person's own venue account, where the trading checks' clear counts (`tradeTier`). */
+  function requireVenueJurisdiction(req: FastifyRequest, reply: FastifyReply, principal: Principal): boolean {
+    return requireTradeJurisdiction(req, reply, principal, tradeTier(principal));
+  }
+
   attachGridRestRoutes(app, deps.grid, { requirePrincipal, requireTradeJurisdiction });
   attachRecurringRestRoutes(app, deps.recurring ?? null, {
     requirePrincipal,
-    requireTradeJurisdiction: (req, reply, principal) => requireTradeJurisdiction(req, reply, principal, tradeTier(principal)),
+    requireTradeJurisdiction: requireVenueJurisdiction,
     regionOf: (req) => contextFrom(req).region,
   });
-  // An API key connected to an agent account (J-agents-21 #9) calls the assistant's order route and no other venue route.
   const agentOrders = deps.agentOrders ?? null;
-  const agentKeyConfined = agentOrders ? (p: Principal) => agentOrders.confined(p) : undefined;
   attachUserVenueRoutes(app, deps.userVenue ?? null, {
     requirePrincipal,
     // The venue holds the person's own funds, not ours: the trading checks' clear (`trd`) opens it, as the owner
     // decided. Every custodial route above keeps reading the approved level alone.
-    requireTradeJurisdiction: (req, reply, principal) => requireTradeJurisdiction(req, reply, principal, tradeTier(principal)),
+    requireTradeJurisdiction: requireVenueJurisdiction,
     // J-derivatives-01 #2: the same region and level check, read as a reason on the gated list instead of a refusal.
     tradeAccessBlocker: (req, principal) => {
       const decision = tradeAccessDecision(req, principal, tradeTier(principal));
@@ -1527,40 +1530,39 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     sellQuotes: deps.venueSellQuotes ?? null,
     converts: deps.venueConverts ?? null,
     venueStatements: deps.venueStatements ?? null,
+    deskUsers: deps.venueDeskUsers ?? null,
     marginSamples: deps.venueMarginSamples ?? null,
     venueAdlAcks: deps.venueAdlAcks ?? null,
     builderFeesOf: deps.venueBuilderFees ?? null,
-    agentKeyConfined,
   });
   attachAgentAccountRoutes(
     app,
     deps.agentAccounts ?? null,
-    { requirePrincipal, requireTradeJurisdiction, agentKeyConfined },
+    { requirePrincipal, requireTradeJurisdiction },
     agentOrders,
     deps.agentActivity ?? null,
   );
   attachOwnAgentTradingRoutes(
     app,
     deps.ownAgentTrading ?? null,
-    { requirePrincipal, requireTradeJurisdiction, agentKeyConfined },
+    { requirePrincipal, requireTradeJurisdiction },
     deps.ownAgentRebalance ?? null,
   );
   attachLiveRunRoutes(app, deps.liveRuns ?? null, {
     requirePrincipal,
     requireTradeJurisdiction,
-    agentKeyConfined,
     regionOf: (req) => contextFrom(req).region,
   });
+  // A position's take profit and stop loss, and a spot stop, are trigger orders on the person's own venue account: the
+  // trading checks' clear opens them as it opens the venue order they protect.
   attachProtectionRoutes(app, deps.venueProtections ?? null, {
     requirePrincipal,
-    requireTradeJurisdiction,
-    agentKeyConfined,
+    requireTradeJurisdiction: requireVenueJurisdiction,
     regionOf: (req) => contextFrom(req).region,
   });
   attachSpotConditionalRoutes(app, deps.venueSpotConditionals ?? null, {
     requirePrincipal,
-    requireTradeJurisdiction,
-    agentKeyConfined,
+    requireTradeJurisdiction: requireVenueJurisdiction,
     regionOf: (req) => contextFrom(req).region,
   });
 
@@ -1573,8 +1575,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       sendDomainError,
     });
   }
-
-  // ── Static paths first (before :id) ───────────────────────────────────────
 
   app.get<{ Querystring: { limit?: string } }>('/api/v1/admin/orders/open', privateWith('trade:read', 'admin:read'), async (req, reply) => {
     const principal = requirePrincipal(req, reply);
@@ -2730,8 +2730,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   };
   app.post('/api/v1/positions/margin-mode', privateWrite, derivativesNotSupported('setMarginMode'));
 
-  // ── Create (money path) ───────────────────────────────────────────────────
-
   /**
    * POST /api/v1/orders/batch — bounded, sequential professional entry.
    *
@@ -2798,6 +2796,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         input = withFeeCurrency(mapCreateOrderBody(parsed.data), await feeCurrencyFor(deps, parsed.data, rawItem));
       } catch (err) {
         const mapped = toCcxtError(err);
+        if (mapped) logMappedUpstreamError(reply.log, err, mapped);
         if (mapped?.body.intafacedCode === SETTLEMENT_PENDING) {
           // The engine may have acted: never report it as refused.
           results.push({ ...base, status: 'unknown', error: mapped.body });
@@ -2842,6 +2841,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         }
       } catch (err) {
         const mapped = toCcxtError(err);
+        if (mapped) logMappedUpstreamError(reply.log, err, mapped);
         if (mapped?.body.intafacedCode === SETTLEMENT_PENDING) {
           // The engine may have acted: never report it as refused.
           results.push({ ...base, status: 'unknown', error: mapped.body });
@@ -2964,6 +2964,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       } catch (err) {
         const mapped = toCcxtError(err);
         if (mapped) {
+          logMappedUpstreamError(reply.log, err, mapped);
           results.push({ ...base, status: 'REFUSED', error: mapped.body });
         } else {
           results.push(batchAmendUnknownItem(base));
@@ -3067,6 +3068,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
         }
       } catch (err) {
         const mapped = toCcxtError(err);
+        if (mapped) logMappedUpstreamError(reply.log, err, mapped);
         if (mapped?.body.intafacedCode === SETTLEMENT_PENDING) {
           // The engine may have acted: never report it as refused.
           results.push({ ...base, status: 'unknown', error: mapped.body });
@@ -3212,11 +3214,21 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
           displayQty && deps.findClientOrder
             ? await deps.findClientOrder(principal, { symbol: input.symbol, marketId: input.marketId, clientOrderId: input.clientOrderId })
             : null;
+        if (displayQty && deps.icebergDisplay && deps.findClientOrder && prior) {
+          const storedPeak = await deps.icebergDisplay.read(prior.id);
+          if (!storedPeak) {
+            throw new TradeError(
+              'iceberg displayQty cannot be added to an order that was not placed as an iceberg',
+              TRADE_ICEBERG_DISPLAY_INVALID,
+            );
+          }
+        }
         let order: OrderRecord;
         try {
           order = await deps.placeOrder(principal, input);
         } catch (placeErr) {
-          if (displayQty && deps.icebergDisplay && deps.findClientOrder && prior == null) {
+          const conflict = placeErr instanceof TradeError && placeErr.code === 'trade.client_order_id_conflict';
+          if (!conflict && displayQty && deps.icebergDisplay && deps.findClientOrder && prior == null) {
             try {
               const row = await deps.findClientOrder(principal, {
                 symbol: input.symbol,
@@ -3230,18 +3242,8 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
           }
           throw placeErr;
         }
-        if (displayQty && deps.icebergDisplay) {
-          if (deps.findClientOrder && prior) {
-            const storedPeak = await deps.icebergDisplay.read(order.id);
-            if (!storedPeak) {
-              throw new TradeError(
-                'iceberg displayQty cannot be added to an order that was not placed as an iceberg',
-                TRADE_ICEBERG_DISPLAY_INVALID,
-              );
-            }
-          } else {
-            await deps.icebergDisplay.remember(order.id, principal.userId, displayQty);
-          }
+        if (displayQty && deps.icebergDisplay && !(deps.findClientOrder && prior)) {
+          await deps.icebergDisplay.remember(order.id, principal.userId, displayQty);
         }
         return order;
       };
@@ -3342,8 +3344,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       throw err;
     }
   });
-
-  // ── Cancel-all-after (dead-man switch) ────────────────────────────────────
 
   /**
    * POST /api/v1/orders/cancel-all-after { timeout: <whole seconds> }.
@@ -3604,7 +3604,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  // ── By client order id ────────────────────────────────────────────────────
   // A client id is unique per market (it keys the order id with the user and the market), so the symbol is required.
 
   async function orderByClientId(
@@ -3678,13 +3677,13 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     });
   }
 
-  // ── By id ─────────────────────────────────────────────────────────────────
-
   app.get<{ Params: { id: string } }>('/api/v1/orders/:id', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
 
     try {
+      // A malformed id is no order of the caller's: the same answer as another person's order, before any read.
+      if (!ORDER_ID_SHAPE.test(req.params.id)) throw new TradeError('order not found', 'trade.order_not_found');
       const order = await deps.getOrder(principal, req.params.id);
       const market = await deps.marketById(order.marketId);
       const symbol = market?.symbol ?? order.marketId;
@@ -3742,6 +3741,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       return reply.code(503).send({ error: 'order amendments are not configured', code: 'trade.amendments_unconfigured' });
     }
     try {
+      if (!ORDER_ID_SHAPE.test(req.params.id)) throw new TradeError('order not found', 'trade.order_not_found');
       const amendments = await deps.orderAmendments(principal, req.params.id);
       return reply.code(200).send({ orderId: req.params.id, amendments });
     } catch (err) {

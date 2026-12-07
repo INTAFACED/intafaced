@@ -1,22 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Badge,
-  Button,
-  EmptyState,
-  Field,
-  Input,
-  KeyValue,
-  Page,
-  PageHeader,
-  PageSection,
-  Table,
-  Tabs,
-  TabsList,
-  TabsPanel,
-  TabsTab,
-  type BadgeTone,
-  type TableColumn,
-} from '@intafaced/ui';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { Button, ButtonLink, Field } from '@intafaced/ui/lit';
+import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { LiveDeployWizard } from '../../../features/quant/LiveDeploy';
 import { usePortfolio } from '../../../data';
@@ -27,6 +11,7 @@ import { BOT_LIST_MAX, BOT_LIST_PAGE, createRoomApi, type BotListRow, type Studi
 import { BOT_TONE, BOT_WORD, BotDetail, percentFilled, type Algo, type Progress } from './BotDetail';
 import { botName } from './bot-name';
 import { roomCopy } from './copy';
+import { Badge, EmptyState, KeyValue, Page, PageSection, Table, type BadgeTone, type TableColumn } from './kit';
 import { algoServiceId, useWriteGuard, type Failure } from './guard';
 import { useLive } from './live';
 import { AccountBadge, Freshness, InfoNote, ModeNav, PendingBanner, RefusalNote } from './parts';
@@ -120,14 +105,12 @@ export function BotsRoom({ path }: { path: string }) {
 function ParkedBotRoom({ title, reason }: { title: string; reason: string }) {
   const { t } = roomCopy.useCopy();
   return (
-    <Page width="full" className="cb-page" landmark={false}>
-      <ModeNav />
-      <PageHeader title={t(title as 'Spot grid')} description={t('This bot can’t be set up here.')} />
+    <Page section={<ModeNav />} title={t(title as 'Spot grid')} description={t('This bot can’t be set up here.')}>
       <EmptyState
         variant="refused"
         title={t('Not available')}
         reason={t(reason as 'Spot grid')}
-        action={{ label: t('Back to Bots'), href: '/trade/bots', variant: 'secondary' }}
+        action={{ label: t('Back to Bots'), href: '/trade/bots' }}
       />
     </Page>
   );
@@ -210,6 +193,7 @@ function BotsHub({ path }: { path: string }) {
     setRefusedId(openRefused ? openId : null);
   }, [openRefused, openId]);
   const guard = useWriteGuard();
+  const tabsId = useId();
   const [wizard, setWizard] = useState<{ open: boolean; kind: BotKind }>({ open: false, kind: 'twap' });
   const [byId, setById] = useState('');
   const [checking, setChecking] = useState(false);
@@ -313,9 +297,9 @@ function BotsHub({ path }: { path: string }) {
   }, [setupKind, setupReady]);
 
   const catalogueColumns: TableColumn<CatalogueRow>[] = [
-    { id: 'name', header: t('Bot'), value: (r) => t(r.name as 'Grid'), pin: 'start', width: 220 },
-    { id: 'does', header: t('What it does'), cell: (r) => <span className="cb-wrap">{t(r.does as 'Grid')}</span>, width: 300 },
-    { id: 'needs', header: t('What you provide'), cell: (r) => <span className="cb-wrap">{t(r.needs as 'Grid')}</span>, width: 300 },
+    { id: 'name', header: t('Bot'), value: (r) => t(r.name as 'Grid') },
+    { id: 'does', header: t('What it does'), cell: (r) => <span className="cb-wrap">{t(r.does as 'Grid')}</span> },
+    { id: 'needs', header: t('What you provide'), cell: (r) => <span className="cb-wrap">{t(r.needs as 'Grid')}</span> },
     {
       id: 'status',
       header: t('Status'),
@@ -328,17 +312,15 @@ function BotsHub({ path }: { path: string }) {
           </span>
         );
       },
-      width: 260,
     },
     {
       id: 'go',
       header: t('Action'),
-      headerLabel: t('Action'),
       cell: (r) => {
         const s = catalogueStatus(r);
         if (r.id === 'studio')
           return (
-            <Button variant="secondary" size={28} onClick={() => setTab('paper')}>
+            <Button size="sm" onClick={() => setTab('paper')}>
               {t('See strategies')}
             </Button>
           );
@@ -347,19 +329,19 @@ function BotsHub({ path }: { path: string }) {
         if (!s.ready) return <span className="lt-muted">{t('Not available')}</span>;
         if (r.id === 'twap' || r.id === 'vwap' || r.id === 'pov')
           return (
-            <Button size={28} disabled={!session} onClick={() => setWizard({ open: true, kind: r.id as BotKind })}>
+            <Button tone="primary" size="sm" disabled={!session} onClick={() => setWizard({ open: true, kind: r.id as BotKind })}>
               {t('Set up')}
             </Button>
           );
         if (r.id === 'grid')
           return (
-            <Button size={28} onClick={() => navigate(TYPE_LINK.grid.href)}>
+            <Button tone="primary" size="sm" onClick={() => navigate(TYPE_LINK.grid.href)}>
               {t('Set up')}
             </Button>
           );
         // The recurring buy: its room lists the person's rules; a new one is set up from a coin page.
         return (
-          <Button size={28} onClick={() => navigate(TYPE_LINK.dca.href)}>
+          <Button tone="primary" size="sm" onClick={() => navigate(TYPE_LINK.dca.href)}>
             {t('Set up')}
           </Button>
         );
@@ -374,14 +356,12 @@ function BotsHub({ path }: { path: string }) {
       header: t('Bot'),
       value: nameOf,
       cell: (r) => <a href={`/trade/bots?${tab === 'catalogue' ? '' : `tab=${tab}&`}bot=${encodeURIComponent(r.id)}`}>{nameOf(r)}</a>,
-      pin: 'start',
     },
-    { id: 'side', header: t('Side'), value: (r) => (r.side === 'buy' ? t('Buy') : t('Sell')), width: 88 },
+    { id: 'side', header: t('Side'), value: (r) => (r.side === 'buy' ? t('Buy') : t('Sell')) },
     {
       id: 'status',
       header: t('State'),
       cell: (r) => <Badge tone={BOT_TONE[r.status] ?? 'neutral'}>{t((BOT_WORD[r.status] ?? 'Unknown state') as 'Running')}</Badge>,
-      width: 140,
     },
     {
       id: 'progress',
@@ -389,17 +369,14 @@ function BotsHub({ path }: { path: string }) {
       value: (r) => percentFilled(r.filledQty, r.totalQty)?.replace('%', '') ?? null,
       numeric: true,
       cell: (r) => percentFilled(r.filledQty, r.totalQty) ?? '—',
-      width: 112,
     },
-    { id: 'total', header: t('Total'), value: (r) => r.totalQty, numeric: true, cell: (r) => displayAmount(r.totalQty), width: 140 },
-    { id: 'created', header: t('Started'), value: (r) => localeDateTime(new Date(r.created)), width: 200 },
+    { id: 'total', header: t('Total'), value: (r) => r.totalQty, numeric: true, cell: (r) => displayAmount(r.totalQty) },
+    { id: 'created', header: t('Started'), value: (r) => localeDateTime(new Date(r.created)) },
     {
       id: 'open',
       header: t('Manage'),
-      headerLabel: t('Manage'),
-      width: 120,
       cell: (r) => (
-        <Button variant="secondary" size={28} onClick={() => setOpenId(r.id)}>
+        <Button size="sm" onClick={() => setOpenId(r.id)}>
           {t('Manage')}
         </Button>
       ),
@@ -414,14 +391,11 @@ function BotsHub({ path }: { path: string }) {
       cell: (r) => (
         <a href={`${TYPE_LINK.grid.href}?bot=${encodeURIComponent(r.botId)}`}>{t('Spot grid {symbol}', { symbol: r.symbol })}</a>
       ),
-      pin: 'start',
-      width: 200,
     },
     {
       id: 'status',
       header: t('State'),
       cell: (r) => <Badge tone={GRID_TONE[r.status]}>{t(GRID_WORD[r.status] as 'Stopped')}</Badge>,
-      width: 280,
     },
     {
       id: 'range',
@@ -431,12 +405,12 @@ function BotsHub({ path }: { path: string }) {
     },
     { id: 'invest', header: t('Investment'), value: (r) => r.investment, numeric: true, cell: (r) => displayAmount(r.investment) },
     { id: 'profit', header: t('Grid profit'), value: (r) => r.gridProfit, numeric: true, cell: (r) => displayAmount(r.gridProfit) },
-    { id: 'created', header: t('Started'), value: (r) => localeDateTime(new Date(r.createdAt)), width: 200 },
+    { id: 'created', header: t('Started'), value: (r) => localeDateTime(new Date(r.createdAt)) },
   ];
 
   const paperColumns: TableColumn<StudioStrategy>[] = [
-    { id: 'name', header: t('Strategy'), value: (r) => r.name, pin: 'start', width: 240 },
-    { id: 'label', header: t('Kind'), cell: () => <Badge tone="warn">{t('Paper: not live performance')}</Badge>, width: 280 },
+    { id: 'name', header: t('Strategy'), value: (r) => r.name },
+    { id: 'label', header: t('Kind'), cell: () => <Badge tone="warn">{t('Paper: not live performance')}</Badge> },
     { id: 'lang', header: t('Language'), value: (r) => r.language },
     { id: 'cash', header: t('Paper cash (TEST)'), value: (r) => r.cash, numeric: true, cell: (r) => displayAmount(r.cash) },
     {
@@ -462,24 +436,22 @@ function BotsHub({ path }: { path: string }) {
           {t('Deploy live')}
         </a>
       ),
-      width: 140,
     },
   ];
 
   const schedulerOff = policy.data !== null && !policy.data.capability.jobsEnabled;
   return (
-    <Page width="full" className="cb-page" landmark={false}>
-      <ModeNav />
-      <PageHeader
-        title={t('Bots')}
-        description={t('Pick a bot, set its size and limits, see what it will cost before it starts, and stop it any time.')}
-        meta={
-          <span className="cb-meta">
-            <AccountBadge paper={false} />
-            <Freshness live={policy} staleAfterMs={180_000} />
-          </span>
-        }
-      />
+    <Page
+      section={<ModeNav />}
+      title={t('Bots')}
+      description={t('Pick a bot, set its size and limits, see what it will cost before it starts, and stop it any time.')}
+      meta={
+        <span className="cb-meta">
+          <AccountBadge paper={false} />
+          <Freshness live={policy} staleAfterMs={180_000} />
+        </span>
+      }
+    >
       <PendingBanner guard={guard} check={() => void check()} checking={checking} verdict={verdict} onDismiss={() => setVerdict(null)} />
       {policy.status === 'error' && policy.failure ? <RefusalNote failure={policy.failure} retry={policy.reload} /> : null}
       {schedulerOff ? (
@@ -523,7 +495,7 @@ function BotsHub({ path }: { path: string }) {
         actions={
           <span className="cb-meta">
             <Freshness live={mine} staleAfterMs={45_000} />
-            <Button variant="ghost" size={28} onClick={mine.reload}>
+            <Button tone="quiet" size="sm" onClick={mine.reload}>
               {t('Refresh')}
             </Button>
           </span>
@@ -549,13 +521,12 @@ function BotsHub({ path }: { path: string }) {
               errorState={mine.failure ? <RefusalNote failure={mine.failure} retry={mine.reload} /> : undefined}
               refreshing={mine.refreshing && mine.data !== null}
               onRowActivate={(r) => setOpenId(r.id)}
-              minWidth={940}
+              scroll
               emptyState={
                 <EmptyState
-                  size="inline"
                   title={t('No bots')}
                   reason={t('Bots you start appear here, on every device you sign in on.')}
-                  action={{ label: t('Set up a bot'), href: TYPE_LINK.twap.href, variant: 'secondary' }}
+                  action={{ label: t('Set up a bot'), href: TYPE_LINK.twap.href }}
                 />
               }
             />
@@ -569,18 +540,16 @@ function BotsHub({ path }: { path: string }) {
                 getRowId={(r) => r.botId}
                 refreshing={grids.refreshing}
                 onRowActivate={(r) => navigate(`${TYPE_LINK.grid.href}?bot=${encodeURIComponent(r.botId)}`)}
-                minWidth={940}
+                scroll
               />
             ) : null}
             <InfoNote>{t('My bots lists the bots you started in the last 3 months. Open an older one below with its reference.')}</InfoNote>
             {moreMine ? (
               <div className="lt-actions">
                 {mineLimit < BOT_LIST_MAX ? (
-                  <Button variant="secondary" onClick={showMoreMine}>
-                    {t('Show more bots')}
-                  </Button>
+                  <Button onClick={showMoreMine}>{t('Show more bots')}</Button>
                 ) : (
-                  <InfoNote>{t('These are your {count} newest bots.', { count: String(BOT_LIST_MAX) })}</InfoNote>
+                  <InfoNote>{t('Newest bots note', { count: String(BOT_LIST_MAX) })}</InfoNote>
                 )}
               </div>
             ) : null}
@@ -591,17 +560,20 @@ function BotsHub({ path }: { path: string }) {
                 openById();
               }}
             >
-              <Field label={t('Open a bot that isn’t listed')}>
-                <Input kind="text" value={byId} onValueChange={setById} autoComplete="off" />
-              </Field>
-              <Button type="submit" variant="secondary" disabled={!byId.trim()}>
+              <Field
+                label={t('Open a bot that isn’t listed')}
+                value={byId}
+                onChange={(event) => setById(event.target.value)}
+                autoComplete="off"
+              />
+              <Button type="submit" disabled={!byId.trim()}>
                 {t('Open')}
               </Button>
             </form>
             {open && openRefused && open.failure ? (
               <div className="lt-actions">
                 <RefusalNote failure={open.failure} retry={opened.reload} />
-                <Button variant="ghost" size={28} onClick={() => setOpenId(null)}>
+                <Button tone="quiet" size="sm" onClick={() => setOpenId(null)}>
                   {t('Close')}
                 </Button>
               </div>
@@ -610,56 +582,57 @@ function BotsHub({ path }: { path: string }) {
         )}
       </PageSection>
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList divider aria-label={t('Bot sections')}>
-          <TabsTab value="catalogue">{t('Catalogue')}</TabsTab>
-          <TabsTab value="paper">{t('Paper strategies')}</TabsTab>
-        </TabsList>
+      <Tabs
+        id={tabsId}
+        label={t('Bot sections')}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: 'catalogue', label: t('Catalogue') },
+          { value: 'paper', label: t('Paper strategies') },
+        ]}
+      />
 
-        <TabsPanel value="catalogue">
-          <PageSection title={t('Bot catalogue')} headingLevel={2}>
-            <Table label={t('Bot catalogue')} columns={catalogueColumns} rows={CATALOGUE} getRowId={(r) => r.id} minWidth={1000} />
-            <InfoNote>{t('Bots that are not built show their real status. Nothing here is simulated unless it says Paper.')}</InfoNote>
-          </PageSection>
-        </TabsPanel>
+      <TabPanel id={tabsId} value="catalogue" current={tab}>
+        <PageSection title={t('Bot catalogue')} headingLevel={2}>
+          <Table label={t('Bot catalogue')} columns={catalogueColumns} rows={CATALOGUE} getRowId={(r) => r.id} scroll />
+          <InfoNote>{t('Bots that are not built show their real status. Nothing here is simulated unless it says Paper.')}</InfoNote>
+        </PageSection>
+      </TabPanel>
 
-        <TabsPanel value="paper">
-          <PageSection title={t('Paper strategies')} headingLevel={2} actions={<Freshness live={studio} staleAfterMs={180_000} />}>
-            <InfoNote>
-              {t('Paper strategies use pretend money. Their results are not live performance and are never shown as such.')}
-            </InfoNote>
-            <Table
-              label={t('Paper strategies')}
-              columns={paperColumns}
-              rows={studio.data?.strategies ?? []}
-              getRowId={(r) => r.id}
-              status={studio.status === 'loading' ? 'loading' : studio.status === 'error' ? 'error' : 'ready'}
-              onRetry={studio.reload}
-              errorState={studio.failure ? <RefusalNote failure={studio.failure} retry={studio.reload} /> : undefined}
-              minWidth={900}
-              emptyState={
-                <EmptyState
-                  size="inline"
-                  title={t('No paper strategies')}
-                  reason={t('Write and save a strategy in Quant Studio and it appears here.')}
-                  action={{ label: t('Open Quant Studio'), href: '/quant/studio', variant: 'secondary' }}
-                />
-              }
-            />
-            <KeyValue
-              items={[
-                { label: t('Running a strategy live'), value: t('Deploy live opens the deploy wizard, which checks the strategy first') },
-                { label: t('Where to write one'), value: t('Quant Studio') },
-              ]}
-            />
-            <div className="lt-actions">
-              <Button variant="secondary" render={<a href="/quant/studio" />} nativeButton={false}>
-                {t('Open Quant Studio')}
-              </Button>
-            </div>
-          </PageSection>
-        </TabsPanel>
-      </Tabs>
+      <TabPanel id={tabsId} value="paper" current={tab}>
+        <PageSection title={t('Paper strategies')} headingLevel={2} actions={<Freshness live={studio} staleAfterMs={180_000} />}>
+          <InfoNote>
+            {t('Paper strategies use pretend money. Their results are not live performance and are never shown as such.')}
+          </InfoNote>
+          <Table
+            label={t('Paper strategies')}
+            columns={paperColumns}
+            rows={studio.data?.strategies ?? []}
+            getRowId={(r) => r.id}
+            status={studio.status === 'loading' ? 'loading' : studio.status === 'error' ? 'error' : 'ready'}
+            onRetry={studio.reload}
+            errorState={studio.failure ? <RefusalNote failure={studio.failure} retry={studio.reload} /> : undefined}
+            scroll
+            emptyState={
+              <EmptyState
+                title={t('No paper strategies')}
+                reason={t('Write and save a strategy in Quant Studio and it appears here.')}
+                action={{ label: t('Open Quant Studio'), href: '/quant/studio' }}
+              />
+            }
+          />
+          <KeyValue
+            items={[
+              { label: t('Running a strategy live'), value: t('Deploy live opens the deploy wizard, which checks the strategy first') },
+              { label: t('Where to write one'), value: t('Quant Studio') },
+            ]}
+          />
+          <div className="lt-actions">
+            <ButtonLink href="/quant/studio">{t('Open Quant Studio')}</ButtonLink>
+          </div>
+        </PageSection>
+      </TabPanel>
 
       <TwapWizard
         open={wizard.open}

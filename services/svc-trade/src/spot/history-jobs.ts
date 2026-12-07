@@ -76,13 +76,18 @@ async function runHistoryBuildOnce(deps: Pick<HistoryJobsDeps, 'history' | 'mark
   let built = 0;
   for (const market of markets) {
     if (market.kind !== 'spot' || market.paper) continue;
-    const { tradeDays, bookDays } = await deps.history.activeDaysForMarket(market.id);
-    for (const day of tradeDays) {
+    const due =
+      typeof deps.history.daysToBuildForMarket === 'function'
+        ? await deps.history.daysToBuildForMarket(market.id, market.symbol)
+        : await deps.history.activeDaysForMarket(market.id).then((d) => ({ ...d, candleDays: d.tradeDays }));
+    for (const day of due.tradeDays) {
       if (await deps.history.buildTradesDataset(market, day)) built += 1;
+    }
+    for (const day of due.candleDays) {
       if (await deps.history.buildCandlesDataset(market, day)) built += 1;
     }
     if (deps.history.bookIntervalMs !== null) {
-      for (const day of bookDays) {
+      for (const day of due.bookDays) {
         if (await deps.history.buildBookSnapshotsDataset(market, day)) built += 1;
       }
     }
@@ -92,7 +97,8 @@ async function runHistoryBuildOnce(deps: Pick<HistoryJobsDeps, 'history' | 'mark
 
 /**
  * One read of each listed venue market: its newest prints kept, and (when `book`) its book captured; then each market's
- * files built for the days it has. One market's failed read is reported and skips that market only.
+ * files built for the days whose file is missing or whose closed window has newer rows. One market's failed read is
+ * reported and skips that market only.
  */
 export async function runVenueHistoryOnce(
   deps: Pick<HistoryJobsDeps, 'venue' | 'history' | 'depthLevels' | 'now' | 'onError' | 'venuePrintsPerRead'>,
@@ -111,13 +117,19 @@ export async function runVenueHistoryOnce(
       if (opts.book && deps.history.bookIntervalMs !== null)
         await venue.store.captureBook(market, { ...(await venue.source.book(symbol, deps.depthLevels ?? 20)), at });
       if (!opts.build) continue;
-      const { tradeDays, bookDays } = await venue.store.activeDays(market);
-      for (const day of tradeDays) {
+      const includeBooks = deps.history.bookIntervalMs !== null;
+      const due =
+        typeof venue.store.daysToBuild === 'function'
+          ? await venue.store.daysToBuild(market, { includeBooks })
+          : await venue.store.activeDays(market).then((d) => ({ ...d, candleDays: d.tradeDays }));
+      for (const day of due.tradeDays) {
         if (await venue.store.buildTrades(market, day)) built += 1;
+      }
+      for (const day of due.candleDays) {
         if (await venue.store.buildCandles(market, day)) built += 1;
       }
-      if (deps.history.bookIntervalMs !== null) {
-        for (const day of bookDays) if (await venue.store.buildBook(market, day)) built += 1;
+      if (includeBooks) {
+        for (const day of due.bookDays) if (await venue.store.buildBook(market, day)) built += 1;
       }
     } catch (err) {
       deps.onError?.(`spot.history.venue:${symbol}`, err);

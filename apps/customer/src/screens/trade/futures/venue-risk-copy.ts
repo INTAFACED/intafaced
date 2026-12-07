@@ -27,6 +27,8 @@ export const venueRiskCopy = defineCopy('trade.futures.venue.risk', {
   'Collateral not published': '{venue} publishes no list of what it takes as margin on {symbol}.',
   'Margin not taken':
     '{venue} does not take {asset} as margin on {symbol}: it takes {taken}. Nothing was sent, and buying power is unchanged.',
+  'Exits not rested':
+    '{venue} rests no take profit or stop loss on {symbol}: it judges no trigger order there. Clear them to open without one. Nothing was sent.',
   'Room left': 'Room left under the cap: {room} {base}, as the venue reports it.',
   // J-derivatives-02 #5, #6, #8: price band, price correction, order cap & split, slippage cap, tier crossing.
   'Price band': 'Price band',
@@ -39,19 +41,35 @@ export const venueRiskCopy = defineCopy('trade.futures.venue.risk', {
   'Price moved': 'Price moved to the band',
   'Price moved value': '{asked} moved to {applied} {quote}',
   'Price outside band': 'Price {price} {quote} is outside {venue}’s band of {low} to {high} {quote} (±{width}%). Nothing was sent.',
-  'Order above cap': 'Order exceeds {venue}’s max order limit ({cap}); it can be placed as {parts} orders.',
+  'Order above cap': {
+    one: 'Order exceeds {venue}’s max order limit ({cap}); it can be placed as {count} order.',
+    other: 'Order exceeds {venue}’s max order limit ({cap}); it can be placed as {count} orders.',
+  },
   'Order above cap unsplit': 'Order exceeds {venue}’s max order limit ({cap}) and cannot be split into valid lots. Nothing was sent.',
   'Split title': 'Place as smaller orders',
-  'Split body': 'One order can be at most {cap}. This one can go as {parts} orders ({sizes}) at {price} {quote}, signed once.',
-  'Split too many': 'Splitting requires {parts} orders, but {venue} takes at most {max} orders in one signed action.',
-  'Split button': 'Place as {parts} orders',
-  'Split review title': 'Review split: {parts} orders ({side})',
+  'Split body': {
+    one: 'One order can be at most {cap}. This one can go as {count} order ({sizes}) at {price} {quote}, signed once.',
+    other: 'One order can be at most {cap}. This one can go as {count} orders ({sizes}) at {price} {quote}, signed once.',
+  },
+  'Split exits refused': {
+    one: 'Order exceeds {venue}’s max order limit ({cap}). It could go as {count} order, but a split order carries no stop loss or take profit, so it is not offered while one is typed. Clear them to place it as {count} order and protect the position afterwards, or lower the size to the limit. Nothing was sent.',
+    other:
+      'Order exceeds {venue}’s max order limit ({cap}). It could go as {count} orders, but a split order carries no stop loss or take profit, so it is not offered while one is typed. Clear them to place it as {count} orders and protect the position afterwards, or lower the size to the limit. Nothing was sent.',
+  },
+  'Split too many': 'Splitting requires {parts}, but {venue} takes at most {max} in one signed action.',
+  'Split order count': { one: '{count} order', other: '{count} orders' },
+  'Split button': { one: 'Place as {count} order', other: 'Place as {count} orders' },
+  'Split review title': { one: 'Review split: {count} order ({side})', other: 'Review split: {count} orders ({side})' },
   'Split review row': 'Placed as',
-  'Split review value': '{parts} orders within {venue}’s max order limit ({sizes})',
-  'Split placed heading': 'Placed as {parts} orders',
+  'Split review value': {
+    one: '{count} order within {venue}’s max order limit ({sizes})',
+    other: '{count} orders within {venue}’s max order limit ({sizes})',
+  },
+  'Split placed heading': { one: 'Placed as {count} order', other: 'Placed as {count} orders' },
   'Split child line': 'Order {index}: {size} {base} at {price} {quote} — {status}',
   'Slippage cap': 'Slippage cap',
   'Slippage cap bps': '{bps} bps',
+  'Slippage cap wider': '{bps} bps, wider than the desk’s {cap} bps',
   'Slippage cap unset': 'Not set — market opens are refused until a slippage cap is published. Use a limit order.',
   'Margin tier': 'Margin tier',
   'Margin tier value': 'Tier {tier}, maintenance {rate}%, max leverage {maxLeverage}x',

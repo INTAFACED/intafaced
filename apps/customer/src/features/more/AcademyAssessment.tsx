@@ -11,8 +11,7 @@ import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
 import { useKept } from '../../shared/kept';
-import { useInterval } from '../../shared/outside';
-import { useStillShown } from '../../shared/still-shown';
+import { useInterval, useMounted } from '../../shared/outside';
 import { Button, Radio } from '@intafaced/ui/lit';
 import { StatusChip } from '@intafaced/ui/lit/templates';
 import { useApi, useSession } from '../session';
@@ -284,7 +283,7 @@ function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () =>
   const [problem, setProblem] = useState<Failure | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const inFlight = useRef(false);
-  const live = useStillShown();
+  const live = useMounted(true);
   const clockEnd = useRef<number | null>(null);
   // Answers save one after another, in the order chosen, and Finish waits for them: the last choice is the one scored.
   const saves = useRef<Promise<void>>(Promise.resolve());

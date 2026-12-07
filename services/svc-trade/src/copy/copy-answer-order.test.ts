@@ -248,7 +248,12 @@ describe('copy follow answer schemas keep each answer byte for byte (weed projec
   });
 
   it('the venue follow check, unwritten and written', async () => {
-    const port: VenueFollowsPort = { bind: async () => undefined, copiedOrders: async () => null };
+    const port: VenueFollowsPort = {
+      bind: async () => undefined,
+      copiedOrders: async () => null,
+      openCopies: async () => null,
+      followResult: async () => null,
+    };
     const { copy } = await copyDesk(port);
     const venue = { ...followInput('order-venue-0001'), permittedMarkets: ['BTC-USDC'] };
     const unwritten = await copy.checkVenueFollow(follower, venue);

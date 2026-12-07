@@ -1,13 +1,15 @@
 import { LedgerError, formatAmount, venueBuilderAccount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
 import type { PostRecipeCall, RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { compare, min, sub, ZERO } from '@intafaced/ledger-client/money';
-import type {
-  PreparedVenueAction,
-  UserVenue,
-  UserVenueAccount,
-  UserVenueWithdrawal,
-  VenueSignature,
-  WithdrawIntent,
+import {
+  withdrawalAssetOf,
+  type PreparedVenueAction,
+  type UserVenue,
+  type UserVenueAccount,
+  type UserVenueDescriptor,
+  type UserVenueWithdrawal,
+  type VenueSignature,
+  type WithdrawIntent,
 } from '@intafaced/venue-contracts';
 
 /**
@@ -105,11 +107,12 @@ export async function sweepOwnFunds(deps: OwnFundsSweepDeps): Promise<OwnFundsSw
   if (deps.signer.address.toLowerCase() !== builder) return { status: 'waiting', reason: 'trade.builder_signer_mismatch' };
 
   const venueId = deps.venue.venue.id;
+  const venueAsset = withdrawalAssetOf(deps.venue.venue, OWN_FUNDS_ASSET);
   const account: UserVenueAccount = { venueId, owner: builder, subAccount: null };
   const open = await deps.store.open(venueId);
-  if (open) return settleOpen(deps, deps.wallet, account, open);
+  if (open) return settleOpen(deps, deps.wallet, { account, row: open });
 
-  const free = (await deps.venue.balances(account)).value.find((b) => b.asset === OWN_FUNDS_ASSET)?.free ?? ZERO;
+  const free = (await deps.venue.balances(account)).value.find((b) => b.asset === venueAsset)?.free ?? ZERO;
   // Our book's own figure for the place is negative: its size is what we hold there.
   const book = -(await deps.ledger.balance(venueBuilderAccount(venueId, OWN_FUNDS_ASSET))).amount;
   const held = min(free, book);
@@ -119,7 +122,7 @@ export async function sweepOwnFunds(deps: OwnFundsSweepDeps): Promise<OwnFundsSw
   const key = `own-funds-sweep:${venueId}:${(await deps.store.count(venueId)) + 1}`;
   const intent: WithdrawIntent = {
     kind: 'withdraw',
-    asset: OWN_FUNDS_ASSET,
+    asset: venueAsset,
     amount,
     destination: deps.wallet.address.toLowerCase(),
     withdrawalKey: key,
@@ -138,9 +141,9 @@ export async function sweepOwnFunds(deps: OwnFundsSweepDeps): Promise<OwnFundsSw
 async function settleOpen(
   deps: OwnFundsSweepDeps,
   wallet: OwnFundsWallet,
-  account: UserVenueAccount,
-  row: OwnFundsSweepRow,
+  open: { readonly account: UserVenueAccount; readonly row: OwnFundsSweepRow },
 ): Promise<OwnFundsSweepRun> {
+  const { account, row } = open;
   const read = (await deps.venue.withdrawal(account, row.prepared.nonce)).value;
   if (read === null) {
     // The venue has no withdrawal with this nonce: the first send never landed. The same signed bytes go again.
@@ -156,7 +159,7 @@ async function settleOpen(
     await deps.store.update(row.key, { state: 'failed', reason: 'venue.withdrawal_failed' });
     return { status: 'failed', key: row.key };
   }
-  const move = moveOf(deps.venue.venue.id, wallet, read);
+  const move = moveOf(deps.venue.venue, wallet, read);
   if ('held' in move) {
     if (row.state !== 'held' || row.reason !== move.held) await deps.store.update(row.key, { state: 'held', reason: move.held });
     return { status: 'held', key: row.key, reason: move.held };
@@ -177,10 +180,12 @@ async function settleOpen(
 
 /** The move a done withdrawal records, or why it can't be posted as read. */
 function moveOf(
-  venueId: string,
+  venue: Pick<UserVenueDescriptor, 'id' | 'withdrawalAssets'>,
   wallet: OwnFundsWallet,
   read: UserVenueWithdrawal,
 ): { readonly call: PostRecipeCall; readonly txHash: string } | { readonly held: string } {
+  const venueId = venue.id;
+  if (read.asset !== withdrawalAssetOf(venue, OWN_FUNDS_ASSET)) return { held: 'trade.own_funds_sweep_asset_mismatch' };
   if (!read.txHash) return { held: 'trade.own_funds_sweep_tx_unreported' };
   if (!read.fee.known || !read.networkFee.known) return { held: 'trade.own_funds_sweep_fee_unknown' };
   if (read.destination !== null && read.destination !== wallet.address.toLowerCase()) {

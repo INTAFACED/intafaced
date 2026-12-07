@@ -140,10 +140,6 @@ impl FileJournal {
             }
         }
     }
-
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
 }
 
 impl EngineJournal for FileJournal {

@@ -191,7 +191,7 @@ app.get('/ready', async () =>
 registerInternalStake(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
-  accessOf: (userId) => token.accessOf(userId),
+  accessOf: (userId) => token.stakeAccessOf(userId),
   bodyBind,
   installRawBody: false,
 });
@@ -224,8 +224,6 @@ registerInternalBuyback(app, {
   bodyBind: 'require',
   installRawBody: false,
 });
-
-// ── Optional emissions auto-tick ─────────────────────────────────────────────
 
 let minting = false;
 

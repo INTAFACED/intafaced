@@ -22,13 +22,11 @@ import {
 import { IDENTITY_RECIPIENTS_LIST } from '@intafaced/contracts/identity-recipients-procedures';
 import type { ApiClient, ApiResult } from '../shared/api';
 
-export { HANDLE_LOOKUP_RATE_LIMITED };
-
 /** A screen shows a handle only when there is one: an empty one reads as an unverified answer, never as a blank name. */
 export const handleNamed = (reply: object): boolean => !('handle' in reply) || reply.handle !== '';
 
 /** Same rule as sign-up: 3 to 32 letters, numbers or underscores. */
-export const HANDLE_PATTERN = /^[a-zA-Z0-9_]{3,32}$/;
+const HANDLE_PATTERN = /^[a-zA-Z0-9_]{3,32}$/;
 
 export type MeOutcome =
   | { kind: 'ok'; userId: string; handle: string; emailVerified?: boolean }
@@ -51,7 +49,7 @@ export function cleanHandle(raw: string): string | null {
 }
 
 /** 404 and 501 on a procedure mean the server is older than the client, not that the request was bad. */
-export function procedureMissing(result: Extract<ApiResult<unknown>, { ok: false }>): boolean {
+function procedureMissing(result: Extract<ApiResult<unknown>, { ok: false }>): boolean {
   return result.reason === 'not_mounted' || result.reason === 'not_supported' || result.status === 404 || result.status === 501;
 }
 
@@ -83,7 +81,6 @@ export async function resolveHandle(api: ApiClient, handle: string, signal?: Abo
   return { kind: 'found', userId: result.data.userId, handle: result.data.handle, self: result.data.self };
 }
 
-// ── The payee card (`identity.users.payeeCard`, J-pay-01 #2) ─────────────────────────────────────────────────────
 // Once a handle or pay code has named an account, Send asks who it is: the name on their profile (null when none) and
 // the month they joined (`YYYY-MM`, the member badge). Keyed by the user id that answer carried.
 
@@ -97,7 +94,6 @@ export async function fetchPayeeCard(api: ApiClient, userId: string, signal?: Ab
   return { kind: 'ok', name, memberSince: result.data.memberSince };
 }
 
-// ── Saved recipients (`identity.recipients.list`) ──────────────────────────────────────────────────────────────
 // The people the customer saved to pay again, by handle. Send checks a looked-up handle against them, so a look-alike of
 // someone saved is flagged before anything is sent (J-pay-01 #2).
 
@@ -113,7 +109,6 @@ export async function fetchSavedRecipients(api: ApiClient, signal?: AbortSignal)
   return result.ok ? { kind: 'ok', handles: result.data.map((row) => row.handle) } : { kind: 'failed' };
 }
 
-// ── Signed pay codes (PP-send-request-11) ───────────────────────────────────────────────────────────────────────
 // `identity.qr.mine` signs the caller's own account id; `identity.qr.resolve({ payload })` says who a scanned code pays,
 // by account id, whatever their "find me by handle" switch says. A blank signing key is the owner's setting not yet
 // made: both refuse `identity.qr_key_unset`. A code that does not verify is `identity.qr_invalid`.
@@ -121,8 +116,8 @@ export async function fetchSavedRecipients(api: ApiClient, signal?: AbortSignal)
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const PAY_QR_KEY_UNSET = 'identity.qr_key_unset';
-export const PAY_QR_INVALID = 'identity.qr_invalid';
-export const PAY_QR_PAYEE_UNAVAILABLE = 'identity.qr_payee_unavailable';
+const PAY_QR_INVALID = 'identity.qr_invalid';
+const PAY_QR_PAYEE_UNAVAILABLE = 'identity.qr_payee_unavailable';
 
 export type PayQrOutcome = { kind: 'ok'; payload: string } | { kind: 'unset' } | { kind: 'failed' };
 

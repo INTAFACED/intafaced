@@ -34,8 +34,13 @@ const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced
 const PASSWORD = 'correct horse battery staple';
 const TTL = 900;
 const RESEND = 30;
-/** The interval, the wrong-code limit and the flow key: TEST values every wiring below starts from. */
-const WIRED = { resendSeconds: RESEND, codeMaxAttempts: 3, subjectKey: 'a-test-flow-subject-key-for-email-confirm-codes' };
+/** The interval, the wrong-code limit, the per-source cap and the flow key: TEST values every wiring below starts from. */
+const WIRED = {
+  sourceRateMax: 100,
+  resendSeconds: RESEND,
+  codeMaxAttempts: 3,
+  subjectKey: 'a-test-flow-subject-key-for-email-confirm-codes',
+};
 const T0 = Date.parse('2026-10-17T03:00:00.000Z');
 const NO_FACTOR = { mfa: false, privileged: false } as const;
 

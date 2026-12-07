@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseFundingMarketIds, startFuturesJobs } from './futures-jobs.js';
 import type { MarkSource } from './liquidation-tick.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 describe('parseFundingMarketIds', () => {
   it('empty → no invent list', () => {
@@ -18,7 +19,7 @@ describe('startFuturesJobs', () => {
   it('disabled → no scheduled jobs (safe default)', () => {
     const handle = startFuturesJobs({
       sql: {} as never,
-      ledger: { post: vi.fn(), balance: vi.fn() },
+      ledger: tradeLedgerOver({ post: vi.fn(), balance: vi.fn() }),
       matching: { depth: vi.fn() } as never,
       bus: null,
       config: {
@@ -69,10 +70,10 @@ describe('startFuturesJobs', () => {
         if (t.includes('select')) return Promise.resolve([]);
         return Promise.resolve([]);
       }, {}) as never,
-      ledger: {
+      ledger: tradeLedgerOver({
         post: async () => ({ id: 'x' }) as never,
         balance: async () => ({ account: {} as never, accountId: 'x', amount: 0n }),
-      },
+      }),
       matching: {
         depth: async () => ({ bids: [], asks: [], sequence: 0 }),
       } as never,
@@ -101,10 +102,10 @@ describe('startFuturesJobs', () => {
         void strings;
         return Promise.resolve([]);
       }, {}) as never,
-      ledger: {
+      ledger: tradeLedgerOver({
         post: async () => ({ id: 'x' }) as never,
         balance: async () => ({ account: {} as never, accountId: 'x', amount: 0n }),
-      },
+      }),
       matching: {
         depth: async () => ({ bids: [], asks: [], sequence: 0 }),
       } as never,
@@ -139,7 +140,7 @@ describe('startFuturesJobs', () => {
     }));
     const handle = startFuturesJobs({
       sql: {} as never,
-      ledger: { post: vi.fn(), balance: vi.fn() },
+      ledger: tradeLedgerOver({ post: vi.fn(), balance: vi.fn() }),
       matching: { depth } as never,
       bus: null,
       venueMarkSource: venue,
@@ -163,7 +164,7 @@ describe('startFuturesJobs', () => {
     const start = (stampDepthReads?: boolean) =>
       startFuturesJobs({
         sql: {} as never,
-        ledger: { post: vi.fn(), balance: vi.fn() },
+        ledger: tradeLedgerOver({ post: vi.fn(), balance: vi.fn() }),
         matching: { depth: async () => ({ bids: [['99', '100']], asks: [['101', '100']], sequence: 1 }) } as never,
         bus: null,
         ...(stampDepthReads === undefined ? {} : { stampDepthReads }),
@@ -188,7 +189,7 @@ describe('startFuturesJobs', () => {
     const depth = vi.fn(async (id: string) => ({ ...(books[id] ?? { bids: [], asks: [] }), sequence: 1 }));
     const handle = startFuturesJobs({
       sql: {} as never,
-      ledger: { post: vi.fn(), balance: vi.fn() },
+      ledger: tradeLedgerOver({ post: vi.fn(), balance: vi.fn() }),
       matching: { depth } as never,
       bus: null,
       markBookFor: async (id) => (id === 'perp' ? 'spot' : id === 'broken' ? null : id),
@@ -210,7 +211,7 @@ describe('startFuturesJobs', () => {
   it('markPrice null when no venue and empty depth (never invent)', async () => {
     const handle = startFuturesJobs({
       sql: {} as never,
-      ledger: { post: vi.fn(), balance: vi.fn() },
+      ledger: tradeLedgerOver({ post: vi.fn(), balance: vi.fn() }),
       matching: {
         depth: async () => ({ bids: [], asks: [], sequence: 0 }),
       } as never,

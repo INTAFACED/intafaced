@@ -11,6 +11,7 @@ import type { JobHost } from '../futures/job-host.js';
 import { AccountPace, AccountReadPace, accountPaceSetting } from '../venue/account-pace.js';
 import { SqlPreparedActionStore } from '../venue/prepared-action-store.js';
 import { parseBuilderFee, type UserVenueDoor } from '../venue/user-venue-door.js';
+import { UnsupportedVenueCapabilities, isNotOfferedError } from '../venue/venue-capabilities.js';
 import type { UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
 import { collectBuilderFees, type BuilderFeeClaimReader } from './builder-fee-collect.js';
 import { SqlOwnFundsSweepStore } from './own-funds-sweep-store.js';
@@ -30,9 +31,10 @@ export function wireBuilderFees(deps: {
   ledger: BuilderFeePosterDeps['ledger'] & BuilderFeeReconDeps['ledger'] & OwnFundsSweepDeps['ledger'];
   userVenue: UserVenueDoor | null;
   userVenueDoors: readonly UserVenueDoor[];
-  log: Pick<FastifyBaseLogger, 'error' | 'warn'>;
+  log: Pick<FastifyBaseLogger, 'error' | 'warn'> & Partial<Pick<FastifyBaseLogger, 'info'>>;
 }) {
   const { sql, ledger, userVenue, userVenueDoors, log } = deps;
+  const unsupportedCapabilities = new UnsupportedVenueCapabilities();
   const builderFeeStore = new SqlBuilderFeeStore(sql);
   const venueActions = new SqlPreparedActionStore(sql);
   // J-ops-console-28: our builder address's mode at each venue, checked on the job host and on every read of the console's
@@ -97,7 +99,21 @@ export function wireBuilderFees(deps: {
   function scheduleJobs(host: JobHost): void {
     if (userVenueDoors.length > 0 && builderMode.builder !== null) {
       host.every('venue.builder_mode', env.TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, async () => {
-        const check = await checkBuilderModes(builderMode);
+        const activeDoors = userVenueDoors.filter(
+          (door) => door.connectedVenueId === null || !unsupportedCapabilities.isAbsent(door.connectedVenueId, 'builderAccountMode'),
+        );
+        if (activeDoors.length === 0) return;
+        const check = await checkBuilderModes({ ...builderMode, doors: activeDoors });
+        for (const v of check.venues) {
+          if (v.mode.status === 'unknown' && v.mode.code === 'not_offered') {
+            if (unsupportedCapabilities.markAbsent(v.venueId, 'builderAccountMode')) {
+              log.info?.(
+                { job: 'venue.builder_mode', venueId: v.venueId, capability: 'builderAccountMode' },
+                'builder mode: venue does not support builderAccountMode; stopping background check on this venue',
+              );
+            }
+          }
+        }
         if (check.alerting.status === 'refused' && check.venues.some((v) => v.verdict === 'not_collected')) {
           log.warn(
             {
@@ -165,7 +181,20 @@ export function wireBuilderFees(deps: {
         const stopped: unknown[] = [];
         for (const door of userVenueDoors) {
           try {
-            const run = await collectBuilderFees({ reader: claimReader(await door.venue()), builder, ledger });
+            const venue = await door.venue();
+            if (unsupportedCapabilities.isAbsent(venue.venue.id, 'builderClaims')) continue;
+            const run = await collectBuilderFees({
+              reader: claimReader(venue, unsupportedCapabilities),
+              builder,
+              ledger,
+            });
+            if (unsupportedCapabilities.isAbsent(venue.venue.id, 'builderClaims')) {
+              log.info?.(
+                { job: 'venue.builder_fee_collect', venueId: venue.venue.id, capability: 'builderClaims' },
+                'builder fees: venue does not support builderClaims; stopping collect on this venue',
+              );
+              continue;
+            }
             if (run.status === 'waiting') {
               log.warn({ job: 'venue.builder_fee_collect', reason: run.reason }, 'builder fees: nothing collected');
             } else if (run.refused.length > 0) {
@@ -245,7 +274,7 @@ export function wireBuilderFees(deps: {
     }
   }
 
-  return { builderFees, scheduleJobs };
+  return { builderFees, scheduleJobs, unsupportedCapabilities };
 }
 
 /** The owner's sweep settings, read once; a blank or malformed one is `null` (the sweep then waits, naming it). */
@@ -278,19 +307,32 @@ export function builderKeyFor(seed: string) {
   return privateKeyToAccount(keccak256(toHex(`intafaced builder key\u0000${seed}`)));
 }
 
-/** The venue's claim record as the collect job reads it, or `null` when its adapter does not read one. */
-export function claimReader(venue: UserVenue): BuilderFeeClaimReader | null {
+/**
+ * The venue's claim record as the collect and copy fee-share jobs read it, or `null` when its adapter does not read
+ * one (or has already answered `not_offered` for `builderClaims`).
+ */
+export function claimReader(venue: UserVenue, unsupported?: UnsupportedVenueCapabilities): BuilderFeeClaimReader | null {
   const read = venue.builderClaims?.bind(venue);
-  if (!read) return null;
+  if (!read || unsupported?.isAbsent(venue.venue.id, 'builderClaims')) return null;
   return {
     venueId: venue.venue.id,
-    claims: async (builder) =>
-      (await read(builder)).value.map((c) => ({
-        claimId: c.claimId,
-        builder: c.builder,
-        assetId: c.asset,
-        amount: c.amount,
-        claimedAt: c.claimedAt,
-      })),
+    claims: async (builder) => {
+      if (unsupported?.isAbsent(venue.venue.id, 'builderClaims')) return [];
+      try {
+        return (await read(builder)).value.map((c) => ({
+          claimId: c.claimId,
+          builder: c.builder,
+          assetId: c.asset,
+          amount: c.amount,
+          claimedAt: c.claimedAt,
+        }));
+      } catch (err) {
+        if (unsupported && isNotOfferedError(err)) {
+          unsupported.markAbsent(venue.venue.id, 'builderClaims');
+          return [];
+        }
+        throw err;
+      }
+    },
   };
 }

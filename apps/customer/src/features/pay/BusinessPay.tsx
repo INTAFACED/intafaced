@@ -6,7 +6,8 @@ import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
 import { displayAmount } from '../../shared/money';
-import { Button, DataTable } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
+import { Grid } from './portal/volt/parts';
 import { Field } from './ui-kit';
 import { createBusinessPayApi, type BusinessPayApi, type PayBusinessAuthority, type PayRecord } from './pay-api';
 import type { ProcedureInput } from '@intafaced/contracts/procedure';
@@ -37,7 +38,7 @@ import {
 import { PAY_RAIL_HEALTH } from '@intafaced/contracts/pay-rail-health-procedures';
 
 /** Legacy room lookup. The shared portal frame owns navigation for every merchant route. */
-export const businessRooms = [
+const businessRooms = [
   ['/pay/merchant', 'overview'],
   ['/pay/money', 'balance'],
   ['/pay/links', 'paymentLinks'],
@@ -152,7 +153,7 @@ function MerchantBalance({ pay }: { pay: BusinessPayApi }) {
             required
             maxLength={16}
           />
-          <Button type="submit" variant="secondary">
+          <Button type="submit" tone="secondary">
             <PayCopy k="readBalance" />
           </Button>
         </form>
@@ -278,7 +279,7 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
       <PaySection
         title={payCopy.t('yourPaymentLinks')}
         action={
-          <Button variant="secondary" onClick={links.reload}>
+          <Button tone="secondary" onClick={links.reload}>
             <PayCopy k="refreshLinks" />
           </Button>
         }
@@ -286,7 +287,7 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
         <PayState resource={links.resource} retry={links.reload} empty={payCopy.t('noPaymentLinksReturned')}>
           {(rows) => (
             <>
-              <DataTable
+              <Grid
                 headers={[payCopy.t('label'), payCopy.t('amount'), payCopy.t('uses'), payCopy.t('expiresState'), '']}
                 label={payCopy.t('paymentLinks')}
               >
@@ -323,7 +324,7 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
                     </td>
                   </tr>
                 ))}
-              </DataTable>
+              </Grid>
               <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
             </>
           )}
@@ -412,7 +413,7 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
       <PaySection
         title={payouts ? payCopy.t('payoutRecords') : payCopy.t('settlementRecords')}
         action={
-          <Button variant="secondary" onClick={refresh}>
+          <Button tone="secondary" onClick={refresh}>
             <PayCopy k="refreshRecords" />
           </Button>
         }
@@ -420,7 +421,7 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
         <PayState resource={records.resource} retry={records.reload} empty={payCopy.t('noSettlementsReturned')}>
           {(rows) => (
             <>
-              <DataTable
+              <Grid
                 label={payCopy.t('settlements')}
                 headers={[payCopy.t('windowAsset'), payCopy.t('gross'), payCopy.t('fees'), payCopy.t('net'), payCopy.t('status'), '']}
               >
@@ -437,13 +438,13 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
                       <Status value={record.status} />
                     </td>
                     <td>
-                      <Button variant="ghost" onClick={() => setSelected(record.id)}>
+                      <Button tone="quiet" onClick={() => setSelected(record.id)}>
                         <PayCopy k="open" />
                       </Button>
                     </td>
                   </tr>
                 ))}
-              </DataTable>
+              </Grid>
               <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
             </>
           )}

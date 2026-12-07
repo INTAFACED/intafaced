@@ -6,10 +6,17 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, formatAmount, parseAmount as amt, recipes, userAvailable, orderHoldAccount } from '@intafaced/ledger-client';
+import {
+  MemoryLedger,
+  formatAmount,
+  parseAmount as amt,
+  recipes,
+  userAvailable,
+  orderHoldAccount,
+  POST_IN_FLIGHT_BOUND_SECONDS,
+} from '@intafaced/ledger-client';
 
 import type { Market } from './types.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from './hold-outcome.js';
 import { orderIdFor } from './ids.js';
 import {
   CancelTimeoutMatching,
@@ -369,7 +376,7 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
       // A cancel: the engine answers not-live, so it may still have matched the order with the fill on its way. The
       // hold stays (#6874), past the in-flight bound too.
       expect((await service.cancelOrder(principalFor(ALICE), orderId)).status).toBe('recovery_required');
-      await sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS + 1}) WHERE id = ${orderId}`;
+      await sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1}) WHERE id = ${orderId}`;
       expect((await service.cancelOrder(principalFor(ALICE), orderId)).status).toBe('recovery_required');
       expect(await heldFor(ALICE, 'USDT', orderId)).toBe('200');
 

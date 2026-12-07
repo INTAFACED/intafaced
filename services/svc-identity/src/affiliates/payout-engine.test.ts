@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { postRecipeRequest, recipePosterOver } from '@intafaced/ledger-client/post-recipe';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, rewardsEngine, userAvailable } from '@intafaced/ledger-client';
 
+import { affiliatePayoutLedgerOver } from '../ledger-client.js';
 import { AffiliatePayoutRefuseError } from './admin-tree-read.js';
 import { accrueCommission, type CommissionRow, type FeeEvent, type TierRate } from './commission.js';
 import { UNPUBLISHED_ACCRUAL_TIER_LAW, type AccrualTierLaw } from './commission-rate-law.js';
@@ -37,6 +38,7 @@ const HOP1 = '00000000-0000-4000-8000-00000000000c';
 const HOP2 = '00000000-0000-4000-8000-00000000000d';
 
 const FEE_EVENT = 'fee-evt-1';
+const NO_FROZEN: ReadonlySet<string> = new Set<string>();
 
 /** Owner-published law fixture. These numbers are a TEST FIXTURE, never a default. */
 const PUBLISHED: AccrualTierLaw = {
@@ -108,7 +110,7 @@ describe('payout refuses when the owner has published no rate', () => {
   it('unpublished law refuses with affiliate.payout.rates_unset and names DIRECTION §8', () => {
     const err = (() => {
       try {
-        planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: UNPUBLISHED_ACCRUAL_TIER_LAW });
+        planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: UNPUBLISHED_ACCRUAL_TIER_LAW, frozenBeneficiaryIds: NO_FROZEN });
         return null;
       } catch (e) {
         return e;
@@ -152,8 +154,13 @@ describe('payout refuses when the owner has published no rate', () => {
 
     await expect(
       (async () => {
-        const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: UNPUBLISHED_ACCRUAL_TIER_LAW });
-        return postAffiliatePayout(recipePosterOver(ledger), plan);
+        const plan = planAffiliatePayout({
+          feeEventId: FEE_EVENT,
+          rows: rows(),
+          law: UNPUBLISHED_ACCRUAL_TIER_LAW,
+          frozenBeneficiaryIds: NO_FROZEN,
+        });
+        return postAffiliatePayout(affiliatePayoutLedgerOver(ledger), plan);
       })(),
     ).rejects.toBeInstanceOf(AffiliatePayoutRefuseError);
 
@@ -172,7 +179,7 @@ describe('payout refuses when the owner has published no rate', () => {
     expect(laundered[0]!.rate).toBe('0.90');
 
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: laundered, law: PUBLISHED });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: laundered, law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse an operator-supplied rate');
     } catch (err) {
       expect(err).toBeInstanceOf(AffiliatePayoutRefuseError);
@@ -184,7 +191,7 @@ describe('payout refuses when the owner has published no rate', () => {
     const lawHop0Only: AccrualTierLaw = { published: true, tiers: [{ hop: 0, rate: '0.130' }] };
     // Rows exist for hops 0/1/2 (accrued when all three were published).
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: lawHop0Only });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: lawHop0Only, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse the unpriced hops');
     } catch (err) {
       expect((err as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.rate_unpublished');
@@ -211,11 +218,11 @@ describe('multi-tier fan-out across the tree', () => {
     const ledger = await fundedLedger();
     expect(await bal(ledger, houseFees(AFFILIATE_PAYOUT_SOURCE_MODULE, ASSET))).toBe('100');
 
-    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED });
+    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
     expect(plan.legs).toHaveLength(3);
     expect(plan.totalCommission).toBe('23'); // 13 + 7 + 3 on a fee of 100
 
-    await postAffiliatePayout(recipePosterOver(ledger), plan);
+    await postAffiliatePayout(affiliatePayoutLedgerOver(ledger), plan);
 
     // Fan-out landed on every tier, at the published rate.
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('13');
@@ -230,7 +237,10 @@ describe('multi-tier fan-out across the tree', () => {
 
   it('the whole book still sums to zero per asset after the fan-out', async () => {
     const ledger = await fundedLedger();
-    await postAffiliatePayout(recipePosterOver(ledger), planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED }));
+    await postAffiliatePayout(
+      affiliatePayoutLedgerOver(ledger),
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN }),
+    );
 
     // treasury holds the negative of every custodial balance; the invariant the
     // ledger enforces per transaction must also hold across the book.
@@ -247,9 +257,9 @@ describe('multi-tier fan-out across the tree', () => {
 
   it('an unfunded fee pool fails rather than inventing the commission', async () => {
     const ledger = new MemoryLedger(); // no deposit, no fee charge
-    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED });
+    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
 
-    await expect(postAffiliatePayout(recipePosterOver(ledger), plan)).rejects.toThrow();
+    await expect(postAffiliatePayout(affiliatePayoutLedgerOver(ledger), plan)).rejects.toThrow();
 
     // Nobody was paid out of a pool that never held the fee.
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('0');
@@ -279,13 +289,13 @@ describe('multi-tier fan-out across the tree', () => {
     const tradeRows = rows(PUBLISHED, feeEvent({ sourceModule: 'trade' }));
     expect(tradeRows.every((r) => r.sourceModule === 'trade')).toBe(true);
 
-    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: tradeRows, law: PUBLISHED });
+    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: tradeRows, law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
     // Plan must name trade in every sweep key path — not identity.
     for (const leg of plan.legs) {
       expect(affiliatePayoutLegKeys(leg)[0]).toContain('trade');
     }
 
-    await postAffiliatePayout(recipePosterOver(ledger), plan);
+    await postAffiliatePayout(affiliatePayoutLedgerOver(ledger), plan);
 
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('13');
     expect(await bal(ledger, userAvailable(HOP1, ASSET))).toBe('7');
@@ -315,7 +325,10 @@ describe('multi-tier fan-out across the tree', () => {
     expect(identityRows.every((r) => r.sourceModule === 'identity')).toBe(true);
 
     await expect(
-      postAffiliatePayout(recipePosterOver(ledger), planAffiliatePayout({ feeEventId: FEE_EVENT, rows: identityRows, law: PUBLISHED })),
+      postAffiliatePayout(
+        affiliatePayoutLedgerOver(ledger),
+        planAffiliatePayout({ feeEventId: FEE_EVENT, rows: identityRows, law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN }),
+      ),
     ).rejects.toThrow();
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('0');
     expect(await bal(ledger, houseFees('trade', ASSET))).toBe('100');
@@ -336,7 +349,7 @@ describe('multi-tier fan-out across the tree', () => {
     const beforePool = await bal(ledger, houseFees(AFFILIATE_PAYOUT_SOURCE_MODULE, ASSET));
 
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: mixed, law: PUBLISHED });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: mixed, law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse mixed fee pools on one fee event');
     } catch (err) {
       expect(err).toBeInstanceOf(AffiliatePayoutRefuseError);
@@ -353,9 +366,9 @@ describe('multi-tier fan-out across the tree', () => {
 describe('a retried payout pays once', () => {
   it('re-posting the same plan leaves every balance unchanged', async () => {
     const ledger = await fundedLedger();
-    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED });
+    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
 
-    const first = await postAffiliatePayout(recipePosterOver(ledger), plan);
+    const first = await postAffiliatePayout(affiliatePayoutLedgerOver(ledger), plan);
     const after = {
       hop0: await bal(ledger, userAvailable(HOP0, ASSET)),
       hop1: await bal(ledger, userAvailable(HOP1, ASSET)),
@@ -364,7 +377,7 @@ describe('a retried payout pays once', () => {
     };
 
     // Retry the identical business event — as a crashed worker would.
-    const second = await postAffiliatePayout(recipePosterOver(ledger), plan);
+    const second = await postAffiliatePayout(affiliatePayoutLedgerOver(ledger), plan);
 
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe(after.hop0);
     expect(await bal(ledger, userAvailable(HOP1, ASSET))).toBe(after.hop1);
@@ -379,12 +392,13 @@ describe('a retried payout pays once', () => {
   });
 
   it('a replanned payout derives identical keys — no clock, no random id', async () => {
-    const planA = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED });
+    const planA = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
     // A different process, a different day, the same business event.
     const planB = planAffiliatePayout({
       feeEventId: FEE_EVENT,
       rows: rows(PUBLISHED, feeEvent({ at: new Date('2027-01-01T00:00:00.000Z') })),
       law: PUBLISHED,
+      frozenBeneficiaryIds: NO_FROZEN,
     });
 
     const keysOf = (p: typeof planA) => p.legs.flatMap(affiliatePayoutLegKeys);
@@ -419,8 +433,8 @@ describe('a retried payout pays once', () => {
   it('every key is distinct and derived from the business event', async () => {
     const ledger = await fundedLedger();
     const receipt = await postAffiliatePayout(
-      recipePosterOver(ledger),
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED }),
+      affiliatePayoutLedgerOver(ledger),
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN }),
     );
 
     expect(payoutKeysAreDistinct(receipt)).toBe(true);
@@ -440,16 +454,16 @@ describe('a retried payout pays once', () => {
 
   it('a partial fan-out completes on replay and pays nobody twice', async () => {
     const ledger = await fundedLedger();
-    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED });
+    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
 
     // Simulate a crash after the first leg: post only leg 0.
-    await recipePosterOver(ledger).postRecipe(plan.legs[0]!.sweep);
-    await recipePosterOver(ledger).postRecipe(plan.legs[0]!.payout);
+    await affiliatePayoutLedgerOver(ledger).postRecipe(plan.legs[0]!.sweep);
+    await affiliatePayoutLedgerOver(ledger).postRecipe(plan.legs[0]!.payout);
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('13');
     expect(await bal(ledger, userAvailable(HOP1, ASSET))).toBe('0'); // half-paid tree
 
     // Replay the whole plan.
-    await postAffiliatePayout(recipePosterOver(ledger), plan);
+    await postAffiliatePayout(affiliatePayoutLedgerOver(ledger), plan);
 
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('13'); // not 26
     expect(await bal(ledger, userAvailable(HOP1, ASSET))).toBe('7');
@@ -523,7 +537,7 @@ describe('self-referral is refused', () => {
 
     const before = await bal(ledger, userAvailable(PAYER, ASSET));
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: [selfRow], law: PUBLISHED });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: [selfRow], law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse self-referral payout');
     } catch (err) {
       expect((err as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.self_referral');
@@ -561,7 +575,7 @@ describe('the depth bound is enforced', () => {
     const law: AccrualTierLaw = { published: true, tiers: [{ hop: MAX_PAYOUT_TIER_DEPTH, rate: '0.03' }] };
 
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: [deepRow], law });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: [deepRow], law, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse past the depth bound');
     } catch (err) {
       expect((err as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.depth_exceeded');
@@ -571,7 +585,7 @@ describe('the depth bound is enforced', () => {
 
   it('an explicit tighter bound is honoured over the default', () => {
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED, maxTierDepth: 1 });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED, maxTierDepth: 1, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse hop 1 and 2 under a bound of 1');
     } catch (err) {
       expect((err as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.depth_exceeded');
@@ -601,7 +615,7 @@ describe('fan-out integrity', () => {
 
   it('no accrual rows refuses rather than reporting a paid zero', () => {
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: [], law: PUBLISHED });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: [], law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse');
     } catch (err) {
       expect((err as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.nothing_accrued');
@@ -611,7 +625,7 @@ describe('fan-out integrity', () => {
   it('a mixed-asset fan-out is refused — sum-to-zero is per asset', () => {
     const mixed = [...rows(), { ...rows()[0]!, asset: 'BTC', beneficiaryId: HOP2, hop: 2, rate: '0.03', commissionAmount: '3' }];
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: mixed, law: PUBLISHED });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: mixed, law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse mixed assets');
     } catch (err) {
       expect((err as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.mixed_asset');
@@ -621,7 +635,7 @@ describe('fan-out integrity', () => {
   it('rows from another fee event cannot be smuggled into a plan', () => {
     const foreign = { ...rows()[0]!, feeEventId: 'fee-evt-other' };
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: [foreign], law: PUBLISHED });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: [foreign], law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse a mixed-event plan');
     } catch (err) {
       expect((err as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.invalid');
@@ -631,7 +645,7 @@ describe('fan-out integrity', () => {
   it('a duplicated row cannot pay one accrual twice inside one plan', () => {
     const first = rows()[0]!;
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: [first, { ...first }], law: PUBLISHED });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: [first, { ...first }], law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse a duplicate row');
     } catch (err) {
       expect((err as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.invalid');
@@ -642,7 +656,7 @@ describe('fan-out integrity', () => {
     const zero = rows(PUBLISHED, feeEvent({ feeAmount: '0' }));
     expect(zero).toEqual([]);
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: zero, law: PUBLISHED });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: zero, law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse');
     } catch (err) {
       expect((err as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.nothing_accrued');
@@ -652,8 +666,13 @@ describe('fan-out integrity', () => {
   it('a fractional fee pays fractional commission without touching a float', async () => {
     const ledger = await fundedLedger('33.333333333333333333');
     const fee = feeEvent({ feeAmount: '33.333333333333333333' });
-    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(PUBLISHED, fee), law: PUBLISHED });
-    await postAffiliatePayout(recipePosterOver(ledger), plan);
+    const plan = planAffiliatePayout({
+      feeEventId: FEE_EVENT,
+      rows: rows(PUBLISHED, fee),
+      law: PUBLISHED,
+      frozenBeneficiaryIds: NO_FROZEN,
+    });
+    await postAffiliatePayout(affiliatePayoutLedgerOver(ledger), plan);
 
     // 13% of 33.333333333333333333, truncated at 18dp by decimalMul.
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('4.333333333333333333');
@@ -666,7 +685,7 @@ describe('fan-out integrity', () => {
     const inflated: CommissionRow = { ...base, commissionAmount: '99' };
     expect(() => assertAccrualRowCommissionMath(inflated)).toThrow(AffiliatePayoutRefuseError);
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: [inflated], law: PUBLISHED });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: [inflated], law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse tampered commission');
     } catch (err) {
       expect((err as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.commission_mismatch');
@@ -681,7 +700,7 @@ describe('fan-out integrity', () => {
     const mixed: CommissionRow[] = [base[0]!, { ...base[1]!, feeAmount: '50' }];
     const beforeHop0 = await bal(ledger, userAvailable(HOP0, ASSET));
     try {
-      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: mixed, law: PUBLISHED });
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: mixed, law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
       expect.unreachable('must refuse mixed fee amounts');
     } catch (err) {
       expect((err as AffiliatePayoutRefuseError).code).toBe('affiliate.payout.fee_mismatch');
@@ -690,7 +709,7 @@ describe('fan-out integrity', () => {
   });
 
   it('every leg sweep and payout wire the same amount as the row claims', () => {
-    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED });
+    const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED, frozenBeneficiaryIds: NO_FROZEN });
     for (const leg of plan.legs) {
       const claimed = parseAmount(leg.commissionAmount);
       // What the ledger's door builds from each call, so the check holds on the posts that are booked.

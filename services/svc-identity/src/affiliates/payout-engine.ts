@@ -22,9 +22,18 @@
  * DIRECTION §3 owner carve-out.
  */
 
-import { LedgerError, formatAmount, parseAmount, type Amount, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
-import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import {
+  IDEMPOTENCY_CONFLICT_CODE,
+  LedgerError,
+  formatAmount,
+  parseAmount,
+  provesPostNotCommitted,
+  type Amount,
+  type PostRequest,
+} from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 
+import type { AffiliatePayoutLedger, VerifiedReceiptEntry, VerifiedTxReceipt } from '../ledger-client.js';
 import { AffiliatePayoutRefuseError, AFFILIATE_PAYOUT_RESIDUAL } from './admin-tree-read.js';
 import type { AccrualTierLaw } from './commission-rate-law.js';
 import { AFFILIATE_FEE_SOURCE_MODULE_RE, DEFAULT_AFFILIATE_FEE_SOURCE_MODULE, decimalMul, type CommissionRow } from './commission.js';
@@ -147,6 +156,12 @@ export function assertPayoutRateProvenance(rows: readonly CommissionRow[], law: 
   }
 
   for (const row of rows) {
+    if (!Number.isInteger(row.hop) || row.hop < 0) {
+      refuse(
+        `Accrual row for ${row.beneficiaryId} has invalid hop ${String(row.hop)} — hop must be a non-negative integer`,
+        'affiliate.payout.invalid',
+      );
+    }
     const published = publishedTierRateForHop(law, row.hop);
     if (published === null) {
       refuse(
@@ -202,7 +217,8 @@ export function planAffiliatePayout(input: {
   readonly feeEventId: string;
   readonly rows: readonly CommissionRow[];
   readonly law: AccrualTierLaw;
-  readonly frozenBeneficiaryIds?: ReadonlySet<string>;
+  /** Current freeze roster — required; omitting it refuses (`affiliate.payout.freeze_unwired`) rather than claiming empty. */
+  readonly frozenBeneficiaryIds: ReadonlySet<string>;
   /**
    * Beneficiaries whose identity account is frozen, closed, archived or unknown (`beneficiaryStandings`). An affiliate
    * freeze is the programme's own hold; this is the account itself, and a payout to it is a credit it cannot take.
@@ -222,6 +238,24 @@ export function planAffiliatePayout(input: {
   // Rate first, before anything else can look like progress. An operator who
   // asks to pay before the owner has published a rate gets the rate refusal —
   // not a validation complaint about some other field.
+  if (!input.law.published) {
+    assertPayoutRateProvenance([], input.law);
+  }
+
+  if (!Number.isInteger(maxTierDepth) || maxTierDepth < 1 || maxTierDepth > MAX_PAYOUT_TIER_DEPTH) {
+    refuse(
+      `maxTierDepth must be a whole number from 1 to ${MAX_PAYOUT_TIER_DEPTH}, got ${String(maxTierDepth)}`,
+      'affiliate.payout.invalid',
+    );
+  }
+
+  if (!input.frozenBeneficiaryIds || typeof input.frozenBeneficiaryIds.has !== 'function') {
+    refuse(
+      'Affiliate payout requires an actual current freeze roster — refusing to treat an omitted freeze set as empty',
+      'affiliate.payout.freeze_unwired',
+    );
+  }
+
   assertPayoutRateProvenance(input.rows, input.law);
 
   if (!feeEventId) {
@@ -235,21 +269,37 @@ export function planAffiliatePayout(input: {
   }
 
   const asset = input.rows[0]!.asset;
-  const frozen = input.frozenBeneficiaryIds ?? new Set<string>();
+  const frozen = input.frozenBeneficiaryIds;
   const cannotReceive = input.cannotReceiveBeneficiaryIds ?? new Set<string>();
   const legs: AffiliatePayoutLeg[] = [];
   const seen = new Set<string>();
+  const seenHops = new Set<number>();
   const beneficiaries = new Set<string>();
   let total: Amount = 0n;
   /** First resolved fee pool for this fee event — mixed pools refuse (mirrors mixed asset). */
   let feeEventSourceModule: string | null = null;
   /** One fee event → one fee notional. Mixed feeAmount is corruption, not a feature. */
   let feeEventFeeAmount: string | null = null;
+  let feeEventPayerId: string | null = null;
 
   for (const row of input.rows) {
     if (row.feeEventId !== feeEventId) {
       refuse(
         `Accrual row belongs to fee event ${row.feeEventId}, not ${feeEventId} — refusing to pay a fan-out assembled from mixed events`,
+        'affiliate.payout.invalid',
+      );
+    }
+    if (!Number.isInteger(row.hop) || row.hop < 0) {
+      refuse(
+        `Accrual row for ${row.beneficiaryId} has invalid hop ${String(row.hop)} — hop must be a non-negative integer`,
+        'affiliate.payout.invalid',
+      );
+    }
+    if (feeEventPayerId === null) {
+      feeEventPayerId = row.payerId;
+    } else if (row.payerId !== feeEventPayerId) {
+      refuse(
+        `Fee event ${feeEventId} has accrual rows naming both payer ${feeEventPayerId} and ${row.payerId} — refusing a mixed-payer fan-out`,
         'affiliate.payout.invalid',
       );
     }
@@ -305,6 +355,21 @@ export function planAffiliatePayout(input: {
       refuse(`Duplicate accrual row for ${key} — refusing a fan-out that would pay one row twice`, 'affiliate.payout.invalid');
     }
     seen.add(key);
+
+    if (seenHops.has(row.hop)) {
+      refuse(
+        `Multiple beneficiaries at hop ${row.hop} for fee event ${feeEventId} — refusing to pay more than one beneficiary per hop`,
+        'affiliate.payout.invalid',
+      );
+    }
+    seenHops.add(row.hop);
+
+    if (beneficiaries.has(row.beneficiaryId)) {
+      refuse(
+        `Duplicate beneficiary ${row.beneficiaryId} across multiple hops for fee event ${feeEventId} — refusing to pay one beneficiary twice`,
+        'affiliate.payout.invalid',
+      );
+    }
 
     // Decimal string on the wire → scaled bigint in memory. Never a number.
     const amount = parseAmount(row.commissionAmount);
@@ -450,26 +515,177 @@ export type AffiliatePayoutReceipt = {
   readonly txIds: readonly string[];
 };
 
+type VerifiedLegStep = {
+  readonly id: string;
+  readonly idempotencyKey: string;
+  readonly creditAccountId: string;
+  readonly debitAccountId: string;
+};
+
+type ReceiptLike = {
+  readonly id: string;
+  readonly idempotencyKey: string;
+  readonly module: string;
+  readonly reason: string;
+  readonly hash: string;
+  readonly postedAt: Date;
+  readonly entries: readonly (VerifiedReceiptEntry & { readonly id?: string; readonly txId?: string })[];
+};
+
+async function verifyReceiptMatchesExpected(input: {
+  readonly ledger: AffiliatePayoutLedger;
+  readonly expected: PostRequest;
+  readonly receipt: ReceiptLike;
+  readonly requireEntryIds: boolean;
+}): Promise<VerifiedLegStep | null> {
+  const { ledger, expected, receipt, requireEntryIds } = input;
+  if (
+    receipt.id.trim() === '' ||
+    receipt.hash.trim() === '' ||
+    !(receipt.postedAt instanceof Date) ||
+    !Number.isFinite(receipt.postedAt.getTime()) ||
+    receipt.idempotencyKey !== expected.idempotencyKey ||
+    receipt.module !== expected.module ||
+    receipt.reason !== expected.reason
+  ) {
+    return null;
+  }
+
+  if (expected.entries.length !== 2 || receipt.entries.length !== 2) {
+    return null;
+  }
+
+  const expectedCredit = expected.entries.find((e) => e.direction === 'credit');
+  const expectedDebit = expected.entries.find((e) => e.direction === 'debit');
+  if (!expectedCredit || !expectedDebit) return null;
+
+  let creditAccountId: string | null;
+  let debitAccountId: string | null;
+  try {
+    [creditAccountId, debitAccountId] = await Promise.all([
+      ledger.resolveAccountId(expectedCredit.account),
+      ledger.resolveAccountId(expectedDebit.account),
+    ]);
+  } catch {
+    return null;
+  }
+  if (!creditAccountId || creditAccountId.trim() === '' || !debitAccountId || debitAccountId.trim() === '') {
+    return null;
+  }
+  if (creditAccountId === debitAccountId) return null;
+
+  let matchedCredit = false;
+  let matchedDebit = false;
+  for (const entry of receipt.entries) {
+    if (requireEntryIds) {
+      if (typeof entry.id !== 'string' || entry.id.trim() === '' || entry.txId !== receipt.id) return null;
+    }
+    if (entry.accountId.trim() === '' || entry.assetId.trim() === '' || typeof entry.amount !== 'bigint' || entry.amount <= 0n) {
+      return null;
+    }
+    if (
+      entry.direction === 'credit' &&
+      entry.accountId === creditAccountId &&
+      entry.assetId === expectedCredit.account.assetId &&
+      entry.amount === expectedCredit.amount
+    ) {
+      if (matchedCredit) return null;
+      matchedCredit = true;
+    } else if (
+      entry.direction === 'debit' &&
+      entry.accountId === debitAccountId &&
+      entry.assetId === expectedDebit.account.assetId &&
+      entry.amount === expectedDebit.amount
+    ) {
+      if (matchedDebit) return null;
+      matchedDebit = true;
+    } else {
+      return null;
+    }
+  }
+  if (!matchedCredit || !matchedDebit) return null;
+
+  return {
+    id: receipt.id,
+    idempotencyKey: receipt.idempotencyKey,
+    creditAccountId,
+    debitAccountId,
+  };
+}
+
+async function executeAndVerifyStep(ledger: AffiliatePayoutLedger, call: PostRecipeCall): Promise<VerifiedLegStep> {
+  const expected = doorPost(call);
+  try {
+    const tx = await ledger.postRecipe(call);
+    const verified = await verifyReceiptMatchesExpected({ ledger, expected, receipt: tx, requireEntryIds: true });
+    if (!verified) {
+      refuse(
+        `Ledger post acknowledgement for ${expected.idempotencyKey} did not match expected key, asset, accounts, entries and amount — outcome unknown`,
+        'affiliate.payout.outcome_unknown',
+      );
+    }
+    return verified;
+  } catch (err) {
+    if (err instanceof AffiliatePayoutRefuseError) throw err;
+    if (provesPostNotCommitted(err)) throw err;
+    if (err instanceof LedgerError && err.code === IDEMPOTENCY_CONFLICT_CODE) {
+      refuse(
+        `Original payout key ${expected.idempotencyKey} already booked a different movement — refusing to pay twice or report a changed amount`,
+        'affiliate.payout.idempotency_conflict',
+      );
+    }
+
+    let found: VerifiedTxReceipt | null;
+    try {
+      found = await ledger.getTxReceiptByKey(expected.idempotencyKey);
+    } catch {
+      refuse(
+        `Lost acknowledgement for ${expected.idempotencyKey} and original-key receipt lookup failed — outcome unknown`,
+        'affiliate.payout.outcome_unknown',
+      );
+    }
+    if (!found) {
+      refuse(
+        `Lost acknowledgement for ${expected.idempotencyKey} and no original-key receipt was found — outcome unknown; refusing to resend under a fresh key`,
+        'affiliate.payout.outcome_unknown',
+      );
+    }
+    const verified = await verifyReceiptMatchesExpected({ ledger, expected, receipt: found, requireEntryIds: false });
+    if (!verified) {
+      refuse(
+        `Original-key receipt for ${expected.idempotencyKey} did not match expected key, asset, accounts, entries and amount — outcome unknown`,
+        'affiliate.payout.outcome_unknown',
+      );
+    }
+    return verified;
+  }
+}
+
 /**
  * Post a plan. Idempotent by construction — re-posting returns the original
- * transactions rather than doubling the money, and the keys prove it.
+ * transactions rather than doubling the money, and every sweep/payout receipt
+ * (direct or reconciled after a lost acknowledgement) must prove exact original
+ * key, module, reason, asset, accounts, entries and amount before reporting paid.
  *
  * Sweep before payout, per leg: the pot must hold the value before the
  * beneficiary leg draws on it, or the rewards engine would go negative (house
  * accounts are hard non-negative) and the leg would fail rather than borrow.
  */
-export async function postAffiliatePayout(ledger: RecipePoster, plan: AffiliatePayoutPlan): Promise<AffiliatePayoutReceipt> {
+export async function postAffiliatePayout(ledger: AffiliatePayoutLedger, plan: AffiliatePayoutPlan): Promise<AffiliatePayoutReceipt> {
   const idempotencyKeys: string[] = [];
   const txIds: string[] = [];
 
   for (const leg of plan.legs) {
-    const sweepTx: LedgerTx = await ledger.postRecipe(leg.sweep);
-    idempotencyKeys.push(sweepTx.idempotencyKey);
-    txIds.push(sweepTx.id);
-
-    const payoutTx: LedgerTx = await ledger.postRecipe(leg.payout);
-    idempotencyKeys.push(payoutTx.idempotencyKey);
-    txIds.push(payoutTx.id);
+    const sweep = await executeAndVerifyStep(ledger, leg.sweep);
+    const payout = await executeAndVerifyStep(ledger, leg.payout);
+    if (sweep.debitAccountId !== payout.creditAccountId || sweep.creditAccountId === payout.debitAccountId) {
+      refuse(
+        `Verified sweep and payout receipts for ${leg.beneficiaryId} at hop ${leg.hop} do not connect through the same rewards account — outcome unknown`,
+        'affiliate.payout.outcome_unknown',
+      );
+    }
+    idempotencyKeys.push(sweep.idempotencyKey, payout.idempotencyKey);
+    txIds.push(sweep.id, payout.id);
   }
 
   return {

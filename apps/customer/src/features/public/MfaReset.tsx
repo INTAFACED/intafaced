@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useMounted } from '../../shared/outside';
 import { type MfaResetView } from '@intafaced/contracts/identity';
 import { Button, Field } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
-import { useSession } from '../session';
-import { stamp } from '../../screens/money/time';
+import { OwnerPasskey, useSession } from '../session';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { mfaResetCopy } from './mfa-reset-copy';
 import { IDENTITY_MFA_RESET_CONFIRM, IDENTITY_MFA_RESET_START } from '@intafaced/contracts/identity-mfa-reset-procedures';
@@ -37,8 +37,8 @@ const TO_SUPPORT = new Set<string>([
 ]);
 
 /**
- * "I lost my authenticator" on /login (I-signin-sessions-12, J-identity-05 #2): the locked-out reset. The password again,
- * then the mailed code, then the waiting time with who was told. A blank waiting setting refuses and points to Support.
+ * "I lost my authenticator" on /login (I-signin-sessions-12, J-identity-05 #2): the locked-out reset. The password or a passkey
+ * again, then the mailed code, then the waiting time with who was told. A blank waiting setting refuses and points to Support.
  * Nothing typed here is kept in state after it is sent, in storage or in logs.
  */
 export function MfaReset({ identifier, onBack }: { identifier: string; onBack: () => void }) {
@@ -50,6 +50,7 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const mounted = useMounted();
+  const start = useRef<HTMLFormElement | null>(null);
 
   async function send(event: FormEvent<HTMLFormElement>, read: (form: HTMLFormElement) => () => Promise<ApiResult<View>>) {
     event.preventDefault();
@@ -57,6 +58,10 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
     const form = event.currentTarget;
     const ask = read(form);
     form.querySelectorAll<HTMLInputElement>('input[type=password], input[name=mfaResetCode]').forEach((field) => (field.value = ''));
+    await run(ask);
+  }
+  async function run(ask: () => Promise<ApiResult<View>>) {
+    if (busy) return;
     setBusy(true);
     setRefusal(null);
     const answer = await ask();
@@ -119,6 +124,7 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
         </form>
       ) : (
         <form
+          ref={start}
           className="lt-stack"
           onSubmit={(event) =>
             void send(event, (form) => {
@@ -141,6 +147,17 @@ export function MfaReset({ identifier, onBack }: { identifier: string; onBack: (
             <Button tone="primary" type="submit" disabled={busy}>
               {busy ? t('sending') : t('send')}
             </Button>
+            <OwnerPasskey
+              disabled={busy}
+              identifier={() => {
+                const field = start.current?.elements.namedItem('mfaResetIdentifier');
+                return field instanceof HTMLInputElement && field.reportValidity() ? field.value.trim() : null;
+              }}
+              onAnswer={(passkey) => {
+                const name = start.current ? value(start.current, 'mfaResetIdentifier') : '';
+                void run(() => api.call(IDENTITY_MFA_RESET_START, { identifier: name, passkey }));
+              }}
+            />
           </div>
         </form>
       )}

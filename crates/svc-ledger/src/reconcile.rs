@@ -24,11 +24,11 @@
 //! - `skipped`: another run holds the lock. Nothing is read or written.
 
 use postgres::{Client, GenericClient, IsolationLevel, NoTls};
-use service_kit::json::Json;
+use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, format_difference, parse_amount};
 use service_kit::time::Instant;
 
-use crate::chain::{HashEntry, HashTx, hash_tx};
+use crate::chain::{HashEntry, HashTx, HashTxV2, HashVersion, hash_tx, hash_tx_v2, hash_version};
 use crate::db::{Store, StoreError, transaction, with_client};
 use crate::freeze::{self, Command, FREEZE_ATTRIBUTED};
 use crate::status::RECONCILE_ACTOR;
@@ -435,8 +435,10 @@ pub fn reconcile_balances(c: &mut impl GenericClient) -> Result<Balances, ProofE
 struct TxRow {
     id: String,
     seq: String,
+    idempotency_key: String,
     module: String,
     reason: String,
+    meta_text: String,
     /// `new Date(posted_at)` in milliseconds; none for an instant that is not finite.
     posted_at_ms: Option<i64>,
     hash: String,
@@ -494,7 +496,9 @@ impl<'a> ChainWalk<'a> {
                     (k.idempotency_key IS NOT DISTINCT FROM t.idempotency_key
                      AND k.posted_hash IS NOT DISTINCT FROM t.hash
                      AND k.posted_meta IS NOT DISTINCT FROM t.meta),
-                    cut.first_after::text
+                    cut.first_after::text,
+                    t.idempotency_key,
+                    t.meta::text
                FROM ledger.ledger_tx t
               CROSS JOIN cut
                LEFT JOIN ledger.ledger_posted_keys k ON k.tx_id = t.id
@@ -518,6 +522,8 @@ impl<'a> ChainWalk<'a> {
                 hash: r.try_get(5)?,
                 previous_hash: r.try_get(6)?,
                 claim_matches: r.try_get::<_, Option<bool>>(7)?.unwrap_or(false),
+                idempotency_key: r.try_get(9)?,
+                meta_text: r.try_get(10)?,
             });
         }
         self.page = Some(page);
@@ -584,16 +590,33 @@ impl<'a> ChainWalk<'a> {
                 if !readable || !tx.claim_matches {
                     return Ok(self.broken(&tx.id));
                 }
-                let recomputed = hash_tx(
-                    &HashTx {
-                        id: &tx.id,
-                        module: &tx.module,
-                        reason: &tx.reason,
-                        posted_at_ms: tx.posted_at_ms.unwrap_or_default(),
-                        entries: &parsed,
-                    },
-                    self.previous.as_deref(),
-                );
+                let recomputed = match hash_version(&tx.hash) {
+                    Some(HashVersion::V1) => hash_tx(
+                        &HashTx {
+                            id: &tx.id,
+                            module: &tx.module,
+                            reason: &tx.reason,
+                            posted_at_ms: tx.posted_at_ms.unwrap_or_default(),
+                            entries: &parsed,
+                        },
+                        self.previous.as_deref(),
+                    ),
+                    Some(HashVersion::V2) => json::parse(&tx.meta_text).ok().and_then(|meta| {
+                        hash_tx_v2(
+                            &HashTxV2 {
+                                id: &tx.id,
+                                idempotency_key: &tx.idempotency_key,
+                                module: &tx.module,
+                                reason: &tx.reason,
+                                meta: &meta,
+                                posted_at_ms: tx.posted_at_ms.unwrap_or_default(),
+                                entries: &parsed,
+                            },
+                            self.previous.as_deref(),
+                        )
+                    }),
+                    None => None,
+                };
                 if recomputed.as_deref() != Some(tx.hash.as_str())
                     || tx.previous_hash != self.previous
                 {

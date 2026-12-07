@@ -1,13 +1,18 @@
 import { expect } from './journey.mjs';
 import { nextTotpStep } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { signOutBrowser, stackUrl } from './stack.mjs';
+import { traceSession } from './session-trace.mjs';
+import { traceSheet } from './sheet-trace.mjs';
 
 // Passkeys belong to the stack's relying party, `localhost` (an IP address cannot be one), so these steps use the
 // customer app at http://localhost:3210 and Chromium's virtual authenticator in place of a device.
 export const PASSKEY_ORIGIN = stackUrl('customer', 'localhost');
 
-/** Chromium allows one built-in authenticator; `transport: 'usb'` adds a security key beside it. */
-export async function virtualAuthenticator(page, transport = 'internal') {
+/**
+ * Chromium allows one built-in authenticator; `transport: 'usb'` adds a security key beside it. `prf`: its passkeys give the
+ * WebAuthn PRF extension.
+ */
+export async function virtualAuthenticator(page, transport = 'internal', { prf = false } = {}) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('WebAuthn.enable');
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -18,25 +23,63 @@ export async function virtualAuthenticator(page, transport = 'internal') {
       hasUserVerification: true,
       isUserVerified: true,
       automaticPresenceSimulation: true,
+      ...(prf ? { ctap2Version: 'ctap2_1', hasPrf: true } : {}),
     },
   });
   return { cdp, authenticatorId };
 }
 
-/** Adds a passkey from Security, as the signed-in person would. */
-export async function addPasskey(page) {
+/** Answers Security's "Confirm it is you" refusal and step-up sheet when adding a second factor. */
+async function confirmSecondFactorStepUp(page, stepUp) {
+  await page.getByTestId('failure').getByRole('button', { name: 'Confirm it is you', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: /confirm it’s you/i });
+  if (stepUp.passkey) {
+    await sheet.getByRole('button', { name: 'Use a passkey', exact: true }).click();
+  } else {
+    const next = await nextCode(stepUp.totp, stepUp.secret, stepUp.step);
+    stepUp.step = next.step;
+    await sheet.getByLabel('Authenticator code or recovery code', { exact: true }).fill(next.code);
+    await sheet.getByRole('button', { name: 'Confirm', exact: true }).click();
+  }
+  await expect(sheet).toBeHidden();
+}
+
+/** Adds a passkey from Security, as the signed-in person would. Pass `stepUp` when the account already has a factor. */
+export async function addPasskey(page, stepUp) {
   await page.goto('/uc/safe');
   await page.getByRole('button', { name: 'Add passkey' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Add passkey' }).click();
+  if (stepUp) await confirmSecondFactorStepUp(page, stepUp);
   await expect(page.getByTestId('security__passkeys')).toContainText('Added');
 }
 
 /** Sets up an authenticator app from Security; returns its key and the 30-second step its confirming code used. */
-export async function addAuthenticator(page, totp) {
-  await page.goto('/uc/safe');
-  await page.getByRole('button', { name: 'Start authenticator setup' }).click();
-  // The sheet's own button: `.last()` over the page clicked the page's button again when it ran before the sheet opened.
-  await page.getByRole('dialog').getByRole('button', { name: 'Start authenticator setup' }).click();
+export async function addAuthenticator(page, totp, stepUp) {
+  // When the sheet never opens, the failure names what the page did: the boot refresh's answer, any 401 and any token
+  // change (session-trace.mjs), and the press, the dialogs and the room after it (sheet-trace.mjs).
+  const trace = traceSession(page);
+  let sheet;
+  try {
+    await page.goto('/uc/safe');
+    const start = page.getByRole('button', { name: 'Start authenticator setup' });
+    sheet = await traceSheet(start);
+    await start.click();
+    // The sheet's own button: `.last()` over the page clicked the page's button again when it ran before the sheet opened.
+    // Bounded so the page is still open to describe when it fails; the sheet opens on the press, with no call.
+    await page.getByRole('dialog').getByRole('button', { name: 'Start authenticator setup' }).click({ timeout: 60_000 });
+  } catch (err) {
+    const signedOut = await page
+      .getByRole('heading', { name: 'Sign in to continue', exact: true })
+      .isVisible()
+      .catch(() => 'unknown');
+    err.message += `\nsigned out on the page: ${signedOut}\nsession answers since /uc/safe opened:\n${await trace.read()}`;
+    if (sheet) err.message += `\nthe page since the press was readied:\n${await sheet.read()}`;
+    throw err;
+  } finally {
+    trace.stop();
+    await sheet?.stop();
+  }
+  if (stepUp) await confirmSecondFactorStepUp(page, stepUp);
   await page.getByRole('button', { name: 'Show setup key' }).click();
   const secret = await page.getByLabel('Authenticator setup key').inputValue();
   // The code and its step from one 30-second window, so a later code is never this one again.

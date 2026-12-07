@@ -1,0 +1,237 @@
+/*
+ * What the desk adds to the redesign's scanner (redesign-panels.css): the panels' insides fill their panel and scroll on
+ * their own, the pressed start is lit, and a scan's results keep the kit's table.
+ */
+.pd-own.rd {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  overflow: hidden;
+  min-block-size: 0;
+  block-size: auto;
+  background: var(--panel);
+}
+.pd-panel:has(> .pd-panel-body > .pd-own) > .pd-panel-body {
+  padding: 0;
+  gap: 0;
+}
+.pd-own :is(.scan-trade-row, .scan-tabs, .scan-chips, .lo-chain-seg, .chain-cell-ask),
+.pdo-layer :is(.lo-seg, .lo-ticket-actions) {
+  text-align: center;
+}
+.pd-own .scan-name {
+  display: flex;
+  align-items: center;
+  gap: 0.4286rem;
+  block-size: 1lh;
+}
+.pd-own .scan-body {
+  padding-block-end: 1.2857rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.pd-own .scan-change[data-sign='down'] {
+  color: var(--lit-down-text);
+}
+.pd-own .scan-change[data-sign='down'] .triangle {
+  fill: currentColor;
+  color: inherit;
+  transform: scaleY(-1);
+}
+.pd-own .scan-change .triangle {
+  inline-size: 0.5714rem;
+}
+.pd-own dl.volume-grid,
+.pd-own .vol-value {
+  margin-inline: 0;
+  margin-block-end: 0;
+}
+/* A short scanner keeps its empty state below its title: centred only while it fits, else from the top and scrolled,
+   with less room under it. */
+.pds {
+  container: scan / size;
+}
+.pd-own .scan-empty {
+  justify-content: safe center;
+  overflow-y: auto;
+}
+@container scan (max-height: 28rem) {
+  .pd-own .scan-empty {
+    padding-block-end: 1.1429rem;
+  }
+}
+.pd-own .scan-empty .icon {
+  inline-size: 1.8571rem;
+  block-size: 1.8571rem;
+}
+.pd-own .scan-chip[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+.pd-own > .scan-chips {
+  justify-content: flex-start;
+  margin: 1.1429rem 1.1429rem 0.5714rem;
+}
+.pds-note {
+  margin: 0;
+  padding-block: 0.4rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+}
+.pds > .pds-note {
+  padding-inline: 1.1429rem;
+}
+.pds-table {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding-inline: 1.1429rem;
+  overflow-y: auto;
+}
+.pds-table .lt-table thead th {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.pds-table .lt-table tbody tr {
+  cursor: pointer;
+}
+.pds-table .lt-table tbody tr[data-selected] {
+  background: var(--lit-solid-bg-raised);
+}
+.pds-table .lt-table-dense :is(th, td) {
+  padding-inline: 0.25rem;
+}
+/* The scan's own keys under its starts (its columns and change timeframe, table or charts), and its count beside Export. */
+.pds-tools,
+.pds-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5714rem;
+  padding-inline: 1.1429rem;
+  padding-block-end: 0.2857rem;
+}
+.pds-summary {
+  justify-content: space-between;
+}
+/* The chart view: one small chart a market, as many to a row as the panel holds. */
+.pds-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.5714rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pds-charts > li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2857rem;
+  padding: 0.5714rem;
+  border: 0.0625rem solid var(--lit-line);
+  border-radius: var(--lit-radius-tile);
+}
+.pds-charts > li[data-selected] {
+  background: var(--lit-solid-bg-raised);
+}
+.pds-charts h3 {
+  margin: 0;
+  font-size: inherit;
+}
+/* The filter and saved-screen forms: on the panel's own ground, so their fields, which are raised, show on it. */
+.lt-pop.pds-form {
+  inline-size: min(22.86rem, calc(100vw - 1rem));
+  max-inline-size: none;
+  max-block-size: min(40rem, var(--available-height, 70vh));
+  overflow-y: auto;
+  background: var(--lit-solid-bg);
+}
+.pds-form > * {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+/* A phone's panels stack: each shows all it holds. The scanner takes the height of what it holds, not a size of its own
+   (a size container is as tall as nothing), so its title, words and chips stay inside it. */
+@container room (max-width: 1023px) {
+  .pd-own.rd,
+  .pd-own .scan-body,
+  .pds-table {
+    overflow: visible;
+  }
+  .pds {
+    container-type: normal;
+  }
+}
+/* The venue's best bid and ask under the price, as the redesign's summary draws its quote line. */
+.pd-own .scan-quote {
+  margin-block-start: 0.2857rem;
+  color: var(--muted);
+  font-size: var(--lit-type-label-size);
+}
+/* The coin's description in the asset panel's Fundamentals, and the line naming where its figures came from. */
+.pd-own .scan-about {
+  margin: 0;
+  margin-block-start: 0.714285714rem;
+  color: var(--lit-text-2);
+  line-height: 1.43;
+  white-space: pre-line;
+}
+.pd-own .scan-facts-source {
+  margin-block-start: 1.142857143rem;
+}
+.pd-own .scan-facts-source a {
+  color: inherit;
+}
+/* The asset panel's Recent headlines: an age badge, the headline over its site, and an arrow to the article. */
+.pd-own .news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.142857143rem;
+  margin: 0;
+  margin-block-start: 1.142857143rem;
+  padding: 0;
+  list-style: none;
+}
+.pd-own .news-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  column-gap: 0.857142857rem;
+  color: var(--muted);
+}
+.pd-own .news-age {
+  padding-block: 0.142857143rem;
+  padding-inline: 0.428571429rem;
+  border-radius: 0.285714286rem;
+  background: var(--lit-solid-bg-raised);
+  color: var(--muted);
+  font-size: var(--lit-type-label-size);
+}
+/* A headline reads as the redesign's (issue 14433): words at 15 on 20, two title lines kept for each row, 4 above its
+   source, so a row is 64 tall. */
+.pd-own .news-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2857rem;
+  font-size: var(--lit-type-notice-size);
+  line-height: var(--lit-type-notice-line);
+  min-inline-size: 0;
+  color: inherit;
+  text-decoration: none;
+}
+.pd-own .news-title {
+  display: -webkit-box;
+  overflow: hidden;
+  min-block-size: calc(2 * var(--lit-type-notice-line));
+  color: var(--text);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.pd-own .news-link:hover .news-title {
+  text-decoration: underline;
+}
+.pd-own .news-source {
+  color: var(--muted);
+  font-size: var(--lit-type-label-size);
+}

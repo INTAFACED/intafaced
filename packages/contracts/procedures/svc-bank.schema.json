@@ -42870,6 +42870,223 @@
         }
       ]
     },
+    "bank.ops.partnerPayInRecon": {
+      "service": "svc-bank",
+      "module": "bank",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "ops.partnerPayInRecon",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:read"
+      },
+      "refusals": {
+        "bank.validation_failed": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": ["from", "to"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "periodOpen": {
+            "type": "boolean"
+          },
+          "partner": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "const": "unknown"
+                  },
+                  "partnerId": {
+                    "type": ["string", "null"]
+                  },
+                  "displayName": {
+                    "type": ["string", "null"]
+                  },
+                  "test": {
+                    "type": ["boolean", "null"]
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": ["state", "partnerId", "displayName", "test", "code", "message"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "const": "read"
+                  },
+                  "partnerId": {
+                    "type": "string"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "test": {
+                    "type": "boolean"
+                  },
+                  "asOf": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "verdict": {
+                    "type": "string",
+                    "enum": ["matched", "break", "nothing_to_compare"]
+                  },
+                  "matched": {
+                    "type": "boolean"
+                  },
+                  "compared": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "totals": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "assetId": {
+                          "type": "string"
+                        },
+                        "appTotal": {
+                          "type": "string",
+                          "pattern": "^\\d+(\\.\\d{1,18})?$"
+                        },
+                        "partnerTotal": {
+                          "type": "string",
+                          "pattern": "^\\d+(\\.\\d{1,18})?$"
+                        },
+                        "difference": {
+                          "type": "string",
+                          "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                        },
+                        "matched": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": ["assetId", "appTotal", "partnerTotal", "difference", "matched"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "userId": {
+                          "type": "string"
+                        },
+                        "assetId": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                        },
+                        "appAmount": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^\\d+(\\.\\d{1,18})?$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "partnerAmount": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^\\d+(\\.\\d{1,18})?$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "partnerAssetId": {
+                          "type": ["string", "null"]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["matched", "not_reported_by_partner", "not_in_app", "amounts_differ"]
+                        }
+                      },
+                      "required": ["key", "userId", "assetId", "at", "appAmount", "partnerAmount", "partnerAssetId", "status"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["state", "partnerId", "displayName", "test", "asOf", "verdict", "matched", "compared", "totals", "lines"],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": ["from", "to", "periodOpen", "partner"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "from": "2026-11-01T00:00:00.000Z",
+            "to": "2026-11-02T00:00:00.000Z"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "from": "not-a-date",
+            "to": "2026-11-02T00:00:00.000Z"
+          }
+        }
+      ]
+    },
     "bank.ops.poolTotals": {
       "service": "svc-bank",
       "module": "bank",
@@ -50170,38 +50387,106 @@
             "maxItems": 32,
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "publicKey": {
+              "anyOf": [
+                {
                   "type": "object",
                   "properties": {
-                    "kty": {
-                      "type": "string",
-                      "const": "EC"
+                    "publicKey": {
+                      "type": "object",
+                      "properties": {
+                        "alg": {
+                          "type": "string",
+                          "enum": ["mldsa65+p256.v1"]
+                        },
+                        "mldsa": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{2603}$"
+                        },
+                        "p256": {
+                          "type": "object",
+                          "properties": {
+                            "kty": {
+                              "type": "string",
+                              "const": "EC"
+                            },
+                            "crv": {
+                              "type": "string",
+                              "const": "P-256"
+                            },
+                            "x": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{43}$"
+                            },
+                            "y": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{43}$"
+                            }
+                          },
+                          "required": ["kty", "crv", "x", "y"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["alg", "mldsa", "p256"],
+                      "additionalProperties": false
                     },
-                    "crv": {
-                      "type": "string",
-                      "const": "P-256"
-                    },
-                    "x": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z0-9_-]{43}$"
-                    },
-                    "y": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z0-9_-]{43}$"
+                    "signature": {
+                      "type": "object",
+                      "properties": {
+                        "alg": {
+                          "type": "string",
+                          "enum": ["mldsa65+p256.v1"]
+                        },
+                        "mldsa": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{4412}$"
+                        },
+                        "p256": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{86}$"
+                        }
+                      },
+                      "required": ["alg", "mldsa", "p256"],
+                      "additionalProperties": false
                     }
                   },
-                  "required": ["kty", "crv", "x", "y"],
+                  "required": ["publicKey", "signature"],
                   "additionalProperties": false
                 },
-                "signature": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9_-]{86}$"
+                {
+                  "type": "object",
+                  "properties": {
+                    "publicKey": {
+                      "type": "object",
+                      "properties": {
+                        "kty": {
+                          "type": "string",
+                          "const": "EC"
+                        },
+                        "crv": {
+                          "type": "string",
+                          "const": "P-256"
+                        },
+                        "x": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{43}$"
+                        },
+                        "y": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{43}$"
+                        }
+                      },
+                      "required": ["kty", "crv", "x", "y"],
+                      "additionalProperties": false
+                    },
+                    "signature": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{86}$"
+                    }
+                  },
+                  "required": ["publicKey", "signature"],
+                  "additionalProperties": false
                 }
-              },
-              "required": ["publicKey", "signature"],
-              "additionalProperties": false
+              ]
             }
           }
         },
@@ -55435,11 +55720,11 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting"]
+                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting", "margin_use"]
                 },
                 "source": {
                   "type": "string",
-                  "enum": ["identity", "bank", "pay"]
+                  "enum": ["identity", "bank", "pay", "trade"]
                 },
                 "severity": {
                   "type": "string",

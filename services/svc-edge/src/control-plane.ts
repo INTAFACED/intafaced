@@ -12,6 +12,7 @@ import { DualControlError } from './dual-control.js';
 import { ActionApprovalConsumeError, edgeActionPayloadHash, readApprovalIds } from './action-approval-consume.js';
 import { evaluateGeoBlock, geoBlockErrorMessage, geoBlockHttpStatus, geoBlockOpsHttpStatus, geoBlockPublicBody } from './geo-block.js';
 import { resolveRequestRegion, regionResolutionStatusLine } from './geo-region.js';
+import { isTrustedProxyPeerFromEnv } from './trust-proxy.js';
 import { resolvedPathname, type KillSwitchState } from './kill-switch.js';
 import { isS2sPath, resolve } from './routes.js';
 import { describeQuantHonestyDoorStatus } from './quant-honesty-status.js';
@@ -135,7 +136,7 @@ export function registerKillSwitchGuard(app: FastifyInstance, killSwitches: Kill
      * internet. 404 + `edge.s2s_not_proxied`, never a green pass-through.
      */
     const routed = resolve(pathname);
-    if (routed && isS2sPath(routed.path)) {
+    if (routed && isS2sPath(routed.path, routed.upstream.module)) {
       req.log.warn({ path: pathname, module: routed.upstream.module }, 'edge: refused — service path is not a public door');
       return reply.code(404).send({ error: userCopy('edge.s2s_not_proxied'), code: 'edge.s2s_not_proxied' });
     }
@@ -215,28 +216,31 @@ export function registerGeoBlockGuard(app: FastifyInstance): void {
 
     const region = resolveRequestRegion({
       defaultRegion: process.env.DEFAULT_REGION ?? 'XX',
-      trustProxy: process.env.EDGE_TRUST_PROXY !== undefined && process.env.EDGE_TRUST_PROXY !== '',
+      trustProxy: isTrustedProxyPeerFromEnv(process.env.EDGE_TRUST_PROXY, req.socket.remoteAddress),
       geoHeaderName: process.env.EDGE_GEO_COUNTRY_HEADER,
       headers: req.headers as Record<string, string | string[] | undefined>,
     });
     const decision = evaluateGeoBlock({ region: region.region });
-    if (decision.allowed) return;
-
-    refusals += 1;
-    // The reason code and a count, NEVER the region: on a hit the caller's
-    // region is one entry of the `INTAFACED_SANCTIONS_REGIONS` secret, and
-    // Edge's log reaches public CI job logs.
-    req.log.warn(
-      {
-        path: pathname,
-        code: decision.code,
-        reason: decision.reason,
-        declaration: decision.screeningDeclaration,
-        refusals,
-      },
-      'edge: refused — geo-block / empty screening',
-    );
-    return reply.code(geoBlockHttpStatus(decision)).send(geoBlockPublicBody(decision));
+    if (!decision.allowed) {
+      refusals += 1;
+      // The reason code and a count, NEVER the region: on a hit the caller's
+      // region is one entry of the `INTAFACED_SANCTIONS_REGIONS` secret, and
+      // Edge's log reaches public CI job logs.
+      req.log.warn(
+        {
+          path: pathname,
+          code: decision.code,
+          reason: decision.reason,
+          declaration: decision.screeningDeclaration,
+          refusals,
+        },
+        'edge: refused — geo-block / empty screening',
+      );
+      return reply.code(geoBlockHttpStatus(decision)).send(geoBlockPublicBody(decision));
+    }
+    if (region.refuseCode) {
+      return reply.code(403).send({ error: region.note, code: region.refuseCode });
+    }
   });
 }
 
@@ -334,7 +338,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
     const ops = admin.opsHonesty();
     const region = resolveRequestRegion({
       defaultRegion: process.env.DEFAULT_REGION ?? 'XX',
-      trustProxy: process.env.EDGE_TRUST_PROXY !== undefined && process.env.EDGE_TRUST_PROXY !== '',
+      trustProxy: isTrustedProxyPeerFromEnv(process.env.EDGE_TRUST_PROXY, req.socket.remoteAddress),
       geoHeaderName: process.env.EDGE_GEO_COUNTRY_HEADER,
       headers: req.headers as Record<string, string | string[] | undefined>,
     });
@@ -363,7 +367,6 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
       killMutateDualControl: honesty.killMutateDualControl,
       // Reminder for operators reading JSON at 3am — full path list is in the runbook.
       releaseRule: 'reads and cancels pass under a kill; new commitments refuse (503 edge.module_killed)',
-      // ── ops.compliance / ops.analytics residual (wave 10 + 13) ────────────
       // #1551 mechanisms at the door: unset≠clear, invent freeze refuse,
       // partner_cleared refuse, warehouse dark — never silent green ticks.
       // Wave 13: region source honesty + network fail-closed on /api path.
@@ -424,7 +427,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
     if (!(await operator(req.headers.authorization, reply, 'module'))) return reply;
     const region = resolveRequestRegion({
       defaultRegion: process.env.DEFAULT_REGION ?? 'XX',
-      trustProxy: process.env.EDGE_TRUST_PROXY !== undefined && process.env.EDGE_TRUST_PROXY !== '',
+      trustProxy: isTrustedProxyPeerFromEnv(process.env.EDGE_TRUST_PROXY, req.socket.remoteAddress),
       geoHeaderName: process.env.EDGE_GEO_COUNTRY_HEADER,
       headers: req.headers as Record<string, string | string[] | undefined>,
     });
@@ -908,12 +911,10 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
     code: 'edge.matching_unwired' as const,
   };
 
-  // Same resolver the /api proxy uses before signPrincipalHeader. Never a
-  // caller-supplied region: trustProxy and the geo header name come from env.
-  const matchingRegion = (headers: Record<string, string | string[] | undefined>): string =>
+  const matchingRegion = (headers: Record<string, string | string[] | undefined>, remoteAddress: string | undefined): string =>
     resolveRequestRegion({
       defaultRegion: process.env.DEFAULT_REGION ?? 'XX',
-      trustProxy: process.env.EDGE_TRUST_PROXY !== undefined,
+      trustProxy: isTrustedProxyPeerFromEnv(process.env.EDGE_TRUST_PROXY, remoteAddress),
       geoHeaderName: process.env.EDGE_GEO_COUNTRY_HEADER,
       headers,
     }).region;
@@ -945,7 +946,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
       principal,
       undefined,
       reply,
-      matchingRegion(req.headers as Record<string, string | string[] | undefined>),
+      matchingRegion(req.headers as Record<string, string | string[] | undefined>, req.socket.remoteAddress),
     );
   });
 
@@ -959,7 +960,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
         auth.principal,
         req.body,
         reply,
-        matchingRegion(req.headers as Record<string, string | string[] | undefined>),
+        matchingRegion(req.headers as Record<string, string | string[] | undefined>, req.socket.remoteAddress),
       );
     });
   };

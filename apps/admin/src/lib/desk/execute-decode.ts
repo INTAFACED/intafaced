@@ -37,7 +37,9 @@ const LEDGER_CATCH_ALL = 'ledger.operator_request_failed';
 
 export type RawFreezeAnswer =
   | { readonly reached: true; readonly status: number; readonly body: unknown }
-  | { readonly reached: false; readonly sent: boolean; readonly detail: string };
+  | { readonly reached: false; readonly sent: true; readonly detail: string }
+  /** Nothing went out: `refusal` says why (a missing setting, or the credential is another founder's). */
+  | { readonly reached: false; readonly sent: false; readonly detail: string; readonly refusal: RefusalView; readonly status: number };
 
 function textField(body: unknown, keys: readonly string[]): string | null {
   if (!body || typeof body !== 'object') return null;
@@ -52,9 +54,7 @@ function textField(body: unknown, keys: readonly string[]): string | null {
  */
 export function decodeFreezeExecute(answer: RawFreezeAnswer, frozen: boolean): ExecuteDecoded {
   if (!answer.reached) {
-    return answer.sent
-      ? { ok: false, refusal: explainRefusal(null, 0, true) }
-      : { ok: false, refusal: explainRefusal('admin.ledger_unconfigured', 503, false) };
+    return answer.sent ? { ok: false, refusal: explainRefusal(null, 0, true) } : { ok: false, refusal: answer.refusal };
   }
   if (answer.status >= 200 && answer.status < 300) {
     const state = decodeFreezeState(answer.body);

@@ -190,7 +190,7 @@ describe('email proof gate on new custodial orders (PG-hard)', () => {
     marks.set({ marketId: MARKET, price: '50000', quality: 'mid', asOfMs: now.getTime() });
     const emailProof = new StubEmailProof();
     emailProof.missing.add(ALICE);
-    const positions = new PositionService(db.sql, ledger, {
+    const positions = new PositionService(db.sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(formatAccountRef(recipeProfitFundingAccount('USDT'))),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

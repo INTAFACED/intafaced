@@ -1,8 +1,9 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useApi, useSession } from '../features/session/session';
-import { CoinIcon } from '@intafaced/ui';
-import { fmtPrice, useMarkets, useTickers, type Loadable, type MarketRow, type TickerRow } from '../data';
-import { assetName, homeCopy } from '../screens/home/copy';
+import { CoinIcon, DateOrInput } from '@intafaced/ui/lit';
+import { everyMarket, fmtPrice, useMarketCatalogue, type Loadable, type MarketRow, type TickerRow } from '../data';
+import { assetName, homeCopy } from '../features/home/screen/copy';
+import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
 import { coinHref, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
 import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
@@ -12,7 +13,7 @@ import { shellCopy } from './shell-copy';
 import { usePreferences } from '../shared/preferences';
 import { useEventListener, useTimeout } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
-import { isUsdQuote, listings } from '../screens/home/select';
+import { isUsdQuote, listings } from '../features/home/screen/select';
 import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
 
 type Group = 'Payments' | 'Coins' | 'Markets' | 'Pages' | 'Help';
@@ -43,7 +44,7 @@ const typingTarget = (target: EventTarget | null) =>
  * Header search (UI-SPEC 3.1): coins, markets, pages and Help articles, and in a Business profile a merchant payment by its full id
  * (svc-pay `payment.get`, with the session). Ctrl or Cmd K, or `/` outside a field, opens the results. Enter on a coin opens its page;
  * Enter on a market opens the desk in Pro and the coin page in Simple.
- * The markets come from the shared data layer (useMarkets). TODO(B1): swap the hand-built list to the kit Autocomplete.
+ * The markets are the one market catalogue's, spot and perpetual (intafaced issue 12318); a perpetual opens the futures desk.
  */
 export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: number | null }) {
   const { t, requestedLocale } = shellCopy.useCopy();
@@ -103,7 +104,7 @@ export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: n
       }}
     >
       <ShellIcon name="search" size={16} />
-      <input
+      <DateOrInput
         ref={inputRef}
         type="text"
         name="global-search"
@@ -165,8 +166,13 @@ function SearchData({
   helpCap,
   ...props
 }: Omit<PanelProps, 'help' | 'payment'> & { open: boolean; helpCap: number | null | undefined }) {
-  const markets = useMarkets();
-  const tickers = useTickers();
+  const catalogue = useMarketCatalogue();
+  const markets = useMemo(() => everyMarket(catalogue), [catalogue]);
+  const perps = useMemo(
+    () => new Set(catalogue.perpetuals.status === 'ready' ? catalogue.perpetuals.data.map((m) => m.symbol) : []),
+    [catalogue.perpetuals],
+  );
+  const tickers = catalogue.tickers;
   const ownerCap = useHelpResultCap(open);
   const help = useHelpSearch(props.query, open, helpCap === undefined ? ownerCap : helpCap);
   // Merchant payments are searched only from a Business profile, by a full payment id (J-home-ia-02 #7).
@@ -174,7 +180,9 @@ function SearchData({
   const payment = usePaymentSearch(props.query, open && session && mode === 'Business' ? profiles.active : null);
   // The last search counted as a miss outlives the panel, so closing and reopening on the same words counts it once.
   const counted = useRef<string | null>(null);
-  return open ? <SearchPanel {...props} help={help} payment={payment} source={markets} tickers={tickers} counted={counted} /> : null;
+  return open ? (
+    <SearchPanel {...props} help={help} payment={payment} source={markets} perps={perps} tickers={tickers} counted={counted} />
+  ) : null;
 }
 
 interface PanelProps {
@@ -204,10 +212,13 @@ function SearchPanel({
   keysRef,
   close,
   source,
+  perps,
   tickers,
   counted,
 }: PanelProps & {
   source: Loadable<MarketRow[]>;
+  /** The symbols of the listed perpetuals: each opens the futures desk, and none is a coin of its own. */
+  perps: ReadonlySet<string>;
   tickers: Loadable<Record<string, TickerRow>>;
   counted: RefObject<string | null>;
 }) {
@@ -258,7 +269,7 @@ function SearchPanel({
     if (source.status !== 'ready') return [...paymentList, ...pages, ...helpList];
     const listed = source.data.filter((market) => market.orderable);
     const fits = (text: string) => words.every((word) => text.toLowerCase().includes(word));
-    const coins = listings(listed)
+    const coins = listings(listed.filter((market) => !perps.has(market.symbol)))
       .filter((listing) => fits(listing.base))
       .slice(0, perGroup)
       .map<Row>((listing) => ({
@@ -276,7 +287,9 @@ function SearchPanel({
         asset: listing.base,
         price: priceOf(listing.market),
       }));
+    const futuresHidden = isHiddenPath('/trade/futures');
     const markets = listed
+      .filter((market) => !(perps.has(market.symbol) && futuresHidden))
       .filter((market) => fits(`${market.symbol} ${market.base} ${market.quote}`))
       .slice(0, perGroup)
       .map<Row>((market) => ({
@@ -285,10 +298,12 @@ function SearchPanel({
         label: market.symbol,
         hint: '',
         price: priceOf(market),
-        href: coinHref(market.base, layoutMode, market.symbol, signedIn),
+        href: perps.has(market.symbol)
+          ? `/trade/futures/${encodeURIComponent(market.symbol)}`
+          : coinHref(market.base, layoutMode, market.symbol, signedIn),
       }));
     return [...paymentList, ...coins, ...markets, ...pages, ...helpList];
-  }, [source, tickers, pages, helpList, paymentList, layoutMode, query, signedIn]);
+  }, [source, perps, tickers, pages, helpList, paymentList, layoutMode, query, signedIn]);
 
   // A search that found nothing is counted once for the founders: when "No results" has stood for a moment (so the
   // words typed on the way are not counted), or at once on Enter. Nothing found means every group answered: the markets
@@ -363,7 +378,7 @@ function SearchPanel({
                       onClick={() => choose(row)}
                     >
                       <span className="tb-option-main">
-                        {row.asset ? <CoinIcon asset={row.asset} size={20} /> : null}
+                        {row.asset ? <CoinIcon asset={row.asset} size="sm" /> : null}
                         <span lang={row.lang}>{row.label}</span>
                         {row.asset && row.hint ? <small className="tb-option-name">{row.hint}</small> : null}
                       </span>
@@ -387,7 +402,8 @@ function SearchPanel({
           );
         })}
       </ul>
-      {!rows.some((row) => row.group !== 'Help') && settled && payment.status !== 'failed' && (
+      {/* A Help article found is a result; "Open Help" alone is not (J-home-ia-02 #5, intafaced issue 13879). */}
+      {!found && settled && payment.status !== 'failed' && (
         <p className="tb-empty" role="status">
           {t('No results for "{query}"', { query })}
         </p>

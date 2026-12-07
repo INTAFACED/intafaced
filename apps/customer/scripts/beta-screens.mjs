@@ -2,7 +2,7 @@
 // The beta's rooms: every room of the route table an Order 1 or launch-named journey step showed. Each journey test records the customer-app paths its steps showed (`beta screens`,
 // tooling/scripts/journey-screens.mjs); this reads one Real-app journeys report, keeps the steps of the `order: 1`
 // journeys in docs/roadmap/journeys.json, maps each path to its room (navigation.ts findRoom) and writes the sorted rooms
-// to src/app/beta-screens.json, which the beta's build reads (vite.config.ts betaVoltDefine). A step that shows a room this
+// to src/app/beta-screens.json, less the rooms the proof count holds off the beta (tooling/ci/beta-proof-held.json), which the beta's build reads (vite.config.ts betaVoltDefine). A step that shows a room this
 // list leaves out is named by the journeys verdict (`notOnBeta`); run this again on a newer report to take it in.
 //   node apps/customer/scripts/beta-screens.mjs --run <id>       downloads that run's `real-app-journeys` report (gh)
 //   node apps/customer/scripts/beta-screens.mjs --report <file>  reads a report already on disk
@@ -16,6 +16,7 @@ import { tsImport } from 'tsx/esm/api';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const OUT = join(ROOT, 'apps/customer/src/app/beta-screens.json');
+const HELD = join(ROOT, 'tooling/ci/beta-proof-held.json');
 
 /**
  * Journeys whose steps walk the full app's catalogue rather than a room a person needs: J-home-ia-02 checks that every
@@ -39,7 +40,18 @@ export const LAUNCH_NAMED = [
   'J-wallet-26',
   'J-charts-desk-20',
   'J-charts-desk-07',
+  'J-charts-desk-12',
+  'J-wallet-27',
 ];
+
+/**
+ * Rooms the beta shows though no Order 1 or launch-named step shows them yet, each with its reason, so a list made
+ * from a newer report keeps them.
+ */
+const SHOWN_WITHOUT_STEP = {
+  '/account/investing':
+    'the account overview: its issue asks for it on the beta with real values (issue 14390); no journey step shows it yet',
+};
 
 /** Each `order: 1` (or launch-named) journey's step paths, from a Playwright JSON report: `{ path: [journey, ...] }`. */
 export function orderOneScreens(report, journeys) {
@@ -68,12 +80,17 @@ export function orderOneScreens(report, journeys) {
   return seen;
 }
 
-/** The rooms (route table rows) those paths open, sorted; a path no row opens is dropped. */
-export function roomsOf(screens, findRoom) {
-  const out = new Set();
+/**
+ * The rooms (route table rows) those paths open, sorted; a path no row opens is dropped, and so is a room in `held`: the
+ * rooms the proof count holds off the beta (tooling/ci/beta-proof-held.json, read by beta-hides.mjs). A beta menu that
+ * offered one would walk testers into a room no step there can count. `kept` (SHOWN_WITHOUT_STEP's rooms) is added.
+ */
+export function roomsOf(screens, findRoom, held = [], kept = []) {
+  const off = new Set(held);
+  const out = new Set(kept.filter((path) => !off.has(path) && findRoom(path)?.path === path));
   for (const path of screens.keys()) {
     const room = findRoom(path);
-    if (room) out.add(room.path);
+    if (room && !off.has(room.path)) out.add(room.path);
   }
   return [...out].sort();
 }
@@ -97,9 +114,12 @@ async function main(argv) {
   const journeys = JSON.parse(readFileSync(join(ROOT, 'docs/roadmap/journeys.json'), 'utf8'));
   const { findRoom } = await tsImport('../src/app/navigation.ts', import.meta.url);
   const screens = orderOneScreens(report, journeys);
-  const rooms = roomsOf(screens, findRoom);
+  const rooms = roomsOf(screens, findRoom, JSON.parse(readFileSync(HELD, 'utf8')).rooms, Object.keys(SHOWN_WITHOUT_STEP));
   if (!rooms.length) throw new Error('no Order 1 screen in this report: is it a full journeys run?');
-  writeFileSync(OUT, `${JSON.stringify({ run: run ?? null, leftOut: CATALOGUE_WALKS, rooms }, null, 2)}\n`);
+  writeFileSync(
+    OUT,
+    `${JSON.stringify({ run: run ?? null, leftOut: CATALOGUE_WALKS, shownWithoutStep: SHOWN_WITHOUT_STEP, rooms }, null, 2)}\n`,
+  );
   console.log(`wrote ${rooms.length} rooms to ${OUT}`);
 }
 

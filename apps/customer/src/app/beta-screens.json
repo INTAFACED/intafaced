@@ -1,17 +1,21 @@
 {
-  "run": "46359243125",
+  "run": "47748976995",
   "leftOut": {
     "J-home-ia-02": "walks every door and area of the full app (its #1 checks the full menu)"
   },
+  "shownWithoutStep": {
+    "/account/investing": "the account overview: its issue asks for it on the beta with real values (issue 14390); no journey step shows it yet"
+  },
   "rooms": [
     "/",
+    "/account/investing",
     "/agents",
     "/agents/:agentId",
     "/agents/connect",
     "/agents/new",
+    "/bank/cards",
     "/bank/ramps/new",
     "/bank/spaces",
-    "/bank/transfers",
     "/charts/:symbol",
     "/coin/:asset",
     "/completePasswordReset",
@@ -32,7 +36,6 @@
     "/help/official-channels",
     "/helpdetail",
     "/home",
-    "/identbusiness",
     "/login",
     "/mining",
     "/mining/rewards",
@@ -48,7 +51,6 @@
     "/notifications",
     "/p2p",
     "/pay/developer",
-    "/register",
     "/status",
     "/support",
     "/support/guest/request",
@@ -68,6 +70,7 @@
     "/trade/orders/:id",
     "/trade/positions",
     "/trade/risk/rules",
+    "/trade/screener",
     "/trade/spot/:pair",
     "/uc/account",
     "/uc/assets",
@@ -77,6 +80,7 @@
     "/uc/safe/api-keys/:keyId",
     "/uc/safe/api-keys/new",
     "/uc/safe/compromised",
+    "/uc/safe/post-quantum",
     "/uc/safe/staff-access",
     "/verification",
     "/view",

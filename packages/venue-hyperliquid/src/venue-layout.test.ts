@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { parseAmount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
-  type PlaceUserOrderIntent,
   type UserVenueAccount,
   type UserVenueMarket,
   type VenueIntent,
   type VenueSigner,
 } from '@intafaced/venue-contracts';
 import { unreadMarketTerms } from './market-terms.js';
+import { NOT_OFFERED_INTENTS } from './fixtures/not-offered-intents.js';
 import { NOT_OFFERED } from './not-offered.js';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, type FetchLike } from './venue.js';
 
@@ -24,74 +23,9 @@ const NOW = Date.UTC(2026, 10, 9, 0, 0, 0);
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: OWNER, subAccount: null };
 const ownerSigner: VenueSigner = { role: 'owner', address: OWNER };
-const a = parseAmount;
-const SUB = '0x00000000000000000000000000000000000000c3';
-const ORDER: PlaceUserOrderIntent = {
-  kind: 'place_order',
-  symbol: 'ETH-PERP',
-  side: 'buy',
-  type: 'limit',
-  amount: a('0.5'),
-  price: a('2000'),
-  timeInForce: 'GTC',
-  reduceOnly: false,
-  clientOrderKey: 'order:test-user:desk:1',
-  builderFee: null,
-};
-
-/** A well-formed intent of every kind NOT_OFFERED names: a kind added there fails to compile until it is here too. */
-const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Extract<VenueIntent, { kind: K }> } = {
-  schedule_cancel: { kind: 'schedule_cancel', timeoutSec: 60, time: null },
-  create_sub_account: { kind: 'create_sub_account', name: 'TEST sub', subAccountKey: 'sub:owner:1' },
-  sub_account_transfer: {
-    kind: 'sub_account_transfer',
-    subAccount: SUB,
-    direction: 'into_sub_account',
-    asset: 'USDC',
-    amount: a('1'),
-    moveKey: 'move:owner:1',
-  },
-  market_margin_transfer: {
-    kind: 'market_margin_transfer',
-    symbol: 'ETH-PERP',
-    direction: 'into_market',
-    asset: 'USDC',
-    amount: a('1'),
-    moveKey: 'move:owner:2',
-  },
-  update_isolated_margin: {
-    kind: 'update_isolated_margin',
-    symbol: 'ETH-PERP',
-    direction: 'add',
-    amount: a('1'),
-    changeKey: 'change:owner:1',
-  },
-  place_orders: { kind: 'place_orders', orders: [ORDER], actionKey: 'action:owner:1' },
-  set_account_mode: { kind: 'set_account_mode', mode: 'unified', changeKey: 'change:owner:2' },
-  set_position_mode: { kind: 'set_position_mode', symbol: 'ETH-PERP', mode: 'hedge', changeKey: 'change:owner:3' },
-  move_position: { kind: 'move_position', subAccount: SUB, direction: 'into_sub_account', symbol: 'ETH-PERP', moveKey: 'move:owner:7' },
-  move_trigger: {
-    kind: 'move_trigger',
-    symbol: 'ETH-PERP',
-    venueClientOrderId: '0x00000000000000000000000000000007',
-    triggerPrice: a('1900'),
-    price: a('1890'),
-  },
-  vault_transfer: { kind: 'vault_transfer', vault: SUB, direction: 'deposit', asset: 'USDC', amount: a('1'), moveKey: 'move:owner:4' },
-  staking_transfer: { kind: 'staking_transfer', direction: 'to_staking', asset: 'HYPE', amount: a('1'), moveKey: 'move:owner:5' },
-  staking_delegate: {
-    kind: 'staking_delegate',
-    validator: SUB,
-    direction: 'delegate',
-    asset: 'HYPE',
-    amount: a('1'),
-    moveKey: 'move:owner:6',
-  },
-};
-
 /** The info answers `markets` reads: a perp listing, a spot listing and the account's fee rates. */
 const INFO: Record<string, unknown> = {
-  meta: { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25 }] },
+  meta: { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25, marginTableId: 25 }] },
   spotMeta: {
     tokens: [
       { name: 'USDC', szDecimals: 8, weiDecimals: 8, index: 0 },
@@ -100,7 +34,10 @@ const INFO: Record<string, unknown> = {
     universe: [{ name: 'PURR/USDC', tokens: [1, 0], index: 0 }],
   },
   userFees: { userCrossRate: '0.00035', userAddRate: '0.0001', userSpotCrossRate: '0.0007', userSpotAddRate: '0.0004' },
-  metaAndAssetCtxs: [{ universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25 }] }, [{ markPx: '2010', funding: '0.0000125' }]],
+  metaAndAssetCtxs: [
+    { universe: [{ name: 'ETH', szDecimals: 4, maxLeverage: 25 }] },
+    [{ markPx: '2010', funding: '0.0000125', openInterest: '1500.5' }],
+  ],
   predictedFundings: [['ETH', [['HlPerp', { fundingRate: '0.0000125', nextFundingTime: NOW + 3_600_000, fundingIntervalHours: 1 }]]]],
 };
 

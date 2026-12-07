@@ -2,9 +2,9 @@ import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, EmptyState, Field } from '@intafaced/ui/lit';
+import { Button, Checkbox, EmptyState, Field } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { passkeyNamesCopy as copy } from './passkey-names-copy';
 import {
@@ -239,15 +239,9 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
                     <legend>{t('purposesLegend')}</legend>
                     <p className="lt-hint">{t('purposesHint')}</p>
                     {PASSKEY_PURPOSES.map((purpose) => (
-                      <label key={purpose}>
-                        <input
-                          type="checkbox"
-                          name={`purpose-${purpose}`}
-                          defaultChecked={key.purposes.includes(purpose)}
-                          disabled={busy}
-                        />
+                      <Checkbox key={purpose} name={`purpose-${purpose}`} defaultChecked={key.purposes.includes(purpose)} disabled={busy}>
                         {t(purpose)}
-                      </label>
+                      </Checkbox>
                     ))}
                   </fieldset>,
                 )

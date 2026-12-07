@@ -59,15 +59,13 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(calc(0% * var(--seg-dir, 1)));" class="pointer-events-none absolute inset-y-0.5 start-0.5 rounded-pill rtl:[--seg-dir:-1] transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -118,7 +116,7 @@
 <div class="lt-col-main">
 <section class="lt-region" data-region="step" aria-label="This step">
 <div class="lt-stack">
-<section data-testid="cvt-card" class="lt-stack" aria-label="Convert">
+<section data-testid="cvt-card" class="lt-stack cvt-ticket" aria-label="Convert">
 <div data-testid="cvt-card__head" class="lt-toolbar">
 <h2>Convert</h2>
 <a class="lt-link" href="/money/activity?tab=all" aria-label="Conversion history">
@@ -137,7 +135,7 @@
 <button type="button" role="tab" class="lt-tab" aria-selected="false" tabindex="-1">Limit</button>
 </div>
 <div class="lt-stack">
-<div class="lt-stack" data-testid="from-field">
+<div class="lt-stack cvt-row" data-testid="from-field">
 <span class="lt-hint">From</span>
 <div class="lt-toolbar">
 <button aria-label="Change the From asset" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
@@ -158,7 +156,7 @@
 </svg>
 </button>
 <div class="lt-field">
-<input aria-label="Amount to convert" placeholder="0" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+<input aria-label="Amount to convert" placeholder="0" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
 </div>
 </div>
 <div class="lt-toolbar">
@@ -180,7 +178,7 @@
 </svg>
 </button>
 </div>
-<div class="lt-stack" data-testid="to-field">
+<div class="lt-stack cvt-row" data-testid="to-field">
 <span class="lt-hint">To</span>
 <div class="lt-toolbar">
 <button aria-label="Change the To asset" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
@@ -201,7 +199,7 @@
 </svg>
 </button>
 <div class="lt-field" data-testid="to-amount">
-<input aria-label="To" placeholder="0" readonly="" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+<input aria-label="To" placeholder="0" readonly="" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
 </div>
 </div>
 </div>
@@ -246,8 +244,8 @@
 </div>
 <div class="lt-field" data-unit="">
 <label for="_r_4_">Desk amount</label>
-<div class="lt-field-row">
-<input placeholder="0" id="_r_4_" dir="ltr" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="" aria-describedby="_r_4_-hint">
+<div class="lt-field-row lt-field-row-decimal">
+<input placeholder="0" id="_r_4_" dir="ltr" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="" aria-describedby="_r_4_-hint">
 <span class="lt-field-unit">BTC</span>
 </div>
 <small id="_r_4_-hint">Amount in BTC.</small>
@@ -262,17 +260,17 @@
 <div class="lt-disclosure">
 <div class="lt-disclosure-item">
 <h3 class="lt-disclosure-head">
-<button type="button" id="_r_5_-0-head" aria-expanded="false" aria-controls="_r_5_-0-body">How is the price set?</button>
+<button type="button" class="lt-disclosure-toggle" id="_r_5_-0-head" aria-expanded="false" aria-controls="_r_5_-0-body">How is the price set?</button>
 </h3>
 </div>
 <div class="lt-disclosure-item">
 <h3 class="lt-disclosure-head">
-<button type="button" id="_r_5_-1-head" aria-expanded="false" aria-controls="_r_5_-1-body">Why does the price expire?</button>
+<button type="button" class="lt-disclosure-toggle" id="_r_5_-1-head" aria-expanded="false" aria-controls="_r_5_-1-body">Why does the price expire?</button>
 </h3>
 </div>
 <div class="lt-disclosure-item">
 <h3 class="lt-disclosure-head">
-<button type="button" id="_r_5_-2-head" aria-expanded="false" aria-controls="_r_5_-2-body">Where do I see my conversion?</button>
+<button type="button" class="lt-disclosure-toggle" id="_r_5_-2-head" aria-expanded="false" aria-controls="_r_5_-2-body">Where do I see my conversion?</button>
 </h3>
 </div>
 </div>
@@ -330,5 +328,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

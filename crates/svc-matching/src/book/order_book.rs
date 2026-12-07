@@ -34,7 +34,7 @@ mod durable;
 mod option;
 mod spread_book;
 
-pub use combo::{ComboRest, ComboRestLeg, combo_identity, combo_intent_refuse, wants_combo};
+pub use combo::{combo_identity, combo_intent_refuse, wants_combo};
 pub use option::wants_option;
 pub use spread_book::{outright_on_spread_refuse, spread_amend_refuse, spread_order_refuse};
 
@@ -987,6 +987,21 @@ impl OrderBook {
                 ),
             );
         }
+        if let Some(expected_remaining) = cmd.expected_remaining
+            && expected_remaining != resting.remaining
+        {
+            return AmendResult::refused(
+                id,
+                Reject::new(
+                    "remaining_mismatch",
+                    format!(
+                        "order {id} has remaining {}, not {}",
+                        format_amount(resting.remaining),
+                        format_amount(expected_remaining),
+                    ),
+                ),
+            );
+        }
         if cmd.stop_price.is_some() {
             return AmendResult::refused(
                 id,
@@ -1122,6 +1137,21 @@ impl OrderBook {
                 Reject::new(
                     "version_mismatch",
                     format!("order {id} is at version {}", stop.version),
+                ),
+            );
+        }
+        if let Some(expected_remaining) = cmd.expected_remaining
+            && expected_remaining != stop.qty
+        {
+            return AmendResult::refused(
+                id,
+                Reject::new(
+                    "remaining_mismatch",
+                    format!(
+                        "order {id} has remaining {}, not {}",
+                        format_amount(stop.qty),
+                        format_amount(expected_remaining),
+                    ),
                 ),
             );
         }
@@ -2703,26 +2733,6 @@ impl OrderBook {
             Side::Buy => last >= stop_price,
             Side::Sell => last <= stop_price,
         })
-    }
-
-    /// Note a futures position for reduce-only; zero is flat. The fill net does not move.
-    pub fn note_futures_position(&mut self, account_id: &str, qty: Amount) {
-        self.futures_positions.insert(account_id.to_owned(), qty);
-    }
-
-    /// The same structural refusal as a submit, without resting, filling or recording a position.
-    pub fn preview(&self, incoming: &EngineOrder) -> SubmitResult {
-        if let Some(r) = peg_intent_refuse(incoming) {
-            return SubmitResult::refused(r);
-        }
-        let order = bind_peg_relative(incoming);
-        if let Some(r) = self.validate(&order, None) {
-            return SubmitResult::refused(r);
-        }
-        SubmitResult {
-            accepted: true,
-            ..SubmitResult::default()
-        }
     }
 
     /// A mark or index price. None, or not positive, is a feed that is down: no stop fires and last is not copied in.

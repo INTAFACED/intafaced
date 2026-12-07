@@ -12,7 +12,7 @@ import {
   parseAmount,
   recipes,
   rewardOwedAccount,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -254,7 +254,7 @@ if (!db) {
     beforeEach(async () => {
       await db!.truncateAll();
       book = new MemoryLedger();
-      const ledger: LedgerClient = {
+      const ledger: MemoryLedgerBook = {
         post: async (request: PostRequest) => {
           if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
           return book.post(request);

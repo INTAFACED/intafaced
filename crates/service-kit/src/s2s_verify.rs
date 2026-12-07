@@ -472,6 +472,17 @@ pub fn verify_request(
     }
 }
 
+/// When the caller signed `req`, in seconds on its clock, read from the header the `scheme` that verified it
+/// (`keypair` or `shared`, `RequestAuth::scheme`) signs; none for any other scheme or a header that does not read.
+/// Only meaningful once `verify_request` accepted the request: the value is then the one the signature covers.
+pub fn signed_at(req: &Incoming<'_>, scheme: Option<&str>) -> Option<i64> {
+    match scheme? {
+        "keypair" => req.single(S2S_TIMESTAMP_HEADER)?.ok()?.parse().ok(),
+        "shared" => js_integer(req.first(SERVICE_TIMESTAMP_HEADER)?),
+        _ => None,
+    }
+}
+
 /// The digest a signer sends for `body`, for a test building a request.
 pub fn digest_of(body: &str) -> String {
     body_digest(body)
@@ -502,6 +513,24 @@ mod tests {
             headers,
             body: Some(body.as_bytes()),
         }
+    }
+
+    #[test]
+    fn signed_at_reads_the_timestamp_the_verifying_scheme_signs_and_nothing_else() {
+        let shared = legacy_headers("svc-trade", SECRET, "{}", NOW).unwrap();
+        assert_eq!(
+            signed_at(&incoming(&shared, "{}"), Some("shared")),
+            Some(NOW)
+        );
+        let keyed = vec![(S2S_TIMESTAMP_HEADER.to_owned(), (NOW - 30).to_string())];
+        assert_eq!(
+            signed_at(&incoming(&keyed, "{}"), Some("keypair")),
+            Some(NOW - 30)
+        );
+        // The other scheme's header is never read, and no verified scheme reads nothing.
+        assert_eq!(signed_at(&incoming(&shared, "{}"), Some("keypair")), None);
+        assert_eq!(signed_at(&incoming(&keyed, "{}"), Some("shared")), None);
+        assert_eq!(signed_at(&incoming(&shared, "{}"), None), None);
     }
 
     #[test]

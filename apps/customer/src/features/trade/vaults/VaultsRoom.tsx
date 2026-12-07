@@ -7,10 +7,11 @@ import { ScrollTable, Waiting } from '../../more';
 import { usePolled } from '../../protocol';
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
+import { useVenueLoading } from '../venue-loading';
 import { draftId, keys, type VenueUp, type VenueVault, type VenueVaultHoldings } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
-import { TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
+import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
 import { vaultsCopy } from './vaults-copy';
 import { localeDateTime } from '@intafaced/i18n/display';
 
@@ -29,6 +30,7 @@ const DAY_S = 86_400;
 export function VaultsRoom() {
   const { t } = vaultsCopy.useCopy();
   const mode = useVenueMode();
+  const loading = useVenueLoading(mode);
   const { userId } = useSession();
   const off = (state: RoomState) => <MonitorTemplate title={t('title')} state={state} mode="pro" figures={[]} />;
   if (!userId)
@@ -38,7 +40,7 @@ export function VaultsRoom() {
       body: t('signedOutBody'),
       action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
     });
-  if (mode.mode === 'checking') return off({ kind: 'loading' });
+  if (mode.mode === 'checking') return off(loading);
   if (mode.mode === 'off' || !mode.status.available)
     return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } });
   const status = mode.status;
@@ -82,9 +84,8 @@ function bpsPercent(bps: number): string {
 /** A lock-up in seconds in words: whole days, else whole hours; `null` is not published. */
 function lockUpText(t: T, seconds: number | null): string {
   if (seconds === null) return t('notPublished');
-  if (seconds === DAY_S) return t('oneDay');
-  if (seconds % DAY_S === 0) return t('days', { n: String(seconds / DAY_S) });
-  return t('hours', { n: String(Math.round(seconds / 3600)) });
+  if (seconds % DAY_S === 0) return t('days', { count: String(seconds / DAY_S) });
+  return t('hours', { count: String(Math.round(seconds / 3600)) });
 }
 
 const shortAddress = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
@@ -143,7 +144,7 @@ function Room({ status }: { status: VenueUp }) {
                 <td data-cell="return" data-value={v.pastReturn ? `${v.pastReturn.bps}/${v.pastReturn.days}` : ''}>
                   {v.pastReturn === null
                     ? t('notPublished')
-                    : t('pastReturn', { percent: bpsPercent(v.pastReturn.bps), days: String(v.pastReturn.days) })}
+                    : t('pastReturn', { percent: bpsPercent(v.pastReturn.bps), count: String(v.pastReturn.days) })}
                 </td>
                 <td>
                   {owner ? (

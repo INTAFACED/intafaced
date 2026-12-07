@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { roleNames, roleVar, templateSlots, templates, typeRoles } from './contracts.js';
+import { roleNames, roleVar, templateSlots, templates, typeRoles, type Role } from './contracts.js';
 import { formattedLitCss } from './format.js';
 import { looks } from '../theme/tokens.js';
-import { flat, flatTypeMap, limeA, lit, litLight, pro } from './tokens.js';
+import { flat, flatTypeMap, limeA, lit, litLight, litType, pro } from './tokens.js';
 import { contrastRatio, deltaE2000, hue, toHex } from './colour.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -59,6 +59,13 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
     expect(css).toBe(await formattedLitCss(join(here, 'lit.css')));
   });
 
+  // The phone dock is drawn in rem, so at 200% text it is twice as tall; a dock height in px leaves a bar
+  // inset by dock-h under the dock at 200% text.
+  it('the phone dock height grows with text size, as the dock does', () => {
+    expect(lit['dock-h']).toMatch(/^\d+(\.\d+)?rem$/);
+    expect(css).toContain(`--lit-dock-h: ${lit['dock-h']};`);
+  });
+
   it.each(roleNames)('role %s has a flat and a lit value and is emitted', (r) => {
     expect(flat[r]).toBeTruthy();
     expect(lit[r]).toBeTruthy();
@@ -107,13 +114,13 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
     for (const k of Object.keys(litLight)) expect(known.has(k), k).toBe(true);
   });
 
-  it('draws Volt on the root with no switch: no direction or accent selector is left in lit.css', () => {
+  it('draws Lime A on the root with no switch: no direction or accent selector is left in lit.css', () => {
     expect(css).not.toMatch(/data-direction|data-accent/);
     expect(css.toLowerCase()).toContain(`--lit-accent: ${lit.accent.toLowerCase()};`);
-    // Volt's lime is the main action's (primary-bg) and the older rooms' primary fill; the accent family is bone.
-    expect(lit['primary-bg']).toBe('#E0F83A');
-    expect(lit['accent-fill']).toBe('#E0F83A');
-    expect(lit.accent).toBe('#F3F2EC');
+    // Lime is the main action's (primary-bg) and the older rooms' primary fill; the accent family is ink.
+    expect(lit['primary-bg']).toBe('#A6D94E');
+    expect(lit['accent-fill']).toBe('#A6D94E');
+    expect(lit.accent).toBe('#EDF0F7');
   });
 
   it("today's medium and large radii are box radii, never the control's pill (a tall box drawn with a pill clips into an ellipse)", () => {
@@ -201,7 +208,7 @@ describe('lit tokens: contrast at the worst point (text sits on opaque surfaces)
   });
 });
 
-describe('Volt: the chartreuse spark (intafaced issue 9302)', () => {
+describe('the one lime key (intafaced issues 9302, 12740)', () => {
   const dark = lit;
   const light = { ...lit, ...litLight };
   const stops = (gradient: string) => [...gradient.matchAll(/#[0-9A-F]{6}/gi)].map((m) => m[0]);
@@ -216,15 +223,15 @@ describe('Volt: the chartreuse spark (intafaced issue 9302)', () => {
     expect(deltaE2000('#FAF33E', '#FFC452')).toBeCloseTo(17.5, 1);
   });
 
-  it('is chartreuse, not lemon: its hue sits on the green side of yellow, as in the references', () => {
+  it('is lime, not lemon: its hue sits on the green side of yellow, as the owner picked it', () => {
     expect(hue(dark['primary-bg'])).toBeGreaterThanOrEqual(64);
-    expect(hue(dark['primary-bg'])).toBeLessThanOrEqual(80);
+    expect(hue(dark['primary-bg'])).toBeLessThanOrEqual(90);
     expect(hue('#FAF33E')).toBeLessThan(64);
   });
 
-  it('keeps lime on the one main action: in dark, a link, a current step, a checked box and a chart line are bone', () => {
+  it('keeps lime on the one main action: in dark, a link, a current step, a checked box and a chart line are ink', () => {
     for (const role of ['accent', 'accent-text', 'accent-pair'] as const) expect(dark[role], role).toBe(dark['text-1']);
-    expect(dark['primary-bg']).toBe('#E0F83A');
+    expect(dark['primary-bg']).toBe('#A6D94E');
   });
 
   it('reads as another colour than the warning and the gain, in both schemes (CIEDE2000 at least 20)', () => {
@@ -331,12 +338,12 @@ describe('lit fonts are self-hosted and named as the roles name them', () => {
 
 describe('one part per role', () => {
   /**
-   * Names main's kit exports that are defined in two files under src/lit: Segmented and RefusalBox twice on main, and
-   * Select (a combobox beside main's native one) and Checkbox beside main's. Folding a name main exports changes every
-   * layer that imports it, so these are the kit owner's to fold. The list only shrinks: a folded name fails the second
-   * test until it comes off.
+   * Names main's kit exports that are defined in two files under src/lit: RefusalBox twice on main. Folding a name
+   * main exports changes every layer that imports it, so these are the kit owner's to fold. The list only shrinks: a
+   * folded name fails the second test until it comes off (Segmented and Checkbox folded, issue 12117; the listbox
+   * Select, a different control from the native one that journeys drive its own way, renamed ListSelect, issue 12091).
    */
-  const mainOwned = ['Checkbox', 'RefusalBox', 'Segmented', 'Select'];
+  const mainOwned = ['RefusalBox'];
 
   const files = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {
@@ -383,18 +390,31 @@ describe('the kit draws the arrows its faces lack', () => {
   });
 });
 
-describe("Volt's material is the owner's pick (1A, 2B, 3A)", () => {
-  it('sets type and figures in Manrope, cents dimmed on the line, a black page, a flat lime primary and unpainted panels', () => {
+describe("the look's material: the owner's faces and cents, on the desk redesign's panels", () => {
+  it('sets type and figures in Manrope, cents dimmed on the line, a flat lime primary and painted panels inside one line', () => {
     expect(lit['font-figure'].startsWith("'Manrope Variable'")).toBe(true);
     expect(lit['cents-size']).toBe('0.6em');
     expect(lit['cents-shift']).toBe('0');
     expect(lit['cents-tone']).toBe('var(--lit-text-3)');
-    expect(lit.page).toBe('#000000');
-    expect(lit['primary-bg']).toBe('#E0F83A');
-    expect(lit['solid-bg']).toBe('#000000');
-    // An unpainted panel keeps one even hairline, as the picked samples draw it, so a panel still has an edge on black.
+    expect(lit.page).toBe('#07080C');
+    expect(lit['primary-bg']).toBe('#A6D94E');
+    expect(lit['solid-bg']).toBe('#0F1117');
+    expect(lit['solid-rim']).toBe(lit.line);
     expect(lit['solid-rim']).toBe(lit['solid-rim-dim']);
-    expect(lit['solid-rim']).not.toMatch(/,\s*0\)$/);
+  });
+  it("takes the redesign's measures: 32px keys (44px on a phone), 12px panels, 13px words, 17px titles, a 28px total", () => {
+    expect(lit['control-h']).toBe('44px');
+    expect(css).toMatch(/@media \(min-width: 48rem\) \{\n {2}:root:where\(\[data-look='lit'\]\) \{\n {4}--lit-control-h: 32px;/);
+    expect([lit['radius-panel'], lit['radius-control'], lit['pad-panel'], lit['row-h']]).toEqual(['12px', '6px', '14px', '41px']);
+    expect([litType.body.size, litType.heading.size, litType.hero.size]).toEqual(['13px', '17px', '28px']);
+    // Today's text styles follow, so a room not yet on a template reads at the same sizes.
+    expect(css).toContain('--if-text-base: 13px;');
+  });
+  it("names the desk's own corners and type steps, in rem as the desk draws them: 2px and 4px corners, 21, 10.5, 11.5 and 15px type", () => {
+    const shape = Object.fromEntries(Object.entries(lit));
+    expect([shape['radius-mark'], shape['radius-chip']]).toEqual(['0.142857143rem', '4px']);
+    const type = Object.fromEntries(Object.entries(litType).map(([k, t]) => [k, t.size]));
+    expect(['pane', 'caption', 'readout', 'notice'].map((r) => type[r])).toEqual(['1.5rem', '0.75rem', '0.821428571rem', '1.071428571rem']);
   });
   it("draws every big figure at the figure weight (the owner's pick: Manrope 300), never a fixed bold", () => {
     const css = readFileSync(join(here, 'components/components.css'), 'utf8');
@@ -405,14 +425,13 @@ describe("Volt's material is the owner's pick (1A, 2B, 3A)", () => {
   });
   it('draws flat tiles in Pro and on a board that asks for them', () => {
     const css = readFileSync(join(here, 'lit.css'), 'utf8');
-    expect(css).toMatch(/\[data-panels='tiles'\] \{\n {2}--lit-solid-bg: #0d0e0e;/i);
-    expect(pro['solid-bg']).toBe('#0D0E0E');
+    expect(css).toMatch(/\[data-panels='tiles'\] \{\n {2}--lit-radius-panel: 6px;/i);
     expect(pro['radius-panel']).toBe('6px');
     expect(pro['solid-rim']).toMatch(/,\s*0\)$/);
   });
 });
 
-describe("Lime A: the new perp desk's palette, scoped to the desk (intafaced issue 11365)", () => {
+describe("Lime A: the app's palette, kept by the perp desk in its own scope (intafaced issues 11365, 12740)", () => {
   const m = { ...lit, ...limeA };
   const scope = (() => {
     const start = css.indexOf("[data-palette='lime-a'] {");
@@ -465,7 +484,7 @@ describe("Lime A: the new perp desk's palette, scoped to the desk (intafaced iss
         expect(contrast(m[t], m[s]), `${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('re-values only known roles and is emitted only inside its scope, never on the root', () => {
+  it("re-values only known roles, on the root and inside the perp desk's scope", () => {
     const known = new Set<string>(roleNames);
     for (const k of Object.keys(limeA)) expect(known.has(k), k).toBe(true);
     expect(css).toContain(":where([data-look='lit']) [data-palette='lime-a'] {");
@@ -473,12 +492,47 @@ describe("Lime A: the new perp desk's palette, scoped to the desk (intafaced iss
       const value = limeA[role];
       if (value) expect(scope, role).toContain(`${roleVar(role)}: ${value.toLowerCase()};`);
     }
-    // Volt still holds the root: the look's page stays black outside the scope.
-    expect(css).toMatch(/:root:where\(\[data-look='lit'\]\) \{\n {2}--lit-page: #000000;/);
+    expect(css).toMatch(/:root:where\(\[data-look='lit'\]\) \{\n {2}--lit-page: #07080c;/);
+    // The redesign tints no head and glows along no edge: only the desk's scope keeps those two.
+    for (const role of roleNames)
+      if (limeA[role] && role !== 'top-glow' && role !== 'header-tint') expect(lit[role], role).toBe(limeA[role]);
   });
 
-  it("re-declares today's names inside the scope, so a widget written on --if-* draws Lime A, not Volt", () => {
+  it("re-declares today's names inside the scope, so a widget written on --if-* draws Lime A there", () => {
     for (const name of ['--if-bg', '--if-panel', '--if-raised', '--if-fg', '--if-fg-2', '--if-line', '--if-lime', '--color-surface'])
       expect(scope, name).toMatch(new RegExp(`\\n {2}${name}: `));
+  });
+});
+
+describe("the desk's Buy and Sell labels hold 4.5:1 on their fills in every scheme (intafaced issues 12164, 12300)", () => {
+  const components = readFileSync(join(here, 'components/components.css'), 'utf8');
+  /** The one role token a desk button's rule sets for a property. */
+  const role = (selector: string, prop: string) => {
+    const body = new RegExp(`\\n${selector.replace(/[[\]().:]/g, '\\$&')} \\{([^}]*)\\}`).exec(components)?.[1];
+    if (body === undefined) throw new Error(`no rule ${selector}`);
+    const r = new RegExp(`(?:^|;|\\n)\\s*${prop}: var\\(--lit-([a-z0-9-]+)\\);`).exec(body);
+    if (!r) throw new Error(`${selector} ${prop} is not one role token`);
+    return r[1] as Role;
+  };
+  /** color-mix(in srgb, a p%, b) on two opaque hexes, as the hover draws it. */
+  const mix = (a: string, p: number, b: string) =>
+    '#' +
+    [1, 3, 5]
+      .map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * p + parseInt(b.slice(i, i + 2), 16) * (1 - p)))
+      .map((c) => c.toString(16).padStart(2, '0'))
+      .join('');
+  const schemes = [
+    ['dark', lit],
+    ['light', { ...lit, ...litLight }],
+    ['Lime A', { ...lit, ...limeA }],
+  ] as const;
+  const cases = schemes.flatMap(([scheme, m]) => (['up', 'down'] as const).map((tone) => [scheme, tone, m] as const));
+
+  it.each(cases)('%s: the %s label meets 4.5:1 on its fill and on its hover', (_scheme, tone, m) => {
+    const button = `.lit-button[data-tone='${tone}']`;
+    const fill = m[role(button, 'background')];
+    const label = m[role(button, 'color')];
+    expect(contrast(label, fill), `label on ${tone}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(label, mix(fill, 0.88, m['text-1'])), `label on hovered ${tone}`).toBeGreaterThanOrEqual(4.5);
   });
 });

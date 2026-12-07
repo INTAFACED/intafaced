@@ -290,6 +290,8 @@ test('no-promise-copy: every promise the deleted copy-promises test planted is c
   assert.equal(cataloguePromises("  a: 'Not chosen yet. Bill pay isn’t connected yet.',").length, 1);
   assert.deepEqual(cataloguePromises("  a: 'Not chosen yet',"), []);
   assert.deepEqual(cataloguePromises("  empty: 'No trades yet',"), []);
+  assert.deepEqual(cataloguePromises("  notYet: 'Not yet',"), [], 'the beta closing question’s answer');
+  assert.notEqual(cataloguePromises("  notYet: 'Not yet available',").length, 0, 'only that answer, not a promise after it');
 });
 
 test('pay-portal-copy: engineer words in a portal catalogue fire, placeholders do not', skip, () => {
@@ -662,7 +664,7 @@ test(
     const effect = "import { useEffect } from 'react';\nexport function R() {\n  useEffect(() => {}, []);\n  return null;\n}\n";
     const out = lint({
       'apps/customer/src/features/money/Room.tsx': effect,
-      'apps/customer/src/screens/home/index.tsx': effect.replace(/useEffect/g, 'useLayoutEffect'),
+      'apps/customer/src/features/home/screen/index.tsx': effect.replace(/useEffect/g, 'useLayoutEffect'),
       'apps/customer/src/app/Shell.tsx':
         "import React from 'react';\nexport function S() {\n  React.useEffect(() => {}, []);\n  return null;\n}\n",
       'apps/customer/src/shared/resource.ts': effect,
@@ -674,7 +676,7 @@ test(
     });
     for (const f of [
       'apps/customer/src/features/money/Room.tsx',
-      'apps/customer/src/screens/home/index.tsx',
+      'apps/customer/src/features/home/screen/index.tsx',
       'apps/customer/src/app/Shell.tsx',
       'apps/admin/src/components/desk.tsx',
     ])

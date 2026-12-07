@@ -15,6 +15,10 @@
  * (DISPATCH_FULL) is also deferred while DISPATCH_CAP other hand-dispatched full runs run, and each of those, when it
  * ends, lets the deferred ones go too.
  *
+ * A pull request's run that finds the hourly API budget spent is deferred too (budgetSpent), targeted or not: its pick read
+ * nothing, so it would run only the CANARY, which the seal, judging its own pick, never accepts (#13110's run 47314023784
+ * did so on both attempts, 4 Dec 2026, and its seal asked for journeys no run had been given).
+ *
  *   REPO=owner/name [TARGETED=true] [DISPATCH_FULL=true RUN_ID=…] node tooling/ci/main-first.mjs   (writes deferred=true|false)
  *   REPO=owner/name node tooling/ci/main-first.mjs --release                                  (re-runs deferred runs)
  *   CI sets GH_TOKEN; run by hand, it reads through the logged-in gh (github-fetch.mjs).
@@ -38,13 +42,15 @@
 import { runJobs } from './run-jobs.mjs';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { isBudgetResponse } from './api-budget.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 
 export const WORKFLOW = 'real-app-journeys.yml';
 /** The touch job's step that marks a deferred run (real-app-journeys.yml; workflow-concurrency.test.mjs holds the
  *  name), so `--release` can find it in the jobs API. */
 export const DEFER_MARK = "Deferred: main's journeys or the cap come first";
-/** A deferred run older than this is not re-run: its branch has moved on, or a person re-runs it. */
+/** The release reads only runs created this recently (the runs list's cost: windowRuns); a deferred run older than this
+ *  is let go by the seal waiting on it instead (strandedWhy). */
 export const RELEASE_WINDOW_MS = 6 * 3600_000;
 /** The most runs one release re-runs, so one call can't flood the queue. */
 export const RELEASE_MAX = 40;
@@ -148,6 +154,55 @@ export async function toRelease(runs, jobsOf, now = Date.now()) {
   return out;
 }
 
+/** Runs per page of the release's read, GitHub's most. */
+export const RELEASE_PAGE = 100;
+/**
+ * Every WORKFLOW run created within RELEASE_WINDOW_MS of `now`, read page by page (`page(n)` answers one page of the
+ * workflow's runs list), so toRelease sees every branch's newest run in its window. The release read one page of 100
+ * before: on 5 Dec 2026, 119 runs were created between 07:08 and 08:55 UTC, so main's 08:55 release (run 47495998364)
+ * never saw runs 47492541252 (#13496) and 47492364554 (#13611), both deferred at 07:14, and their seals failed closed
+ * at 09:44 UTC, still waiting (project-state#2548). GitHub's list ends at 1000 runs per filter, which stops it too.
+ */
+export async function windowRuns(page, now = Date.now()) {
+  const out = [];
+  for (let n = 1; n <= 1000 / RELEASE_PAGE; n++) {
+    const got = (await page(n))?.workflow_runs ?? [];
+    out.push(...got);
+    if (got.length < RELEASE_PAGE || got.some((r) => now - Date.parse(r?.created_at) > RELEASE_WINDOW_MS)) break;
+  }
+  return out;
+}
+/**
+ * Why the seal waiting on deferred run `run` re-runs it itself, or null. Main's release reads only runs created within
+ * RELEASE_WINDOW_MS, so a deferred run older than that is never let go by main, and a seal waiting on it failed closed
+ * every hour, for good: #13221's run 47382776475, created and deferred on 4 Dec 2026, was still deferred on 6 Dec,
+ * when main's release at 16:09 UTC (run 47669985342) let 0 runs go and seal job 146157283921 failed closed on it. It is
+ * let go only when main's release can no longer see it and main is not waiting for runners (`main()`, mainWaiting), as
+ * the release would: one seal, one run, so the cost stays bounded. Pure apart from `main`.
+ */
+export async function strandedWhy(run, main, now = Date.now()) {
+  const age = now - Date.parse(run?.created_at);
+  if (!(age > RELEASE_WINDOW_MS)) return null;
+  if (await main()) return null;
+  return `deferred run ${run.id} was created ${Math.round(age / 3600_000)} h ago, past the ${RELEASE_WINDOW_MS / 3600_000} h main's release reads, and main is not waiting for runners`;
+}
+
+/** mainWaiting over WORKFLOW's runs on main, queued or in progress: `list(path)` reads a repository-relative path. */
+export async function readMainWaiting(list, jobsOf) {
+  const lists = await Promise.all(
+    ['queued', 'in_progress'].map((s) => list(`/actions/workflows/${WORKFLOW}/runs?branch=main&status=${s}&per_page=20`)),
+  );
+  return mainWaiting(
+    lists.flatMap((l) => l?.workflow_runs ?? []),
+    jobsOf,
+  );
+}
+
+/** Why a pull request's pick can't be trusted: GitHub answers one read (`ask()`, a Response) that the hourly budget is spent. */
+export async function budgetSpent(ask) {
+  return isBudgetResponse(await ask()) ? "GitHub's hourly API budget is spent, so what this pull request touches couldn't be read" : null;
+}
+
 async function api(repo, path, token, method = 'GET') {
   const res = await githubFetch(`https://api.github.com/repos/${repo}${path}`, {
     method,
@@ -167,9 +222,12 @@ const get = (repo, path, token) => api(repo, path, token);
  * (dispatchBusy), or null when this is not a hand-dispatched full run. A re-run (`attempt` past 1) is one the release let
  * go once main's shards were queued, and main's shards are then exactly the jobs still waiting, so it doesn't wait for
  * main again (it would defer every time, and nothing would release it until the next main run). The cap still holds.
- * A targeted run (`targeted`) never waits for main either: main's wait is for full runs only.
+ * A targeted run (`targeted`) never waits for main either: main's wait is for full runs only. `budget()` (budgetSpent, a
+ * pull request's run only) comes first and holds a re-run too: the pick is made afresh on each attempt.
  */
-export async function deferWhy({ attempt = 1, main, cap = null, targeted = false }) {
+export async function deferWhy({ attempt = 1, main, cap = null, targeted = false, budget = null }) {
+  const spent = budget ? await budget() : null;
+  if (spent) return spent;
   const why = targeted || Number(attempt) > 1 ? null : await main();
   return why || (cap ? await cap() : null);
 }
@@ -189,8 +247,15 @@ async function main() {
   if (!REPO) return console.log('::notice::main-first has no REPO; going on');
   const jobsOf = (id) => runJobs(`/actions/runs/${id}/jobs?filter=latest`, (p) => get(REPO, p, GH_TOKEN));
   if (process.argv.includes('--release')) {
-    const list = await get(REPO, `/actions/workflows/${WORKFLOW}/runs?per_page=100`, GH_TOKEN);
-    const ids = await toRelease(list?.workflow_runs, jobsOf);
+    const since = new Date(Date.now() - RELEASE_WINDOW_MS).toISOString();
+    const runs = await windowRuns((n) =>
+      get(
+        REPO,
+        `/actions/workflows/${WORKFLOW}/runs?per_page=${RELEASE_PAGE}&page=${n}&created=${encodeURIComponent(`>=${since}`)}`,
+        GH_TOKEN,
+      ),
+    );
+    const ids = await toRelease(runs, jobsOf);
     for (const id of ids) console.log(`re-run deferred run ${id}: HTTP ${await api(REPO, `/actions/runs/${id}/rerun`, GH_TOKEN, 'POST')}`);
     return console.log(`${ids.length} deferred run(s) let go`);
   }
@@ -198,17 +263,17 @@ async function main() {
     deferWhy({
       attempt: RUN_ATTEMPT,
       targeted: TARGETED === 'true',
-      main: async () => {
-        const lists = await Promise.all(
-          ['queued', 'in_progress'].map((s) =>
-            get(REPO, `/actions/workflows/${WORKFLOW}/runs?branch=main&status=${s}&per_page=20`, GH_TOKEN),
-          ),
-        );
-        return mainWaiting(
-          lists.flatMap((l) => l?.workflow_runs ?? []),
-          jobsOf,
-        );
-      },
+      budget:
+        process.env.GITHUB_EVENT_NAME === 'pull_request'
+          ? () =>
+              budgetSpent(() =>
+                githubFetch(`https://api.github.com/repos/${REPO}`, {
+                  headers: { authorization: `Bearer ${GH_TOKEN}`, accept: 'application/vnd.github+json' },
+                  signal: AbortSignal.timeout(30_000),
+                }),
+              )
+          : null,
+      main: () => readMainWaiting((p) => get(REPO, p, GH_TOKEN), jobsOf),
       cap:
         DISPATCH_FULL === 'true'
           ? async () => {

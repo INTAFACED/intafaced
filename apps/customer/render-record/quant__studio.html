@@ -59,15 +59,13 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(calc(0% * var(--seg-dir, 1)));" class="pointer-events-none absolute inset-y-0.5 start-0.5 rounded-pill rtl:[--seg-dir:-1] transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -91,8 +89,9 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
-<div lang="en" style="display: contents;">
+<p class="room-blocker" role="note" data-room-blocker="quant">Waits for: a later release: algo trading is not part of the first one</p>
+<div class="desk-room algo-room">
+<div lang="en" class="more-density">
 <div class="more-feature">
 <div data-testid="page" class="page">
 <header data-testid="page-heading" class="page-heading">
@@ -123,19 +122,18 @@
 <span lang="en" dir="ltr" data-i18n="customer.more.quant.simulated.no.live.trading.authority">Simulated · no live trading authority</span>
 </p>
 <div class="more-columns">
-<section class="if-panel" data-live="false">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Build a strategy</h2>
-</header>
-<div class="if-panel__body">
+<section class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Build a strategy</h2>
+</div>
 <form>
 <label class="lt-field" for="field-_r_3_">
 <span id="field-_r_3_-label">Strategy name</span>
-<input maxlength="128" id="field-_r_3_" aria-labelledby="field-_r_3_-label" aria-invalid="false" value="">
+<input maxlength="128" id="field-_r_3_" aria-labelledby="field-_r_3_-label" aria-invalid="false" data-slot="input" value="">
 </label>
 <label class="lt-field" for="field-_r_4_">
 <span id="field-_r_4_-label">Simulated starting cash</span>
-<input inputmode="decimal" id="field-_r_4_" aria-labelledby="field-_r_4_-label" aria-invalid="false" value="">
+<input inputmode="decimal" id="field-_r_4_" aria-labelledby="field-_r_4_-label" aria-invalid="false" data-slot="input" value="">
 </label>
 <label class="lt-field">
 <span>How the strategy trades</span>
@@ -156,65 +154,58 @@
 </label>
 <label class="lt-field" for="field-_r_5_">
 <span id="field-_r_5_-label">Block 1 symbol</span>
-<input maxlength="32" id="field-_r_5_" aria-labelledby="field-_r_5_-label" aria-invalid="false" value="">
+<input maxlength="32" id="field-_r_5_" aria-labelledby="field-_r_5_-label" aria-invalid="false" data-slot="input" value="">
 </label>
 <label class="lt-field" for="field-_r_6_">
 <span id="field-_r_6_-label">Block 1 quantity</span>
-<input inputmode="decimal" id="field-_r_6_" aria-labelledby="field-_r_6_-label" aria-invalid="false" value="">
+<input inputmode="decimal" id="field-_r_6_" aria-labelledby="field-_r_6_-label" aria-invalid="false" data-slot="input" value="">
 </label>
 </fieldset>
-<button type="button" class="button button--secondary ">
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
 <span lang="en" dir="ltr" data-i18n="customer.more.quant.add.block">Add block</span>
 </button>
 <label class="lt-field" for="field-_r_7_">
 <span id="field-_r_7_-label">Max drawdown (service unit unspecified)</span>
-<input id="field-_r_7_" aria-labelledby="field-_r_7_-label" aria-invalid="false" value="">
+<input id="field-_r_7_" aria-labelledby="field-_r_7_-label" aria-invalid="false" data-slot="input" value="">
 </label>
 <label class="lt-field" for="field-_r_8_">
 <span id="field-_r_8_-label">Max notional (service unit unspecified)</span>
-<input id="field-_r_8_" aria-labelledby="field-_r_8_-label" aria-invalid="false" value="">
+<input id="field-_r_8_" aria-labelledby="field-_r_8_-label" aria-invalid="false" data-slot="input" value="">
 </label>
 <label class="lt-field" for="field-_r_9_">
 <span id="field-_r_9_-label">Kill threshold (service unit unspecified)</span>
-<input id="field-_r_9_" aria-labelledby="field-_r_9_-label" aria-invalid="false" value="">
+<input id="field-_r_9_" aria-labelledby="field-_r_9_-label" aria-invalid="false" data-slot="input" value="">
 </label>
 <div class="quant-save" data-testid="quant-save">
 <label class="lt-field" for="field-_r_10_">
 <span id="field-_r_10_-label">Release note for this version (optional)</span>
-<input id="field-_r_10_" aria-labelledby="field-_r_10_-label" aria-invalid="false" aria-describedby="field-_r_10_-help" value="">
-<small id="field-_r_10_-help" class="">Say what changed. It is kept with the version and shown in its history.</small>
+<input id="field-_r_10_" aria-labelledby="field-_r_10_-label" aria-invalid="false" aria-describedby="field-_r_10_-help" data-slot="input" value="">
+<small id="field-_r_10_-help">Say what changed. It is kept with the version and shown in its history.</small>
 </label>
-<button type="button" class="button button--primary " data-testid="quant-save-library">Save to library</button>
+<button data-testid="quant-save-library" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Save to library</button>
 <p class="lt-muted" role="status" data-testid="quant-save-state">Fill in a name, the starting cash, every block or signal rule input, and the three risk limits to save.</p>
 </div>
-<button type="button" class="button button--ghost ">Start a new strategy</button>
+<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Start a new strategy</button>
 </form>
+</section>
+<section class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Your strategy library</h2>
+</div>
+<div class="lt-empty">
+<h3 class="lt-empty-title">No strategy is saved yet.</h3>
+<p class="lt-empty-body">Save the rules on the left and they appear here.</p>
 </div>
 </section>
-<section class="if-panel" data-live="false">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Your strategy library</h2>
-</header>
-<div class="if-panel__body">
-<div class="empty-state">
-<span class="empty-mark" aria-hidden="true">↗</span>
-<h3>No strategy is saved yet.</h3>
-<p>Save the rules on the left and they appear here.</p>
+<section class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Starter templates</h2>
 </div>
-</div>
-</section>
-<section class="if-panel" data-live="false">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Starter templates</h2>
-</header>
-<div class="if-panel__body">
 <div data-testid="quant-templates">
 <p class="lt-muted">A template fills in the shape of a strategy. Every number stays blank for you to set, and a template makes no claim about returns.</p>
-<div class="empty-state">
-<span class="empty-mark" aria-hidden="true">↗</span>
-<h3>No template is published.</h3>
-<p>Templates are published by the INTAFACED team. You can build the rules yourself on the left.</p>
-</div>
+<div class="lt-empty">
+<h3 class="lt-empty-title">No template is published.</h3>
+<p class="lt-empty-body">Templates are published by the INTAFACED team. You can build the rules yourself on the left.</p>
 </div>
 </div>
 </section>
@@ -270,5 +261,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

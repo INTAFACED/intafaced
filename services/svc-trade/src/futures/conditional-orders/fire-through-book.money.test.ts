@@ -30,6 +30,7 @@ import { TradingControlError, type TradingAdmissionPort } from '../../controls/t
 import { MatchedFuturesOrders, MatchedOrderError, type PlaceMatchedOrderInput } from '../matched-orders.js';
 import { matchedOrderIdFor } from '../ids.js';
 import { createConditionalOrderService, type ConditionalOrderDeps, type ConditionalOrderService } from './service.js';
+import { tradeLedgerOver } from '../../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', '..', 'drizzle');
@@ -169,7 +170,7 @@ describe('futures conditional orders fire through the book', () => {
     admitStanding = vi.fn(async () => ({}));
     book = new MatchedFuturesOrders({
       sql,
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       matching: engine as unknown as MatchingClient,
       enabled: true,
       priceBand: A('0.05'),

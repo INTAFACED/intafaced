@@ -75,7 +75,8 @@ function runInSandbox() {
   const logger = (name, extra = '') =>
     `import { appendFileSync } from 'node:fs';\n${extra}appendFileSync(process.env.FAKE_LOG, JSON.stringify({ cmd: '${name}', args: process.argv.slice(1), git: Object.keys(process.env).filter((k) => k.startsWith('GIT_')) }) + '\\n');\n`;
   const id = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
-  const git = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', env: { ...noCi(), ...id } }).trim();
+  const git = (...a) =>
+    execFileSync('git', a, { cwd: repo, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...noCi(), ...id } }).trim();
   mkdirSync(repo);
   git('init', '-q', '-b', 'main');
   put('.node-version', `${process.versions.node.split('.')[0]}\n`);
@@ -328,7 +329,7 @@ test('a planted failing tooling test refuses, timeout or not; so does any other 
 
 test("each package's own test script runs as CI's pnpm test runs it, its vitest narrowed", () => {
   const t = ['/r/a.ts'];
-  // svc-fix: Maven's tests first, then vitest.
+  // Maven's tests first, then vitest.
   assert.match(
     packageTestCommand('node scripts/run-mvn.mjs test && vitest run', t),
     /^node scripts\/run-mvn\.mjs test && vitest related --run --passWithNoTests --maxWorkers=2 +'\/r\/a\.ts'$/,

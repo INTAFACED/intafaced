@@ -15,7 +15,7 @@ import type { BookPick } from './OrderBook';
 import { deskCopy } from './copy';
 import { useDeskApi, useFeeToken, useMyFees, useOpenOrders, useRefreshPrivate } from './data';
 import { feeTokenChoice, type FeeTokenChoice } from './fee-token';
-import { Amount, Bone, Button, StateBlock, DateInput } from '@intafaced/ui/lit';
+import { Amount, Bone, Button, Checkbox, DateInput, StateBlock } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPct, fmtPrice, refusalCopy, type Loadable } from './deps';
 import { SPOT_TICKET_ORDER_TYPES } from '@intafaced/contracts/spot-order-types';
@@ -27,6 +27,7 @@ import {
   amountForValue,
   bboPrice,
   checkOrder,
+  flattenSplit,
   floorToLot,
   maxAmount,
   orderValue,
@@ -128,9 +129,9 @@ function RefusalNote({
       <div data-testid="dk-note--bad" className="lt-callout lt-callout-bad" role="alert">
         <p>{t('Couldn’t check the order')}</p>
         {onRetry ? (
-          <button type="button" className="lt-link" onClick={onRetry}>
+          <Button tone="bare" type="button" className="lt-link" onClick={onRetry}>
             {t('Check again')}
-          </button>
+          </Button>
         ) : null}
       </div>
     );
@@ -138,9 +139,9 @@ function RefusalNote({
   return (
     <div data-testid="dk-note--bad" className="lt-callout lt-callout-bad" role="alert">
       {onDismiss ? (
-        <button type="button" className="lt-icon-button" aria-label={t('Dismiss')} onClick={onDismiss}>
+        <Button tone="bare" type="button" className="lt-icon-button" aria-label={t('Dismiss')} onClick={onDismiss}>
           ×
-        </button>
+        </Button>
       ) : null}
       <p className="lt-strong">{title}</p>
       <p>{body}</p>
@@ -191,10 +192,9 @@ function LeadSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => 
   // The switch is named "Lead trade"; what it does is its description, outside the label.
   return (
     <div className="lt-field">
-      <label>
-        <input type="checkbox" role="switch" checked={on} aria-describedby={noteId} onChange={(event) => onChange(event.target.checked)} />
+      <Checkbox role="switch" checked={on} aria-describedby={noteId} onCheckedChange={onChange}>
         <span className="lt-label">{t('Lead trade')}</span>
-      </label>
+      </Checkbox>
       <span id={noteId} className="lt-note">
         {on ? t('Lead trade on') : t('Lead trade off')}
       </span>
@@ -283,9 +283,11 @@ function SideForm({
   // click picked; the review waits while the ticket shows another. `instant` (J-charts-desk-14 #6 and #7): instant
   // placement is on, so it sends once the check allows it, without the review sheet; a refusal still stops it.
   const [clickReview, setClickReview] = useState<{ kind: 'flatten' | 'review'; type: OrderType; instant: boolean } | null>(null);
+  const [flattenUnsold, setUnsold] = useState<string | null>(null);
   const edit = (apply: () => void) => {
     if (busyRef.current) return;
     setClickReview(null);
+    setUnsold(null);
     apply();
     setReview(null);
     setFailure(null);
@@ -315,10 +317,11 @@ function SideForm({
       if (side === 'sell')
         edit(() => {
           setTotalEdit(null);
-          const lots = floorToLot(suggestion.amount, market.lotSize);
-          setAmount(lots ?? '');
+          const split = flattenSplit(suggestion.amount, market.lotSize);
+          setAmount(split?.sell ?? '');
           // Less than one lot is nothing to sell: no review is opened for it.
-          if (lots !== null) {
+          if (split !== null) {
+            setUnsold(split.left);
             setClickReview({ kind: 'flatten', type: 'market', instant: suggestion.instant === true });
             recheck = true;
           }
@@ -849,7 +852,8 @@ function SideForm({
       />
       <div className="lt-chips" role="group" aria-label={t('Amount')}>
         {PERCENTS.map((percent) => (
-          <button
+          <Button
+            tone="bare"
             key={percent}
             type="button"
             disabled={!signedIn || available === null}
@@ -857,13 +861,14 @@ function SideForm({
             onClick={() => pickPercent(percent)}
           >
             {percent}%
-          </button>
+          </Button>
         ))}
       </div>
       {preferences.quickSizes.length > 0 ? (
         <div className="lt-chips" role="group" aria-label={t('Quick sizes')}>
           {preferences.quickSizes.map((size) => (
-            <button
+            <Button
+              tone="bare"
               key={size}
               type="button"
               disabled={!fitsPlaces(size, amountPlaces)}
@@ -871,7 +876,7 @@ function SideForm({
               onClick={() => edit(() => (setAmount(size), setTotalEdit(null)))}
             >
               {size}
-            </button>
+            </Button>
           ))}
         </div>
       ) : null}
@@ -910,7 +915,7 @@ function SideForm({
           <dd className="lt-num">{signedIn && max !== null ? `${fmtAmount(max, { places: amountPlaces })} ${market.base}` : '—'}</dd>
         </div>
       </dl>
-      <p data-testid="dk-fees" className="lt-row lt-row-between lt-small lt-num">
+      <p data-testid="dk-fees" className="lt-row lt-row-between lt-small">
         <span>
           {live.state === 'ok' && feeRate(live.preview) !== null
             ? live.preview.feeRole === 'maker'
@@ -977,9 +982,9 @@ function SideForm({
         {exitRetry ? (
           <div data-testid="dk-note--bad" className="lt-callout lt-callout-bad" role="alert">
             <RefusalNote failure={refusalFailure('trade.bracket_exit_failed', context)} />
-            <button type="button" className="lt-link" disabled={busy} onClick={() => void placeExits()}>
+            <Button tone="bare" type="button" className="lt-link" disabled={busy} onClick={() => void placeExits()}>
               {t('Place the exits')}
-            </button>
+            </Button>
           </div>
         ) : null}
         {gate.reason === 'short' ? <RefusalNote failure={refusalFailure('ledger.insufficient_funds', context)} /> : null}
@@ -1028,6 +1033,15 @@ function SideForm({
             </>
           }
         >
+          {flattenUnsold !== null ? (
+            <p className="lt-note" data-testid="dk-review-unsold">
+              {t('Flatten unsold', {
+                left: fmtAmount(flattenUnsold, { places: 8 }),
+                asset: market.base,
+                lot: fmtAmount(market.lotSize, { places: 8 }),
+              })}
+            </p>
+          ) : null}
           <ReviewRows market={market} review={review} side={side} tokenChoice={tokenChoice} />
         </Sheet>
       ) : null}
@@ -1060,9 +1074,16 @@ function FeeCurrencyRow({
     return (
       <div className="lt-row lt-small" data-fee-currency={chosen ? choice.token : receiveAsset} data-fee-token="offered">
         <span>{t('Fees in', { asset: chosen ? choice.token : receiveAsset })}</span>
-        <button type="button" className="lt-link" aria-pressed={chosen} aria-describedby={why} onClick={() => onChoose(!chosen)}>
+        <Button
+          tone="bare"
+          type="button"
+          className="lt-link"
+          aria-pressed={chosen}
+          aria-describedby={why}
+          onClick={() => onChoose(!chosen)}
+        >
           {t('Pay fees in token', { token: choice.token })}
-        </button>
+        </Button>
         <span id={why} className="lt-note">
           {chosen
             ? t('Fee token on', { token: choice.token, discount, staked: fmtAmount(choice.staked, { places: 8 }), asset: receiveAsset })
@@ -1103,9 +1124,16 @@ function FeeCurrencyRow({
     <div className="lt-row lt-small" data-fee-currency={receiveAsset} data-fee-token={choice.reason}>
       <span>{t('Fees in', { asset: receiveAsset })}</span>
       {/* aria-disabled, not disabled: it stays in the tab order, so a keyboard or screen-reader user reaches the reason. */}
-      <button type="button" className="lt-link" aria-disabled="true" aria-describedby={why} onClick={(event) => event.preventDefault()}>
+      <Button
+        tone="bare"
+        type="button"
+        className="lt-link"
+        aria-disabled="true"
+        aria-describedby={why}
+        onClick={(event) => event.preventDefault()}
+      >
         {choice.token ? t('Pay fees in token', { token: choice.token }) : t('Pay fees in another asset')}
-      </button>
+      </Button>
       <span id={why} className="lt-note">
         {reason}
       </span>
@@ -1569,13 +1597,13 @@ export const OrderPanel = memo(function OrderPanel({
               <p>{t('Checking your order body')}</p>
               {pending.value.kind === 'place' ? (
                 <div className="lt-row">
-                  <button type="button" className="lt-link" disabled={checking || resending} onClick={() => void check()}>
+                  <Button tone="bare" type="button" className="lt-link" disabled={checking || resending} onClick={() => void check()}>
                     {t('Check order')}
-                  </button>
+                  </Button>
                   {pending.value.draft ? (
-                    <button type="button" className="lt-link" disabled={checking || resending} onClick={() => void sendAgain()}>
+                    <Button tone="bare" type="button" className="lt-link" disabled={checking || resending} onClick={() => void sendAgain()}>
                       {resending ? t('Sending again') : t('Send again')}
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               ) : (

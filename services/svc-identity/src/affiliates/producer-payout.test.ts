@@ -1,9 +1,9 @@
 import Fastify from 'fastify';
-import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { describe, expect, it } from 'vitest';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts';
 import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
 import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity } from '../boot.testkit.js';
+import { affiliatePayoutLedgerOver } from '../ledger-client.js';
 import { MemoryAccrualStore } from './accrual-store.js';
 import type { AccrualTierLaw } from './commission-rate-law.js';
 import type { CommissionRow } from './commission.js';
@@ -93,7 +93,7 @@ async function app(
     accruals: store,
     accrualTierLaw: opts.law,
     programmeDepth: 'depth' in opts ? opts.depth : 5,
-    ledger: ledger && recipePosterOver(ledger),
+    ledger: ledger && affiliatePayoutLedgerOver(ledger),
   });
   await f.ready();
   return { f, store, ledger };
@@ -264,7 +264,7 @@ describe('S2S producer payout — accrued commission through ledger-client', () 
       accruals: store,
       accrualTierLaw: PUBLISHED,
       programmeDepth: 5,
-      ledger: recipePosterOver(ledger),
+      ledger: affiliatePayoutLedgerOver(ledger),
     });
     await f.ready();
     const journalBefore = ledger.journal().map((tx) => tx.idempotencyKey);

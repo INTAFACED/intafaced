@@ -14,6 +14,7 @@ import {
   recipes,
   type LedgerTx,
   type PostRequest,
+  stampPostAttempts,
 } from '@intafaced/ledger-client';
 
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
@@ -65,7 +66,12 @@ class FreezeOnSecondHold extends MemoryLedger {
   override async post(request: PostRequest): Promise<LedgerTx> {
     if (request.reason === 'order.hold') {
       this.holds += 1;
-      if (this.holds > 1) throw new LedgerError('book is frozen', 'ledger.frozen');
+      if (this.holds > 1) {
+        // One attempt, refused by name: stamped as the HTTP client stamps it.
+        const err = new LedgerError('book is frozen', 'ledger.frozen');
+        stampPostAttempts(err, 1);
+        throw err;
+      }
     }
     return super.post(request);
   }

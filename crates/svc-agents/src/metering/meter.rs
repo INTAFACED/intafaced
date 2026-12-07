@@ -247,21 +247,65 @@ pub fn record(
 
 /// `claimRequest`: the unique insert is the claim on `(session, request id)` before the provider is called.
 pub fn claim_request(pool: &Pool, session_id: &str, request_id: &str) -> Result<bool, MeterError> {
+    claim_request_with_digest(pool, session_id, request_id, None)
+}
+
+/// `claimRequest` bound to the canonical digest of the request payload.
+pub fn claim_request_with_digest(
+    pool: &Pool,
+    session_id: &str,
+    request_id: &str,
+    request_digest: Option<&str>,
+) -> Result<bool, MeterError> {
     Ok(db::with_client(pool, |c| {
-        Ok(!c.query(
-            "INSERT INTO agents.think_claims (session_id, request_id) VALUES ($1::text::uuid, $2::text)
-             ON CONFLICT (session_id, request_id) DO NOTHING RETURNING request_id",
-            &[&session_id, &request_id],
-        )?
-        .is_empty())
+        Ok(!c
+            .query(
+                "INSERT INTO agents.think_claims (session_id, request_id, request_digest, outcome_state)
+                 VALUES ($1::text::uuid, $2::text, $3::text, 'claimed')
+                 ON CONFLICT (session_id, request_id) DO NOTHING RETURNING request_id",
+                &[&session_id, &request_id, &request_digest],
+            )?
+            .is_empty())
     })?)
 }
 
-/// `releaseClaim`: the provider never returned a completion.
+/// Marks a claimed request as having an unknown upstream outcome (e.g. lost ACK / transport failure): preserved so a
+/// retry refuses instead of calling the provider twice.
+pub fn mark_claim_unknown(
+    pool: &Pool,
+    session_id: &str,
+    request_id: &str,
+) -> Result<(), MeterError> {
+    Ok(db::with_client(pool, |c| {
+        c.execute(
+            "UPDATE agents.think_claims SET outcome_state = 'unknown'
+              WHERE session_id = $1::text::uuid AND request_id = $2::text AND outcome_state = 'claimed'",
+            &[&session_id, &request_id],
+        )?;
+        Ok(())
+    })?)
+}
+
+/// Marks a claimed request completed inside the caller's metering commit transaction.
+pub fn complete_claim_in(
+    tx: &mut impl GenericClient,
+    session_id: &str,
+    request_id: &str,
+) -> Result<(), MeterError> {
+    tx.execute(
+        "UPDATE agents.think_claims SET outcome_state = 'completed'
+          WHERE session_id = $1::text::uuid AND request_id = $2::text",
+        &[&session_id, &request_id],
+    )?;
+    Ok(())
+}
+
+/// `releaseClaim`: the provider established refusal before executing; never deletes an `unknown` or `completed` claim.
 pub fn release_claim(pool: &Pool, session_id: &str, request_id: &str) -> Result<(), MeterError> {
     Ok(db::with_client(pool, |c| {
         c.execute(
-            "DELETE FROM agents.think_claims WHERE session_id = $1::text::uuid AND request_id = $2::text",
+            "DELETE FROM agents.think_claims
+              WHERE session_id = $1::text::uuid AND request_id = $2::text AND outcome_state = 'claimed'",
             &[&session_id, &request_id],
         )?;
         Ok(())
@@ -329,6 +373,7 @@ pub fn session_spend(c: &mut impl GenericClient, session_id: &str) -> Result<Amo
 struct Sealed {
     amount: Amount,
     asset_id: String,
+    charge_key: String,
     charge_tx_id: Option<String>,
     freshly_sealed: bool,
 }
@@ -342,13 +387,13 @@ pub fn settle(
     window_id: &str,
     now: Instant,
 ) -> Result<Settlement, MeterError> {
-    let charge_key = charge_key_for(session_id, window_id);
+    let default_charge_key = charge_key_for(session_id, window_id);
 
     // Step 1, the seal: the amount frozen under FOR UPDATE. The usage trigger takes the same lock before it trusts
     // sealed_at, so no usage row can commit into a window once this commit lands.
     let sealed = db::transaction_retrying(pool, IsolationLevel::ReadCommitted, 5, |tx| {
         let rows = tx.query(
-            "SELECT sealed_at IS NOT NULL, charged_amount::text, charge_tx_id, charged_asset
+            "SELECT sealed_at IS NOT NULL, charged_amount::text, charge_tx_id, charged_asset, charge_key
                FROM agents.usage_windows
               WHERE session_id = $1::text::uuid AND window_id = $2::text
               FOR UPDATE",
@@ -365,10 +410,12 @@ pub fn settle(
         if was_sealed {
             let charged: Option<String> = row.try_get(1)?;
             let asset: Option<String> = row.try_get(3)?;
+            let stored_key: Option<String> = row.try_get(4)?;
             return Ok(Sealed {
                 amount: amount_of(charged.as_deref().unwrap_or("0")).map_err(Fail::Meter)?,
                 // A window sealed before 0002 carries no asset; it was charged in the fee asset of its day.
                 asset_id: asset.unwrap_or_else(|| m.fee_asset_id.clone()),
+                charge_key: stored_key.unwrap_or_else(|| default_charge_key.clone()),
                 charge_tx_id: row.try_get(2)?,
                 freshly_sealed: false,
             });
@@ -388,13 +435,14 @@ pub fn settle(
                 &window_id,
                 &format_amount(amount),
                 &m.fee_asset_id,
-                &charge_key,
+                &default_charge_key,
                 &tx_id,
             ],
         )?;
         Ok(Sealed {
             amount,
             asset_id: m.fee_asset_id.clone(),
+            charge_key: default_charge_key.clone(),
             charge_tx_id: tx_id,
             freshly_sealed: true,
         })
@@ -406,13 +454,14 @@ pub fn settle(
         return Ok(Settlement {
             session_id: session_id.to_owned(),
             window_id: window_id.to_owned(),
-            charge_key,
+            charge_key: sealed.charge_key,
             amount: sealed.amount,
             asset_id: sealed.asset_id,
             charge_tx_id: (tx_id != NO_CHARGE).then_some(tx_id),
             settled: sealed.freshly_sealed,
         });
     }
+    let charge_key = sealed.charge_key;
 
     // Step 2, the charge: sealed but unbilled, by this call or by one that died after its seal. Both resume to the same
     // amount under the same keys. Where the person's money is held decides how (launch money model): on the custodial
@@ -463,7 +512,7 @@ pub fn settle(
         charge_tx_id: Some(tx_id.clone()),
         settled: false,
     };
-    settlement.settled = record_charge(
+    let (recorded, receipt_tx_id) = record_charge(
         m,
         pool,
         &settlement,
@@ -474,12 +523,15 @@ pub fn settle(
          RETURNING window_id",
         &[&session_id, &window_id, &tx_id],
     )?;
+    settlement.settled = recorded;
+    settlement.charge_tx_id = receipt_tx_id;
     Ok(settlement)
 }
 
 /// The charge's record and, when this call made it, the settlement's `agentUsageSettled` in the outbox, in one
-/// transaction: a billed settlement is never recorded without its event (intafaced#10084). True when this call
-/// recorded it.
+/// transaction: a billed settlement is never recorded without its event (intafaced#10084). Returns `(recorded,
+/// charge_tx_id)`: if an earlier settle already stored the immutable receipt, returns `(false, stored_tx_id)` so
+/// ambiguous retries always retain the original receipt.
 fn record_charge(
     m: &Metering,
     pool: &Pool,
@@ -488,7 +540,7 @@ fn record_charge(
     now: Instant,
     sql: &str,
     params: &[&(dyn postgres::types::ToSql + Sync)],
-) -> Result<bool, MeterError> {
+) -> Result<(bool, Option<String>), MeterError> {
     let envelope = super::settle::usage_settled_envelope(m, s, user_id, now)
         .map_err(|e| MeterError::Store(StoreError::new(e, None)))?;
     Ok(db::transaction(
@@ -498,8 +550,22 @@ fn record_charge(
             let recorded = !tx.query(sql, params)?.is_empty();
             if recorded {
                 db::OUTBOX.write(tx, &envelope)?;
+                Ok((true, s.charge_tx_id.clone()))
+            } else {
+                let stored: Option<String> = tx
+                    .query_opt(
+                        "SELECT charge_tx_id FROM agents.usage_windows
+                          WHERE session_id = $1::text::uuid AND window_id = $2::text",
+                        &[&s.session_id, &s.window_id],
+                    )?
+                    .and_then(|r| r.get(0));
+                Ok((
+                    false,
+                    stored
+                        .filter(|id| id != NO_CHARGE)
+                        .or_else(|| s.charge_tx_id.clone()),
+                ))
             }
-            Ok(recorded)
         },
     )?)
 }
@@ -581,7 +647,7 @@ fn earn_and_collect(
         charge_tx_id: Some(tx_id.clone()),
         settled: false,
     };
-    settlement.settled = record_charge(
+    let (recorded, receipt_tx_id) = record_charge(
         m,
         pool,
         &settlement,
@@ -593,6 +659,8 @@ fn earn_and_collect(
          RETURNING window_id",
         &[&session_id, &window_id, &tx_id, &payment_id, &label],
     )?;
+    settlement.settled = recorded;
+    settlement.charge_tx_id = receipt_tx_id;
     Ok(settlement)
 }
 

@@ -182,6 +182,17 @@ type AmountOrNull = ReturnType<typeof parseAmount> | null;
 const limitBuy = { symbol: MARKET.symbol, side: 'buy', type: 'limit', amount: '2', price: '100' };
 
 describe('POST /api/v1/orders/preview', () => {
+  it('previews a paper option, which has no book, without reading one (#12722)', async () => {
+    const bestAsk = vi.fn(async () => {
+      throw new Error('no book');
+    });
+    const { app } = appWith({ market: { ...MARKET, kind: 'options', paper: true }, bestAsk });
+    const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: limitBuy });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({ orderable: true, refusals: [], holdAmount: '0' });
+    expect(bestAsk).not.toHaveBeenCalled();
+  });
+
   it('returns server-authored decimal strings without moving value', async () => {
     const { app, submit, ledgerPost } = appWith({});
     const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: limitBuy });

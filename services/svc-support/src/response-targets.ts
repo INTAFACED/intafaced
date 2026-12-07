@@ -12,6 +12,7 @@
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
+import type { ConsumedSupportApproval } from './action-approval-consume.js';
 
 export const SLA_TARGETS_UNSET = 'support.sla_targets_unset' as const;
 export const SLA_POLICY_STALE = 'support.sla_policy_revision_stale' as const;
@@ -32,6 +33,7 @@ export interface ResponseTargetChange {
   readonly by: string;
   readonly reason: string;
   readonly at: string;
+  readonly approval?: ConsumedSupportApproval;
 }
 
 /** One request's first-reply clock. */
@@ -77,7 +79,7 @@ function applyResponseTargetChange(prior: ResponseTargetPolicy, change: Response
 }
 
 /** The business key of the change made from `revision`. */
-const responseTargetKey = (revision: number): string => `support.sla_policy:r${revision}`;
+export const responseTargetKey = (revision: number): string => `support.sla_policy:r${revision}`;
 
 /** What identifies one change: the fields it sets and the reason. The actor and the time are not part of it. */
 function responseTargetFingerprint(change: ResponseTargetChange): string {
@@ -104,7 +106,15 @@ export class MemoryResponseTargetBook implements ResponseTargetBook {
   private state: ResponseTargetPolicy = blank();
   private readonly byKey = new Map<string, string>();
   private readonly clockRows = new Map<string, ResponseClock>();
-  readonly log: { key: string; before: ResponseTargetPolicy; after: ResponseTargetPolicy; by: string; reason: string }[] = [];
+  readonly log: {
+    key: string;
+    before: ResponseTargetPolicy;
+    after: ResponseTargetPolicy;
+    by: string;
+    reason: string;
+    approvedBy?: string;
+    approvalId?: string;
+  }[] = [];
 
   async policy(): Promise<ResponseTargetPolicy> {
     return this.state;
@@ -119,7 +129,14 @@ export class MemoryResponseTargetBook implements ResponseTargetBook {
     }
     const after = applyResponseTargetChange(this.state, change);
     if (after === null) return this.state;
-    this.log.push({ key, before: this.state, after, by: change.by, reason: change.reason });
+    this.log.push({
+      key,
+      before: this.state,
+      after,
+      by: change.by,
+      reason: change.reason,
+      ...(change.approval ? { approvedBy: change.approval.approvedBy, approvalId: change.approval.approvalId } : {}),
+    });
     this.byKey.set(key, fingerprint);
     this.state = after;
     return after;
@@ -194,9 +211,9 @@ export class SqlResponseTargetBook implements ResponseTargetBook {
         WHERE singleton
       `;
       await tx`
-        INSERT INTO support.sla_policy_log (key, fingerprint, revision_after, before, after, set_by, reason, set_at)
+        INSERT INTO support.sla_policy_log (key, fingerprint, revision_after, before, after, set_by, reason, approved_by, approval_id, set_at)
         VALUES (${key}, ${fingerprint}, ${after.revision}, ${JSON.stringify(prior)}::jsonb, ${JSON.stringify(after)}::jsonb, ${change.by},
-                ${change.reason}, ${change.at})
+                ${change.reason}, ${change.approval?.approvedBy ?? null}, ${change.approval?.approvalId ?? null}, ${change.at})
       `;
       return after;
     });

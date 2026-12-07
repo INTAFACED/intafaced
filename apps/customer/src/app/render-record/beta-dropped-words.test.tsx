@@ -2,7 +2,7 @@
 /**
  * Transfers and Analytics as the beta's build draws them: a way into a room the beta leaves out (Direct debits, the
  * calendar, rules and notifications, statements) goes whole, link and words, so no line stands alone under the tabs
- * reading like the caption of a tab that is not there. Every other room the beta shows: beta-links.compare.tsx.
+ * reading like the caption of a tab that is not there. Every other room the beta shows: beta-links-parts.tsx.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { type JsxRuntime } from '../beta-links';
@@ -24,10 +24,10 @@ vi.useFakeTimers({ toFake: ['Date'] });
 const list: BetaRooms = betaRoomList(betaScreens.rooms, rooms);
 
 describe("the beta's Transfers and Analytics keep no words of a link the beta drops", () => {
-  it('leaves Direct debits, the calendar and rules out of the beta, and Transfers in it', () => {
+  it('leaves Direct debits, the calendar and rules out of the beta, and Transfers too (held off the proof count)', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
     expect(['/bank/direct-debits', '/bank/calendar', '/bank/rules'].map(betaHidden)).toEqual([true, true, true]);
-    expect(betaHidden('/bank/transfers')).toBe(false);
+    expect(betaHidden('/bank/transfers')).toBe(true);
     vi.unstubAllGlobals();
   });
 

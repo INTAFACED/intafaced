@@ -139,7 +139,7 @@ async function mock(page, options = {}) {
 }
 
 /** The kit's record row in Simple, `--lit-row-h` (packages/ui/src/lit/lit.css): every row, and every ghost row standing in for one. */
-const ROW_H = 60;
+const ROW_H = 41;
 /** A fill's link opens Activity's Trades on that coin and on that very fill. */
 const fillHref = (item) => `/money/activity?tab=trades&asset=BTC&fill=${item.params.fillId}`;
 const title = (page) => page.getByRole('heading', { level: 1 });
@@ -348,7 +348,7 @@ test('page: All and Unread tabs, rows, Load more by cursor, empty Unread, 1440 a
   const api = await mock(page, { items: many });
   await page.goto('/notifications');
   await expect(title(page)).toHaveText('Notifications');
-  // The room's frame and width are the record-list template's, held by its look baseline (look-baselines/notifications).
+  // The room's frame and width are the record-list template's.
   await expect(page.locator('[data-template="record-list"]')).toHaveCount(1);
   await expect(page.getByTestId('nf-row')).toHaveCount(20);
   expect(api.calls('notify.list')[0].input).toEqual({ limit: 20 });

@@ -17,6 +17,7 @@ type Refusal =
   | 'auth.credential_denied'
   | 'auth.sub_account_denied'
   | 'trade.account_restricted'
+  | 'trade.capability_inactive'
   | 'identity.account_frozen_self';
 type CredentialCheck = { subject: CurrentAuthorityInput | null; expiresAt: Date | null; refusal: Refusal | null };
 
@@ -133,6 +134,15 @@ export class OperationIdentityDecisions {
           `;
             if (trading?.restricted || closing) refusal = 'trade.account_restricted';
           }
+          if (refusal === null && intent.operation.service === 'svc-trade' && !reduceOnly) {
+            const capOff = CapabilityRow.array().parse(
+              await tx`
+            SELECT capability FROM kyc_capabilities
+            WHERE user_id = ${intent.operation.userId} AND capability = 'trade_crypto' AND state = 'inactive'
+          `,
+            );
+            if (capOff[0]) refusal = 'trade.capability_inactive';
+          }
           // The owner's own freeze (J-wallet-13 #1 #2): INTAFACED takes no trading action for the person while it holds, a
           // reduce-only stop included (svc-trade refuses those by the same freeze). Read after the user row's share lock,
           // which the freeze takes FOR UPDATE, so a freeze and a fresh grant never both commit from stale reads.
@@ -161,6 +171,8 @@ export class OperationIdentityDecisions {
     }
   }
 }
+
+const CapabilityRow = z.object({ capability: z.string() });
 
 const SignInRow = z.object({
   id: z.string(),

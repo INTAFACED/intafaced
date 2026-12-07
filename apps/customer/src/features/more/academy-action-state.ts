@@ -6,10 +6,9 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ApiResult } from '../../shared/api';
-import { useEventListener } from '../../shared/outside';
+import { useEventListener, useMounted } from '../../shared/outside';
 import { pageWindow } from '../../shared/page-window';
 import { usePreferences } from '../../shared/preferences';
-import { useStillShown } from '../../shared/still-shown';
 import { useSession } from '../session';
 import { actionFailurePresentation } from './action-state';
 import type { useAction } from './common';
@@ -27,7 +26,7 @@ export function useAcademyActionState() {
   if (owner.current.userId !== userId || owner.current.api !== api || owner.current.href !== location.href)
     owner.current = { userId, api, href: location.href, epoch: owner.current.epoch + 1 };
   const context = owner.current;
-  const shownNow = useStillShown();
+  const shownNow = useMounted(true);
   const lifetime = useRef({ context });
   lifetime.current.context = context;
   const model = useRef({ api, userId, value: createAcademyGrantApi(api, userId ?? 'anonymous') });
@@ -190,7 +189,6 @@ export function useAcademyActionState() {
     },
     /** What the drawing shows: the send in flight, its failure and success, a journal left behind, and the review open. */
     view: {
-      userId,
       language,
       running: Boolean(operation.current),
       failure,

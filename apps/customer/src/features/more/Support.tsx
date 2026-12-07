@@ -8,7 +8,7 @@ import { FlowTemplate, ReadingTemplate, RecordListTemplate, SelectField, TextAre
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
 import { isHiddenPath } from '../../app/feature-registry';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { useApi, useSession } from '../session';
 import { t as copyText } from './copy';
 import { categoryLabel, topicFromAddress } from './support-category';

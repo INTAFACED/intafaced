@@ -72,6 +72,7 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
 
   let door: UserVenueDoor;
   let store: InMemoryVenueAlgoStore;
+  let listings: MemoryVenueListingStore;
   let spot: VenueSpotConditionals;
   let algo: VenueAlgoOrders;
   let freeze: MemoryFreezeRead;
@@ -124,7 +125,7 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
       body: JSON.stringify({ symbol: SYM, baseAsset: BASE, quoteAsset: 'USDC', maxOrderQty: null, maxOrderNotional: null }),
     });
     expect(added.status).toBe(200);
-    const listings = new MemoryVenueListingStore();
+    listings = new MemoryVenueListingStore();
     await listings.appendListing({
       venueId,
       symbol: SYM,
@@ -305,6 +306,86 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     expect(await fillsOf(done.children[0]!.venueClientOrderId)).toHaveLength(1);
   });
 
+  it('a cancel answered after the engine read the row: no slice is sent', async () => {
+    await approveAgent();
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
+    const made = await algo.create(person, twap(), 'DE');
+    const live = store.live.bind(store);
+    store.live = async () => {
+      const rows = await live();
+      expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelled' });
+      return rows;
+    };
+    expect.soft(await algo.tick()).toEqual({ sent: 0 });
+    expect(await algo.get(person, made.id)).toMatchObject({ status: 'cancelled', childrenEmitted: 0, filledQty: '0' });
+  });
+
+  it('a slice claimed before a crash is still sent once on the next pass, under its own key', async () => {
+    await approveAgent();
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
+    const made = await algo.create(person, twap(), 'DE');
+    const send = spot.sendAsAgent.bind(spot);
+    let crashed = false;
+    spot.sendAsAgent = async (row, intent) => {
+      if (!crashed) {
+        crashed = true;
+        expect((await store.get(USER, made.id))?.status).toBe('sending');
+        throw new Error('simulated worker crash after claim, before signing');
+      }
+      return send(row, intent);
+    };
+    // First pass claims slice 0 (`active` -> `sending`), then crashes before signing.
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    expect(await algo.get(person, made.id)).toMatchObject({ status: 'sending', state: 'live', childrenEmitted: 0, filledQty: '0' });
+    // Next pass finishes the claimed slice once under its key, and returns the schedule to `active`.
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    const after = await algo.get(person, made.id);
+    expect(after).toMatchObject({ status: 'active', state: 'live', nextSliceIndex: 1, childrenEmitted: 1, filledQty: '1' });
+    expect(await fillsOf(after.children[0]!.venueClientOrderId)).toHaveLength(1);
+    expect(await algo.tick()).toEqual({ sent: 0 });
+  });
+
+  it('a cancel while a slice is sending holds in cancelling until that slice settles, then sends no further slices', async () => {
+    await approveAgent();
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
+    const made = await algo.create(person, twap(), 'DE');
+    const send = spot.sendAsAgent.bind(spot);
+    spot.sendAsAgent = async (row, intent) => {
+      // Cancel arrives after slice 0 was claimed (`sending`), before the venue answers.
+      expect(await refusedWith(algo.amend(person, made.id, { totalQty: a('2') }))).toEqual({ code: 'trade.algo_bad_state' });
+      expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelling', state: 'canceled' });
+      expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelling', state: 'canceled' });
+      return send(row, intent);
+    };
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    expect(await algo.get(person, made.id)).toMatchObject({
+      status: 'cancelled',
+      state: 'canceled',
+      nextSliceIndex: 1,
+      childrenEmitted: 1,
+      filledQty: '1',
+    });
+    // Later passes send nothing more.
+    clock += 5 * MINUTE;
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    expect(await algo.get(person, made.id)).toMatchObject({ status: 'cancelled', childrenEmitted: 1, filledQty: '1' });
+  });
+
+  it('an account freeze while a slice is sending moves to cancelling and never resumes active', async () => {
+    await approveAgent();
+    await outside(seller, { symbol: SYM, side: 'sell', type: 'limit', amount: a('5'), price: a('104'), timeInForce: 'GTC' });
+    const made = await algo.create(person, twap(), 'DE');
+    const send = spot.sendAsAgent.bind(spot);
+    spot.sendAsAgent = async (row, intent) => {
+      await algo.applySelfFreeze(USER);
+      return send(row, intent);
+    };
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    expect(await algo.get(person, made.id)).toMatchObject({ status: 'cancelled', failure: 'account_frozen' });
+    clock += 5 * MINUTE;
+    expect(await algo.tick()).toEqual({ sent: 0 });
+  });
+
   it('sends nothing for a frozen account: the order fails with the reason, and nothing reaches the venue', async () => {
     await approveAgent();
     const made = await algo.create(person, twap(), 'DE');
@@ -313,6 +394,56 @@ describe('a TWAP on the person’s venue account, run by our engine (J-cex-spot-
     const failed = await algo.get(person, made.id);
     expect(failed).toMatchObject({ status: 'failed', state: 'order_failed', filledQty: '0', childrenEmitted: 0 });
     expect(failed.failure).toBe('your account is frozen, so our engine sent no order');
+    expect(await openOrders()).toEqual([]);
+  });
+
+  /** An operator stops routing new orders to the test's market: our own door refuses every new order on it. */
+  async function stopRouting() {
+    expect(
+      await listings.appendListing({
+        venueId,
+        symbol: SYM,
+        version: 2,
+        change: 'routing',
+        opensAt: new Date('2026-01-01T00:00:00.000Z'),
+        delistsAt: null,
+        routing: 'stop',
+        approvalId: `test-routing-stop:${venueId}:${SYM}`,
+        proposerId: 'TEST fixture',
+        approverId: 'TEST fixture approval',
+        executorId: 'TEST fixture',
+        reason: 'TEST fixture routing stop',
+        recordedAt: new Date(),
+      }),
+    ).toBe('written');
+  }
+
+  it('a slice our own door refuses (routing stopped) fails the order with the reason in words, not sending for good', async () => {
+    await approveAgent();
+    const made = await algo.create(person, twap(), 'DE');
+    await stopRouting();
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    const failed = await algo.get(person, made.id);
+    expect(failed).toMatchObject({ status: 'failed', state: 'order_failed', filledQty: '0', childrenEmitted: 0, nextSliceIndex: 1 });
+    expect(failed.failure).toBe(`INTAFACED stopped routing new orders to ${SYM}`);
+    expect(await openOrders()).toEqual([]);
+    // Final: later passes send nothing and leave it failed.
+    clock += 5 * MINUTE;
+    expect(await algo.tick()).toEqual({ sent: 0 });
+    expect(await algo.get(person, made.id)).toMatchObject({ status: 'failed', childrenEmitted: 0 });
+  });
+
+  it('a cancel while a slice our own door refuses is sending ends cancelled, not cancelling for good', async () => {
+    await approveAgent();
+    const made = await algo.create(person, twap(), 'DE');
+    await stopRouting();
+    const send = spot.sendAsAgent.bind(spot);
+    spot.sendAsAgent = async (row, intent) => {
+      expect(await algo.cancel(person, made.id)).toMatchObject({ status: 'cancelling', state: 'canceled' });
+      return send(row, intent);
+    };
+    expect(await algo.tick()).toEqual({ sent: 1 });
+    expect(await algo.get(person, made.id)).toMatchObject({ status: 'cancelled', state: 'canceled', childrenEmitted: 0, filledQty: '0' });
     expect(await openOrders()).toEqual([]);
   });
 

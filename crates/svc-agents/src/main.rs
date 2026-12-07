@@ -768,6 +768,7 @@ fn door(
         env.int("AGENTS_OPS_ACTIONS_LIMIT"),
         env.int("AGENTS_TRANSCRIPT_RETENTION_DAYS"),
         env.int("AGENTS_REGISTRY_LIST_LIMIT"),
+        env.str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"),
         env.str("AGENTS_POLICY_BASELINE"),
     )?;
     let door = AgentsDoor::new(DoorConfig {

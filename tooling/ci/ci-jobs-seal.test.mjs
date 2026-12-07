@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { SHARD_COUNT } from './ci-affected.mjs';
+import { GATES } from './gates.mjs';
 import {
   CI_WORKFLOW_PATH,
   FRESH_MAIN_STEP,
@@ -23,14 +28,18 @@ import {
   GATES_WAIT_POLLS,
   awaitGatesRerun,
   judgeWaitingOnGates,
+  RERUN_ROUNDS,
   rerunStaleGates,
+  gateScripts,
+  mainRuleScripts,
+  mainRuleSteps,
   ruleChanges,
   rulesTakenAt,
+  watchedRules,
   rulesVerdict,
   staleRulesRerun,
   touchesMoney,
 } from './ci-jobs-seal.mjs';
-import { SHARD_COUNT } from './ci-affected.mjs';
 
 const SHA = 'a'.repeat(40);
 const run = (id, over = {}) => ({ id, head_sha: SHA, event: 'pull_request', path: CI_WORKFLOW_PATH, status: 'completed', ...over });
@@ -38,6 +47,7 @@ const job = (id, name, conclusion = 'success', status = 'completed') => ({ id, n
 const green = (tests = ['Tests (changed)']) => [
   job(1, 'Affected tests'),
   job(2, 'Doctrine gates'),
+  job(3, 'Rules from main'),
   job(4, 'Typecheck & build'),
   ...tests.map((t, i) => job(10 + i, t)),
 ];
@@ -84,6 +94,18 @@ test('planted: a red or missing required job fails', () => {
   assert.equal(judgeCiJobs({ run: run(1), jobs: green().filter((j) => j.name !== 'Doctrine gates'), files: product }).ok, false);
 });
 
+test('project-state#4413: every pull request needs the Rules from main job; missing, skipped or red fails', () => {
+  const without = green().filter((j) => j.name !== 'Rules from main');
+  const missing = judgeCiJobs({ run: run(1), jobs: without, files: product });
+  assert.equal(missing.ok, false);
+  assert.match(missing.lines.join('\n'), /rules was missing .*merge origin\/main and push/);
+  for (const conclusion of ['skipped', 'failure', 'cancelled']) {
+    const v = judgeCiJobs({ run: run(1), jobs: [...without, job(3, 'Rules from main', conclusion)], files: ['docs/a.md'] });
+    assert.equal(v.ok, false, conclusion);
+    assert.match(v.lines.join('\n'), new RegExp(`rules was ${conclusion}`));
+  }
+});
+
 test('the Format job is no longer required: a run without it passes, and a red one, like any job that ran red, still fails', () => {
   assert.equal(judgeCiJobs({ run: run(1), jobs: green(), files: product }).ok, true);
   const red = judgeCiJobs({ run: run(1), jobs: [...green(), job(3, 'Format', 'failure')], files: product });
@@ -110,9 +132,8 @@ test('one red shard of many fails; docs only needs no test job', () => {
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([]), files: ['docs/a.md'] }).ok, true);
 });
 
-test('files unreadable whole (null) or a merge queue commit need the full suite', () => {
+test('files unreadable whole (null) need the full suite', () => {
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([]), files: null }).ok, false);
-  assert.equal(judgeCiJobs({ run: run(1), jobs: green([]), files: [], forceFull: true }).ok, false);
 });
 
 test('jobResults counts a repeated name by its newest job', () => {
@@ -124,11 +145,18 @@ test('planted: a full-suite change whose own ci.yml ran one shard fails; the who
   const full = ['packages/ledger-client/src/a.ts', '.github/workflows/ci.yml'];
   const one = judgeCiJobs({ run: run(1), jobs: green(['Tests (changed)']), files: full });
   assert.equal(one.ok, false);
-  assert.match(one.lines.join('\n'), /16 shards never ran|of its 16 shards never ran/);
-  const all = Array.from({ length: 16 }, (_, i) => `Tests (${i + 1}/16)`);
+  assert.match(one.lines.join('\n'), /of its \d+ shards never ran/);
+  const all = Array.from({ length: SHARD_COUNT }, (_, i) => `Tests (${i + 1}/${SHARD_COUNT})`);
   // ci.yml is in the change, so its Rust job runs too (ci-affected.mjs classify `rust`).
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all, 'Rust']), files: full }).ok, true);
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all.slice(1), 'Rust']), files: full }).ok, false, 'one shard short');
+  // A pull request that splits the suite wider than main's count passes on its own whole matrix, never on a narrower one.
+  const width = SHARD_COUNT + 4;
+  const wider = Array.from({ length: width }, (_, i) => `Tests (${i + 1}/${width})`);
+  assert.equal(judgeCiJobs({ run: run(1), jobs: green([...wider, 'Rust']), files: full }).ok, true, 'a whole wider matrix');
+  assert.equal(judgeCiJobs({ run: run(1), jobs: green([...wider.slice(1), 'Rust']), files: full }).ok, false, 'a wider matrix one short');
+  const narrower = Array.from({ length: 8 }, (_, i) => `Tests (${i + 1}/8)`);
+  assert.equal(judgeCiJobs({ run: run(1), jobs: green([...narrower, 'Rust']), files: full }).ok, false, 'never a narrower one');
 });
 
 test('planted: a change that reaches Rust fails without a green Rust job; Rust files alone need no test shard', () => {
@@ -173,7 +201,7 @@ test('#8708: a change that touches no money path owes no run and is not held', (
 });
 
 test('#8708: when they ran on the exact head, the newest run decides: passed is green, anything else holds the merge', () => {
-  const files = ['apps/customer/src/screens/money/Deposit.tsx'];
+  const files = ['apps/customer/src/features/money/screen/Deposit.tsx'];
   assert.equal(moneyVerdict({ runs: [mrun(5)], jobs: mjob('completed', 'success'), files, sha: MSHA }).ok, true);
   // Planted: red, cancelled, skipped or a finished run with no money job fails; still going waits. Each holds the merge.
   for (const [runs, jobs, wait, why] of [
@@ -329,6 +357,39 @@ test('project-state#3035: a gate-list change is cleared by re-running a Doctrine
   assert.equal(judgedOnFreshMain(undefined), false);
 });
 
+// project-state#4254: the seal's fetch asked for main's history since 48 hours before the run, and git refuses a shallow
+// fetch that selects no commit ("no commits selected for shallow requests"), so after two quiet days on main every seal
+// threw, nothing could merge, and main stayed quiet. A quiet window is no rule change; any other git failure still throws.
+test('project-state#4254: a main with no commit in the window reads as no rule change, not a seal that can never pass', () => {
+  const r = mainAndSeal([
+    { date: '2026-11-20T10:00:00Z', title: 'base', files: { 'tooling/ci/secret-scan.mjs': 'v1', 'apps/a.ts': '1' } },
+    { date: '2026-11-21T10:00:00Z', title: 'the last change before a quiet week', files: { 'tooling/ci/secret-scan.mjs': 'v2' } },
+  ]);
+  try {
+    assert.deepEqual(ruleChanges({ since: '2026-11-28T10:00:00Z', cwd: r.seal }), []);
+    // A second read in the same job (the seal's next round) fetches again and still passes.
+    assert.deepEqual(ruleChanges({ since: '2026-11-28T10:00:00Z', cwd: r.seal }), []);
+    // The quiet main breaks: its next commit changes a rule and is read, edge and all.
+    const git = (args, env = {}) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@invalid', '-c', 'commit.gpgsign=false', ...args], {
+        cwd: r.main,
+        env: { ...process.env, ...env },
+        stdio: 'ignore',
+      });
+    writeFileSync(join(r.main, 'tooling/ci/secret-scan.mjs'), 'v3');
+    git(['commit', '-qam', 'scan v3'], { GIT_AUTHOR_DATE: '2026-11-29T10:00:00Z', GIT_COMMITTER_DATE: '2026-11-29T10:00:00Z' });
+    assert.deepEqual(
+      ruleChanges({ since: '2026-11-28T10:00:00Z', cwd: r.seal }).map((c) => [c.path, c.title]),
+      [['tooling/ci/secret-scan.mjs', 'scan v3']],
+    );
+    // Planted: any other git failure (main unreachable) still fails closed.
+    rmSync(r.main, { recursive: true, force: true });
+    assert.throws(() => ruleChanges({ since: '2026-11-28T10:00:00Z', cwd: r.seal }), /Command failed: git fetch/);
+  } finally {
+    r.done();
+  }
+});
+
 // #9429 on 21 Nov 2026: CI run 44912458884's Doctrine gates job 136871122503 started at 14:10:05Z; #9422 changed
 // tooling/lint/ in 01354ce8b2 at 14:10:35Z. Seal run 44912453971 attempt 2 failed on that verdict alone at 14:43:28Z and
 // sat red until someone re-ran the job by hand.
@@ -471,6 +532,27 @@ test('project-state#3820: the seal waits in its own job for the Doctrine gates j
   });
   assert.equal(waits, 0);
   assert.equal(refused.rules.ok, false);
+  // B-52: main changes a rule again during every re-run. RERUN_ROUNDS re-runs are waited for; one more is posted without
+  // waiting, so the seal ends red and that job's end starts it again. Before, the seal ended red with nothing re-run, and
+  // only a person re-running a job moved the pull request (CI run 47304765203's attempt 4, 50 minutes later).
+  let n = 0;
+  const posted = [];
+  const said = [];
+  const restless = await judgeWaitingOnGates({
+    judge: async () => ({
+      ci: pass,
+      money: pass,
+      model: pass,
+      rules: rulesVerdict({ run: ci, jobs: [first], changes: [{ ...later, sha: String(++n).padEnd(40, '0'), path: 'tooling/lint/' }] }),
+    }),
+    rerun: async (step) => (posted.push(step), `${RERAN} ${step.jobId} of CI run ${step.runId}`),
+    wait: async () => (waits++, { done: true, line: 'ended' }),
+    log: (l) => said.push(l),
+  });
+  assert.equal(restless.rules.ok, false);
+  assert.equal(posted.length, RERUN_ROUNDS + 1, said.join('\n'));
+  assert.equal(waits, RERUN_ROUNDS, 'the last re-run is not waited for');
+  assert.match(said.at(-1), /this seal ends here and that job's end starts it again/);
 });
 
 test('project-state#3820: awaitGatesRerun waits for the newest Doctrine gates job to be another job and finished', async () => {
@@ -547,22 +629,243 @@ test('project-state#3326: every RULE_PATHS entry exists, so a moved rule file is
   assert.deepEqual(RULE_PATHS, [...LINT_PATHS, ...GATE_PATHS]);
 });
 
-test('project-state#3326: ruleChanges lists main after the moment, per rule path, and reads each commit', async () => {
-  const asked = [];
-  const get = async (p) => {
-    asked.push(p);
-    return p.includes('path=tooling%2Flint&')
-      ? [{ sha: 'b'.repeat(40), commit: { committer: { date: '2026-11-18T15:31:21Z' }, message: 'a rule (#8916)\n\nbody' } }]
-      : [];
-  };
-  const out = await ruleChanges(get, 'o/r', '2026-11-18T15:04:39.000Z', '2026-11-18T15:43:23Z');
-  assert.equal(asked.length, RULE_PATHS.length);
-  assert.ok(
-    asked.every(
-      (p) => p.startsWith('/repos/o/r/commits?sha=main&') && p.includes('since=2026-11-18T15:04:39.000Z') && p.includes('until='),
-    ),
-  );
-  assert.deepEqual(out, [{ path: 'tooling/lint/', sha: 'b'.repeat(40), date: '2026-11-18T15:31:21Z', title: 'a rule (#8916)' }]);
+// A main whose history is `commits` ({ date, title, files: { path: text } }, oldest first), and the seal's checkout of it:
+// actions/checkout's clone of main one commit deep. Returns { main, seal, sha: [one per commit] }.
+function mainAndSeal(commits) {
+  const tmp = mkdtempSync(join(tmpdir(), 'seal-rules-'));
+  const git = (cwd, args, env = {}) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@invalid', '-c', 'commit.gpgsign=false', ...args], {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, ...env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+  const main = join(tmp, 'main');
+  mkdirSync(main);
+  git(main, ['init', '-q', '-b', 'main']);
+  const sha = [];
+  for (const c of commits) {
+    for (const [f, text] of Object.entries(c.files)) {
+      mkdirSync(dirname(join(main, f)), { recursive: true });
+      writeFileSync(join(main, f), text);
+    }
+    git(main, ['add', '-A']);
+    git(main, ['commit', '-q', '-m', c.title], { GIT_AUTHOR_DATE: c.date, GIT_COMMITTER_DATE: c.date });
+    sha.push(git(main, ['rev-parse', 'HEAD']));
+  }
+  const seal = join(tmp, 'seal');
+  git(tmp, ['clone', '-q', '--depth=1', `file://${main}`, seal]);
+  return { main, seal, sha, done: () => rmSync(tmp, { recursive: true, force: true }) };
+}
+
+test("the seal watches every gate's script, read from gates.mjs, and the script of every ci.yml step that runs main's copy", () => {
+  const rules = watchedRules();
+  assert.deepEqual(gateScripts(), [...new Set(GATES.map((g) => g.script))], "gates.mjs's text reads as its GATES");
+  for (const g of GATES) assert.ok(rules.inTree.includes(g.script), g.script);
+  const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const steps = ci.match(/^ +- name: [^\n]*\(rules from main\)$/gm) ?? [];
+  assert.equal(mainRuleScripts().length, steps.length, 'one script per "(rules from main)" step, or a new step shape is unwatched');
+  // Each names the job that runs it as the API does, so a change to it is judged against that job's start.
+  for (const s of mainRuleSteps()) assert.match(s.job ?? '', /^[^$'"]+$/, `${s.path}: its job has a plain name`);
+  for (const s of ['tooling/ci/test-diff-guard.mjs', 'tooling/ci/journey-baseline-guard.mjs']) assert.ok(rules.atStart.includes(s), s);
+  // project-state#4413: they run in a job of their own, so only a re-run of that job reads main's copy again.
+  for (const s of ['tooling/ci/test-diff-guard.mjs', 'tooling/ci/look-drift.mjs']) assert.equal(rules.readBy?.[s], 'Rules from main', s);
+  for (const p of [...rules.atStart, ...rules.inTree]) assert.ok(existsSync(new URL(`../../${p}`, import.meta.url)), `${p} is missing`);
+  // #9081: the baselines that may only shrink are no rule change.
+  for (const b of ['tooling/ci/dead-code-baseline.json', 'tooling/ci/conflict-keys-baseline.json'])
+    assert.ok(![...rules.atStart, ...rules.inTree].some((p) => (p.endsWith('/') ? b.startsWith(p) : b === p)), b);
+  // Planted: a gate added to the list, or a new step running main's copy, is watched with no list here to keep.
+  assert.deepEqual(gateScripts("export const GATES = [\n  {\n    id: 'new',\n    script: 'tooling/ci/new-scan.mjs',\n  },\n];\n"), [
+    'tooling/ci/new-scan.mjs',
+  ]);
+  const yml = [
+    '    steps:',
+    '      - name: New guard (rules from main)',
+    '        run: |',
+    '          guard=tooling/ci/new-guard.mjs',
+    '          node "$guard"',
+    '      - name: Not from main',
+    '        run: x=tooling/ci/other.mjs',
+    '  next:',
+  ].join('\n');
+  assert.deepEqual(mainRuleScripts(yml), ['tooling/ci/new-guard.mjs']);
+});
+
+// #11562 on 29 Nov 2026: CI run 46261428677 was made at 12:16:49Z and its Doctrine gates job 141341790989 ran the secret
+// scan from 12:16:51Z, judging on main afresh; main changed tooling/ci/secret-scan.mjs in 50ae579df7 (#11547) at 12:39:58Z,
+// and #11562 merged at 12:41:28Z. No path the seal watched changed, so it passed on the scan main no longer had.
+const REPLAY = { runId: 46261428677, createdAt: '2026-11-29T12:16:49Z', jobId: 141341790989, startedAt: '2026-11-29T12:16:51Z' };
+const SCAN_TITLE = 'refactor(svc-ops): announcements.save gets its record (#11547)';
+test('a gate script main changes after the Doctrine gates ran makes the seal re-run them; a shrunk baseline does not', () => {
+  const r = mainAndSeal([
+    {
+      date: '2026-11-29T10:00:00Z',
+      title: 'base',
+      files: { 'tooling/ci/secret-scan.mjs': 'v1', 'tooling/ci/dead-code-baseline.json': '[1,2]', 'apps/a.ts': '1' },
+    },
+    { date: '2026-11-29T12:20:00Z', title: 'a product change', files: { 'apps/a.ts': '2' } },
+    { date: '2026-11-29T12:39:58Z', title: SCAN_TITLE, files: { 'tooling/ci/secret-scan.mjs': 'v2', 'apps/b.ts': '1' } },
+    { date: '2026-11-29T12:40:30Z', title: 'dead-code: one entry fewer', files: { 'tooling/ci/dead-code-baseline.json': '[1]' } },
+    { date: '2026-11-29T12:41:00Z', title: 'another product change', files: { 'apps/a.ts': '3' } },
+  ]);
+  try {
+    const ci = run(REPLAY.runId, { created_at: REPLAY.createdAt });
+    const gatesJob = {
+      id: REPLAY.jobId,
+      name: 'Doctrine gates',
+      status: 'completed',
+      conclusion: 'success',
+      started_at: REPLAY.startedAt,
+      steps: [{ name: FRESH_MAIN_STEP, conclusion: 'success' }],
+    };
+    const rules = watchedRules();
+    const changes = ruleChanges({ since: rulesTakenAt(ci), rules, cwd: r.seal });
+    assert.deepEqual(changes, [{ path: 'tooling/ci/secret-scan.mjs', sha: r.sha[2], date: '2026-11-29T12:39:58Z', title: SCAN_TITLE }]);
+    const verdict = rulesVerdict({ run: ci, jobs: [gatesJob], changes, rules });
+    const pass = { ok: true, lines: [] };
+    assert.equal(verdict.ok, false);
+    assert.match(verdict.lines[0], /tooling\/ci\/secret-scan\.mjs/);
+    assert.deepEqual(staleRulesRerun({ ci: pass, money: pass, model: pass, rules: verdict }), { runId: REPLAY.runId, jobId: REPLAY.jobId });
+    // The seal before this change watched only RULE_PATHS: the same main passed.
+    const before = { atStart: LINT_PATHS, inTree: GATE_PATHS };
+    assert.deepEqual(ruleChanges({ since: rulesTakenAt(ci), rules: before, cwd: r.seal, fetch: false }), []);
+    // The re-run started after the change: the next seal passes, and asks no second re-run.
+    const rerun = { ...gatesJob, id: REPLAY.jobId + 1, started_at: '2026-11-29T12:45:00Z' };
+    assert.equal(rulesVerdict({ run: ci, jobs: [gatesJob, rerun], changes, rules }).ok, true);
+  } finally {
+    r.done();
+  }
+});
+
+// project-state#4254: ci.yml's Bug test on the base job runs main's copy of tooling/ci/bug-test-base.mjs, fetched when it
+// runs, and the seal did not watch it: main could change how a bug fix's test is judged after the job judged a head, and
+// the head merged on the old judgment. Re-running the Doctrine gates job reads nothing of it, so only re-running the Bug
+// test job clears it.
+test('project-state#4254: main changing the bug test script after the Bug test job ran makes the seal re-run that job', async () => {
+  const r = mainAndSeal([
+    { date: '2026-12-02T08:00:00Z', title: 'base', files: { 'tooling/ci/bug-test-base.mjs': 'v1', 'apps/a.ts': '1' } },
+    { date: '2026-12-02T09:30:00Z', title: 'fix(ci): bug test reads more', files: { 'tooling/ci/bug-test-base.mjs': 'v2' } },
+  ]);
+  try {
+    const ci = run(46900000000, { created_at: '2026-12-02T09:00:00Z' });
+    const gatesJob = {
+      id: 1001,
+      name: 'Doctrine gates',
+      status: 'completed',
+      conclusion: 'success',
+      started_at: '2026-12-02T09:00:05Z',
+      steps: [{ name: FRESH_MAIN_STEP, conclusion: 'success' }],
+    };
+    const bugJob = {
+      id: 1002,
+      name: 'Bug test on the base',
+      status: 'completed',
+      conclusion: 'success',
+      started_at: '2026-12-02T09:01:00Z',
+    };
+    const rules = watchedRules();
+    assert.equal(rules.readBy?.['tooling/ci/bug-test-base.mjs'], 'Bug test on the base', "ci.yml's step runs main's copy");
+    const changes = ruleChanges({ since: rulesTakenAt(ci), rules, cwd: r.seal });
+    assert.deepEqual(
+      changes.map((c) => c.path),
+      ['tooling/ci/bug-test-base.mjs'],
+    );
+    const pass = { ok: true, lines: [] };
+    const verdict = rulesVerdict({ run: ci, jobs: [gatesJob, bugJob], changes, rules });
+    assert.equal(verdict.ok, false);
+    assert.match(verdict.lines[0], /after the Bug test on the base job read main's copy .*--job 1002/);
+    const step = staleRulesRerun({ ci: pass, money: pass, model: pass, rules: verdict });
+    assert.deepEqual(step, { runId: 46900000000, jobId: 1002, name: 'Bug test on the base' });
+    // The seal re-runs that job, waits for it, and passes once it has judged by main's copy.
+    const jobs = [gatesJob, bugJob];
+    const logs = [];
+    const v = await judgeWaitingOnGates({
+      judge: async () => ({ ci: pass, money: pass, model: pass, rules: rulesVerdict({ run: ci, jobs, changes, rules }) }),
+      rerun: async (s) => {
+        const posted = [];
+        const said = await rerunStaleGates({
+          repo: 'o/r',
+          step: s,
+          get: async () => ({ status: 'completed' }),
+          post: async (p) => (posted.push(p), { status: 201 }),
+          sleep: async () => {},
+        });
+        assert.deepEqual(posted, ['/repos/o/r/actions/jobs/1002/rerun']);
+        jobs.push({ ...bugJob, id: 1003, status: 'queued', started_at: null });
+        return said;
+      },
+      wait: async (s) => {
+        const got = await awaitGatesRerun({
+          repo: 'o/r',
+          step: s,
+          get: async () => ({ jobs: [gatesJob, { ...bugJob, id: 1003, started_at: '2026-12-02T09:40:00Z' }] }),
+          sleep: async () => {},
+        });
+        jobs[2] = { ...bugJob, id: 1003, started_at: '2026-12-02T09:40:00Z' };
+        return got;
+      },
+      log: (l) => logs.push(l),
+    });
+    assert.equal(v.rules.ok, true, logs.join('\n'));
+    assert.ok(
+      logs.some((l) => l.startsWith('re-ran Bug test on the base job 1002 ')),
+      logs.join('\n'),
+    );
+    assert.ok(
+      logs.some((l) => l.startsWith('Bug test on the base job 1003 of CI run 46900000000 ended success')),
+      logs.join('\n'),
+    );
+    // Planted: a re-run of the Doctrine gates job alone reads nothing of the script, so it never clears the change.
+    const gatesAgain = { ...gatesJob, id: 1004, started_at: '2026-12-02T09:45:00Z' };
+    assert.equal(rulesVerdict({ run: ci, jobs: [gatesJob, bugJob, gatesAgain], changes, rules }).ok, false);
+    // Both stale: the gates are re-run first, and the Bug test job on the next round.
+    const both = [...changes, { path: 'tooling/lint/', sha: 'a'.repeat(40), date: '2026-12-02T09:20:00Z', title: 'lint' }];
+    assert.deepEqual(
+      staleRulesRerun({
+        ci: pass,
+        money: pass,
+        model: pass,
+        rules: rulesVerdict({ run: ci, jobs: [gatesJob, bugJob], changes: both, rules }),
+      }),
+      {
+        runId: 46900000000,
+        jobId: 1001,
+      },
+    );
+    // No bug to test: the job was skipped, read nothing, and the change is no rule change for this run.
+    const skipped = { ...bugJob, conclusion: 'skipped' };
+    assert.equal(rulesVerdict({ run: ci, jobs: [gatesJob, skipped], changes, rules }).ok, true);
+    // Planted: a run with no job of that name (main renamed it) can't say when it read: it fails, and only a new head clears it.
+    const unnamed = rulesVerdict({ run: ci, jobs: [gatesJob], changes, rules });
+    assert.equal(unnamed.ok, false);
+    assert.equal(unnamed.rerun, null);
+    assert.match(unnamed.lines[0], /has no Bug test on the base job .*merge origin\/main and push/);
+    // The seal before this change did not watch the script: the same main passed.
+    const before = { atStart: rules.atStart.filter((p) => p !== 'tooling/ci/bug-test-base.mjs'), inTree: rules.inTree };
+    assert.deepEqual(ruleChanges({ since: rulesTakenAt(ci), rules: before, cwd: r.seal, fetch: false }), []);
+  } finally {
+    r.done();
+  }
+});
+
+test("ruleChanges reads a commit at the shallow history's edge against its parent, never as every file added", () => {
+  const r = mainAndSeal([
+    { date: '2026-11-10T10:00:00Z', title: 'base', files: { 'tooling/ci/secret-scan.mjs': 'v1', 'apps/a.ts': '1' } },
+    // Its parent is older than the fetch's margin, so the fetch leaves it a history boundary.
+    { date: '2026-11-28T16:19:57Z', title: 'a product change', files: { 'apps/a.ts': '2' } },
+    { date: '2026-11-28T16:40:00Z', title: 'another', files: { 'apps/a.ts': '3' } },
+  ]);
+  try {
+    assert.deepEqual(ruleChanges({ since: '2026-11-28T16:00:00Z', cwd: r.seal }), []);
+    assert.equal(ruleChanges({ since: '2026-11-28T16:00:00Z', cwd: r.seal, until: '2026-11-28T16:30:00Z' }).length, 0);
+    assert.deepEqual(
+      ruleChanges({ since: '2026-11-01T00:00:00Z', cwd: r.seal, fetch: false }).map((c) => c.sha),
+      [r.sha[0]],
+      'the root commit adds the scan',
+    );
+  } finally {
+    r.done();
+  }
 });
 
 test('a test shard that ran red fails the seal even when this head asks for no tests (the run judged main merged in)', () => {
@@ -580,8 +883,10 @@ test('jobResults: a failed shard beside skipped ones reads as failure', () => {
 // #9920 merged on 22 Nov 2026 with its Look gate red: the required seal never asked for the Look job (classify() never
 // set `look`) and never read it (jobResults had no `look`, and its jobs are named `Look / …` by look-pr.yml).
 const PR_9920 = JSON.parse(readFileSync(new URL('./fixtures/ci-jobs-seal-9920.json', import.meta.url), 'utf8'));
+// The same run as ci.yml runs it now: with its Rules from main job (project-state#4413), which it ran inside Doctrine gates then.
+const withRules = (jobs) => [...jobs, { id: 1, name: 'Rules from main', status: 'completed', conclusion: 'success' }];
 const lookGreen = (jobs) =>
-  jobs.map((j) => (j.name.startsWith('Look / ') ? { ...j, conclusion: 'success' } : j)).filter((j) => j.name !== 'CI jobs');
+  withRules(jobs.map((j) => (j.name.startsWith('Look / ') ? { ...j, conclusion: 'success' } : j)).filter((j) => j.name !== 'CI jobs'));
 
 test('#9920: the real run with two red Look gate shards fails the seal and names the Look gate', () => {
   const v = judgeCiJobs({ run: PR_9920.run, jobs: PR_9920.jobs, files: PR_9920.files });
@@ -598,7 +903,7 @@ test('#9920 known good: the same run with the Look gate green passes', () => {
   assert.equal(v.ok, true, v.lines.join('\n'));
 });
 
-test('#9920: a change that draws a Customer room needs the Look job: missing or skipped fails, a merge queue needs none', () => {
+test('#9920: a change that draws a Customer room needs the Look job: missing or skipped fails', () => {
   const noLook = lookGreen(PR_9920.jobs).filter((j) => !j.name.startsWith('Look'));
   for (const jobs of [noLook, [...noLook, job(99, 'Look', 'skipped')]]) {
     const v = judgeCiJobs({ run: PR_9920.run, jobs, files: PR_9920.files });
@@ -610,9 +915,6 @@ test('#9920: a change that draws a Customer room needs the Look job: missing or 
   }
   // Unreadable files (null) draw a room as far as the seal can tell.
   assert.ok(judgeCiJobs({ run: PR_9920.run, jobs: noLook, files: null }).lines.some((l) => /look was missing/.test(l)));
-  // A merge queue's commit: ci.yml runs no Look job there (its look gate is main's daily one).
-  const queue = judgeCiJobs({ run: PR_9920.run, jobs: [...noLook, ...fullShards()], files: [], forceFull: true });
-  assert.ok(!queue.lines.some((l) => /look/.test(l)), queue.lines.join('\n'));
 });
 
 test('#9920: a red Look job fails even when this head draws no room; a skipped one beside no room passes', () => {
@@ -647,28 +949,28 @@ test('any other job of the run that ran red fails the seal, whatever sealNeeded 
     assert.equal(judgeCiJobs({ run: run(1), jobs: [...green(), job(40, name, 'failure')], files: product }).ok, true, name);
 });
 
-function fullShards() {
-  return Array.from({ length: SHARD_COUNT }, (_, i) => job(200 + i, `Tests (${i + 1}/${SHARD_COUNT})`));
-}
-
 // The beta lane (journey-verdict.mjs BETA_GATE, project-state decision PR #4061): on a beta pull request the Look gate
 // runs and reports, and never holds the merge; every other job still does.
 test('the beta lane, planted look failure: #9920 run with its Look gate red passes a beta pull request, says the look is advisory, and holds any other', () => {
-  const beta = judgeCiJobs({ run: PR_9920.run, jobs: PR_9920.jobs, files: PR_9920.files, betaPull: true });
+  const beta = judgeCiJobs({ run: PR_9920.run, jobs: withRules(PR_9920.jobs), files: PR_9920.files, betaPull: true });
   assert.equal(beta.ok, true, beta.lines.join('\n'));
   assert.ok(
     beta.lines.some((l) => /look was failure: advisory on a beta pull request \(the beta lane\), so it holds nothing/.test(l)),
     beta.lines.join('\n'),
   );
-  assert.equal(judgeCiJobs({ run: PR_9920.run, jobs: PR_9920.jobs, files: PR_9920.files }).ok, false, 'another pull request is held');
+  assert.equal(
+    judgeCiJobs({ run: PR_9920.run, jobs: withRules(PR_9920.jobs), files: PR_9920.files }).ok,
+    false,
+    'another pull request is held',
+  );
   // A red unit test, build or Doctrine gates job still holds a beta pull request.
-  const testRed = PR_9920.jobs.map((j) => (j.name.startsWith('Tests (') ? { ...j, conclusion: 'failure' } : j));
+  const testRed = withRules(PR_9920.jobs).map((j) => (j.name.startsWith('Tests (') ? { ...j, conclusion: 'failure' } : j));
   assert.ok(
     testRed.some((j) => j.name.startsWith('Tests (')),
     'the fixture has a test job',
   );
   assert.equal(judgeCiJobs({ run: PR_9920.run, jobs: testRed, files: PR_9920.files, betaPull: true }).ok, false);
-  const gatesRed = PR_9920.jobs.map((j) => (j.name === 'Doctrine gates' ? { ...j, conclusion: 'failure' } : j));
+  const gatesRed = withRules(PR_9920.jobs).map((j) => (j.name === 'Doctrine gates' ? { ...j, conclusion: 'failure' } : j));
   assert.equal(judgeCiJobs({ run: PR_9920.run, jobs: gatesRed, files: PR_9920.files, betaPull: true }).ok, false);
   // A green Look gate on a beta pull request adds no line.
   const green = judgeCiJobs({ run: PR_9920.run, jobs: lookGreen(PR_9920.jobs), files: PR_9920.files, betaPull: true });

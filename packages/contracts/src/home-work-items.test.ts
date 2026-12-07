@@ -39,7 +39,7 @@ describe('Home work items (HM-dashboard-03)', () => {
 
   it('refuses a kind answered by a service that does not own it', () => {
     expect(workItemSchema.safeParse({ ...frozenCard, source: 'pay' }).success).toBe(false);
-    const rooms = { identity: '/verification', bank: '/bank/cards', pay: '/pay/settlements' };
+    const rooms = { identity: '/verification', bank: '/bank/cards', pay: '/pay/settlements', trade: '/trade/positions' };
     for (const [kind, source] of Object.entries(WORK_ITEM_SOURCES))
       expect(workItemSchema.safeParse({ ...frozenCard, id: `${kind}:1`, kind, source, link: rooms[source] }).success, kind).toBe(true);
   });

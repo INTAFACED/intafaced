@@ -6,8 +6,11 @@ import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-ap
  * one leg each, and "All clear" only from the venue's own read of the account afterwards.
  */
 
-/** One leg's state on its line: sent to the venue, then done or failed as the venue answers; unknown is read back. */
-export type LegState = 'waiting' | 'sent' | 'done' | 'failed' | 'unknown';
+/**
+ * One leg's state on its line: waiting its turn; signing while the owner's wallet is asked (no trading session signs
+ * it); sent to the venue only once signed, then done or failed as the venue answers; unknown is read back.
+ */
+export type LegState = 'waiting' | 'signing' | 'sent' | 'done' | 'failed' | 'unknown';
 
 export type FlattenLeg =
   | {
@@ -36,13 +39,18 @@ export type FlattenLeg =
       readonly refused: boolean;
     };
 
-/** The cancels first (an order resting against a position never fills into the close), then one close per position. */
+/**
+ * The cancels first (an order resting against a position never fills into the close), then one close per position; with
+ * `only`, that market's alone (the F key over one market's panel), else the whole account's.
+ */
 export function planLegs(
   orders: readonly VenueOrder[],
   positions: readonly VenuePosition[],
   close: (p: VenuePosition) => { clientOrderKey: string; worst: string },
+  only: string | null = null,
 ): FlattenLeg[] {
   const cancels: FlattenLeg[] = orders
+    .filter((o) => only === null || o.symbol === only)
     .filter((o): o is VenueOrder & { venueClientOrderId: string } => o.venueClientOrderId !== null)
     .map((o) => ({
       kind: 'cancel',
@@ -53,16 +61,18 @@ export function planLegs(
       reason: null,
       tries: 0,
     }));
-  const closes: FlattenLeg[] = positions.map((p) => ({
-    kind: 'close',
-    id: `close:${p.symbol}:${p.side}`,
-    symbol: p.symbol,
-    position: p,
-    ...close(p),
-    state: 'waiting',
-    reason: null,
-    refused: false,
-  }));
+  const closes: FlattenLeg[] = positions
+    .filter((p) => only === null || p.symbol === only)
+    .map((p) => ({
+      kind: 'close',
+      id: `close:${p.symbol}:${p.side}`,
+      symbol: p.symbol,
+      position: p,
+      ...close(p),
+      state: 'waiting',
+      reason: null,
+      refused: false,
+    }));
   return [...cancels, ...closes];
 }
 
@@ -87,7 +97,10 @@ export function legAnswer(
   return { state: 'failed', reason: words.notFilled(status ?? 'not reported'), refused: false };
 }
 
-/** What the venue's read of the account says after the legs: clear only with no position and no open order. */
+/**
+ * What the venue's read of the account says after the legs: clear only with no position and no open order; for a flatten
+ * of one market (`only`, the F key over that market's panel), none on that market.
+ */
 export type FlattenVerdict =
   | { readonly kind: 'running' }
   | { readonly kind: 'clear'; readonly readAt: string }
@@ -95,11 +108,42 @@ export type FlattenVerdict =
 
 export function verdictOf(
   read: { positions: readonly VenuePosition[]; orders: readonly VenueOrder[]; readAt: string } | { failed: string },
+  only: string | null = null,
 ): FlattenVerdict {
   if ('failed' in read) return { kind: 'not_clear', open: [], readAt: null, readFailed: read.failed };
-  const open = [...new Set([...read.positions.map((p) => p.symbol), ...read.orders.map((o) => o.symbol)])].sort();
+  const open = [...new Set([...read.positions.map((p) => p.symbol), ...read.orders.map((o) => o.symbol)])]
+    .filter((symbol) => only === null || symbol === only)
+    .sort();
   return open.length === 0 ? { kind: 'clear', readAt: read.readAt } : { kind: 'not_clear', open, readAt: read.readAt, readFailed: null };
 }
 
 /** The later of two venue read times (ISO), so "read at" is when the last of them was read. */
 export const laterOf = (a: string, b: string) => (Date.parse(a) >= Date.parse(b) ? a : b);
+
+/**
+ * The exits our door placed for the person (a stop or target attached to an entry, J-derivatives-03), by the venue's
+ * client id, lowercase: each is cancelled by the key it was placed under, as its own Cancel does, though this browser
+ * holds no key for it.
+ */
+export function exitDoorKeysOf(
+  protections: readonly { restsOn: string; actionKey: string | null; venueClientOrderId: string | null }[],
+): Map<string, string> {
+  const keys = new Map<string, string>();
+  for (const x of protections)
+    if (x.restsOn === 'venue' && x.actionKey && x.venueClientOrderId) keys.set(x.venueClientOrderId.toLowerCase(), x.actionKey);
+  return keys;
+}
+
+/**
+ * The legs once the venue's account is read after a flatten: a cancel whose order the venue no longer lists open is
+ * done, however its own answer went (the venue drops a position's exits when it closes), so no failed cancel and no
+ * Retry stand beside "All clear".
+ */
+export function cancelsGoneAreDone(legs: readonly FlattenLeg[], openOrders: readonly VenueOrder[]): FlattenLeg[] {
+  const open = new Set(openOrders.map((o) => o.venueClientOrderId?.toLowerCase()));
+  return legs.map((l) =>
+    l.kind === 'cancel' && l.state !== 'done' && !open.has(l.order.venueClientOrderId?.toLowerCase())
+      ? { ...l, state: 'done', reason: null }
+      : l,
+  );
+}

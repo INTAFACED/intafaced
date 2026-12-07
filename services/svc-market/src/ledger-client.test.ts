@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  createHttpLedgerClient,
   formatAmount,
   InsufficientFundsError,
   LedgerError,
@@ -13,7 +12,7 @@ import {
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
-import { serviceAuthHeaders, serviceAuthHeadersForBody, verifyServiceHeaders } from '@intafaced/contracts';
+import { serviceAuthHeaders, verifyServiceHeaders } from '@intafaced/contracts';
 import { createLedgerClient } from './ledger-client.js';
 import { fakeLedgerDoor, type DoorCall } from './ledger-door-fake.js';
 
@@ -551,35 +550,67 @@ describe('against a fake ledger door', () => {
 });
 
 /**
- * `getTxByKey` is deliberately NOT wired to the shared client's `txById` / `txByKey` lookups (see
- * `ledger-client.ts`): those doors do not carry a transaction's `meta`, and `CommerceService.requireMatchingReceipt`
- * refuses a receipt whose meta differs from the `marketPurchase` recipe's.
+ * `getTxByKey` uses svc-ledger's read-only, body-bound `/trpc/txByKey` -> `/trpc/txById` doors, carrying the booked
+ * transaction's verified `meta` and `entries` so lost-ACK recovery satisfies `CommerceService.requireMatchingReceipt`.
  */
-describe('getTxByKey — unexposed, as before', () => {
-  it('refuses without calling the ledger, so a resume reads "unknown" and re-posts under the same key', async () => {
-    await expect(client().getTxByKey('market.purchase:p-1')).rejects.toThrow('getTxByKey is not exposed over the internal ledger API');
-    expect(sent).toEqual([]);
-  });
-
-  /**
-   * THE REASON, pinned. If this starts failing because the lookup door now carries `meta`, the lookups can be wired in
-   * (and `getTxByKey` should then be added to this file's door tests, as in svc-pay).
-   */
-  it('because the shared client’s key lookup answers meta {}, which the receipt check would refuse', async () => {
+describe('getTxByKey — the txByKey door, chained to txById with verified meta', () => {
+  it('recovers a booked marketPurchase with its real meta and entries over the body-bound door', async () => {
     const book = new MemoryLedger();
     await fund(book);
     const secret = 'door-internal-service-secret-32-chars!!';
     const request = posted(movement('p-meta', '5'));
-    await book.post(request);
+    const booked = await book.post(request);
     expect(Object.keys(request.meta ?? {}).length).toBeGreaterThan(0);
 
-    const shared = createHttpLedgerClient({
-      baseUrl: 'http://ledger.test',
-      sign: (payload) => serviceAuthHeadersForBody(SERVICE, secret, payload),
-      fetch: fakeLedgerDoor(book, secret),
+    const calls: DoorCall[] = [];
+    const restoreFetch = globalThis.fetch;
+    globalThis.fetch = fakeLedgerDoor(book, secret, calls);
+    try {
+      const market = createLedgerClient('http://ledger.test', secret);
+      const tx = await market.getTxByKey(request.idempotencyKey);
+      expect(tx).not.toBeNull();
+      expect(tx!.id).toBe(booked.id);
+      expect(tx!.idempotencyKey).toBe(request.idempotencyKey);
+      expect(tx!.meta).toEqual(request.meta);
+      expect(tx!.entries).toHaveLength(booked.entries.length);
+      expect(calls.map((c) => [c.path, c.service])).toEqual([
+        ['/trpc/txByKey', SERVICE],
+        ['/trpc/txById', SERVICE],
+      ]);
+      expect(await market.getTxByKey('market.purchase:never-booked')).toBeNull();
+    } finally {
+      globalThis.fetch = restoreFetch;
+    }
+  });
+
+  it('refuses a foreign receipt whose txById key disagrees and throws on unavailable lookup', async () => {
+    const KEY_TX = '9d2a8a4e-6f31-4c0e-9a55-0d7f4b1c2e11';
+    const keyHit = {
+      found: true,
+      txId: KEY_TX,
+      hash: 'v2:' + 'a'.repeat(64),
+      postedAt: '2026-10-14T01:02:03.000Z',
+      module: 'market',
+      reason: 'market.purchase',
+    };
+    respond = (path) => ({
+      status: 200,
+      body:
+        path === '/trpc/txByKey'
+          ? keyHit
+          : {
+              ...keyHit,
+              idempotencyKey: 'market.purchase:someone-else',
+              meta: { purchaseId: 'someone-else' },
+              entries: [
+                { accountId: 'a-1', assetId: 'USDT', direction: 'credit', amount: '5' },
+                { accountId: 'a-2', assetId: 'USDT', direction: 'debit', amount: '5' },
+              ],
+            },
     });
-    const tx = await shared.getTxByKey(request.idempotencyKey);
-    expect(tx).not.toBeNull();
-    expect(tx!.meta).toEqual({});
+    await expect(client().getTxByKey('market.purchase:p-1')).rejects.toThrow(/another key/);
+
+    respond = () => ({ status: 503, body: 'down' });
+    await expect(client().getTxByKey('market.purchase:p-1')).rejects.toThrow(/\/trpc\/txByKey failed \(503\)/);
   });
 });

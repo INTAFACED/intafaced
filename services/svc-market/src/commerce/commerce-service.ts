@@ -1,5 +1,6 @@
 import type { ListingReviewState } from '@intafaced/contracts/market-procedures';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
 import { formatAmount, MoneyError, parseAmount, sub, type Amount, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
 import { decimalPriceFromDriver, purchasePriceTermsMatch } from './commerce-price.js';
@@ -106,6 +107,14 @@ export function assertMyPurchasesListLimit(limit: number | undefined): number {
 export type OfferType = 'one_time' | 'subscription';
 export type ListingStatus = 'active' | 'archived' | 'taken_down';
 export type ListingSort = 'newest' | 'priceAsc' | 'priceDesc' | 'title';
+
+/** Post-await sellability state for `assertListingSellable`, parsed where read. */
+const SellableStateRow = z.object({
+  listing_status: z.enum(['active', 'archived', 'taken_down']),
+  vendor_status: z.enum(['applied', 'approved', 'rejected', 'suspended']).nullable(),
+  vendor_has_slot: z.boolean(),
+  listing_has_slot: z.boolean(),
+});
 
 /**
  * Where a listing stands in the Market's review, the same for every kind (strategy subscription or one-time listing in
@@ -883,54 +892,40 @@ export class CommerceService {
     // A held purchase: the charge goes into the buyer's pot; the seller and the affiliate leg wait for the release.
     if (claimed.flow === 'hold') return this.ensureSubscriptionAccess(await this.held.hold(claimed), liveListing);
 
-    try {
-      // The ledger refuses a reused key whose body differs (another buyer's or other terms' payment already holds this
-      // purchase id), and a receipt for other terms is never settled as this sale: both `market.purchase_receipt_mismatch`.
-      // Too little balance is `market.insufficient_funds`.
-      const tx = await postWithReceipt(this.ledger, saleCall(claimed, snapshotPrice, snapshotBps));
+    // The ledger refuses a reused key whose body differs (another buyer's or other terms' payment already holds this
+    // purchase id), and a receipt for other terms is never settled as this sale: both `market.purchase_receipt_mismatch`.
+    // Too little balance is `market.insufficient_funds`. On any error the pending claim stays for reconciliation: a current
+    // rejection cannot erase an earlier uncertain post under this key.
+    const tx = await postWithReceipt(this.ledger, saleCall(claimed, snapshotPrice, snapshotBps));
 
-      // One update from pending. 0005 refuses a pending ledger_tx_id, and
-      // refuses a later status rewrite. This service does not post a reverse.
-      await this.notifyMarketAffiliateAccrue(claimed, snapshotPrice, snapshotBps);
-      await this.notifyMarketAffiliatePayout(claimed, snapshotPrice, snapshotBps);
+    // One update from pending. 0005 refuses a pending ledger_tx_id, and
+    // refuses a later status rewrite. This service does not post a reverse.
+    await this.notifyMarketAffiliateAccrue(claimed, snapshotPrice, snapshotBps);
+    await this.notifyMarketAffiliatePayout(claimed, snapshotPrice, snapshotBps);
 
-      const settledAtIso = this.now().toISOString();
-      const settledRows = await this.sql<PurchaseRow[]>`
-        UPDATE market.purchases
-           SET status = 'settled',
-               ledger_tx_id = ${tx.id},
-               settled_at = ${settledAtIso}::timestamptz,
-               rejection_code = NULL
-         WHERE id = ${claimed.id}
-           AND status = 'pending'
-        RETURNING *
-      `;
-      const settled = settledRows[0];
-      if (settled) return this.ensureSubscriptionAccess(toPurchase(settled), liveListing);
+    const settledAtIso = this.now().toISOString();
+    const settledRows = await this.sql<PurchaseRow[]>`
+      UPDATE market.purchases
+         SET status = 'settled',
+             ledger_tx_id = ${tx.id},
+             settled_at = ${settledAtIso}::timestamptz,
+             rejection_code = NULL
+       WHERE id = ${claimed.id}
+         AND status = 'pending'
+      RETURNING *
+    `;
+    const settled = settledRows[0];
+    if (settled) return this.ensureSubscriptionAccess(toPurchase(settled), liveListing);
 
-      // Another resume may have settled first, or a race rejected the row.
-      const [reload] = await this.sql<PurchaseRow[]>`
-        SELECT * FROM market.purchases WHERE id = ${claimed.id}
-      `;
-      if (reload?.status === 'settled') return this.ensureSubscriptionAccess(toPurchase(reload), liveListing);
-      if (reload?.status === 'rejected') {
-        throw new MarketError(reload.rejection_code ?? 'Purchase previously rejected', 'market.purchase_conflict');
-      }
-      throw new MarketError('Purchase settle returned no row', 'market.purchase_not_written');
-    } catch (err) {
-      if (err instanceof MarketError) throw err;
-      const code =
-        err && typeof err === 'object' && 'code' in err && typeof (err as { code: unknown }).code === 'string'
-          ? (err as { code: string }).code
-          : 'market.purchase_failed';
-      // A current rejection cannot erase an earlier uncertain post under this
-      // key. Rows do not prove authoritative absence of all prior effects.
-      // Retain the immutable pending claim for reconciliation on every error.
-      if (code === 'ledger.insufficient_funds') {
-        throw new MarketError('Insufficient balance for this purchase', 'market.insufficient_funds');
-      }
-      throw err;
+    // Another resume may have settled first, or a race rejected the row.
+    const [reload] = await this.sql<PurchaseRow[]>`
+      SELECT * FROM market.purchases WHERE id = ${claimed.id}
+    `;
+    if (reload?.status === 'settled') return this.ensureSubscriptionAccess(toPurchase(reload), liveListing);
+    if (reload?.status === 'rejected') {
+      throw new MarketError(reload.rejection_code ?? 'Purchase previously rejected', 'market.purchase_conflict');
     }
+    throw new MarketError('Purchase settle returned no row', 'market.purchase_not_written');
   }
 
   /** Best-effort; never throws. marketPurchase already posted. */
@@ -1626,6 +1621,8 @@ export class CommerceService {
    * Vendor still listed + this listing still holds its own open slot + the
    * listing is inside the usable stake quota (oldest open slots first).
    * Used before claim and again immediately before ledger post (TOCTOU close).
+   * Revalidates current listing, vendor, and slot state after the second stake
+   * await (`entitledListingRefs`) so mid-flight changes never grant sellability.
    */
   private async assertListingSellable(listing: ListingRecord): Promise<void> {
     const eligibility = await this.vendors.listingEligibility({ vendorId: listing.vendorId });
@@ -1639,7 +1636,54 @@ export class CommerceService {
       );
     }
     const entitled = await this.vendors.entitledListingRefs(listing.vendorId);
+
+    const [current] = SellableStateRow.array().parse(
+      await this.sql`
+        SELECT
+          l.status AS listing_status,
+          v.status AS vendor_status,
+          EXISTS (
+            SELECT 1 FROM market.vendor_slots s
+             WHERE s.vendor_id = l.vendor_id
+               AND s.released_at IS NULL
+          ) AS vendor_has_slot,
+          EXISTS (
+            SELECT 1 FROM market.vendor_slots s
+             WHERE s.vendor_id = l.vendor_id
+               AND s.ref = ${listing.id}
+               AND s.released_at IS NULL
+          ) AS listing_has_slot
+        FROM market.listings l
+        LEFT JOIN market.vendors v ON v.id = l.vendor_id
+        WHERE l.id = ${listing.id}
+          AND l.vendor_id = ${listing.vendorId}
+      `,
+    );
+    if (current?.listing_status === 'taken_down') {
+      throw new MarketError(MARKET_LISTING_TAKEN_DOWN, MARKET_LISTING_TAKEN_DOWN);
+    }
+    if (!current || current.listing_status !== 'active') {
+      throw new MarketError('No active listing with that id', 'market.listing_not_found');
+    }
+    if (!current.vendor_status) {
+      throw new MarketError('No vendor application for that id.', 'market.vendor_not_found');
+    }
+    if (current.vendor_status !== 'approved') {
+      throw new MarketError('Only an approved vendor can be listed.', 'market.vendor_not_approved');
+    }
+    if (!current.vendor_has_slot) {
+      throw new MarketError('An approved vendor is listed once they hold a listing slot. Claim one.', 'market.slot_required');
+    }
+    if (!current.listing_has_slot) {
+      throw new MarketError(
+        'This listing has no live slot — it cannot be sold until the vendor reclaims one',
+        'market.listing_slot_missing',
+      );
+    }
     if (!entitled.has(listing.id)) {
+      if (entitled.size === 0) {
+        throw new MarketError('Your stake no longer covers a listing slot. Stake IFC to be listed again.', 'market.stake_required');
+      }
       throw new MarketError(
         'This listing is outside the vendor stake quota — only the oldest live slots remain sellable',
         'market.listing_over_capacity',

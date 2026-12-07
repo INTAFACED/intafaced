@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { deskCopy } from './copy';
-import { Menu } from '@intafaced/ui/lit';
-import { Select } from '@intafaced/ui/lit/templates';
+import { Field, Menu } from '@intafaced/ui/lit';
+import { ListSelect } from '@intafaced/ui/lit/templates';
 import { SPOT_TICKET_ORDER_TYPES } from '@intafaced/contracts/spot-order-types';
 import type { OrderType } from './order-math';
 import type { TypeReasonKey } from './order-type-access';
@@ -74,7 +74,7 @@ export function SelfTradeSelect() {
       <span className="lt-label" id="dk-stp-label">
         {t('Self trade')}
       </span>
-      <Select
+      <ListSelect
         size="sm"
         className="lt-grow"
         labelledBy="dk-stp-label"
@@ -99,18 +99,17 @@ export function SelfTradeSelect() {
 export function TagField({ value, onChange }: { value: string; onChange: (next: string) => void }) {
   const { t } = deskCopy.useCopy();
   return (
-    <label className="lt-field lt-grow" title={t('Order tag help')}>
-      <span className="lt-label">{t('Order tag')}</span>
-      <input
-        type="text"
-        className="lt-grow"
-        value={value}
-        maxLength={16}
-        placeholder={t('Order tag placeholder')}
-        onChange={(event) => onChange(event.target.value)}
-        aria-label={t('Order tag')}
-      />
-    </label>
+    <Field
+      className="lt-grow"
+      title={t('Order tag help')}
+      label={t('Order tag')}
+      type="text"
+      value={value}
+      maxLength={16}
+      placeholder={t('Order tag placeholder')}
+      onChange={(event) => onChange(event.target.value)}
+      aria-label={t('Order tag')}
+    />
   );
 }
 
@@ -124,7 +123,7 @@ export function TifSelect({ type, tif, onTif }: { type: OrderType; tif: Tif; onT
       <span className="lt-label" id="lt-label">
         {t('Time in force')}
       </span>
-      <Select
+      <ListSelect
         size="sm"
         className="lt-grow"
         labelledBy="lt-label"

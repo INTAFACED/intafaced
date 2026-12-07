@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
 import { MAX_FEE_BPS } from './fee-bps-bound.js';
 import { logIsolationDenial } from './isolation-log.js';
@@ -8,7 +9,7 @@ import { PERMISSION_AREAS } from '@intafaced/contracts/pay-call-schemas';
 /**
  * THE SUB-MERCHANT TREE, AND WHO MAY ACT INSIDE IT (§6.1 PayFac mode).
  *
- * ══ WHAT THIS FILE DOES NOT DECIDE ═══════════════════════════════════════════
+ * ══ WHAT THIS FILE DOES NOT DECIDE
  *
  * IT DOES NOT MOVE VALUE, AND IT NEVER WILL. There is no `ledger` import here,
  * no recipe, no balance, and no amount of any kind. A sub-merchant IS a
@@ -23,7 +24,7 @@ import { PERMISSION_AREAS } from '@intafaced/contracts/pay-call-schemas';
  * (`'self'`, which is what settlement already does) and refuses every other by
  * name. See `SETTLING_PARTY_SELF`.
  *
- * ══ THE "14 PERMISSION AREAS" — SAID OUT LOUD ════════════════════════════════
+ * ══ THE "14 PERMISSION AREAS" — SAID OUT LOUD
  *
  * The tracker row `pay.payfac` is titled "PayFac mode — sub-merchant trees, 14
  * permission areas". THAT LIST HAS NEVER EXISTED. The phrase appears in
@@ -43,7 +44,7 @@ import { PERMISSION_AREAS } from '@intafaced/contracts/pay-call-schemas';
  * because `area` is stored as text precisely so an unsettled list is not frozen
  * into a live table.
  *
- * ══ THE TWO CHECKS, WHICH ARE NOT THE SAME CHECK ═════════════════════════════
+ * ══ THE TWO CHECKS, WHICH ARE NOT THE SAME CHECK
  *
  * Every operation names a SUBJECT merchant and is judged twice:
  *
@@ -201,12 +202,17 @@ const MAX_ANCESTOR_WALK = MAX_SUBMERCHANT_DEPTH + 2;
 
 export interface SubMerchantRecord {
   id: string;
-  userId: string;
+  /** Sovereign account id; null when the caller lacks `merchant.profile` over this node. */
+  userId: string | null;
   parentMerchantId: string | null;
   mode: 'gateway' | 'psp' | 'payfac';
-  status: 'pending' | 'active' | 'suspended' | 'closed';
-  kybStatus: 'none' | 'pending' | 'approved' | 'rejected';
-  settlingParty: string;
+  /** Lifecycle status; null when the caller lacks `merchant.profile` over this node. */
+  status: 'pending' | 'active' | 'suspended' | 'closed' | null;
+  /** KYB dossier status; null when the caller lacks `kyb` over this node. */
+  kybStatus: 'none' | 'pending' | 'approved' | 'rejected' | null;
+  /** Settling party; null when the caller lacks `merchant.profile` over this node. */
+  settlingParty: string | null;
+  /** Fee rate in basis points; null when unset or when the caller lacks `merchant.profile`. */
   feeBps: number | null;
   /** Distance below the root of its tree. A top-level merchant is 0. */
   depth: number;
@@ -242,11 +248,16 @@ interface MerchantNodeRow {
   user_id: string;
   parent_merchant_id: string | null;
   mode: SubMerchantRecord['mode'];
-  status: SubMerchantRecord['status'];
-  kyb_status: SubMerchantRecord['kybStatus'];
+  status: Exclude<SubMerchantRecord['status'], null>;
+  kyb_status: Exclude<SubMerchantRecord['kybStatus'], null>;
   settling_party: string;
   pricing: Record<string, unknown>;
   created_at: Date;
+}
+
+interface ChildDisclosureScope {
+  readonly profile: boolean;
+  readonly kyb: boolean;
 }
 
 interface PermissionEventRow {
@@ -263,21 +274,41 @@ interface PermissionEventRow {
   created_at: Date;
 }
 
+const PermissionEventRowSchema = z.object({
+  id: z.string(),
+  seq: z.union([z.string(), z.number(), z.bigint()]).transform(String),
+  grantee_merchant_id: z.string(),
+  subject_merchant_id: z.string(),
+  area: z.string(),
+  action: z.enum(['grant', 'revoke']),
+  reason: z.string(),
+  actor_id: z.string(),
+  actor_merchant_id: z.string(),
+  actor_scope: z.string(),
+  created_at: z.date(),
+});
+
+const ChildAreaGrantRowSchema = z.object({
+  subject_merchant_id: z.string(),
+  area: z.string(),
+  action: z.enum(['grant', 'revoke']),
+});
+
 function feeBpsOf(pricing: Record<string, unknown>): number | null {
   const raw = pricing['feeBps'];
   return typeof raw === 'number' ? raw : null;
 }
 
-function toRecord(row: MerchantNodeRow, depth: number): SubMerchantRecord {
+function toRecord(row: MerchantNodeRow, depth: number, scope: ChildDisclosureScope): SubMerchantRecord {
   return {
     id: row.id,
-    userId: row.user_id,
+    userId: scope.profile ? row.user_id : null,
     parentMerchantId: row.parent_merchant_id,
     mode: row.mode,
-    status: row.status,
-    kybStatus: row.kyb_status,
-    settlingParty: row.settling_party,
-    feeBps: feeBpsOf(row.pricing),
+    status: scope.profile ? row.status : null,
+    kybStatus: scope.kyb ? row.kyb_status : null,
+    settlingParty: scope.profile ? row.settling_party : null,
+    feeBps: scope.profile ? feeBpsOf(row.pricing) : null,
     depth,
     createdAt: row.created_at,
   };
@@ -345,7 +376,7 @@ export class SubMerchantService {
     private readonly drainPermissionIntents?: PermissionIntentDrain,
   ) {}
 
-  /** Caller owns the subject's SHARE guard; evidence is server-derived from the live tree. */
+  /** Caller owns the subject's SHARE guard; evidence is server-derived from committed rows only. */
   async permissionAuthorityEvidence(
     actorUserId: string,
     subjectMerchantId: string,
@@ -361,7 +392,8 @@ export class SubMerchantService {
     const rootMerchantId = ancestry[ancestry.length - 1]!;
     if (rootMerchantId === actorMerchantId)
       return { actorMerchantId, subjectMerchantId, area, proof: { kind: 'root_relation', rootMerchantId, ancestry } };
-    const event = await this.latestEvent(actorMerchantId, subjectMerchantId, area, tx);
+    await tx`SELECT id FROM pay.merchants WHERE id=${subjectMerchantId} FOR SHARE`;
+    const event = await this.latestCommittedEvent({ granteeMerchantId: actorMerchantId, subjectMerchantId, area }, tx);
     if (!event || event.action !== 'grant') throw new SubMerchantError('Actor holds no current grant', 'pay.submerchant_permission_denied');
     return {
       actorMerchantId,
@@ -450,6 +482,80 @@ export class SubMerchantService {
     return row ? toEvent(row) : null;
   }
 
+  /** The latest committed journal entry for one triple, excluding rows created by the current uncommitted transaction. */
+  private async latestCommittedEvent(
+    key: { granteeMerchantId: string; subjectMerchantId: string; area: string },
+    tx: Queryable = this.sql,
+  ): Promise<PermissionEventRecord | null> {
+    const rows = PermissionEventRowSchema.array().parse(
+      await tx`
+        SELECT id, seq, grantee_merchant_id, subject_merchant_id, area, action, reason,
+               actor_id, actor_merchant_id, actor_scope, created_at
+          FROM pay.merchant_permission_events
+         WHERE grantee_merchant_id = ${key.granteeMerchantId}
+           AND subject_merchant_id = ${key.subjectMerchantId}
+           AND area = ${key.area}
+           AND (
+             pg_current_xact_id_if_assigned() IS NULL
+             OR NOT EXISTS (
+               SELECT 1
+                 FROM pg_locks l
+                WHERE l.pid = pg_backend_pid()
+                  AND l.locktype = 'transactionid'
+                  AND l.mode = 'ExclusiveLock'
+                  AND l.transactionid = pay.merchant_permission_events.xmin
+             )
+           )
+         ORDER BY seq DESC
+         LIMIT 1
+      `,
+    );
+    const row = rows[0];
+    return row ? toEvent(row) : null;
+  }
+
+  /** Batch-read live profile and kyb disclosure scope for an intermediate node over direct children. */
+  private async childDisclosureScopes(
+    actorMerchantId: string,
+    childIds: string[],
+    tx: Queryable = this.sql,
+  ): Promise<Map<string, ChildDisclosureScope>> {
+    const scopes = new Map<string, ChildDisclosureScope>();
+    if (childIds.length === 0) return scopes;
+    const rows = ChildAreaGrantRowSchema.array().parse(
+      await tx`
+        SELECT subject_merchant_id, area, action
+          FROM (
+            SELECT DISTINCT ON (subject_merchant_id, area)
+                   subject_merchant_id, area, action
+              FROM pay.merchant_permission_events
+             WHERE grantee_merchant_id = ${actorMerchantId}
+               AND subject_merchant_id = ANY(${childIds}::uuid[])
+               AND area IN ('merchant.profile', 'kyb')
+             ORDER BY subject_merchant_id, area, seq DESC
+          ) latest
+         WHERE action = 'grant'
+      `,
+    );
+    const held = new Map<string, Set<string>>();
+    for (const row of rows) {
+      let set = held.get(row.subject_merchant_id);
+      if (!set) {
+        set = new Set<string>();
+        held.set(row.subject_merchant_id, set);
+      }
+      set.add(row.area);
+    }
+    for (const childId of childIds) {
+      const areas = held.get(childId);
+      scopes.set(childId, {
+        profile: areas?.has('merchant.profile') ?? false,
+        kyb: areas?.has('kyb') ?? false,
+      });
+    }
+    return scopes;
+  }
+
   /**
    * CHECK 2 — AREA. Does this node hold this permission over that one?
    *
@@ -496,7 +602,7 @@ export class SubMerchantService {
   /**
    * ONBOARD A SUB-MERCHANT UNDER A NODE THE ACTOR CAN REACH.
    *
-   * ── WHAT IT REFUSES ────────────────────────────────────────────────────────
+   * ── WHAT IT REFUSES
    *
    * A PARENT OUTSIDE THE ACTOR'S SUBTREE, and a parent the actor may see but
    * holds no `submerchant` permission over. The two are different refusals on
@@ -513,7 +619,7 @@ export class SubMerchantService {
    * existing row into this tree — which would hand the actor authority over a
    * merchant that predates them.
    *
-   * ── WHY IT IS IDEMPOTENT ───────────────────────────────────────────────────
+   * ── WHY IT IS IDEMPOTENT
    *
    * Onboarding is retried more than almost anything else in a payments product.
    * Calling this twice for the same `(parent, userId)` returns the SAME node
@@ -570,7 +676,7 @@ export class SubMerchantService {
 
         const rows = await tx<MerchantNodeRow[]>`
           SELECT id, user_id, parent_merchant_id, mode, status, kyb_status, settling_party, pricing, created_at
-            FROM pay.merchants WHERE user_id = ${input.userId}
+            FROM pay.merchants WHERE user_id = ${input.userId} FOR UPDATE
         `;
         const row = rows[0];
         if (!row) {
@@ -620,7 +726,15 @@ export class SubMerchantService {
           }
         }
 
-        return toRecord(row, childDepth);
+        const childChain = [row.id, ...parentChain];
+        const isRoot = parentChain[parentChain.length - 1] === input.actorMerchantId;
+        const scope: ChildDisclosureScope = isRoot
+          ? { profile: true, kyb: true }
+          : {
+              profile: await this.holds(input.actorMerchantId, row.id, 'merchant.profile', tx, childChain),
+              kyb: await this.holds(input.actorMerchantId, row.id, 'kyb', tx, childChain),
+            };
+        return toRecord(row, childDepth, scope);
       },
       { isolation: 'read committed', maxAttempts: 5 },
     );
@@ -646,10 +760,17 @@ export class SubMerchantService {
        ORDER BY created_at ASC
        LIMIT ${page}
     `;
-    // The parent's depth is `chain.length - 1` from the subject's own walk, so
-    // every child sits one below it. No second walk per row.
     const childDepth = chain.length;
-    return rows.map((r) => toRecord(r, childDepth));
+    if (rows.length === 0) return [];
+    if (chain[chain.length - 1] === actorMerchantId) {
+      return rows.map((r) => toRecord(r, childDepth, { profile: true, kyb: true }));
+    }
+    const scopes = await this.childDisclosureScopes(
+      actorMerchantId,
+      rows.map((r) => r.id),
+      this.sql,
+    );
+    return rows.map((r) => toRecord(r, childDepth, scopes.get(r.id) ?? { profile: false, kyb: false }));
   }
 
   /**
@@ -662,6 +783,7 @@ export class SubMerchantService {
   async getSubMerchant(actorMerchantId: string, merchantId: string): Promise<SubMerchantRecord> {
     const chain = await this.assertWithinSubtree(actorMerchantId, merchantId);
     await this.assertHolds(actorMerchantId, merchantId, 'merchant.profile', this.sql, chain);
+    const kyb = await this.holds(actorMerchantId, merchantId, 'kyb', this.sql, chain);
 
     const rows = await this.sql<MerchantNodeRow[]>`
       SELECT id, user_id, parent_merchant_id, mode, status, kyb_status, settling_party, pricing, created_at
@@ -669,7 +791,7 @@ export class SubMerchantService {
     `;
     const row = rows[0];
     if (!row) throw new SubMerchantError(`No merchant ${merchantId}`, 'pay.merchant_not_found');
-    return toRecord(row, chain.length - 1);
+    return toRecord(row, chain.length - 1, { profile: true, kyb });
   }
 
   /**
@@ -825,7 +947,7 @@ export class SubMerchantService {
            ORDER BY grantee_merchant_id, area, seq DESC
         ) latest
        WHERE action = 'grant'
-       ORDER BY created_at DESC
+       ORDER BY created_at DESC, seq DESC
        LIMIT ${page}
     `;
 

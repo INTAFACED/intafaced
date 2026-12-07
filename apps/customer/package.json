@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 3200",
+    "slice:quotes": "vite --config src/screens/trade/perps/quotes/quotes.harness.vite.config.mjs",
     "build": "node ../../tooling/scripts/tsc.mjs --noEmit && vite build",
     "typecheck": "node ../../tooling/scripts/tsc.mjs --noEmit",
     "build:image": "node ../../tooling/scripts/tsc.mjs --noEmit -p tsconfig.build.json && vite build",
@@ -26,6 +27,7 @@
     "@intafaced/ui": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
     "@intafaced/venue-hyperliquid": "workspace:*",
+    "@noble/post-quantum": "0.7.1",
     "@tanstack/react-virtual": "3.14.28",
     "jsqr": "1.4.0",
     "lucide-react": "1.82.0",
@@ -42,7 +44,7 @@
     "tailwindcss": "4.3.5",
     "typescript": "^7.0.2",
     "viem": "^2.58.8",
-    "vite": "8.3.8",
+    "vite": "8.4.0",
     "vitest": "^4.1.12"
   }
 }

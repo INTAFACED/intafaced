@@ -1,17 +1,12 @@
 // World: restart
 import { test, expect } from './journey.mjs';
+import { founderDoor } from './founder-door.mjs';
 import { EDGE, ORIGIN, restartWith } from './stack.mjs';
 
 /** Staff act through Academy's admin door with the stack's TEST founder A, the same door the ops desk uses (as J-academy-08). */
-let staffDoor;
+const staffDoor = founderDoor();
 async function staff(kind, procedure, input) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, token: await sessions.a.tradeOpsToken() };
-  })();
-  const { ctx, token } = await staffDoor;
+  const { ctx, token } = await staffDoor();
   const res = await ctx.edge[kind]('academy', procedure, input, token);
   return { status: res.status, body: JSON.parse(res.text) };
 }

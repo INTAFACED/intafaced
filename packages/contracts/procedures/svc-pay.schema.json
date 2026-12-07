@@ -41082,6 +41082,120 @@
         }
       ]
     },
+    "pay.merchantReceivingWallet.cancelPending": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "merchantReceivingWallet.cancelPending",
+      "access": {
+        "caller": "anyScope",
+        "scopes": ["pay:write", "pay:onboard"],
+        "module": "pay",
+        "check": "teamMember"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "wallet": {
+            "type": "object",
+            "properties": {
+              "set": {
+                "type": "boolean"
+              },
+              "family": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["evm"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "extendedPublicKey": {
+                "type": ["string", "null"]
+              },
+              "firstAddress": {
+                "type": ["string", "null"]
+              },
+              "savedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "pending": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "family": {
+                        "type": "string",
+                        "enum": ["evm"]
+                      },
+                      "extendedPublicKey": {
+                        "type": "string"
+                      },
+                      "firstAddress": {
+                        "type": "string"
+                      },
+                      "activatesAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": ["family", "extendedPublicKey", "firstAddress", "activatesAt"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["set", "family", "extendedPublicKey", "firstAddress", "savedAt", "version", "pending"],
+            "additionalProperties": false
+          },
+          "cancelled": {
+            "type": "boolean"
+          }
+        },
+        "required": ["wallet", "cancelled"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {}
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "pay.merchantReceivingWallet.get": {
       "service": "svc-pay",
       "module": "pay",
@@ -41140,9 +41254,38 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "family": {
+                    "type": "string",
+                    "enum": ["evm"]
+                  },
+                  "extendedPublicKey": {
+                    "type": "string"
+                  },
+                  "firstAddress": {
+                    "type": "string"
+                  },
+                  "activatesAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": ["family", "extendedPublicKey", "firstAddress", "activatesAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "required": ["set", "family", "extendedPublicKey", "firstAddress", "savedAt", "version"],
+        "required": ["set", "family", "extendedPublicKey", "firstAddress", "savedAt", "version", "pending"],
         "additionalProperties": false
       },
       "samples": [
@@ -41264,6 +41407,17 @@
           "extendedPublicKey": {
             "type": "string",
             "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
+          },
+          "stepUpApprovalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["requestId", "expectedVersion", "family", "extendedPublicKey"],
@@ -41312,9 +41466,38 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "pending": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "family": {
+                        "type": "string",
+                        "enum": ["evm"]
+                      },
+                      "extendedPublicKey": {
+                        "type": "string"
+                      },
+                      "firstAddress": {
+                        "type": "string"
+                      },
+                      "activatesAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": ["family", "extendedPublicKey", "firstAddress", "activatesAt"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
-            "required": ["set", "family", "extendedPublicKey", "firstAddress", "savedAt", "version"],
+            "required": ["set", "family", "extendedPublicKey", "firstAddress", "savedAt", "version", "pending"],
             "additionalProperties": false
           },
           "replayed": {
@@ -42699,6 +42882,10 @@
         "module": "pay"
       },
       "refusals": {
+        "pay.sandbox_looks_live": "FORBIDDEN",
+        "pay.identity_admission_conflict": "CONFLICT",
+        "pay.identity_admission_denied": "FORBIDDEN",
+        "pay.identity_admission_unavailable": "PRECONDITION_FAILED",
         "pay.rail_declined": "BAD_REQUEST"
       },
       "input": {
@@ -42996,7 +43183,11 @@
         "module": "pay"
       },
       "refusals": {
+        "pay.sandbox_looks_live": "FORBIDDEN",
         "pay.capture_exceeds_authorized": "CONFLICT",
+        "pay.identity_admission_conflict": "CONFLICT",
+        "pay.identity_admission_denied": "FORBIDDEN",
+        "pay.identity_admission_unavailable": "PRECONDITION_FAILED",
         "pay.payment_not_found": "NOT_FOUND",
         "pay.rail_failed": "BAD_REQUEST",
         "pay.submerchant_permission_denied": "FORBIDDEN"
@@ -43300,6 +43491,9 @@
         "module": "pay"
       },
       "refusals": {
+        "pay.identity_admission_conflict": "CONFLICT",
+        "pay.identity_admission_denied": "FORBIDDEN",
+        "pay.identity_admission_unavailable": "PRECONDITION_FAILED",
         "pay.merchant_inactive": "FORBIDDEN",
         "pay.merchant_not_found": "NOT_FOUND",
         "pay.sandbox_live_account_refused": "BAD_REQUEST",
@@ -43665,7 +43859,8 @@
         "module": "pay"
       },
       "refusals": {
-        "pay.payment_not_found": "NOT_FOUND"
+        "pay.payment_not_found": "NOT_FOUND",
+        "pay.sandbox_looks_live": "FORBIDDEN"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -44025,7 +44220,8 @@
       },
       "refusals": {
         "pay.payment_history_limit_unset": "PRECONDITION_FAILED",
-        "pay.payment_not_found": "NOT_FOUND"
+        "pay.payment_not_found": "NOT_FOUND",
+        "pay.sandbox_looks_live": "FORBIDDEN"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -44605,9 +44801,17 @@
         "module": "pay"
       },
       "refusals": {
+        "pay.sandbox_looks_live": "FORBIDDEN",
+        "pay.identity_admission_conflict": "CONFLICT",
+        "pay.identity_admission_denied": "FORBIDDEN",
+        "pay.identity_admission_unavailable": "PRECONDITION_FAILED",
+        "pay.invalid_refund_id": "BAD_REQUEST",
         "pay.invalid_transition": "CONFLICT",
         "pay.nothing_captured": "CONFLICT",
         "pay.refund_exceeds_captured": "CONFLICT",
+        "pay.refund_id_conflict": "CONFLICT",
+        "pay.refund_id_required": "BAD_REQUEST",
+        "pay.refund_id_spent": "CONFLICT",
         "pay.refund_in_flight": "CONFLICT",
         "pay.settlement_desynced": "CONFLICT",
         "pay.settlement_in_flight": "CONFLICT",
@@ -48033,7 +48237,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
           },
           "userId": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "parentMerchantId": {
             "anyOf": [
@@ -48052,15 +48256,29 @@
             "enum": ["gateway", "psp", "payfac"]
           },
           "status": {
-            "type": "string",
-            "enum": ["pending", "active", "suspended", "closed"]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["pending", "active", "suspended", "closed"]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kybStatus": {
-            "type": "string",
-            "enum": ["none", "pending", "approved", "rejected"]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["none", "pending", "approved", "rejected"]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "settlingParty": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "feeBps": {
             "anyOf": [
@@ -48139,7 +48357,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
           },
           "userId": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "parentMerchantId": {
             "anyOf": [
@@ -48158,15 +48376,29 @@
             "enum": ["gateway", "psp", "payfac"]
           },
           "status": {
-            "type": "string",
-            "enum": ["pending", "active", "suspended", "closed"]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["pending", "active", "suspended", "closed"]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kybStatus": {
-            "type": "string",
-            "enum": ["none", "pending", "approved", "rejected"]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["none", "pending", "approved", "rejected"]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "settlingParty": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "feeBps": {
             "anyOf": [
@@ -48248,7 +48480,7 @@
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
             },
             "userId": {
-              "type": "string"
+              "type": ["string", "null"]
             },
             "parentMerchantId": {
               "anyOf": [
@@ -48267,15 +48499,29 @@
               "enum": ["gateway", "psp", "payfac"]
             },
             "status": {
-              "type": "string",
-              "enum": ["pending", "active", "suspended", "closed"]
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": ["pending", "active", "suspended", "closed"]
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "kybStatus": {
-              "type": "string",
-              "enum": ["none", "pending", "approved", "rejected"]
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": ["none", "pending", "approved", "rejected"]
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "settlingParty": {
-              "type": "string"
+              "type": ["string", "null"]
             },
             "feeBps": {
               "anyOf": [
@@ -48367,7 +48613,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
           },
           "userId": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "parentMerchantId": {
             "anyOf": [
@@ -48386,15 +48632,29 @@
             "enum": ["gateway", "psp", "payfac"]
           },
           "status": {
-            "type": "string",
-            "enum": ["pending", "active", "suspended", "closed"]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["pending", "active", "suspended", "closed"]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kybStatus": {
-            "type": "string",
-            "enum": ["none", "pending", "approved", "rejected"]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["none", "pending", "approved", "rejected"]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "settlingParty": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "feeBps": {
             "anyOf": [
@@ -52698,11 +52958,11 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting"]
+                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting", "margin_use"]
                 },
                 "source": {
                   "type": "string",
-                  "enum": ["identity", "bank", "pay"]
+                  "enum": ["identity", "bank", "pay", "trade"]
                 },
                 "severity": {
                   "type": "string",

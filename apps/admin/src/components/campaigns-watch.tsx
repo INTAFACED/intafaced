@@ -76,8 +76,6 @@ function Budget({ budget, label }: { budget: BudgetSplit; label: string }) {
   );
 }
 
-// ── The overview ─────────────────────────────────────────────────────────────────────────────────────────────────
-
 const KPI_LABEL: [keyof WatchOverview['kpis'], string][] = [
   ['running', 'Campaigns that went live'],
   ['live', 'Live now'],
@@ -228,8 +226,6 @@ function OverviewScreen({ view, reload }: { view: WatchOverview; reload: () => P
     </>
   );
 }
-
-// ── One campaign ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 function Batches({ view, reload }: { view: WatchCampaign; reload: () => Promise<void> }) {
   const [reference, setReference] = useState('');

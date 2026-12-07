@@ -59,15 +59,13 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(calc(0% * var(--seg-dir, 1)));" class="pointer-events-none absolute inset-y-0.5 start-0.5 rounded-pill rtl:[--seg-dir:-1] transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
-</span>
-<button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
-<button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
+<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
+<button type="button" aria-pressed="true">Simple</button>
+<button type="button" aria-pressed="false">Pro</button>
 </div>
 </span>
 <button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
@@ -79,7 +77,7 @@
 </svg>
 </button>
 <div class="tb-account">
-<button type="button" class="tb-icon-button" aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+<button aria-label="Account menu" aria-haspopup="true" aria-expanded="false" type="button" class="lit-bare tb-icon-button" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-user" aria-hidden="true" focusable="false">
 <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2">
 </path>
@@ -91,8 +89,9 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
-<div lang="en" style="display: contents;">
+<p class="room-blocker" role="note" data-room-blocker="quant">Waits for: a later release: algo trading is not part of the first one</p>
+<div class="desk-room algo-room">
+<div lang="en" class="more-density">
 <div class="more-feature">
 <div data-testid="page" class="page">
 <header data-testid="page-heading" class="page-heading">
@@ -123,104 +122,99 @@
 <strong>Preview · sample data</strong>
 </p>
 <div class="more-columns">
-<section class="if-panel" data-live="false" aria-label="Files">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Files</h2>
-</header>
-<div class="if-panel__body">
+<section aria-label="Files" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Files</h2>
+</div>
 <ul role="tree" aria-label="Files">
 <li role="treeitem" aria-selected="true">TEST strategies/two-averages.js</li>
 <li role="treeitem" aria-selected="false">TEST strategies/breakout.js</li>
 <li role="treeitem" aria-selected="false">TEST lib/indicators.js</li>
 </ul>
-</div>
 </section>
-<section class="if-panel" data-live="false" aria-label="Editor">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Editor</h2>
-</header>
-<div class="if-panel__body">
+<section aria-label="Editor" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Editor</h2>
+</div>
 <ol class="preview-code" lang="zxx">
 <li data-line="1">
-<button type="button" class="preview-gutter" aria-label="Breakpoint on line 1" aria-pressed="false">
+<button aria-label="Breakpoint on line 1" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">1</span>
 </button>
 <code>// TEST sample strategy: two moving averages</code>
 </li>
 <li data-line="2">
-<button type="button" class="preview-gutter" aria-label="Breakpoint on line 2" aria-pressed="false">
+<button aria-label="Breakpoint on line 2" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">2</span>
 </button>
-<button type="button" class="preview-fold" aria-label="Fold block at line 2" aria-expanded="true">▾</button>
+<button aria-label="Fold block at line 2" aria-expanded="true" type="button" class="lit-bare preview-fold" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">▾</button>
 <code>export function onBar(bar) {</code>
 </li>
 <li data-line="3">
-<button type="button" class="preview-gutter" aria-label="Breakpoint on line 3" aria-pressed="false">
+<button aria-label="Breakpoint on line 3" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">3</span>
 </button>
 <code>  const fast = sma(bar.closes, 10);</code>
 </li>
 <li data-line="4">
-<button type="button" class="preview-gutter" aria-label="Breakpoint on line 4" aria-pressed="false">
+<button aria-label="Breakpoint on line 4" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">4</span>
 </button>
 <code>  const slow = sma(bar.closes, 30);</code>
 </li>
 <li data-line="5">
-<button type="button" class="preview-gutter" aria-label="Breakpoint on line 5" aria-pressed="false">
+<button aria-label="Breakpoint on line 5" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">5</span>
 </button>
-<button type="button" class="preview-fold" aria-label="Fold block at line 5" aria-expanded="true">▾</button>
+<button aria-label="Fold block at line 5" aria-expanded="true" type="button" class="lit-bare preview-fold" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">▾</button>
 <code>  if (fast &gt; slow) {</code>
 </li>
 <li data-line="6">
-<button type="button" class="preview-gutter" aria-label="Breakpoint on line 6" aria-pressed="false">
+<button aria-label="Breakpoint on line 6" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">6</span>
 </button>
 <code>    oms.buy("BTC/USDT", 0.01);</code>
 </li>
 <li data-line="7">
-<button type="button" class="preview-gutter" aria-label="Breakpoint on line 7" aria-pressed="false">
+<button aria-label="Breakpoint on line 7" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">7</span>
 </button>
 <code>  }</code>
 </li>
 <li data-line="8">
-<button type="button" class="preview-gutter" aria-label="Breakpoint on line 8" aria-pressed="false">
+<button aria-label="Breakpoint on line 8" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">8</span>
 </button>
-<button type="button" class="preview-fold" aria-label="Fold block at line 8" aria-expanded="true">▾</button>
+<button aria-label="Fold block at line 8" aria-expanded="true" type="button" class="lit-bare preview-fold" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">▾</button>
 <code>  if (fast &lt; slow) {</code>
 </li>
 <li data-line="9">
-<button type="button" class="preview-gutter" aria-label="Breakpoint on line 9" aria-pressed="false">
+<button aria-label="Breakpoint on line 9" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">9</span>
 </button>
 <code>    oms.sell("BTC/USDT", 0.01);</code>
 </li>
 <li data-line="10">
-<button type="button" class="preview-gutter" aria-label="Breakpoint on line 10" aria-pressed="false">
+<button aria-label="Breakpoint on line 10" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">10</span>
 </button>
 <code>  }</code>
 </li>
 <li data-line="11">
-<button type="button" class="preview-gutter" aria-label="Breakpoint on line 11" aria-pressed="false">
+<button aria-label="Breakpoint on line 11" aria-pressed="false" type="button" class="lit-bare preview-gutter" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">
 <span aria-hidden="true">11</span>
 </button>
 <code>}</code>
 </li>
 </ol>
-</div>
 </section>
 </div>
 <div class="more-columns">
-<section class="if-panel" data-live="false" aria-label="Compile">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Compile</h2>
-</header>
-<div class="if-panel__body">
-<button type="button" class="button button--primary ">Compile</button>
+<section aria-label="Compile" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Compile</h2>
+</div>
+<button type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Compile</button>
 <div data-testid="preview-engine" data-blurred="true" aria-label="Compile: sample data, not a result" class="preview-engine" style="filter: blur(0.125rem);">
 <p class="lt-muted">Sample build log (TEST), not a result of this code</p>
 <ul>
@@ -229,14 +223,12 @@
 </ul>
 </div>
 <a class="lt-link" href="/quant">Open the working sandbox</a>
-</div>
 </section>
-<section class="if-panel" data-live="false" aria-label="Debugger">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Debugger</h2>
-</header>
-<div class="if-panel__body">
-<button type="button" class="button button--secondary ">Debug</button>
+<section aria-label="Debugger" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Debugger</h2>
+</div>
+<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Debug</button>
 <div data-testid="preview-engine" data-blurred="true" aria-label="Debugger: sample data, not a result" class="preview-engine" style="filter: blur(0.125rem);">
 <p class="lt-muted">Sample variables (TEST)</p>
 <ul lang="zxx">
@@ -244,20 +236,17 @@
 <li>TEST slow = 99.8</li>
 </ul>
 </div>
-</div>
 </section>
-<section class="if-panel" data-live="false" aria-label="Profiler">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Profiler</h2>
-</header>
-<div class="if-panel__body">
+<section aria-label="Profiler" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Profiler</h2>
+</div>
 <div data-testid="preview-engine" data-blurred="true" aria-label="Profiler: sample data, not a result" class="preview-engine" style="filter: blur(0.125rem);">
 <p class="lt-muted">Sample timings (TEST)</p>
 <ul lang="zxx">
 <li>TEST onBar 0.12 ms</li>
 <li>TEST sma 0.04 ms</li>
 </ul>
-</div>
 </div>
 </section>
 </div>
@@ -312,5 +301,7 @@
 </rect>
 </svg>More</a>
 </nav>
+</div>
+<div class="lit-toasts" role="status" aria-live="polite" data-slot="toast-region">
 </div>
 </div>

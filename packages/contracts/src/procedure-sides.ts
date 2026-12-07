@@ -28,7 +28,7 @@ export function sampleDisagreements(records: readonly ProcedureRecord[], committ
     const file: { procedures: Record<string, ExportedRecord> } = JSON.parse(text);
     Object.assign(exported, file.procedures);
   }
-  const ajv = new Ajv2020({ strict: false, allErrors: true });
+  const ajv = new Ajv2020({ strict: false });
   // ajv-formats is CommonJS: its default import is the module, whose `default` is the plugin.
   ajvFormats.default(ajv);
   const out: string[] = [];

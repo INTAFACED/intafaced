@@ -319,18 +319,24 @@ function KycRow({ row, tools }: { row: KycQueueRow; tools: OperatorQueuesViewPro
       </td>
       <td className="adm-num">{age}s</td>
       <td>
-        <Chip tone="warn">pending</Chip>
+        <Chip tone={row.screeningHeld ? 'danger' : 'warn'}>{row.screeningHeld ? 'held · screening match' : 'pending'}</Chip>
       </td>
       <td>
         <div className="adm-inline">
           <button
             type="button"
             className="adm-btn adm-btn--compact"
-            disabled={tools.pending || !approvalAvailable}
+            disabled={tools.pending || !approvalAvailable || row.screeningHeld}
             onClick={() => tools.onOpenTool('identity.kyc.approve', { recordId: row.id }, context)}
-            title={approvalAvailable ? 'Open a version-labelled approval review' : 'Approval procedure is not wired'}
+            title={
+              row.screeningHeld
+                ? 'Held on a sanctions match; resolve the screening hold before approving'
+                : approvalAvailable
+                  ? 'Open a version-labelled approval review'
+                  : 'Approval procedure is not wired'
+            }
           >
-            {approvalAvailable ? 'Review approval' : 'Approval unavailable'}
+            {row.screeningHeld ? 'Held on match' : approvalAvailable ? 'Review approval' : 'Approval unavailable'}
           </button>
           <button
             type="button"

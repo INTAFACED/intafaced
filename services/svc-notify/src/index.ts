@@ -28,6 +28,7 @@ import { releaseDueHolds } from './preferences/release.js';
 import { NoticeBoard } from './notices/board.js';
 import { PostgresNoticeStore } from './notices/board.pg.js';
 import { SqlStatusPageBook } from './status-page/book.js';
+import { SqlSecurityCheckBook } from './security-page/book.js';
 import { statusBadge, statusBadgeCacheControl, statusBadgeSvg } from './status-page/badge.js';
 import { readStatusPage } from './status-page/router.js';
 import { registerPublicReadApi } from './public-api.js';
@@ -59,7 +60,7 @@ import { createNotifyRouter, type NotifyRouter } from './router.js';
 import { subscribeNotificationEvents } from './events.js';
 import { SqlReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
 import { ALERT_SWEEP_INTERVAL_MS, AlertService, type AlertSweepReport } from './alerts/service.js';
-import { runAlertSweepPass } from './alerts/sweep-driver.js';
+import { runAlertSweepPass, serialSweep } from './alerts/sweep-driver.js';
 import { AlertOpsReader } from './alerts/ops-health.js';
 import { AlertOwnerValues, parseAccountPlans } from './alerts/owner-values.js';
 import { PostgresAlertStore } from './alerts/store.js';
@@ -508,6 +509,7 @@ export const appRouter = createNotifyRouter(
   watchRules,
   { store: reconAlertFeed, attached: () => reconAlertFeedAttached },
   telegramDesk,
+  { book: new SqlSecurityCheckBook(sql), on: env.NOTIFY_SECURITY_PAGE_ON },
 );
 export type AppRouter = typeof appRouter;
 
@@ -712,10 +714,11 @@ const alertSweepRecorder = {
 
 // Boot pass — an interval-only driver made `/ready` read "never ran" and left
 // watches blind until the first tick.
-void runAlertSweepPass(alerts, alertSweepRecorder, watchRules);
+const alertSweepOnce = serialSweep(() => runAlertSweepPass(alerts, alertSweepRecorder, watchRules));
+void alertSweepOnce();
 
 const alertSweep = setInterval(() => {
-  void runAlertSweepPass(alerts, alertSweepRecorder, watchRules);
+  void alertSweepOnce();
 }, ALERT_SWEEP_INTERVAL_MS);
 alertSweep.unref();
 

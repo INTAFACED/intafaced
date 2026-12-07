@@ -117,7 +117,7 @@ describe('owner pre-trade limits never block reducing risk (#4725, PG-hard)', ()
       marketSlippageCapBps: 150,
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
     });
-    positions = new LayeredPositionService(sql, ledger, {
+    positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

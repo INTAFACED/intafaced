@@ -38,7 +38,7 @@ import { ShortReference } from '../../shared/ShortReference';
 import { IDENTITY_AFFILIATES_CREATE_SHARE, IDENTITY_AFFILIATES_REVOKE_SHARE } from '@intafaced/contracts/identity-affiliates-procedures';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { useMounted, useEventListener, useWhenSet } from '../../shared/outside';
-import { useAbortOnLeave } from '../../shared/abort-on-leave';
+import { useLifetime } from '../../shared/lifetime';
 
 type Intent = {
   owner: string;
@@ -107,7 +107,7 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
     setProblem(null);
     setStored({ owner: userId, value: userId ? readShares(userId) : empty });
   }
-  useAbortOnLeave(abort, userId);
+  useLifetime(() => abort.current?.abort(), userId);
   useEventListener(window, 'popstate', () => {
     const path = location.pathname + location.search;
     if (path === routeContext.current.path) return;

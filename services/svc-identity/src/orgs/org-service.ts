@@ -10,8 +10,20 @@
  * No balance. No ledger. Does not place an order. No approval-workflow UI.
  */
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
+
+const OrgIdRow = z.object({ org_id: z.string() });
+const UserIdRow = z.object({ user_id: z.string() });
+const InviteRow = z.object({ role: z.string(), invited_by: z.string(), second_approver_id: z.string().nullable() });
+const InviteSummaryRow = z.object({
+  org_id: z.string(),
+  org_name: z.string(),
+  role: z.string(),
+  invited_by: z.string(),
+  created_at: z.date(),
+});
 
 export const ORG_ROLES = ['admin', 'trader', 'auditor', 'risk-manager'] as const;
 export type OrgRole = (typeof ORG_ROLES)[number];
@@ -26,6 +38,21 @@ export type OrgMemberView = {
   readonly orgId: string;
   readonly userId: string;
   readonly role: OrgRole;
+};
+
+export type OrgMemberInviteView = {
+  readonly orgId: string;
+  readonly userId: string;
+  readonly role: OrgRole;
+  readonly status: 'pending';
+};
+
+export type OrgInviteSummary = {
+  readonly orgId: string;
+  readonly orgName: string;
+  readonly role: OrgRole;
+  readonly invitedBy: string;
+  readonly createdAt: string;
 };
 
 export type OrgActorView = {
@@ -63,6 +90,8 @@ export class OrgError extends Error {
       | 'org.place_denied'
       | 'org.risk_denied'
       | 'org.already_member'
+      | 'org.invite_pending'
+      | 'org.invite_not_found'
       | 'org.second_approver_required'
       | 'org.self_approval'
       | 'org.second_approver_not_admin'
@@ -144,11 +173,11 @@ function requireName(value: string | null | undefined): string {
  * Missing / self / non-admin second approver refuses — never single-admin-promote.
  */
 async function requireDistinctAdminApprover(
-  sql: Sql,
+  sql: Queryable,
   org: string,
   actor: string,
   secondApproverId: string | null | undefined,
-): Promise<void> {
+): Promise<string> {
   if (secondApproverId === null || secondApproverId === undefined) {
     throw new OrgError('Second distinct admin approver is required to grant admin', 'org.second_approver_required');
   }
@@ -168,6 +197,7 @@ async function requireDistinctAdminApprover(
   if (requireOrgRole(seat[0].role) !== 'admin') {
     throw new OrgError('Second approver must be an admin of this organization', 'org.second_approver_not_admin');
   }
+  return approver;
 }
 
 type OrgRow = { id: string; name: string; created_by: string };
@@ -175,29 +205,35 @@ type OrgRow = { id: string; name: string; created_by: string };
 export async function createOrg(sql: Sql, actorUserId: string | null | undefined, name: string | null | undefined): Promise<OrgView> {
   const actor = requireActorId(actorUserId);
   const orgName = requireName(name);
-  const users = await sql<Array<{ id: string }>>`
-    SELECT id FROM users WHERE id = ${actor} LIMIT 1
-  `;
-  if (!users[0]) {
-    throw new OrgError('User not found', 'org.actor_not_found');
-  }
-  const id = randomUUID();
-  const rows = await sql<OrgRow[]>`
-    INSERT INTO organizations (id, name, created_by)
-    VALUES (${id}, ${orgName}, ${actor})
-    RETURNING id, name, created_by
-  `;
-  const row = rows[0];
-  if (!row) {
-    throw new OrgError('User not found', 'org.actor_not_found');
-  }
-  await sql`
-    INSERT INTO organization_members (org_id, user_id, role)
-    VALUES (${row.id}, ${actor}, ${'admin'})
-  `;
-  return { id: row.id, name: row.name, createdBy: row.created_by };
+  return transaction(sql, async (tx) => {
+    const users = await tx<Array<{ id: string }>>`
+      SELECT id FROM users WHERE id = ${actor} LIMIT 1
+    `;
+    if (!users[0]) {
+      throw new OrgError('User not found', 'org.actor_not_found');
+    }
+    const id = randomUUID();
+    const rows = await tx<OrgRow[]>`
+      INSERT INTO organizations (id, name, created_by)
+      VALUES (${id}, ${orgName}, ${actor})
+      RETURNING id, name, created_by
+    `;
+    const row = rows[0];
+    if (!row) {
+      throw new OrgError('User not found', 'org.actor_not_found');
+    }
+    await tx`
+      INSERT INTO organization_members (org_id, user_id, role)
+      VALUES (${row.id}, ${actor}, ${'admin'})
+    `;
+    return { id: row.id, name: row.name, createdBy: row.created_by };
+  });
 }
 
+/**
+ * Offer a seat in an organization. The person is never seated without accepting; active membership takes effect only
+ * when the invited user calls `acceptOrgInvite`.
+ */
 export async function addOrgMember(
   sql: Sql,
   actorUserId: string | null | undefined,
@@ -205,7 +241,7 @@ export async function addOrgMember(
   memberId: string | null | undefined,
   role: string | null | undefined,
   secondApproverId?: string | null,
-): Promise<OrgMemberView> {
+): Promise<OrgMemberInviteView> {
   const actor = requireActorId(actorUserId);
   const org = requireOrgId(orgId);
   const member = requireMemberId(memberId);
@@ -216,8 +252,9 @@ export async function addOrgMember(
     throw new OrgError('Only an admin can add a member', 'org.not_admin');
   }
 
+  let approver: string | null = null;
   if (grant === 'admin') {
-    await requireDistinctAdminApprover(sql, org, actor, secondApproverId);
+    approver = await requireDistinctAdminApprover(sql, org, actor, secondApproverId);
   }
 
   const users = await sql<Array<{ id: string }>>`
@@ -234,11 +271,123 @@ export async function addOrgMember(
     throw new OrgError('Already a member', 'org.already_member');
   }
 
-  await sql`
-    INSERT INTO organization_members (org_id, user_id, role)
-    VALUES (${org}, ${member}, ${grant})
-  `;
-  return { orgId: org, userId: member, role: grant };
+  const inserted = OrgIdRow.array().parse(
+    await sql`
+      INSERT INTO organization_member_invites (org_id, user_id, role, invited_by, second_approver_id)
+      VALUES (${org}, ${member}, ${grant}, ${actor}, ${approver})
+      ON CONFLICT (org_id, user_id) DO NOTHING
+      RETURNING org_id
+    `,
+  );
+  if (!inserted[0]) {
+    throw new OrgError('Invitation already pending', 'org.invite_pending');
+  }
+  return { orgId: org, userId: member, role: grant, status: 'pending' };
+}
+
+/**
+ * Accept a pending organization seat invitation offered to the caller.
+ * Only the invited person may accept; the seat moves into `organization_members` atomically.
+ */
+export async function acceptOrgInvite(
+  sql: Sql,
+  actorUserId: string | null | undefined,
+  orgId: string | null | undefined,
+): Promise<OrgMemberView> {
+  const actor = requireActorId(actorUserId);
+  const org = requireOrgId(orgId);
+  return transaction(sql, async (tx) => {
+    const invites = InviteRow.array().parse(
+      await tx`
+        SELECT role, invited_by, second_approver_id
+        FROM organization_member_invites
+        WHERE org_id = ${org} AND user_id = ${actor}
+        FOR UPDATE
+      `,
+    );
+    const invite = invites[0];
+    if (!invite) {
+      throw new OrgError('Invitation not found', 'org.invite_not_found');
+    }
+    const grant = requireOrgRole(invite.role);
+    if (grant === 'admin') {
+      const inviter = requireActorId(invite.invited_by);
+      const admins = await lockOrgAdmins(tx, org);
+      if (!admins.some((id) => canonicalId(id) === inviter)) {
+        throw new OrgError('Inviting admin must still be an admin to grant admin', 'org.not_admin');
+      }
+      await requireDistinctAdminApprover(tx, org, inviter, invite.second_approver_id);
+    }
+    const existing = UserIdRow.array().parse(
+      await tx`
+        SELECT user_id FROM organization_members WHERE org_id = ${org} AND user_id = ${actor} LIMIT 1
+      `,
+    );
+    if (existing[0]) {
+      throw new OrgError('Already a member', 'org.already_member');
+    }
+    await tx`
+      INSERT INTO organization_members (org_id, user_id, role)
+      VALUES (${org}, ${actor}, ${grant})
+    `;
+    await tx`
+      DELETE FROM organization_member_invites WHERE org_id = ${org} AND user_id = ${actor}
+    `;
+    return { orgId: org, userId: actor, role: grant };
+  });
+}
+
+/**
+ * Decline the caller's own pending invitation, or (for an org admin) cancel another user's pending invitation.
+ */
+export async function declineOrgInvite(
+  sql: Sql,
+  actorUserId: string | null | undefined,
+  input: { orgId: string | null | undefined; memberId?: string | null },
+): Promise<{ orgId: string; userId: string; declined: true }> {
+  const actor = requireActorId(actorUserId);
+  const org = requireOrgId(input.orgId);
+  const target = input.memberId === undefined || input.memberId === null ? actor : requireMemberId(input.memberId);
+  if (target !== actor) {
+    const seat = await assertOrgActor(sql, actor, org);
+    if (seat.role !== 'admin') {
+      throw new OrgError('Only an admin can cancel another user’s invitation', 'org.not_admin');
+    }
+  }
+  const deleted = UserIdRow.array().parse(
+    await sql`
+      DELETE FROM organization_member_invites
+      WHERE org_id = ${org} AND user_id = ${target}
+      RETURNING user_id
+    `,
+  );
+  if (!deleted[0]) {
+    throw new OrgError('Invitation not found', 'org.invite_not_found');
+  }
+  return { orgId: org, userId: target, declined: true };
+}
+
+/** Pending organization seat invitations offered to the caller. */
+export async function listOrgInvites(sql: Sql, actorUserId: string | null | undefined): Promise<{ invites: OrgInviteSummary[] }> {
+  const actor = requireActorId(actorUserId);
+  const rows = InviteSummaryRow.array().parse(
+    await sql`
+      SELECT i.org_id, o.name AS org_name, i.role, i.invited_by, i.created_at
+      FROM organization_member_invites i
+      JOIN organizations o ON o.id = i.org_id
+      WHERE i.user_id = ${actor}
+      ORDER BY i.created_at, i.org_id
+    `,
+  );
+  return {
+    invites: rows.map((r) => ({
+      orgId: r.org_id,
+      orgName: r.org_name,
+      role: requireOrgRole(r.role),
+      invitedBy: r.invited_by,
+      createdAt: r.created_at.toISOString(),
+    })),
+  };
 }
 
 /**

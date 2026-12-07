@@ -771,6 +771,39 @@ describe('desk acceptance (shared test postgres)', () => {
     });
     const rest = await listOptionsCatalogue(sql, read, { limit: 1, cursor: page.nextCursor ?? '' }, 'USDT');
     expect(rest.rows.map((row) => row.symbol)).toEqual(['BTC-P-90']);
+    // TEST figures reach paper contracts only, and say TEST; with the values off the same contract is blank.
+    await sql`UPDATE trade.markets SET paper = true WHERE symbol = 'BTC-C-100'`;
+    const figures = {
+      bid: '4',
+      ask: '5',
+      iv: '0.5',
+      openInterest: '7',
+      volume: '3',
+      chanceOfProfit: { buy: '0.4', sell: '0.6' },
+      delta: '0.5398',
+    };
+    const testQuotes = new Map([
+      ['BTC-C-100', figures],
+      ['BTC-P-90', figures],
+    ]);
+    const tested = await listOptionsCatalogue(sql, read, { limit: 10 }, '', testQuotes);
+    expect(tested.reason).toBe(OPTIONS_SETTLEMENT_LAW_UNSET);
+    expect(tested.rows).toEqual([expect.objectContaining({ symbol: 'BTC-C-100', ...figures, test: true })]);
+    const all = await listOptionsCatalogue(sql, read, { limit: 10 }, 'USDT', testQuotes);
+    expect(all.rows.map((row) => [row.symbol, row.ask, row.test])).toEqual([
+      ['BTC-C-100', '5', true],
+      ['BTC-P-90', null, false],
+    ]);
+    const off = await listOptionsCatalogue(sql, read, { limit: 1 }, 'USDT');
+    expect(off.rows[0]).toMatchObject({
+      symbol: 'BTC-C-100',
+      bid: null,
+      ask: null,
+      iv: null,
+      chanceOfProfit: null,
+      delta: null,
+      test: false,
+    });
     expect(optionsPositions(read, { settlementAssetLaw: '', settlementFixing: 'stamp' }).code).toBe(OPTIONS_SETTLEMENT_LAW_UNSET);
     expect(trade.optionsExercises(read, false)).toMatchObject({ refused: true, code: OPTIONS_SETTLEMENT_LAW_UNSET, jobsEnabled: false });
     expect(trade.optionsMarginPreview(read).code).toBe(OPTIONS_SETTLEMENT_LAW_UNSET);

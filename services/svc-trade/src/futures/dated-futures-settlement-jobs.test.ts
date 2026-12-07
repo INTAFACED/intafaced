@@ -18,6 +18,7 @@ import {
 import { DATED_FUTURES_SETTLEMENT_PRICE_UNSET, datedSettlementIdFor } from './dated-futures-settlement.js';
 import { startFuturesJobs } from './futures-jobs.js';
 import { tradeEnvWith } from './testing/doors.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
@@ -102,7 +103,7 @@ describe('H6 JobHost invokes settlement mill', () => {
     const millCalls = { n: 0 };
     const handle = startFuturesJobs({
       sql: mockSql(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       matching: { depth: async () => ({ bids: [], asks: [], sequence: 0 }) } as never,
       bus: null,
       now: () => AFTER,
@@ -163,7 +164,7 @@ describe('H6 JobHost invokes settlement mill', () => {
     let sawMarket = false;
     const handle = startFuturesJobs({
       sql: mockSql(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       matching: { depth: async () => ({ bids: [], asks: [], sequence: 0 }) } as never,
       bus: null,
       now: () => AFTER,
@@ -209,7 +210,7 @@ describe('H6 JobHost invokes settlement mill', () => {
     const clock = captureIntervals();
     const handle = startFuturesJobs({
       sql: mockSql(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       matching: { depth: async () => ({ bids: [], asks: [], sequence: 0 }) } as never,
       bus: null,
       now: () => AFTER,

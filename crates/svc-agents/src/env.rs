@@ -288,6 +288,7 @@ impl Out<'_, '_> {
 /// `loadEnv(schema, source)`.
 pub fn load(source: &BTreeMap<String, String>) -> Result<AgentsEnv, EnvError> {
     service_kit::posture::assert_production_posture(source)?;
+    service_kit::posture::assert_no_local_test_fixtures(source)?;
     let mut f = Fields::new(source);
     // svc-agents' own SERVICE_NAME replaces the base one in its place: any string, default svc-agents.
     let base = service_kit::env::base(&mut f, ServiceName::Own("svc-agents"));
@@ -453,6 +454,11 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AgentsEnv, EnvError> {
     o.blank_string("AGENTS_LOG_READ_REASONS", false, None);
     o.blank_int("AGENTS_OPS_ACTIONS_LIMIT", 1, 500);
     o.blank_int("AGENTS_REGISTRY_LIST_LIMIT", 1, 500);
+    o.blank_pattern(
+        "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS",
+        "/^\\d{1,12}(\\.\\d{1,6})?$/",
+        "a non-negative number of seconds, such as 300",
+    );
     o.blank_int("AGENTS_BACKGROUND_TEST_STEPS", 1, 10_000);
     o.blank_int("AGENTS_BACKGROUND_STEP_MS", 200, 600_000);
     o.blank_int("AGENTS_SCHEDULE_MIN_INTERVAL_MINUTES", 1, 525_600);
@@ -476,4 +482,101 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AgentsEnv, EnvError> {
         json,
         raw: source.clone(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a test")]
+    use super::*;
+    use service_kit::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE;
+
+    fn base_env() -> BTreeMap<String, String> {
+        [
+            ("APP_ENV", "test"),
+            ("NODE_ENV", "test"),
+            ("SERVICE_NAME", "svc-agents"),
+            (
+                "DATABASE_URL",
+                "postgres://svc_agents:pw@localhost:5432/intafaced",
+            ),
+            ("DATABASE_POOL_MAX", "10"),
+            ("REDIS_URL", "redis://localhost:6379"),
+            ("NATS_URL", "nats://localhost:4222"),
+            ("LEDGER_URL", "http://svc-ledger:4001"),
+            (
+                "EDGE_PRINCIPAL_SECRET",
+                "edge-secret-at-least-32-characters-long",
+            ),
+            (
+                "INTERNAL_SERVICE_SECRET",
+                "internal-secret-at-least-32-characters",
+            ),
+            ("AGENTS_FEE_ASSET_ID", "IFC"),
+            ("AGENTS_USAGE_WINDOW_MINUTES", "60"),
+            ("AGENTS_METERING_ENABLED", "false"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect()
+    }
+
+    #[test]
+    fn spend_hold_max_age_is_blank_as_absent_and_validates_non_negative_seconds() {
+        let env = load(&base_env()).unwrap();
+        assert_eq!(env.str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"), None);
+
+        let mut blank = base_env();
+        blank.insert(
+            "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS".to_owned(),
+            "   ".to_owned(),
+        );
+        assert_eq!(
+            load(&blank)
+                .unwrap()
+                .str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"),
+            None
+        );
+
+        for good in ["0", "300", "3600", "0.5", " 60 "] {
+            let mut m = base_env();
+            m.insert(
+                "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS".to_owned(),
+                good.to_owned(),
+            );
+            assert_eq!(
+                load(&m).unwrap().str("AGENTS_SPEND_HOLD_MAX_AGE_SECONDS"),
+                Some(good.trim())
+            );
+        }
+
+        for bad in ["-1", "nope", "1.2.3", ".5", "5."] {
+            let mut m = base_env();
+            m.insert(
+                "AGENTS_SPEND_HOLD_MAX_AGE_SECONDS".to_owned(),
+                bad.to_owned(),
+            );
+            assert!(
+                load(&m).is_err(),
+                "expected AGENTS_SPEND_HOLD_MAX_AGE_SECONDS={bad:?} to refuse"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
+        for app_env in [Some("staging"), Some("prod"), None, Some("")] {
+            for stand_in in [
+                ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+            ] {
+                let mut m = BTreeMap::new();
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                m.insert(stand_in.0.to_owned(), stand_in.1.to_owned());
+                let err = load(&m).unwrap_err();
+                assert!(err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE));
+            }
+        }
+    }
 }

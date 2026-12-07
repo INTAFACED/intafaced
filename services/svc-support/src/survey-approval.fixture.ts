@@ -54,12 +54,24 @@ export function founderApproves(approverId = FOUNDER): ActionApprovalConsumer {
   return { consume: async (input) => approval(input, 'requester', approverId) };
 }
 
-/** Adds approval ids to every `configureSurvey` call, for door tests about something else. */
+const APPROVAL_PROCEDURES = new Set<string | symbol>([
+  'configureSurvey',
+  'setContactChannels',
+  'setAttachmentSettings',
+  'setHelpCentre',
+  'setHelpCentreTranslation',
+  'defineRequestField',
+  'defineRequestForm',
+  'responseTargetsSave',
+  'macroSave',
+]);
+
+/** Adds approval ids to every desk settings call, for door tests about something else. */
 export function withApprovalIds<T extends object>(caller: T): T {
   return new Proxy(caller, {
     get(target, prop, recv) {
       const v = Reflect.get(target, prop, recv);
-      if (prop !== 'configureSurvey' || typeof v !== 'function') return v;
+      if (!APPROVAL_PROCEDURES.has(prop) || typeof v !== 'function') return v;
       return (input: object) => (v as (i: object) => unknown).call(target, { approvalId: 'apr-door', operationId: 'op-door', ...input });
     },
   });

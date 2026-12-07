@@ -14,7 +14,7 @@ import { trace, SpanStatusCode, type Span } from '@opentelemetry/api';
  * here carries `intafaced.stage`, so the p95 of each stage is a dashboard panel
  * and a regression in the engine call is visible before it is a missed target.
  *
- * ── The rule that matters more than any of that ─────────────────────────────
+ * ── The rule that matters more than any of that
  * **No profile content ever reaches a span.** Not an axis, not a guardrail, not
  * a curriculum path, and above all not a session response or birth data. A span
  * attribute is exported to a collector, retained, and searchable — which makes
@@ -93,19 +93,6 @@ export async function withBlueprintSpan<T>(name: string, attributes: BlueprintSp
         // upstream alarm, `blueprint.crew_full` is a user hitting a rule.
         span.setAttribute('intafaced.error_code', (err as { code?: string }).code ?? err.name);
       }
-      throw err;
-    } finally {
-      span.end();
-    }
-  });
-}
-
-export async function withSpan<T>(name: string, fn: () => Promise<T>): Promise<T> {
-  return tracer.startActiveSpan(name, async (span) => {
-    try {
-      return await fn();
-    } catch (err) {
-      span.setStatus({ code: SpanStatusCode.ERROR });
       throw err;
     } finally {
       span.end();

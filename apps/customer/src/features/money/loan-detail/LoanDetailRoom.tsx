@@ -7,7 +7,7 @@ import { Button, Field, Select } from '@intafaced/ui/lit';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../session';
 import type { ApiResult } from '../../../shared/api';
-import { decodeBase64, saveFile, shortFingerprint } from '../../../screens/money/statement-model';
+import { decodeBase64, saveFile, shortFingerprint } from '../screen/statement-model';
 import { amount, bps, date, useBankRecord } from '../components';
 import { type LoanInterestRows, type LoanLedgerCheck, type LoanProjection, type PayoffQuote } from '../contracts';
 import { BankSettingsRoom } from '../bank-settings/BankSettingsRoom';

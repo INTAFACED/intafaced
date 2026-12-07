@@ -4,7 +4,7 @@ import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { closeAccountCopy as copy } from './close-account-copy';
 import { BLOCKER_KEYS, CLOSE_REFUSAL_KEYS, closeStepUp, daysLeft, isSixDigits, type ClosureView } from './close-account';

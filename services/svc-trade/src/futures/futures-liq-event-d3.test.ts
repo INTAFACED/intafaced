@@ -66,7 +66,6 @@ describe('liquidation positionUpdated does not invent D3', () => {
       const stores = await import('./tick-stores.js');
       // Only the closer is handed a bus (every other export takes the pool alone), so its two doors are every publish.
       expect(Object.keys(stores).sort()).toEqual([
-        'sqlDatedSettlementCloser',
         'sqlFundingMarginApplier',
         'sqlFundingPeriodStore',
         'sqlLiquidationAttemptStore',

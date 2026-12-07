@@ -1,4 +1,4 @@
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { MemoryLedger } from '@intafaced/ledger-client';
 import { createHttpRecipePoster, recipePosterOver, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
@@ -13,8 +13,8 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
  */
 export type CampaignsLedger = RecipePoster;
 
-/** The same door in process, over any ledger (the in-memory one in tests): it books what the door books. */
-export function campaignsLedgerOver(ledger: Pick<LedgerClient, 'post'>): CampaignsLedger {
+/** The same door in process, over any in-memory ledger (in tests): it books what the door books. */
+export function campaignsLedgerOver(ledger: Pick<MemoryLedger, 'post'>): CampaignsLedger {
   return recipePosterOver(ledger);
 }
 

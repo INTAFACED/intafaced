@@ -11,16 +11,15 @@ import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
 import type { StepUpBegin } from '../../account';
 import { useWallet } from '../wallet/WalletProvider';
-import { APP_CHAIN_ID, type ChainGuard, type TypedDataDocument } from '../wallet/eip1193';
-import { networkLabel } from '../blockers';
+import { APP_CHAIN_ID, type TypedDataDocument } from '../wallet/eip1193';
 import { transferCalldata } from '../wallet/transfer';
+import { codeOf, connectWallet, venueRefusal, type Failed } from './connect-wallet';
 import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
 import {
   canonicalAmount,
   createVenueAccountApi,
   doorAtPress,
   plainDecimal,
-  scaledDecimal,
   toTokenUnits,
   venueWithdrawalKey,
   withdrawalAfter,
@@ -30,8 +29,10 @@ import {
   type VenueStatus,
   type VenueWithdrawal,
 } from './venue-account-api';
-import { venueWalletCopy, type VenueWalletCopyKey } from './venue-wallet-copy';
+import { venueWalletCopy } from './venue-wallet-copy';
+import { NetworkSwitch } from './NetworkSwitch';
 import { ProfitLock, type ProfitLockSign } from './ProfitLock';
+import { venueApi } from '../../trade';
 import { sleep as pause } from '@intafaced/contracts/sleep';
 import { localeDateTime } from '@intafaced/i18n/display';
 
@@ -56,71 +57,11 @@ import { localeDateTime } from '@intafaced/i18n/display';
  * Withdraw; one whose code can't be read is treated the same, never as a plain wallet.
  */
 
-/** The venue asset this room moves. TEST USDC: the stack's TEST USD token, credited by the TEST venue as USDC. */
-const ASSET = 'USDC';
 /** How long the room waits for the venue to credit a deposit, or settle a withdrawal, before it says so. */
 const FOLLOW_MS = 120_000;
 const FOLLOW_EVERY_MS = 1_500;
 
 type T = ReturnType<typeof venueWalletCopy.useCopy>['t'];
-type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-
-/** The service's code: the code that leads the message (`protocol.x: …`), or the error's own code. */
-function codeOf(failure: Failed): string | undefined {
-  return failure.code ?? /^([a-z_]+\.[a-z_.]+):/.exec(failure.message ?? '')?.[1];
-}
-
-/** A refusal in the room's own words. The region's reason is the owner's text on the per-country switch. */
-export function venueRefusal(failure: Failed, t: T): Refusal {
-  const code = codeOf(failure);
-  const reference = code ?? failure.reason;
-  const said = (title: VenueWalletCopyKey, body: VenueWalletCopyKey): Refusal => ({
-    variant: 'refused',
-    title: t(title as 'sanctionedTitle'),
-    body: t(body as 'sanctionedBody'),
-    reference,
-  });
-  switch (code) {
-    case 'protocol.wallet_sanctioned':
-      return said('sanctionedTitle', 'sanctionedBody');
-    case 'protocol.wallet_sanctions_unset':
-      return said('sanctionsUnsetTitle', 'sanctionsUnsetBody');
-    case 'denied.region_blocked':
-      return { variant: 'refused', title: t('regionTitle'), body: t('regionBody', { reason: failure.message ?? code }), reference };
-    case 'protocol.wallet_session_unset':
-    case 'protocol.wallet_session_origin_unlisted':
-    case 'protocol.venue_connection_ttl_unset':
-      return said('unsetTitle', 'unsetBody');
-    case 'protocol.wallet_signature_not_owner':
-      return said('signatureTitle', 'signatureBody');
-    case 'protocol.wallet_challenge_invalid':
-    case 'protocol.venue_challenge_used':
-      return said('staleTitle', 'staleBody');
-    case 'protocol.venue_connection_expired':
-      return said('expiredRefusedTitle', 'expiredRefusedBody');
-    case 'protocol.venue_connection_none':
-      return said('noneTitle', 'noneBody');
-    case 'trade.user_venue_off':
-      return said('venueTitle', 'venueBody');
-    case 'trade.venue.venue_down':
-      return said('venueDownTitle', 'venueDownBody');
-    case 'trade.venue.signature_mismatch':
-      return said('signatureTitle', 'signatureBody');
-    case 'trade.venue.insufficient_balance':
-      return said('insufficientTitle', 'insufficientBody');
-    case 'identity.step_up_required':
-    case 'identity.step_up_unavailable':
-      return said('stepUpRefusedTitle', 'stepUpRefusedBody');
-    default:
-      if (code?.startsWith('trade.venue.')) return said('withdrawRefusedTitle', 'withdrawRefusedBody');
-      return {
-        variant: failure.reason === 'unreachable' || failure.reason === 'uncertain' ? 'unreachable' : 'refused',
-        title: t('otherTitle'),
-        body: t('otherBody'),
-        reference,
-      };
-  }
-}
 
 /** A 0x address of 20 bytes. */
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -131,6 +72,21 @@ export function depositStatusText(deposit: VenueDeposit, t: T): string {
   if (deposit.status === 'not_credited')
     return deposit.reason === 'below_minimum' ? t('depositRowBelowMinimum') : t('depositRowNotCredited');
   return t('depositRowConfirming', { n: String(deposit.confirmations), of: String(deposit.required) });
+}
+
+/**
+ * This deposit's outcome from the venue's own record of it, found by its transfer hash: 'credited' or 'not_credited'
+ * once the venue says so, null while it confirms or isn't listed yet. Never from the free balance, which also moves
+ * when an order locks or releases money, a fill lands or another deposit is credited.
+ */
+function depositOutcome(
+  deposits: readonly VenueDeposit[],
+  hash: string,
+): { status: 'credited' } | { status: 'not_credited'; belowMinimum: boolean } | null {
+  const row = deposits.find((deposit) => deposit.txHash.toLowerCase() === hash.toLowerCase());
+  if (row?.status === 'credited') return { status: 'credited' };
+  if (row?.status === 'not_credited') return { status: 'not_credited', belowMinimum: row.reason === 'below_minimum' };
+  return null;
 }
 
 /** The deposit's terms as the venue publishes them: each one it does not publish says so, never a made-up figure. */
@@ -197,15 +153,30 @@ export function DepositsOnTheirWay({ deposits, t }: { deposits: readonly VenueDe
   );
 }
 
-/** The venue's figure for the room's asset: its free balance and the venue's as-of time. */
-type VenueFigure = { free: string; asOf: string };
+/**
+ * The venue's figure for the asset this room moves: its free balance and the venue's as-of time. The asset is the one the
+ * venue's account summary names, the balance its withdrawals draw on and a deposit credits: on Hyperliquid USDC-PERP, the
+ * perpetual account's USDC, never spot USDC; on the TEST venue its USDC.
+ */
+type VenueFigure = { asset: string; free: string; asOf: string };
+
+/** One withdrawal asked for: its key, the venue's asset, the amount and where it goes. */
+type WithdrawAsk = { key: string; asset: string; amount: string; destination: string };
+
+/** The venue's account summary, read the person's own way: only its asset is the room's. */
+export type SummaryRead = (owner: string) => Promise<ApiResult<{ value: { asset: string } }>>;
 
 /** The venue's free balance of the asset, or null when the venue could not be read. No row is the venue holding none. */
-async function readVenueFigure(account: ReturnType<typeof createVenueAccountApi>, owner: string): Promise<VenueFigure | null> {
-  const read = await account.balances(owner);
-  if (!read.ok) return null;
-  const row = read.data.value.find((balance) => balance.asset === ASSET);
-  return { free: row?.free ?? '0', asOf: read.data.asOf };
+export async function readVenueFigure(
+  account: ReturnType<typeof createVenueAccountApi>,
+  summary: SummaryRead,
+  owner: string,
+): Promise<VenueFigure | null> {
+  const [named, read] = await Promise.all([summary(owner), account.balances(owner)]);
+  if (!named.ok || !read.ok) return null;
+  const asset = named.data.value.asset;
+  const row = read.data.value.find((balance) => balance.asset === asset);
+  return { asset, free: row?.free ?? '0', asOf: read.data.asOf };
 }
 
 /** A fee the venue reports, or "not known": never shown as 0 when the venue does not publish it. */
@@ -254,7 +225,7 @@ export function WithdrawalView({ amount, record, t }: { amount: string; record: 
  * same jurisdiction guard as Connect, so the room says the region refusal in words, with its reason, and keeps Connect
  * (which the service refuses the same way); any other failure is a read that failed.
  */
-export function readFailedState(failure: Failed, refusal: Refusal | null, t: T): RoomState {
+export function readFailedState(failure: Failed, refusal: Refusal | null, t: T, retry?: () => void): RoomState {
   if (codeOf(failure) === 'denied.region_blocked') return { kind: 'ready', partial: { missing: refusal ?? venueRefusal(failure, t) } };
   return {
     kind: 'refused',
@@ -262,37 +233,10 @@ export function readFailedState(failure: Failed, refusal: Refusal | null, t: T):
       variant: 'unreachable',
       title: t('readFailedTitle'),
       body: t('readFailedBody'),
-      reference: codeOf(failure) ?? failure.reason,
-      action: { label: t('tryAgain'), href: '/wallet/venue' },
+      reference: codeOf(failure),
+      action: { label: t('tryAgain'), href: '/wallet/venue', onPress: retry },
     },
   };
-}
-
-/**
- * The connection is signed on the app's network. A wallet on another one (a venue desk's) gets the switch here, as the
- * wallet panels and the desk give it, so nobody has to change network inside the wallet and back. Nothing when it is right.
- */
-export function NetworkSwitch({
-  guard,
-  problem,
-  onSwitch,
-  t,
-}: {
-  guard: ChainGuard | null;
-  problem: string | null;
-  onSwitch: () => void;
-  t: T;
-}) {
-  if (!guard || guard.ok) return null;
-  return (
-    <div role="alert" data-venue-network="chain_mismatch">
-      <p>{t('networkWrong', { name: networkLabel(guard.configured).name })}</p>
-      <Button tone="primary" onClick={onSwitch}>
-        {t('switchNetwork')}
-      </Button>
-      {problem ? <p>{problem}</p> : null}
-    </div>
-  );
 }
 
 export function VenueWalletRoom() {
@@ -301,7 +245,7 @@ export function VenueWalletRoom() {
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
   const wallet = useWallet();
   const status = useResource(
-    (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [] } })),
+    (signal) => (userId ? venue.status(signal) : Promise.resolve({ ok: true as const, data: { connections: [], made: null } })),
     `venue-wallet:${userId ?? 'out'}`,
   );
   const [opened, setOpened] = useState<VenueConnection | null>(null);
@@ -345,36 +289,31 @@ export function VenueWalletRoom() {
   const connect = () =>
     once(async () => {
       if (!address) return;
-      const challenge = await venue.challenge({ address, origin: window.location.origin });
-      if (!challenge.ok) {
-        setRefusal(venueRefusal(challenge, t));
-        return;
-      }
-      setMessage(challenge.data.message);
-      const signed = await wallet.sign({ kind: 'message', message: challenge.data.message });
-      if (signed.status !== 'signed') {
+      const result = await connectWallet(venue, address, wallet.sign, setMessage);
+      if (result.status !== 'connected') {
         setMessage(null);
-        setRefusal({
-          variant: 'refused',
-          title: t(signed.status === 'rejected' ? 'rejectedTitle' : 'walletFailedTitle'),
-          body: t(signed.status === 'rejected' ? 'rejectedBody' : 'walletFailedBody'),
-          reference: signed.status === 'failed' ? signed.reason : 'rejected',
-        });
+        setRefusal(
+          result.status === 'refused'
+            ? venueRefusal(result.failure, t)
+            : {
+                variant: 'refused',
+                title: t(result.status === 'rejected' ? 'rejectedTitle' : 'walletFailedTitle'),
+                body: t(result.status === 'rejected' ? 'rejectedBody' : 'walletFailedBody'),
+                reference: result.status === 'failed' ? result.reason : 'rejected',
+              },
+        );
         return;
       }
-      const result = await venue.open({ challenge: challenge.data.challenge, signature: signed.signature });
-      if (!result.ok) {
-        setMessage(null);
-        setRefusal(venueRefusal(result, t));
-        return;
-      }
-      setOpened(result.data);
+      setOpened(result.connection);
       setMessage(null);
       setClock(Date.now());
     });
 
-  // ── the person's venue account (svc-trade's user-venue door) ──────────────────────────────────────────────────────
   const account = useMemo(() => createVenueAccountApi(api), [api]);
+  const summary: SummaryRead = useMemo(() => {
+    const trading = venueApi(api);
+    return (owner: string) => trading.accountSummary(owner);
+  }, [api]);
   const live = connection !== null && !expired && !blocked;
   /** A withdrawal the venue has not settled (or whose answer is not known): no second one starts until it is read back. */
   const [unsettledNonce, setUnsettledNonce] = useState<string | null>(null);
@@ -398,7 +337,7 @@ export function VenueWalletRoom() {
   const [depositNote, setDepositNote] = useState<{ amount: string; hash: string; credited: boolean | null; belowMinimum?: boolean } | null>(
     null,
   );
-  const [withdrawAsk, setWithdrawAsk] = useState<{ key: string; amount: string; destination: string } | null>(null);
+  const [withdrawAsk, setWithdrawAsk] = useState<WithdrawAsk | null>(null);
   /** The venue's own list of the deposits it has seen for this wallet; null until read (or when the venue lists none). */
   const [deposits, setDeposits] = useState<readonly VenueDeposit[] | null>(null);
   /** Until when the room reads the list again: after a deposit is sent, and while one is confirming. */
@@ -417,7 +356,7 @@ export function VenueWalletRoom() {
   const figureRead = useResource(
     async (): Promise<ApiResult<VenueFigure | 'unread' | null>> => ({
       ok: true,
-      data: owner && askable ? ((await readVenueFigure(account, owner)) ?? 'unread') : null,
+      data: owner && askable ? ((await readVenueFigure(account, summary, owner)) ?? 'unread') : null,
     }),
     `venue-wallet:figure:${askable ? owner : ''}`,
   );
@@ -498,32 +437,35 @@ export function VenueWalletRoom() {
     return checked.ok;
   }
 
-  /** Reads the venue's figure until it holds the deposit on top of `before` (the venue credited it), or the wait ends. */
-  async function followDeposit(before: string, sent: string, hash: string) {
+  /**
+   * Reads the venue's own record of this deposit, by its hash, until the venue credits it or says it won't, or the wait
+   * ends; the figure shown is the venue's, read each round. The list is read before the figure, so a figure read in the
+   * round the list says credited is read after the credit: a credit landing between the two reads never leaves the
+   * figure from before it on screen once the room stops reading.
+   */
+  async function followDeposit(hash: string) {
     if (!owner) return;
-    const from = scaledDecimal(before);
-    const added = scaledDecimal(sent);
     const until = Date.now() + FOLLOW_MS;
-    while (mounted.current && Date.now() < until && from !== null && added !== null) {
+    while (mounted.current && Date.now() < until) {
       await pause(FOLLOW_EVERY_MS);
-      const next = await readVenueFigure(account, owner);
+      const listed = await account.deposits(owner);
+      if (!mounted.current) return;
+      const next = await readVenueFigure(account, summary, owner);
       if (!mounted.current) return;
       if (next) setFigure(next);
-      const now = next ? scaledDecimal(next.free) : null;
-      if (now !== null && now >= from + added) {
+      if (!listed.ok) continue;
+      setDeposits(listed.data.value);
+      // An unread figure would leave the one from before the credit: the room reads again before it stops.
+      if (!next) continue;
+      const outcome = depositOutcome(listed.data.value, hash);
+      if (outcome?.status === 'credited') {
         setDepositNote((note) => (note ? { ...note, credited: true } : note));
         return;
       }
       // The venue's own list says it will not credit this transfer (below its minimum): the room says so and stops.
-      const listed = await account.deposits(owner);
-      if (!mounted.current) return;
-      if (listed.ok) {
-        setDeposits(listed.data.value);
-        const row = listed.data.value.find((deposit) => deposit.txHash.toLowerCase() === hash.toLowerCase());
-        if (row?.status === 'not_credited') {
-          setDepositNote((note) => (note ? { ...note, credited: false, belowMinimum: row.reason === 'below_minimum' } : note));
-          return;
-        }
+      if (outcome?.status === 'not_credited') {
+        setDepositNote((note) => (note ? { ...note, credited: false, belowMinimum: outcome.belowMinimum } : note));
+        return;
       }
     }
     if (mounted.current) setDepositNote((note) => (note ? { ...note, credited: false } : note));
@@ -542,8 +484,8 @@ export function VenueWalletRoom() {
       const units = toTokenUnits(amount, route.tokenDecimals);
       const sentAmount = canonicalAmount(amount);
       if (units === null || sentAmount === null) return setRefusal(amountRefusal(route.tokenDecimals));
-      // The figure before, so a credit is known by the venue's own record: unread, nothing is asked of the wallet.
-      const before = await readVenueFigure(account, owner);
+      // The venue must answer before anything is asked of the wallet: unread, nothing is signed.
+      const before = await readVenueFigure(account, summary, owner);
       if (!before) return setRefusal({ variant: 'unreachable', title: t('venueDownTitle'), body: t('venueDownBody') });
       // The person's own transfer, from their wallet to the venue's deposit address. INTAFACED sends nothing.
       const sent = await wallet.sign({ kind: 'transaction', to: route.token, data: transferCalldata(route.address, units) });
@@ -553,7 +495,7 @@ export function VenueWalletRoom() {
       if (sent.status !== 'sent') return setRefusal(walletRefusal('failed', 'wallet_error'));
       setDepositNote({ amount: sentAmount, hash: sent.hash, credited: null });
       setFollowDepositsUntil(Date.now() + FOLLOW_MS);
-      void followDeposit(before.free, sentAmount, sent.hash);
+      void followDeposit(sent.hash);
     });
 
   /**
@@ -561,7 +503,7 @@ export function VenueWalletRoom() {
    * was lost): if the venue never shows the record, the ask comes back with its SAME key, so trying again can't make a
    * second withdrawal; while the record is unknown, no new withdrawal starts.
    */
-  async function followWithdrawal(nonce: string, withdrawn: string, retry?: { key: string; amount: string; destination: string }) {
+  async function followWithdrawal(nonce: string, withdrawn: string, retry?: WithdrawAsk) {
     if (!owner) return;
     const until = Date.now() + FOLLOW_MS;
     let seen = false;
@@ -574,7 +516,7 @@ export function VenueWalletRoom() {
         setWithdrawal({ amount: withdrawn, record });
         if (record.status !== 'pending') {
           setUnsettledNonce(null);
-          const next = await readVenueFigure(account, owner);
+          const next = await readVenueFigure(account, summary, owner);
           if (mounted.current && next) setFigure(next);
           return;
         }
@@ -599,9 +541,16 @@ export function VenueWalletRoom() {
       const asked = canonicalAmount(amount);
       if (toTokenUnits(amount, decimals) === null || asked === null) return setRefusal(amountRefusal(decimals));
       if (!destinationReady) return setRefusal({ variant: 'refused', title: t('destinationTitle'), body: t('destinationBody') });
+      const named = await summary(owner);
+      if (!named.ok) return setRefusal(venueRefusal(named, t));
       // One key for this withdrawal: a double press or a retry of it is the same prepared action, and one wallet prompt.
       setWithdrawal(null);
-      setWithdrawAsk({ key: venueWithdrawalKey(owner, Date.now()), amount: asked, destination: destination.toLowerCase() });
+      setWithdrawAsk({
+        key: venueWithdrawalKey(owner, Date.now()),
+        asset: named.data.value.asset,
+        amount: asked,
+        destination: destination.toLowerCase(),
+      });
     });
 
   /**
@@ -613,17 +562,26 @@ export function VenueWalletRoom() {
       if (!owner || !(await connectionLive('withdraw'))) return;
       const closed = doorRefusal(await doorNow());
       if (closed) return setRefusal(closed);
+      const named = await summary(owner);
+      if (!named.ok) return setRefusal(venueRefusal(named, t));
       setWithdrawal(null);
-      setWithdrawAsk({ key: ask.key, amount: ask.amount, destination: ask.destination.toLowerCase() });
+      setWithdrawAsk({ key: ask.key, asset: named.data.value.asset, amount: ask.amount, destination: ask.destination.toLowerCase() });
     });
 
   /** The step-up names exactly what svc-trade re-hashes: this key, account, asset, amount and destination. */
-  const withdrawStepUp = (ask: { key: string; amount: string; destination: string }): StepUpBegin => ({
+  const withdrawStepUp = (ask: WithdrawAsk): StepUpBegin => ({
     scope: 'trade.step_up.venue.withdraw',
     purpose: 'venue.withdraw',
     target: ask.key,
     amount: ask.amount,
-    fields: { withdrawalKey: ask.key, owner: owner ?? '', subAccount: '', asset: ASSET, amount: ask.amount, destination: ask.destination },
+    fields: {
+      withdrawalKey: ask.key,
+      owner: owner ?? '',
+      subAccount: '',
+      asset: ask.asset,
+      amount: ask.amount,
+      destination: ask.destination,
+    },
   });
 
   const confirmedWithdraw = (stepUpApprovalId: string | null) =>
@@ -634,7 +592,7 @@ export function VenueWalletRoom() {
       const again = () => setWithdrawTry((n) => n + 1);
       const prepared = await account.prepareWithdrawal({
         owner,
-        asset: ASSET,
+        asset: ask.asset,
         amount: ask.amount,
         destination: ask.destination,
         withdrawalKey: ask.key,
@@ -712,10 +670,10 @@ export function VenueWalletRoom() {
         },
       };
     if (status.resource.status === 'loading') return { kind: 'loading' };
-    if (status.resource.status === 'failed') return readFailedState(status.resource.failure, refusal, t);
+    if (status.resource.status === 'failed') return readFailedState(status.resource.failure, refusal, t, status.reload);
     if (refusal) return { kind: 'ready', partial: { missing: refusal } };
     return { kind: 'ready' };
-  }, [userId, status.resource, refusal, t]);
+  }, [userId, status.resource, status.reload, refusal, t]);
 
   const current = connection && !expired && !blocked ? 2 : message ? 1 : 0;
   const time = (iso: string) => localeDateTime(new Date(iso));
@@ -918,7 +876,7 @@ export function VenueWalletRoom() {
                   </div>
                 ) : null}
                 {withdrawal ? <WithdrawalView amount={withdrawal.amount} record={withdrawal.record} t={t} /> : null}
-                {owner && live ? (
+                {owner && !blocked ? (
                   <ProfitLock
                     owner={owner}
                     busy={busy || withdrawAsk !== null || unsettled}

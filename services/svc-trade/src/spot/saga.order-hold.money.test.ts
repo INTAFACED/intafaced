@@ -112,7 +112,7 @@ let firstAttemptDone = false;
 function deafLedger(inner: typeof fetch): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const path = new URL(String(input)).pathname;
-    if (path !== '/trpc/post') throw new TypeError('fetch failed');
+    if (path !== '/trpc/postRecipe') throw new TypeError('fetch failed');
     await inner(input, init);
     throw new TypeError('fetch failed');
   }) as typeof fetch;

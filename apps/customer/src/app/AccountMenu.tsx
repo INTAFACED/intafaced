@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { SegmentedControl } from '@intafaced/ui';
+import { Button, Segmented } from '@intafaced/ui/lit';
 import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
 import { handleNamed } from '../data/identity';
 import { useAccountViewStatus } from '../features/account/ViewSync';
@@ -13,7 +13,7 @@ import { accountMenuCopy } from './account-menu-copy';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
 import { shellCopy } from './shell-copy';
-import { proCopy } from '../screens/home/pro-copy';
+import { proCopy } from '../features/home/screen/pro-copy';
 import { ShellSwitch } from '../features/protocol/ShellSwitch';
 import { IDENTITY_PROFILE_GET } from '@intafaced/contracts/identity-profile-procedures';
 import { callAs } from '../shared/api';
@@ -76,35 +76,35 @@ function Profiles({ close }: { close: () => void }) {
         {t('profilesTitle')}
       </li>
       <li>
-        <button
-          type="button"
+        <Button
+          tone="bare"
           className="tb-account-item"
           aria-pressed={profiles.active === PERSONAL_PROFILE}
           data-testid="profile-personal"
           onClick={() => choose(PERSONAL_PROFILE)}
         >
           {t('personal')}
-        </button>
+        </Button>
       </li>
       {profiles.businesses.map((row) => (
         <li key={row.id}>
-          <button
-            type="button"
+          <Button
+            tone="bare"
             className="tb-account-item"
             aria-pressed={profiles.active === row.id}
             data-testid="profile-business"
             onClick={() => choose(row.id)}
           >
             {copy.t('businessNamed', { name: row.name })}
-          </button>
+          </Button>
         </li>
       ))}
       {profiles.status === 'unread' ? (
         <li className="tb-account-note" role="status">
           {t('businessUnread')}{' '}
-          <button type="button" className="tb-account-link" onClick={profiles.reload}>
+          <Button tone="bare" className="tb-account-link" onClick={profiles.reload}>
             {t('businessRetry')}
-          </button>
+          </Button>
         </li>
       ) : null}
       {profiles.notice === 'gone' ? (
@@ -136,12 +136,11 @@ function ModeRow() {
   return (
     <li className="tb-account-mode min-[1000px]:hidden">
       <span className="tb-account-mode__label">{tp('Switch name')}</span>
-      <SegmentedControl
-        size={28}
-        aria-label={tp('Switch name')}
+      <Segmented
+        label={tp('Switch name')}
         value={layoutMode}
-        onValueChange={(value) => savePreferences({ layoutMode: value === 'pro' ? 'pro' : 'simple' })}
-        items={[
+        onChange={(value) => savePreferences({ layoutMode: value })}
+        options={[
           { value: 'simple', label: t('Simple') },
           { value: 'pro', label: t('Pro') },
         ]}
@@ -191,8 +190,8 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
       {row('/developers', t('developer'))}
       <li className="tb-account-divider" role="separator" />
       <li>
-        <button
-          type="button"
+        <Button
+          tone="bare"
           className="tb-account-item"
           onClick={() => {
             close();
@@ -200,7 +199,7 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
           }}
         >
           {t('signOut')}
-        </button>
+        </Button>
       </li>
     </ul>
   );

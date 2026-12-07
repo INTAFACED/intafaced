@@ -25,11 +25,11 @@ describe('chart files', () => {
   it('takes the bars in the visible range only', () => {
     const bars = [bar(0, '1'), bar(1, '2'), bar(2, '3'), bar(3, '4')];
     // A bar half off the edge is left out; one more than half is in.
-    expect(visibleBars(bars, { from: 0.6, to: 2.2 }).map((b) => b.c)).toEqual(['2', '3']);
-    expect(visibleBars(bars, { from: 0.4, to: 2.5 }).map((b) => b.c)).toEqual(['1', '2', '3', '4']);
-    expect(visibleBars(bars, { from: 1, to: 2 }).map((b) => b.c)).toEqual(['2', '3']);
-    expect(visibleBars(bars, { from: -5, to: 100 })).toHaveLength(4);
-    expect(visibleBars(bars, null)).toBe(bars);
+    expect(visibleBars(bars, { from: 0.6, to: 2.2 }, (b) => b.t).map((b) => b.c)).toEqual(['2', '3']);
+    expect(visibleBars(bars, { from: 0.4, to: 2.5 }, (b) => b.t).map((b) => b.c)).toEqual(['1', '2', '3', '4']);
+    expect(visibleBars(bars, { from: 1, to: 2 }, (b) => b.t).map((b) => b.c)).toEqual(['2', '3']);
+    expect(visibleBars(bars, { from: -5, to: 100 }, (b) => b.t)).toHaveLength(4);
+    expect(visibleBars(bars, null, (b) => b.t)).toBe(bars);
   });
 
   it('links to the chart by market, interval and style only', () => {

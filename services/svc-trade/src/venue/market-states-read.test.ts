@@ -136,6 +136,22 @@ describe('/api/v1/venue/market-states (J-cex-spot-14 #1 #2)', () => {
     expect((await read()).status).toBeNull();
   });
 
+  // The read carries each perpetual's facts as the venue publishes them, the ones the desk shows, and none on a spot market.
+  it("carries each perpetual's maximum leverage, hourly funding and open interest as the venue publishes them (#12317)", async () => {
+    const a = await mount();
+    const res = await a.inject({ url: '/api/v1/venue/market-states' });
+    expect(res.statusCode, res.body).toBe(200);
+    const bySymbol = new Map(res.json().value.markets.map((m: { symbol: string }) => [m.symbol, m]));
+    // TEST BTC-PERP: 20x (200 000 bps), funding 0.00125% an hour; the venue publishes no open interest there.
+    expect(bySymbol.get('BTC-PERP')).toMatchObject({ maxLeverage: '20', funding1h: '0.0000125', openInterest: null });
+    // TEST ETH-PERP: 20x, and the venue publishes no funding rate for it: null, never zero.
+    expect(bySymbol.get('ETH-PERP')).toMatchObject({ maxLeverage: '20', funding1h: null, openInterest: null });
+    const spot = bySymbol.get('BTC-USDC') as Record<string, unknown>;
+    expect(spot.maxLeverage ?? null).toBeNull();
+    expect(spot.funding1h ?? null).toBeNull();
+    expect(spot.openInterest ?? null).toBeNull();
+  });
+
   it('refuses trade.user_venue_off where the door is off, so the app keeps its own reads', async () => {
     const a = await mount(false);
     for (const path of [

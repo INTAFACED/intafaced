@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, MemoryLedger, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
+import { formatAmount, LedgerError, MemoryLedger, parseAmount, recipes, stampPostAttempts, userAvailable } from '@intafaced/ledger-client';
 import { acceptConvertQuote, buildFirmConvertQuote, estimateConvert } from './quote.js';
 import { convertCustomerHoldKey, convertSettleKey, planConvertSettle, postConvertSettle } from './settle.js';
 import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
@@ -61,6 +61,33 @@ describe('planConvertSettle / postConvertSettle', () => {
 
     expect(formatAmount((await ledger.balance(userAvailable(USER, 'BTC'))).amount)).toBe('1');
     expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('never releases the customer hold when a retried house hold is refused: its earlier attempt may still book', async () => {
+    const memory = tradeLedgerOver(new MemoryLedger());
+    await memory.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'cvt-u' }));
+    const bound = boundBuy();
+    const plan = planConvertSettle({ bound, ...convertSettleIdsFor(bound.quote.quoteId), now: ACCEPT_AT });
+    const mmHoldKey = convertSettleKey(plan.mmHold);
+    const posted: string[] = [];
+    // The house hold's first attempt timed out on this side and is still in flight; its retry is refused for funds.
+    const ledger = {
+      getTxByKey: (key: string) => memory.getTxByKey(key),
+      postRecipe: async (call: Parameters<typeof memory.postRecipe>[0]) => {
+        const key = convertSettleKey(call);
+        posted.push(key);
+        if (key === mmHoldKey) {
+          const err = new LedgerError('house short', 'ledger.insufficient_funds');
+          stampPostAttempts(err, 2);
+          throw err;
+        }
+        return memory.postRecipe(call);
+      },
+    };
+    await expect(postConvertSettle(ledger, plan)).rejects.toMatchObject({ code: 'ledger.insufficient_funds' });
+    expect(posted).not.toContain(convertSettleKey(plan.holdRelease));
+    expect(await memory.getTxByKey(convertSettleKey(plan.holdRelease))).toBeNull();
+    expect(await memory.getTxByKey(convertSettleKey(plan.hold))).not.toBeNull();
   });
 
   it('convertCustomerHoldKey matches the plan hold key', () => {

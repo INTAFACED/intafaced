@@ -2,6 +2,7 @@ import { isExplicitDevOrTest } from '@intafaced/config';
 import { getAddress as toChecksum, isAddress, verifyMessage, type Address, type Hex } from 'viem';
 import { createSiweMessage, generateSiweNonce } from 'viem/siwe';
 import type { VenueWalletAction } from '@intafaced/contracts/protocol-venue-wallet';
+import type { EmbeddedWalletStore } from '../embedded-wallet/embedded.js';
 import {
   WALLET_CHALLENGE_INVALID,
   WALLET_SESSION_ORIGIN_UNLISTED,
@@ -147,8 +148,6 @@ export function screenWallet(list: WalletSanctionsList | null, address: string):
     );
 }
 
-// ── Store ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export interface VenueConnectionRecord {
   readonly userId: string;
   readonly chainId: number;
@@ -221,8 +220,6 @@ export class MemoryVenueConnectionStore implements VenueConnectionStore {
     return true;
   }
 }
-
-// ── Challenge ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface VenueConnectionDeps {
   /** Read per call: the chain the service is configured for. */
@@ -305,7 +302,7 @@ export function issueVenueChallenge(
   }
   if (!origin || !session.origins.includes(origin))
     throw new VenueConnectionRefusedError(WALLET_SESSION_ORIGIN_UNLISTED, 'Wallet messages are not written for this page’s origin.');
-  const address = toChecksum(input.address.toLowerCase() as Address);
+  const address = toChecksum(input.address.toLowerCase());
   screenWallet(deps.sanctions(), address);
   const fields: ChallengeFields = {
     userId: input.userId,
@@ -401,7 +398,7 @@ export async function assertVenueConnectionLive(
   input: { userId: string; address: string },
   now: Date = new Date(),
 ): Promise<VenueConnectionRecord> {
-  const address = toChecksum(input.address.toLowerCase() as Address);
+  const address = toChecksum(input.address.toLowerCase());
   const row = await deps.store.find(input.userId, deps.chainId(), address);
   if (!row || row.revokedAt !== null)
     throw new VenueConnectionRefusedError(VENUE_CONNECTION_NONE, 'This wallet is not connected to your account. Connect it first.');
@@ -426,4 +423,81 @@ export async function authorizeVenueAction(
 ): Promise<{ address: string; action: VenueWalletAction; live: true; expiresAt: string }> {
   const row = await assertVenueConnectionLive(deps, input, now);
   return { address: row.address, action: input.action, live: true, expiresAt: row.expiresAt.toISOString() };
+}
+
+/**
+ * Service-only check (svc-trade -> svc-protocol) before preparing or first-submitting a signed venue action on
+ * `address`. Screens `address` against the owner's wallet sanctions list first (refusing a listed wallet or a blank
+ * list), then requires either a live non-revoked venue-wallet connection for `userId` or `userId`'s own recorded
+ * embedded wallet (unless explicitly disconnected).
+ */
+export async function checkVenueWalletLive(
+  deps: VenueConnectionDeps & { embedded?: Pick<EmbeddedWalletStore, 'find'> },
+  input: { userId: string; address: string },
+  now: Date = new Date(),
+): Promise<{ address: string; live: true; expiresAt: string | null }> {
+  const address = toChecksum(input.address.toLowerCase());
+  screenWallet(deps.sanctions(), address);
+  const row = await deps.store.find(input.userId, deps.chainId(), address);
+  if (row) {
+    if (row.revokedAt !== null) {
+      throw new VenueConnectionRefusedError(VENUE_CONNECTION_NONE, 'This wallet is not connected to your account. Connect it first.');
+    }
+    if (connectionStatus(row, now, deps.sanctions()) !== 'expired') {
+      return { address: row.address, live: true, expiresAt: row.expiresAt.toISOString() };
+    }
+    const embedded = await deps.embedded?.find(input.userId);
+    if (embedded && embedded.address.toLowerCase() === address.toLowerCase()) {
+      return { address: embedded.address, live: true, expiresAt: null };
+    }
+    throw new VenueConnectionRefusedError(
+      VENUE_CONNECTION_EXPIRED,
+      'This wallet’s connection has expired. Sign again in the wallet to connect it before any signed action.',
+    );
+  }
+  const embedded = await deps.embedded?.find(input.userId);
+  if (embedded && embedded.address.toLowerCase() === address.toLowerCase()) {
+    return { address: embedded.address, live: true, expiresAt: null };
+  }
+  throw new VenueConnectionRefusedError(VENUE_CONNECTION_NONE, 'This wallet is not connected to your account. Connect it first.');
+}
+
+/** svc-protocol's verdict on the wallet the account made, as `venueWallet.status` answers it. */
+export type MadeWalletStatus = 'live' | 'disconnected' | 'blocked';
+
+/**
+ * The account's own made wallet, judged by `checkVenueWalletLive` itself, so the status read and the check before a signed
+ * action never disagree: a disconnected made wallet reads `disconnected` (the check refuses it), a listed one or a blank
+ * list reads `blocked`. Null when the account made no wallet.
+ */
+export async function madeWalletVerdict(
+  deps: VenueConnectionDeps & { embedded?: Pick<EmbeddedWalletStore, 'find'> },
+  userId: string,
+  now: Date = new Date(),
+): Promise<{ address: string; status: MadeWalletStatus } | null> {
+  const made = await deps.embedded?.find(userId);
+  if (!made) return null;
+  const address = toChecksum(made.address.toLowerCase());
+  try {
+    await checkVenueWalletLive(deps, { userId, address }, now);
+    return { address, status: 'live' };
+  } catch (err) {
+    if (!(err instanceof VenueConnectionRefusedError)) throw err;
+    if (err.code === WALLET_SANCTIONED || err.code === WALLET_SANCTIONS_UNSET) return { address, status: 'blocked' };
+    if (err.code === VENUE_CONNECTION_NONE) return { address, status: 'disconnected' };
+    throw err;
+  }
+}
+
+/**
+ * Service-only sanctions screening (svc-trade -> svc-protocol) for an address that need not be connected to the caller
+ * (such as a withdrawal's destination). Refuses a listed address or a blank sanctions list.
+ */
+export function screenVenueWalletAddress(
+  deps: Pick<VenueConnectionDeps, 'sanctions'>,
+  input: { address: string },
+): { address: string; clear: true } {
+  const address = toChecksum(input.address.toLowerCase());
+  screenWallet(deps.sanctions(), address);
+  return { address, clear: true };
 }

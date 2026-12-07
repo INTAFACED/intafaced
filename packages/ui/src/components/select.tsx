@@ -4,12 +4,14 @@
  * Structure adapted from shadcn/ui (Base UI flavour) `select.tsx`.
  * Source: https://github.com/shadcn-ui/ui/blob/30a58d4498f270af1c1e981a7d78a15cf5740841/apps/v4/registry/bases/base/ui/select.tsx
  * Commit: 30a58d4498f270af1c1e981a7d78a15cf5740841 · Licence: MIT · Copied: 2026-10-13
- * Changed: cn-* placeholder classes replaced with INTAFACED token classes (UI-SPEC 2); dark panel list, 32/40 px triggers on `field`.
+ * Changed: cn-* placeholder classes replaced with INTAFACED token classes (UI-SPEC 2); dark panel list, 32/40 px triggers on `field`
+ *   with the redesign's 6 px corner and a `line-stronger` edge while open.
  */
 import * as React from 'react';
 import { Select as SelectPrimitive } from '@base-ui/react/select';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
-import { cn, focusRing, itemRow, popupMotion, popupSurface } from './cn.js';
+import { cn, controlRadius, focusRing, itemRow, popupMotion, popupSurface } from './cn.js';
+import { usePortalContainer } from './portal-container.js';
 
 /**
  * Pass `items` (value to label) on the Root so the closed trigger shows the label:
@@ -30,8 +32,9 @@ export function SelectTrigger({ className, size = 40, children, ...props }: Sele
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        'inline-flex w-fit min-w-0 select-none items-center justify-between gap-2 whitespace-nowrap rounded-sm bg-field px-3 text-base text-fg',
-        'transition-colors duration-(--if-t-fast) ease-if hover:bg-raised data-popup-open:bg-raised',
+        'inline-flex w-fit min-w-0 select-none items-center justify-between gap-2 whitespace-nowrap border border-transparent bg-field px-3 text-base text-fg',
+        controlRadius,
+        'transition-[background-color,border-color] duration-(--if-t-fast) ease-if hover:bg-raised data-popup-open:border-line-stronger data-popup-open:bg-raised',
         'data-disabled:cursor-not-allowed data-disabled:opacity-40',
         size === 32 ? 'h-8 text-sm' : 'h-10',
         focusRing,
@@ -55,8 +58,9 @@ export function SelectContent({
   align = 'start',
   ...props
 }: SelectPrimitive.Popup.Props & Pick<SelectPrimitive.Positioner.Props, 'side' | 'sideOffset' | 'align'>) {
+  const container = usePortalContainer();
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={container}>
       <SelectPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}

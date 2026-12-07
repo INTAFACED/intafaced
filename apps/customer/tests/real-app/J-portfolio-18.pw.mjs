@@ -612,6 +612,7 @@ test(`${J} #6 closes another TEST position on the desk, then opens Journal: one 
   const close = row.getByTestId('venue-close');
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 20_000 });
   await expect

@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { components, roleNames, typeRoles } from '../contracts.js';
 import * as sheet from './index.js';
+import { TooltipProvider } from './b2-controls.js';
 import {
   Gate,
   Button,
@@ -70,6 +72,17 @@ describe('components', () => {
     expect(templates).toMatch(/\n\.lt-tab \{[^}]*flex: none;[^}]*flex-shrink: 0;[^}]*white-space: nowrap;/);
   });
 
+  it('a scrolling tab row fades into the panel it sits in, never the page (#12841)', () => {
+    const templates = readFileSync(join(here, '../templates/templates.css'), 'utf8');
+    const fades = templates.match(/\.lt-tabs::after \{[^}]*\}/g) ?? [];
+    expect(fades).toHaveLength(2);
+    for (const fade of fades) expect(fade).toContain('transparent, var(--lt-ground, var(--lit-page))');
+    for (const panel of ['lt-region', 'lt-panel'])
+      expect(templates).toMatch(
+        new RegExp(`\\n\\.${panel} \\{[^}]*--lt-ground: var\\(--lit-solid-bg\\);\\s*background: var\\(--lt-ground\\);`),
+      );
+  });
+
   it('Surface is solid on the content layer by default, and glass only on nav or sheet', () => {
     expect(html(<Surface />)).toContain('data-layer="content"');
     expect(html(<Surface />)).toContain('data-material="solid"');
@@ -83,6 +96,14 @@ describe('components', () => {
     expect(html(<Button tone="primary">Go</Button>)).toContain('data-tone="primary"');
     // test locators read the kit's data-slot and data-variant, like the flat Button
     expect(html(<Button tone="primary">Go</Button>)).toContain('data-slot="button" data-variant="primary"');
+    // bare keeps the behaviour and none of the kit's look.
+    expect(
+      html(
+        <Button tone="bare" className="tf">
+          1D
+        </Button>,
+      ),
+    ).toContain('class="lit-bare tf"');
   });
 
   it('Figure splits the minor part, labels TEST, and reads as one value', () => {
@@ -168,9 +189,11 @@ describe('components', () => {
   it('Field draws a mark before and a control after its text inside one box, and is unchanged without them', () => {
     const out = html(<Field label="To" id="to" before="@" after={<button type="button">Paste</button>} error="No one has that handle" />);
     expect(out).toBe(
-      '<div class="lit-field-control"><label for="to">To</label><div data-part="box"><span data-part="before" aria-hidden="true">@</span><input id="to" aria-invalid="true" aria-describedby="to-error"/><button type="button">Paste</button></div><span id="to-error" data-part="error" role="alert">No one has that handle</span></div>',
+      '<div class="lit-field-control"><label for="to">To</label><div data-part="box"><span data-part="before" aria-hidden="true">@</span><input id="to" aria-invalid="true" aria-describedby="to-error" data-slot="input"/><button type="button">Paste</button></div><span id="to-error" data-part="error" role="alert">No one has that handle</span></div>',
     );
-    expect(html(<Field label="To" id="to" />)).toBe('<div class="lit-field-control"><label for="to">To</label><input id="to"/></div>');
+    expect(html(<Field label="To" id="to" />)).toBe(
+      '<div class="lit-field-control"><label for="to">To</label><input id="to" data-slot="input"/></div>',
+    );
   });
 
   it('Select is a labelled native select whose change hands back the value', () => {
@@ -268,9 +291,9 @@ describe('components', () => {
 });
 
 describe('b2 controls the desk rooms use', () => {
-  it('Select is a combobox button naming its list, showing the chosen label, and opens a listbox of options', () => {
+  it('ListSelect is a combobox button naming its list, showing the chosen label, and opens a listbox of options', () => {
     const out = html(
-      <B2.Select
+      <B2.ListSelect
         label="Market"
         value="eth"
         options={[
@@ -287,13 +310,13 @@ describe('b2 controls the desk rooms use', () => {
     expect(out).toContain('ETH/USDT');
     // Closed, the list is not drawn; a value not among the options is shown as itself.
     expect(out).not.toContain('role="listbox"');
-    expect(html(<B2.Select label="Schedule" value="a-9" options={[]} onChange={() => undefined} />)).toContain('a-9');
-    expect(html(<B2.Select label="Leader" value="" placeholder="Choose a leader" options={[]} onChange={() => undefined} />)).toContain(
+    expect(html(<B2.ListSelect label="Schedule" value="a-9" options={[]} onChange={() => undefined} />)).toContain('a-9');
+    expect(html(<B2.ListSelect label="Leader" value="" placeholder="Choose a leader" options={[]} onChange={() => undefined} />)).toContain(
       'Choose a leader',
     );
   });
 
-  it('Select keys: closed, arrows, Enter and Space open; open, they move, pick and close, held at the ends', () => {
+  it('ListSelect keys: closed, arrows, Enter and Space open; open, they move, pick and close, held at the ends', () => {
     expect(['ArrowDown', 'ArrowUp', 'Enter', ' '].map((k) => B2.selectKey(k, false))).toEqual(['open', 'open', 'open', 'open']);
     expect(B2.selectKey('a', false)).toBeNull();
     expect(['Enter', ' ', 'Escape', 'Tab', 'ArrowDown', 'ArrowUp', 'Home', 'End'].map((k) => B2.selectKey(k, true))).toEqual([
@@ -531,9 +554,13 @@ describe('b2 controls the desk rooms use', () => {
   it('KeyValue marks each row, so a reader finds a value by its label', () => {
     expect(html(<B2.KeyValue rows={[{ label: 'Start price', value: '0.99' }]} />)).toContain('<div data-slot="key-value-row">');
     expect(html(<B2.TestTag />)).toBe('<span class="lt-test">TEST</span>');
-    expect(html(<B2.Checkbox label="Random slice sizes" checked onChange={() => undefined} />)).toBe(
-      '<label class="lt-field"><input type="checkbox" checked=""/><span>Random slice sizes</span></label>',
-    );
+    expect(
+      html(
+        <Checkbox checked onCheckedChange={() => undefined}>
+          Random slice sizes
+        </Checkbox>,
+      ),
+    ).toBe('<label class="lt-field"><input type="checkbox" checked=""/><span>Random slice sizes</span></label>');
   });
 
   it('FreshnessChip says the freshness in a word, its time when asked, and why when it is unknown', () => {
@@ -576,9 +603,9 @@ describe('b2 controls the desk rooms use', () => {
 });
 
 describe('b2 parts carry what the spot desk needs, so it uses them and no second kit', () => {
-  it('Select takes its name from the page, a size, help, and options listed but refused', () => {
+  it('ListSelect takes its name from the page, a size, help, and options listed but refused', () => {
     const out = html(
-      <B2.Select
+      <B2.ListSelect
         labelledBy="tif-label"
         describedBy="tif-note"
         title="How long it rests"
@@ -638,9 +665,13 @@ describe('b2 parts carry what the spot desk needs, so it uses them and no second
   });
 
   it('Checkbox may keep its name for assistive tech only (a row’s pick box)', () => {
-    expect(html(<B2.Checkbox label={<span className="lt-sr">Select order a-1</span>} checked={false} onChange={() => undefined} />)).toBe(
-      '<label class="lt-field"><input type="checkbox"/><span><span class="lt-sr">Select order a-1</span></span></label>',
-    );
+    expect(
+      html(
+        <Checkbox checked={false} onCheckedChange={() => undefined}>
+          <span className="lt-sr">Select order a-1</span>
+        </Checkbox>,
+      ),
+    ).toBe('<label class="lt-field"><input type="checkbox"/><span><span class="lt-sr">Select order a-1</span></span></label>');
   });
 
   it('DecimalInput with a tick draws its steppers, and its Max and BBO keys when asked', () => {
@@ -756,7 +787,7 @@ describe('kit parts that take copy keep the language of the words they are given
 });
 
 describe('a price alert handle on a drawn chart', () => {
-  it('is a button mark at its price, by the price axis, drawn by the sheet', () => {
+  it("is a button mark at its price, from the line's inline start and never wrapped, drawn by the sheet", () => {
     const out = html(
       <ChartMark as="button" kind="alert" y={42} aria-label="Move alert">
         Above 100
@@ -765,7 +796,11 @@ describe('a price alert handle on a drawn chart', () => {
     expect(out).toBe(
       '<button type="button" aria-label="Move alert" data-mark="alert" class="lt-chart-mark" style="inset-block-start:42px">Above 100</button>',
     );
-    expect(css).toMatch(/\.lt-chart-mark\[data-mark='alert'\] \{[^}]*inset-inline-end: 4\.5rem;[^}]*pointer-events: auto;/);
+    // Not by the price axis, where the chart draws each line's title: there it ran under them.
+    expect(css).toMatch(
+      /\.lt-chart-mark\[data-mark='alert'\] \{[^}]*inset-inline-start: 8px;[^}]*white-space: nowrap;[^}]*pointer-events: auto;/,
+    );
+    expect(css).not.toMatch(/\.lt-chart-mark\[data-mark='alert'\] \{[^}]*inset-inline-end/);
   });
 
   it('a line a finger drags is at least a 24px target (WCAG 2.5.8), however close the next line sits', () => {
@@ -794,5 +829,12 @@ describe('a disabled main action', () => {
     const body = css.slice(at, css.indexOf('}', at));
     expect(body).toContain('background: none;');
     expect(body).toContain('box-shadow: inset 0 0 0 1px var(--lit-accent-fill);');
+  });
+});
+
+describe('a tooltip’s timing', () => {
+  it('opens after 500ms and closes after 200ms, as the redesign’s do', () => {
+    const provider: ReactElement<{ delay?: number; closeDelay?: number }> = TooltipProvider({ children: null });
+    expect(provider.props).toMatchObject({ delay: 500, closeDelay: 200 });
   });
 });

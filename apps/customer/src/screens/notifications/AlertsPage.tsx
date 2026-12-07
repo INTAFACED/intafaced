@@ -1,7 +1,8 @@
 import { useId, useRef, useState } from 'react';
 import { useSession } from '../../features/session/session';
+import { useVenueMode } from '../../features/trade';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../money/time';
+import { stamp } from '../../shared/time';
 import { submitActive, submitCancel, submitCreate, submitDelete, submitEdit, submitWatchlist } from './alerts-actions';
 import { alertsCopy } from './alerts-copy';
 import {
@@ -143,6 +144,7 @@ const BACK_TO_FORM: ReadonlySet<Refusal> = new Set([
 export default function AlertsPage() {
   const copy = alertsCopy.useCopy();
   const { api, userId, mode } = useSession();
+  const venue = useVenueMode();
   const { timeZone } = usePreferences();
   const id = useId();
   const { state, reload } = useAlerts();
@@ -411,6 +413,11 @@ export default function AlertsPage() {
   return (
     <>
       <p className="lt-hint">{copy.t('intro')}</p>
+      {venue.mode === 'on' ? (
+        <a className="lt-link" href="/trade/futures?open=alerts" data-testid="alerts-desk">
+          {copy.t('deskAlerts')}
+        </a>
+      ) : null}
       {quota.state.status === 'ready' ? (
         <p role="note" data-testid="alerts-quota">
           {quota.state.quota.max === null

@@ -16,6 +16,19 @@ const fields = z.object({
       return z.NEVER;
     }),
   hideBalances: z.boolean().default(false),
+  /** Gains and losses drawn in a pair told apart without red and green (the account's `ui.view.accessibleColours`). */
+  accessibleColours: z.boolean().default(false),
+  /**
+   * Sounds while a screen loads and on a trading event (the account's `ui.view.sounds`). Loading starts on and Trading off,
+   * as the redesign's App Display page opens (`desk-defaults.test.ts`).
+   */
+  soundLoading: z.boolean().default(true),
+  soundTrading: z.boolean().default(false),
+  /**
+   * The trading desk's single-key shortcuts (B, S, F, Shift+Q, `,` and `/`; the account's `ui.view.deskKeys`). On until the
+   * person turns them off, so speech input or a stray press can't open an order review or start the flatten hold (WCAG 2.1.4).
+   */
+  deskKeys: z.boolean().default(true),
   displayCurrency: z.enum(UI_DISPLAY_CURRENCIES).default('USD'),
   phoneChart: z.enum(['top', 'bottom', 'hidden']).default('top'),
   upColor: z.enum(['green', 'red']).default('green'),
@@ -50,7 +63,7 @@ const fields = z.object({
     .catch([]),
   favoritesView: z.enum(['list', 'cards']).default('list'),
   /**
-   * Simple (Robinhood-like) or Pro (dense desk). Layout only: it never changes data, prices or what an action does.
+   * Simple (a plain consumer-app layout) or Pro (dense desk). Layout only: it never changes data, prices or what an action does.
    * A first visit lands on Simple, for everyone (owner decision 2026-10-26, replacing PLT-0009's Pro); a stored Pro choice
    * stays Pro.
    */

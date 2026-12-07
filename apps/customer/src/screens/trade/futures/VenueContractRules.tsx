@@ -12,10 +12,17 @@ import { futuresVenueCopy } from './venue-copy';
 import { venueSelfTrade } from '../desk/venue-desk';
 import { useApi } from '../../../features/session';
 import { readRateCosts } from '../../../features/developers';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
 import { useResource } from '../../../shared/resource';
 import { intervalText } from './venue-funding-logic';
 import { percentOf } from './VenueTicket';
+import { stepAt } from '../perps/price-step';
 import { localeTime } from '@intafaced/i18n/display';
+
+function builderDeployed(market: VenueMarket): boolean {
+  return market.listedBy.known && market.listedBy.value.kind === 'hip3';
+}
 
 /** The contract's fixed specs: family, settle asset, sizes, max leverage, mark and funding. */
 export function ContractStrip({ market, test }: { market: VenueMarket; test: boolean }) {
@@ -29,7 +36,7 @@ export function ContractStrip({ market, test }: { market: VenueMarket; test: boo
       <dl className="lt-kv">
         <div>
           <dt>{t('Family')}</dt>
-          <dd data-testid="venue-family">{t('family_perpetual')}</dd>
+          <dd data-testid="venue-family">{t(builderDeployed(market) ? 'family_builder_perpetual' : 'family_perpetual')}</dd>
         </div>
         <div>
           <dt>{t('Settle asset')}</dt>
@@ -49,7 +56,9 @@ export function ContractStrip({ market, test }: { market: VenueMarket; test: boo
         </div>
         <div>
           <dt>{t('Tick size')}</dt>
-          <dd className="lt-num">{market.tickSize}</dd>
+          <dd className="lt-num" data-testid="venue-tick-size">
+            <TickSize market={market} />
+          </dd>
         </div>
         <div>
           <dt>{t('Max leverage')}</dt>
@@ -115,10 +124,12 @@ function OrderRate() {
       </dd>
     );
   const window =
-    limit.windowMs % 1000 === 0 ? t('window_seconds', { n: String(limit.windowMs / 1000) }) : t('window_ms', { n: String(limit.windowMs) });
+    limit.windowMs % 1000 === 0
+      ? t('window_seconds', { count: String(limit.windowMs / 1000) })
+      : t('window_ms', { count: String(limit.windowMs) });
   return (
     <dd data-testid="venue-order-rate" data-state="edge" data-max={limit.max} data-window-ms={limit.windowMs}>
-      {t('rate_edge', { max: String(limit.max), window })}
+      {t('rate_edge', { count: String(limit.max), window })}
     </dd>
   );
 }
@@ -218,7 +229,11 @@ export function MarketRules({ market, venueName, test }: { market: VenueMarket; 
           </>
         ) : null}
       </dl>
-      {market.session.known ? <SessionRules session={market.session.value} symbol={market.symbol} venueName={venueName} /> : null}
+      {market.session.known ? (
+        <SessionRules session={market.session.value} symbol={market.symbol} venueName={venueName} />
+      ) : builderDeployed(market) ? (
+        <SessionUnknown symbol={market.symbol} venueName={venueName} />
+      ) : null}
       {market.lastEvent?.known ? <MarketEvent event={market.lastEvent.value} symbol={market.symbol} venueName={venueName} /> : null}
     </section>
   );
@@ -267,14 +282,32 @@ function MarketEvent({ event, symbol, venueName }: { event: VenueMarketEvent; sy
   );
 }
 
+function SessionUnknown({ symbol, venueName }: { symbol: string; venueName: string }) {
+  const { t } = futuresVenueCopy.useCopy();
+  return (
+    <div data-testid="venue-session" data-state="unknown">
+      <p role="status" data-testid="venue-session-unknown">
+        {t('Session unknown notice', { venue: venueName, symbol })}
+      </p>
+      <dl className="lt-kv">
+        <div>
+          <dt>{t('Home market')}</dt>
+          <dd data-testid="venue-home-market">{t('Not published')}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
 /**
  * A stock perpetual's home market, read from the venue (J-derivatives-27 #4): whether it is open now, and the venue's own
  * off-hours mode, band, leverage, reopen time and refusal rule, each in its words or "not published by this venue".
  */
 function SessionRules({ session, symbol, venueName }: { session: VenueSession; symbol: string; venueName: string }) {
+  const { timeZone } = usePreferences();
   const { t } = futuresVenueCopy.useCopy();
   const text = (value: MaybeKnown<string>) => (value.known ? value.value : t('Not published'));
-  const closed = session.state === 'off_hours';
+  const closed = session.state !== 'open';
   return (
     <div data-testid="venue-session" data-state={session.state}>
       {closed ? (
@@ -311,7 +344,7 @@ function SessionRules({ session, symbol, venueName }: { session: VenueSession; s
             ) : session.reopensAt === null ? (
               t('Not published')
             ) : (
-              <time dateTime={session.reopensAt}>{session.reopensAt}</time>
+              <time dateTime={session.reopensAt}>{stamp(session.reopensAt, timeZone)}</time>
             )}
           </dd>
         </div>
@@ -321,5 +354,24 @@ function SessionRules({ session, symbol, venueName }: { session: VenueSession; s
         </div>
       </dl>
     </div>
+  );
+}
+
+/**
+ * The market's finest tick and, where the venue caps a price's significant figures, that cap and the step it leaves at
+ * the mark: a tick alone reads finer than the venue takes.
+ */
+function TickSize({ market }: { market: VenueMarket }) {
+  const { t } = futuresVenueCopy.useCopy();
+  const figures = market.priceSignificantFigures;
+  if (!figures) return <>{market.tickSize}</>;
+  const mark = market.mark.known ? market.mark.value : null;
+  const step = stepAt(market.tickSize, figures, mark);
+  return (
+    <>
+      {step === null || mark === null
+        ? t('Tick size figures', { tick: market.tickSize, count: String(figures) })
+        : t('Tick size figures at mark', { tick: market.tickSize, count: String(figures), step, mark: displayAmount(mark) })}
+    </>
   );
 }

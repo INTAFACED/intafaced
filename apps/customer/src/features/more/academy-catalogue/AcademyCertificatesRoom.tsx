@@ -5,7 +5,7 @@ import { Button } from '@intafaced/ui/lit';
 import { CatalogueTemplate, SelectField } from '@intafaced/ui/lit/templates';
 import { useApi, useSession } from '../../session';
 import { useResource } from '../../../shared/resource';
-import { useStillShown } from '../../../shared/still-shown';
+import { useMounted } from '../../../shared/outside';
 import { presentActionFailure } from '../common';
 import { KitDetails } from '../volt-action';
 import { KitRead, Section } from '../volt-parts';
@@ -102,7 +102,7 @@ function Certificates({
   const api = useApi(),
     { userId } = useSession();
   const [enrolPath, setEnrolPath] = useState('foundations');
-  const mounted = useStillShown();
+  const mounted = useMounted(true);
   const context = useRef({ userId, selected, enrolPath });
   context.current = { userId, selected, enrolPath };
   const unchanged = (expected: typeof context.current) =>
@@ -326,8 +326,6 @@ function Certificates({
                       {receipt.data.grant.grantedAt}
                     </time>,
                   ],
-                  [copyText('common.acting.as.account'), <code lang="zxx">{receipt.data.grant.userId}</code>],
-                  [academyLearningCopy.t('grantReference'), <code lang="zxx">{receipt.data.grant.idempotencyKey}</code>],
                   [copyText('academy.already.granted'), copyText(receipt.data.alreadyGranted ? 'common.yes' : 'common.no')],
                   [
                     copyText('academy.xp.delivery'),

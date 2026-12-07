@@ -37,7 +37,8 @@ export function useVenueMarketStates(): Loadable<VenueMarketStates> {
 
 /**
  * The venue's own prices on each spot market it lists (J-cex-spot-14 #8): svc-trade's public `GET /api/v1/venue/tickers`,
- * the last print, best bid and ask and the 24h range and volume from the venue's own book and tape. Re-read on the same
+ * the last print and best bid and ask from the venue's own tape and book, and the 24h range and volume as the venue
+ * publishes them (null where it publishes none). Re-read on the same
  * 30 seconds as the market states.
  */
 export function useVenueTickers(): Loadable<VenueTickersRead> {
@@ -123,6 +124,7 @@ export function venueMarketRow(m: VenueMarketState): MarketRow {
     listing,
     delistsAt: m.listing.delistsAt,
     assetClass: m.assetClass ?? null,
+    venue: true,
   };
 }
 

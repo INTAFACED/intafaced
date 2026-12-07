@@ -67,6 +67,7 @@ import {
   type LiquidationPositionRow,
   type QuotedMarkSource,
 } from './liquidation-tick.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -223,7 +224,7 @@ describe('liquidation waterfall hitch (source)', () => {
         },
         attempts: memoryLiquidationAttemptStore(),
         acceptedMarks: memoryAcceptedMarkStore(),
-        ledger,
+        ledger: tradeLedgerOver(ledger),
         now: () => AT,
         adl: {
           policy: null,
@@ -268,7 +269,7 @@ describe('liquidation waterfall hitch (source)', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       adl: {
         policy: null,
@@ -304,7 +305,7 @@ describe('liquidation waterfall hitch (source)', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       ladder: {
         depth: depthNotionalSourceFromDepth(async () => ({ bids: [], asks: [], sequence: 1 })),
@@ -364,7 +365,7 @@ describe('liquidation waterfall B8 money', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       adl: {
         policy: null,
@@ -405,7 +406,7 @@ describe('liquidation waterfall B8 money', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       ladder: {
         depth: depthNotionalSourceFromDepth(async () => ({ bids: [], asks: [], sequence: 1 })),
@@ -473,7 +474,7 @@ describe('the waterfall on every live path', () => {
         closer: { async markLiquidated() {} },
         attempts: memoryLiquidationAttemptStore(),
         acceptedMarks: memoryAcceptedMarkStore(),
-        ledger,
+        ledger: tradeLedgerOver(ledger),
         now: () => AT,
         adl: {
           policy: null,

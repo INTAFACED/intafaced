@@ -3,6 +3,7 @@
 // touched files gain a finding, in CI and before a push; tooling/lint/ratchet.json names the few rules that only print.
 import { copyRules } from './copy-rules.js';
 import { absentRules } from './absent-rule.js';
+import { boxOwnReadRules } from './box-own-read-rule.js';
 import { assetIdRules } from './asset-id-rule.js';
 import { moneyRules } from './money-rules.js';
 import { sharedMarketRules } from './shared-market-rule.js';
@@ -16,7 +17,7 @@ import { retryActionRules } from './retry-action-rule.js';
 import { signInRetryRules } from './sign-in-retry-rule.js';
 import { signInInStepRules } from './sign-in-in-step-rule.js';
 import { historyCommentRules } from './history-comment-rule.js';
-import { newCommentRules } from './new-comment-rule.js';
+import { lowValueCommentRules } from './low-value-comment-rule.js';
 import { journeyCopyRules } from './journey-copy-rule.js';
 import { repeatRules } from './repeat-rules.js';
 import { staleReadRules } from './stale-read-rule.js';
@@ -28,6 +29,8 @@ import { storedSearchRules } from './stored-search-rule.js';
 import { callByNameRules } from './call-by-name-rule.js';
 import { runtimeSwapRules } from './runtime-swap-rule.js';
 import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
+import { postOutcomeRules } from './post-outcome-rule.js';
+import { unlockedReadRules } from './unlocked-read-rule.js';
 import { switchRouterRules } from './switch-router-rule.js';
 import { bankListRules } from './bank-list-rule.js';
 import { crossFeatureImportRules } from './cross-feature-import-rule.js';
@@ -38,6 +41,10 @@ import { kitLookRules } from './kit-look-rules.js';
 import { testPostgresRules } from './test-postgres-rule.js';
 import { localeFormatRules } from './locale-format-rule.js';
 import { rawStreamRules } from './raw-stream-rule.js';
+import { oldKitRules } from './old-kit-rule.js';
+import { ownMarketReadRules } from './own-market-read-rule.js';
+import { tradingWalletRules } from './trading-wallet-rule.js';
+import { handVenueAnswerRules } from './hand-venue-answer-rule.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -220,6 +227,7 @@ export default {
     'no-wait-for-timeout': noWaitForTimeout,
     ...copyRules,
     ...absentRules,
+    ...boxOwnReadRules,
     ...assetIdRules,
     ...moneyRules,
     ...sharedMarketRules,
@@ -232,7 +240,7 @@ export default {
     ...signInRetryRules,
     ...signInInStepRules,
     ...historyCommentRules,
-    ...newCommentRules,
+    ...lowValueCommentRules,
     ...journeyCopyRules,
     ...repeatRules,
     ...staleReadRules,
@@ -245,6 +253,8 @@ export default {
     ...callByNameRules,
     ...runtimeSwapRules,
     ...rawLedgerPostRules,
+    ...postOutcomeRules,
+    ...unlockedReadRules,
     ...switchRouterRules,
     ...bankListRules,
     ...crossFeatureImportRules,
@@ -254,5 +264,9 @@ export default {
     ...kitLookRules,
     ...localeFormatRules,
     ...rawStreamRules,
+    ...oldKitRules,
+    ...ownMarketReadRules,
+    ...tradingWalletRules,
+    ...handVenueAnswerRules,
   },
 };

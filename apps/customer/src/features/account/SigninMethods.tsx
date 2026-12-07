@@ -6,7 +6,7 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { ServiceOffNotice } from '@intafaced/ui/lit/templates';
 import { serviceOffCopy } from '../../shared/service-off';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { shortAddress } from '../protocol';
 import { signinMethodsCopy as copy } from './signin-methods-copy';

@@ -4,11 +4,12 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
-import { WalletProvider, usePolled, useWallet } from '../../protocol';
+import { WalletProvider, usePolled } from '../../protocol';
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
+import { useVenueLoading } from '../venue-loading';
 import { draftId, keys, type VenueStaking, type VenueStakingAccount, type VenueUp } from '../venue-api';
-import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { stakingCopy } from './staking-copy';
 import { localeDateTime } from '@intafaced/i18n/display';
 
@@ -31,6 +32,7 @@ const POLL_MS = 5_000;
 export function StakingRoom() {
   const { t } = stakingCopy.useCopy();
   const mode = useVenueMode();
+  const loading = useVenueLoading(mode);
   const { userId } = useSession();
   const off = (state: RoomState) => <MonitorTemplate title={t('title')} description={t('lead')} state={state} mode="pro" figures={[]} />;
   if (!userId)
@@ -40,7 +42,7 @@ export function StakingRoom() {
       body: t('signedOutBody'),
       action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
     });
-  if (mode.mode === 'checking') return off({ kind: 'loading' });
+  if (mode.mode === 'checking') return off(loading);
   if (mode.mode === 'off' || !mode.status.available)
     return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } });
   const status = mode.status;
@@ -48,48 +50,6 @@ export function StakingRoom() {
     <WalletProvider chainId={status.chainId ?? undefined} scope="venue-desk">
       <Room status={status} />
     </WalletProvider>
-  );
-}
-
-/** Connect, the connected address and network, and the switch when the wallet is on another network. */
-function WalletBar({ t }: { t: T }) {
-  const wallet = useWallet();
-  return (
-    <section aria-label={t('walletTitle')} data-testid="venue-wallet">
-      <h2>{t('walletTitle')}</h2>
-      {wallet.status === 'connected' && wallet.address ? (
-        <>
-          <dl>
-            <div>
-              <dt>{t('connectedAddress')}</dt>
-              <dd data-testid="venue-wallet-address">{wallet.address.toLowerCase()}</dd>
-            </div>
-            <div>
-              <dt>{t('network')}</dt>
-              <dd>{wallet.chainId ?? ''}</dd>
-            </div>
-          </dl>
-          {wallet.guard && !wallet.guard.ok ? (
-            <p role="alert">
-              {t('wrongNetwork', { observed: String(wallet.guard.observed ?? ''), configured: String(wallet.guard.configured) })}{' '}
-              <Button onClick={() => void wallet.switchNetwork()}>{t('switchNetwork')}</Button>
-            </p>
-          ) : null}
-          <Button tone="quiet" onClick={wallet.disconnect}>
-            {t('disconnect')}
-          </Button>
-        </>
-      ) : wallet.wallets.length === 0 ? (
-        <p>{t('noWallet')}</p>
-      ) : (
-        wallet.wallets.map((entry) => (
-          <Button key={entry.info.uuid} disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
-            {t('connectWallet', { name: entry.info.name })}
-          </Button>
-        ))
-      )}
-      {wallet.problem ? <p role="alert">{wallet.problem}</p> : null}
-    </section>
   );
 }
 
@@ -115,9 +75,8 @@ function bpsPercent(bps: number): string {
 /** A span of seconds in words: whole days, else whole hours; `null` is not published. */
 function spanText(t: T, seconds: number | null): string {
   if (seconds === null) return t('notPublished');
-  if (seconds === DAY_S) return t('oneDay');
-  if (seconds % DAY_S === 0) return t('days', { n: String(seconds / DAY_S) });
-  return t('hours', { n: String(Math.round(seconds / 3600)) });
+  if (seconds % DAY_S === 0) return t('days', { count: String(seconds / DAY_S) });
+  return t('hours', { count: String(Math.round(seconds / 3600)) });
 }
 
 const spotOf = (rows: readonly { asset: string; free: string }[] | null | undefined, asset: string) =>
@@ -197,7 +156,7 @@ function Room({ status }: { status: VenueUp }) {
       actions={
         <div>
           <TestMark test={status.test} t={t} />
-          <WalletBar t={t} />
+          <WalletBar />
           {owner ? null : <p>{t('connectFirst')}</p>}
         </div>
       }
@@ -710,7 +669,7 @@ function Done({
       {line}
       {atLimit ? (
         <p data-testid="staking-limit-refused" data-limit={terms.maxPendingWithdrawals ?? ''}>
-          {t('limitRefused', { venue, n: String(terms.maxPendingWithdrawals) })}
+          {t('limitRefused', { venue, count: String(terms.maxPendingWithdrawals) })}
         </p>
       ) : null}
       {stage.again && stage.result.kind === 'outcome' && stage.result.reused ? (

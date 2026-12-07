@@ -51,6 +51,11 @@ const REDIRECT_STATUSES: [u16; 5] = [301, 302, 303, 307, 308];
 /// undici's own limits when no signal is set: five minutes for the headers and five for the body.
 const UNDICI_DEFAULT: Duration = Duration::from_secs(300);
 
+/// How long an idle kept-alive connection is reused: under Node's default `keepAliveTimeout` (5 s), so no request is sent
+/// on a connection a Node service is closing as idle. ureq's own default (15 s) let a call land on such a socket and fail
+/// as `fetch failed` (intafaced#12840: svc-agents' freeze read from svc-identity, refused `owner_freeze_unread`).
+pub const POOL_IDLE: Duration = Duration::from_secs(4);
+
 /// The real wire.
 pub struct UreqFetch {
     agent: ureq::Agent,
@@ -67,6 +72,7 @@ impl UreqFetch {
         let agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .user_agent("node")
+            .max_idle_age(POOL_IDLE)
             .build()
             .new_agent();
         UreqFetch { agent }

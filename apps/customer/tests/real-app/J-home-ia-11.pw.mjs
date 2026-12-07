@@ -35,8 +35,8 @@ import { sameDecimal, venueBalance, venueForThisFile, venueInfo } from './venue.
 // #5 runs on the stack's LOCAL TEST hosts (local-test-stack.mjs localTestHosts: its own loopback sites, labelled TEST),
 // never on an owner's hosts: no deployment is named on this stack. The apex there is a TEST stand-in the stack writes
 // (the real apex is built outside this repo), so it proves the check, not the apex's build; the app and join hosts serve
-// this repo's own builds. The deployed hosts are their own #5 test, red by name (BLOCKED deployed_hosts) until a
-// deployment names the hosts; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
+// this repo's own builds. The deployed hosts are their own #5 test (below), red by name (BLOCKED deployed_hosts) until
+// they serve their builds; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
 const J = 'J-home-ia-11';
 // The stack's own rule for its state folder (LOCAL_STACK_STATE, else per user, else /var/lib as root).
 const STATE = localStackState();
@@ -428,7 +428,12 @@ test(`${J} #3 the founder's Home shows a TEST wallet with TEST venue funds and a
   await stepPicture();
 });
 
-test(`${J} #4 the same image started as staging or production: the seed service exits with an error and creates nothing`, async () => {
+test(`${J} #4 the same image started as staging or production: the seed service exits with an error and creates nothing`, async ({
+  page,
+  stepPicture,
+}) => {
+  // The refused starts (each a node run) and then the founder's sign-in and Home: as long as #3's own budget.
+  test.setTimeout(240_000);
   const secrets = path.join(ROOT, '.env.founder-secrets.local');
   const secretsAt = () => (existsSync(secrets) ? statSync(secrets).mtimeMs : null);
   const founderVault = path.join(STATE, FOUNDER_VAULT_NAME);
@@ -470,6 +475,25 @@ test(`${J} #4 the same image started as staging or production: the seed service 
   expect(secretsAt()).toBe(secretsBefore);
   expect(vaultText()).toBe(vaultBefore);
   expect(content()).toBe(contentBefore);
+
+  // In the app: the founder signs in with the same details as before the refused starts (the vault is unchanged) and Home
+  // shows only what the test build's seed made in #3, one inbox row labelled TEST: the refused starts added nothing.
+  const founder = vault().founders[0];
+  const ctx = await makeContext({ log: () => {} });
+  await page.goto('/login?redirect=%2Fhome');
+  await page.fill('input[name=identifier]', founder.handle ?? founder.email);
+  await page.fill('input[name=password]', founder.password);
+  await page.fill('input[name=totp]', await founderTotp(ctx, 'a', founder.totpSecret));
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  const inbox = page.getByTestId('home-inbox');
+  await expect(inbox.getByTestId('nf-row')).toHaveCount(1);
+  const row = inbox.getByTestId('nf-row').filter({ hasText: `${HOME_TRANSFER_AMOUNT} ${HOME_PARTNER_ASSET}` });
+  await expect(row).toHaveCount(1);
+  await expect(row.getByTestId('nf-test')).toHaveText('TEST');
+  // Read again after the page: still exactly the one row the test build's seed filed.
+  expect(content()).toBe(contentBefore);
+  await stepPicture();
 });
 
 /** `pnpm local:stack restart customer`, with `env` on top; the stack re-runs its LOCAL TEST host check as it starts. */
@@ -617,27 +641,31 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
 });
 
 // The one clause the stack cannot give: the deployment's own apex, app and join hosts, over HTTPS, each serving its build.
-// The check runs in its deployment mode with the hosts the run is given (none on the stack), so this stays red by name
-// until a deployment names the hosts.
+// They are private behind Cloudflare Access; the check reads them with CI's Access pass, which only a run of main's own
+// code is given (real-app-journeys.yml), so a pull request's code never holds it: on a pull request's run this one test is
+// skipped, and the step's local #5 above still runs. Everywhere else it runs, red by name (BLOCKED deployed_hosts) until
+// the hosts serve their builds; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
+/** The hosts the owner named for the deployment. */
+const DEPLOYED_HOSTS = { apex: 'https://intafaced.com', app: 'https://beta.intafaced.com', join: 'https://join.intafaced.com' };
 test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a deployment names the hosts)`, () => {
+  test.skip(process.env.GITHUB_EVENT_NAME === 'pull_request', "a pull request's run never holds the hosts' Access pass");
   const out = path.join(mkdtempSync(path.join(tmpdir(), 'host-dispatch-')), 'host-dispatch.json');
-  const hosts = Object.fromEntries(
-    ['INTAFACED_APEX_HOST', 'INTAFACED_APP_HOST', 'INTAFACED_JOIN_HOST'].map((name) => [name, process.env[name] ?? '']),
-  );
-  const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], hosts);
+  const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], {
+    INTAFACED_APEX_HOST: DEPLOYED_HOSTS.apex,
+    INTAFACED_APP_HOST: DEPLOYED_HOSTS.app,
+    INTAFACED_JOIN_HOST: DEPLOYED_HOSTS.join,
+  });
   const receipt = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null;
-  // Red only for this clause: a failure here is the check's own typed host refusal (a blank host, a dark one, the wrong
-  // build, each with its detail), never a crash. This test also carries the apex's own build: the real apex is built
-  // outside this repo, so the stack's TEST stand-in in the test above proves the check, never the apex's build.
-  if (deployed.status !== 0)
-    expect(deployed.out).toMatch(/^host dispatch: (apex|app|join) (\(not checked\)|\S+) host\.[a-z_]+( \(.*\))?$/m);
+  // Red only for this clause: a refused host is the check's own typed refusal (a dark host, the wrong build, each with
+  // its detail), never a crash.
+  for (const h of (receipt?.hosts ?? []).filter((x) => x.result !== 'served')) expect(h.result).toMatch(/^host\.[a-z_]+$/);
   expect(
     deployed.status === 0 && receipt?.status === 'served' && receipt.test === undefined,
     `BLOCKED deployed_hosts: until a deployment names the hosts and serves them, the deployment check refuses:\n${deployed.out}`,
   ).toBe(true);
-  expect(receipt.hosts.map((host) => [host.role, host.result])).toEqual([
-    ['apex', 'served'],
-    ['app', 'served'],
-    ['join', 'served'],
+  expect(receipt.hosts.map((host) => [host.role, host.host, host.result])).toEqual([
+    ['apex', DEPLOYED_HOSTS.apex, 'served'],
+    ['app', DEPLOYED_HOSTS.app, 'served'],
+    ['join', DEPLOYED_HOSTS.join, 'served'],
   ]);
 });

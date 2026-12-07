@@ -22,7 +22,7 @@ import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import { useApi, useSession } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
-import { useStillShown } from '../../shared/still-shown';
+import { useMounted } from '../../shared/outside';
 import { presentActionFailure } from './action-state';
 import type { ActionControls } from './common';
 import { academyLearningCopy as copy } from './academy-learning-copy';
@@ -116,7 +116,7 @@ export function useLearningState({
   const api = useApi(),
     { userId } = useSession(),
     { language } = usePreferences();
-  const mounted = useStillShown();
+  const mounted = useMounted(true);
   const [path, setPath] = useState(['foundations', 'markets', 'builder', 'sovereign'].includes(initialPath ?? '') ? initialPath! : 'all');
   const [kind, setKind] = useState('all'),
     [limit, setLimit] = useState(50);

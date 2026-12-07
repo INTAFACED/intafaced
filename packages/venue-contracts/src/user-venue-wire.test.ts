@@ -26,6 +26,16 @@ describe('user-venue wire', () => {
     expect(asOf).toEqual({ value: parseAmount('12.5'), asOf: new Date('2026-11-08T19:00:00.000Z') });
   });
 
+  it("carries a fill's position before it (#13794) as a decimal string both ways, and a fill without one stays without", () => {
+    const fill = { fillId: 'f1', price: parseAmount('2000'), amount: parseAmount('0.02'), positionBefore: parseAmount('-0.05') };
+    const json = JSON.parse(JSON.stringify(encodeVenueWire(fill)));
+    expect(json.positionBefore).toBe('-0.05');
+    expect(decodeVenueWire(json)).toEqual(fill);
+    const { positionBefore: _p, ...without } = fill;
+    expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(without))))).toEqual(without);
+    expect(() => decodeVenueWire({ positionBefore: 0.05 })).toThrow(/decimal string/);
+  });
+
   it('reads the best prices as Amounts, and an empty side as null, so a market order is bounded in bigint', () => {
     const best = { symbol: 'BTC-PERP', bid: parseAmount('64999'), ask: null };
     expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(best))))).toEqual(best);
@@ -65,6 +75,7 @@ describe('user-venue wire', () => {
       maxOrderNotional: null,
     });
     expect(() => decodeVenueWire({ maxOrderQty: 5 })).toThrow(/decimal string/);
+
     expect(() => decodeVenueWire({ maxOrderNotional: { value: '1' } })).toThrow(VenueWireError);
     // A name some type also uses for an object still decodes field by field.
     expect(decodeVenueWire({ builderFee: { builder: '0xb', feeBps: '1' }, fee: { known: true, value: '0.5' } })).toEqual({
@@ -73,12 +84,28 @@ describe('user-venue wire', () => {
     });
   });
 
+  it('round-trips a funding payment the venue booked with no mark as null, and a named mark as a decimal string', () => {
+    const payment = { paymentId: '1:ETH', markPrice: null, amount: parseAmount('-0.5'), periodAt: new Date('2026-12-03T23:00:00.000Z') };
+    // What the codec decodes, or the words it refused with: a refusal fails the check, never passes it.
+    const decoded = (wire: unknown) => {
+      try {
+        return decodeVenueWire(wire);
+      } catch (err) {
+        return err instanceof Error ? err.message : String(err);
+      }
+    };
+    expect(decoded(JSON.parse(JSON.stringify(encodeVenueWire([payment]))))).toEqual([payment]);
+    expect(decoded({ markPrice: '2000.5' })).toEqual({ markPrice: parseAmount('2000.5') });
+    expect(() => decodeVenueWire({ markPrice: 2000 })).toThrow(/decimal string/);
+  });
+
   it("round-trips a market's published words as text, its feed time as a Date, and keeps an unpublished rule unknown", () => {
     const market: UserVenueMarket = {
       symbol: 'XAU-PERP',
       kind: 'perpetual',
       baseAsset: 'XAU',
       quoteAsset: 'USDC',
+      marginBalance: 'USDC',
       orderTypes: ['limit', 'market'],
       timeInForce: ['GTC', 'IOC'],
       marginModes: ['isolated'],

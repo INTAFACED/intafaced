@@ -2,9 +2,9 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { authenticatorCopy as copy } from './authenticator-copy';
 import { CodesHelp } from './CodesHelp';
@@ -323,10 +323,9 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
               </li>
             ))}
           </ul>
-          <label>
-            <input type="checkbox" checked={codesKept} onChange={(event) => setCodesKept(event.target.checked)} />
+          <Checkbox checked={codesKept} onCheckedChange={setCodesKept}>
             {t('newCodesCheck')}
-          </label>
+          </Checkbox>
           <Button tone="primary" disabled={!codesKept} onClick={() => (setCodesKept(false), setMode({ kind: 'idle' }), reload())}>
             {t('newCodesSaved')}
           </Button>

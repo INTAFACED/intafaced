@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useRef, type RefObject } from 'react';
+import { StrictMode, act, useRef, type RefObject } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEventListener, useInterval, useMounted, useNow, useResizeObserver, useTimeout } from './outside';
@@ -111,6 +111,24 @@ describe('listeners and observers', () => {
     act(() => root.render(<></>));
     act(() => root.render(<Probe fromFirstRender />));
     expect(during).toEqual([false, true]);
+    act(() => root.render(<></>));
+    expect(held.mounted?.current).toBe(false);
+  });
+
+  it('with fromFirstRender, is true again when React shows the room again (a strict-mode remount), and false once it goes', () => {
+    const held: { mounted: RefObject<boolean> | null } = { mounted: null };
+    function Probe() {
+      held.mounted = useMounted(true);
+      return null;
+    }
+    act(() =>
+      root.render(
+        <StrictMode>
+          <Probe />
+        </StrictMode>,
+      ),
+    );
+    expect(held.mounted?.current).toBe(true);
     act(() => root.render(<></>));
     expect(held.mounted?.current).toBe(false);
   });

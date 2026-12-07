@@ -1,9 +1,11 @@
+// tooling-tests: first. It takes about 100 s on CI (#14528).
 // The look gate's in-page checks on planted pages: each check still catches its fault on text and controls a person
 // sees, and none judges what the browser never draws (a closed <details>, display: none; #9596's false red).
 // Run: node --test tooling/ci/look-gate/look-gate.test.mjs (also by the tooling-tests gate). It needs a Chromium:
 // Playwright's own, or the machine's Chrome (GitHub's runners have one); with neither it says so and skips.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DEMO_ROOMS, connectDemoWallet } from '../../../apps/customer/tests/demo-world/page.mjs';
 import { decodePng } from './png.mjs';
 import {
   CLIPPED_COPY,
@@ -16,7 +18,9 @@ import {
   fontFindings,
   measure,
   parkPointer,
+  venueTargets,
 } from './look-gate.mjs';
+import { placeOf } from './policy.mjs';
 
 let browser = null;
 let why = '';
@@ -232,6 +236,29 @@ test('the pointer: a click on landing leaves no hover drawn in the shot (#11334)
   }
 });
 
+test('the pointer: a chart drawn under the Connect click keeps no hover once parked (#12277)', { skip }, async () => {
+  // venue /trade/spot/PURR-USDC on #12246: the price chart drew under the pointer Connect TEST Wallet's click left behind,
+  // and its axis plus, which stays where the pointer last was so it can be reached, stayed in the shot after parking.
+  const { page, close } = await pageOf(
+    `<style>#chart{position:fixed;inset:0;display:none;background:#111}</style>
+     <div id="chart"></div>
+     <button style="margin:150px">Connect TEST Wallet</button>
+     <script>
+       const chart = document.querySelector('#chart');
+       chart.addEventListener('mouseover', () => (chart.dataset.plus = 'shown'));
+       document.querySelector('button').addEventListener('click', () => setTimeout(() => (chart.style.display = 'block'), 100));
+     </script>`,
+  );
+  try {
+    await connectDemoWallet(page, { signedIn: true });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await parkPointer(page);
+    assert.equal(await page.evaluate(() => document.querySelector('#chart').dataset.plus), undefined, 'the chart was never hovered');
+  } finally {
+    await close();
+  }
+});
+
 test('contrast: text the browser never draws is not judged (#9596)', { skip }, async () => {
   for (const [html, where] of [
     [`<details><summary style="color:#000">Rail connection details</summary>${GREY}</details>`, 'a closed <details>'],
@@ -423,4 +450,36 @@ test('loading: a room still behind its loader after the wait fails as not settle
   // A part's own busy region that stays is the room's real state: noted, still judged.
   const busy = await run('<main><h1>Orders</h1><section aria-busy="true"></section></main>');
   assert.deepEqual([busy.loaded, busy.row.findings, busy.row.notes], [true, {}, ['still loading after 1 s']]);
+});
+
+// #13787: /trade/futures replaced /trade/perps, which only forwards there, so a /trade/perps room drew the same desk twice.
+test('the demo world draws the perp desk once, at /trade/futures, never at its old forwarded address', () => {
+  const paths = DEMO_ROOMS.map((r) => r.path);
+  assert.equal(paths.includes('/trade/perps'), false, `DEMO_ROOMS still opens /trade/perps: ${paths.join(', ')}`);
+  assert.deepEqual(
+    DEMO_ROOMS.filter((r) => r.path === '/trade/futures'),
+    [{ path: '/trade/futures', signedIn: true }],
+  );
+});
+
+// #13124: the signed-in desk as a new tester opens it (signed in, no wallet in the browser, as perps-fit's openNewTester).
+// Before it, the gate drew /trade/perps only as the seeded trader with the TEST wallet connected, so a change to what a
+// new tester sees there (#13111: the phone stack's order around the account panel's next step) reached no picture.
+test('the perp desk is drawn as a new tester too: signed in, with no wallet installed or connected, as its own room', () => {
+  const node = 'http://127.0.0.1:1/demo-node';
+  const desk = venueTargets(['/trade/futures'], node);
+  const fresh = desk.find((t) => t.name === 'venue new-tester /trade/futures');
+  assert.ok(fresh, `no new tester's desk among ${desk.map((t) => t.name).join(', ')}`);
+  assert.deepEqual(fresh.venue, { signedIn: true, node: null, wallet: false });
+  assert.equal(fresh.room, 'venue-new-tester-trade-futures');
+  assert.equal(fresh.customer, true);
+  assert.deepEqual(placeOf(fresh.name), { surface: 'customer', room: 'venue-new-tester-trade-futures' });
+  // The seeded trader's desk stays as it was: the TEST wallet on the demo node, connected on landing.
+  const trader = desk.find((t) => t.name === 'venue /trade/futures');
+  assert.deepEqual(trader.venue, { signedIn: true, node, wallet: true });
+  // A run narrowed to other rooms draws no desk.
+  assert.equal(
+    venueTargets(['/money'], node).some((t) => t.path === '/trade/futures'),
+    false,
+  );
 });

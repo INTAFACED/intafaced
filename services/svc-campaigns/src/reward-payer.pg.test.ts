@@ -14,9 +14,10 @@ import {
   recipes,
   rewardOwedAccount,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
   type RewardCeiling,
+  stampPostAttempts,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
@@ -118,9 +119,14 @@ async function joined(over: Partial<CampaignDefinitionInput> = {}) {
 /** svc-ledger with the custodial layer off; `frozen` refuses every post; `loseNextReply` lands a post and loses its answer. */
 function custodyOff(inner: MemoryLedger) {
   const mode = { frozen: false, loseNextReply: false, posts: [] as string[] };
-  const ledger: LedgerClient = {
+  const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
-      if (mode.frozen) throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+      if (mode.frozen) {
+        // One attempt refused by the engine: the count the HTTP client stamps on it.
+        const frozen = new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+        stampPostAttempts(frozen, 1);
+        throw frozen;
+      }
       if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
       const tx = await inner.post(request);
       mode.posts.push(request.idempotencyKey);
@@ -880,7 +886,12 @@ if (!db) {
       wire.ledger.post = async (request) => {
         if (first && request.idempotencyKey.startsWith('campaigns:reward-paid:')) {
           first = false;
-          throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+          {
+            // One attempt refused by the engine: the count the HTTP client stamps on it.
+            const frozen = new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+            stampPostAttempts(frozen, 1);
+            throw frozen;
+          }
         }
         return post(request);
       };

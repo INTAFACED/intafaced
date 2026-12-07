@@ -12,7 +12,7 @@ import type { ApiResult } from '../../shared/api';
 import { useBackoffPoll } from '../../shared/backoff-poll';
 import { useKept } from '../../shared/kept';
 import { useResource } from '../../shared/resource';
-import { useStillShown } from '../../shared/still-shown';
+import { useMounted } from '../../shared/outside';
 import { ServiceOffNotice } from '../../shared/service-off';
 import { Button } from '@intafaced/ui/lit';
 import { ReadingTemplate, TextField } from '@intafaced/ui/lit/templates';
@@ -99,20 +99,20 @@ export function SupportChatRoom() {
 
   // An open chat is read again from its last message every pollMs, until it is closed.
   const pollMs = availability !== 'loading' && availability !== 'unread' ? availability.pollMs : null;
-  const shown = useStillShown();
+  const shown = useMounted(true);
   const pollKey = kept && pollMs !== null && chat?.status !== 'closed' ? `support-chat:${kept.sessionId}:${pollMs}` : null;
   const polled = useRef({ kept, pollKey });
   polled.current = { kept, pollKey };
   useBackoffPoll(
     pollKey,
-    async () => {
+    async (signal) => {
       const asked = polled.current;
       if (!asked.kept) return;
-      const answer = await api.call(SUPPORT_CHAT_POLL, {
-        sessionId: asked.kept.sessionId,
-        accessToken: asked.kept.accessToken,
-        after: lastSeq.current,
-      });
+      const answer = await api.call(
+        SUPPORT_CHAT_POLL,
+        { sessionId: asked.kept.sessionId, accessToken: asked.kept.accessToken, after: lastSeq.current },
+        { signal },
+      );
       if (!shown.current || polled.current.kept !== asked.kept || polled.current.pollKey !== asked.pollKey) return;
       if (answer.ok) {
         setChat(answer.data.session);

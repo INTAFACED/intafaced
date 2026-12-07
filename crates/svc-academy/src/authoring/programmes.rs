@@ -633,17 +633,3 @@ pub fn assert_catalog(defs: &[Definition]) -> Result<(), String> {
     }
     Ok(())
 }
-
-/// `programmeBySlug`.
-pub fn by_slug<'a>(defs: &'a [Definition], slug: &str) -> Option<&'a Definition> {
-    defs.iter().find(|d| d.slug == slug)
-}
-
-/// `unmetPrerequisites`: the prerequisite slugs the caller holds no active enrolment for.
-pub fn unmet(def: &Definition, active: &[String]) -> Vec<String> {
-    def.prerequisites
-        .iter()
-        .filter(|p| !active.contains(p))
-        .cloned()
-        .collect()
-}

@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { Checkbox } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox } from '@intafaced/ui/lit';
 import { Panel } from '../volt/parts';
 import { useMounted } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
@@ -66,7 +65,9 @@ export function RepresentationPanel({
         <p className="lt-hint">{t('reprNote')}</p>
         <blockquote data-representation-text>{status.text}</blockquote>
         <p className="lt-hint">{t('reprVersion', { version: status.version })}</p>
-        <Checkbox label={t('reprAgree')} checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+        <Checkbox checked={agreed} onCheckedChange={(checked) => setAgreed(checked)}>
+          {t('reprAgree')}
+        </Checkbox>
         <Button tone="primary" disabled={!agreed || busy} onClick={() => void accept()}>
           {t('reprAccept')}
         </Button>

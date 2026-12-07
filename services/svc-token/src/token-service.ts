@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Sql } from 'postgres';
 import { jsonValueSchema, type JsonValue } from '@intafaced/contracts/procedure-strict-schema';
-import { transaction, type Queryable } from '@intafaced/db';
+import { claimRow, transaction, type Queryable } from '@intafaced/db';
 import type { EventBus } from '@intafaced/events';
 import {
   formatAmount,
@@ -9,9 +9,9 @@ import {
   burnAccount,
   houseFees,
   tokenStakeAccount,
-  InsufficientFundsError,
   MoneyError,
   type Amount,
+  refusedWith,
 } from '@intafaced/ledger-client';
 import {
   STAKE_TIERS,
@@ -774,8 +774,6 @@ export class TokenService {
     }
   }
 
-  // ── Staking (§4.3) ─────────────────────────────────────────────────────────
-
   /**
    * Open a stake.
    *
@@ -814,7 +812,7 @@ export class TokenService {
         // Claim-before-post: insert pending, or on conflict re-load and refuse
         // amount/user/tier mismatches (same class as pay.deposit_conflict).
         // Never post the caller's amount against another row's identity.
-        const claimed = await this.claimStakePending({
+        const { fresh, ...claimed } = await this.claimStakePending({
           stakeId,
           userId: input.userId,
           amount: input.amount,
@@ -840,10 +838,11 @@ export class TokenService {
             },
           });
         } catch (err) {
-          // Delete only on confirmed insufficient funds. Any other error may
-          // have applied under `token.stake:${id}` — keep the pending row so
-          // retry activates (M-02) instead of orphaning principal.
-          if (err instanceof InsufficientFundsError) {
+          // Delete only when the refusal proves nothing booked under `token.stake:${id}`: a single attempt refused for
+          // funds (`refusedWith`), on the first post ever made under the key (this call inserted the claim). A retried
+          // call, or a re-post of a claim an earlier call left pending, may still land, so it keeps the pending row and
+          // a retry activates it (M-02) instead of orphaning principal.
+          if (fresh && refusedWith(err, ['ledger.insufficient_funds'])) {
             await this.sql`
               DELETE FROM token.stakes WHERE id = ${claimed.id} AND status = 'pending'
             `;
@@ -917,7 +916,7 @@ export class TokenService {
     tier: StakeTier;
     startedAt: Date;
     unlocksAt: Date | null;
-  }): Promise<StakeRecord> {
+  }): Promise<StakeRecord & { fresh: boolean }> {
     const inserted = await this.sql<
       Array<{ id: string; user_id: string; amount: string; tier: StakeTier; started_at: Date; unlocks_at: Date | null; status: string }>
     >`
@@ -939,6 +938,7 @@ export class TokenService {
         startedAt: row.started_at,
         unlocksAt: row.unlocks_at,
         status: row.status as StakeRecord['status'],
+        fresh: true,
       };
     }
 
@@ -970,6 +970,7 @@ export class TokenService {
       startedAt: existing.started_at,
       unlocksAt: existing.unlocks_at,
       status: existing.status as StakeRecord['status'],
+      fresh: false,
     };
   }
 
@@ -1604,7 +1605,26 @@ export class TokenService {
     return { staked, tier: accessTierFor(staked), feeDiscountBps: feeDiscountBps(staked, schedule) };
   }
 
-  // ── Real yield (§4.3) ──────────────────────────────────────────────────────
+  /**
+   * What `GET /internal/stake/:userId` answers. The stake and its tier never depend on the fee-decay ladder, so a blank
+   * ladder answers `feeDiscountBps: null` rather than refusing the whole read, so every stake gate (the quote desk, staked
+   * lobbies, vendor slots) can still read the stake. The one consumer of the discount, svc-trade's token-fee path,
+   * refuses on null.
+   */
+  async stakeAccessOf(userId: string) {
+    const [staked, schedule] = await Promise.all([
+      this.stakeOf(userId),
+      this.feeDiscountSchedule().catch((err: unknown) => {
+        if (err instanceof TokenError && err.code === 'token.params_unset') return null;
+        throw err;
+      }),
+    ]);
+    return {
+      staked,
+      tier: accessTierFor(staked),
+      feeDiscountBps: schedule === null ? null : feeDiscountBps(staked, schedule),
+    };
+  }
 
   /**
    * Distribute a window's platform revenue to stakers, pro-rata by stake ×
@@ -1613,7 +1633,7 @@ export class TokenService {
    * "Real revenue, not emissions" — the value comes from `houseFees`, swept
    * into the rewards engine and paid out. Nothing is minted here.
    *
-   * ── WEEKLY JOB IS `runYieldWindow` IN `yield-job.ts` ──────────────────────
+   * ── WEEKLY JOB IS `runYieldWindow` IN `yield-job.ts`
    *
    * §4.3's aggregation job reads houseFees via ledger-client and calls this
    * method. Keep `sources` here as the recipe input; the job is the only
@@ -1971,8 +1991,6 @@ export class TokenService {
     }
   }
 
-  // ── Operator burn record (§4.3 calls this buyback & burn) ──────────────────
-
   /**
    * Record an operator-asserted buyback — or refuse when the book cannot.
    *
@@ -2064,7 +2082,6 @@ export class TokenService {
     // placeholder that has to be corrected later.
     const { toBurn, toRewards } = splitBuyback(input.tokensBought, buyback);
 
-    // ── CLAIM ────────────────────────────────────────────────────────────────
     const claimed = await this.claimBuybackWindow({
       runId: input.runId,
       window: input.revenueWindow,
@@ -2081,7 +2098,6 @@ export class TokenService {
       return { runId: claimed.id, burned: claimed.burned, toRewards: claimed.toRewards };
     }
 
-    // ── REFUSE ───────────────────────────────────────────────────────────────
     // No existing recipe books tokensBought onto the ledger. Do not post
     // `burn(toBurn)` from the fee-funded engine (that is not a buy). Do not
     // settle because two consecutive `balance` reads happened to sum to the
@@ -2153,52 +2169,76 @@ export class TokenService {
       toBurn: planned.toBurn,
       toRewards: planned.toRewards,
     });
-    // A resumed claim keeps the split it was made with. The params may have moved since, and the burn key is the run id,
-    // so posting a different amount would either conflict with an earlier attempt or burn more than the row records.
-    const toBurn = claimed.burned;
-    const toRewards = claimed.toRewards;
+    let toBurn = claimed.burned;
+    let toRewards = claimed.toRewards;
 
     if (claimed.status === 'settled') {
       return { runId: claimed.id, burned: claimed.burned, toRewards: claimed.toRewards };
     }
 
+    let stampedAt: string | null = null;
     if (toBurn > 0n) {
-      const stamped = await this.stampBuybackPostAttempt(claimed.id);
-      if (!stamped) {
-        const held = await this.sql<Array<{ status: BuybackRunStatus; tokens_burned: string; tokens_to_rewards: string }>>`
-          SELECT status, tokens_burned, tokens_to_rewards FROM token.buyback_runs WHERE id = ${claimed.id}
-        `;
-        const row = held[0];
-        if (row?.status === 'settled') {
-          return { runId: claimed.id, burned: parseAmount(row.tokens_burned), toRewards: parseAmount(row.tokens_to_rewards) };
-        }
+      const attempt = await this.stampBuybackPostAttempt(claimed.id);
+      if (attempt.outcome === 'settled') {
+        return { runId: claimed.id, burned: attempt.burned, toRewards: attempt.toRewards };
+      }
+      if (attempt.outcome !== 'stamped') {
         throw new TokenError(
           `Buyback run ${input.runId} is no longer a pending claim — refusing to burn. The quiet-period release won the row, and NOTHING was posted`,
           'token.buyback_run_conflict',
         );
       }
+      toBurn = attempt.burned;
+      toRewards = attempt.toRewards;
+      stampedAt = attempt.stampedAt;
     }
 
     try {
       if (toBurn > 0n) {
-        // The door burns only from the rewards engine.
         await this.ledger.postRecipe({
           recipe: 'burn',
           input: { runId: input.runId, assetId: this.assetId, amount: formatAmount(toBurn) },
         });
       }
     } catch (err) {
-      if (err instanceof InsufficientFundsError && claimed.fresh) {
-        await this.sql`
-          DELETE FROM token.buyback_runs WHERE id = ${claimed.id} AND status = 'pending'
-        `;
+      if (claimed.fresh && refusedWith(err, ['ledger.insufficient_funds'])) {
+        const buybackStampRow = z.object({
+          status: z.enum(['pending', 'settled']),
+          last_post_at: z.string().nullable(),
+        });
+        await claimRow(this.sql, {
+          lock: (tx) => tx`
+            SELECT status, last_post_at::text AS last_post_at
+              FROM token.buyback_runs
+             WHERE id = ${claimed.id}
+             FOR UPDATE
+          `,
+          decide: async (rows, tx) => {
+            const [row] = buybackStampRow.array().parse(rows);
+            if (!row || row.status !== 'pending') return;
+            if (stampedAt !== null && row.last_post_at !== stampedAt) return;
+            await tx`
+              DELETE FROM token.buyback_runs WHERE id = ${claimed.id} AND status = 'pending'
+            `;
+          },
+        });
       }
       throw err;
     }
 
-    await this.sql`
-      UPDATE token.buyback_runs SET status = 'settled' WHERE id = ${claimed.id} AND status = 'pending'
-    `;
+    const buybackStatusRow = z.object({ status: z.enum(['pending', 'settled']) });
+    await claimRow(this.sql, {
+      lock: (tx) => tx`
+        SELECT status FROM token.buyback_runs WHERE id = ${claimed.id} FOR UPDATE
+      `,
+      decide: async (rows, tx) => {
+        const [row] = buybackStatusRow.array().parse(rows);
+        if (!row || row.status !== 'pending') return;
+        await tx`
+          UPDATE token.buyback_runs SET status = 'settled' WHERE id = ${claimed.id} AND status = 'pending'
+        `;
+      },
+    });
 
     return { runId: claimed.id, burned: toBurn, toRewards };
   }
@@ -2206,31 +2246,52 @@ export class TokenService {
   /**
    * Mark this pending row as a burn attempt before the ledger post.
    *
-   * One read-committed transaction, `FOR UPDATE` on the row: a concurrent
+   * One `claimRow` transaction, `FOR UPDATE` on the row: a concurrent
    * quiet-period release queues on the same lock and then reads this
    * `last_post_at`, so it cannot delete a claim whose burn is about to be
-   * sent. Returns false when the row is already gone or no longer pending —
-   * the caller must not post.
+   * sent. Returns the locked row's state and recorded split so callers never
+   * re-read unlocked after a race.
    */
-  private async stampBuybackPostAttempt(runId: string): Promise<boolean> {
-    return transaction(
-      this.sql,
-      async (tx) => {
-        const locked = await tx<Array<{ id: string }>>`
-          SELECT id FROM token.buyback_runs
-           WHERE id = ${runId} AND status = 'pending'
-           FOR UPDATE
-        `;
-        if (!locked[0]) return false;
-        await tx`
-          UPDATE token.buyback_runs
-             SET last_post_at = clock_timestamp()
-           WHERE id = ${runId} AND status = 'pending'
-        `;
-        return true;
+  private async stampBuybackPostAttempt(
+    runId: string,
+  ): Promise<
+    | { outcome: 'stamped'; burned: Amount; toRewards: Amount; stampedAt: string }
+    | { outcome: 'settled'; burned: Amount; toRewards: Amount }
+    | { outcome: 'gone' }
+  > {
+    const buybackAttemptRow = z.object({
+      id: z.string(),
+      status: z.enum(['pending', 'settled']),
+      tokens_burned: z.string(),
+      tokens_to_rewards: z.string(),
+    });
+    const stampedRow = z.object({ last_post_at: z.string() });
+    return claimRow(this.sql, {
+      lock: (tx) => tx`
+        SELECT id, status, tokens_burned, tokens_to_rewards
+          FROM token.buyback_runs
+         WHERE id = ${runId}
+         FOR UPDATE
+      `,
+      decide: async (rows, tx) => {
+        const [row] = buybackAttemptRow.array().parse(rows);
+        if (!row) return { outcome: 'gone' as const };
+        const burned = parseAmount(row.tokens_burned);
+        const toRewards = parseAmount(row.tokens_to_rewards);
+        if (row.status === 'settled') return { outcome: 'settled' as const, burned, toRewards };
+        if (row.status !== 'pending') return { outcome: 'gone' as const };
+        const [stamped] = stampedRow.array().parse(
+          await tx`
+            UPDATE token.buyback_runs
+               SET last_post_at = clock_timestamp()
+             WHERE id = ${runId} AND status = 'pending'
+            RETURNING last_post_at::text AS last_post_at
+          `,
+        );
+        if (!stamped) return { outcome: 'gone' as const };
+        return { outcome: 'stamped' as const, burned, toRewards, stampedAt: stamped.last_post_at };
       },
-      { isolation: 'read committed' },
-    );
+    });
   }
 
   /**
@@ -2587,8 +2648,6 @@ export class TokenService {
     };
   }
 
-  // ── Emissions (§4.3) ───────────────────────────────────────────────────────
-
   /**
    * Next sequential epoch that has not been closed yet — what the auto-tick
    * and an operator "mint due" both want. Gaps are not filled: if someone
@@ -2822,8 +2881,6 @@ export class TokenService {
     );
   }
 
-  // ── Governance — ballots + close tally (§4.3) ──────────────────────────────
-  //
   // `closeProposal` writes `passed` | `rejected` from the snapshotted tally
   // against owner env bps. It does not execute: grant/listing return
   // `token.governance_execute_unwired` and never post. `executed` / `cancelled`

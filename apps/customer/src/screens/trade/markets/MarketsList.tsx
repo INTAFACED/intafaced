@@ -2,7 +2,8 @@ import { createContext, useContext, useId, useMemo, useState, type ReactNode } f
 import { AssetIcon, Button, GridTable, StarToggle, Tag, type GridColumn } from '@intafaced/ui/lit';
 import { sortRows, Sparkline, type SortState } from '@intafaced/ui/lit/templates';
 import { assetName, marketsCopy } from './copy';
-import { direction, isHiddenPath, navigate, useSparklines, type Decimal, type MarketData } from './deps';
+import { direction, isHiddenPath, navigate, type Decimal, type MarketData } from './deps';
+import { useDayLines, withDayRange } from './day-lines';
 import { Pct } from './parts';
 import {
   displayName,
@@ -64,8 +65,8 @@ function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
       : when.kind === 'hours'
         ? when.n === 1
           ? t('Maintenance in one hour')
-          : t('Maintenance in hours', { n: when.n })
-        : t('Maintenance in minutes', { n: when.n });
+          : t('Maintenance in hours', { count: when.n })
+        : t('Maintenance in minutes', { count: when.n });
   return (
     <span data-testid="mkt-maintenance" className="lt-hint">
       {text}
@@ -101,6 +102,16 @@ function ListingState({ market }: { market: MarketData }) {
         {market.delistsAt ? (
           <span className="lt-hint">{t('Leaves the board on {date}', { date: delistingDate(market.delistsAt, timeZone) })}</span>
         ) : null}
+      </span>
+    );
+  // Past its delisting date: still listed, so open orders can be cancelled, but it takes no new order (as /status says).
+  if (market.listing === 'delisted')
+    return (
+      <span data-testid="mkt-listing" data-listing="delisted" className="lt-lines">
+        <StateTag tone="down">{t('Delisting')}</StateTag>
+        <span className="lt-hint">
+          {market.delistsAt ? t('No new orders since {date}', { date: delistingDate(market.delistsAt, timeZone) }) : t('No new orders')}
+        </span>
       </span>
     );
   return null;
@@ -433,6 +444,8 @@ export function MarketsList({
         if (isSessionShut(statuses, market.symbol))
           // A shut session is never a tradeable row: an order now is refused and not queued (J-cex-spot-14 #6).
           return refused(t('This market is closed. Orders are not queued while it is closed'));
+        // Past its delisting date: its desk stays open for cancels, but no new order is taken (J-cex-spot-14 #1).
+        if (market.listing === 'delisted') return refused(t('This market is being delisted'));
         if (isPaused(entry)) return refused(t('Orders are paused on this market'), pausedNote);
         const target = targetOf(entry);
         if (target === null) return wrap(null);
@@ -475,13 +488,14 @@ export function MarketsList({
   }, [pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy.renderedLocale]);
 
   const sorted = useMemo(() => sortRows(entries, sorting, sort), [entries, sorting, sort]);
-  const shown = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
-  const sparklines = useSparklines(useMemo(() => shown.map((entry) => entry.market.symbol), [shown]));
+  const page = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
+  const { lines, days } = useDayLines(page);
+  const shown = useMemo(() => page.map((entry) => withDayRange(entry, days)), [page, days]);
   const more = Math.min(PAGE_SIZE, sorted.length - shown.length);
-  const anyPausedShown = shown.some((entry) => isPaused(entry) && !isAnnounced(entry.market));
+  const anyPausedShown = shown.some((entry) => isPaused(entry) && !isAnnounced(entry.market) && entry.market.listing !== 'delisted');
 
   return (
-    <SparkContext.Provider value={sparklines.status === 'ready' ? sparklines.data : EMPTY}>
+    <SparkContext.Provider value={lines}>
       <GridTable
         caption={label}
         columns={columns}
@@ -509,8 +523,8 @@ export function MarketsList({
       ) : null}
       {more > 0 ? (
         <div className="lt-toolbar">
-          <span className="lt-hint">{t('Showing {shown} of {total} markets', { shown: shown.length, total: sorted.length })}</span>
-          <Button onClick={() => setLimit(limit + PAGE_SIZE)}>{t('Show {count} more markets', { count: more })}</Button>
+          <span className="lt-hint">{t('Showing of markets', { shown: shown.length, count: sorted.length })}</span>
+          <Button onClick={() => setLimit(limit + PAGE_SIZE)}>{t('Show more markets', { count: more })}</Button>
         </div>
       ) : null}
     </SparkContext.Provider>

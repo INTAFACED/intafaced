@@ -13,14 +13,6 @@ export const stakingCopy = defineCopy('trade.staking', {
   signIn: 'Sign in',
   venueOff: 'Staking is not currently available.',
   connectFirst: 'Connect your wallet to see your staking and to stake.',
-  walletTitle: 'Your wallet',
-  connectedAddress: 'Connected address',
-  network: 'Network',
-  connectWallet: 'Connect {name}',
-  noWallet: 'No wallet found in this browser. Open a wallet that supports browser connections, then reload.',
-  wrongNetwork: 'Your wallet is on network {observed}; switch to network {configured} to continue.',
-  switchNetwork: 'Switch network',
-  disconnect: 'Disconnect',
   termsFailedTitle: 'Staking couldn’t be read',
   test: 'TEST',
   reading: 'Loading staking details…',
@@ -36,9 +28,8 @@ export const stakingCopy = defineCopy('trade.staking', {
   queue: 'Unstaking queue',
   limit: 'Pending withdrawals at once',
   limitValue: 'at most {n}',
-  days: '{n} days',
-  oneDay: '1 day',
-  hours: '{n} hours',
+  days: { one: '{count} day', other: '{count} days' },
+  hours: { one: '{count} hour', other: '{count} hours' },
   validatorsTitle: 'Validators',
   hValidator: 'Validator',
   hCommission: 'Commission',
@@ -93,8 +84,11 @@ export const stakingCopy = defineCopy('trade.staking', {
   refused: 'Refused by {venue}: {detail}',
   nothingSigned: 'Nothing was signed or sent.',
   lockUpEnds: 'The lock-up ends {time}.',
-  limitRefused:
-    '{venue} lets at most {n} staking withdrawals wait at once. This one was signed and sent once, refused, and is not sent again.',
+  limitRefused: {
+    one: '{venue} lets at most {count} staking withdrawal wait at once. This one was signed and sent once, refused, and is not sent again.',
+    other:
+      '{venue} lets at most {count} staking withdrawals wait at once. This one was signed and sent once, refused, and is not sent again.',
+  },
   doneToStaking:
     'Moved {amount} {asset} from spot to staking: staking balance {before} → {after}, spot {spotBefore} → {spotAfter}, as {venue} reports them.',
   doneDelegate:

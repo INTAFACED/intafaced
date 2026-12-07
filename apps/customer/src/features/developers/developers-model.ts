@@ -16,7 +16,7 @@ export const AUDIENCES: readonly Audience[] = ['exchange', 'institutional', 'emb
  * A section either has its page in this build (`page`), links to a page published elsewhere (`published`), or waits for the
  * slice that builds it (`waitsFor`, a slice id from docs/roadmap/slices.json). Every section names one of the three.
  */
-export const PAGE_SECTION_IDS = [
+const PAGE_SECTION_IDS = [
   'permissions',
   'rest',
   'reference',
@@ -148,6 +148,7 @@ export function developersRoute(
   | { kind: 'changelog' }
   | { kind: 'upcoming' }
   | { kind: 'apps' }
+  | { kind: 'downloads' }
   | { kind: 'section'; id: string }
   | { kind: 'errors-auth' }
   | { kind: 'unknown' } {
@@ -162,5 +163,6 @@ export function developersRoute(
   if (id === 'status') return { kind: 'status' };
   if (id === 'changelog') return { kind: 'changelog' };
   if (id === 'apps') return { kind: 'apps' };
+  if (id === 'downloads') return { kind: 'downloads' };
   return sectionById(id) ? { kind: 'section', id } : { kind: 'unknown' };
 }

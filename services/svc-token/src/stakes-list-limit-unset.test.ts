@@ -3,7 +3,7 @@ import { partial } from '@intafaced/service-kit/testing';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, type AccountRef, type Balance, type LedgerClient } from '@intafaced/ledger-client';
+import { MemoryLedger, type AccountRef, type Balance, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { createTokenRouter } from './router.js';
@@ -43,7 +43,7 @@ function reader() {
   });
 }
 
-function service(sql: ReturnType<typeof recordingSql>['sql'], ledger: LedgerClient = new MemoryLedger()) {
+function service(sql: ReturnType<typeof recordingSql>['sql'], ledger: MemoryLedgerBook = new MemoryLedger()) {
   return new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
     emission: DEFAULT_EMISSION_PARAMS,

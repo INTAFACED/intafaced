@@ -30,7 +30,7 @@ import {
 } from './reads';
 import { PAY_FRAUD_LIST_OPEN_REVIEWS } from '@intafaced/contracts/pay-fraud-procedures';
 import { IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS } from '@intafaced/contracts/identity-auth-procedures';
-import { treasuryTransport } from '@/lib/ledger';
+import { treasuryReadTransport } from '@/lib/ledger';
 
 export interface FraudRow {
   id: string;
@@ -94,7 +94,7 @@ export function parseFraud(raw: unknown): FraudRow[] | null {
  * sends nothing on the founder session and says the read is unavailable.
  */
 async function loadOpenFraudReviews(ctx: PayCallContext, merchant: string | undefined): Promise<PayCallResult<FraudRow[]>> {
-  const transport = treasuryTransport();
+  const transport = treasuryReadTransport();
   if ('reason' in transport) return { kind: 'unavailable', uncertain: false, requestId: null };
   const treasury: PayCallContext = {
     session: { ...ctx.session, accessToken: transport.token },

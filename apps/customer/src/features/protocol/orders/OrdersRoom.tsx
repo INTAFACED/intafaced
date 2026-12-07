@@ -9,7 +9,7 @@ import type { ApiResult } from '../../../shared/api';
 import { useKept } from '../../../shared/kept';
 import { useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
-import { stamp } from '../../../screens/money/time';
+import { stamp } from '../../../shared/time';
 import { useApi } from '../../session';
 import { APP_CHAIN_ID } from '../wallet/eip1193';
 import { useWallet } from '../wallet/WalletProvider';
@@ -38,7 +38,7 @@ const KNOWN = new Set([
 ]);
 
 /** The words for a refusal, with its code as support text, so a person can quote it. */
-export function refusalWords(t: OrdersTranslate, refusal: Refusal): string {
+function refusalWords(t: OrdersTranslate, refusal: Refusal): string {
   if (!refusal.code) return refusal.reason === 'unreachable' || refusal.reason === 'uncertain' ? t('unreachable') : t('refusedOther');
   const key = KNOWN.has(refusal.code) ? (`refused_${refusal.code.replace(/\./g, '_')}` as Parameters<OrdersTranslate>[0]) : null;
   return t('refused', { words: key ? t(key as 'refusedOther') : t('refusedOther'), code: refusal.code });

@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import { formatUnits } from 'viem';
 import type { ProtocolReplacement } from '@intafaced/contracts/protocol-wallet-tx';
-import { Button, Tag } from '@intafaced/ui/lit';
-import { Checkbox } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Tag } from '@intafaced/ui/lit';
 import { DataTable, Dialog, EmptyState, Panel } from '../volt/parts';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
@@ -15,7 +14,7 @@ import { APP_CHAIN_ID, shortAddress } from './eip1193';
 import { RepresentationPanel } from './RepresentationPanel';
 import { readSent, recordSent, type SentRecord } from './sent-store';
 import { signingGate, type SigningGate } from './signing-gate';
-import { toHexValue } from './transfer';
+import { tokenAmount, toHexValue } from './transfer';
 import { transfersCopy } from './transfers-copy';
 import { usePolled } from './use-polled';
 import { useWallet } from './WalletProvider';
@@ -56,13 +55,13 @@ export function activityRows(
   lookups: readonly Lookup[],
   me: string,
   listed: ReadonlySet<string> | null,
-  words: { sent: string; received: string; call: string },
+  words: { sent: string; received: string; call: string; rawUnits: (amount: string) => string },
 ): ActivityRow[] {
   const byHash = new Map(lookups.map((lookup) => [lookup.hash.toLowerCase(), lookup]));
   const rows: ActivityRow[] = indexed.map((row) => {
     const local = sent.find((record) => same(record.hash, row.hash));
     const transfers = row.transfers.map((transfer) => {
-      const amount = transfer.token.decimals === null ? transfer.amount : formatUnits(BigInt(transfer.amount), transfer.token.decimals);
+      const amount = tokenAmount(transfer.amount, transfer.token.decimals, words.rawUnits);
       const token = transfer.token.symbol ?? shortAddress(transfer.token.address);
       return `${transfer.direction === 'in' ? words.received : words.sent} ${amount} ${token}`;
     });
@@ -177,6 +176,7 @@ export function ActivityPanel() {
         sent: t('activitySent'),
         received: t('activityReceived'),
         call: t('activityCall'),
+        rawUnits: (amount) => t('rawUnitsOf', { amount }),
       })
     : [];
   const visible = rows.filter((row) => (showFailed || row.status !== 'failed') && (showSpam || !row.spam));
@@ -302,8 +302,12 @@ export function ActivityPanel() {
       <Panel title={tw('section_activity')}>
         {wallet.status !== 'connected' && <p className="lt-hint">{tw('needsWallet')}</p>}
         <div className="lt-actions" data-activity-filters>
-          <Checkbox label={t('activityShowFailed')} checked={showFailed} onChange={(event) => setShowFailed(event.target.checked)} />
-          <Checkbox label={t('activityShowSpam')} checked={showSpam} onChange={(event) => setShowSpam(event.target.checked)} />
+          <Checkbox checked={showFailed} onCheckedChange={(checked) => setShowFailed(checked)}>
+            {t('activityShowFailed')}
+          </Checkbox>
+          <Checkbox checked={showSpam} onCheckedChange={(checked) => setShowSpam(checked)}>
+            {t('activityShowSpam')}
+          </Checkbox>
           <span data-testid="activity-count" aria-live="polite">
             {t('activityShown', { count: String(visible.length) })}
           </span>

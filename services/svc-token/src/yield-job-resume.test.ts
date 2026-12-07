@@ -11,7 +11,7 @@ import {
   recipes,
   rewardsEngine,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -60,7 +60,7 @@ describe('runYieldWindow crash recovery', () => {
   it('resumes paying missed stakers when re-run after a mid-payout crash', async () => {
     const baseLedger = new MemoryLedger();
     let failSecondPayout = true;
-    const flakyLedger: LedgerClient = {
+    const flakyLedger: MemoryLedgerBook = {
       balance: (a) => baseLedger.balance(a),
       balances: (s, o) => baseLedger.balances(s, o),
       getTx: (id) => baseLedger.getTx(id),

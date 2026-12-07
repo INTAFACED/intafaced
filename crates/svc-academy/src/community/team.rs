@@ -237,24 +237,6 @@ pub fn require<C: GenericClient>(
     Ok(())
 }
 
-/// The course a course item belongs to, for a check on an item-level change.
-pub fn course_of_item(pool: &Db<'_>, item_id: &str) -> Result<String, Refusal> {
-    with_client(pool.get()?, |db| {
-        let row = first(
-            db,
-            "SELECT course_id::text FROM academy.course_items WHERE id = $1::text::uuid",
-            &[&item_id],
-        )?
-        .ok_or_else(|| {
-            academy(
-                "academy.outline_item_unknown",
-                "no outline item with that id",
-            )
-        })?;
-        col(&row, 0)
-    })
-}
-
 /// Refuses unless `giver` may give or take `role` on the course: the right to assign, and nothing above their own.
 fn assert_may_give<C: GenericClient>(
     db: &mut C,

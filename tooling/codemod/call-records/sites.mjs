@@ -17,7 +17,11 @@ const CALL_NAME = /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/u;
 const isString = (n) => (n?.type === 'Literal' && typeof n.value === 'string') || n?.type === 'TemplateLiteral';
 
 function appFiles(repo) {
-  return execFileSync('git', ['ls-files', 'apps/customer/src', 'apps/admin/src'], { cwd: repo, encoding: 'utf8' })
+  return execFileSync('git', ['ls-files', 'apps/customer/src', 'apps/admin/src'], {
+    cwd: repo,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !TEST_FILE.test(f))
     .map((f) => join(repo, f));

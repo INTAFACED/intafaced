@@ -5,7 +5,7 @@ import { orderSideSchema, timeInForceSchema } from './schemas.js';
 
 /**
  * svc-matching `POST /markets/:marketId/orders`: place one order on one book. Served by svc-matching, which parses the body
- * with this record's input, and sent by svc-trade, svc-execution and svc-fix, which build the body from this record's
+ * with this record's input, and sent by svc-trade and svc-execution, which build the body from this record's
  * input type and read the reply by its output. A caller with its own copy of the body can miss a required field, such as
  * the lifecycle proof, and every order it sends is refused.
  */
@@ -196,7 +196,7 @@ export const MATCHING_SUBMIT_ORDER = defineProcedure({
   method: 'POST',
   path: '/markets/:marketId/orders',
   params: z.object({ marketId: z.string() }),
-  access: { caller: 'service', callers: ['svc-trade', 'svc-execution', 'svc-fix'] },
+  access: { caller: 'service', callers: ['svc-trade', 'svc-execution'] },
   /** Its refusals are 400 `{ code: 'BadRequest', issues }` with no machine code per cause, so none is listed by code yet. */
   refusals: {},
   checks: {

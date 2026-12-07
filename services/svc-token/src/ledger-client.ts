@@ -1,5 +1,5 @@
-import { createHttpLedgerClient, type HttpLedgerOptions, type LedgerClient } from '@intafaced/ledger-client';
-import { createHttpRecipePoster, recipePosterOver, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { createHttpLedgerClient, type HttpLedgerOptions, type LedgerClient, type MemoryLedgerBook } from '@intafaced/ledger-client';
+import { createHttpRecipePoster, recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
@@ -37,10 +37,10 @@ const READ_BUDGET = { timeoutMs: 3_000, retries: 1, deadlineMs: 5_000 } as const
  * What svc-token asks of svc-ledger: every movement by its recipe's name on the `postRecipe` door (the ledger builds the
  * post; svc-token never assembles one), and the reads. There is no raw `post` here.
  */
-export type TokenLedger = RecipePoster & Pick<LedgerClient, 'balance' | 'balances' | 'getTx' | 'getTxByKey'>;
+export type TokenLedger = LedgerClient;
 
-/** The same door in process, over any ledger (the in-memory one in tests): it books what the door books. */
-export function tokenLedgerOver(ledger: LedgerClient): TokenLedger {
+/** The same door in process, over any in-memory ledger (in tests): it books what the door books. */
+export function tokenLedgerOver(ledger: MemoryLedgerBook): TokenLedger {
   const door = recipePosterOver(ledger);
   return {
     postRecipe: (call) => door.postRecipe(call),

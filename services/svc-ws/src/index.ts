@@ -11,6 +11,7 @@ import { NativeL3Hub } from './depth/l3-hub.js';
 import { DepthPoller } from './depth/poller.js';
 import { HttpMarketRegistry, UnionMarketRegistry } from './depth/registry.js';
 import { HttpDepthSource } from './depth/source.js';
+import { VenueBookPush } from './depth/venue-push.js';
 import {
   VenueMarketRegistry,
   VenueOrEngineCandleSource,
@@ -20,6 +21,7 @@ import {
 } from './venue-source.js';
 import { registerRoutes } from './routes.js';
 import { TradeHub } from './trade/hub.js';
+import { VenueTradesPush } from './trade/venue-push.js';
 import { subscribeTradeTape } from './trade/source.js';
 import { PrivateOrderHub } from './private/hub.js';
 import { PositionsStream } from './private/positions-stream.js';
@@ -68,7 +70,7 @@ registerProcessHooks(
 /**
  * svc-ws — live public market data (§5.2 ws.gateway).
  *
- * ── Why this is its own service ─────────────────────────────────────────
+ * ── Why this is its own service
  *
  * The two other candidates both fail the same test.
  *
@@ -211,8 +213,19 @@ const tradeHub = new TradeHub(
     muxMaxConnections: env.WS_MUX_MAX_SEATS,
     recentLimit: env.WS_TRADE_RECENT_LIMIT,
     ensureKnownMarket: (marketId) => hub.ensureKnownMarket(marketId),
+    onWatched: (markets) => venueTrades.want(markets),
   },
   app.log,
+);
+
+const venueTrades = new VenueTradesPush(
+  { tradeUrl: env.TRADE_URL, log: app.log },
+  {
+    prints: (_marketId, prints) => {
+      for (const print of prints) tradeHub.ingestVenue(print);
+    },
+    status: (marketId, code) => tradeHub.status(marketId, code),
+  },
 );
 
 /**
@@ -458,10 +471,19 @@ const busLifecycle = createBusLifecycle({
   },
 });
 
+const venueBooks = new VenueBookPush(
+  { tradeUrl: env.TRADE_URL, log: app.log },
+  {
+    book: (snapshot) => poller.pushed(snapshot),
+    down: (marketId, err) => poller.pushDown(marketId, err),
+  },
+);
+
 const poller = new DepthPoller(
   source,
   hub,
   {
+    push: { books: venueBooks, engine: engineSource },
     intervalMs: env.WS_POLL_INTERVAL_MS,
     depthLimit: env.WS_DEPTH_LIMIT,
     marketsRefreshMs: env.WS_MARKETS_REFRESH_MS,
@@ -626,6 +648,7 @@ registerSignalShutdown(
     stopPoller() {
       poller.stop();
       muxPoller.stop();
+      venueTrades.stop();
     },
     stopBus() {
       return busLifecycle.stop();

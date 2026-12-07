@@ -10,7 +10,7 @@ import { AuthService, AuthError } from './auth-service.js';
 import { ATTEMPT_POLICY, assertNotLocked, recordSuccess, reserveAttempt } from './attempt-lockout.js';
 import { RankService } from '../rank/rank-service.js';
 import { matchTotpStep, totp } from './totp.js';
-import { hashToken } from './passwords.js';
+import { indexOfVerifiedRecoveryCode } from './passwords.js';
 
 /**
  * Per-account sign-in lockout against real Postgres (own isolated schema).
@@ -375,7 +375,7 @@ if (!available) {
       const user = await db.sql<Array<{ totp_last_step: string | null; recovery_code_hashes: unknown }>>`
         SELECT totp_last_step, recovery_code_hashes FROM users WHERE id = ${userId}`;
       const hashes = user[0]!.recovery_code_hashes as string[];
-      expect(hashes).toContain(hashToken(recoveryCodes[0]!));
+      expect(await indexOfVerifiedRecoveryCode(hashes, recoveryCodes[0]!)).toBeGreaterThanOrEqual(0);
       expect(hashes).toHaveLength(recoveryCodes.length);
 
       // Counters are separate: the correct password cleared the password counter; only mfa holds the lock.

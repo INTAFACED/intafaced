@@ -75,9 +75,10 @@ export const SAME_PERSON_ACTION_TYPES = [
   // A move from the person's partner account to their own wallet, on to their trading account (J-derivatives-25 #2).
   'bank.step_up.ownMoves.toWallet',
   'bank.step_up.ramps.setWithdrawDestination',
-  // Merchant payout destination. Identity mints it; svc-pay consumes it.
-  // A bank door cannot spend this approval (target service follows the prefix).
+  // Merchant payout destination and receiving wallet. Identity mints them; svc-pay consumes them.
+  // A bank door cannot spend these approvals (target service follows the prefix).
   'pay.step_up.payoutDestination.set',
+  'pay.step_up.receivingWallet.save',
   'bank.step_up.bills.pay',
   'bank.step_up.bills.recurring',
   'bank.step_up.global.send',
@@ -97,6 +98,7 @@ export const SAME_PERSON_ACTION_TYPES = [
   // Bind one passkey to the actions it answers for, and ask for a passkey after the password (I-signin-sessions-10).
   'identity.step_up.passkey_purposes',
   'identity.step_up.passkey_second_step',
+  'identity.step_up.totp_add',
   'identity.step_up.totp_replace',
   'identity.step_up.totp_disable',
   'identity.step_up.recovery_codes_regenerate',
@@ -111,6 +113,7 @@ export const SAME_PERSON_ACTION_TYPES = [
   'identity.step_up.unlink_method',
   // Add or revoke one of the caller's own recovery keys, or name their heir and threshold (RC-identity-07). Identity mints and consumes it.
   'identity.step_up.recovery_key_change',
+  'identity.step_up.device_key_add',
   // Delete one of the caller's own sub-accounts (revoke only; it moves no money). Identity mints and consumes it.
   'identity.step_up.sub_account_delete',
   // Edit the label and purpose of one of the caller's own sub-accounts (RC-identity-14). Identity mints and consumes it.

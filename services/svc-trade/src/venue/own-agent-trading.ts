@@ -259,8 +259,6 @@ export class OwnAgentTrading {
     }
   }
 
-  // ── the allowance (#4 #7) ──────────────────────────────────────────────────────────────────────────────────────
-
   /**
    * #4: grant an allowance. A blank amount or period refuses naming the field, before anything is asked or stored. The
    * owner's ceiling, the funding asset and the key seed are each an owner value that refuses blank. Then svc-agents' gate
@@ -511,8 +509,6 @@ export class OwnAgentTrading {
     return { allowances: live.length };
   }
 
-  // ── the agent's order (#3 #5 #6) ───────────────────────────────────────────────────────────────────────────────
-
   /** The agent's allowance an order may draw on now, or the refusal that says why there is none. */
   private async usable(userId: string, agentId: string): Promise<AllowanceRecord> {
     const rows = await this.deps.store.listForAgent(userId, agentId);
@@ -693,6 +689,7 @@ export class OwnAgentTrading {
         venue,
         marks: look,
         bounds: this.deps.values.bounds,
+        pending: (account) => this.deps.door.pendingAgentActions(a.userId, account),
         now: this.deps.now,
       });
       this.signers.set(a.agentAddress, s);

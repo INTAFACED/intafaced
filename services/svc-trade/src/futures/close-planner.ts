@@ -1,15 +1,18 @@
 /**
  * Voluntary close planner (trade.futures residual).
  *
- * PURE: position + external exit price → ledger recipe inputs for realized
- * PnL + full margin release. Does NOT invent marks, does NOT post, does NOT
- * mutate position rows. Job/REST supplies exit price + posts recipes + closes.
+ * PURE: position + external exit price → the ledger's `postRecipe` door calls for
+ * realized PnL + full margin release: the recipe's name and inputs, never a post
+ * built here (the ledger builds it). Does NOT invent marks, does NOT post, does NOT
+ * mutate position rows. Job/REST supplies exit price + posts the calls + closes.
  *
  * Profit → futuresRealizeProfit (the clearing pot pays user available; owed while short)
  * Loss   → futuresRealizeLoss (margin first, optional insurance shortfall)
  * Flat   → margin release only
  */
-import { formatAmount, parseAmount, recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { futuresLossCall, futuresProfitCall, futuresReleaseCall } from './close-calls.js';
 import { unrealizedPnl } from './liquidation-planner.js';
 
 const SCALE = 10n ** 18n;
@@ -50,7 +53,10 @@ export type ClosePlan =
       fromMargin: Amount;
       fromInsurance: Amount;
       residualRelease: Amount;
-      recipes: PostRequest[];
+      /** The close's legs on the ledger's `postRecipe` door, in posting order. */
+      calls: PostRecipeCall[];
+      /** The profit leg's id, when the close realises a profit. */
+      profitId: string | null;
       reason: 'profit' | 'loss' | 'flat';
     }
   | { close: false; reason: string };
@@ -69,7 +75,8 @@ export function planClose(input: ClosePlanInput): ClosePlan {
   }
 
   const pnl = unrealizedPnl(position.side, position.size, position.entryPrice, exit);
-  const posts: PostRequest[] = [];
+  const calls: PostRecipeCall[] = [];
+  let profitId: string | null = null;
 
   let profit = 0n;
   let loss = 0n;
@@ -81,13 +88,14 @@ export function planClose(input: ClosePlanInput): ClosePlan {
   if (pnl > 0n) {
     reason = 'profit';
     profit = pnl;
-    posts.push(
-      recipes.futuresRealizeProfit({
+    profitId = `${input.closeId}:profit`;
+    calls.push(
+      futuresProfitCall({
         positionId: position.positionId,
         userId: position.userId,
         assetId: position.marginAsset,
         amount: profit,
-        profitId: `${input.closeId}:profit`,
+        profitId,
       }),
     );
   } else if (pnl < 0n) {
@@ -97,8 +105,8 @@ export function planClose(input: ClosePlanInput): ClosePlan {
     fromInsurance = loss > position.margin ? loss - position.margin : 0n;
     residualRelease = position.margin - fromMargin;
     if (fromMargin > 0n || fromInsurance > 0n) {
-      posts.push(
-        recipes.futuresRealizeLoss({
+      calls.push(
+        futuresLossCall({
           positionId: position.positionId,
           userId: position.userId,
           assetId: position.marginAsset,
@@ -111,13 +119,13 @@ export function planClose(input: ClosePlanInput): ClosePlan {
   }
 
   if (residualRelease > 0n) {
-    posts.push(
-      recipes.futuresMarginRelease({
+    calls.push(
+      futuresReleaseCall({
         positionId: position.positionId,
         userId: position.userId,
         assetId: position.marginAsset,
         amount: residualRelease,
-        sequence: 1,
+        releaseId: 1,
       }),
     );
   }
@@ -131,14 +139,15 @@ export function planClose(input: ClosePlanInput): ClosePlan {
     fromMargin,
     fromInsurance,
     residualRelease,
-    recipes: posts,
+    calls,
+    profitId,
     reason,
   };
 }
 
 export function summarizeClose(plan: ClosePlan): string {
   if (!plan.close) return `skip (${plan.reason})`;
-  return `close ${plan.reason} pnl=${formatAmount(plan.realizedPnl)} release=${formatAmount(plan.residualRelease)} recipes=${plan.recipes.length}`;
+  return `close ${plan.reason} pnl=${formatAmount(plan.realizedPnl)} release=${formatAmount(plan.residualRelease)} calls=${plan.calls.length}`;
 }
 
 /** Exposed for tests — notional helper if needed later. */

@@ -4,7 +4,7 @@ import { keccak256, toBytes } from 'viem';
 import { HDKey, hdKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { ROOT, journeyState, restartWithSetting, tool } from './stack.mjs';
-import { forgetSession } from './identity-factors.mjs';
+import { forgetSession, nextCode } from './identity-factors.mjs';
 import { scanQr } from './qr-read.mjs';
 import { businessReadyPerson, openBusiness, refusedPayCalls, signInWithCode, verifiedBusiness } from './merchant.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
@@ -229,6 +229,9 @@ test(`${J} #1 the owner sets up hosted checkout once: defaults with Save, an ove
   );
   await expect(walletState).toHaveText(/^No wallet is set/);
   await walletSection.getByLabel('Wallet public key (xpub) *', { exact: true }).fill(account.publicExtendedKey);
+  const walletCode = await nextCode(owner.totp, owner.secret, owner.step);
+  owner.step = walletCode.step;
+  await walletSection.getByLabel('6-digit code from your authenticator app *', { exact: true }).fill(walletCode.code);
   const savedWallet = page.waitForResponse((r) => r.url().includes('merchantReceivingWallet.save') && r.request().method() === 'POST');
   await walletSection.getByRole('button', { name: 'Save wallet', exact: true }).click();
   expect((await savedWallet).status()).toBe(200);

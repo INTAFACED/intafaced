@@ -466,6 +466,8 @@ describe('the reserve row on Postgres', () => {
         binds.push(`${followId}:${accountId}`);
       },
       copiedOrders: async () => null,
+      openCopies: async () => null,
+      followResult: async () => null,
     };
     const ctx = await setup({ store: new SqlCopyFollowStore(db!.sql), sqlDirectory: db!.sql, venueFollows: port });
     const venue = {
@@ -509,6 +511,8 @@ describe('the reserve row on Postgres', () => {
         }
       },
       copiedOrders: async () => null,
+      openCopies: async () => null,
+      followResult: async () => null,
     };
     const ctx = await setup({ store: new SqlCopyFollowStore(db!.sql), sqlDirectory: db!.sql, venueFollows: port });
     const press = {
@@ -557,6 +561,8 @@ describe('start copying on the venue, checked first (J-copy-bots-otc-01 #5 #7)',
         binds.push(`${followId}:${accountId}`);
       },
       copiedOrders: async () => null,
+      openCopies: async () => null,
+      followResult: async () => null,
     };
     return { binds, port };
   }

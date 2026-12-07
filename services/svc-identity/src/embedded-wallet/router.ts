@@ -5,16 +5,17 @@ import {
 } from '@intafaced/contracts/identity-embedded-wallet-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
-import { codedRefusal } from '../record-refusal.js';
+import { codedRefusal, signedInUser } from '../record-refusal.js';
 import { ProviderRefusedError, ProviderUnavailableError, type EmbeddedWalletMaker } from './turnkey.js';
 
-const refused = (code: 'PRECONDITION_FAILED' | 'SERVICE_UNAVAILABLE' | 'CONFLICT', refusal: string, message: string) =>
+const refused = (code: 'FORBIDDEN' | 'PRECONDITION_FAILED' | 'SERVICE_UNAVAILABLE' | 'CONFLICT', refusal: string, message: string) =>
   new TRPCError({ code, message, cause: { code: refusal } });
 
 /**
  * `embeddedWallet.provision` (J-wallet-22): the signed-in person's one wallet at the owner's provider, bound to their
- * passkey. The person is the request's own principal, never an input, so no one can have a wallet made for someone else.
- * Nothing is stored here: svc-protocol records the wallet's address and id.
+ * passkey. Reachable only from `svc-protocol` service-to-service with the person's edge-signed principal forwarded
+ * (never directly by a person, so svc-protocol's region and provider checks cannot be bypassed) and only when
+ * `routeOf` is `owner`. Nothing is stored here: svc-protocol records the wallet's address and id.
  */
 export function createEmbeddedWalletRouter(
   maker: EmbeddedWalletMaker | null,
@@ -26,9 +27,15 @@ export function createEmbeddedWalletRouter(
       provision: mountRecord(
         IDENTITY_EMBEDDED_WALLET_PROVISION,
         async ({ ctx, input }) => {
+          const ownerRef = signedInUser(ctx);
+          if ((await routeOf(ownerRef)) !== 'owner')
+            throw refused(
+              'FORBIDDEN',
+              'wallet.embedded_route_not_owner',
+              'This account is routed to the TEST wallet provider, not the owner provider. Nothing was made.',
+            );
           if (!maker)
             throw refused('PRECONDITION_FAILED', 'wallet.embedded_provider_unset', 'No wallet provider is set here. Nothing was made.');
-          const ownerRef = ctx.principal.userId;
           try {
             const wallet = await maker.createWallet({ ownerRef, passkey: input.passkey });
             if (wallet.ownerRef !== ownerRef)

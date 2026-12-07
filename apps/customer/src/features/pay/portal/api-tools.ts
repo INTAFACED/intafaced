@@ -3,7 +3,7 @@ import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/proce
 import { callAs, type ApiClient, type ApiResult, type AppProcedure } from '../../../shared/api';
 import { portalRefusal, refusalText } from './refusal';
 import * as p from './schemas';
-import { confirmDestination, type DestinationProof } from './access/destination-step-up';
+import { confirmDestination, confirmReceivingWallet, type DestinationProof } from './access/destination-step-up';
 
 export const PAGE_SIZE = 25;
 
@@ -60,11 +60,23 @@ export function portalTools(api: ApiClient, userId: string | null) {
   /** `listRecord` read through this caller's own stricter row schema, as `queryRecordAs` reads its answer. */
   const listRecordAs = <R extends PayRecord, T extends z.ZodTypeAny>(record: R, input: ListInput<R>, item: T, signal?: AbortSignal) =>
     queryRecordAs(record, { limit: PAGE_SIZE, ...input } as ProcedureInput<R>, p.page(item), signal);
-  /** The fresh-code confirmation a payout destination needs is asked of the identity service, on the same session. */
   const confirmDestinationStepUp = (
     destination: { merchantId: string; railId: string; kind: string; ref: string },
     proof: DestinationProof,
   ) => signedIn() ?? confirmDestination(api, destination, proof);
-  return { userId, queryRecord, queryRecordAs, mutateRecord, listRecord, listRecordAs, confirmDestinationStepUp };
+  const confirmReceivingWalletStepUp = (
+    wallet: { merchantId: string; family: 'evm'; extendedPublicKey: string },
+    proof: DestinationProof,
+  ) => signedIn() ?? confirmReceivingWallet(api, wallet, proof);
+  return {
+    userId,
+    queryRecord,
+    queryRecordAs,
+    mutateRecord,
+    listRecord,
+    listRecordAs,
+    confirmDestinationStepUp,
+    confirmReceivingWalletStepUp,
+  };
 }
 export type PortalTools = ReturnType<typeof portalTools>;

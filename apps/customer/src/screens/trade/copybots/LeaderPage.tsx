@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Badge, Button, EmptyState, KeyValue, Page, PageHeader, PageSection, Table } from '@intafaced/ui';
-import type { TableColumn } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import { navigate } from '../../../app/location';
 import { useApi, useSession } from '../../../features/session/session';
 import { displayAmount } from '../../../shared/money';
@@ -8,6 +7,7 @@ import { createRoomApi, type LeaderProfile, type LeaderRow, type LeaderTrade } f
 import { roomCopy } from './copy';
 import { bpsText } from './desk';
 import { daysSince, MODE_WORD, roomLeft } from './LeaderDirectory';
+import { Badge, EmptyState, KeyValue, Page, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
 import { AccountBadge, Freshness, InfoNote, ModeNav, RefusalNote } from './parts';
 import { localeDateTime } from '@intafaced/i18n/display';
@@ -20,7 +20,7 @@ const METRIC_WORD: Record<LeaderProfile['metrics'][number]['key'], string> = {
 };
 
 /** A signed percent to two places, rounded half up, for display only: "-10.004" is "−10.00%". */
-export function percentText(value: string): string {
+function percentText(value: string): string {
   const negative = value.startsWith('-');
   const [whole = '0', fraction = ''] = value.replace('-', '').split('.');
   let cents = BigInt(whole) * 100n + BigInt((fraction + '00').slice(0, 2));
@@ -48,7 +48,7 @@ export function LeaderPage({ leaderRef, onFollow }: { leaderRef: string; onFollo
   const notSet = t('Not set by the platform');
 
   const tradeColumns: TableColumn<LeaderTrade>[] = [
-    { id: 'symbol', header: t('Market'), value: (r) => r.symbol, pin: 'start', width: 120 },
+    { id: 'symbol', header: t('Market'), value: (r) => r.symbol },
     {
       id: 'state',
       header: t('State'),
@@ -94,50 +94,42 @@ export function LeaderPage({ leaderRef, onFollow }: { leaderRef: string; onFollo
     },
   ];
 
-  const back = (
-    <Button variant="secondary" onClick={() => navigate('/trade/copy')}>
-      {t('All leaders')}
-    </Button>
-  );
+  const back = <Button onClick={() => navigate('/trade/copy')}>{t('All leaders')}</Button>;
 
   if (profile.status === 'error' && profile.failure) {
     return (
-      <Page width="full" className="cb-page" landmark={false}>
-        <ModeNav />
-        <PageHeader title={t('Leader')} actions={back} />
+      <Page section={<ModeNav />} title={t('Leader')} actions={back}>
         <RefusalNote failure={profile.failure} retry={profile.reload} />
       </Page>
     );
   }
 
   return (
-    <Page width="full" className="cb-page" landmark={false}>
-      <ModeNav />
-      <PageHeader
-        title={leader?.displayName ?? t('Leader')}
-        description={t('What the platform published about this leader, and the leader’s own trades.')}
-        meta={
-          <span className="cb-meta">
-            <AccountBadge paper={false} />
-            {leader ? <Badge tone="neutral">{t(MODE_WORD[leader.marketMode] as 'Spot')}</Badge> : null}
-            {leader ? (
-              <Badge tone={leader.recordKind === 'verified_live' ? 'lime' : 'warn'}>
-                {leader.recordKind === 'verified_live' ? t('Verified live') : t('Not verified')}
-              </Badge>
-            ) : null}
-            <Freshness live={profile} staleAfterMs={120_000} />
-          </span>
-        }
-        actions={
-          <span className="cb-meta">
-            {back}
-            <Button onClick={() => leader && onFollow(leader)} disabled={!leader || !session}>
-              {t('Start copying')}
-            </Button>
-          </span>
-        }
-      />
-
+    <Page
+      section={<ModeNav />}
+      title={leader?.displayName ?? t('Leader')}
+      description={t('What the platform published about this leader, and the leader’s own trades.')}
+      meta={
+        <span className="cb-meta">
+          <AccountBadge paper={false} />
+          {leader ? <Badge tone="neutral">{t(MODE_WORD[leader.marketMode] as 'Spot')}</Badge> : null}
+          {leader ? (
+            <Badge tone={leader.recordKind === 'verified_live' ? 'lime' : 'warn'}>
+              {leader.recordKind === 'verified_live' ? t('Verified live') : t('Not verified')}
+            </Badge>
+          ) : null}
+          <Freshness live={profile} staleAfterMs={120_000} />
+        </span>
+      }
+      actions={
+        <span className="cb-meta">
+          {back}
+          <Button tone="primary" onClick={() => leader && onFollow(leader)} disabled={!leader || !session}>
+            {t('Start copying')}
+          </Button>
+        </span>
+      }
+    >
       <PageSection title={t('About this leader')} headingLevel={2}>
         <KeyValue
           items={[
@@ -180,16 +172,13 @@ export function LeaderPage({ leaderRef, onFollow }: { leaderRef: string; onFollo
           status={trades.status === 'loading' ? 'loading' : trades.status === 'error' ? 'error' : 'ready'}
           refreshing={trades.refreshing && trades.data !== null}
           onRetry={trades.reload}
-          minWidth={900}
+          scroll
           errorState={trades.failure ? <RefusalNote failure={trades.failure} retry={trades.reload} /> : undefined}
-          emptyState={
-            <EmptyState size="inline" title={t('No trades on record')} reason={t('This leader has not traded on a live spot market.')} />
-          }
+          emptyState={<EmptyState title={t('No trades on record')} reason={t('This leader has not traded on a live spot market.')} />}
         />
         <span className="cb-meta">
           <Button
-            variant="secondary"
-            size={28}
+            size="sm"
             disabled={previous.length === 0}
             onClick={() => {
               setCursor(previous[previous.length - 1] ?? null);
@@ -199,8 +188,7 @@ export function LeaderPage({ leaderRef, onFollow }: { leaderRef: string; onFollo
             {t('Newer')}
           </Button>
           <Button
-            variant="secondary"
-            size={28}
+            size="sm"
             disabled={!trades.data?.nextCursor}
             onClick={() => {
               setPrevious((p) => [...p, cursor]);

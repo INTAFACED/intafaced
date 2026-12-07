@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
-import { Button, Field, Select, Tag } from '@intafaced/ui/lit';
-import { Checkbox } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
 import { Details } from './catalogue-parts';
 import { EmptyNote, KitRead as Read, ScrollTable, Section, Waiting } from './volt-parts';
 import {
@@ -27,6 +26,7 @@ import { MadeAgents } from './agent-room/own-agent';
 import { NavigatorOnChain } from './NavigatorOnChain';
 import { downloadCsv, toCsv } from './depth-csv';
 import { usePreferences } from '../../shared/preferences';
+import { RAW_CODE } from '../../shared/failure-words';
 import type { UiLocale } from '../../shared/i18n';
 import { AGENTS_ROUTES_LIST } from '@intafaced/contracts/agents-routes-procedures';
 import { AGENTS_AGENT_GET, AGENTS_AGENT_CATALOGUE } from '@intafaced/contracts/agents-agent-procedures';
@@ -118,14 +118,14 @@ export function AgentsCatalogue({
                   </Button>
                   {agent.kind === 'session' ? (
                     <Checkbox
-                      label={<Copy k="compare" />}
                       checked={comparing.includes(agent.id)}
-                      onChange={(event) => {
-                        const { checked } = event.target;
+                      onCheckedChange={(checked) => {
                         setComparing((ids) => (checked ? [...ids, agent.id] : ids.filter((id) => id !== agent.id)));
                         if (!checked) setCompared((ids) => ids && ids.filter((id) => id !== agent.id));
                       }}
-                    />
+                    >
+                      <Copy k="compare" />
+                    </Checkbox>
                   ) : null}
                   {agent.kind === 'session' ? (
                     <Button tone="primary" disabled={!usable} onClick={() => onSession(agent.id)}>
@@ -315,10 +315,43 @@ export function refusalKeyWords(message: string, locale: UiLocale): { message: s
   const key = `refusal_${name as (typeof REFUSALS)[number]}` as const;
   return { message: copy.t(key), language: copy.languageFor(key) };
 }
+/** svc-agents' refusals of a background run (`agents.<name>`), each with its own words. */
+const RUN_REFUSALS = [
+  'session_run_unset',
+  'session_run_steps_over',
+  'run.ended',
+  'run.paused',
+  'run_not_found',
+  'request_id_replay',
+  'window_unpaid',
+  'provider_failed',
+] as const;
+/** The words of a code this screen knows (`agents.refused.<name>`, `agents.<name>` or the bare name), else null. */
+function knownRefusalWords(code: string): string | null {
+  const name = code.replace(/^agents\.(refused\.)?/, '');
+  if ((REFUSALS as readonly string[]).includes(name)) return agentsCatalogueCopy.t(`refusal_${name as (typeof REFUSALS)[number]}`);
+  if ((RUN_REFUSALS as readonly string[]).includes(name)) return agentsCatalogueCopy.t(`refusal_${name as (typeof RUN_REFUSALS)[number]}`);
+  return null;
+}
 /** A refusal code as words; a code this screen does not know is shown as the code itself. */
 export function refusalWords(code: string): string {
-  const name = code.replace(/^agents\./, '');
-  return (REFUSALS as readonly string[]).includes(name) ? agentsCatalogueCopy.t(`refusal_${name as (typeof REFUSALS)[number]}`) : code;
+  return knownRefusalWords(code) ?? code;
+}
+/**
+ * A refusal svc-agents answered, as a person reads it: its words, never the bare code. A code this screen
+ * does not know reads as a plain refusal; the code itself is kept only as the support reference.
+ */
+export function agentRefusal(message: string): { words: string; code: string | null } {
+  // A message that is already a sentence is its own words and has no code to keep.
+  if (!RAW_CODE.test(message.trim())) return { words: message, code: null };
+  const code = message.trim();
+  return { words: knownRefusalWords(code) ?? agentsCatalogueCopy.t('refusal_other'), code };
+}
+/** Why the coach could not ground a request, as words: one per reason svc-agents gives. */
+export function coachReasonWords(
+  reason: 'curriculum_empty' | 'library_import_pending' | 'invented_library' | 'positions_not_decided' | 'advice_forbidden',
+): string {
+  return agentsCatalogueCopy.t(`coach_${reason}`);
 }
 
 /** Two or more metered agents side by side, each column from that agent's own published guardrail. */

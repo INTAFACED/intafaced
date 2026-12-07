@@ -402,7 +402,7 @@ describe('svc-trade pretrade-credit (H8a PG-hard)', () => {
         marketSlippageCapBps: 150,
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       });
-      positions = new LayeredPositionService(sql, ledger, {
+      positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
         marks: marks.source(),
         profitSource: profitSourceFromConfig(PROFIT_SOURCE),
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -515,7 +515,7 @@ describe('svc-trade pretrade-credit (H8a PG-hard)', () => {
         marketSlippageCapBps: 150,
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       });
-      const barePositions = new PositionService(sql, ledger, {
+      const barePositions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: marks.source(),
         profitSource: profitSourceFromConfig(PROFIT_SOURCE),
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

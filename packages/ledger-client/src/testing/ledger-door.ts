@@ -126,6 +126,7 @@ export function fakeLedgerDoor(
         postedAt: tx.postedAt.toISOString(),
         module: tx.module,
         reason: tx.reason,
+        meta: tx.meta,
         entries: tx.entries.map((e) => ({
           accountId: e.accountId,
           assetId: e.assetId,

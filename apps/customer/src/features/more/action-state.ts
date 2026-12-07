@@ -13,9 +13,8 @@ import { usePaperMode } from './paper-context';
 import type { ApiResult } from '../../shared/api';
 import { useSession } from '../session';
 import { usePreferences } from '../../shared/preferences';
-import { useEventListener } from '../../shared/outside';
+import { useEventListener, useMounted } from '../../shared/outside';
 import { pageWindow } from '../../shared/page-window';
-import { useStillShown } from '../../shared/still-shown';
 import type { UiLocale } from '../../shared/i18n';
 
 // Presentation may follow View while the staged operation and journal stay fixed.
@@ -79,7 +78,7 @@ export function useActionState(
   // Opaque RAM identity for private projections. Consumers never receive the
   // owner/session context or use this identity as original settlement proof.
   const viewIdentity = useMemo(() => ({}), [context]);
-  const shownNow = useStillShown();
+  const shownNow = useMounted(true);
   const lifetime = useRef({ context });
   lifetime.current.context = context;
   const model = useRef<{ key: string; api: typeof api; value: ReturnType<typeof createMoreActionJournal> } | null>(null);
@@ -251,7 +250,6 @@ export function useActionState(
     disabled: Boolean(operation.current || saved.status !== 'empty' || snapshot.known || !live()),
     /** What the room draws: the wait, the failure, the success line, the journal's notices and the review. */
     view: {
-      userId,
       language,
       running: Boolean(operation.current),
       failure,

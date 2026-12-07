@@ -186,6 +186,21 @@ describe('single flight per session', () => {
     expect((await readEdgeAuthority(principal, options)).status).toBe('eligible');
     expect(calls).toBe(3);
   });
+
+  it('bypasses a cached positive read when the caller asks for positiveCacheMs: 0', async () => {
+    const { principal } = await session();
+    let revoked = false;
+    let calls = 0;
+    const fetcher: typeof fetch = async () => {
+      calls += 1;
+      return Response.json({ result: { data: revoked ? denied(sessionA) : eligible(sessionA) } });
+    };
+    expect((await readEdgeAuthority(principal, { ...base, fetch: fetcher, positiveCacheMs: 1000 })).status).toBe('eligible');
+    revoked = true;
+    // A strict caller (like /admin/* sessionLive) must read fresh and see the revoke immediately.
+    expect((await readEdgeAuthority(principal, { ...base, fetch: fetcher, positiveCacheMs: 0 })).status).toBe('refused');
+    expect(calls).toBe(2);
+  });
 });
 
 describe('timeouts', () => {

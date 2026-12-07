@@ -81,6 +81,8 @@ pub enum Pre {
     None,
     /// A key (`kid`) or a sub-account is refused with this code (`executeProcedure`, `personReadProcedure`, ...).
     PersonOnly(&'static str),
+    /// An interactive personal session (no API key or sub-account) with two-factor authentication (`mfa.required`).
+    PersonMfa,
     /// `coachRunProcedure`: `agents:execute` held, then its scope rules, then never a key or a sub-account.
     CoachRun,
 }
@@ -114,24 +116,6 @@ pub enum Slice {
 }
 
 impl Slice {
-    pub const ALL: [Slice; 15] = [
-        Slice::Door,
-        Slice::Gateway,
-        Slice::Runtime,
-        Slice::Metering,
-        Slice::Background,
-        Slice::Navigator,
-        Slice::Factories,
-        Slice::Advisors,
-        Slice::Ops,
-        Slice::Team,
-        Slice::OwnBuilder,
-        Slice::OwnRuns,
-        Slice::OwnControls,
-        Slice::OwnSharing,
-        Slice::Webhooks,
-    ];
-
     /// The slice's name in `README.md`.
     pub fn name(self) -> &'static str {
         match self {
@@ -199,9 +183,6 @@ pub struct Ctx<'a> {
     pub input: Value,
     /// `ctx.principal`: none for a public or a service call made without one.
     pub principal: Option<&'a Principal>,
-    /// `ctx.service`: the verified calling service, if any.
-    pub service: Option<&'a str>,
-    pub region: &'a str,
     pub now: Instant,
     /// `forwardedPrincipalHeaders(ctx)`: the edge-signed principal, byte for byte, its signature and its region, for a
     /// call made while acting for this person; empty without a verified principal.
@@ -632,6 +613,12 @@ impl AgentsDoor {
                     return Err(forbidden(code));
                 }
                 access::require_scope(p, g.scope).map_err(TrpcError::guard)?;
+                if matches!(call.pre, Pre::PersonMfa) {
+                    if delegated(p) {
+                        return Err(forbidden(SESSION_REQUIRED));
+                    }
+                    access::require_mfa(p).map_err(TrpcError::guard)?;
+                }
                 if g.module {
                     self.jurisdiction
                         .check_open(region)
@@ -685,7 +672,7 @@ impl AgentsDoor {
         // The call's own middleware; it runs only behind `protectedProcedure`, so a principal is there.
         if let (Some(p), pre) = (principal.as_ref(), call.pre) {
             match pre {
-                Pre::None => {}
+                Pre::None | Pre::PersonMfa => {}
                 Pre::PersonOnly(code) => {
                     if delegated(p) {
                         return Err(forbidden(code));
@@ -729,8 +716,6 @@ impl AgentsDoor {
             call,
             input,
             principal: principal.as_ref(),
-            service: service.as_deref(),
-            region: &region,
             now,
             forwarded,
         })

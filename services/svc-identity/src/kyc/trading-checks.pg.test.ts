@@ -248,6 +248,94 @@ if (!available) {
       expect((await desk().read(userId)).state).toBe('held');
     });
 
+    it('a held person gets no level from another request while the hit is undecided', async () => {
+      const userId = await person('1970-01-01');
+      const held = await desk().run(userId, { legalName: 'TEST Listed Person', country: 'DE', confirmed: true });
+      const full = await auth.submitKyc({ userId, tier: 'full', jurisdiction: 'DE' });
+      const op = '00000000-0000-4000-8000-0000000000aa';
+      // Neither the new full request nor the held trading-checks basic record itself can be approved while held.
+      await expect(auth.approveKycRecord({ recordId: full.id, reviewerId: op, approvalParties: [] })).rejects.toMatchObject({
+        code: 'kyc.screening_held',
+      });
+      await expect(auth.approveKycRecord({ recordId: held.recordId, reviewerId: op, approvalParties: [] })).rejects.toMatchObject({
+        code: 'kyc.screening_held',
+      });
+      expect(await auth.kycTier(userId)).toBe('none');
+      expect(await capability(userId, 'trade_crypto')).toBe('pending');
+      expect(await capability(userId, 'custody_crypto')).toBe('pending');
+      expect(bus.published.some((e) => e.subject.endsWith('identity.kyc.approved'))).toBe(false);
+    });
+
+    it('assertKycApprovable refuses held requests before a four-eyes approval is spent', async () => {
+      const userId = await person('1970-01-01');
+      const held = await desk().run(userId, { legalName: 'TEST Listed Person', country: 'DE', confirmed: true });
+      const full = await auth.submitKyc({ userId, tier: 'full', jurisdiction: 'DE' });
+      await expect(auth.assertKycApprovable(full.id)).rejects.toMatchObject({ code: 'kyc.screening_held' });
+      await expect(auth.assertKycApprovable(held.recordId)).rejects.toMatchObject({ code: 'kyc.screening_held' });
+    });
+
+    it('a request submitted before a sanctions hit, or after the held record is rejected, still cannot be approved while held', async () => {
+      const userId = await person('1970-01-01');
+      const op = '00000000-0000-4000-8000-0000000000aa';
+      // Submit full first, before trading checks run.
+      const earlierFull = await auth.submitKyc({ userId, tier: 'full', jurisdiction: 'DE' });
+      await expect(auth.assertKycApprovable(earlierFull.id)).resolves.toBeUndefined();
+      // Now trading checks hit the list.
+      const held = await desk().run(userId, { legalName: 'TEST Listed Person', country: 'DE', confirmed: true });
+      expect(held.outcome).toBe('held');
+      // The pre-existing full request is now blocked too.
+      await expect(auth.approveKycRecord({ recordId: earlierFull.id, reviewerId: op, approvalParties: [] })).rejects.toMatchObject({
+        code: 'kyc.screening_held',
+      });
+      // Rejecting the held basic record does not clear the sanctions match.
+      await auth.rejectKycRecord({ recordId: held.recordId, reviewerId: op, reasonCode: 'compliance_hold', approvalParties: [] });
+      await expect(auth.approveKycRecord({ recordId: earlierFull.id, reviewerId: op, approvalParties: [] })).rejects.toMatchObject({
+        code: 'kyc.screening_held',
+      });
+      expect(await auth.kycTier(userId)).toBe('none');
+      // Room for J-identity-20 #5/#10: once the screening hit is cleared, normal approval proceeds and screeningHeld clears.
+      await db.sql`UPDATE trading_checks SET outcome = 'cleared' WHERE user_id = ${userId}`;
+      await expect(auth.assertKycApprovable(earlierFull.id)).resolves.toBeUndefined();
+      const pendingAfter = (await auth.listPendingKyc(200)).find((r) => r.id === earlierFull.id);
+      expect(pendingAfter?.screeningHeld).toBe(false);
+      await expect(auth.approveKycRecord({ recordId: earlierFull.id, reviewerId: op, approvalParties: [] })).resolves.toMatchObject({
+        status: 'approved',
+      });
+      expect(await auth.kycTier(userId)).toBe('full');
+    });
+
+    it('queue and staff cases show screeningHeld while customer cases and status never mention screening', async () => {
+      const heldUser = await person('1970-01-01');
+      const clearUser = await person('1990-05-01');
+      const held = await desk().run(heldUser, { legalName: 'TEST Listed Person', country: 'DE', confirmed: true });
+      const heldFull = await auth.submitKyc({ userId: heldUser, tier: 'full', jurisdiction: 'DE' });
+      const clearFull = await auth.submitKyc({ userId: clearUser, tier: 'full', jurisdiction: 'DE' });
+
+      const queue = await auth.listPendingKyc(200);
+      expect(queue.find((r) => r.id === held.recordId)?.screeningHeld).toBe(true);
+      expect(queue.find((r) => r.id === heldFull.id)?.screeningHeld).toBe(true);
+      expect(queue.find((r) => r.id === clearFull.id)?.screeningHeld).toBe(false);
+
+      const staffCases = await auth.listKycCasesForStaff(heldUser, 50, REASONS);
+      expect(staffCases).toHaveLength(2);
+      expect(staffCases.every((c) => c.screeningHeld === true)).toBe(true);
+      const clearStaffCases = await auth.listKycCasesForStaff(clearUser, 50, REASONS);
+      expect(clearStaffCases).toHaveLength(1);
+      expect(clearStaffCases[0]!.screeningHeld).toBe(false);
+
+      // Customer-facing cases and records never expose screeningHeld or any mention of screening.
+      const customerCases = await auth.listKycCases(heldUser, 50, REASONS);
+      expect(customerCases).toHaveLength(2);
+      for (const c of customerCases) {
+        expect(c).not.toHaveProperty('screeningHeld');
+        expect(JSON.stringify(c)).not.toMatch(/screen|sanction|match|held/i);
+      }
+      const customerRecords = await auth.listKycRecords(heldUser, 50);
+      for (const r of customerRecords) {
+        expect(r).not.toHaveProperty('screeningHeld');
+      }
+    });
+
     it('screens and records the country given at sign-up: another typed country is refused kyc.country_mismatch and grants nothing', async () => {
       const userId = await person();
       const err = await refusal(desk().run(userId, { legalName: 'TEST Trader Four', country: 'FR', confirmed: true }));

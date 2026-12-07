@@ -871,25 +871,17 @@
         }
       ]
     },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 271],
-        ["input", 272]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["academyPurchase"] },
     {
       "t": "object",
       "shape": [
-        ["course", 273],
-        ["userId", 274],
-        ["n", 275],
-        ["assetId", 276],
-        ["amount", 277],
-        ["paymentId", 278],
-        ["to", 279]
+        ["course", 272],
+        ["userId", 273],
+        ["n", 274],
+        ["assetId", 275],
+        ["amount", 276],
+        ["paymentId", 277],
+        ["to", 278]
       ],
       "catchall": "strict"
     },
@@ -912,12 +904,12 @@
       ]
     },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^0x[0-9a-f]{64}$/" }] },
-    { "t": "dunion", "disc": "kind", "options": [280, 283, 285] },
+    { "t": "dunion", "disc": "kind", "options": [279, 282, 284] },
     {
       "t": "object",
       "shape": [
-        ["kind", 281],
-        ["walletId", 282]
+        ["kind", 280],
+        ["walletId", 281]
       ],
       "catchall": "strict"
     },
@@ -932,8 +924,8 @@
     {
       "t": "object",
       "shape": [
-        ["kind", 284],
-        ["venueId", 282]
+        ["kind", 283],
+        ["venueId", 281]
       ],
       "catchall": "strict"
     },
@@ -941,56 +933,27 @@
     {
       "t": "object",
       "shape": [
-        ["kind", 286],
-        ["partnerId", 282]
+        ["kind", 285],
+        ["partnerId", 281]
       ],
       "catchall": "strict"
     },
     { "t": "literal", "values": ["partner-reserve"] },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 288],
-        ["input", 289]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["academyPurchaseRefund"] },
     {
       "t": "object",
       "shape": [
-        ["course", 273],
-        ["userId", 274],
-        ["n", 275],
-        ["assetId", 276],
-        ["amount", 277],
-        ["paymentId", 278],
-        ["from", 279]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 291],
-        ["input", 292]
+        ["course", 272],
+        ["userId", 273],
+        ["n", 274],
+        ["assetId", 275],
+        ["amount", 276],
+        ["paymentId", 277],
+        ["from", 278]
       ],
       "catchall": "strict"
     },
     { "t": "literal", "values": ["feeCharge"] },
-    {
-      "t": "object",
-      "shape": [
-        ["chargeId", 293],
-        ["userId", 274],
-        ["module", 294],
-        ["mode", 295],
-        ["assetId", 276],
-        ["amount", 277],
-        ["reason", 296]
-      ],
-      "catchall": "strict"
-    },
     {
       "t": "string",
       "checks": [
@@ -1006,7 +969,7 @@
       ]
     },
     { "t": "literal", "values": ["asset"] },
-    { "t": "optional", "in": 297 },
+    { "t": "optional", "in": 293 },
     {
       "t": "string",
       "checks": [
@@ -1014,25 +977,17 @@
         { "k": "regex", "src": "/^[a-z0-9][a-z0-9._-]*$/" }
       ]
     },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 299],
-        ["input", 300]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["chargeEarn"] },
     {
       "t": "object",
       "shape": [
-        ["module", 294],
-        ["saleId", 301],
-        ["userId", 274],
-        ["memberUserId", 302],
-        ["assetId", 276],
-        ["price", 303],
-        ["units", 275]
+        ["module", 290],
+        ["saleId", 296],
+        ["userId", 273],
+        ["memberUserId", 297],
+        ["assetId", 275],
+        ["price", 298],
+        ["units", 274]
       ],
       "catchall": "strict"
     },
@@ -1043,49 +998,41 @@
         { "k": "regex", "src": "/^[^\\s:]+$/" }
       ]
     },
-    { "t": "optional", "in": 274 },
-    { "t": "object", "shape": [["perUnit", 277]], "catchall": "strict" },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 305],
-        ["input", 306]
-      ],
-      "catchall": "strict"
-    },
+    { "t": "optional", "in": 273 },
+    { "t": "object", "shape": [["perUnit", 276]], "catchall": "strict" },
     { "t": "literal", "values": ["chargeCollect"] },
     {
       "t": "object",
       "shape": [
-        ["module", 294],
-        ["userId", 274],
-        ["to", 279],
-        ["paymentId", 301],
-        ["assetId", 276],
-        ["amount", 277]
+        ["module", 290],
+        ["userId", 273],
+        ["to", 278],
+        ["paymentId", 296],
+        ["assetId", 275],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
     { "t": "enum", "values": ["started", "PASS", "FAIL", "ERROR", "UNSET", "NOTHING_TO_COMPARE"] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }] },
-    { "t": "object", "shape": [["status", 310]], "catchall": "strict" },
+    { "t": "object", "shape": [["status", 304]], "catchall": "strict" },
     { "t": "literal", "values": ["unset"] },
     { "t": "literal", "values": ["set"] },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^(0|[1-9]\\d*)(\\.\\d{1,18})?$/" }] },
     { "t": "enum", "values": ["unset", "snapshot", "unavailable", "not_applicable"] },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9]{2,16}$/" }] },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^-?(0|[1-9]\\d*)(\\.\\d{1,18})?$/" }] },
-    { "t": "optional", "in": 315 },
-    { "t": "optional", "in": 318 },
+    { "t": "optional", "in": 309 },
+    { "t": "optional", "in": 312 },
     { "t": "enum", "values": ["ledger", "outside"] },
     {
       "t": "object",
       "shape": [
-        ["source", 320],
-        ["id", 321],
-        ["kind", 322],
-        ["assetId", 314],
-        ["amount", 315]
+        ["source", 314],
+        ["id", 315],
+        ["kind", 316],
+        ["assetId", 308],
+        ["amount", 309]
       ],
       "catchall": "strict"
     },
@@ -1102,12 +1049,12 @@
     { "t": "enum", "values": ["ledger_invariant", "outside_balance", "threshold", "source_parity"] },
     { "t": "enum", "values": ["replay", "chain", "netting", "replay_and_netting"] },
     { "t": "enum", "values": ["draft", "active", "paused", "retired"] },
-    { "t": "dunion", "disc": "cadence", "options": [328, 331, 335, 340] },
+    { "t": "dunion", "disc": "cadence", "options": [322, 325, 329, 334] },
     {
       "t": "object",
       "shape": [
-        ["cadence", 329],
-        ["minute", 330]
+        ["cadence", 323],
+        ["minute", 324]
       ],
       "catchall": "strict"
     },
@@ -1116,9 +1063,9 @@
     {
       "t": "object",
       "shape": [
-        ["cadence", 332],
-        ["hour", 333],
-        ["minute", 334]
+        ["cadence", 326],
+        ["hour", 327],
+        ["minute", 328]
       ],
       "catchall": "strict"
     },
@@ -1128,10 +1075,10 @@
     {
       "t": "object",
       "shape": [
-        ["cadence", 336],
-        ["isoWeekday", 337],
-        ["hour", 338],
-        ["minute", 339]
+        ["cadence", 330],
+        ["isoWeekday", 331],
+        ["hour", 332],
+        ["minute", 333]
       ],
       "catchall": "strict"
     },
@@ -1142,10 +1089,10 @@
     {
       "t": "object",
       "shape": [
-        ["cadence", 341],
-        ["day", 342],
-        ["hour", 343],
-        ["minute", 344]
+        ["cadence", 335],
+        ["day", 336],
+        ["hour", 337],
+        ["minute", 338]
       ],
       "catchall": "strict"
     },
@@ -1154,74 +1101,44 @@
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }, { "k": "lt", "v": 23, "incl": true }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }, { "k": "lt", "v": 59, "incl": true }] },
     { "t": "enum", "values": ["hour", "day", "iso_week", "month"] },
-    { "t": "record", "key": 314, "value": 312 },
+    { "t": "record", "key": 308, "value": 306 },
     { "t": "literal", "values": ["explicit"] },
     { "t": "literal", "values": ["query"] },
-    { "t": "optional", "in": 350 },
+    { "t": "optional", "in": 344 },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^[a-z][a-z0-9-]{0,62}$/" }] },
-    { "t": "optional", "in": 314 },
-    { "t": "object", "shape": [["mode", 353]], "catchall": "strict" },
+    { "t": "optional", "in": 308 },
+    { "t": "object", "shape": [["mode", 347]], "catchall": "strict" },
     { "t": "literal", "values": ["all"] },
     { "t": "enum", "values": ["min", "max"] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": false }] },
     {
       "t": "object",
       "shape": [
-        ["bound", 357],
-        ["byAsset", 358]
+        ["bound", 351],
+        ["byAsset", 352]
       ],
       "catchall": "strict",
       "checks": [{ "k": "refine", "id": "threshold_has_assets", "msg": "ops.control_policy_unset" }]
     },
     { "t": "enum", "values": ["min", "max"] },
-    { "t": "record", "key": 314, "value": 312 },
+    { "t": "record", "key": 308, "value": 306 },
     {
       "t": "object",
       "shape": [
-        ["default", 360],
-        ["byAsset", 361]
+        ["default", 354],
+        ["byAsset", 355]
       ],
       "catchall": "strict"
     },
-    { "t": "optional", "in": 312 },
-    { "t": "optional", "in": 362 },
-    { "t": "record", "key": 314, "value": 312 },
+    { "t": "optional", "in": 306 },
+    { "t": "optional", "in": 356 },
+    { "t": "record", "key": 308, "value": 306 },
     {
       "t": "object",
       "shape": [
-        ["source", 364],
-        ["asOf", 365],
-        ["balances", 366]
-      ],
-      "catchall": "strict"
-    },
-    { "t": "literal", "values": ["rail"] },
-    {
-      "t": "string",
-      "checks": [
-        {
-          "k": "format",
-          "format": "datetime",
-          "src": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/"
-        }
-      ]
-    },
-    { "t": "array", "el": 367 },
-    {
-      "t": "object",
-      "shape": [
-        ["assetId", 314],
-        ["amount", 315]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["source", 369],
-        ["rail", 350],
-        ["asOf", 370],
-        ["balances", 371]
+        ["source", 358],
+        ["asOf", 359],
+        ["balances", 360]
       ],
       "catchall": "strict"
     },
@@ -1236,57 +1153,87 @@
         }
       ]
     },
-    { "t": "array", "el": 372 },
+    { "t": "array", "el": 361, "checks": [{ "k": "refine", "id": "unique_balance_assets", "msg": "asset ids must be unique" }] },
     {
       "t": "object",
       "shape": [
-        ["assetId", 314],
-        ["amount", 315]
+        ["assetId", 308],
+        ["amount", 309]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["rail", 374],
-        ["assetId", 375],
-        ["offset", 377],
-        ["limit", 379]
+        ["source", 363],
+        ["rail", 344],
+        ["asOf", 364],
+        ["balances", 365]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["rail"] },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "format",
+          "format": "datetime",
+          "src": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/"
+        }
+      ]
+    },
+    { "t": "array", "el": 366, "checks": [{ "k": "refine", "id": "unique_balance_assets", "msg": "asset ids must be unique" }] },
+    {
+      "t": "object",
+      "shape": [
+        ["assetId", 308],
+        ["amount", 309]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["rail", 368],
+        ["assetId", 369],
+        ["offset", 371],
+        ["limit", 373]
       ],
       "catchall": "strict"
     },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^[a-z0-9][a-z0-9-]{0,63}$/" }] },
-    { "t": "optional", "in": 376 },
+    { "t": "optional", "in": 370 },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^[A-Za-z0-9]{1,16}$/" }] },
-    { "t": "default", "in": 378, "value": 0 },
+    { "t": "default", "in": 372, "value": 0 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }, { "k": "lt", "v": 1000000, "incl": true }] },
-    { "t": "default", "in": 380, "value": 200 },
+    { "t": "default", "in": 374, "value": 200 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 200, "incl": true }] },
     {
       "t": "object",
       "shape": [
-        ["items", 382],
-        ["total", 396],
-        ["sums", 397]
+        ["items", 376],
+        ["total", 390],
+        ["sums", 391]
       ],
       "catchall": "strict"
     },
-    { "t": "array", "el": 383, "checks": [{ "k": "max_length", "n": 200 }] },
+    { "t": "array", "el": 377, "checks": [{ "k": "max_length", "n": 200 }] },
     {
       "t": "object",
       "shape": [
-        ["depositId", 384],
-        ["kind", 385],
-        ["userId", 386],
-        ["assetId", 376],
-        ["networkId", 387],
-        ["txHash", 388],
-        ["outputIndex", 389],
-        ["amount", 390],
-        ["signedAmount", 391],
-        ["status", 392],
-        ["reason", 393],
-        ["detectedAt", 395]
+        ["depositId", 378],
+        ["kind", 379],
+        ["userId", 380],
+        ["assetId", 370],
+        ["networkId", 381],
+        ["txHash", 382],
+        ["outputIndex", 383],
+        ["amount", 384],
+        ["signedAmount", 385],
+        ["status", 386],
+        ["reason", 387],
+        ["detectedAt", 389]
       ],
       "catchall": "strict"
     },
@@ -1339,7 +1286,7 @@
         "needs_review"
       ]
     },
-    { "t": "nullable", "in": 394 },
+    { "t": "nullable", "in": 388 },
     {
       "t": "enum",
       "values": [
@@ -1370,28 +1317,28 @@
       ]
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }] },
-    { "t": "array", "el": 398 },
+    { "t": "array", "el": 392 },
     {
       "t": "object",
       "shape": [
-        ["networkId", 387],
-        ["assetId", 376],
-        ["held", 390],
-        ["heldCount", 399],
-        ["reversalUnfunded", 390],
-        ["reversalUnfundedCount", 400],
-        ["net", 391]
+        ["networkId", 381],
+        ["assetId", 370],
+        ["held", 384],
+        ["heldCount", 393],
+        ["reversalUnfunded", 384],
+        ["reversalUnfundedCount", 394],
+        ["net", 385]
       ],
       "catchall": "strict"
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }] },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }] },
-    { "t": "optional", "in": 402 },
+    { "t": "optional", "in": 396 },
     { "t": "string", "checks": [{ "k": "max_length", "n": 2000 }] },
-    { "t": "optional", "in": 404 },
-    { "t": "array", "el": 405, "checks": [{ "k": "max_length", "n": 16 }] },
+    { "t": "optional", "in": 398 },
+    { "t": "array", "el": 399, "checks": [{ "k": "max_length", "n": 16 }] },
     { "t": "string", "checks": [{ "k": "trim" }, { "k": "min_length", "n": 1 }, { "k": "max_length", "n": 64 }] },
-    { "t": "pipe", "in": 407, "out": 408 },
+    { "t": "pipe", "in": 401, "out": 402 },
     { "t": "string", "checks": [{ "k": "trim" }] },
     {
       "t": "string",
@@ -1400,17 +1347,17 @@
         { "k": "max_length", "n": 500 }
       ]
     },
-    { "t": "optional", "in": 410 },
+    { "t": "optional", "in": 404 },
     { "t": "enum", "values": ["pause", "resume", "retire"] },
     {
       "t": "object",
       "shape": [
-        ["controlId", 412],
-        ["asOf", 413],
-        ["margin", 415],
-        ["reason", 406],
-        ["approvalId", 416],
-        ["operationId", 417]
+        ["controlId", 406],
+        ["asOf", 407],
+        ["margin", 409],
+        ["reason", 400],
+        ["approvalId", 410],
+        ["operationId", 411]
       ],
       "catchall": "strict"
     },
@@ -1424,7 +1371,7 @@
         }
       ]
     },
-    { "t": "optional", "in": 414 },
+    { "t": "optional", "in": 408 },
     {
       "t": "string",
       "checks": [
@@ -1435,7 +1382,7 @@
         }
       ]
     },
-    { "t": "optional", "in": 312 },
+    { "t": "optional", "in": 306 },
     {
       "t": "string",
       "checks": [
@@ -1453,8 +1400,8 @@
     {
       "t": "object",
       "shape": [
-        ["controlId", 419],
-        ["limit", 420]
+        ["controlId", 413],
+        ["limit", 414]
       ],
       "catchall": "strict"
     },
@@ -1468,7 +1415,7 @@
         }
       ]
     },
-    { "t": "optional", "in": 421 },
+    { "t": "optional", "in": 415 },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 500, "incl": true }] },
     { "t": "literal", "values": ["bankTransfer"] },
     {
@@ -1493,9 +1440,9 @@
       "t": "object",
       "shape": [
         ["ownerType", 49],
-        ["ownerId", 274],
-        ["assetId", 425],
-        ["kind", 426]
+        ["ownerId", 273],
+        ["assetId", 419],
+        ["kind", 420]
       ],
       "catchall": "strict"
     },
@@ -1510,34 +1457,26 @@
     {
       "t": "object",
       "shape": [
-        ["ownerType", 428],
-        ["ownerId", 429],
-        ["assetId", 425],
-        ["kind", 426]
+        ["ownerType", 422],
+        ["ownerId", 423],
+        ["assetId", 419],
+        ["kind", 420]
       ],
       "catchall": "strict"
     },
-    { "t": "dunion", "disc": "ownerType", "options": [427, 430] },
+    { "t": "dunion", "disc": "ownerType", "options": [421, 424] },
     { "t": "enum", "values": ["manual", "scheduled"] },
     { "t": "enum", "values": ["own", "p2p", "sched", "rail", "recovery"] },
     {
       "t": "object",
       "shape": [
-        ["transferId", 423],
-        ["occurrence", 424],
-        ["from", 431],
-        ["to", 431],
-        ["amount", 277],
-        ["kind", 432],
-        ["keySpace", 433]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 422],
-        ["input", 434]
+        ["transferId", 417],
+        ["occurrence", 418],
+        ["from", 425],
+        ["to", 425],
+        ["amount", 276],
+        ["kind", 426],
+        ["keySpace", 427]
       ],
       "catchall": "strict"
     },
@@ -1553,18 +1492,10 @@
     {
       "t": "object",
       "shape": [
-        ["holdId", 437],
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 436],
-        ["input", 438]
+        ["holdId", 430],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -1572,19 +1503,11 @@
     {
       "t": "object",
       "shape": [
-        ["holdId", 437],
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["heldAmount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 440],
-        ["input", 441]
+        ["holdId", 430],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["heldAmount", 276]
       ],
       "catchall": "strict"
     },
@@ -1592,20 +1515,12 @@
     {
       "t": "object",
       "shape": [
-        ["holdId", 437],
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["heldAmount", 277],
-        ["payerUserId", 274]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 443],
-        ["input", 444]
+        ["holdId", 430],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["heldAmount", 276],
+        ["payerUserId", 273]
       ],
       "catchall": "strict"
     },
@@ -1621,7 +1536,7 @@
         ["balanceAfter", 17]
       ]
     },
-    { "t": "array", "el": 446 },
+    { "t": "array", "el": 436 },
     {
       "t": "object",
       "shape": [
@@ -1631,54 +1546,30 @@
         ["reason", 17],
         ["hash", 2],
         ["postedAt", 17],
-        ["entries", 447]
+        ["entries", 437]
       ]
     },
     { "t": "literal", "values": ["earnDeposit"] },
     {
       "t": "object",
       "shape": [
-        ["positionId", 274],
-        ["poolId", 274],
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 449],
-        ["input", 450]
+        ["positionId", 273],
+        ["poolId", 273],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
     { "t": "literal", "values": ["earnWithdraw"] },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 452],
-        ["input", 450]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["earnPoolFund"] },
     {
       "t": "object",
       "shape": [
-        ["poolId", 274],
+        ["poolId", 273],
         ["fundingId", 50],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 454],
-        ["input", 455]
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -1687,27 +1578,19 @@
     {
       "t": "object",
       "shape": [
-        ["userId", 274],
-        ["amount", 277]
+        ["userId", 273],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
-    { "t": "array", "el": 459 },
+    { "t": "array", "el": 446 },
     {
       "t": "object",
       "shape": [
-        ["poolId", 274],
-        ["date", 458],
-        ["assetId", 425],
-        ["payouts", 460]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 457],
-        ["input", 461]
+        ["poolId", 273],
+        ["date", 445],
+        ["assetId", 419],
+        ["payouts", 447]
       ],
       "catchall": "strict"
     },
@@ -1715,47 +1598,23 @@
     {
       "t": "object",
       "shape": [
-        ["loanId", 274],
-        ["userId", 274],
-        ["collateralAssetId", 425],
-        ["amount", 277],
-        ["sequence", 424]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 463],
-        ["input", 464]
+        ["loanId", 273],
+        ["userId", 273],
+        ["collateralAssetId", 419],
+        ["amount", 276],
+        ["sequence", 418]
       ],
       "catchall": "strict"
     },
     { "t": "literal", "values": ["loanCollateralRelease"] },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 466],
-        ["input", 464]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["loanDraw"] },
     {
       "t": "object",
       "shape": [
-        ["loanId", 274],
-        ["userId", 274],
-        ["debtAssetId", 425],
-        ["principal", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 468],
-        ["input", 469]
+        ["loanId", 273],
+        ["userId", 273],
+        ["debtAssetId", 419],
+        ["principal", 276]
       ],
       "catchall": "strict"
     },
@@ -1763,20 +1622,12 @@
     {
       "t": "object",
       "shape": [
-        ["loanId", 274],
-        ["userId", 274],
-        ["debtAssetId", 425],
-        ["principal", 277],
-        ["interest", 277],
-        ["sequence", 424]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 471],
-        ["input", 472]
+        ["loanId", 273],
+        ["userId", 273],
+        ["debtAssetId", 419],
+        ["principal", 276],
+        ["interest", 276],
+        ["sequence", 418]
       ],
       "catchall": "strict"
     },
@@ -1785,16 +1636,8 @@
       "t": "object",
       "shape": [
         ["fundingId", 50],
-        ["debtAssetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 474],
-        ["input", 475]
+        ["debtAssetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -1804,45 +1647,37 @@
     {
       "t": "object",
       "shape": [
-        ["ownerType", 478],
-        ["ownerId", 479],
-        ["assetId", 425],
-        ["kind", 426]
+        ["ownerType", 459],
+        ["ownerId", 460],
+        ["assetId", 419],
+        ["kind", 420]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["collateralTo", 480],
-        ["proceedsFrom", 480]
+        ["collateralTo", 461],
+        ["proceedsFrom", 461]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["loanId", 274],
-        ["userId", 274],
-        ["tranche", 424],
-        ["collateralAssetId", 425],
-        ["collateralSold", 277],
-        ["debtAssetId", 425],
-        ["proceeds", 277],
-        ["principalRepaid", 277],
-        ["interestRepaid", 277],
-        ["penalty", 277],
-        ["surplusToBorrower", 277],
-        ["buyer", 481],
-        ["markPrice", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 477],
-        ["input", 482]
+        ["loanId", 273],
+        ["userId", 273],
+        ["tranche", 418],
+        ["collateralAssetId", 419],
+        ["collateralSold", 276],
+        ["debtAssetId", 419],
+        ["proceeds", 276],
+        ["principalRepaid", 276],
+        ["interestRepaid", 276],
+        ["penalty", 276],
+        ["surplusToBorrower", 276],
+        ["buyer", 462],
+        ["markPrice", 276]
       ],
       "catchall": "strict"
     },
@@ -1850,17 +1685,9 @@
     {
       "t": "object",
       "shape": [
-        ["loanId", 274],
-        ["debtAssetId", 425],
-        ["shortfall", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 484],
-        ["input", 485]
+        ["loanId", 273],
+        ["debtAssetId", 419],
+        ["shortfall", 276]
       ],
       "catchall": "strict"
     },
@@ -1868,45 +1695,21 @@
     {
       "t": "object",
       "shape": [
-        ["approvalId", 274],
-        ["from", 427],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 487],
-        ["input", 488]
+        ["approvalId", 273],
+        ["from", 421],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
     { "t": "literal", "values": ["businessApprovalRelease"] },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 490],
-        ["input", 488]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["businessApprovalSettle"] },
     {
       "t": "object",
       "shape": [
-        ["approvalId", 274],
-        ["from", 427],
-        ["to", 427],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 492],
-        ["input", 493]
+        ["approvalId", 273],
+        ["from", 421],
+        ["to", 421],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -1918,26 +1721,18 @@
     {
       "t": "object",
       "shape": [
-        ["to", 427],
-        ["amount", 277]
+        ["to", 421],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
-    { "t": "array", "el": 497 },
+    { "t": "array", "el": 473 },
     {
       "t": "object",
       "shape": [
-        ["payrollId", 496],
-        ["from", 427],
-        ["recipients", 498]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 495],
-        ["input", 499]
+        ["payrollId", 472],
+        ["from", 421],
+        ["recipients", 474]
       ],
       "catchall": "strict"
     },
@@ -1952,60 +1747,17 @@
     {
       "t": "object",
       "shape": [
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["rail", 502],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["rail", 477],
         ["railRef", 47]
       ],
       "catchall": "strict"
     },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 501],
-        ["input", 503]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["withdrawHold"] },
-    {
-      "t": "object",
-      "shape": [
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["rail", 502],
-        ["withdrawalId", 437]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 505],
-        ["input", 506]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["withdrawSettle"] },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 508],
-        ["input", 506]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["withdrawReverse"] },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 510],
-        ["input", 506]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["rewardPay"] },
     { "t": "literal", "values": ["sweepFeesToRewards"] },
     {
@@ -2035,10 +1787,10 @@
     {
       "t": "object",
       "shape": [
-        ["originalTxId", 496],
-        ["ordinal", 275],
-        ["reason", 515],
-        ["caseRef", 516]
+        ["originalTxId", 472],
+        ["ordinal", 274],
+        ["reason", 485],
+        ["caseRef", 486]
       ],
       "catchall": "strict"
     },
@@ -2046,10 +1798,10 @@
     {
       "t": "object",
       "shape": [
-        ["txId", 274],
-        ["idempotencyKey", 518],
+        ["txId", 273],
+        ["idempotencyKey", 488],
         ["postedAt", 17],
-        ["reverses", 274]
+        ["reverses", 273]
       ]
     },
     {
@@ -2057,116 +1809,116 @@
       "shape": [
         ["id", 90],
         ["controlId", 90],
-        ["status", 307],
-        ["compared", 308],
-        ["phase", 521],
-        ["errorCode", 521],
+        ["status", 301],
+        ["compared", 302],
+        ["phase", 491],
+        ["errorCode", 491],
         ["asOf", 39],
         ["readAt", 39],
-        ["margin", 523],
-        ["sources", 525],
-        ["outsideSide", 313],
+        ["margin", 493],
+        ["sources", 495],
+        ["outsideSide", 307],
         ["periodStart", 39],
         ["periodEnd", 39],
-        ["accounts", 529],
-        ["assets", 530],
-        ["reconcilingItems", 534],
-        ["reports", 537]
+        ["accounts", 499],
+        ["assets", 500],
+        ["reconcilingItems", 504],
+        ["reports", 507]
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [309, 522] },
+    { "t": "union", "options": [303, 492] },
     {
       "t": "object",
       "shape": [
-        ["status", 311],
+        ["status", 305],
         ["value", 2]
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [309, 524] },
+    { "t": "union", "options": [303, 494] },
     {
       "t": "object",
       "shape": [
-        ["status", 311],
-        ["value", 312]
+        ["status", 305],
+        ["value", 306]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["ledger", 526],
-        ["outside", 527],
-        ["parity", 527]
+        ["ledger", 496],
+        ["outside", 497],
+        ["parity", 497]
       ],
       "catchall": "strict"
     },
     { "t": "object", "shape": [["asOf", 39]], "catchall": "strict" },
-    { "t": "union", "options": [526, 528] },
-    { "t": "object", "shape": [["asOf", 310]], "catchall": "strict" },
+    { "t": "union", "options": [496, 498] },
+    { "t": "object", "shape": [["asOf", 304]], "catchall": "strict" },
     { "t": "array", "el": 90 },
-    { "t": "array", "el": 531 },
+    { "t": "array", "el": 501 },
     {
       "t": "object",
       "shape": [
-        ["assetId", 314],
-        ["observed", 532],
-        ["expected", 532],
-        ["difference", 532],
-        ["tolerance", 533],
-        ["reconcilingItems", 316],
-        ["residual", 316],
-        ["missing", 317]
+        ["assetId", 308],
+        ["observed", 502],
+        ["expected", 502],
+        ["difference", 502],
+        ["tolerance", 503],
+        ["reconcilingItems", 310],
+        ["residual", 310],
+        ["missing", 311]
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [315, 310] },
-    { "t": "union", "options": [312, 310] },
-    { "t": "optional", "in": 535 },
-    { "t": "array", "el": 536, "checks": [{ "k": "max_length", "n": 2000 }] },
+    { "t": "union", "options": [309, 304] },
+    { "t": "union", "options": [306, 304] },
+    { "t": "optional", "in": 505 },
+    { "t": "array", "el": 506, "checks": [{ "k": "max_length", "n": 2000 }] },
     {
       "t": "object",
       "shape": [
-        ["source", 320],
+        ["source", 314],
         ["id", 50],
-        ["kind", 322],
-        ["assetId", 314],
-        ["amount", 315]
+        ["kind", 316],
+        ["assetId", 308],
+        ["amount", 309]
       ],
       "catchall": "strict"
     },
-    { "t": "optional", "in": 538 },
-    { "t": "array", "el": 539, "checks": [{ "k": "max_length", "n": 2 }] },
+    { "t": "optional", "in": 508 },
+    { "t": "array", "el": 509, "checks": [{ "k": "max_length", "n": 2 }] },
     {
       "t": "object",
       "shape": [
-        ["reporter", 540],
-        ["place", 541],
-        ["asOf", 542],
-        ["assets", 530]
+        ["reporter", 510],
+        ["place", 511],
+        ["asOf", 512],
+        ["assets", 500]
       ],
       "catchall": "strict"
     },
     { "t": "enum", "values": ["venue", "partner"] },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^[a-z0-9][a-z0-9:_-]{0,63}$/" }] },
-    { "t": "union", "options": [39, 543, 310] },
+    { "t": "union", "options": [39, 513, 304] },
     { "t": "literal", "values": ["not_reported"] },
     {
       "t": "object",
       "shape": [
-        ["evaluations", 545],
-        ["next", 550]
+        ["evaluations", 515],
+        ["next", 520]
       ],
       "catchall": "strict"
     },
-    { "t": "array", "el": 546 },
+    { "t": "array", "el": 516 },
     {
       "t": "object",
       "shape": [
-        ["run", 547],
+        ["run", 517],
         ["finishedAt", 39],
-        ["severity", 548]
+        ["severity", 518]
       ],
       "catchall": "strict"
     },
@@ -2175,33 +1927,33 @@
       "shape": [
         ["id", 90],
         ["controlId", 90],
-        ["status", 307],
-        ["compared", 308],
-        ["phase", 521],
-        ["errorCode", 521],
+        ["status", 301],
+        ["compared", 302],
+        ["phase", 491],
+        ["errorCode", 491],
         ["asOf", 39],
         ["readAt", 39],
-        ["margin", 523],
-        ["sources", 525],
-        ["outsideSide", 313],
+        ["margin", 493],
+        ["sources", 495],
+        ["outsideSide", 307],
         ["periodStart", 39],
         ["periodEnd", 39],
-        ["assets", 530],
-        ["reconcilingItems", 534],
-        ["reports", 537]
+        ["assets", 500],
+        ["reconcilingItems", 504],
+        ["reports", 507]
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [309, 549] },
+    { "t": "union", "options": [303, 519] },
     {
       "t": "object",
       "shape": [
-        ["status", 311],
-        ["value", 323]
+        ["status", 305],
+        ["value", 317]
       ],
       "catchall": "strict"
     },
-    { "t": "nullable", "in": 551 },
+    { "t": "nullable", "in": 521 },
     {
       "t": "object",
       "shape": [
@@ -2215,88 +1967,88 @@
       "shape": [
         ["id", 90],
         ["builtin", 138],
-        ["template", 324],
-        ["checkKind", 553],
-        ["state", 326],
+        ["template", 318],
+        ["checkKind", 523],
+        ["state", 320],
         ["explanation", 17],
-        ["labels", 555],
-        ["schedule", 556],
-        ["severity", 548],
-        ["tolerance", 562],
-        ["margin", 523],
-        ["accountSet", 564],
-        ["threshold", 574],
-        ["version", 355]
+        ["labels", 525],
+        ["schedule", 526],
+        ["severity", 518],
+        ["tolerance", 532],
+        ["margin", 493],
+        ["accountSet", 534],
+        ["threshold", 544],
+        ["version", 349]
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [309, 554] },
+    { "t": "union", "options": [303, 524] },
     {
       "t": "object",
       "shape": [
-        ["status", 311],
-        ["value", 325]
+        ["status", 305],
+        ["value", 319]
       ],
       "catchall": "strict"
     },
     { "t": "array", "el": 17 },
-    { "t": "union", "options": [309, 557] },
+    { "t": "union", "options": [303, 527] },
     {
       "t": "object",
       "shape": [
-        ["status", 311],
-        ["value", 558],
-        ["period", 345]
+        ["status", 305],
+        ["value", 528],
+        ["period", 339]
       ],
       "catchall": "strict"
     },
-    { "t": "dunion", "disc": "cadence", "options": [328, 559, 560, 561] },
+    { "t": "dunion", "disc": "cadence", "options": [322, 529, 530, 531] },
     {
       "t": "object",
       "shape": [
-        ["cadence", 332],
-        ["hour", 333],
-        ["minute", 330]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["cadence", 336],
-        ["isoWeekday", 337],
-        ["hour", 333],
-        ["minute", 330]
+        ["cadence", 326],
+        ["hour", 327],
+        ["minute", 324]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["cadence", 341],
-        ["day", 342],
-        ["hour", 333],
-        ["minute", 330]
+        ["cadence", 330],
+        ["isoWeekday", 331],
+        ["hour", 327],
+        ["minute", 324]
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [309, 563] },
     {
       "t": "object",
       "shape": [
-        ["status", 311],
-        ["default", 312],
-        ["byAsset", 346]
+        ["cadence", 335],
+        ["day", 336],
+        ["hour", 327],
+        ["minute", 324]
       ],
       "catchall": "strict"
     },
-    { "t": "union", "options": [565, 352] },
-    { "t": "union", "options": [566, 568] },
+    { "t": "union", "options": [303, 533] },
     {
       "t": "object",
       "shape": [
-        ["mode", 347],
-        ["accountIds", 567]
+        ["status", 305],
+        ["default", 306],
+        ["byAsset", 340]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "union", "options": [535, 346] },
+    { "t": "union", "options": [536, 538] },
+    {
+      "t": "object",
+      "shape": [
+        ["mode", 341],
+        ["accountIds", 537]
       ],
       "catchall": "strict"
     },
@@ -2311,37 +2063,37 @@
     {
       "t": "object",
       "shape": [
-        ["mode", 348],
-        ["ownerType", 569],
+        ["mode", 342],
+        ["ownerType", 539],
         ["ownerIdPrefix", 111],
-        ["rail", 349],
-        ["reports", 570],
-        ["kind", 573],
+        ["rail", 343],
+        ["reports", 540],
+        ["kind", 543],
         ["purpose", 11],
-        ["assetId", 351]
+        ["assetId", 345]
       ],
       "catchall": "strict",
       "checks": [{ "k": "super", "id": "rail_boundary" }]
     },
     { "t": "optional", "in": 7 },
-    { "t": "optional", "in": 571 },
+    { "t": "optional", "in": 541 },
     {
       "t": "object",
       "shape": [
-        ["venue", 572],
-        ["partner", 572]
+        ["venue", 542],
+        ["partner", 542]
       ],
       "catchall": "strict"
     },
-    { "t": "optional", "in": 541 },
+    { "t": "optional", "in": 511 },
     { "t": "optional", "in": 10 },
-    { "t": "union", "options": [309, 575] },
+    { "t": "union", "options": [303, 545] },
     {
       "t": "object",
       "shape": [
-        ["status", 311],
-        ["bound", 354],
-        ["byAsset", 346]
+        ["status", 305],
+        ["bound", 348],
+        ["byAsset", 340]
       ],
       "catchall": "strict"
     },
@@ -2349,21 +2101,21 @@
       "t": "object",
       "shape": [
         ["controlId", 90],
-        ["total", 308],
-        ["runs", 577]
+        ["total", 302],
+        ["runs", 547]
       ],
       "catchall": "strict"
     },
-    { "t": "array", "el": 520 },
-    { "t": "union", "options": [579, 581] },
+    { "t": "array", "el": 490 },
+    { "t": "union", "options": [549, 551] },
     {
       "t": "object",
       "shape": [
-        ["source", 580],
-        ["reporter", 540],
-        ["place", 541],
+        ["source", 550],
+        ["reporter", 510],
+        ["place", 511],
         ["asOf", 39],
-        ["balances", 366]
+        ["balances", 360]
       ],
       "catchall": "strict"
     },
@@ -2371,10 +2123,10 @@
     {
       "t": "object",
       "shape": [
-        ["source", 580],
-        ["reporter", 540],
-        ["place", 541],
-        ["reported", 582]
+        ["source", 550],
+        ["reporter", 510],
+        ["place", 511],
+        ["reported", 552]
       ],
       "catchall": "strict"
     },
@@ -2382,38 +2134,38 @@
     {
       "t": "object",
       "shape": [
-        ["template", 324],
-        ["explanation", 401],
-        ["labels", 403],
-        ["schedule", 584],
-        ["severity", 585],
-        ["tolerance", 586],
-        ["margin", 360],
-        ["accountSet", 565],
-        ["threshold", 589],
+        ["template", 318],
+        ["explanation", 395],
+        ["labels", 397],
+        ["schedule", 554],
+        ["severity", 555],
+        ["tolerance", 556],
+        ["margin", 354],
+        ["accountSet", 535],
+        ["threshold", 559],
         ["reason", 54],
         ["activate", 137]
       ],
       "catchall": "strict"
     },
-    { "t": "optional", "in": 558 },
-    { "t": "optional", "in": 323 },
-    { "t": "optional", "in": 587 },
+    { "t": "optional", "in": 528 },
+    { "t": "optional", "in": 317 },
+    { "t": "optional", "in": 557 },
     {
       "t": "object",
       "shape": [
-        ["default", 360],
-        ["byAsset", 588]
+        ["default", 354],
+        ["byAsset", 558]
       ],
       "catchall": "strict"
     },
-    { "t": "optional", "in": 346 },
-    { "t": "optional", "in": 590 },
+    { "t": "optional", "in": 340 },
+    { "t": "optional", "in": 560 },
     {
       "t": "object",
       "shape": [
-        ["bound", 354],
-        ["byAsset", 346]
+        ["bound", 348],
+        ["byAsset", 340]
       ],
       "catchall": "strict",
       "checks": [{ "k": "refine", "id": "threshold_has_assets", "msg": "ops.control_policy_unset" }]
@@ -2422,41 +2174,33 @@
       "t": "object",
       "shape": [
         ["controlId", 90],
-        ["explanation", 401],
-        ["labels", 403],
-        ["schedule", 584],
-        ["severity", 585],
-        ["tolerance", 586],
-        ["margin", 360],
-        ["accountSet", 592],
-        ["threshold", 589],
+        ["explanation", 395],
+        ["labels", 397],
+        ["schedule", 554],
+        ["severity", 555],
+        ["tolerance", 556],
+        ["margin", 354],
+        ["accountSet", 562],
+        ["threshold", 559],
         ["reason", 54],
         ["activate", 137],
-        ["lifecycle", 409],
-        ["approvalId", 593],
-        ["operationId", 593]
+        ["lifecycle", 403],
+        ["approvalId", 563],
+        ["operationId", 563]
       ],
       "catchall": "strict",
       "checks": [{ "k": "super", "id": "lifecycle_alone" }]
     },
-    { "t": "optional", "in": 565 },
+    { "t": "optional", "in": 535 },
     { "t": "optional", "in": 50 },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^[a-z][a-z0-9_-]{0,31}$/" }] },
     {
       "t": "object",
       "shape": [
-        ["windowId", 514],
-        ["sourceModule", 594],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 513],
-        ["input", 595]
+        ["windowId", 484],
+        ["sourceModule", 564],
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -2464,18 +2208,10 @@
     {
       "t": "object",
       "shape": [
-        ["holdNo", 275],
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 597],
-        ["input", 598]
+        ["holdNo", 274],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -2484,7 +2220,7 @@
     {
       "t": "object",
       "shape": [
-        ["kind", 601],
+        ["kind", 569],
         ["approvalId", 50]
       ],
       "catchall": "strict"
@@ -2494,29 +2230,21 @@
     {
       "t": "object",
       "shape": [
-        ["kind", 603],
-        ["expiresAt", 604]
+        ["kind", 571],
+        ["expiresAt", 572]
       ],
       "catchall": "strict"
     },
-    { "t": "dunion", "disc": "kind", "options": [602, 605] },
+    { "t": "dunion", "disc": "kind", "options": [570, 573] },
     {
       "t": "object",
       "shape": [
-        ["holdNo", 275],
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["releaseNo", 275],
-        ["cause", 606]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 600],
-        ["input", 607]
+        ["holdNo", 274],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["releaseNo", 274],
+        ["cause", 574]
       ],
       "catchall": "strict"
     },
@@ -2524,22 +2252,14 @@
     {
       "t": "object",
       "shape": [
-        ["holdNo", 275],
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["heldRemaining", 277],
-        ["attempt", 275],
+        ["holdNo", 274],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["heldRemaining", 276],
+        ["attempt", 274],
         ["approvalId", 50],
-        ["confirmAccount", 604]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 609],
-        ["input", 610]
+        ["confirmAccount", 572]
       ],
       "catchall": "strict"
     },
@@ -2548,46 +2268,22 @@
     {
       "t": "object",
       "shape": [
-        ["stakeId", 274],
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["tier", 613]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 612],
-        ["input", 614]
+        ["stakeId", 273],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["tier", 579]
       ],
       "catchall": "strict"
     },
     { "t": "literal", "values": ["unstake"] },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 616],
-        ["input", 614]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["burn"] },
     {
       "t": "object",
       "shape": [
-        ["runId", 423],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 618],
-        ["input", 619]
+        ["runId", 417],
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -2595,17 +2291,9 @@
     {
       "t": "object",
       "shape": [
-        ["epoch", 424],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 621],
-        ["input", 622]
+        ["epoch", 418],
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -2620,19 +2308,11 @@
     {
       "t": "object",
       "shape": [
-        ["rewardId", 624],
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["reason", 297]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 512],
-        ["input", 625]
+        ["rewardId", 586],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["reason", 293]
       ],
       "catchall": "strict"
     },
@@ -2648,39 +2328,15 @@
     {
       "t": "object",
       "shape": [
-        ["rewardKey", 628],
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 627],
-        ["input", 629]
+        ["rewardKey", 589],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
     { "t": "literal", "values": ["campaignRewardUnlock"] },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 631],
-        ["input", 629]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["campaignRewardForfeit"] },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 633],
-        ["input", 629]
-      ],
-      "catchall": "strict"
-    },
     { "t": "literal", "values": ["campaignBudgetFund"] },
     {
       "t": "string",
@@ -2694,18 +2350,10 @@
     {
       "t": "object",
       "shape": [
-        ["campaignId", 636],
-        ["decisionId", 514],
-        ["assetId", 637],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 635],
-        ["input", 638]
+        ["campaignId", 594],
+        ["decisionId", 484],
+        ["assetId", 595],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -2719,42 +2367,34 @@
       ]
     },
     { "t": "enum", "values": ["reward", "cashback", "rebate", "referral", "prize"] },
-    { "t": "nullable", "in": 277 },
+    { "t": "nullable", "in": 276 },
     {
       "t": "object",
       "shape": [
-        ["perCampaign", 643],
-        ["total", 643]
+        ["perCampaign", 600],
+        ["total", 600]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["campaign", 277],
-        ["total", 277]
+        ["campaign", 276],
+        ["total", 276]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["campaignId", 636],
-        ["rewardId", 641],
-        ["userId", 274],
-        ["kind", 642],
-        ["assetId", 637],
-        ["amount", 277],
-        ["ceiling", 644],
-        ["owedSoFar", 645]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 640],
-        ["input", 646]
+        ["campaignId", 594],
+        ["rewardId", 598],
+        ["userId", 273],
+        ["kind", 599],
+        ["assetId", 595],
+        ["amount", 276],
+        ["ceiling", 601],
+        ["owedSoFar", 602]
       ],
       "catchall": "strict"
     },
@@ -2762,20 +2402,12 @@
     {
       "t": "object",
       "shape": [
-        ["rewardId", 641],
-        ["from", 279],
+        ["rewardId", 598],
+        ["from", 278],
         ["toWallet", 30],
-        ["chainTx", 514],
-        ["assetId", 637],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 648],
-        ["input", 649]
+        ["chainTx", 484],
+        ["assetId", 595],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -2783,19 +2415,11 @@
     {
       "t": "object",
       "shape": [
-        ["campaignId", 636],
-        ["rewardId", 641],
-        ["caseId", 514],
-        ["assetId", 637],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 651],
-        ["input", 652]
+        ["campaignId", 594],
+        ["rewardId", 598],
+        ["caseId", 484],
+        ["assetId", 595],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -2803,19 +2427,11 @@
     {
       "t": "object",
       "shape": [
-        ["tradeId", 274],
-        ["sellerId", 274],
-        ["buyerId", 274],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 654],
-        ["input", 655]
+        ["tradeId", 273],
+        ["sellerId", 273],
+        ["buyerId", 273],
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -2824,20 +2440,12 @@
     {
       "t": "object",
       "shape": [
-        ["tradeId", 274],
-        ["sellerId", 274],
-        ["buyerId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["feeBps", 658]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 657],
-        ["input", 659]
+        ["tradeId", 273],
+        ["sellerId", 273],
+        ["buyerId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["feeBps", 611]
       ],
       "catchall": "strict"
     },
@@ -2845,20 +2453,12 @@
     {
       "t": "object",
       "shape": [
-        ["tradeId", 274],
-        ["sellerId", 274],
-        ["buyerId", 274],
-        ["assetId", 425],
-        ["amount", 277],
+        ["tradeId", 273],
+        ["sellerId", 273],
+        ["buyerId", 273],
+        ["assetId", 419],
+        ["amount", 276],
         ["resolution", 47]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 661],
-        ["input", 662]
       ],
       "catchall": "strict"
     },
@@ -2866,21 +2466,13 @@
     {
       "t": "object",
       "shape": [
-        ["purchaseId", 274],
-        ["listingId", 274],
-        ["buyerId", 274],
-        ["assetId", 425],
-        ["vendorUserId", 274],
-        ["price", 277],
-        ["commissionBps", 658]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 664],
-        ["input", 665]
+        ["purchaseId", 273],
+        ["listingId", 273],
+        ["buyerId", 273],
+        ["assetId", 419],
+        ["vendorUserId", 273],
+        ["price", 276],
+        ["commissionBps", 611]
       ],
       "catchall": "strict"
     },
@@ -2888,19 +2480,11 @@
     {
       "t": "object",
       "shape": [
-        ["purchaseId", 274],
-        ["listingId", 274],
-        ["buyerId", 274],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 667],
-        ["input", 668]
+        ["purchaseId", 273],
+        ["listingId", 273],
+        ["buyerId", 273],
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -2909,20 +2493,12 @@
     {
       "t": "object",
       "shape": [
-        ["purchaseId", 274],
-        ["listingId", 274],
-        ["buyerId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["refundNo", 671]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 670],
-        ["input", 672]
+        ["purchaseId", 273],
+        ["listingId", 273],
+        ["buyerId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["refundNo", 620]
       ],
       "catchall": "strict"
     },
@@ -2930,23 +2506,15 @@
     {
       "t": "object",
       "shape": [
-        ["purchaseId", 274],
-        ["listingId", 274],
-        ["buyerId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["heldAmount", 277],
-        ["refundedAmount", 277],
-        ["vendorUserId", 274],
-        ["commissionBps", 658]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 674],
-        ["input", 675]
+        ["purchaseId", 273],
+        ["listingId", 273],
+        ["buyerId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["heldAmount", 276],
+        ["refundedAmount", 276],
+        ["vendorUserId", 273],
+        ["commissionBps", 611]
       ],
       "catchall": "strict"
     },
@@ -2961,20 +2529,12 @@
     {
       "t": "object",
       "shape": [
-        ["venueId", 678],
-        ["venueAccount", 301],
-        ["fillId", 301],
-        ["assetId", 425],
-        ["amount", 277],
-        ["userId", 293]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 677],
-        ["input", 679]
+        ["venueId", 625],
+        ["venueAccount", 296],
+        ["fillId", 296],
+        ["assetId", 419],
+        ["amount", 276],
+        ["userId", 289]
       ],
       "catchall": "strict"
     },
@@ -2982,18 +2542,10 @@
     {
       "t": "object",
       "shape": [
-        ["venueId", 678],
-        ["claimId", 301],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 681],
-        ["input", 682]
+        ["venueId", 625],
+        ["claimId", 296],
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -3002,31 +2554,23 @@
     {
       "t": "object",
       "shape": [
-        ["kind", 685],
-        ["paidTo", 282],
-        ["amount", 277]
+        ["kind", 630],
+        ["paidTo", 281],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
-    { "t": "array", "el": 686, "checks": [{ "k": "max_length", "n": 4 }] },
-    { "t": "optional", "in": 687 },
+    { "t": "array", "el": 631, "checks": [{ "k": "max_length", "n": 4 }] },
+    { "t": "optional", "in": 632 },
     {
       "t": "object",
       "shape": [
-        ["from", 279],
-        ["to", 279],
-        ["assetId", 425],
-        ["amount", 277],
-        ["reference", 514],
-        ["costs", 688]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 684],
-        ["input", 689]
+        ["from", 278],
+        ["to", 278],
+        ["assetId", 419],
+        ["amount", 276],
+        ["reference", 484],
+        ["costs", 633]
       ],
       "catchall": "strict"
     },
@@ -3034,19 +2578,11 @@
     {
       "t": "object",
       "shape": [
-        ["venueId", 678],
-        ["claimId", 301],
-        ["assetId", 425],
-        ["claimAmount", 277],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 691],
-        ["input", 692]
+        ["venueId", 625],
+        ["claimId", 296],
+        ["assetId", 419],
+        ["claimAmount", 276],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -3055,34 +2591,26 @@
     {
       "t": "object",
       "shape": [
-        ["kind", 695],
-        ["userId", 274]
+        ["kind", 638],
+        ["userId", 273]
       ],
       "catchall": "strict"
     },
     { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }, { "k": "lt", "v": 10000, "incl": true }] },
-    { "t": "nullable", "in": 697 },
-    { "t": "object", "shape": [["bps", 698]], "catchall": "strict" },
+    { "t": "nullable", "in": 640 },
+    { "t": "object", "shape": [["bps", 641]], "catchall": "strict" },
     {
       "t": "object",
       "shape": [
-        ["venueId", 678],
-        ["venueAccount", 301],
-        ["fillId", 301],
-        ["recipient", 696],
-        ["assetId", 425],
-        ["feeEarned", 277],
-        ["rate", 699],
-        ["amount", 277],
-        ["sharedSoFarOnFill", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 694],
-        ["input", 700]
+        ["venueId", 625],
+        ["venueAccount", 296],
+        ["fillId", 296],
+        ["recipient", 639],
+        ["assetId", 419],
+        ["feeEarned", 276],
+        ["rate", 642],
+        ["amount", 276],
+        ["sharedSoFarOnFill", 276]
       ],
       "catchall": "strict"
     },
@@ -3090,18 +2618,10 @@
     {
       "t": "object",
       "shape": [
-        ["orderId", 274],
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 702],
-        ["input", 703]
+        ["orderId", 273],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -3109,17 +2629,9 @@
     {
       "t": "object",
       "shape": [
-        ["orderId", 274],
-        ["assetId", 425],
-        ["amount", 277]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 705],
-        ["input", 706]
+        ["orderId", 273],
+        ["assetId", 419],
+        ["amount", 276]
       ],
       "catchall": "strict"
     },
@@ -3127,48 +2639,32 @@
     {
       "t": "object",
       "shape": [
-        ["orderId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["sequence", 424]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 708],
-        ["input", 709]
+        ["orderId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["sequence", 418]
       ],
       "catchall": "strict"
     },
     { "t": "literal", "values": ["marketMakerMakerFill"] },
     { "t": "enum", "values": ["buy", "sell"] },
     { "t": "literal", "values": ["convert"] },
-    { "t": "optional", "in": 713 },
+    { "t": "optional", "in": 652 },
     {
       "t": "object",
       "shape": [
-        ["fillId", 274],
-        ["takerId", 274],
-        ["makerOrderId", 274],
-        ["takerOrderId", 274],
-        ["baseAsset", 425],
-        ["quoteAsset", 425],
-        ["qty", 277],
-        ["quoteAmount", 277],
-        ["takerSide", 712],
-        ["makerFeeBps", 658],
-        ["takerFeeBps", 658],
-        ["product", 714]
-      ],
-      "catchall": "strict"
-    },
-    {
-      "t": "object",
-      "shape": [
-        ["recipe", 711],
-        ["input", 715]
+        ["fillId", 273],
+        ["takerId", 273],
+        ["makerOrderId", 273],
+        ["takerOrderId", 273],
+        ["baseAsset", 419],
+        ["quoteAsset", 419],
+        ["qty", 276],
+        ["quoteAmount", 276],
+        ["takerSide", 651],
+        ["makerFeeBps", 611],
+        ["takerFeeBps", 611],
+        ["product", 653]
       ],
       "catchall": "strict"
     },
@@ -3176,19 +2672,1403 @@
     {
       "t": "object",
       "shape": [
-        ["orderId", 274],
-        ["userId", 274],
-        ["assetId", 425],
-        ["amount", 277],
-        ["sequence", 424]
+        ["orderId", 273],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["sequence", 418]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresInsuranceTopup"] },
+    {
+      "t": "object",
+      "shape": [
+        ["topupId", 484],
+        ["assetId", 419],
+        ["amount", 276]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresRealizeProfit"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 185 },
+        { "k": "regex", "src": "/^[^\\s]+$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["profitId", 660],
+        ["positionId", 484],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresRealizeLoss"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 187 },
+        { "k": "regex", "src": "/^[^\\s]+$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["lossId", 663],
+        ["positionId", 484],
+        ["userId", 273],
+        ["assetId", 419],
+        ["fromMargin", 276],
+        ["fromInsurance", 276]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresMarginRelease"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 112 },
+        { "k": "regex", "src": "/^[^\\s]+$/" }
+      ]
+    },
+    { "t": "optional", "in": 276 },
+    {
+      "t": "object",
+      "shape": [
+        ["releaseId", 666],
+        ["positionId", 594],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["fee", 667]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresMarginLock"] },
+    {
+      "t": "object",
+      "shape": [
+        ["positionId", 484],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresMarginAdd"] },
+    {
+      "t": "object",
+      "shape": [
+        ["positionId", 484],
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["sequence", 418]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresOrderMarginHold"] },
+    { "t": "literal", "values": ["futuresOrderMarginRelease"] },
+    { "t": "literal", "values": ["futuresOrderMarginApply"] },
+    {
+      "t": "object",
+      "shape": [
+        ["orderId", 273],
+        ["userId", 273],
+        ["assetId", 419],
+        ["positionId", 484],
+        ["fillId", 663],
+        ["amount", 276],
+        ["fee", 667]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresFundingPay"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 184 },
+        { "k": "regex", "src": "/^[^\\s]+$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["fundingId", 678],
+        ["payerUserId", 273],
+        ["payerPositionId", 484],
+        ["payeeUserId", 273],
+        ["payeePositionId", 484],
+        ["assetId", 419],
+        ["amount", 276]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 256 },
+        { "k": "regex", "src": "/^[^\\s]+$/" }
+      ]
+    },
+    { "t": "nullable", "in": 680 },
+    {
+      "t": "object",
+      "shape": [
+        ["sessionId", 680],
+        ["apiKeyId", 681]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": [null] },
+    {
+      "t": "object",
+      "shape": [
+        ["sessionId", 683],
+        ["apiKeyId", 680]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "union", "options": [682, 684] },
+    { "t": "literal", "values": ["buybackOrderHold"] },
+    {
+      "t": "object",
+      "shape": [
+        ["orderId", 273],
+        ["quoteAsset", 419],
+        ["amount", 276]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["buybackOrderHoldRelease"] },
+    {
+      "t": "object",
+      "shape": [
+        ["orderId", 273],
+        ["quoteAsset", 419],
+        ["amount", 276],
+        ["sequence", 418]
       ],
       "catchall": "strict"
     },
     {
       "t": "object",
       "shape": [
-        ["recipe", 717],
-        ["input", 718]
+        ["maker", 685],
+        ["taker", 685]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "union", "options": [685, 690] },
+    { "t": "optional", "in": 691 },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 270],
+        ["input", 271],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 286],
+        ["input", 287],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 294],
+        ["input", 295],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 299],
+        ["input", 300],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 416],
+        ["input", 428],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 429],
+        ["input", 431],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 432],
+        ["input", 433],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 434],
+        ["input", 435],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 439],
+        ["input", 440],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 441],
+        ["input", 440],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 442],
+        ["input", 443],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 444],
+        ["input", 448],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 449],
+        ["input", 450],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 451],
+        ["input", 450],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 452],
+        ["input", 453],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 454],
+        ["input", 455],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 456],
+        ["input", 457],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 458],
+        ["input", 463],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 464],
+        ["input", 465],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 466],
+        ["input", 467],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 468],
+        ["input", 467],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 469],
+        ["input", 470],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 471],
+        ["input", 475],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 476],
+        ["input", 478],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 482],
+        ["input", 587],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 483],
+        ["input", 565],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 566],
+        ["input", 567],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 568],
+        ["input", 575],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 576],
+        ["input", 577],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 578],
+        ["input", 580],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 581],
+        ["input", 580],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 582],
+        ["input", 583],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 584],
+        ["input", 585],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 588],
+        ["input", 590],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 591],
+        ["input", 590],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 592],
+        ["input", 590],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 593],
+        ["input", 596],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 597],
+        ["input", 603],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 604],
+        ["input", 605],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 606],
+        ["input", 607],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 608],
+        ["input", 609],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 610],
+        ["input", 612],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 613],
+        ["input", 614],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 615],
+        ["input", 616],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 617],
+        ["input", 618],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 619],
+        ["input", 621],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 622],
+        ["input", 623],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 624],
+        ["input", 626],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 627],
+        ["input", 628],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 629],
+        ["input", 634],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 635],
+        ["input", 636],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 637],
+        ["input", 643],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 644],
+        ["input", 645],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 655],
+        ["input", 656],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 646],
+        ["input", 647],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 648],
+        ["input", 649],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 650],
+        ["input", 654],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 657],
+        ["input", 658],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 659],
+        ["input", 661],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 662],
+        ["input", 664],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 665],
+        ["input", 668],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 669],
+        ["input", 670],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 671],
+        ["input", 672],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 673],
+        ["input", 645],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 674],
+        ["input", 656],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 675],
+        ["input", 676],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 677],
+        ["input", 679],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 686],
+        ["input", 687],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 688],
+        ["input", 689],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["tradeFill"] },
+    {
+      "t": "object",
+      "shape": [
+        ["fillId", 273],
+        ["makerId", 273],
+        ["takerId", 273],
+        ["makerOrderId", 273],
+        ["takerOrderId", 273],
+        ["baseAsset", 419],
+        ["quoteAsset", 419],
+        ["qty", 276],
+        ["quoteAmount", 276],
+        ["takerSide", 651],
+        ["makerFeeBps", 611],
+        ["takerFeeBps", 611]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 762],
+        ["input", 763],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["tradeFillMakerRebate"] },
+    {
+      "t": "object",
+      "shape": [
+        ["fillId", 273],
+        ["makerId", 273],
+        ["takerId", 273],
+        ["makerOrderId", 273],
+        ["takerOrderId", 273],
+        ["baseAsset", 419],
+        ["quoteAsset", 419],
+        ["qty", 276],
+        ["quoteAmount", 276],
+        ["takerSide", 651],
+        ["makerFeeBps", 611],
+        ["takerFeeBps", 611],
+        ["makerRebateBps", 611]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 765],
+        ["input", 766],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["buybackTakerFill"] },
+    {
+      "t": "object",
+      "shape": [
+        ["fillId", 273],
+        ["makerId", 273],
+        ["makerOrderId", 273],
+        ["takerOrderId", 273],
+        ["baseAsset", 419],
+        ["quoteAsset", 419],
+        ["qty", 276],
+        ["quoteAmount", 276],
+        ["makerFeeBps", 611]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 768],
+        ["input", 769],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["chargeId", 289],
+        ["userId", 273],
+        ["module", 290],
+        ["reason", 292],
+        ["mode", 291],
+        ["assetId", 275],
+        ["amount", 276]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["token"] },
+    {
+      "t": "object",
+      "shape": [
+        ["chargeId", 289],
+        ["userId", 273],
+        ["module", 290],
+        ["reason", 292],
+        ["mode", 772],
+        ["tokenAssetId", 275],
+        ["grossTokenAmount", 276],
+        ["discountBps", 611]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "dunion", "disc": "mode", "options": [771, 773] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 288],
+        ["input", 774],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["depositReverse"] },
+    {
+      "t": "object",
+      "shape": [
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["rail", 477],
+        ["railRef", 47],
+        ["depositId", 678]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 776],
+        ["input", 777],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["rail", 477],
+        ["withdrawalId", 430],
+        ["fee", 667]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 479],
+        ["input", 779],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 480],
+        ["input", 779],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 481],
+        ["input", 779],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["chargebackOpen"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 180 }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "max_length", "n": 114 },
+        { "k": "regex", "src": "/^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$/" }
+      ]
+    },
+    { "t": "enum", "values": ["proceeds", "user"] },
+    { "t": "optional", "in": 786 },
+    {
+      "t": "object",
+      "shape": [
+        ["disputeId", 784],
+        ["paymentId", 484],
+        ["merchantId", 785],
+        ["assetId", 419],
+        ["rail", 477],
+        ["merchantUserId", 273],
+        ["fromClearing", 276],
+        ["fromMerchantBalance", 276],
+        ["settledPot", 787]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 783],
+        ["input", 788],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["chargebackShortfall"] },
+    {
+      "t": "object",
+      "shape": [
+        ["disputeId", 784],
+        ["paymentId", 484],
+        ["merchantId", 785],
+        ["assetId", 419],
+        ["rail", 477],
+        ["amount", 276]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 790],
+        ["input", 791],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["chargebackWon"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 793],
+        ["input", 788],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["chargebackShortfallRecovered"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 795],
+        ["input", 791],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["fxConversionHold"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 117 },
+        { "k": "regex", "src": "/^[^\\s]+$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["conversionId", 798],
+        ["merchantId", 785],
+        ["fromAsset", 419],
+        ["amount", 276]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 797],
+        ["input", 799],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["fxConversionRelease"] },
+    { "t": "optional", "in": 418 },
+    {
+      "t": "object",
+      "shape": [
+        ["conversionId", 798],
+        ["merchantId", 785],
+        ["fromAsset", 419],
+        ["amount", 276],
+        ["sequence", 802]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 801],
+        ["input", 803],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["fxConversion"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "max_length", "n": 122 },
+        { "k": "regex", "src": "/^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["conversionId", 798],
+        ["merchantId", 785],
+        ["merchantUserId", 273],
+        ["venueId", 806],
+        ["fromAsset", 419],
+        ["toAsset", 419],
+        ["fromAmount", 276],
+        ["toAmount", 276],
+        ["feeAmount", 276],
+        ["spreadAmount", 276]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 805],
+        ["input", 807],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["fxConversionReverse"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 809],
+        ["input", 807],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["fxConversionLateFill"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 180 },
+        { "k": "regex", "src": "/^[^\\s]+$/" }
+      ]
+    },
+    { "t": "enum", "values": ["merchant", "inventory"] },
+    {
+      "t": "object",
+      "shape": [
+        ["conversionId", 798],
+        ["merchantId", 785],
+        ["merchantUserId", 273],
+        ["venueId", 806],
+        ["fromAsset", 419],
+        ["toAsset", 419],
+        ["fromAmount", 276],
+        ["toAmount", 276],
+        ["feeAmount", 276],
+        ["spreadAmount", 276],
+        ["auditId", 812],
+        ["funding", 813]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 811],
+        ["input", 814],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["paymentCapture"] },
+    {
+      "t": "object",
+      "shape": [
+        ["paymentId", 484],
+        ["merchantId", 785],
+        ["assetId", 419],
+        ["amount", 276],
+        ["rail", 477],
+        ["railRef", 47]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 816],
+        ["input", 817],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["merchantFeeEarn"] },
+    {
+      "t": "object",
+      "shape": [
+        ["module", 290],
+        ["merchantId", 273],
+        ["paymentId", 296],
+        ["assetId", 419],
+        ["grossAmount", 276],
+        ["rate", 642]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 819],
+        ["input", 820],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["partnerFeeEarn"] },
+    {
+      "t": "object",
+      "shape": [
+        ["partnerId", 290],
+        ["module", 290],
+        ["paymentId", 296],
+        ["assetId", 419],
+        ["grossAmount", 276],
+        ["rate", 642]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 822],
+        ["input", 823],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["paymentRefund"] },
+    { "t": "enum", "values": ["clearing", "settled"] },
+    {
+      "t": "object",
+      "shape": [
+        ["refundId", 784],
+        ["paymentId", 484],
+        ["merchantId", 785],
+        ["merchantUserId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["rail", 477],
+        ["source", 826],
+        ["settledPot", 787]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 825],
+        ["input", 827],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["paymentRefundReverse"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 829],
+        ["input", 827],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["merchantSettlement"] },
+    {
+      "t": "object",
+      "shape": [
+        ["merchantId", 785],
+        ["window", 484],
+        ["assetId", 419],
+        ["gross", 276],
+        ["fee", 276]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 831],
+        ["input", 832],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["merchantProceedsPayoutHold"] },
+    {
+      "t": "object",
+      "shape": [
+        ["merchantId", 785],
+        ["assetId", 419],
+        ["amount", 276],
+        ["rail", 477],
+        ["withdrawalId", 430]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 834],
+        ["input", 835],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["merchantProceedsPayoutSettle"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 837],
+        ["input", 835],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["merchantProceedsPayoutReverse"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 839],
+        ["input", 835],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["withdrawReturned"] },
+    {
+      "t": "object",
+      "shape": [
+        ["userId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["rail", 477],
+        ["withdrawalId", 430]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 841],
+        ["input", 842],
+        ["attribution", 692]
       ],
       "catchall": "strict"
     },
@@ -3196,9 +4076,10 @@
       "t": "dunion",
       "disc": "recipe",
       "options": [
-        270, 287, 290, 298, 304, 435, 439, 442, 445, 451, 453, 456, 462, 465, 467, 470, 473, 476, 483, 486, 489, 491, 494, 500, 504, 507,
-        509, 511, 626, 596, 599, 608, 611, 615, 617, 620, 623, 630, 632, 634, 639, 647, 650, 653, 656, 660, 663, 666, 669, 673, 676, 680,
-        683, 690, 693, 701, 704, 719, 707, 710, 716
+        693, 694, 775, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 778,
+        780, 781, 782, 789, 792, 794, 796, 800, 804, 808, 810, 815, 818, 821, 824, 828, 830, 833, 836, 838, 840, 843, 717, 718, 719, 720,
+        721, 722, 723, 724, 725, 726, 727, 728, 729, 730, 731, 732, 733, 734, 735, 736, 737, 738, 739, 740, 741, 742, 743, 744, 745, 746,
+        747, 748, 749, 750, 751, 752, 753, 754, 755, 756, 757, 758, 759, 760, 761, 764, 767, 770
       ]
     }
   ],
@@ -3238,27 +4119,27 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 720,
-    "controlRun": 520,
-    "evaluationFeed": 544,
-    "postRecipeReply": 448,
-    "controlView": 552,
-    "controlRunList": 576,
-    "controlAccountSet": 564,
-    "controlSchedule": 327,
-    "controlThreshold": 356,
-    "controlTolerance": 359,
-    "railSnapshot": 363,
-    "railStatement": 368,
-    "reconcilingItem": 319,
-    "openItemsInput": 373,
-    "openItemsPage": 381,
-    "controlDefine": 583,
-    "controlUpdate": 591,
-    "controlRunInput": 411,
-    "controlRuns": 418,
-    "operatorReverse": 517,
-    "operatorReverseReply": 519,
-    "outsideReport": 578
+    "postRecipe": 844,
+    "controlRun": 490,
+    "evaluationFeed": 514,
+    "postRecipeReply": 438,
+    "controlView": 522,
+    "controlRunList": 546,
+    "controlAccountSet": 534,
+    "controlSchedule": 321,
+    "controlThreshold": 350,
+    "controlTolerance": 353,
+    "railSnapshot": 357,
+    "railStatement": 362,
+    "reconcilingItem": 313,
+    "openItemsInput": 367,
+    "openItemsPage": 375,
+    "controlDefine": 553,
+    "controlUpdate": 561,
+    "controlRunInput": 405,
+    "controlRuns": 412,
+    "operatorReverse": 487,
+    "operatorReverseReply": 489,
+    "outsideReport": 548
   }
 }

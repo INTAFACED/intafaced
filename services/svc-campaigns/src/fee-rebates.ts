@@ -176,10 +176,9 @@ export class FeeRebateService {
 
   private async accrueOn(tx: Queryable, v: Candidate, { accountId, venueId, fill, filledAt }: FillOf): Promise<string | null> {
     const prefix = `voucher:${v.id}:`;
-    // What the coupon has paid or holds for payment, read under its lock, as a cash voucher's redemptions are summed.
     const [usage] = UsageRow.array().parse(
       await tx`
-      SELECT COALESCE(sum(amount) FILTER (WHERE state NOT IN ('failed', 'forfeited', 'withheld', 'cancelled')), 0)::text AS used,
+      SELECT COALESCE(sum(amount) FILTER (WHERE state NOT IN ('failed', 'forfeited', 'withheld')), 0)::text AS used,
         count(*)::int AS n
       FROM campaigns.reward_intents
       WHERE campaign_id = ${v.campaign_id} AND account_id = ${accountId} AND left(period, ${prefix.length}) = ${prefix}`,

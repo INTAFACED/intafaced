@@ -1,4 +1,4 @@
-import { Button } from '@intafaced/ui';
+import { ButtonLink } from '@intafaced/ui/lit';
 import { EmptyState } from '../../ui-kit';
 import { navigate } from '../../../../app/location';
 import { useWhenSet } from '../../../../shared/outside';
@@ -13,9 +13,9 @@ export function PortalNotFound() {
       <EmptyState
         title={t('notFoundTitle')}
         action={
-          <Button variant="primary" nativeButton={false} role="link" render={<a href="/pay/merchant" />}>
+          <ButtonLink tone="primary" href="/pay/merchant">
             {t('notFoundAction')}
-          </Button>
+          </ButtonLink>
         }
       >
         {t('notFoundBody')}

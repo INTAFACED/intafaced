@@ -362,7 +362,6 @@ fn quote_ack_lost(s: &Scenario) -> MatchingEngine {
     let outcome = engine.mass_quote(&MassQuote {
         set_id: "original-quote".to_owned(),
         market_id: "Q".to_owned(),
-        account_id: "desk".to_owned(),
         one_sided: true,
         bid: Some(client(order(20, "desk", Side::Buy), "original-client")),
         ask: None,
@@ -433,7 +432,6 @@ fn quote_pair_ack_lost(s: &Scenario) -> MatchingEngine {
     let outcome = engine.mass_quote(&MassQuote {
         set_id: "original-pair".to_owned(),
         market_id: "Q".to_owned(),
-        account_id: "desk".to_owned(),
         one_sided: false,
         bid: Some(bid),
         ask: Some(ask),

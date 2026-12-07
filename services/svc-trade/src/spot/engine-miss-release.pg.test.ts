@@ -249,4 +249,44 @@ describe('#8560: an engine miss is not proof of no fill (PG-hard)', () => {
     expect(await t.status()).toBe('filled');
     expect(await t.hold()).toBe(0n);
   });
+
+  it('a concurrent order update committed while finalize waits for the order row lock marks the sighting stale and keeps the hold', async () => {
+    const t = await filledButNotSettled();
+    expect((await t.trade.reconcileOrder(t.resting.id, { engineMissFloorSeconds: 60 })).action).toBe('fail_closed');
+    await db.sql`UPDATE trade.orders SET updated_at = now() - interval '62 seconds' WHERE id = ${t.resting.id}`;
+    await db.sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '61 seconds' WHERE order_id = ${t.resting.id}`;
+
+    let releaseLock!: () => void;
+    const holdOpen = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    let lockTaken!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      lockTaken = resolve;
+    });
+    const blocker = db.sql.begin(async (tx) => {
+      await tx`SELECT id FROM trade.orders WHERE id = ${t.resting.id} FOR UPDATE`;
+      lockTaken();
+      await holdOpen;
+      await tx`UPDATE trade.orders SET updated_at = now() WHERE id = ${t.resting.id}`;
+    });
+    await locked;
+
+    const reconciling = t.trade.reconcileOrder(t.resting.id, { engineMissFloorSeconds: 60 });
+    for (let i = 0; i < 20_000; i += 1) {
+      const [waiting] = await db.sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+      `;
+      if ((waiting?.n ?? 0) > 0) break;
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    releaseLock();
+    await blocker;
+
+    const result = await reconciling;
+    expect(result.action).toBe('fail_closed');
+    expect(await t.hold()).toBe(amt('50'));
+    expect(await t.status()).toBe('open');
+  });
 });

@@ -132,6 +132,8 @@ function toTrpcError(err: unknown): unknown {
       case 'pay.subscription_resume_exceeds_mandate':
       case 'pay.subscription_exceeds_mandate':
       case 'pay.subscription_mandate_open':
+      case 'pay.subscription_legacy_identity_unknown':
+      case 'pay.subscription_identity_mismatch':
       case 'pay.idempotency_conflict':
         return 'CONFLICT' as const;
       /*

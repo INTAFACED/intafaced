@@ -32,10 +32,7 @@ export type PluralMessage = { readonly [C in PluralCategory]?: string } & { read
 
 export type Message = string | PluralMessage;
 
-// ── English — the source of truth ───────────────────────────────────────────
-
 export const en = {
-  // ── common · actions, states, labels ──────────────────────────────────────
   'common.action.confirm': 'Confirm',
   'common.action.cancel': 'Cancel',
   'common.action.save': 'Save',
@@ -55,7 +52,6 @@ export const en = {
   'common.label.date': 'Date',
   'common.results': { one: '{count} result', other: '{count} results' },
 
-  // ── auth ──────────────────────────────────────────────────────────────────
   'auth.login.title': 'Sign in',
   'auth.login.subtitle': 'Sovereign access to your account.',
   'auth.login.emailLabel': 'Email',
@@ -76,7 +72,6 @@ export const en = {
   'auth.handle_taken': 'That handle is already taken.',
   'auth.kyc.upgrade': 'Raise your limits',
 
-  // ── trade ─────────────────────────────────────────────────────────────────
   'trade.order.submit': 'Place order',
   'trade.order.buy': 'Buy',
   'trade.order.sell': 'Sell',
@@ -98,7 +93,6 @@ export const en = {
   'trade.convert.title': 'Convert',
   'trade.convert.rate': '1 {from} = {rate} {to}',
 
-  // ── wallet · balances ─────────────────────────────────────────────────────
   'wallet.title': 'Wallet',
   'wallet.balance.available': 'Available',
   'wallet.balance.locked': 'On hold',
@@ -115,7 +109,6 @@ export const en = {
   'wallet.assets': { one: '{count} asset', other: '{count} assets' },
   'wallet.confirmations': { one: '{count} confirmation', other: '{count} confirmations' },
 
-  // ── p2p ───────────────────────────────────────────────────────────────────
   'p2p.title': 'P2P',
   'p2p.offer.buy': 'Buy {asset}',
   'p2p.offer.sell': 'Sell {asset}',
@@ -232,6 +225,10 @@ export const en = {
   'notify.trade.risk.liquidation.title': 'Liquidation alert: {symbol}',
   'notify.trade.risk.liquidation.body':
     'Your {symbol} margin ratio reached {ratio}%: at {level}% the venue liquidates the position. Add {asked} {asset} of margin to bring it back to {level}%.',
+  'notify.trade.margin_use.title': 'Margin use at {use}%',
+  'notify.trade.margin_use.title_test': 'TEST · Margin use at {use}%',
+  'notify.trade.margin_use.body':
+    'Your venue account uses {used} {asset} of margin on {value} {asset}: {use}%, at or past {level}%. The closer it gets to 100%, the nearer your positions are to liquidation. Add margin or reduce a position.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
@@ -309,7 +306,6 @@ export const en = {
   'notify.bank.margin_call.body':
     'Add {cureCollateralAmount} {collateralAssetId} before {graceExpiresAt} or part of your collateral may be sold.',
 
-  // ── notify · out-of-app channels ──────────────────────────────────────────
   // Rendered server-side by svc-notify for email / SMS / push, from this same
   // catalog — so an out-of-app message can never carry copy that a screen could
   // not (§9), and never a provider's name (§0.7).
@@ -332,7 +328,6 @@ export const en = {
   'notify.alert.whale.crossed.title': 'Whale-flow watch',
   'notify.alert.whale.crossed.body': 'Whale-flow watch on {marketId} crossed {direction} {targetPrice} (flow {markPrice}).',
 
-  // ── errors ────────────────────────────────────────────────────────────────
   'error.insufficientFunds': 'Insufficient balance.',
   'error.generic': 'Something went wrong. Try again.',
   'error.custodyLayerOff': 'INTAFACED does not hold customer money, so this money movement is not offered. Nothing was moved.',
@@ -352,7 +347,6 @@ export const en = {
   'error.kyc.required': 'Verification is required for this action.',
   'error.region.blocked': 'This is not available in your region.',
 
-  // ── support · KB spine (keys only — svc-support listKb) ───────────────────
   // No third-party product names (§0.7). Bodies stay general platform help.
   'support.kb.account_access.title': 'Sign-in and account access',
   'support.kb.account_access.body':
@@ -382,7 +376,6 @@ export const en = {
   'support.kb.email_compromise.body':
     'Someone with access to your email can try to reset your sign-in. If you think your email was taken over, secure the email account first, then change your password, review your devices and sessions, and check your two-factor settings. Turn on two-factor verification that does not rely on email alone. If you see activity you did not start, write to support from a different channel.',
 
-  // ── agents · grounded refuse copy ─────────────────────────────────────────
   'agents.session.opened': 'Sovereign Intelligence session opened for {agent}.',
   'agents.session.closed': 'Session closed. {steps} action(s) recorded.',
   'agents.action.completed': 'The Neural Engine answered for “{task}”.',
@@ -468,7 +461,6 @@ export const en = {
     'This Sovereign Intelligence support action is closed until product tier rules are published — nothing was read or answered.',
   'agents.support.escalated': 'This one goes to a person — a support ticket has the answer, and nothing was guessed here.',
 
-  // ── admin · operator console (status / kill-switch / banner) ──────────────
   'admin.console.reach.module': 'halt a module (stop new commitments on one market)',
   'admin.console.reach.treasury': 'freeze the ledger (stop ALL value movement platform-wide)',
   'admin.console.unconfigured.one': 'This console cannot {reach} — {name} is not set on this app.',
@@ -549,8 +541,6 @@ export function coverage(catalog: PartialCatalog): { translated: number; total: 
   const missing = MESSAGE_KEYS.filter((key) => catalog[key] === undefined);
   return { translated: MESSAGE_KEYS.length - missing.length, total: MESSAGE_KEYS.length, missing };
 }
-
-// ── Placeholder types ───────────────────────────────────────────────────────
 
 /** Pull `{name}` placeholders out of a literal message at the type level. */
 type Placeholders<S extends string> = S extends `${string}{${infer P}}${infer Rest}` ? P | Placeholders<Rest> : never;

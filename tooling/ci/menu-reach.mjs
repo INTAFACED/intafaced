@@ -15,7 +15,7 @@
  * Rooms the beta hides (tooling/ci/beta-hides.mjs, the beta build's own rule) are taken out of the link graph, since the
  * beta has no such page to pass through. A room is reached when a path of links from a front door leads to it; its
  * `reached` entry is that path, one address per room. A step is `notReached` when a screen it showed is on a room no
- * path reaches (a screen the beta hides is the verdict's `notOnBeta`, not this list; an alias room only forwards).
+ * path reaches (a screen the beta hides is the verdict's `notOnBeta`, not this list; an alias room, or one the crawl opened signed out and signed in that landed elsewhere both times, only forwards).
  * `unread` says why no step of the run is known to be reached: no crawl record, a broken crawl, no screens recorded, or
  * the route table or the beta's rule unreadable. project-state's count reads the file (tooling/scoreboard/scoreboard.mjs).
  * It judges nothing here: it always exits 0.
@@ -138,6 +138,18 @@ export function menuReach({ crawl, screens, moves = [], roomOf, hidden }) {
       const from = node(path);
       if (from !== null && from !== at && !landsAt.has(from)) landsAt.set(from, [at, landed]);
     }
+  // A room the crawl opened signed out and signed in, landing elsewhere every time, only forwards, as an alias does
+  // (`/register`: the desk with the sign-up sheet signed out, Home signed in): it is no screen of its own. A sign-in guard
+  // shows itself signed in, so it is not one.
+  const landings = new Map();
+  for (const [i, side] of [crawl.signedOut, crawl.signedIn].entries())
+    for (const [path, landed] of side.opened ?? []) {
+      const from = node(path);
+      if (from === null) continue;
+      if (!landings.has(from)) landings.set(from, [false, false]);
+      if (node(landed) !== from) landings.get(from)[i] = true;
+    }
+  const forwards = new Set([...landings].filter(([room, both]) => both.every(Boolean) && !seen.has(room)).map(([room]) => room));
   const next = new Map();
   for (const side of [crawl.signedOut, crawl.signedIn])
     for (const [a, b] of side.edges ?? []) {
@@ -183,7 +195,7 @@ export function menuReach({ crawl, screens, moves = [], roomOf, hidden }) {
     for (const path of [...screens[step]].sort()) {
       if (hidden.has(path)) continue; // the verdict's notOnBeta
       const r = roomOf(path);
-      if (!r || r.alias) continue; // no room of the route table, or one that only forwards
+      if (!r || r.alias || forwards.has(r.room)) continue; // no room of the route table, or one that only forwards
       rooms.add(r.room);
       if (!reached[r.room]) out.push(path);
     }

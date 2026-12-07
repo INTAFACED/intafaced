@@ -15,7 +15,7 @@ import type { AlertEngineHealth, AlertOpsReader, AlertSweepFailure, AlertSweepRe
 import type { AlertOwnerValues, AlertPlan } from './owner-values.js';
 import type { CreateResult, NotifyService } from '../notify-service.js';
 import { acceptAlertMark, outOfAppRequiredRefusal } from './accepted-mark.js';
-import { isValidPositivePrice } from './decimal.js';
+import { compareDecimalStrings, isValidPositivePrice } from './decimal.js';
 import {
   evaluatePortfolioAlert,
   evaluatePriceAlert,
@@ -75,7 +75,7 @@ import {
   type UnpublishedAlertKind,
 } from './types.js';
 
-export const NOTIFY_PRICE_UNSET = 'notify.price_unset' as const;
+const NOTIFY_PRICE_UNSET = 'notify.price_unset' as const;
 
 /** Price alert target unpublished. Blank is not a number. */
 export class NotifyPriceUnsetError extends Error {
@@ -90,7 +90,7 @@ export class NotifyPriceUnsetError extends Error {
 }
 
 /** Caller-supplied target. Blank stays blank — never invent a price. */
-export function assertRealAlertPrice(targetPrice: string | null | undefined): string {
+function assertRealAlertPrice(targetPrice: string | null | undefined): string {
   if (typeof targetPrice !== 'string' || targetPrice.trim() === '') {
     throw new NotifyPriceUnsetError();
   }
@@ -123,11 +123,11 @@ export function assertNotifyAlertsListLimit(limit: number | null | undefined): n
   return Math.min(100, n);
 }
 
-export const NOTIFY_ALERT_EXPIRY_MAX_UNSET = 'notify.alert_expiry_max_unset' as const;
-export const NOTIFY_ALERT_TEXT_LIMIT_UNSET = 'notify.alert_text_limit_unset' as const;
-export const NOTIFY_ALERT_CONDITIONS_LIMIT_UNSET = 'notify.alert_conditions_limit_unset' as const;
-export const NOTIFY_ALERT_QUOTA_UNSET = 'notify.alert_quota_unset' as const;
-export const NOTIFY_ALERT_FREQUENCY_UNSET = 'notify.alert_frequency_unset' as const;
+const NOTIFY_ALERT_EXPIRY_MAX_UNSET = 'notify.alert_expiry_max_unset' as const;
+const NOTIFY_ALERT_TEXT_LIMIT_UNSET = 'notify.alert_text_limit_unset' as const;
+const NOTIFY_ALERT_CONDITIONS_LIMIT_UNSET = 'notify.alert_conditions_limit_unset' as const;
+const NOTIFY_ALERT_QUOTA_UNSET = 'notify.alert_quota_unset' as const;
+const NOTIFY_ALERT_FREQUENCY_UNSET = 'notify.alert_frequency_unset' as const;
 
 /** Owner settings an alert's expiry and text depend on. Blank (null) is never replaced by a default: the create refuses. */
 export type AlertLimits = {
@@ -200,7 +200,7 @@ export class AlertLimitError extends Error {
 }
 
 const DAY_MS = 86_400_000;
-export const ALERT_PLACEHOLDERS = ['market', 'price', 'condition', 'time'] as const;
+const ALERT_PLACEHOLDERS = ['market', 'price', 'condition', 'time'] as const;
 const CONDITION_WORDS: Record<AlertCondition, string> = {
   crossing: 'crossing',
   crossing_up: 'crossing up',
@@ -337,8 +337,21 @@ const FIRE_COPY: Record<
  * at all is not something a deployment should be able to differ on quietly. An
  * operator who wants alerts stopped has the fan-out kill-switch, which stops the
  * write rather than the read.
+ *
+ * Three seconds, so the app's pop-up lands within 10 s of the cross, and a crossing alert sees the mark on its first side
+ * before it passes the level. A pass still running when the next is due is skipped (`serialSweep`, sweep-driver.ts).
  */
-export const ALERT_SWEEP_INTERVAL_MS = 60_000;
+export const ALERT_SWEEP_INTERVAL_MS = 3_000;
+
+/**
+ * The side of its level the mark that fired an alert is on, which its text names. Not the stored direction: a `crossing`
+ * alert stores `above` as a placeholder, and a fall through its level must read "crossed below". A mark exactly at the
+ * level is on the side the alert watches.
+ */
+function firedSide(markPrice: string, alert: Pick<PriceAlert, 'targetPrice' | 'direction'>): 'above' | 'below' {
+  const cmp = compareDecimalStrings(markPrice, alert.targetPrice);
+  return cmp === 0 ? alert.direction : cmp < 0 ? 'below' : 'above';
+}
 
 /** The founder console's alert engine read is not wired in this process. */
 const NOTIFY_ALERT_OPS_UNWIRED = 'notify.alert_ops_unwired' as const;
@@ -426,7 +439,7 @@ export type AlertTriggerDelivery = {
 };
 
 /** The out-of-app channels a create or edit stores: those offered for alerts, each once. Anything else is refused by name. */
-export function assertAlertChannels(channels: readonly string[] | null | undefined): readonly AlertOutChannel[] | null {
+function assertAlertChannels(channels: readonly string[] | null | undefined): readonly AlertOutChannel[] | null {
   if (channels === undefined || channels === null) return null;
   for (const c of channels) {
     if (!(ALERT_OUT_CHANNELS as readonly string[]).includes(c)) throw new AlertValidationError('alert.channel_invalid', `channel=${c}`);
@@ -1181,7 +1194,7 @@ export class AlertService {
         alertId: alert.id,
         alertKind: alert.kind,
         marketId: alert.marketId,
-        direction: alert.direction,
+        direction: firedSide(markPrice, alert),
         condition: alert.condition,
         targetPrice: alert.targetPrice,
         markPrice,

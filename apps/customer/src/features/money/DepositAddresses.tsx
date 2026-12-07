@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Button } from '../../shared/ui';
+import { Button, Field } from '../../shared/ui';
 import { useResource, type Resource } from '../../shared/resource';
 import { useSession } from '../session';
-import { CopyButton } from '../../screens/account/CopyButton';
+import { CopyButton } from '../account';
 import { depositAddressesCopy } from './deposit-addresses-copy';
 import { createDepositReads, type DepositAddressItem, type DepositAddressList, type DepositNetworkView } from './deposit-reads';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
@@ -125,10 +125,7 @@ export function DepositAddressesView({
         {cap === null ? t('capUnset') : t('open', { open, cap })}
         {cap !== null && (expiryDays === null ? ` ${t('expiryUnset')}` : ` ${t('windowNote', { days: expiryDays })}`)}
       </p>
-      <label className="lt-field">
-        <span>{t('newLabel')}</span>
-        <input value={label} maxLength={LABEL_MAX} onChange={(event) => setLabel(event.target.value)} />
-      </label>
+      <Field label={t('newLabel')} value={label} maxLength={LABEL_MAX} onChange={(event) => setLabel(event.target.value)} />
       <Button variant="secondary" disabled={busy} onClick={() => void create()}>
         {busy ? t('creating') : t('create')}
       </Button>
@@ -200,11 +197,13 @@ function AddressRow({
       )}
       {editing ? (
         <div>
-          <label className="lt-field">
-            <span>{t('renameLabel', { name: fallback })}</span>
-            <input value={draft} maxLength={LABEL_MAX} onChange={(event) => setDraft(event.target.value)} />
-            <small>{t('clearHint')}</small>
-          </label>
+          <Field
+            label={t('renameLabel', { name: fallback })}
+            value={draft}
+            maxLength={LABEL_MAX}
+            onChange={(event) => setDraft(event.target.value)}
+            hint={t('clearHint')}
+          />
           <Button variant="primary" onClick={() => void save()}>
             {t('save')}
           </Button>

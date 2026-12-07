@@ -218,7 +218,7 @@ if (!available) {
     it('a lapsed level stops reading active; a level approved before capabilities existed reads active', async () => {
       const userId = await person();
       const [legacy] = await db.sql<Array<{ id: string }>>`
-        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at) VALUES (${userId}, 'basic', 'DE', 'approved', now())
+        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by) VALUES (${userId}, 'basic', 'DE', 'approved', now(), ${await person()})
         RETURNING id`;
       expect(await states(userId)).toMatchObject({ custody_crypto: 'active', trade_crypto: 'active', custody_fiat: 'unrequested' });
       await db.sql`UPDATE kyc_records SET expires_at = now() - interval '1 minute' WHERE id = ${legacy!.id}`;

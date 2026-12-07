@@ -9,7 +9,7 @@ use std::io::Write;
 use service_kit::migrate::Migrations;
 
 /// Every migration file, by name, as built into the binary.
-pub const FILES: [(&str, &str); 92] = [
+pub const FILES: [(&str, &str); 94] = [
     (
         "0000_agents_init.down.sql",
         include_str!("../migrations/0000_agents_init.down.sql"),
@@ -378,6 +378,14 @@ pub const FILES: [(&str, &str); 92] = [
         "20261129190801_background_stop_windows.sql",
         include_str!("../migrations/20261129190801_background_stop_windows.sql"),
     ),
+    (
+        "20261203050926_durable_claims_receipt_audit.down.sql",
+        include_str!("../migrations/20261203050926_durable_claims_receipt_audit.down.sql"),
+    ),
+    (
+        "20261203050926_durable_claims_receipt_audit.sql",
+        include_str!("../migrations/20261203050926_durable_claims_receipt_audit.sql"),
+    ),
 ];
 
 /// The runner's default target when `DATABASE_URL` is unset, as the TypeScript runner's.
@@ -406,7 +414,7 @@ mod tests {
             let down = format!("{}.down.sql", up.strip_suffix(".sql").unwrap_or(up));
             assert!(MIGRATIONS.file(&down).is_ok(), "{up} has no {down}");
         }
-        assert_eq!(MIGRATIONS.ups().len(), 46);
+        assert_eq!(MIGRATIONS.ups().len(), 47);
         assert_eq!(MIGRATIONS.ups().len() * 2, FILES.len());
     }
 
