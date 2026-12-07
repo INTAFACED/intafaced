@@ -56,7 +56,11 @@ describe('the year-ahead run', () => {
   it('takes only the listed files, the render recordings apart from the rest', () => {
     const ahead = clockTests('app', { INTAFACED_CLOCK_AHEAD: '1' });
     expect(ahead).toEqual({ include: aheadFiles('app'), passWithNoTests: true });
-    expect([...aheadFiles('app'), ...aheadFiles('render')].sort()).toEqual([...readers()].sort());
+    expect([...aheadFiles('app'), ...aheadFiles('render')].sort()).toEqual([...readers(), 'tests/**/*.test.*'].sort());
+    expect(
+      readers().some((f) => f.startsWith('tests/')),
+      'the real-app tests run a year ahead whole, unlisted',
+    ).toBe(false);
     expect(aheadFiles('render').every((f) => f.endsWith('.compare.tsx'))).toBe(true);
   });
 

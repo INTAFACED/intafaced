@@ -313,10 +313,6 @@
     "src/shared/idle.render.test.tsx",
     "src/shared/outside.render.test.tsx",
     "src/shared/room-bindings.render.test.tsx",
-    "src/shared/settled-read.render.test.tsx",
-    "tests/journeys/fund.test.ts",
-    "tests/real-app/coverage-read.test.mjs",
-    "tests/real-app/header-action.test.mjs",
-    "tests/real-app/tabs.test.mjs"
+    "src/shared/settled-read.render.test.tsx"
   ]
 }

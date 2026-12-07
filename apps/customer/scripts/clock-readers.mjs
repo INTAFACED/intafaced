@@ -20,6 +20,9 @@ export const PACKAGE_ROOT = resolve(HERE, '..');
 const LIST = join(HERE, 'clock-readers.json');
 const AHEAD_ENV = 'INTAFACED_CLOCK_AHEAD';
 const RENDER = /\.compare\.tsx$/;
+// The tests beside the real-app journeys (tests/) run a year ahead whole, so the list never names a journey file.
+const WHOLE = 'tests/**/*.test.*';
+const IN_WHOLE = /^tests\//;
 
 export function readers() {
   return JSON.parse(readFileSync(LIST, 'utf8')).files;
@@ -28,7 +31,7 @@ export function readers() {
 let cache;
 export function listed(file) {
   cache ??= new Set(readers());
-  return cache.has(file);
+  return IN_WHOLE.test(file) || cache.has(file);
 }
 
 /** True in the year-ahead run (ci.yml sets INTAFACED_CLOCK_AHEAD=1 there). */
@@ -38,7 +41,8 @@ export function clockAhead(env = process.env) {
 
 /** The year-ahead run's files for one config: the render recording's (`render`) or every other (`app`). */
 export function aheadFiles(kind) {
-  return readers().filter((f) => (kind === 'render') === RENDER.test(f));
+  if (kind === 'render') return readers().filter((f) => RENDER.test(f));
+  return [...readers().filter((f) => !RENDER.test(f)), WHOLE];
 }
 
 /**
@@ -51,7 +55,7 @@ export function clockTests(kind, env = process.env) {
 }
 
 function save(files) {
-  const sorted = [...new Set(files)].sort();
+  const sorted = [...new Set(files)].filter((f) => !IN_WHOLE.test(f)).sort();
   writeFileSync(
     LIST,
     `${JSON.stringify({ about: 'Written by scripts/clock-readers.mjs: the test files that read the real clock.', files: sorted }, null, 2)}\n`,
