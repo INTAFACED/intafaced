@@ -18,7 +18,9 @@ export type BuiltIntentKind =
   | 'set_account_mode'
   | 'approve_builder_fee'
   | 'approve_agent'
-  | 'revoke_agent';
+  | 'revoke_agent'
+  | 'create_sub_account'
+  | 'sub_account_transfer';
 
 export type BuiltIntent = Extract<VenueIntent, { kind: BuiltIntentKind }>;
 
@@ -28,8 +30,6 @@ export type BuiltIntent = Extract<VenueIntent, { kind: BuiltIntentKind }>;
  * kind, move it into `BuiltIntentKind` and build it in `venue.ts`.
  */
 export const NOT_OFFERED: Readonly<Record<Exclude<VenueIntent['kind'], BuiltIntentKind>, string>> = {
-  create_sub_account: 'sub-accounts are not offered by this adapter yet',
-  sub_account_transfer: 'sub-accounts are not offered by this adapter yet',
   // The venue holds one net position per contract and moves no open position between accounts: there is nothing to build.
   set_position_mode: 'a position mode switch is not offered: the venue holds one net position per contract',
   move_position: 'moving an open position between accounts is not offered by the venue',

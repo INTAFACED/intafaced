@@ -1742,7 +1742,7 @@ const FRONT_SERVICE = 'intafaced-beta-front.service';
  */
 export function frontUnitText(paths) {
   return `[Unit]
-Description=INTAFACED beta public front: 127.0.0.1:6211 -> app :6210, 127.0.0.1:6291 -> TEST mailbox :6290, for https://beta.intafaced.com (cloudflared)
+Description=INTAFACED beta public front: 127.0.0.1:6211 -> app :6210, 127.0.0.1:6291 -> TEST mailbox :6290, 127.0.0.1:6221 -> join :6220, for https://beta.intafaced.com and https://join.intafaced.com (cloudflared)
 After=intafaced-beta.service
 
 [Service]

@@ -4,8 +4,12 @@ import type { NOT_OFFERED } from '../not-offered.js';
 
 const a = parseAmount;
 const SUB = '0x00000000000000000000000000000000000000c3';
-/** TEST: a well-formed intent of every kind NOT_OFFERED names: a kind added there fails to compile until it is here too. */
-export const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Extract<VenueIntent, { kind: K }> } = {
+/**
+ * TEST: a well-formed intent of every kind NOT_OFFERED names, and of the sub-account kinds the adapter builds, so the
+ * tests load whichever of those the adapter refuses. Assigned through `INTENTS` so an extra kind is allowed, while a
+ * kind added to NOT_OFFERED still fails to compile until it is here too.
+ */
+const INTENTS = {
   create_sub_account: { kind: 'create_sub_account', name: 'TEST sub', subAccountKey: 'sub:owner:1' },
   sub_account_transfer: {
     kind: 'sub_account_transfer',
@@ -34,4 +38,6 @@ export const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Ex
     amount: a('1'),
     moveKey: 'move:owner:6',
   },
-};
+} satisfies { readonly [K in VenueIntent['kind']]?: Extract<VenueIntent, { kind: K }> };
+
+export const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Extract<VenueIntent, { kind: K }> } = INTENTS;

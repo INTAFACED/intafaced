@@ -656,10 +656,7 @@ describe('prepare builds exactly what the wallet signs', () => {
       'venue_rejected',
     );
     await refusedWith(venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: OWNER }), 'venue_rejected');
-    await refusedWith(
-      venue.prepare(account, ownerSigner, { kind: 'create_sub_account', name: 'TEST sub', subAccountKey: 'sub:owner:1' }),
-      'not_offered',
-    );
+    // Spot USDC: only the perpetual account's USDC moves to a sub-account here (the sub-accounts block below).
     await refusedWith(
       venue.prepare(account, ownerSigner, {
         kind: 'sub_account_transfer',
@@ -4180,6 +4177,115 @@ describe('our builder fees as the venue records them: its totals and its claims 
     const fake = fakeVenue();
     fake.info.referral = () => ({ tokenToState: [[999, { unclaimedRewards: '1', claimedRewards: '0', builderRewards: '1' }]] });
     await expect(venueWith(fake).builderTotals(BUILDER)).rejects.toThrow(/referral token 999 is not in spotMeta/);
+  });
+});
+
+describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and subAccounts list (#14496, J-derivatives-05 #6 #7)", () => {
+  const SUB = '0x1d9470d4b963f552e6f671a81619d395877bf409';
+  const open = { kind: 'create_sub_account', name: 'TEST desk', subAccountKey: 'own:sub-account:test-user:desk' } as const;
+  const into = {
+    kind: 'sub_account_transfer',
+    subAccount: SUB,
+    direction: 'into_sub_account',
+    asset: PERP_COLLATERAL_ASSET,
+    amount: a('250'),
+    moveKey: 'own:move:test-user:1',
+  } as const;
+  /** The library's own hash of the same action: what the wallet's phantom-agent signature must cover. */
+  const libraryHash = (action: Record<string, unknown>, nonce = NOW) => createL1ActionHash({ action, nonce }).toLowerCase();
+
+  it('opening one: the owner signs createSubAccount on the main account, and the venue names its address in the answer', async () => {
+    const fake = fakeVenue();
+    fake.exchange.push(ok({ type: 'createSubAccount', data: SUB.toUpperCase().replace('0X', '0x') }));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, open);
+    const typed = prepared.typedData as L1TypedData;
+    expect(typed.primaryType).toBe('Agent');
+    expect(typed.message.connectionId.toLowerCase()).toBe(libraryHash({ type: 'createSubAccount', name: 'TEST desk' }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: true, venueRef: SUB });
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(fake.exchangeBodies[0]).toMatchObject({
+      action: { type: 'createSubAccount', name: 'TEST desk' },
+      nonce: NOW,
+      vaultAddress: null,
+    });
+  });
+
+  it('refuses a name the venue would refuse, a session key, and a sub-account opening another, before anything is signed', async () => {
+    const venue = venueWith(fakeVenue());
+    const long = await refusedWith(venue.prepare(account, ownerSigner, { ...open, name: 'TEST seventeen ch' }), 'venue_rejected');
+    expect(long.refusal.detail).toBe('a sub-account name is at most 16 characters on this venue: "TEST seventeen ch" has 17');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...open, name: '  ' }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, agentSigner, open), 'agent_not_permitted');
+    await refusedWith(venue.prepare({ ...account, subAccount: SUB }, ownerSigner, open), 'not_offered');
+  });
+
+  it("a move: the owner signs subAccountTransfer, the perpetual account's USDC in whole millionths, each way", async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, into);
+    const action = { type: 'subAccountTransfer', subAccountUser: SUB, isDeposit: true, usd: 250_000_000 };
+    expect((prepared.typedData as L1TypedData).message.connectionId.toLowerCase()).toBe(libraryHash(action));
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+    expect(fake.exchangeBodies[0]).toMatchObject({ action, nonce: NOW, vaultAddress: null });
+
+    const back = await venue.prepare(account, ownerSigner, {
+      ...into,
+      direction: 'out_of_sub_account',
+      amount: a('0.000001'),
+      moveKey: 'own:move:test-user:2',
+    });
+    expect((back.typedData as L1TypedData).message.connectionId.toLowerCase()).toBe(
+      libraryHash({ type: 'subAccountTransfer', subAccountUser: SUB, isDeposit: false, usd: 1 }, Number(back.nonce)),
+    );
+  });
+
+  it('the venue refuses a move past free balance in its words, and nothing is called moved', async () => {
+    const fake = fakeVenue();
+    fake.exchange.push(err('Insufficient balance for transfer'));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, into);
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: false });
+  });
+
+  it('refuses spot USDC, a move finer than a millionth, a malformed sub-account and a session key before anything is signed', async () => {
+    const venue = venueWith(fakeVenue());
+    const spot = await refusedWith(venue.prepare(account, ownerSigner, { ...into, asset: 'USDC' }), 'not_offered');
+    expect(spot.refusal.detail).toBe("only USDC-PERP (the perpetual account's USDC) moves between the main account and a sub-account here");
+    await refusedWith(venue.prepare(account, ownerSigner, { ...into, amount: a('1.0000001') }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...into, subAccount: 'desk' }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, agentSigner, into), 'agent_not_permitted');
+  });
+
+  it("lists the owner's sub-accounts by the address the venue gave each; none is an empty list, never an error", async () => {
+    const fake = fakeVenue();
+    const asked: unknown[] = [];
+    fake.info.subAccounts = (body) => {
+      asked.push(body);
+      return [
+        { name: 'TEST desk', subAccountUser: SUB.toUpperCase().replace('0X', '0x'), master: OWNER, clearinghouseState: {}, spotState: {} },
+      ];
+    };
+    const venue = venueWith(fake);
+    expect((await venue.subAccounts(account)).value).toEqual([{ subAccount: SUB, name: 'TEST desk' }]);
+    expect(asked).toEqual([{ type: 'subAccounts', user: OWNER }]);
+    fake.info.subAccounts = () => null;
+    expect((await venueWith(fake).subAccounts(account)).value).toEqual([]);
+    await refusedWith(venue.subAccounts({ ...account, subAccount: SUB }), 'venue_rejected');
+  });
+
+  it('answers the list over the venue protocol, where it refused it not_offered before', async () => {
+    const fake = fakeVenue();
+    fake.info.subAccounts = () => [{ name: 'TEST desk', subAccountUser: SUB, master: OWNER, clearinghouseState: {}, spotState: {} }];
+    const [status, body] = await answerUserVenue(
+      venueWith(fake),
+      { chainId: HL_TESTNET_WALLET_CHAIN_ID, deposit: null },
+      { method: 'POST', path: '/sub-accounts', rawBody: JSON.stringify(encodeVenueWire({ account })) },
+    );
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ value: [{ subAccount: SUB, name: 'TEST desk' }] });
   });
 });
 

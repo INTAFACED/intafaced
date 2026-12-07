@@ -5,7 +5,9 @@
 //   INTAFACED_APEX_HOST=https://intafaced.com INTAFACED_APP_HOST=https://app.intafaced.com \
 //   INTAFACED_JOIN_HOST=https://join.intafaced.com node apps/customer/deployment/host-dispatch.mjs [--out file]
 //
-// Only GET requests go out, to hosts the owner named. No secret is read and the receipt holds no user data.
+// Only GET requests go out, to hosts the owner named, and the receipt holds no user data. The hosts sit behind Cloudflare
+// Access: in deployment mode, CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET (CI's Access service token) go with each
+// request, to those hosts only, and are never written or printed. LOCAL TEST mode sends neither.
 //
 // LOCAL TEST (`--local-test --out <file>`, the local test stack only): the hosts are the stack's own loopback sites,
 // http://127.0.0.1:<port>, and the receipt says `test: true`. It refuses unless APP_ENV is exactly dev or test, never
@@ -66,12 +68,19 @@ export function localTestOrigin(role, value) {
 
 const buildIdOf = (body) => createHash('sha256').update(body).digest('hex').slice(0, 16);
 
-async function get(fetchImpl, origin, path, timeoutMs, { anyStatus = false } = {}) {
+/** Cloudflare Access's service-token headers from `env`, both or none; LOCAL TEST mode never sends them. */
+export function accessHeaders(env, localTest) {
+  const id = env.CF_ACCESS_CLIENT_ID?.trim();
+  const secret = env.CF_ACCESS_CLIENT_SECRET?.trim();
+  return !localTest && id && secret ? { 'cf-access-client-id': id, 'cf-access-client-secret': secret } : {};
+}
+
+async function get(fetchImpl, origin, path, timeoutMs, { anyStatus = false, access = {} } = {}) {
   try {
     const response = await fetchImpl(origin + path, {
       method: 'GET',
       redirect: 'manual',
-      headers: { accept: '*/*' },
+      headers: { accept: '*/*', ...access },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!anyStatus && (response.status < 200 || response.status > 299)) return { failed: `answered ${response.status}` };
@@ -92,11 +101,11 @@ export const APEX_PRODUCT = 'intafaced-apex';
  * servers answer an unknown path with their index, which is not a descriptor. A descriptor carrying `test` is the local
  * stack's stand-in, accepted only in LOCAL TEST mode.
  */
-async function checkApex(fetchImpl, origin, timeoutMs, localTest) {
+async function checkApex(fetchImpl, origin, timeoutMs, localTest, access) {
   const wrong = (detail) => ({ role: 'apex', host: origin, result: hostCode('apex_wrong_build'), detail });
-  const index = await get(fetchImpl, origin, '/', timeoutMs);
+  const index = await get(fetchImpl, origin, '/', timeoutMs, { access });
   if (index.failed) return notServed('apex', origin, index.failed);
-  const got = await get(fetchImpl, origin, APEX_DESCRIPTOR_PATH, timeoutMs, { anyStatus: true });
+  const got = await get(fetchImpl, origin, APEX_DESCRIPTOR_PATH, timeoutMs, { anyStatus: true, access });
   if (got.failed) return notServed('apex', origin, got.failed);
   let descriptor;
   try {
@@ -110,8 +119,8 @@ async function checkApex(fetchImpl, origin, timeoutMs, localTest) {
   return { role: 'apex', host: origin, result: 'served', buildId: buildIdOf(got.body) };
 }
 
-async function checkApp(fetchImpl, origin, timeoutMs) {
-  const got = await get(fetchImpl, origin, '/customer-deployment.json', timeoutMs);
+async function checkApp(fetchImpl, origin, timeoutMs, access) {
+  const got = await get(fetchImpl, origin, '/customer-deployment.json', timeoutMs, { access });
   if (got.failed) return notServed('app', origin, got.failed);
   let descriptor;
   try {
@@ -126,8 +135,8 @@ async function checkApp(fetchImpl, origin, timeoutMs) {
 }
 
 /** The invitation index mounts #app, the customer index mounts #root. */
-async function checkJoin(fetchImpl, origin, timeoutMs) {
-  const got = await get(fetchImpl, origin, '/join', timeoutMs);
+async function checkJoin(fetchImpl, origin, timeoutMs, access) {
+  const got = await get(fetchImpl, origin, '/join', timeoutMs, { access });
   if (got.failed) return notServed('join', origin, got.failed);
   if (/id=["']root["']/.test(got.body) || !/id=["']app["']/.test(got.body)) {
     return {
@@ -139,7 +148,7 @@ async function checkJoin(fetchImpl, origin, timeoutMs) {
   }
   // An unknown procedure still answers with a tRPC error that names the path the edge received.
   // A changed prefix shows up there. The answer's status is not the proof, so any status is read.
-  const probe = await get(fetchImpl, origin, `/api/ops/trpc/${PROXY_PROBE}`, timeoutMs, { anyStatus: true });
+  const probe = await get(fetchImpl, origin, `/api/ops/trpc/${PROXY_PROBE}`, timeoutMs, { anyStatus: true, access });
   if (probe.failed) return notServed('join', origin, probe.failed);
   const procedurePath = procedurePathOf(probe.body);
   if (procedurePath === undefined) {
@@ -220,10 +229,11 @@ export async function runHostDispatch({
   if (refused.length > 0) {
     hosts = refused;
   } else {
+    const access = accessHeaders(env, localTest);
     hosts = await Promise.all([
-      checkApex(fetchImpl, origins.apex, timeoutMs, localTest),
-      checkApp(fetchImpl, origins.app, timeoutMs),
-      checkJoin(fetchImpl, origins.join, timeoutMs),
+      checkApex(fetchImpl, origins.apex, timeoutMs, localTest, access),
+      checkApp(fetchImpl, origins.app, timeoutMs, access),
+      checkJoin(fetchImpl, origins.join, timeoutMs, access),
     ]);
   }
   const ok = hosts.length === ROLES.length && hosts.every((host) => host.result === 'served');

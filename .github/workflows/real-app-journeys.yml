@@ -992,6 +992,20 @@ jobs:
       - name: Wait for the first BTC/USDT trade
         run: bash tooling/ci/journey-shard.sh first-trade
 
+      # CI's Access pass for the owner's three private hosts, which J-home-ia-11 #5's deployed test checks live
+      # (project-state decision PR #4539). This step runs only for main's own code (a push, the schedule or a dispatch
+      # on main), never a pull request's, so a pull request's code never holds the pass: there that one test is skipped
+      # and the step's local #5 still runs. The journeys step reads its outputs, masked like every secret; skipped, they are empty.
+      - name: Access pass for main's own runs (J-home-ia-11 #5)
+        id: access
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          ACCESS_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          ACCESS_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          echo "id=$ACCESS_ID" >> "$GITHUB_OUTPUT"
+          echo "secret=$ACCESS_SECRET" >> "$GITHUB_OUTPUT"
+
       # No traces and every end picture (journey-shard.sh journeys). The plan's files for this shard, or Playwright's own split when the plan is missing.
       - name: Journeys in the running app (this shard)
         env:
@@ -1009,6 +1023,8 @@ jobs:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
+          CF_ACCESS_CLIENT_ID: ${{ steps.access.outputs.id }}
+          CF_ACCESS_CLIENT_SECRET: ${{ steps.access.outputs.secret }}
         run: |
           split=()
           if [ -z "$SHARDS" ]; then
