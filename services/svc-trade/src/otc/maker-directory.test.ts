@@ -199,6 +199,14 @@ describe('OtcDeskService.quote in maker mode (CB-otc-01 request path)', () => {
     await expect(svc(TEST_DIRECTORY_JSON).quote(principal, req(''))).rejects.toMatchObject({ code: 'trade.otc_provider_required' });
   });
 
+  it('a free-text maker not on the list refuses', async () => {
+    await expect(svc(TEST_DIRECTORY_JSON).quote(principal, req('anyone'))).rejects.toMatchObject({ code: 'trade.otc_provider_unknown' });
+  });
+
+  it('an outside provider refuses by name', async () => {
+    await expect(svc(TEST_DIRECTORY_JSON).quote(principal, req('test-lp-out'))).rejects.toMatchObject({ code: 'feed.market' });
+  });
+
   it('a desk request in maker mode is quoted by the one provider picked, and a makerId outside the pick refuses', async () => {
     const svcM = svc(TEST_DIRECTORY_JSON);
     const asked = { side: 'buy' as const, baseAsset: 'BTC', quoteAsset: 'USDT', qty: '1' };

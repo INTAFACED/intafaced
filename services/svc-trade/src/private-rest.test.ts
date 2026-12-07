@@ -3067,6 +3067,30 @@ describe('private REST — mount boundary + order write path', () => {
       await app.close();
     });
 
+    /**
+     * The dangerous shape: accepting `cross` and quietly writing `isolated`.
+     * The caller believes their whole balance backs the position. It does not.
+     */
+    it('does not silently downgrade cross to isolated', async () => {
+      const seen: unknown[] = [];
+      const app = await build(
+        deps({
+          openPosition: async (_p, input) => {
+            seen.push(input.marginMode);
+            return {} as never;
+          },
+        }),
+      );
+      await app.inject({
+        method: 'POST',
+        url: '/api/v1/positions',
+        headers: signedHeaders(),
+        payload: { clientOpenId: 'rest-test-open', symbol: 'BTC/USDT-PERP', side: 'long', size: '1', marginMode: 'cross' },
+      });
+      expect(seen).toEqual([]);
+      await app.close();
+    });
+
     it('still accepts isolated, and omitting it', async () => {
       const seen: unknown[] = [];
       const app = await build(
@@ -3436,6 +3460,26 @@ describe('private REST — mount boundary + order write path', () => {
     expect(res.statusCode).toBe(400);
     expect(res.statusCode).not.toBe(200);
     expect(res.json().error).toBe('trade.leverage_would_liquidate');
+    await app.close();
+  });
+
+  it('POST /positions/leverage: insufficient margin → 400 without treating it as success', async () => {
+    const app = await build(
+      deps({
+        setLeverage: async () => {
+          throw new FuturesError('need extra isolated margin', 'trade.insufficient_margin', 400);
+        },
+      }),
+    );
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/positions/leverage',
+      headers: { ...signedHeaders(), 'content-type': 'application/json' },
+      payload: { symbol: 'BTC/USDT-PERP', positionId: 'pos-1', leverage: '1', clientAdjustmentId: 'lev-insufficient' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.statusCode).not.toBe(200);
+    expect(res.json().error).toBe('trade.insufficient_margin');
     await app.close();
   });
 

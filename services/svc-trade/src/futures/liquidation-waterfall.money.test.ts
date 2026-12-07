@@ -225,6 +225,77 @@ describe('liquidation waterfall hitch (source)', () => {
     // The replay park (a stored rung whose insurance leg the ledger refuses) is driven in
     // liquidation-rung-machine.test.ts ("M2: when insurance genuinely cannot cover the grown leg ...").
   });
+
+  it('underfunded insurance + omitted/null ADL policy → adl_unconfigured, reducer idle, zero posts', async () => {
+    const { ledger, posts } = recordingLedger({ insuranceAvailable: 0n });
+    const reduces: string[] = [];
+    const result = await runLiquidationTick({
+      marks: quotedAt('80'),
+      positions: {
+        async listOpen() {
+          return [underwaterLong()];
+        },
+      },
+      closer: {
+        async markLiquidated() {
+          throw new Error('must not close when insurance is underfunded');
+        },
+      },
+      attempts: memoryLiquidationAttemptStore(),
+      acceptedMarks: memoryAcceptedMarkStore(),
+      ledger: tradeLedgerOver(ledger),
+      now: () => AT,
+      adl: {
+        policy: null,
+        reducer: {
+          async reduce(input) {
+            reduces.push(input.positionId);
+          },
+        },
+      },
+      ladder: deepFullCloseLadder(),
+    });
+    expect(result.liquidated).toBe(0);
+    expect(result.items[0]!.outcome).toBe('skipped_insurance_underfunded');
+    expect(result.items[0]!.reason).toBe(ADL_UNCONFIGURED);
+    expect(posts).toHaveLength(0);
+    expect(reduces).toEqual([]);
+  });
+
+  it('empty EngineDepth → skipped_no_depth (never seizes)', async () => {
+    const { ledger, posts } = recordingLedger({ insuranceAvailable: 0n });
+    const reduced: string[] = [];
+    const result = await runLiquidationTick({
+      marks: quotedAt('80'),
+      positions: {
+        async listOpen() {
+          return [underwaterLong()];
+        },
+      },
+      closer: {
+        async markLiquidated() {
+          throw new Error('must not close without book depth');
+        },
+      },
+      attempts: memoryLiquidationAttemptStore(),
+      acceptedMarks: memoryAcceptedMarkStore(),
+      ledger: tradeLedgerOver(ledger),
+      now: () => AT,
+      ladder: {
+        depth: depthNotionalSourceFromDepth(async () => ({ bids: [], asks: [], sequence: 1 })),
+        reducer: {
+          async reduce(id) {
+            reduced.push(id);
+          },
+        },
+        // Test harness only — live jobs omit ladderPolicy (skipped_d3_unset).
+        policy: DEFAULT_FUTURES_LADDER_POLICY,
+      },
+    });
+    expect(result.items[0]!.outcome).toBe('skipped_no_depth');
+    expect(posts).toHaveLength(0);
+    expect(reduced).toEqual([]);
+  });
 });
 
 describe('liquidation waterfall B8 money', () => {

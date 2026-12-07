@@ -154,4 +154,17 @@ describe('the database refuses cross margin, not just the service', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.margin_mode).toBe('isolated');
   });
+
+  it('the constraint is present and not merely assumed by the other tests', async () => {
+    const rows = await sql<{ conname: string }[]>`
+      SELECT c.conname
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = 'trade' AND t.relname = 'positions' AND c.contype = 'c'
+        AND c.conname = 'ck_positions_isolated_margin_only'
+    `;
+
+    expect(rows).toHaveLength(1);
+  });
 });

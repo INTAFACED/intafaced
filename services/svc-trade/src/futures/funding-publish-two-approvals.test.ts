@@ -212,6 +212,23 @@ describe('funding publish needs two distinct approvals (RC-derivatives-01)', () 
     await t.app.close();
   });
 
+  it('swapped operationIds (each paired with the other row) are a mismatch and store nothing', async () => {
+    const t = await setup();
+    bind(t.book, 'apr-b', 'operator-a', 'operator-b');
+    bind(t.book, 'apr-c', 'operator-a', 'operator-c');
+    const res = await t.post({
+      ...BODY,
+      approvals: [
+        { approvalId: 'apr-b', operationId: 'op-apr-c' },
+        { approvalId: 'apr-c', operationId: 'op-apr-b' },
+      ],
+    });
+    expect(res.json()).toMatchObject({ error: 'trade.funding_rate_publish_invalid', approvalCode: 'approval_mismatch' });
+    expect(t.published).toEqual([]);
+    expect(t.audits).toEqual([]);
+    await t.app.close();
+  });
+
   it('pairs in either slot order publish; each slot keeps its own operationId', async () => {
     const t = await setup();
     bind(t.book, 'apr-b', 'operator-a', 'operator-b');

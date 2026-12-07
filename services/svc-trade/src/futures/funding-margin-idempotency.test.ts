@@ -202,6 +202,15 @@ describe('funding margin idempotency (Postgres)', () => {
   });
 
   describe('the edges the guard must not break', () => {
+    it('a zero net writes nothing at all', async () => {
+      const id = await openPosition();
+      await applier.applyFundingNets([{ positionId: id, paid: 0n }], PERIOD);
+
+      const rows = await sql`SELECT 1 FROM trade.position_funding_applied WHERE position_id = ${id}`;
+      expect(rows).toHaveLength(0);
+      expect(money((await readPosition(id)).margin_current)).toBe('100');
+    });
+
     it('two positions in one period are independent', async () => {
       const a = await openPosition('long');
       const b = await openPosition('short');

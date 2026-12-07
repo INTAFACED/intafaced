@@ -62,6 +62,18 @@ describe('OTC quote fail-closed pin — blank §8 law or dark/stale mid', () => 
     await expect(svc.quote(principal, buyBtc())).rejects.toMatchObject({ code: 'trade.otc_desk_law_blank' });
   });
 
+  it('quote refuses unpublished law even when a live mid is sitting on the desk', async () => {
+    const now = new Date('2026-08-15T09:00:00.000Z');
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('9999')), {
+      // The house desk is the one provider these requests ask (CB-otc-01).
+      makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
+      law: UNPUBLISHED_OTC_DESK_LAW,
+      midSource: createObservedOtcMidSource('BTC/USDT:200', () => now),
+      now: () => now,
+    });
+    await expect(svc.quote(principal, buyBtc())).rejects.toMatchObject({ code: 'trade.otc_desk_law_blank' });
+  });
+
   it('quote refuses a dark mid — production default sources nothing', async () => {
     const now = new Date('2026-08-15T09:00:00.000Z');
     const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {

@@ -731,6 +731,28 @@ describe('otc.settle attribution is the existing trade:write path', () => {
     await desk.app.close();
   });
 
+  it('source pin: orders.create uses the same trade:write guard settle uses', async () => {
+    expect(TRADE_OTC_SETTLE.access).toMatchObject({ caller: 'scope', scope: 'trade:write' });
+    const desk = await buildDesk({ law: PUBLISHED });
+    // The same principal is refused by both doors for the same reason, and admitted past both on trade:write.
+    for (const path of ['orders.create', 'otc.settle']) {
+      const readOnly = await callMutation(desk, path, { quoteId: randomUUID() }, principal(USER, ['trade:read']));
+      expect(errorCode(readOnly), path).toBe('FORBIDDEN');
+      const unsigned = await desk.app.inject({
+        method: 'POST',
+        url: `/trpc/${path}`,
+        headers: { 'content-type': 'application/json', 'x-intafaced-region': 'SG' },
+        payload: { quoteId: randomUUID() },
+      });
+      expect(errorCode(unsigned), path).toBe('UNAUTHORIZED');
+      const writer = await callMutation(desk, path, { quoteId: randomUUID() }, principal(USER, ['trade:write']));
+      expect(errorCode(writer), path).not.toBe('FORBIDDEN');
+      expect(errorCode(writer), path).not.toBe('UNAUTHORIZED');
+    }
+    expect(desk.ledger.posted).toHaveLength(0);
+    await desk.app.close();
+  });
+
   /** Edge HMAC is the attribution. Self-asserted settle is anonymous. */
   it('refuses an unsigned settle — edge principal HMAC is required', async () => {
     const desk = await buildDesk({ law: PUBLISHED });
@@ -742,6 +764,18 @@ describe('otc.settle attribution is the existing trade:write path', () => {
     });
     expect(errorCode(res)).toBe('UNAUTHORIZED');
     expect(desk.ledger.posted).toHaveLength(0);
+    await desk.app.close();
+  });
+
+  it('refuses settle when the caller holds only trade:read', async () => {
+    const desk = await buildDesk({ law: PUBLISHED });
+    const quoted = resultData<{ quoteId: string }>(
+      await callMutation(desk, 'otc.quote', { side: 'buy', baseAsset: 'BTC', quoteAsset: 'USDT', qty: '1', makerIds: ['house'] }),
+    );
+    await callMutation(desk, 'otc.accept', { quoteId: quoted.quoteId });
+    const res = await callMutation(desk, 'otc.settle', { quoteId: quoted.quoteId }, principal(USER, ['trade:read']));
+    expect(errorCode(res)).toBe('FORBIDDEN');
+    expect(desk.ledger.posted.filter((p) => p.reason?.startsWith('trade.'))).toHaveLength(0);
     await desk.app.close();
   });
 
