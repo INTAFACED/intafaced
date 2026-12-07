@@ -239,6 +239,9 @@ export function OptionTicket({
             <strong className="lo-est-value lt-num">{premium}</strong>
           </div>
           <div className="lo-option-est-meta">
+            {/* No live venue adapter builds an option order yet (`liveOptionsOrders` is false in the policy's own
+                schema), so every ticket says so, on a live contract too. */}
+            <span data-testid="perps-option-paper-only">{t('Paper only')}</span>
             {market.contractSize ? (
               <span>{t('Per contract', { size: ticket.figure(`${fmtAmount(market.contractSize)} ${market.base}`) })}</span>
             ) : null}
