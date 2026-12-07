@@ -1,4 +1,4 @@
-import type { UserVenue, UserVenueSubAccountReads } from './user-venue.js';
+import type { UserVenue, UserVenueSubAccountReads, VenueIntent } from './user-venue.js';
 
 /**
  * Every `UserVenue` call that moves nothing, as it travels to a venue reached over HTTP: its path, and the names its
@@ -99,6 +99,16 @@ export function userVenueReads(call: (path: `/${string}`, body: Record<string, u
   // The one assertion: the `satisfies` on USER_VENUE_READS holds each read's path and argument names to UserVenue, and
   // the answer's type is the venue's own (the transport decodes it, as each hand-written method did).
   return reads as UserVenueReads;
+}
+
+/**
+ * What one venue's adapter refuses `not_offered` before anything is signed or sent: each action kind it does not build,
+ * with its words, and each read it does not have. The adapter derives it from its own code (packages/venue-hyperliquid
+ * `HYPERLIQUID_NOT_OFFERED`); the TEST simulator in strict real-venue mode refuses exactly it (packages/venue-sim `realVenue`).
+ */
+export interface UserVenueNotOffered {
+  readonly intents: Readonly<Partial<Record<VenueIntent['kind'], string>>>;
+  readonly reads: readonly UserVenueReadName[];
 }
 
 /**

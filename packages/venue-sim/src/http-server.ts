@@ -3,6 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { compare, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  USER_VENUE_READS,
   VenueRefusalError,
   VenueWireError,
   decodeVenueWire,
@@ -16,6 +17,7 @@ import {
   type UserVenueAccount,
   type UserVenueDepositRoute,
   type UserVenueMarketStatus,
+  type UserVenueNotOffered,
   type VenueIntent,
   type VenueSignature,
   type VenueSubmitOutcome,
@@ -764,6 +766,20 @@ export function weightCallerOf(header: string | readonly string[] | undefined): 
   return header === 'journey' ? 'journey' : 'app';
 }
 
+/** Each read's name by its path (`USER_VENUE_READS`), as a venue's HTTP server routes it. */
+const READ_NAME_BY_PATH: ReadonlyMap<string, string> = new Map(Object.entries(USER_VENUE_READS).map(([name, spec]) => [spec.path, name]));
+
+/**
+ * Strict real-venue mode: a read the real venue's adapter has no method for is refused as its server refuses it
+ * (packages/venue-hyperliquid http-server.ts: 422 `not_offered`, "<venue> does not offer <read>"). A journey's own
+ * record read is the test runner checking the venue, not the app a tester uses, so it is still answered.
+ */
+function readNotOffered(sim: TestVenueSimulator, path: string, caller: WeightCaller): VenueRefusalError | null {
+  const name = READ_NAME_BY_PATH.get(path);
+  if (!name || caller === 'journey' || !sim.notOffered?.reads.some((read) => read === name)) return null;
+  return new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail: `${sim.venue.displayName} does not offer ${name}` });
+}
+
 /** One request's answer. Exported so a test can drive it without a socket. */
 export async function answerTestVenue(
   sim: TestVenueSimulator,
@@ -805,6 +821,8 @@ export async function answerTestVenue(
     return [400, { error: (err as Error).message }];
   }
   try {
+    const notOffered = readNotOffered(sim, path, caller);
+    if (notOffered) throw notOffered;
     // A builder address's own mode read names it as `builder`, so its owner's `down` switch takes that read away too.
     const owner = path.startsWith('/test/')
       ? null
@@ -1816,8 +1834,8 @@ export interface StartTestVenueOptions {
   readonly positionMoves?: boolean;
   /** The deposit route `GET /venue` names (the TEST chain's watcher is started by the caller, chain-deposits.ts). */
   readonly deposit?: UserVenueDepositRoute | null;
-  /** Strict real-venue mode: Hyperliquid's rules on sig figs, unpublished bands/fees, not_offered arrivals, cancel lag, and 429 budget. */
-  readonly realVenue?: boolean;
+  /** Strict real-venue mode, given what the real venue's adapter refuses (`SimOptions.realVenue`). */
+  readonly realVenue?: UserVenueNotOffered;
   /** Override the per-minute request-weight cap (null disables); defaults to `REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE` when `realVenue` is true. */
   readonly weightBudgetPerMinute?: number | null;
 }
@@ -1847,7 +1865,7 @@ export async function startTestVenueServer(
     ...(opts.scheduledCancelMinLeadMs !== undefined ? { scheduledCancelMinLeadMs: opts.scheduledCancelMinLeadMs } : {}),
     ...(opts.positionModes ? { positionModes: opts.positionModes } : {}),
     ...(opts.positionMoves ? { positionMoves: true } : {}),
-    ...(opts.realVenue ? { realVenue: true } : {}),
+    ...(opts.realVenue ? { realVenue: opts.realVenue } : {}),
     ...(opts.weightBudgetPerMinute !== undefined ? { weightBudgetPerMinute: opts.weightBudgetPerMinute } : {}),
   });
   refuseTestVenueOutsideTest(sim.venue, opts.appEnv, opts.betaPosture);

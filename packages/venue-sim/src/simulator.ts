@@ -15,6 +15,7 @@ import {
 } from '@intafaced/ledger-client/money';
 import {
   type AgentPermissionReach,
+  type UserVenueNotOffered,
   VenueRefusalError,
   VenueWireError,
   assertSignatureMatches,
@@ -540,7 +541,7 @@ export interface SimSwitches {
   /** The venue publishes no cross maintenance tiers (J-derivatives-25 #5): a switch to cross is refused before it is signed. */
   crossTiersUnpublished: boolean;
   loseAnswers: number;
-  /** Strict real-venue mode: `arrivals()` refuses `not_offered`, as a venue that publishes no arrivals does. */
+  /** TEST: `arrivals()` refuses `not_offered`, as a venue that publishes no arrivals does. Off by default. */
   arrivalsNotOffered: boolean;
   /**
    * Strict real-venue mode: the venue charges by account tier (`feeStatus().ratesByTier = true`), so
@@ -617,11 +618,13 @@ export interface SimOptions {
   /** True when this TEST venue moves an open position between the main account and a sub-account (`move_position`). */
   readonly positionMoves?: boolean;
   /**
-   * Strict real-venue mode: prices capped at 5 significant figures (whole numbers allowed), `null` price bands
-   * and per-market fees where the venue publishes none (`ratesByTier: true`), `not_offered` arrivals, a cancel visible
-   * only one poll later, and a per-minute request-weight cap answering HTTP 429. Default `false`.
+   * Strict real-venue mode, as the real venue's adapter: what it refuses `not_offered` (its `UserVenueNotOffered`, read
+   * from its code: packages/venue-hyperliquid `HYPERLIQUID_NOT_OFFERED`), refused here with the same answer; prices capped
+   * at 5 significant figures (whole numbers allowed), `null` price bands and per-market fees where the venue publishes
+   * none (`ratesByTier: true`), a cancel visible only one poll later, and a per-minute request-weight cap answering HTTP
+   * 429. Default: off.
    */
-  readonly realVenue?: boolean;
+  readonly realVenue?: UserVenueNotOffered;
   /** Override the per-minute request-weight cap (null disables); defaults to `REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE` when `realVenue` is true. */
   readonly weightBudgetPerMinute?: number | null;
 }
@@ -980,6 +983,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly dayOpens = new Map<string, Amount>();
   /** True when this simulator runs in strict real-venue mode. */
   readonly realVenue: boolean;
+  /** In strict real-venue mode, what the real venue's adapter refuses `not_offered`, refused here too; null otherwise. */
+  readonly notOffered: UserVenueNotOffered | null;
   /** Markets whose fees were explicitly overridden via `setMarketFees` (respected even in `ratesByTier` mode). */
   private readonly marketFeesOverridden = new Set<string>();
   /**
@@ -998,7 +1003,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly weightBuckets = new Map<WeightCaller, { minute: number; spent: number }>();
 
   constructor(options: SimOptions) {
-    this.realVenue = options.realVenue === true;
+    this.notOffered = options.realVenue ?? null;
+    this.realVenue = this.notOffered !== null;
     this.claimIdPrefix = options.claimIdPrefix ?? 'sim-builder-claim';
     const id = options.id ?? 'test-venue-sim';
     this.venue = {
@@ -1045,7 +1051,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       builderModeRequirementUnpublished: false,
       crossTiersUnpublished: false,
       loseAnswers: 0,
-      arrivalsNotOffered: this.realVenue,
+      arrivalsNotOffered: false,
       ratesByTier: this.realVenue,
       cancelVisibleNextPoll: this.realVenue,
       weightBudgetPerMinute:
@@ -2164,6 +2170,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): Promise<PreparedVenueAction> {
+    // Strict real-venue mode: a kind the real venue's adapter does not build is refused before anything is signed.
+    const notOffered = this.notOffered?.intents[intent.kind];
+    if (notOffered !== undefined) refuse(this.venue.id, 'not_offered', notOffered);
     return this.prepareAction({ account, signer, intent }, 'signed');
   }
 
