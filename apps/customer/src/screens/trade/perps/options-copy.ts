@@ -8,6 +8,7 @@ export const deskOptionsCopy = defineCopy('trade.perps.options', {
   Orders: 'Orders',
   'Filter menu': 'Side, type and expiry',
   'Sort strikes': 'Sort by strike',
+  'Underlying price': 'Underlying price {price}: show the strikes around it',
   'Expiry list': 'Exp {date}',
   'Expiry list today': 'Exp {date} (Today)',
   'Expiry list days left': 'Exp {date} ({days}D)',
