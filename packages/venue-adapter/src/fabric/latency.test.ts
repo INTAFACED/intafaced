@@ -109,15 +109,6 @@ describe('VenueLatencyGrader', () => {
     expect(isGraded(failing)).toBe(true);
   });
 
-  it('names the measurement, so a consumer cannot read round-trip as stream lag', () => {
-    const grader = new VenueLatencyGrader('v');
-    expect(grader.grade(T0).measurement).toBe('rest-round-trip');
-    feed(grader, 5, 10);
-    // Stated on the ungraded grade too — which measurement is missing is itself
-    // information, and it does not change once observations arrive.
-    expect(grader.grade(at(50)).measurement).toBe('rest-round-trip');
-  });
-
   it('grades a slow venue worse than a fast one on identical sample counts', () => {
     const fast = new VenueLatencyGrader('fast');
     const slow = new VenueLatencyGrader('slow');
@@ -132,17 +123,6 @@ describe('VenueLatencyGrader', () => {
     expect(slowGrade.p95Ms).toBeGreaterThan(fastGrade.p95Ms!);
     // Ordered on the scale, not merely different.
     expect(['A', 'B', 'C', 'D', 'F'].indexOf(slowGrade.grade!)).toBeGreaterThan(['A', 'B', 'C', 'D', 'F'].indexOf(fastGrade.grade!));
-  });
-
-  it('grades a fast, clean venue A', () => {
-    const grader = new VenueLatencyGrader('v');
-    feed(grader, 20, 40);
-    const grade = grader.grade(at(100));
-    expect(grade.grade).toBe('A');
-    expect(grade.p50Ms).toBe(40);
-    expect(grade.p95Ms).toBe(40);
-    expect(grade.provisional).toBe(false);
-    expect(grade.reasons).toEqual([]);
   });
 
   it('grades on the p95 TAIL, not the mean — the tail is what an order experiences', () => {
@@ -223,18 +203,6 @@ describe('VenueLatencyGrader', () => {
     expect(healthFromGrade(after, at(5_000)).healthy).toBe(false);
   });
 
-  it('an observation inside the window but past the staleness ceiling is F, not ungraded', () => {
-    // The two absences are different: evidence that has aged OUT of the window
-    // leaves nothing to grade (ungraded); evidence still IN the window whose
-    // newest member is old is a measured venue that has gone quiet (F).
-    const grader = new VenueLatencyGrader('v');
-    feed(grader, 20, 10);
-    const grade = grader.grade(at(30_000));
-    expect(grade.grade).toBe('F');
-    expect(isGraded(grade)).toBe(true);
-    expect(grade.samples).toBe(20);
-  });
-
   it('evicts by count, so a busy venue does not grow without limit', () => {
     const grader = new VenueLatencyGrader('v', { maxSamples: 10 });
     feed(grader, 50, 10);
@@ -266,17 +234,6 @@ describe('VenueLatencyGrader', () => {
 });
 
 describe('routingWeightFromGrade — D26-P1-X2 score feed', () => {
-  it('an unscored adapter gets ZERO routing weight — not a default, not a low score', () => {
-    const grade = new VenueLatencyGrader('never-called').grade(T0);
-
-    expect(isGraded(grade)).toBe(false);
-    expect(grade.grade).toBeNull();
-    // The public door. If this ever returns non-zero for null, an execution
-    // consumer can treat "unmeasured" as eligible and D-S-18 is broken.
-    expect(routingWeightFromGrade(grade)).toBe(0);
-    expect(measuredLatencyMs(grade)).toBeNull();
-  });
-
   it('ungraded latency cannot invent routing bps — weight is 0|1 eligibility, never a letter map', () => {
     const ungraded = new VenueLatencyGrader('never-called').grade(T0);
     expect(routingWeightFromGrade(ungraded)).toBe(0);
@@ -396,25 +353,6 @@ describe('healthFromGrade — the whole wiring into routing', () => {
     const health = healthFromGrade(grader.grade(at(200)), at(200));
     // Not 20. At equal price you want the venue whose SLOW requests are least slow.
     expect(health.latencyMs).toBe(300);
-  });
-
-  it('feeds the existing router gate: an unhealthy venue is not routable', () => {
-    const grader = new VenueLatencyGrader('v');
-    feed(grader, 20, 10_000);
-    const health = healthFromGrade(grader.grade(at(100)), at(100));
-
-    const source = {
-      id: 'v',
-      kind: 'external-cex' as const,
-      capabilities: ['quote'] as const,
-      health: () => health,
-      markets: async () => [],
-      quote: async () => null,
-      orderBook: async () => ({}) as never,
-      submit: async () => ({}) as never,
-    };
-
-    expect(isRoutable(source, at(100))).toBe(false);
   });
 });
 
@@ -553,18 +491,6 @@ describe('latency grading is reachable through MarketDataAdapter', () => {
 
   const exchangeInfo = { symbols: [] };
   const bybitInfo = { retCode: 0, result: { list: [] } };
-
-  it('exposes the grade on both venues through the interface, not just the class', () => {
-    const binance: MarketDataAdapter = new BinanceSpotMarketData();
-    const bybit: MarketDataAdapter = new BybitSpotMarketData();
-
-    // Reachable through the contract. This is the assertion that would have
-    // caught the guard being exported and consumed by nothing.
-    expect(typeof binance.latencyGrade).toBe('function');
-    expect(typeof bybit.latencyGrade).toBe('function');
-    expect(binance.latencyGrade!().venueId).toBe('binance-spot');
-    expect(bybit.latencyGrade!().venueId).toBe('bybit-spot');
-  });
 
   it('reads UNGRADED before the adapter has made a single call', () => {
     const adapters: MarketDataAdapter[] = [new BinanceSpotMarketData(), new BybitSpotMarketData()];

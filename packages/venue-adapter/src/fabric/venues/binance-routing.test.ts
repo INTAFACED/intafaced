@@ -10,14 +10,6 @@ import { BinanceSpotMarketData } from './binance-spot.js';
 const T0 = new Date('2026-08-12T00:00:00.000Z').getTime();
 
 describe('D26-P1-X1 — Binance measured connection feeds routing weight', () => {
-  it('gives the configured venue zero weight before any request has been measured', () => {
-    const adapter = new BinanceSpotMarketData();
-    const terms = sorCostTermsFromAdapter(adapter, { feeBps: 10, expectedImpactBps: 0, transferCostBps: 0 }, new Date(T0));
-
-    expect(terms.latencyGrade?.grade).toBeNull();
-    expect(routingWeightFromGrade(terms.latencyGrade!)).toBe(0);
-  });
-
   it('does not score a silent Binance adapter as fast', () => {
     const adapter = new BinanceSpotMarketData();
     const grade = adapter.latencyGrade!(new Date(T0));

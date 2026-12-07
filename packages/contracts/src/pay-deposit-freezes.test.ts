@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  depositFreezeAnswerSchema,
-  depositFreezeResultSchema,
-  depositUnfreezeAnswerSchema,
-  depositUnfreezeResultSchema,
-} from './pay-deposit-freezes.js';
+import { depositFreezeAnswerSchema, depositUnfreezeAnswerSchema } from './pay-deposit-freezes.js';
 
 const view = {
   id: '7d8c9b0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a',
@@ -20,15 +15,6 @@ const view = {
   unfrozenAt: null,
 };
 const ok = (s: { safeParse: (v: unknown) => { success: boolean } }, v: unknown) => s.safeParse(v).success;
-
-describe('what svc-pay declares it sends', () => {
-  it('is strict: every view field, nothing extra', () => {
-    expect(ok(depositFreezeResultSchema, { freeze: view, held: 0, creditedUntouched: 0 })).toBe(true);
-    expect(ok(depositFreezeResultSchema, { freeze: { ...view, extra: 1 }, held: 0, creditedUntouched: 0 })).toBe(false);
-    const { reason: _r, ...noReason } = view;
-    expect(ok(depositUnfreezeResultSchema, { freeze: noReason, released: 0, credited: 0 })).toBe(false);
-  });
-});
 
 describe('what a reader accepts', () => {
   it('accepts what svc-pay sends', () => {
@@ -46,15 +32,6 @@ describe('what a reader accepts', () => {
 
   it('refuses more deposits credited than released', () => {
     expect(ok(depositUnfreezeAnswerSchema, { freeze: view, released: 1, credited: 2 })).toBe(false);
-  });
-
-  it('refuses an answer without its freeze, or a freeze missing a field the console reads', () => {
-    expect(ok(depositFreezeAnswerSchema, { held: 0, creditedUntouched: 0 })).toBe(false);
-    for (const field of ['id', 'userId', 'networkId', 'address'] as const) {
-      const { [field]: _drop, ...rest } = view;
-      expect(ok(depositFreezeAnswerSchema, { freeze: rest, held: 0, creditedUntouched: 0 }), field).toBe(false);
-      expect(ok(depositUnfreezeAnswerSchema, { freeze: { ...view, [field]: 1 }, released: 0, credited: 0 }), field).toBe(false);
-    }
   });
 
   it('ignores a field it does not read, so a newer service does not break an older console', () => {

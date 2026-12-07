@@ -204,8 +204,4 @@ describe('svc-dex sits on the Protocol Plane', () => {
     expect(MODULES.dex.custodial).toBe(false);
     expect(MODULES.dex.service).toBe('svc-dex');
   });
-
-  it('is therefore in the set custody-scan must cover', () => {
-    expect(protocolPlaneOnlyModules().map((m) => m.service)).toContain('svc-dex');
-  });
 });

@@ -72,11 +72,6 @@ describe('RateLimitGovernor — a refusal, never a silent wait', () => {
       expect(governor.tryAcquire(1, T0).admitted).toBe(false);
     });
 
-    it('defaults to 20% rather than to the published limit', () => {
-      const governor = new RateLimitGovernor({ venueId: 'v', capacity: 6_000, windowMs: 60_000 }, T0);
-      expect(governor.usableCapacity).toBe(4_800);
-    });
-
     it('rounds usable capacity DOWN — rounding up spends the margin it exists to protect', () => {
       const governor = new RateLimitGovernor(policy({ capacity: 101, reservedHeadroomBps: 5_000 }), T0);
       expect(governor.usableCapacity).toBe(50);

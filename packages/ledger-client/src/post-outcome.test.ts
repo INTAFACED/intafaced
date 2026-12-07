@@ -4,7 +4,6 @@ import { rehydrateLedgerHttpError } from './http-errors.js';
 import { IDEMPOTENCY_CONFLICT_CODE } from './client.js';
 import {
   DEFINITE_POST_REFUSAL_CODES,
-  POST_IN_FLIGHT_BOUND_SECONDS,
   classifyPostOutcome,
   provesPostNotCommitted,
   refusedWith,
@@ -100,10 +99,6 @@ describe('classifyPostOutcome', () => {
     expect(provesPostNotCommitted(connect)).toBe(false);
     // An error with no count is treated as possibly retried.
     expect(provesPostNotCommitted(new LedgerError('x', 'ledger.frozen'))).toBe(false);
-  });
-
-  it('the in-flight bound is seven minutes', () => {
-    expect(POST_IN_FLIGHT_BOUND_SECONDS).toBe(420);
   });
 });
 

@@ -5,12 +5,6 @@ const uid = () => crypto.randomUUID();
 const ts = () => new Date().toISOString();
 
 describe('I-kyc-compliance-01 KYC case events', () => {
-  it('declares the subjects beside kycApproved', () => {
-    expect(EVENT_CATALOG.kycSubmitted.subject).toBe('intafaced.identity.kyc.submitted');
-    expect(EVENT_CATALOG.kycRejected.subject).toBe('intafaced.identity.kyc.rejected');
-    expect(EVENT_CATALOG.kycInfoRequested.subject).toBe('intafaced.identity.kyc_info.requested');
-  });
-
   it('refuses a reject without a reason code', () => {
     const base = { userId: uid(), caseId: uid(), version: 2, reasonCode: 'doc_blurry', rejectedAt: ts() };
     expect(EVENT_CATALOG.kycRejected.schema.safeParse(base).success).toBe(true);

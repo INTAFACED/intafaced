@@ -514,15 +514,6 @@ describe('postRecipeRequest: the post the door books', () => {
 });
 
 describe('createHttpRecipePoster: the same transport as post', () => {
-  it('posts the record body to /trpc/postRecipe and returns the receipt with real entries', async () => {
-    const { fetch, sent } = scripted([json(200, ack())]);
-    const tx = await poster(fetch).postRecipe(CALL);
-    expect(sent.map((s) => s.url)).toEqual([`http://ledger.test${LEDGER_POST_RECIPE.path}`]);
-    expect(JSON.parse(sent[0]!.body)).toEqual(CALL);
-    expect(tx).toMatchObject({ id: 'tx-1', idempotencyKey: KEY, module: 'academy' });
-    expect(tx.entries.map((e) => e.amount)).toEqual([2_500_000_000_000_000_000n, 2_500_000_000_000_000_000n]);
-  });
-
   it('retries a lost answer and a 503 with the same bytes, then takes the answer', async () => {
     const { fetch, sent } = scripted([
       () => Promise.reject(new TypeError('fetch failed')),

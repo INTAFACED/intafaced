@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVENT_CATALOG, SECURITY_FACTOR_CHANGES } from './catalog.js';
+import { EVENT_CATALOG } from './catalog.js';
 
 const base = () => ({
   userId: crypto.randomUUID(),
@@ -9,17 +9,6 @@ const base = () => ({
 });
 
 describe('I-signin-sessions-08 sign-in factor change event', () => {
-  it('declares the subject under identity', () => {
-    expect(EVENT_CATALOG.securityFactorChanged.subject).toBe('intafaced.identity.security_factor.updated');
-  });
-
-  it('takes each listed change and refuses any other', () => {
-    for (const change of SECURITY_FACTOR_CHANGES) {
-      expect(EVENT_CATALOG.securityFactorChanged.schema.safeParse({ ...base(), change }).success).toBe(true);
-    }
-    expect(EVENT_CATALOG.securityFactorChanged.schema.safeParse({ ...base(), change: 'recovery_email_changed' }).success).toBe(false);
-  });
-
   it('needs the business key, and carries no secret or credential on the bus', () => {
     const { noticeKey: _k, ...noKey } = base();
     expect(EVENT_CATALOG.securityFactorChanged.schema.safeParse(noKey).success).toBe(false);

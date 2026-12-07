@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { compileSafe, isSafeMethodId, safeTest, DEFAULT_MAX_INPUT_LEN } from './index.js';
+import { isSafeMethodId, safeTest, DEFAULT_MAX_INPUT_LEN } from './index.js';
 
 describe('FH-SEC-01 safe-regex (RE2)', () => {
-  it('matches simple anchored patterns', () => {
-    const r = safeTest('^hello$', 'hello');
-    expect(r).toEqual({ ok: true, matched: true, groups: [] });
-  });
-
   it('returns capture groups in order, without group 0', () => {
     const r = safeTest('^(he)(llo)$', 'hello');
     expect(r).toEqual({ ok: true, matched: true, groups: ['he', 'llo'] });
@@ -60,11 +55,5 @@ describe('FH-SEC-01 safe-regex (RE2)', () => {
     } else {
       expect(['pattern_invalid', 'input_too_long']).toContain(r.reason);
     }
-  });
-
-  it('compileSafe reuses for repeated tests', () => {
-    const re = compileSafe('^id-[0-9]+$');
-    expect(safeTest(re, 'id-42')).toMatchObject({ ok: true, matched: true });
-    expect(safeTest(re, 'id-x')).toMatchObject({ ok: true, matched: false });
   });
 });

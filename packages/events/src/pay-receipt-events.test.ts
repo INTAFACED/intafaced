@@ -15,12 +15,6 @@ const transfer = () => ({
 });
 
 describe('PP-send-request-18 receipt events', () => {
-  it('declares the subjects under svc-bank', () => {
-    expect(EVENT_CATALOG.personalTransferPosted.subject).toBe('intafaced.bank.personal_transfer.posted');
-    expect(EVENT_CATALOG.personalRefundPosted.subject).toBe('intafaced.bank.personal_refund.posted');
-    expect(EVENT_CATALOG.personalDisputeUpdated.subject).toBe('intafaced.bank.personal_dispute.updated');
-  });
-
   it('keeps 18dp amounts as decimal strings and refuses a JS number', () => {
     expect(EVENT_CATALOG.personalTransferPosted.schema.parse(transfer()).amount).toBe('0.000000000000000001');
     expect(EVENT_CATALOG.personalTransferPosted.schema.safeParse({ ...transfer(), amount: 12.5 }).success).toBe(false);

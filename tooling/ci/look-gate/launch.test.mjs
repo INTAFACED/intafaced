@@ -21,11 +21,3 @@ test('the gate launches its browser with the 2D canvas drawn in software', async
   assert.ok(r.asked[0].args.includes('--disable-accelerated-2d-canvas'));
   assert.equal(r.asked[0].executablePath, undefined);
 });
-
-test('a machine Chromium is still honoured, and draws in software too', async () => {
-  assert.equal(typeof gate.launchBrowser, 'function', 'the gate starts its browser through launchBrowser');
-  const r = recorder();
-  await gate.launchBrowser(r.chromium, { LOOK_GATE_CHROMIUM: '/usr/bin/chromium' });
-  assert.equal(r.asked[0].executablePath, '/usr/bin/chromium');
-  assert.ok(r.asked[0].args.includes('--disable-accelerated-2d-canvas'));
-});

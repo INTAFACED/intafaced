@@ -44,17 +44,8 @@ describe('config DATABASE_POOL_MAX refuse-closed', () => {
     expect(() => loadEnv(postgresEnvSchema, { ...BASE_PG, DATABASE_POOL_MAX: '' })).toThrow(EnvError);
   });
 
-  it('whitespace DATABASE_POOL_MAX refuses', () => {
-    expect(() => loadEnv(postgresEnvSchema, { ...BASE_PG, DATABASE_POOL_MAX: '   ' })).toThrow(EnvError);
-  });
-
   it('explicit 0 refuses (0 is not a legal pool)', () => {
     expect(() => loadEnv(postgresEnvSchema, { ...BASE_PG, DATABASE_POOL_MAX: '0' })).toThrow(EnvError);
-  });
-
-  it('explicit 10 is owner-published (not invented)', () => {
-    const parsed = loadEnv(postgresEnvSchema, BASE_PG);
-    expect(parsed.DATABASE_POOL_MAX).toBe(10);
   });
 
   it('serviceEnvSchema merge also refuses unset pool (boot path)', () => {

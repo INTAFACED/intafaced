@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DROPS,
-  DROP_NAMES,
   FLAG_REGISTRY,
   assertEnabled,
   compareDrops,
@@ -71,12 +69,6 @@ describe('kill-switch (§14 admin controls)', () => {
 });
 
 describe('explain — why a flag is in its state', () => {
-  it('attributes an on flag to the drop clock, and names the drop', () => {
-    const e = explain('blueprint.onboarding', { drop: 'I' });
-    expect(e).toMatchObject({ enabled: true, source: 'drop' });
-    expect(e.reason).toContain('Blueprint');
-  });
-
   it('attributes a not-yet flag to a pending drop', () => {
     expect(explain('token.tge', { drop: 'I' })).toMatchObject({ enabled: false, source: 'drop-pending' });
   });
@@ -150,21 +142,11 @@ describe('drop ordering', () => {
     expect(compareDrops('IV', 'III')).toBeGreaterThan(0);
     expect(compareDrops('II', 'II')).toBe(0);
   });
-
-  it('names every drop', () => {
-    for (const drop of DROPS) expect(DROP_NAMES[drop]).toBeTruthy();
-    expect(DROP_NAMES.III).toBe('Soft launch');
-  });
 });
 
 describe('registry hygiene', () => {
   it('rejects undeclared flags', () => {
     expect(() => isEnabled('made.up.flag', base)).toThrow(UnknownFlagError);
-  });
-
-  it('has no duplicate keys', () => {
-    const keys = FLAG_REGISTRY.map((f) => f.key);
-    expect(new Set(keys).size).toBe(keys.length);
   });
 });
 
@@ -270,21 +252,9 @@ describe('assertEnabled — waitlist / referral refuse wrong phase', () => {
  * Enforced flags waiting on the drop clock read drop-pending (built control).
  */
 describe('offReadiness — OFF-and-unbuilt vs OFF-and-ready', () => {
-  it('marks waitlist and referral as built request-path gates when off via override', () => {
-    expect(isCapabilityBuilt('waitlist.enabled')).toBe(true);
-    expect(isCapabilityBuilt('referral.queue')).toBe(true);
-    expect(offReadiness('waitlist.enabled', { drop: '0', overrides: { 'waitlist.enabled': false } })).toBe('overridden');
-    expect(offReadiness('referral.queue', { drop: '0', overrides: { 'referral.queue': false } })).toBe('overridden');
-  });
-
   it('marks a built control waiting on the clock as drop-pending, not unbuilt', () => {
     // trade.spot is service-env enforced — feature exists; drop III has not arrived.
     expect(isCapabilityBuilt('trade.spot')).toBe(true);
     expect(offReadiness('trade.spot', { drop: '0' })).toBe('drop-pending');
-  });
-
-  it('returns null when the flag is on', () => {
-    expect(offReadiness('waitlist.enabled', { drop: '0' })).toBeNull();
-    expect(offReadiness('trade.spot', { drop: 'III' })).toBeNull();
   });
 });

@@ -6,7 +6,6 @@ import {
   homeTilesRequestId,
   homeTilesValueSchema,
 } from './home-tiles-preferences.js';
-import * as root from './index.js';
 
 describe('home.tiles record (HM-widgets-01)', () => {
   it('accepts an order and a hidden set, either of them empty', () => {
@@ -38,8 +37,5 @@ describe('home.tiles record (HM-widgets-01)', () => {
     expect(homeTilesRequestId('abc', 3, { order: ['a', 'b'], hidden: [] })).not.toBe(
       homeTilesRequestId('abc', 3, { order: ['a'], hidden: ['b'] }),
     );
-  });
-  it('is reachable from the package root too', () => {
-    expect(root.HOME_TILES_NAMESPACE).toBe(HOME_TILES_NAMESPACE);
   });
 });

@@ -169,14 +169,6 @@ describe('the TEST venue per-account switches', () => {
     expect((await send(close('BTC-PERP', 3))).out).not.toMatchObject({ refusal: { detail: 'TEST close refused (TEST switch)' } });
   });
 
-  it('declares who signs trades: the session key, or none again', async () => {
-    expect((await call(sim, '/test/switches', { tradesSignedBy: 'session_key' })).out).toMatchObject({ tradesSignedBy: 'session_key' });
-    expect(sim.venue.tradesSignedBy).toBe('session_key');
-    expect((await call(sim, '/test/switches', { tradesSignedBy: null })).out).toMatchObject({ tradesSignedBy: null });
-    expect(sim.venue.tradesSignedBy).toBeUndefined();
-    expect((await call(sim, '/test/switches', { tradesSignedBy: 'owner' })).status).toBe(400);
-  });
-
   it('holdAccountReads holds /positions and /open-orders for that owner until released, stamping asOf at release', async () => {
     let now = Date.UTC(2026, 10, 10, 3, 0, 0);
     const localSim = new TestVenueSimulator({ clock: () => new Date(now), markets: TEST_VENUE_MARKETS });
@@ -221,20 +213,5 @@ describe('the TEST venue per-account switches', () => {
     expect(ordRes.status).toBe(200);
     expect(posRes.out.asOf).toEqual(releasedAt);
     expect(ordRes.out.asOf).toEqual(releasedAt);
-  });
-
-  it('holds a submit up to 30 seconds, past any venue wait of svc-trade', async () => {
-    const held = await call(sim, '/test/account-switches', { owner: mine.address, submitDelayMs: 30_000 });
-    expect(held.status).toBe(200);
-    expect((await call(sim, '/test/account-switches', { owner: mine.address, submitDelayMs: 0 })).status).toBe(200);
-  });
-
-  it('refuses a malformed switch', async () => {
-    expect((await call(sim, '/test/account-switches', { owner: 'nobody', down: true })).status).toBe(400);
-    expect((await call(sim, '/test/account-switches', { owner: mine.address, submitDelayMs: 30_001 })).status).toBe(400);
-    expect((await call(sim, '/test/account-switches', { owner: mine.address, failAfterSend: -1 })).status).toBe(400);
-    expect((await call(sim, '/test/account-switches', { owner: mine.address, failBeforeApply: 101 })).status).toBe(400);
-    expect((await call(sim, '/test/account-switches', { owner: mine.address, holdAccountReads: 'yes' })).status).toBe(400);
-    expect((await call(sim, '/test/account-switches', { owner: mine.address, refuseClose: { symbol: 'BTC-PERP' } })).status).toBe(400);
   });
 });

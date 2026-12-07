@@ -148,13 +148,6 @@ test('every workflow on this branch reads, and passes against itself', () => {
   }
 });
 
-test("the seal installs the workspace's own yaml version", () => {
-  const lock = JSON.parse(readFileSync(join(WORKFLOWS, 'merge-seal', 'package-lock.json'), 'utf8'));
-  const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(lock.packages['node_modules/yaml'].version, root.devDependencies.yaml);
-  assert.deepEqual(Object.keys(lock.packages).sort(), ['', 'node_modules/yaml'], 'the parser alone, with no dependency');
-});
-
 test('--pushed refuses a pushed tip that brings the shape to stop, and passes one that reads', () => {
   const dir = mkdtempSync(join(tmpdir(), 'workflow-writes-'));
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));

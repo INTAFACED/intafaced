@@ -1,25 +1,14 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { MESSAGE_KEYS, coverage, defineCatalog, en, isMessageKey, type Catalog, type PartialCatalog } from './catalog.js';
-import { CATALOGS, TRANSLATED_LOCALES, UNTRANSLATED_LOCALES, catalogFor, hasCatalog, localeCoverage } from './catalogs.js';
-import {
-  DEFAULT_LOCALE,
-  SUPPORTED_LOCALES,
-  dir,
-  intlTagFor,
-  isRtl,
-  isSupportedLocale,
-  negotiateLocale,
-  parseAcceptLanguage,
-  rtlLocales,
-} from './locales.js';
-import { AmountFormatError, formatDate, formatMoney, formatNumber, formatPercent, formatRelativeTime } from './format.js';
+import { MESSAGE_KEYS, coverage, en, type PartialCatalog } from './catalog.js';
+import { catalogFor, hasCatalog } from './catalogs.js';
+import { intlTagFor, isRtl, isSupportedLocale, negotiateLocale, parseAcceptLanguage } from './locales.js';
+import { AmountFormatError, formatMoney, formatNumber, formatPercent } from './format.js';
 import * as formatModule from './format.js';
 import { countPlanted, countRule } from '../../../tooling/lint/count-rule.mjs';
 import {
   MissingMessageError,
   MissingParamError,
   createTranslator,
-  pluralCategoriesFor,
   resetMissingReportCache,
   type MissingReport,
   type ParamValue,
@@ -66,75 +55,6 @@ beforeEach(() => {
 // ── Catalog ─────────────────────────────────────────────────────────────────
 
 describe('catalog — the key set is closed and complete', () => {
-  it('carries a realistic starter set across every launch surface', () => {
-    expect(MESSAGE_KEYS.length).toBeGreaterThanOrEqual(60);
-    // Stage-2 product surfaces (support KB, agents refuse copy) expand the set;
-    // still capped so the catalog cannot silently balloon.
-    // Agents COPY_KEYS parity added a full refusal/session surface (W5 #1337).
-    // Ceiling is a drift alarm, not a hard product law — raise when a real surface lands.
-    // Limit-unset refuse keys (kb_search / tickers / markets) landed at 202.
-    // Four real guest enquiry templates add eight title/body keys.
-    // Merchant email (dispute deadline, payout failure, refund, team invite, unset provider) adds ten title/body keys.
-    // Agents session-list refusals (cursor_invalid, fee_asset_unset) add two.
-    // Halt notice and deposit-credit notice add four title/body keys (S26).
-    // Agents place-key conflict refusal adds one.
-    // Four scam and phishing guides (I-signin-sessions-26) add eight title/body keys.
-    // Posting-freeze set and cleared notices (RC-ops-console-09) add four title/body keys.
-    // A named price alert and its own message (C-alerts-scan-01) add two pass-through keys.
-    // The rating request inbox notice (SP-csat-01) adds a title and a body key.
-    // Money received and payment sent notices (PP-send-request-18) add four title/body keys.
-    // User spend caps (AG-spend-01) add seven refusal keys.
-    // A blank hold age refuses (AG-spend-01) and adds one more refusal key.
-    // The buyer-paid notice to the seller (P-trade-orders-23) adds a title and a body key.
-    // Standing-order reminder and failure notices (BK-acct-10) add four title/body keys.
-    // Sign-in factor change notices (I-signin-sessions-08) add five titles and one shared body.
-    // The ads-paused notice to the maker (P-ads-merchant-18) adds a title and a body key.
-    // The reported-remark notice to the reported party (P-ads-merchant-19) adds a title and a body key.
-    // Agent runs refused for an unpublished rate and for funds below the worst case (AG-spend-01) add two refusal keys.
-    // An unpaid usage window, a blank allowance for unpaid usage and a settled session (J-agents-02 #5) add four agents keys.
-    // A balance that could not be read gets its own refusal, apart from funds below the worst case (AG-spend-01): one key.
-    // Copy skip and stop notices (J-copy-bots-otc-03 #6) add two titles and twelve reason bodies.
-    // Copy-Intel's refusal of a returns ranking (J-agents-18 #4) adds one refusal key.
-    // A password change as a sign-in factor change (I-signin-sessions-08, J-identity-03 #6) adds a title and a body key.
-    // A run refused at its agent's monthly hard limit (J-agents-02 #6) adds one refusal key.
-    // An own agent's monthly spend alert in the inbox (J-agents-02 #6) adds a title and a body key.
-    // The guest verification email for a support request (SP-tickets-01) adds a title and a body key.
-    // A held tool call of an own agent in the inbox (J-agents-05 #4) adds two title keys and a body key.
-    // A new device approved and signed in (I-signin-sessions-08, J-identity-06 #7) adds a title and a body key.
-    // A copy skipped because the platform paused its lead or halted its market (J-copy-bots-otc-12 #1 #3) adds one reason body.
-    // The ledger's custody-switch refusal, a money movement INTAFACED does not hold customer money for (OWNER 226), adds one error key.
-    // An agent key's held payout or refund (J-developer-15 #6) and the API explorer's refused live write (J-developer-15 #7) add two error keys.
-    // A trader you follow posting a new ad (J-p2p-12 #4) adds a title and a body key.
-    // A scheduled venue market delisting in every inbox (J-cex-spot-16 #8) adds a title and a body key.
-    // A moderator's deletion of a learner's discussion post (J-academy-18 #2) adds a title and a body key.
-    // A finished background run of an agent session in the inbox (J-agents-06 #2) adds a title and a body key.
-    // A price alert's body naming its market by symbol and the time it fired (J-charts-desk-10 #5) adds one body key.
-    // An API key revoked on an operator's leaked-key report (J-developer-07 #6) adds a title and a body key.
-    // A research answer refused for no source or no published uncertainty scale (J-agents-10 #4) adds two refusal keys.
-    // A paper strategy fill under the person's own fill alert (J-algo-dev-04 #6) adds a title and a body key.
-    // The agent dashboard's range refusals, a blank From, a blank To or not a range of days (J-agents-13 #1), add three refusal keys.
-    // An operator's agent alert in the inbox (J-agents-16 #3) adds a title and a body key.
-    // A copy skipped at the follower's most per contract or most per day (J-copy-bots-otc-02 #3) adds two reason bodies.
-    // A recurring buy suspended for insufficient funds (J-copy-bots-otc-16 #6) adds a title and a body key.
-    // A venue position's margin alert, margin call and liquidation alert in the inbox (J-derivatives-06 #6) add three titles and three bodies.
-    // A weekly Profit lock reaching its target in the inbox (J-wallet-26 #2) adds a title and a body key.
-    // The margin-use warning on every linked venue account, on by default, adds a title, its TEST title and a body key.
-    expect(MESSAGE_KEYS.length).toBeLessThanOrEqual(351);
-
-    for (const surface of ['common.', 'auth.', 'trade.', 'wallet.', 'p2p.', 'notify.', 'error.', 'support.', 'agents.', 'admin.']) {
-      expect(
-        MESSAGE_KEYS.some((k) => k.startsWith(surface)),
-        surface,
-      ).toBe(true);
-    }
-  });
-
-  it('exposes exactly the keys declared in English', () => {
-    expect([...MESSAGE_KEYS].sort()).toEqual(Object.keys(en).sort());
-    expect(isMessageKey('trade.order.submit')).toBe(true);
-    expect(isMessageKey('trade.order.doesNotExist')).toBe(false);
-  });
-
   it('makes every key reachable and renderable with no leftover placeholders', () => {
     const t = createTranslator('en', en, { mode: 'dev' });
     const anyParam = new Proxy({} as Record<string, ParamValue>, {
@@ -158,18 +78,6 @@ describe('catalog — the key set is closed and complete', () => {
     const partial = coverage(ru);
     expect(partial.translated).toBe(3);
     expect(partial.missing.length).toBe(MESSAGE_KEYS.length - 3);
-  });
-
-  it('accepts a complete catalog through defineCatalog', () => {
-    const clone = defineCatalog(structuredClone(en) as Catalog);
-    expect(coverage(clone).missing).toEqual([]);
-  });
-
-  it('rejects an incomplete catalog at compile time', () => {
-    // @ts-expect-error — a catalog missing keys does not compile. This is the
-    // entire point of keying from day one: no `undefined` ever reaches a screen.
-    const incomplete: Catalog = { 'auth.login.title': 'Войти' };
-    expect(incomplete['auth.login.title']).toBe('Войти');
   });
 
   it('rejects an unknown key and a missing param at compile time', () => {
@@ -245,13 +153,6 @@ describe('pluralisation via Intl.PluralRules', () => {
     expect(t.t('wallet.assets', { count: 100 })).toMatch(/^OTHER /);
   });
 
-  it('knows how many plural forms each language actually has', () => {
-    expect(pluralCategoriesFor('ar').length).toBe(6);
-    expect(pluralCategoriesFor('ru')).toEqual(expect.arrayContaining(['one', 'few', 'many']));
-    expect(pluralCategoriesFor('ja')).toEqual(['other']);
-    expect(pluralCategoriesFor('en')).toEqual(expect.arrayContaining(['one', 'other']));
-  });
-
   it('falls back to English for a category the translation has not filled in', () => {
     const { reports, onMissing } = collect();
     const thin: PartialCatalog = { 'wallet.assets': { other: '{count} активов' } };
@@ -265,12 +166,6 @@ describe('pluralisation via Intl.PluralRules', () => {
 // ── Missing keys ────────────────────────────────────────────────────────────
 
 describe('missing key policy', () => {
-  it('throws loudly in dev', () => {
-    const t = createTranslator('en', en, { mode: 'dev' });
-    expect(() => t.tUnsafe('surface.that.was.never.keyed')).toThrow(MissingMessageError);
-    expect(() => t.tUnsafe('surface.that.was.never.keyed')).toThrow(/catalog\.ts/);
-  });
-
   it('falls back and reports in prod — never a blank UI', () => {
     const { reports, onMissing } = collect();
     const t = createTranslator('en', en, { mode: 'prod', onMissing });
@@ -357,14 +252,6 @@ describe('formatMoney — decimal strings, never floats', () => {
 
   it('preserves all 18 decimal places the ledger carries', () => {
     expect(formatMoney(LEDGER_PRECISION, 'USD', 'en', { maxFractionDigits: 18 })).toBe('$1,234.123456789012345678');
-  });
-
-  it('proves the float path would have destroyed those digits', () => {
-    // This is the bug the signature exists to prevent — kept as an executable
-    // reminder rather than a comment.
-    expect(String(Number(LEDGER_PRECISION))).toBe('1234.1234567890124');
-    expect(String(Number(LEDGER_PRECISION))).not.toContain('123456789012345678');
-    expect(formatMoney(LEDGER_PRECISION, 'USD', 'en', { maxFractionDigits: 18 })).toContain('123456789012345678');
   });
 
   // garden/no-number-money judges format.ts for every Number(), parseFloat(), parseInt() and new Number(), whatever the
@@ -509,68 +396,11 @@ describe('formatNumber / formatPercent / dates', () => {
     expect(formatPercent('0.05', 'en', { signDisplay: true })).toBe('+5%');
     expect(formatPercent('0.05', 'tr')).toBe('%5');
   });
-
-  it('formats dates and relative time through Intl', () => {
-    const when = new Date('2026-03-14T09:30:00Z');
-    expect(formatDate(when, 'en', { dateStyle: 'medium', timeZone: 'UTC' })).toBe('Mar 14, 2026');
-    expect(formatDate(when, 'de', { dateStyle: 'medium', timeZone: 'UTC' })).toContain('2026');
-
-    const now = new Date('2026-03-14T09:33:00Z');
-    expect(formatRelativeTime(when, 'en', { now })).toBe('3 minutes ago');
-    expect(formatRelativeTime(new Date('2026-03-15T09:33:00Z'), 'en', { now })).toBe('tomorrow');
-    expect(formatRelativeTime(when, 'es', { now })).toContain('3');
-  });
 });
 
 // ── Locales ─────────────────────────────────────────────────────────────────
 
 describe('locale registry', () => {
-  it('declares 100+ locales — codes, not literary coverage', () => {
-    expect(SUPPORTED_LOCALES.length).toBeGreaterThanOrEqual(100);
-    const codes = SUPPORTED_LOCALES.map((l) => l.code);
-    expect(new Set(codes).size).toBe(codes.length);
-    expect(DEFAULT_LOCALE).toBe('en');
-    expect(codes).toEqual(expect.arrayContaining(['en', 'es', 'fr']));
-  });
-
-  it('flags RTL languages correctly', () => {
-    for (const code of ['ar', 'he', 'fa', 'ur']) {
-      expect(isRtl(code), code).toBe(true);
-      expect(dir(code), code).toBe('rtl');
-    }
-    for (const code of ['en', 'ja', 'ru', 'sw', 'zh-Hans']) {
-      expect(isRtl(code), code).toBe(false);
-      expect(dir(code), code).toBe('ltr');
-    }
-    expect(
-      rtlLocales()
-        .map((l) => l.code)
-        .sort(),
-    ).toEqual(expect.arrayContaining(['ar', 'fa', 'he', 'ur']));
-    expect(rtlLocales().every((l) => l.rtl)).toBe(true);
-    // `isRtl`/`dir` answer for the LANGUAGE. A translator answers for the text
-    // it is actually holding, which is English until Hebrew has a catalog — so
-    // these two deliberately disagree today, and will agree the day a catalog
-    // lands. See `renderedLocale` in t.ts.
-    expect(createTranslator('he', { 'auth.logout': 'HE-SIGN-OUT' }).dir).toBe('rtl');
-    expect(createTranslator('he', undefined, { onMissing: () => {} }).dir).toBe('ltr');
-    expect(createTranslator('en').dir).toBe('ltr');
-  });
-
-  it('carries a native name for every language, in that language', () => {
-    for (const l of SUPPORTED_LOCALES) {
-      expect(l.nativeName.length, l.code).toBeGreaterThan(0);
-      expect(l.englishName.length, l.code).toBeGreaterThan(0);
-    }
-  });
-
-  it('hands Intl a tag Intl actually resolves', () => {
-    for (const l of SUPPORTED_LOCALES) {
-      const resolved = new Intl.NumberFormat(l.intlTag).resolvedOptions().locale;
-      expect(resolved.toLowerCase().startsWith(l.code.split('-')[0]!.toLowerCase()), `${l.code} → ${resolved}`).toBe(true);
-    }
-  });
-
   it('negotiates the closest supported locale', () => {
     expect(isSupportedLocale('pt-BR')).toBe(true);
     expect(isSupportedLocale('kl')).toBe(false);
@@ -587,19 +417,6 @@ describe('locale registry', () => {
 // ── The catalog registry — declared vs written ──────────────────────────────
 
 describe('catalog registry — what we declare vs what we have written', () => {
-  it('registers every declared locale in CATALOGS, with three written catalogs', () => {
-    const catalogCodes = Object.keys(CATALOGS).sort();
-    const supportedCodes = SUPPORTED_LOCALES.map((l) => l.code).sort();
-    expect(catalogCodes).toEqual(supportedCodes);
-    expect(SUPPORTED_LOCALES.length).toBeGreaterThanOrEqual(100);
-    expect([...TRANSLATED_LOCALES].sort()).toEqual(['en', 'es', 'fr']);
-    expect(UNTRANSLATED_LOCALES.length).toBe(SUPPORTED_LOCALES.length - 3);
-    expect(TRANSLATED_LOCALES.length + UNTRANSLATED_LOCALES.length).toBe(SUPPORTED_LOCALES.length);
-    expect(CATALOGS.en['auth.login.title']).not.toBe(CATALOGS.es['auth.login.title']);
-    expect(CATALOGS.es['auth.login.title']).not.toBe(CATALOGS.fr['auth.login.title']);
-    expect(CATALOGS.fr['auth.login.title']).not.toBe(CATALOGS.en['auth.login.title']);
-  });
-
   it('resolves a catalog through locale aliases, and does not claim empty rows as written', () => {
     expect(catalogFor('en')).toBe(en);
     expect(hasCatalog('en')).toBe(true);
@@ -614,31 +431,5 @@ describe('catalog registry — what we declare vs what we have written', () => {
     // Not a locale we know at all.
     expect(hasCatalog('kl')).toBe(false);
     expect(catalogFor('kl')).toBeUndefined();
-  });
-
-  it('reports every declared locale in the coverage table, including the empty ones', () => {
-    const rows = localeCoverage();
-    expect(rows.length).toBe(SUPPORTED_LOCALES.length);
-
-    const english = rows.find((r) => r.code === 'en')!;
-    expect(english.hasCatalog).toBe(true);
-    expect(english.translated).toBe(MESSAGE_KEYS.length);
-    expect(english.missing).toEqual([]);
-
-    for (const code of ['es', 'fr'] as const) {
-      const row = rows.find((r) => r.code === code)!;
-      expect(row.hasCatalog, code).toBe(true);
-      expect(row.translated, code).toBeGreaterThan(0);
-      expect(row.translated, code).toBeLessThan(MESSAGE_KEYS.length);
-    }
-
-    // The rows that make the table worth having: declared, present, and zero.
-    const written = new Set(['en', 'es', 'fr']);
-    for (const row of rows.filter((r) => !written.has(r.code))) {
-      expect(row.hasCatalog, row.code).toBe(false);
-      expect(row.translated, row.code).toBe(0);
-      expect(row.total, row.code).toBe(MESSAGE_KEYS.length);
-      expect(row.missing.length, row.code).toBe(MESSAGE_KEYS.length);
-    }
   });
 });

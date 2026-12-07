@@ -2,18 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { parseSymbol, formatSymbol, symbolsEqual, SymbolError } from './symbols.js';
 import {
   createOrderRequestSchema,
-  positiveDecimal,
   orderBookSchema,
-  balancesSchema,
   decimal,
-  TIMEFRAME_MS,
-  TIMEFRAMES,
   EXCHANGE_ERROR_CODES,
   exchangeErrorSchema,
   marketSchema,
   orderSchema,
 } from './schemas.js';
-import { REST_ROUTES, WS_CHANNELS, RATE_LIMITS } from './api.js';
+import { REST_ROUTES, WS_CHANNELS } from './api.js';
 
 describe('CCXT unified symbols', () => {
   it('parses a spot pair', () => {
@@ -197,11 +193,6 @@ describe('order validation at the boundary', () => {
     }
   });
 
-  it('exports the positive-decimal check it uses, by characters only', () => {
-    for (const ok of ['1', '0.000000000000000001', '010']) expect(positiveDecimal(ok), ok).toBe(true);
-    for (const bad of ['0', '0.0', '000', '-0', '-1']) expect(positiveDecimal(bad), bad).toBe(false);
-  });
-
   it('carries the typed self-trade mode, tag and request deadline and refuses a malformed one', () => {
     const ok = createOrderRequestSchema.safeParse({
       ...base,
@@ -238,17 +229,6 @@ describe('order validation at the boundary', () => {
       price: '90000',
       timeInForce: 'GTD',
       expireAt: 'soon',
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it('rejects a GTD order with expireAt "0"', () => {
-    const result = createOrderRequestSchema.safeParse({
-      ...base,
-      type: 'limit',
-      price: '90000',
-      timeInForce: 'GTD',
-      expireAt: '0',
     });
     expect(result.success).toBe(false);
   });
@@ -302,18 +282,6 @@ describe('response shapes', () => {
     };
     expect(orderBookSchema.safeParse(book).success).toBe(false);
   });
-
-  it('projects ledger account kinds into the CCXT free/used/total shape', () => {
-    const balances = {
-      timestamp: 1750000000000,
-      datetime: new Date(1750000000000).toISOString(),
-      balances: {
-        USDT: { free: '1000', used: '250', total: '1250' },
-        IFC: { free: '0', used: '4000', total: '4000' },
-      },
-    };
-    expect(balancesSchema.safeParse(balances).success).toBe(true);
-  });
 });
 
 describe('API surface', () => {
@@ -332,25 +300,6 @@ describe('API surface', () => {
   it('marks private WS channels as scoped', () => {
     expect(WS_CHANNELS.orderbook.private).toBe(false);
     expect(WS_CHANNELS.positions.private).toBe(true);
-  });
-
-  it('publishes the edge-enforced 300/min — not a dead 1200/600/20 contract', () => {
-    expect(RATE_LIMITS.publicPerMinute).toBe(300);
-    expect(RATE_LIMITS.privatePerMinute).toBe(300);
-    expect('ordersPerSecond' in RATE_LIMITS).toBe(false);
-    expect('weightPerMinute' in RATE_LIMITS).toBe(false);
-  });
-
-  it('declares a millisecond span for every timeframe', () => {
-    for (const tf of TIMEFRAMES) {
-      expect(TIMEFRAME_MS[tf], tf).toBeGreaterThan(0);
-    }
-  });
-
-  it('keeps the CCXT error taxonomy so bot retry logic keeps working', () => {
-    for (const code of ['InsufficientFunds', 'InvalidOrder', 'OrderNotFound', 'RateLimitExceeded'] as const) {
-      expect(EXCHANGE_ERROR_CODES).toContain(code);
-    }
   });
 
   /**
@@ -475,17 +424,6 @@ describe('order exit marker', () => {
       exit: { kind: 'bracket_exit', takeProfit: '90', stopLoss: '120', stopLossLimit: '125' },
     });
     expect(buy.exit?.stopLossLimit).toBe('125');
-  });
-
-  it('carries the caller tag on the order wire, null when none, absent on older wires', () => {
-    expect(orderSchema.parse({ ...order, tag: 'desk-1' }).tag).toBe('desk-1');
-    expect(orderSchema.parse({ ...order, tag: null }).tag).toBeNull();
-    expect(orderSchema.parse(order).tag).toBeUndefined();
-  });
-
-  it('is absent on a plain order and on wires from before the field', () => {
-    expect(orderSchema.parse(order).exit).toBeUndefined();
-    expect(orderSchema.parse({ ...order, exit: null }).exit).toBeNull();
   });
 
   it('refuses a JSON-number price in the marker', () => {

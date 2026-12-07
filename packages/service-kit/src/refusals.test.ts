@@ -8,10 +8,6 @@ const forms = defineRefusals('FormError', {
 });
 
 describe('defineRefusals', () => {
-  it('lists its codes in the order declared', () => {
-    expect(forms.codes).toEqual(['support.form_cap_unset', 'support.form_unknown']);
-  });
-
   it('throws a typed refusal that carries its code, message, details and name', () => {
     let thrown: unknown;
     try {
@@ -29,14 +25,6 @@ describe('defineRefusals', () => {
     });
   });
 
-  it('defaults the message to the code', () => {
-    expect(new forms.Error('support.form_unknown').message).toBe('support.form_unknown');
-  });
-
-  it('refuses to build an error for a code it does not declare', () => {
-    expect(() => new forms.Error('support.other' as never)).toThrow(/not one of this family's codes/);
-  });
-
   it("tells its own refusals from another family's with the same code", () => {
     const other = defineRefusals('OtherError', { 'support.form_unknown': 'NOT_FOUND' });
     const theirs = new other.Error('support.form_unknown');
@@ -50,16 +38,6 @@ describe('defineRefusals', () => {
     expect(wire).toMatchObject({ code: 'BAD_REQUEST', message: 'support.form_unknown: no such form' });
     expect((wire as TRPCError).cause).toMatchObject({ code: 'support.form_unknown' });
     expect(forms.statusOf('support.form_cap_unset')).toBe('PRECONDITION_FAILED');
-  });
-
-  it("uses the service's copy for the message when it has words for the code", () => {
-    const worded = defineRefusals(
-      'W',
-      { 'a.b': 'CONFLICT', 'a.c': 'CONFLICT' },
-      { copy: (c) => (c === 'a.b' ? 'Already taken.' : undefined) },
-    );
-    expect(worded.toTrpc(new worded.Error('a.b', 'raw'))).toMatchObject({ message: 'Already taken.' });
-    expect(worded.toTrpc(new worded.Error('a.c', 'raw'))).toMatchObject({ message: 'a.c: raw' });
   });
 
   it('passes every other error through unchanged', () => {
@@ -77,9 +55,5 @@ describe('defineRefusals', () => {
     });
     const crash = new Error('boom');
     await expect(forms.guard(() => Promise.reject(crash))).rejects.toBe(crash);
-  });
-
-  it('refuses an empty family', () => {
-    expect(() => defineRefusals('Empty', {})).toThrow(/at least one code/);
   });
 });

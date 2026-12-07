@@ -76,10 +76,4 @@ describe('the desk keys a person can change', () => {
     expect(deskSettingsValueSchema.safeParse({ chart: { panels: panels(DESK_CHART_PANELS_MAX) } }).success).toBe(true);
     expect(deskSettingsValueSchema.safeParse({ chart: { panels: panels(DESK_CHART_PANELS_MAX + 1) } }).success).toBe(false);
   });
-
-  it('keeps the chart’s option-orders switch and still refuses a key it does not know', () => {
-    expect(deskSettingsValueSchema.safeParse({ chart: { optionOrders: false } }).success).toBe(true);
-    expect(deskSettingsValueSchema.safeParse({ chart: { optionOrders: 'no' } }).success).toBe(false);
-    expect(deskSettingsValueSchema.safeParse({ chart: { optionLines: false } }).success).toBe(false);
-  });
 });

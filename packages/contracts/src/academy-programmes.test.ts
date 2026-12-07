@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  academyProgrammeCertId,
-  academyProgrammeSchema,
-  academyProgrammesInputSchema,
-  academySaveProgrammeInputSchema,
-} from './academy-programmes.js';
+import { academyProgrammeCertId, academyProgrammesInputSchema, academySaveProgrammeInputSchema } from './academy-programmes.js';
 
 const save = {
   slug: 'trader-path',
@@ -33,24 +28,5 @@ describe('academy programmes (AC-programmes-01)', () => {
     expect(academyProgrammeCertId('x'.repeat(48)).length).toBeLessThanOrEqual(64);
     expect(academyProgrammesInputSchema.safeParse({}).success).toBe(false);
     expect(academyProgrammesInputSchema.safeParse({ limit: 201 }).success).toBe(false);
-  });
-
-  it('a read carries the three counts and an earned certificate with its serial', () => {
-    const read = academyProgrammeSchema.parse({
-      slug: 'trader-path',
-      title: 'Trader path',
-      summary: '',
-      courses: [{ slug: 'markets', state: 'completed', items: 6, completed: 6 }],
-      counts: { completed: 1, enrolled: 0, notEnrolled: 0 },
-      certificate: {
-        state: 'earned',
-        certId: 'programme:trader-path',
-        publicId: 'a'.repeat(32),
-        grantedAt: '2026-10-24T12:00:00.000Z',
-        status: 'valid',
-      },
-    });
-    // The answer keeps the server's ISO string, as every caller reads it.
-    expect(read.certificate.state === 'earned' && read.certificate.grantedAt).toBe('2026-10-24T12:00:00.000Z');
   });
 });

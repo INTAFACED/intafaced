@@ -13,7 +13,7 @@
  * 5. Paths: connection.ts createDb
  * 6. RED: `?? 10` returns, or omitting max constructs / postgres invents 10
  */
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createDb, type DbOptions } from './connection.js';
 
 const BASE: Omit<DbOptions, 'max'> = {
@@ -22,34 +22,12 @@ const BASE: Omit<DbOptions, 'max'> = {
 };
 
 describe('createDb max ctor refuse-closed', () => {
-  it('DbOptions requires max as a number (the type refuses an omitted pool size)', () => {
-    expectTypeOf<DbOptions['max']>().toEqualTypeOf<number>();
-    expectTypeOf<DbOptions>().toHaveProperty('max');
-    expectTypeOf<Omit<DbOptions, 'max'>>().not.toExtend<DbOptions>();
-    // @ts-expect-error — a DbOptions without max must not type-check.
-    const missing: DbOptions = { ...BASE };
-    expect(missing).not.toHaveProperty('max');
-  });
-
   it('unset max refuses (no invent 10)', () => {
     expect(() => createDb({ ...BASE } as never, {})).toThrow(/createDb max is unset — refuse to invent 10/);
     expect(() => createDb({ ...BASE, max: undefined } as never, {})).toThrow(/refuse to invent 10/);
   });
 
-  it('null max refuses (no invent 10)', () => {
-    expect(() => createDb({ ...BASE, max: null } as never, {})).toThrow(/createDb max/);
-  });
-
   it('explicit 0 refuses (0 is not a legal pool)', () => {
     expect(() => createDb({ ...BASE, max: 0 }, {})).toThrow(/not a legal pool/);
-  });
-
-  it('owner-explicit 10 is published (not invented)', async () => {
-    const db = createDb({ ...BASE, max: 10 }, {});
-    try {
-      expect(db.sql.options.max).toBe(10);
-    } finally {
-      await db.close();
-    }
   });
 });

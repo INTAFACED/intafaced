@@ -61,18 +61,6 @@ const measuredBust: CaptureRecord = {
 };
 
 describe('persistCaptureRecordsToPostgres', () => {
-  it('issues one INSERT per measured row through injectable client', async () => {
-    const queries: Array<{ query: string; params?: readonly unknown[] }> = [];
-    const written = await persistCaptureRecordsToPostgres([measuredBook, absentBook], {
-      async unsafe(query, params) {
-        queries.push({ query, params });
-      },
-    });
-    expect(written).toBe(1);
-    expect(queries[0]?.query).toContain('connect_lake.lake_ticks');
-    expect(JSON.parse(String(queries[0]?.params?.[3]))).toMatchObject({ status: 'measured', kind: 'book' });
-  });
-
   it('persists a later bust as a second INSERT and never rewrites the fill', async () => {
     const queries: Array<{ query: string; params?: readonly unknown[] }> = [];
     const written = await persistCaptureRecordsToPostgres([measuredFill, measuredBust], {

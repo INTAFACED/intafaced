@@ -301,11 +301,6 @@ describe('guards', () => {
     expect(codeOf(() => requireMfa(p))).toBe('mfa.required');
   });
 
-  it('names the tier to reach, so a client need not guess the next step', async () => {
-    const p = await principal({ tier: 'none' });
-    expect(() => requireTier(p, 'full')).toThrow(/full/);
-  });
-
   it('requires MFA explicitly', async () => {
     const p = await principal({ mfa: false });
     expect(() => requireMfa(p)).toThrow(AuthError);

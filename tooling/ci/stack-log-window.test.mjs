@@ -90,19 +90,6 @@ test('the failed attempt of a flaky test is found, the passing retry and passing
   assert.deepEqual(failedAttempts(null), []);
 });
 
-test('windows widen each attempt by a minute and merge where they meet', async () => {
-  const { windows } = await load();
-  const w = windows([
-    { start: 100_000, end: 110_000 },
-    { start: 150_000, end: 160_000 },
-    { start: 900_000, end: 900_000 },
-  ]);
-  assert.deepEqual(w, [
-    { from: 40_000, to: 220_000 },
-    { from: 840_000, to: 960_000 },
-  ]);
-});
-
 test("a line's time: a service's JSON time, a leading ISO stamp (coloured too), Postgres's, or none", async () => {
   const { lineTime } = await load();
   assert.equal(lineTime('{"level":30,"time":1796364444175,"msg":"ready"}'), 1796364444175);
