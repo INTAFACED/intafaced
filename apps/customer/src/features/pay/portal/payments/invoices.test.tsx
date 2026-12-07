@@ -150,7 +150,7 @@ describe('invoice rules the form and the buttons follow', () => {
     expect(sameAmount('120.00', '120')).toBe(true);
     expect(sameAmount('120.01', '120')).toBe(false);
   });
-  it('builds the checkout address from the one-time token', () => {
+  it('builds the checkout address from the one-time token (rewritten in the test purge, project-state decision PR #4536)', () => {
     expect(checkoutAddressFor('https://pay.example', 'a b')).toBe('https://pay.example/api/pay/checkout?token=a%20b');
   });
   it('parses an invoice as the service sends it', () => {
