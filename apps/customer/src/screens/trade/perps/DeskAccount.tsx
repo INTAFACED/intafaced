@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useState, type CSSProperties } from 'react';
 import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
@@ -180,7 +180,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
       <p className="account-balance lt-num">
         <span className="lt-sr">{t('Equity')} </span>
         <span data-testid="perps-account-equity">
-          {equity ? `${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}` : '—'}
+          {equity ? <Rolling text={`${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}`} /> : '—'}
         </span>
       </p>
       {today === null ? (
@@ -316,4 +316,26 @@ export function timeText(iso: string): string {
   } catch {
     return iso;
   }
+}
+
+/**
+ * A figure whose digits roll to their new value, as the redesign's equity does: each digit stays in the text,
+ * drawn by a column of 0 to 9 that slides by its transform (perps.css `.pd-roll`). Digits are keyed from the end, so a
+ * figure that grows a digit rolls the ones it kept.
+ */
+function Rolling({ text }: { text: string }) {
+  const chars = [...text];
+  return (
+    <>
+      {chars.map((c, i) =>
+        /\d/.test(c) ? (
+          <span key={chars.length - i} className="pd-roll" style={{ '--pd-roll': c } as CSSProperties}>
+            {c}
+          </span>
+        ) : (
+          c
+        ),
+      )}
+    </>
+  );
 }

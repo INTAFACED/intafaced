@@ -806,14 +806,42 @@
   height: 0.8571rem;
   border-radius: 50%;
   background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
-  /* The knob slides as the redesign's does: 200ms on the medium curve, 0ms under reduced motion. */
-  transition:
-    inset-inline-start var(--if-dur-200) var(--if-ease-medium),
-    background var(--if-dur-200) var(--if-ease-medium);
+  /* The knob slides as the redesign's does: its transform alone, over 200ms on the medium curve (0ms under reduced
+     motion); its colour turns at once. */
+  transition: transform var(--if-dur-200) var(--if-ease-medium);
 }
 :where(.pd) .lo-switch-row[aria-checked='true'] .lo-switch-knob {
-  inset-inline-start: 1.2857rem;
+  transform: translateX(1.1428rem);
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 17%, var(--lit-solid-bg));
+}
+:where(.pd) .lo-switch-row[aria-checked='true']:dir(rtl) .lo-switch-knob {
+  transform: translateX(-1.1428rem);
+}
+
+/* The settings menu (DeskSettings): it comes and goes over 100ms, as the redesign's does, and its on/off rows draw the
+   desk's own knob, which slides by its transform over 200ms. */
+.lt-menu.lo-settings-menu {
+  transition-duration: var(--if-dur-100);
+}
+.lt-menu-switch:has(> .lo-switch-knob)::after {
+  content: none;
+}
+.lt-menu-switch > .lo-switch-knob {
+  position: absolute;
+  border-radius: 50%;
+  transition: transform var(--if-dur-200) var(--if-ease-medium);
+  inset-block-start: 0.1875rem;
+  inset-inline-start: 0.1875rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  background: var(--lit-text-1);
+}
+.lt-menu-switch[data-on='true'] > .lo-switch-knob {
+  transform: translateX(0.75rem);
+  background: var(--lit-page);
+}
+.lt-menu-switch[data-on='true']:dir(rtl) > .lo-switch-knob {
+  transform: translateX(-0.75rem);
 }
 
 /* ---- The desk's own: where each one sits, and the kit's parts drawn to the redesign's measures. ---- */

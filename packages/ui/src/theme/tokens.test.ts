@@ -95,6 +95,7 @@ describe('UI-SPEC 2 tokens: tokens.ts and tokens.css cannot drift', () => {
       '--if-dur-50',
       '--if-dur-100',
       '--if-dur-200',
+      '--if-dur-250',
       '--if-dur-300',
       '--if-dur-600',
     ]) {

@@ -34,11 +34,22 @@ const markup = `
   <div class="pd">
     <div class="lo-root"><div class="lo-panel lo-menu" data-testid="desk-popover">Panel</div></div>
     <div class="lo-switch-row" role="switch" aria-checked="false"><span class="lo-switch-track"><span class="lo-switch-knob" data-testid="desk-knob"></span></span></div>
+    <div class="lo-switch-row" role="switch" aria-checked="true"><span class="lo-switch-track"><span class="lo-switch-knob" data-testid="desk-knob-on"></span></span></div>
     <div class="lt-ghost" data-busy><span class="lt-ghost-item" data-testid="desk-ghost"></span></div>
     <div class="rd">
       <div class="cc-interval-menu" data-testid="chart-menu">Menu</div>
       <div class="cc-interval-menu" data-testid="chart-menu-start" data-starting-style>Menu</div>
     </div>
+  </div>
+  <div class="pd" data-screen="perps" data-testid="desk">
+    <div class="lt-menu lo-settings-menu" role="menu" data-testid="settings-menu">
+      <span class="lit-switch lt-menu-switch" data-on="false" data-testid="menu-switch"><span class="lo-switch-knob" data-testid="menu-knob"></span></span>
+      <span class="lit-switch lt-menu-switch" data-on="true"><span class="lo-switch-knob" data-testid="menu-knob-on"></span></span>
+    </div>
+    <div class="pd-box" data-testid="panel-box"></div>
+    <div data-panel="chart"><canvas data-testid="chart-canvas"></canvas></div>
+    <table class="lt-table"><thead><tr><th data-testid="table-head">A</th></tr></thead><tbody><tr><td data-testid="table-cell">1</td></tr></tbody></table>
+    <span data-testid="equity" style="line-height: 1.5rem"><span class="pd-roll" style="--pd-roll: 7" data-testid="equity-digit">7</span></span>
   </div>`;
 
 /** A page holding every part, with the stylesheets the app ships, under the given motion setting. */
@@ -151,7 +162,64 @@ test.describe('the desk moves as the redesign does', () => {
   test('a toggle’s knob slides over 200ms on the medium curve', async ({ browser }) => {
     const page = await deskPage(browser, 'no-preference');
     expect(await read(page, 'switch', '::after')).toMatchObject({ duration: '0.2s, 0.2s', curve: `${MEDIUM}, ${MEDIUM}` });
-    expect(await read(page, 'desk-knob')).toMatchObject({ duration: '0.2s, 0.2s', curve: `${MEDIUM}, ${MEDIUM}` });
+  });
+
+  // The desk's knob moves its transform alone, as the redesign's toggle-knob does, in the settings
+  // dialog and in the settings menu, which itself comes and goes over 100ms.
+  const knob = (page, id) =>
+    page.getByTestId(id).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return {
+        property: s.transitionProperty,
+        duration: s.transitionDuration,
+        curve: s.transitionTimingFunction,
+        x: new DOMMatrixReadOnly(s.transform).m41,
+      };
+    });
+  test('the desk’s knob slides by its transform alone over 200ms on the medium curve, in the settings and in the settings menu', async ({
+    browser,
+  }) => {
+    const page = await deskPage(browser, 'no-preference');
+    for (const [off, on] of [
+      ['desk-knob', 'desk-knob-on'],
+      ['menu-knob', 'menu-knob-on'],
+    ]) {
+      expect(await knob(page, off)).toEqual({ property: 'transform', duration: '0.2s', curve: MEDIUM, x: 0 });
+      expect((await knob(page, on)).x).toBeGreaterThan(0);
+    }
+    // The menu's switch draws the desk's knob, not its own.
+    expect(await page.getByTestId('menu-switch').evaluate((el) => getComputedStyle(el, '::after').content)).toBe('none');
+  });
+
+  test('the settings menu fades and drops over 100ms on the medium curve', async ({ browser }) => {
+    const page = await deskPage(browser, 'no-preference');
+    expect(await read(page, 'settings-menu')).toMatchObject({ duration: '0.1s', curve: `${MEDIUM}, ${MEDIUM}` });
+  });
+
+  // The workspace's own movements, each read as the desk-parity judge reads them.
+  test('the workspace moves as the redesign’s does: the desk, a panel, the chart, a table’s columns and the equity’s digits', async ({
+    browser,
+  }) => {
+    const page = await deskPage(browser, 'no-preference');
+    const moves = (id, pseudo) =>
+      page.getByTestId(id).evaluate((el, pseudo) => {
+        const s = getComputedStyle(el, pseudo ?? null);
+        return `${s.transitionProperty} ${s.transitionDuration} ${s.transitionTimingFunction}`;
+      }, pseudo);
+    const IN_OUT = 'cubic-bezier(0.42, 0, 0.58, 1)';
+    expect(await moves('desk')).toBe(`opacity 0.6s ${MEDIUM}`);
+    expect(await moves('panel-box')).toBe(`opacity 0.2s ${MEDIUM}`);
+    expect(await moves('chart-canvas')).toBe(`opacity 0.3s ${IN_OUT}`);
+    expect(await moves('table-head')).toBe(`width 0.25s ${IN_OUT}`);
+    expect(await moves('table-cell')).toBe(`width 0.25s ${IN_OUT}`);
+    expect(await moves('equity-digit', '::before')).toBe('transform 0.3s cubic-bezier(0.25, 0.1, 0.25, 1)');
+    // The digit's column stands on its digit: 7 lines up, and the digit stays in the text.
+    const digit = await page.getByTestId('equity-digit').evaluate((el) => {
+      const before = getComputedStyle(el, '::before');
+      return { y: new DOMMatrixReadOnly(before.transform).m42, line: Number.parseFloat(before.lineHeight), text: el.textContent };
+    });
+    expect(digit.text).toBe('7');
+    expect(digit.y).toBeCloseTo(-7 * digit.line, 0);
   });
 
   test('the desk’s loading bars stand still; elsewhere they keep their pulse', async ({ browser }) => {
@@ -162,7 +230,19 @@ test.describe('the desk moves as the redesign does', () => {
 
   test('with the system’s reduced-motion setting every one of them is instant', async ({ browser }) => {
     const page = await deskPage(browser, 'reduce');
-    for (const id of ['popover', 'menu', 'chart-menu', 'tooltip', 'desk-knob'])
+    for (const id of [
+      'popover',
+      'menu',
+      'chart-menu',
+      'tooltip',
+      'desk-knob',
+      'menu-knob',
+      'settings-menu',
+      'desk',
+      'panel-box',
+      'chart-canvas',
+      'table-cell',
+    ])
       expect((await read(page, id)).duration.split(', ').every((d) => d === '0s')).toBe(true);
     expect((await read(page, 'switch', '::after')).duration).toBe('0s, 0s');
     expect((await readAnimation(page, 'desk-popover')).name).toBe('none');

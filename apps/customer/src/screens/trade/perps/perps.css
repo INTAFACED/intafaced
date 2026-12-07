@@ -80,6 +80,47 @@
 .pd-box {
   block-size: 100%;
 }
+
+/* How the workspace moves, as the redesign's does, each 0ms under reduced motion: the desk fades in over 600ms
+   and a panel, wherever it is placed, over 200ms, both on the medium curve; the chart's canvas fades in over 300ms and a
+   table's columns change width over 250ms, both easing in and out; the equity's digits roll over 300ms (DeskAccount). */
+.pd[data-screen='perps'] {
+  transition: opacity var(--if-dur-600) var(--if-ease-medium);
+}
+.pd-box {
+  transition: opacity var(--if-dur-200) var(--if-ease-medium);
+}
+.pd [data-panel='chart'] canvas {
+  transition: opacity var(--if-dur-300) var(--if-ease-in-out);
+}
+@starting-style {
+  .pd[data-screen='perps'],
+  .pd-box,
+  .pd [data-panel='chart'] canvas {
+    opacity: 0;
+  }
+}
+.pd .lt-table :is(th, td) {
+  transition: width var(--if-dur-250) var(--if-ease-in-out);
+}
+.pd-roll {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  /* The digit itself stays in the text (read aloud, copied, matched); the column above draws it. */
+  -webkit-text-fill-color: transparent;
+}
+.pd-roll::before {
+  content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  white-space: pre;
+  -webkit-text-fill-color: currentColor;
+  transform: translateY(calc(var(--pd-roll) * -1lh));
+  transition: transform var(--if-dur-300) var(--if-ease-standard);
+}
 /* A column with a panel below the window: it scrolls from the docked panels to it, and comes to rest on a whole one
    (PerpsFrame's restWhole), so the ticket's keys at its foot are never left just under the window. Not a scroll snap: one
    turn of a wheel sprang back, and the ticket was out of its reach. */

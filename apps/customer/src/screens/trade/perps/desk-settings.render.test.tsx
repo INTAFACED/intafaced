@@ -99,6 +99,9 @@ describe('the perp desk’s settings menu', () => {
     ]);
     expect(testId('perps-menu-privacy')!.getAttribute('role')).toBe('menuitemcheckbox');
     expect(testId('perps-menu-privacy')!.getAttribute('aria-checked')).toBe('false');
+    // The redesign's menu: it moves over 100ms, and Privacy mode's switch draws the desk's own knob.
+    expect(menu.classList.contains('lo-settings-menu')).toBe(true);
+    expect(testId('perps-menu-privacy')!.querySelector('.lt-menu-switch > .lo-switch-knob')).not.toBeNull();
     expect(testId('perps-menu-shortcuts')!.hasAttribute('data-disabled')).toBe(false);
   });
 

@@ -142,11 +142,14 @@
   --if-dur-50: 50ms;
   --if-dur-100: 100ms;
   --if-dur-200: 200ms;
+  --if-dur-250: 250ms;
   --if-dur-300: 300ms;
   --if-dur-600: 600ms;
   --if-ease-short: cubic-bezier(0.22, 1, 0.36, 1);
   --if-ease-medium: cubic-bezier(0.05, 0.39, 0.42, 0.94);
   --if-ease-long: cubic-bezier(0, 0.55, 0.45, 1);
+  --if-ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
+  --if-ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
   --if-enter-drop: 2.5rem;
 }
 
@@ -173,6 +176,7 @@
     --if-dur-50: 0ms;
     --if-dur-100: 0ms;
     --if-dur-200: 0ms;
+    --if-dur-250: 0ms;
     --if-dur-300: 0ms;
     --if-dur-600: 0ms;
   }
