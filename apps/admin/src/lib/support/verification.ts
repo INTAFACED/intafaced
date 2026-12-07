@@ -18,6 +18,7 @@ import { isTicketId } from './model';
  * sends and how it reads svc-support's answers. Pure, so the route and the card share it and it is tested without a server.
  */
 
+export type { SupportVerificationChecks };
 const CHECK_KINDS = SUPPORT_VERIFICATION_CHECK_KINDS;
 export const CHECK_OWNER = SUPPORT_VERIFICATION_CHECK_OWNER;
 export const RECORD_KINDS = SUPPORT_VERIFICATION_RECORD_KINDS;
