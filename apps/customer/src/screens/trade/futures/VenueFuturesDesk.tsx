@@ -543,8 +543,8 @@ export function MarginStep({
             : ''}
       </p>
       <Field
-        id={leverageFieldId(market.symbol)}
         label={t('Leverage x')}
+        id={leverageFieldId(market.symbol)}
         aria-label={t('Leverage x')}
         inputMode="numeric"
         value={times}
