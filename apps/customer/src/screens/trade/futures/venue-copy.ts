@@ -96,6 +96,11 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Line stop': 'Stop {result}',
   'Line target': 'Target {result}',
   'Line liquidation': 'Liquidation, est.',
+  'Liquidation margin alone':
+    'If only this order’s margin backs it. Cross margin draws on your whole account, so the venue’s figure differs.',
+  'Liquidation gap leverage': 'Once your leverage here is read',
+  'Liquidation gap opens-nothing': 'None: this order opens no position',
+  'Liquidation gap not-published': 'Not published: the venue gives no maintenance rate',
   'Line order buy': 'Buy {size}',
   'Line order sell': 'Sell {size}',
   'Line entry percent': '{side} {size} · {result}%',
