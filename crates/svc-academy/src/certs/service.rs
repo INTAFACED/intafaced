@@ -445,7 +445,7 @@ impl Certs<'_> {
             delay_minutes: rule.delay_minutes,
             issues_at: None,
         };
-        if rule.mode == "automatic" {
+        if rule.mode != "manual" {
             return Ok((view, true));
         }
         let has_assessment = cert
