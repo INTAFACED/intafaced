@@ -15,7 +15,14 @@ try {
   why = String(error?.message ?? error).split('\n')[0];
 }
 const skip = browser ? false : `no Chromium to drive: ${why}`;
+test.after(() => browser?.close());
 const { KIT_CONFIG, judgeKit, measureKit, offKit, offKitSection } = gate;
+
+test('the look gate measures every Customer page against the desk kit', () => {
+  for (const f of ['measureKit', 'judgeKit', 'offKit', 'offKitSection'])
+    assert.equal(typeof gate[f], 'function', `look-gate.mjs carries ${f}`);
+  assert.equal(typeof gate.KIT_CONFIG?.oldNames, 'string');
+});
 
 // A page with the desk's tokens, as lit.css sets them, and a room drawn from them.
 const DESK = `:root {

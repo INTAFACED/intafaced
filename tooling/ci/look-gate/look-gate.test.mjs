@@ -31,6 +31,7 @@ try {
   why = String(error?.message ?? error).split('\n')[0];
 }
 const skip = browser ? false : `no Chromium to drive: ${why}`;
+test.after(() => browser?.close());
 
 async function pageOf(html, viewport = { width: 400, height: 400 }) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce' });
