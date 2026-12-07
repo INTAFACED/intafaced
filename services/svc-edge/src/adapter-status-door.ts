@@ -18,9 +18,9 @@ import { z } from 'zod';
 import { statusForAuthError } from './admin-api.js';
 import type { EdgeS2s } from './s2s.js';
 
-const ADAPTER_STATUS_EDGE_PATH = '/admin/trade-ops/adapters/status';
+export const ADAPTER_STATUS_EDGE_PATH = '/admin/trade-ops/adapters/status';
 
-type AdapterRead =
+export type AdapterRead =
   | { readonly kind: 'answered'; readonly status: number; readonly body: unknown }
   | { readonly kind: 'unknown'; readonly error: string }
   | { readonly kind: 'unavailable'; readonly error: string };
@@ -70,7 +70,7 @@ class AdapterRefused extends Error {
  * One adapter's status through its record, signed as svc-edge with that adapter's own read key. A refusal comes back
  * answered with its status and body; a reply the record does not parse comes back with no body, so it reads as unreadable.
  */
-function recordStatusRead(
+export function recordStatusRead(
   record: ProcedureRecord & HttpTransport & { readonly service: 'svc-ws' },
   options: {
     readonly baseUrl: string;
@@ -120,7 +120,7 @@ export function adapterRead(
   return recordStatusRead(WS_SBE_CONSUMERS, { baseUrl: url, secret, timeoutMs, s2s });
 }
 
-type SbeConsumer = z.output<typeof sbeConsumerSchema>;
+export type SbeConsumer = z.output<typeof sbeConsumerSchema>;
 
 /** svc-ws's reply by its record, named fields only (`service` is the record's own literal and is not passed on). */
 export function parseSbeStatus(raw: unknown): { codecLinked: boolean; consumers: SbeConsumer[]; asOf: string } | null {

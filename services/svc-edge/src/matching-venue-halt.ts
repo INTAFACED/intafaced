@@ -16,7 +16,7 @@ import {
 } from './kill-switch.js';
 import { userCopy } from './user-copy.js';
 
-class MatchingVenueHaltError extends Error {
+export class MatchingVenueHaltError extends Error {
   constructor(
     message: string,
     readonly code: 'edge.venue_halted' | 'edge.venue_halt_unavailable',
@@ -35,11 +35,15 @@ export function optionalVenueHalted(body: unknown): boolean | undefined {
   return raw;
 }
 
+export function venueIsHalted(halted: boolean | null | undefined): boolean {
+  return halted === true;
+}
+
 /**
  * Missing halt source cannot be treated as live. `true` is halt-all.
  * `false` proceeds. Undefined / null refuses — do not invent open.
  */
-function assertMatchingHaltSource(halted: boolean | null | undefined): void {
+export function assertMatchingHaltSource(halted: boolean | null | undefined): void {
   if (halted === true) {
     throw new MatchingVenueHaltError('all markets are halted — new submits are refused', 'edge.venue_halted');
   }
@@ -58,7 +62,7 @@ export function readMatchingUrl(value: string | null | undefined): string | null
  * NEW order / amend / other trade write. Cancels and reads are not this door.
  * Pay, identity, and non-trade prefixes stay out — matching halt-all is the book.
  */
-function isNewOrderTraffic(pathname: string, method: string): boolean {
+export function isNewOrderTraffic(pathname: string, method: string): boolean {
   const prefixes = [...MODULE_BY_PREFIX.entries()].filter(([, module]) => module === 'trade').map(([prefix]) => prefix);
   const prefix = prefixes.sort((a, b) => b.length - a.length).find((p) => pathname === p || pathname.startsWith(`${p}/`));
   if (!prefix) return false;
