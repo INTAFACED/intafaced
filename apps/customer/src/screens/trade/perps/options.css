@@ -330,7 +330,7 @@
 }
 .pdo-chart-title {
   margin: 0;
-  font-size: var(--lit-type-body-size);
+  font-size: var(--lit-type-menu-size);
   font-weight: 600;
 }
 .pdo-chart-back {

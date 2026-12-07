@@ -196,6 +196,7 @@ export const typeRoles = {
   caption: "The desk's small capitals over a group of figures: the redesign's 10.5px",
   readout: "The desk chart's candle readout on a phone: the redesign's 11.5px",
   notice: "An empty desk list's words: the redesign's 15px",
+  menu: "A desk menu's rows and a small panel title: the reference's 14px",
 } as const;
 export type TypeRole = keyof typeof typeRoles;
 

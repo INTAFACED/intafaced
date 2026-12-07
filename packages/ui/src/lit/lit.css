@@ -153,6 +153,10 @@
   --lit-type-notice-line: var(--if-leading-md);
   --lit-type-notice-weight: var(--if-weight-md);
   --lit-type-notice-tracking: 0;
+  --lit-type-menu-size: var(--if-text-md);
+  --lit-type-menu-line: var(--if-leading-md);
+  --lit-type-menu-weight: var(--if-weight-md);
+  --lit-type-menu-tracking: 0;
 }
 
 /* Volt, dark: the look. */
@@ -305,6 +309,10 @@
   --lit-type-notice-line: 1.428571429rem;
   --lit-type-notice-weight: 400;
   --lit-type-notice-tracking: 0;
+  --lit-type-menu-size: 1rem;
+  --lit-type-menu-line: 1.428571429rem;
+  --lit-type-menu-weight: 400;
+  --lit-type-menu-tracking: 0;
 }
 
 /* Volt, light: written and tested, behind the scheme switch; the beta is dark only. */

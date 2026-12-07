@@ -249,7 +249,7 @@
 }
 .pd-room > .bmq-strip h2 {
   margin: 0;
-  font-size: var(--lit-type-body-size);
+  font-size: var(--lit-type-menu-size);
 }
 .pd-room > .bmq-strip form {
   flex-direction: row;

@@ -62,7 +62,7 @@
   background: none;
   color: var(--lo-text, var(--lit-text-1));
   font: inherit;
-  font-size: var(--lit-type-body-size);
+  font-size: var(--lit-type-menu-size);
   text-align: start;
   cursor: pointer;
 }
@@ -94,7 +94,7 @@
   background: none;
   color: var(--lo-text, var(--lit-text-1));
   font: inherit;
-  font-size: var(--lit-type-body-size);
+  font-size: var(--lit-type-menu-size);
   text-align: start;
   cursor: pointer;
 }
@@ -202,7 +202,7 @@
   height: 3.357142857rem;
 }
 :where(.rd) .lo-indicators .lo-fly-row {
-  min-height: 2.5rem;
-  font-size: var(--lit-type-body-size);
+  min-height: 2.857142857rem;
+  font-size: var(--lit-type-menu-size);
   font-weight: 400;
 }
