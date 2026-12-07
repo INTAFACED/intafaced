@@ -302,8 +302,8 @@ test(`${J} #5 acknowledges the auto-deleveraging disclosure: "I have read this" 
 
 /**
  * Hyperliquid, the beta's venue, documents no auto-deleveraging fill marker and no public liquidation or ADL feed
- * on its API pages, so its adapter refuses `deleverages` and `liquidationAlerts` `not_offered`, and the TEST venue in strict
- * real-venue mode refuses them too. The deleverage and alert steps run on the TEST venue's own answers as the labelled TEST stand-in for that
+ * (#14514), so its adapter refuses `deleverages` and `liquidationAlerts` `not_offered`, and the TEST venue in strict
+ * real-venue mode refuses them too. #6 and #7 run on the TEST venue's own answers as the labelled TEST stand-in for that
  * missing rail: named here for the step, cleared after it, so every other step stays strict.
  */
 const STAND_IN_READS = ['deleverages', 'liquidationAlerts'];
