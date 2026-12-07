@@ -38,7 +38,6 @@ import {
   unnarrowed,
   DISPATCH_GROUP_MAX,
   dispatchGroup,
-  pullPaths,
 } from './journey-touch.mjs';
 import { mapChosenAt } from './journey-seal.mjs';
 import { JOURNEYS_WORKFLOW, JOURNEY_TEST, isSharedSetup, judgeTouchedRun, sealPull } from './journey-seal.mjs';
@@ -2371,6 +2370,12 @@ test('replay, #14444: product code no recorded run narrows runs every journey th
 });
 
 test('#14603: the pick reads the pull request as it is now, never the event count a base change leaves stale', async () => {
+  // The workflow's pick step takes its paths from pullPaths and never from the event's changed_files.
+  const wf = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(wf, /pull_request\.changed_files/);
+  assert.match(wf, /journey-touch\.mjs" --pull-files "\$PR" "\$list"/);
+  const { pullPaths } = await import('./journey-touch.mjs');
+  assert.equal(typeof pullPaths, 'function', 'journey-touch.mjs reads the pull request through pullPaths');
   const sha = 'a'.repeat(40);
   const listing = [{ filename: 'a.ts' }, { filename: 'b.ts', previous_filename: 'old-b.ts' }, { filename: 'c.ts' }];
   // #14599 after its base moved from fix/14571 to main: the event still said 26 changed files, GitHub listed 3, whole.
@@ -2388,8 +2393,4 @@ test('#14603: the pick reads the pull request as it is now, never the event coun
   // 3,000 files or more, which GitHub can't list whole: fails closed, as before.
   const many = Array.from({ length: 3000 }, (_, i) => ({ filename: `f${i}.ts` }));
   await assert.rejects(pullPaths(fake({ files: many }), 'o/r', 7, sha), /3,000 files/);
-  // The workflow's pick step takes its paths from pullPaths and never from the event's changed_files.
-  const wf = readFileSync(new URL('../../.github/workflows/real-app-journeys.yml', import.meta.url), 'utf8');
-  assert.doesNotMatch(wf, /pull_request\.changed_files/);
-  assert.match(wf, /journey-touch\.mjs" --pull-files "\$PR" "\$list"/);
 });
