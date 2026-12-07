@@ -19,6 +19,7 @@
     "@intafaced/connect-data-lake": "workspace:*",
     "@intafaced/contracts": "workspace:*",
     "@intafaced/i18n": "workspace:*",
+    "@intafaced/ledger-client": "workspace:*",
     "@intafaced/quant-honesty": "workspace:*",
     "@intafaced/telemetry": "workspace:*",
     "@opentelemetry/api": "^1.10.0",

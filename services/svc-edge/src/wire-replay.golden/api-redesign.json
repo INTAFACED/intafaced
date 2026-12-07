@@ -1,0 +1,693 @@
+{
+  "headers": [
+    [
+      ["cache-control", "no-store"],
+      ["content-type", "application/json; charset=utf-8"],
+      ["referrer-policy", "no-referrer"],
+      ["vary", "origin"],
+      ["x-content-type-options", "nosniff"],
+      ["x-frame-options", "DENY"],
+      ["x-ratelimit-limit", "1000000"]
+    ],
+    [
+      ["access-control-allow-credentials", "true"],
+      ["access-control-allow-origin", "https://app.example.test"],
+      [
+        "access-control-expose-headers",
+        "x-request-id, x-server-received, x-server-sent, intafaced-version, intafaced-version-source, intafaced-advisories, deprecation, link"
+      ],
+      ["cache-control", "no-store"],
+      ["content-type", "application/json; charset=utf-8"],
+      ["referrer-policy", "no-referrer"],
+      ["vary", "origin"],
+      ["x-content-type-options", "nosniff"],
+      ["x-frame-options", "DENY"],
+      ["x-ratelimit-limit", "1000000"]
+    ],
+    [
+      ["content-type", "application/json; charset=utf-8"],
+      ["referrer-policy", "no-referrer"],
+      ["vary", "origin"],
+      ["x-content-type-options", "nosniff"],
+      ["x-frame-options", "DENY"],
+      ["x-ratelimit-limit", "1000000"]
+    ],
+    [
+      ["access-control-allow-credentials", "true"],
+      ["access-control-allow-origin", "https://app.example.test"],
+      [
+        "access-control-expose-headers",
+        "x-request-id, x-server-received, x-server-sent, intafaced-version, intafaced-version-source, intafaced-advisories, deprecation, link"
+      ],
+      ["content-type", "application/json; charset=utf-8"],
+      ["referrer-policy", "no-referrer"],
+      ["vary", "origin"],
+      ["x-content-type-options", "nosniff"],
+      ["x-frame-options", "DENY"],
+      ["x-ratelimit-limit", "1000000"]
+    ]
+  ],
+  "bodies": [
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from identity.me was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from identity.me was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"error\":\"Something went wrong. Try again.\",\"code\":\"edge.authority_unavailable\",\"message\":\"Something went wrong. Try again.\",\"docs\":\"/developers/errors/auth#edge.authority_unavailable\",\"requestId\":\"<uuid>\"}",
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from /api/v1/venue/eligible-instruments was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from /api/v1/venue/eligible-instruments was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from /api/v1/futures/margin-summary was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from /api/v1/futures/margin-summary was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from /api/v1/venue/market-states was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from /api/v1/venue/market-states was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from /api/v1/venue/gated-list was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from /api/v1/venue/gated-list was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"status\":\"SUCCESS\",\"data\":[]}",
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from trade.options.catalogue was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from trade.options.catalogue was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"error\":\"Something went wrong. Try again.\",\"message\":\"Something went wrong. Try again.\",\"code\":\"edge.internal_error\",\"docs\":\"/developers/errors#edge.internal_error\",\"requestId\":\"<uuid>\"}",
+    "{\"status\":null,\"data\":null}",
+    "{\"code\":\"edge.redesign_bad_date\",\"error\":\"The date is YYYY-MM-DD.\",\"message\":\"The date is YYYY-MM-DD.\",\"docs\":\"/developers/errors#edge.redesign_bad_date\",\"requestId\":\"<uuid>\"}",
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from /api/v1/venue/markets was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from /api/v1/venue/markets was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"interestRateIntervals\":[],\"paper\":true}",
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from trade.options.paperPositions was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from trade.options.paperPositions was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from trade.options.policy was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from trade.options.policy was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from /api/v1/orders/open was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from /api/v1/orders/open was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from protocol.embeddedWallet.status was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from protocol.embeddedWallet.status was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from /api/v1/venue/status was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from /api/v1/venue/status was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"code\":\"edge.redesign_unverified_read\",\"error\":\"The answer from identity.preferences.get was not the shape it publishes, so nothing is shown from it.\",\"message\":\"The answer from identity.preferences.get was not the shape it publishes, so nothing is shown from it.\",\"docs\":\"/developers/errors#edge.redesign_unverified_read\",\"requestId\":\"<uuid>\"}",
+    "{\"code\":\"edge.redesign_widget_settings_unkept\",\"error\":\"Only a chart widget’s interval, chart type, snap and scale are kept, in our own words.\",\"message\":\"Only a chart widget’s interval, chart type, snap and scale are kept, in our own words.\",\"docs\":\"/developers/errors#edge.redesign_widget_settings_unkept\",\"requestId\":\"<uuid>\"}",
+    "{\"code\":\"edge.request_invalid\",\"error\":\"Something went wrong. Try again.\",\"message\":\"Something went wrong. Try again.\",\"docs\":\"/developers/errors#edge.request_invalid\",\"requestId\":\"<uuid>\"}"
+  ],
+  "answers": {
+    "GET /api/redesign/accounts/22222222-2222-4222-8222-2222222222220/options_buying_power": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/accounts/22222222-2222-4222-8222-2222222222220/options_buying_power/": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/books/v1/futures_account_eligibility/22222222-2222-4222-8222-2222222222220": {
+      "absent anon": [502, 0, 2],
+      "absent bad-token": [502, 0, 2],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 2],
+      "absent all": [502, 1, 2]
+    },
+    "GET /api/redesign/books/v1/futures_account_eligibility/22222222-2222-4222-8222-2222222222220/": {
+      "absent anon": [502, 0, 2],
+      "absent bad-token": [502, 0, 2],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 2],
+      "absent all": [502, 1, 2]
+    },
+    "GET /api/redesign/futures/22222222-2222-4222-8222-2222222222220/futures_buying_power": {
+      "absent anon": [502, 0, 3],
+      "absent bad-token": [502, 0, 3],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 3],
+      "absent all": [502, 1, 3]
+    },
+    "GET /api/redesign/futures/22222222-2222-4222-8222-2222222222220/futures_buying_power/": {
+      "absent anon": [502, 0, 3],
+      "absent bad-token": [502, 0, 3],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 3],
+      "absent all": [502, 1, 3]
+    },
+    "GET /api/redesign/instruments": {
+      "absent anon": [502, 0, 4],
+      "absent bad-token": [502, 0, 4],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 4],
+      "absent all": [502, 1, 4]
+    },
+    "GET /api/redesign/instruments/": {
+      "absent anon": [502, 0, 4],
+      "absent bad-token": [502, 0, 4],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 4],
+      "absent all": [502, 1, 4]
+    },
+    "GET /api/redesign/instruments/22222222-2222-4222-8222-2222222222220/shorting": {
+      "absent anon": [502, 0, 4],
+      "absent bad-token": [502, 0, 4],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 4],
+      "absent all": [502, 1, 4]
+    },
+    "GET /api/redesign/instruments/22222222-2222-4222-8222-2222222222220/shorting/": {
+      "absent anon": [502, 0, 4],
+      "absent bad-token": [502, 0, 4],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 4],
+      "absent all": [502, 1, 4]
+    },
+    "GET /api/redesign/instruments/22222222-2222-4222-8222-2222222222220/v2/warnings": {
+      "absent anon": [502, 0, 5],
+      "absent bad-token": [502, 0, 5],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 5],
+      "absent all": [502, 1, 5]
+    },
+    "GET /api/redesign/instruments/22222222-2222-4222-8222-2222222222220/v2/warnings/": {
+      "absent anon": [502, 0, 5],
+      "absent bad-token": [502, 0, 5],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 5],
+      "absent all": [502, 1, 5]
+    },
+    "GET /api/redesign/margin/22222222-2222-4222-8222-2222222222220/eligibility": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/margin/22222222-2222-4222-8222-2222222222220/eligibility/": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/margin/22222222-2222-4222-8222-2222222222220/upgrade_restrictions": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/margin/22222222-2222-4222-8222-2222222222220/upgrade_restrictions/": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/marketdata/earnings": {
+      "absent anon": [502, 0, 4],
+      "absent bad-token": [502, 0, 4],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 4],
+      "absent all": [502, 1, 4]
+    },
+    "GET /api/redesign/marketdata/earnings/": {
+      "absent anon": [502, 0, 4],
+      "absent bad-token": [502, 0, 4],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 4],
+      "absent all": [502, 1, 4]
+    },
+    "GET /api/redesign/marketdata/equities/ssr/v1": {
+      "absent anon": [200, 0, 6],
+      "absent bad-token": [200, 0, 6],
+      "absent api-key": [200, 0, 6],
+      "absent no-scope": [200, 0, 6],
+      "absent all": [200, 1, 6]
+    },
+    "GET /api/redesign/marketdata/equities/ssr/v1/": {
+      "absent anon": [200, 0, 6],
+      "absent bad-token": [200, 0, 6],
+      "absent api-key": [200, 0, 6],
+      "absent no-scope": [200, 0, 6],
+      "absent all": [200, 1, 6]
+    },
+    "GET /api/redesign/marketdata/fundamentals/22222222-2222-4222-8222-2222222222220": {
+      "absent anon": [502, 0, 4],
+      "absent bad-token": [502, 0, 4],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 4],
+      "absent all": [502, 1, 4]
+    },
+    "GET /api/redesign/marketdata/fundamentals/22222222-2222-4222-8222-2222222222220/": {
+      "absent anon": [502, 0, 4],
+      "absent bad-token": [502, 0, 4],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 4],
+      "absent all": [502, 1, 4]
+    },
+    "GET /api/redesign/marketdata/halts": {
+      "absent anon": [502, 0, 4],
+      "absent bad-token": [502, 0, 4],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 4],
+      "absent all": [502, 1, 4]
+    },
+    "GET /api/redesign/marketdata/halts/": {
+      "absent anon": [502, 0, 4],
+      "absent bad-token": [502, 0, 4],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 4],
+      "absent all": [502, 1, 4]
+    },
+    "GET /api/redesign/marketdata/options": {
+      "absent anon": [502, 0, 7],
+      "absent bad-token": [502, 0, 7],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 7],
+      "absent all": [502, 1, 7]
+    },
+    "GET /api/redesign/marketdata/options/": {
+      "absent anon": [502, 0, 7],
+      "absent bad-token": [502, 0, 7],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 7],
+      "absent all": [502, 1, 7]
+    },
+    "GET /api/redesign/marketdata/options/chains/stats/v1/22222222-2222-4222-8222-2222222222220": {
+      "absent anon": [500, 2, 8],
+      "absent bad-token": [500, 2, 8],
+      "absent api-key": [500, 2, 8],
+      "absent no-scope": [500, 2, 8],
+      "absent all": [500, 3, 8]
+    },
+    "GET /api/redesign/marketdata/options/chains/stats/v1/22222222-2222-4222-8222-2222222222220/": {
+      "absent anon": [500, 2, 8],
+      "absent bad-token": [500, 2, 8],
+      "absent api-key": [500, 2, 8],
+      "absent no-scope": [500, 2, 8],
+      "absent all": [500, 3, 8]
+    },
+    "GET /api/redesign/marketdata/quotes": {
+      "absent anon": [502, 0, 4],
+      "absent bad-token": [502, 0, 4],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 4],
+      "absent all": [502, 1, 4]
+    },
+    "GET /api/redesign/marketdata/quotes/": {
+      "absent anon": [502, 0, 4],
+      "absent bad-token": [502, 0, 4],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 4],
+      "absent all": [502, 1, 4]
+    },
+    "GET /api/redesign/marketdata/token/v1": {
+      "absent anon": [200, 0, 9],
+      "absent bad-token": [200, 0, 9],
+      "absent api-key": [200, 0, 9],
+      "absent no-scope": [200, 0, 9],
+      "absent all": [200, 1, 9]
+    },
+    "GET /api/redesign/marketdata/token/v1/": {
+      "absent anon": [200, 0, 9],
+      "absent bad-token": [200, 0, 9],
+      "absent api-key": [200, 0, 9],
+      "absent no-scope": [200, 0, 9],
+      "absent all": [200, 1, 9]
+    },
+    "GET /api/redesign/markets/XNYS/hours/22222222-2222-4222-8222-2222222222220": {
+      "absent anon": [400, 0, 10],
+      "absent bad-token": [400, 0, 10],
+      "absent api-key": [400, 0, 10],
+      "absent no-scope": [400, 0, 10],
+      "absent all": [400, 1, 10]
+    },
+    "GET /api/redesign/markets/XNYS/hours/22222222-2222-4222-8222-2222222222220/": {
+      "absent anon": [400, 0, 10],
+      "absent bad-token": [400, 0, 10],
+      "absent api-key": [400, 0, 10],
+      "absent no-scope": [400, 0, 10],
+      "absent all": [400, 1, 10]
+    },
+    "GET /api/redesign/mktdata/v1/futures/contracts": {
+      "absent anon": [502, 0, 11],
+      "absent bad-token": [502, 0, 11],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 11],
+      "absent all": [502, 1, 11]
+    },
+    "GET /api/redesign/mktdata/v1/futures/contracts/": {
+      "absent anon": [502, 0, 11],
+      "absent bad-token": [502, 0, 11],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 11],
+      "absent all": [502, 1, 11]
+    },
+    "GET /api/redesign/mktdata/v1/futures/margin_requirement": {
+      "absent anon": [502, 0, 11],
+      "absent bad-token": [502, 0, 11],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 11],
+      "absent all": [502, 1, 11]
+    },
+    "GET /api/redesign/mktdata/v1/futures/margin_requirement/": {
+      "absent anon": [502, 0, 11],
+      "absent bad-token": [502, 0, 11],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 11],
+      "absent all": [502, 1, 11]
+    },
+    "GET /api/redesign/mktdata/v1/futures/products": {
+      "absent anon": [502, 0, 11],
+      "absent bad-token": [502, 0, 11],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 11],
+      "absent all": [502, 1, 11]
+    },
+    "GET /api/redesign/mktdata/v1/futures/products/": {
+      "absent anon": [502, 0, 11],
+      "absent bad-token": [502, 0, 11],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 11],
+      "absent all": [502, 1, 11]
+    },
+    "GET /api/redesign/mktdata/v1/futures/trading_sessions/22222222-2222-4222-8222-2222222222220/22222222-2222-4222-8222-2222222222221": {
+      "absent anon": [502, 0, 11],
+      "absent bad-token": [502, 0, 11],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 11],
+      "absent all": [502, 1, 11]
+    },
+    "GET /api/redesign/mktdata/v1/futures/trading_sessions/22222222-2222-4222-8222-2222222222220/22222222-2222-4222-8222-2222222222221/": {
+      "absent anon": [502, 0, 11],
+      "absent bad-token": [502, 0, 11],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 11],
+      "absent all": [502, 1, 11]
+    },
+    "GET /api/redesign/options-product/simulated-returns/interest-rate-intervals": {
+      "absent anon": [200, 0, 12],
+      "absent bad-token": [200, 0, 12],
+      "absent api-key": [200, 0, 12],
+      "absent no-scope": [200, 0, 12],
+      "absent all": [200, 1, 12]
+    },
+    "GET /api/redesign/options-product/simulated-returns/interest-rate-intervals/": {
+      "absent anon": [200, 0, 12],
+      "absent bad-token": [200, 0, 12],
+      "absent api-key": [200, 0, 12],
+      "absent no-scope": [200, 0, 12],
+      "absent all": [200, 1, 12]
+    },
+    "GET /api/redesign/options/aggregate_positions": {
+      "absent anon": [502, 0, 13],
+      "absent bad-token": [502, 0, 13],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 13],
+      "absent all": [502, 1, 13]
+    },
+    "GET /api/redesign/options/aggregate_positions/": {
+      "absent anon": [502, 0, 13],
+      "absent bad-token": [502, 0, 13],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 13],
+      "absent all": [502, 1, 13]
+    },
+    "GET /api/redesign/options/aggregate_positions/strategy": {
+      "absent anon": [502, 0, 13],
+      "absent bad-token": [502, 0, 13],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 13],
+      "absent all": [502, 1, 13]
+    },
+    "GET /api/redesign/options/aggregate_positions/strategy/": {
+      "absent anon": [502, 0, 13],
+      "absent bad-token": [502, 0, 13],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 13],
+      "absent all": [502, 1, 13]
+    },
+    "GET /api/redesign/options/chains": {
+      "absent anon": [502, 0, 14],
+      "absent bad-token": [502, 0, 14],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 14],
+      "absent all": [502, 1, 14]
+    },
+    "GET /api/redesign/options/chains/": {
+      "absent anon": [502, 0, 14],
+      "absent bad-token": [502, 0, 14],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 14],
+      "absent all": [502, 1, 14]
+    },
+    "GET /api/redesign/options/instruments": {
+      "absent anon": [502, 0, 7],
+      "absent bad-token": [502, 0, 7],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 7],
+      "absent all": [502, 1, 7]
+    },
+    "GET /api/redesign/options/instruments/": {
+      "absent anon": [502, 0, 7],
+      "absent bad-token": [502, 0, 7],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 7],
+      "absent all": [502, 1, 7]
+    },
+    "GET /api/redesign/options/option_settings/22222222-2222-4222-8222-2222222222220": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/options/option_settings/22222222-2222-4222-8222-2222222222220/": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/options/orders": {
+      "absent anon": [502, 0, 15],
+      "absent bad-token": [502, 0, 15],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 15],
+      "absent all": [502, 1, 15]
+    },
+    "GET /api/redesign/options/orders/": {
+      "absent anon": [502, 0, 15],
+      "absent bad-token": [502, 0, 15],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 15],
+      "absent all": [502, 1, 15]
+    },
+    "GET /api/redesign/options/positions": {
+      "absent anon": [502, 0, 13],
+      "absent bad-token": [502, 0, 13],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 13],
+      "absent all": [502, 1, 13]
+    },
+    "GET /api/redesign/options/positions/": {
+      "absent anon": [502, 0, 13],
+      "absent bad-token": [502, 0, 13],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 13],
+      "absent all": [502, 1, 13]
+    },
+    "GET /api/redesign/options/should_show_options_upgrade_on_sdp": {
+      "absent anon": [502, 0, 14],
+      "absent bad-token": [502, 0, 14],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 14],
+      "absent all": [502, 1, 14]
+    },
+    "GET /api/redesign/options/should_show_options_upgrade_on_sdp/": {
+      "absent anon": [502, 0, 14],
+      "absent bad-token": [502, 0, 14],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 14],
+      "absent all": [502, 1, 14]
+    },
+    "GET /api/redesign/orderbus/ws/orders/recent": {
+      "absent anon": [502, 0, 16],
+      "absent bad-token": [502, 0, 16],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 16],
+      "absent all": [502, 1, 16]
+    },
+    "GET /api/redesign/orderbus/ws/orders/recent/": {
+      "absent anon": [502, 0, 16],
+      "absent bad-token": [502, 0, 16],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 16],
+      "absent all": [502, 1, 16]
+    },
+    "GET /api/redesign/orders/calculate_expiration": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/orders/calculate_expiration/": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/orders/order_checks/presubmit_data": {
+      "absent anon": [502, 0, 17],
+      "absent bad-token": [502, 0, 17],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 17],
+      "absent all": [502, 1, 17]
+    },
+    "GET /api/redesign/orders/order_checks/presubmit_data/": {
+      "absent anon": [502, 0, 17],
+      "absent bad-token": [502, 0, 17],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 17],
+      "absent all": [502, 1, 17]
+    },
+    "GET /api/redesign/panel/ws/widget/settings": {
+      "absent anon": [502, 0, 18],
+      "absent bad-token": [502, 0, 18],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 18],
+      "absent all": [502, 1, 18]
+    },
+    "PATCH /api/redesign/panel/ws/widget/settings": {
+      "absent anon": [400, 0, 19],
+      "absent bad-token": [400, 0, 19],
+      "absent api-key": [400, 0, 19],
+      "absent no-scope": [400, 0, 19],
+      "absent all": [400, 1, 19],
+      "empty anon": [400, 0, 19],
+      "empty bad-token": [400, 0, 19],
+      "empty api-key": [400, 0, 19],
+      "empty no-scope": [400, 0, 19],
+      "empty all": [400, 1, 19],
+      "wrong-type anon": [400, 0, 19],
+      "wrong-type bad-token": [400, 0, 19],
+      "wrong-type api-key": [400, 0, 19],
+      "wrong-type no-scope": [400, 0, 19],
+      "wrong-type all": [400, 1, 19],
+      "malformed anon": [400, 2, 20],
+      "malformed bad-token": [400, 2, 20],
+      "malformed api-key": [400, 2, 20],
+      "malformed no-scope": [400, 2, 20],
+      "malformed all": [400, 3, 20]
+    },
+    "GET /api/redesign/panel/ws/widget/settings/": {
+      "absent anon": [502, 0, 18],
+      "absent bad-token": [502, 0, 18],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 18],
+      "absent all": [502, 1, 18]
+    },
+    "PATCH /api/redesign/panel/ws/widget/settings/": {
+      "absent anon": [400, 0, 19],
+      "absent bad-token": [400, 0, 19],
+      "absent api-key": [400, 0, 19],
+      "absent no-scope": [400, 0, 19],
+      "absent all": [400, 1, 19],
+      "empty anon": [400, 0, 19],
+      "empty bad-token": [400, 0, 19],
+      "empty api-key": [400, 0, 19],
+      "empty no-scope": [400, 0, 19],
+      "empty all": [400, 1, 19],
+      "wrong-type anon": [400, 0, 19],
+      "wrong-type bad-token": [400, 0, 19],
+      "wrong-type api-key": [400, 0, 19],
+      "wrong-type no-scope": [400, 0, 19],
+      "wrong-type all": [400, 1, 19],
+      "malformed anon": [400, 2, 20],
+      "malformed bad-token": [400, 2, 20],
+      "malformed api-key": [400, 2, 20],
+      "malformed no-scope": [400, 2, 20],
+      "malformed all": [400, 3, 20]
+    },
+    "GET /api/redesign/panel/ws/widget/type/WIDGET_TYPE_CHART/settings": {
+      "absent anon": [502, 0, 18],
+      "absent bad-token": [502, 0, 18],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 18],
+      "absent all": [502, 1, 18]
+    },
+    "GET /api/redesign/panel/ws/widget/type/WIDGET_TYPE_CHART/settings/": {
+      "absent anon": [502, 0, 18],
+      "absent bad-token": [502, 0, 18],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 18],
+      "absent all": [502, 1, 18]
+    },
+    "GET /api/redesign/panel/ws/widget/type/WIDGET_TYPE_LADDER/settings": {
+      "absent anon": [502, 0, 18],
+      "absent bad-token": [502, 0, 18],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 18],
+      "absent all": [502, 1, 18]
+    },
+    "GET /api/redesign/panel/ws/widget/type/WIDGET_TYPE_LADDER/settings/": {
+      "absent anon": [502, 0, 18],
+      "absent bad-token": [502, 0, 18],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 18],
+      "absent all": [502, 1, 18]
+    },
+    "GET /api/redesign/panel/ws/widgets/charts/comparisons": {
+      "absent anon": [502, 0, 18],
+      "absent bad-token": [502, 0, 18],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 18],
+      "absent all": [502, 1, 18]
+    },
+    "GET /api/redesign/panel/ws/widgets/charts/comparisons/": {
+      "absent anon": [502, 0, 18],
+      "absent bad-token": [502, 0, 18],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 18],
+      "absent all": [502, 1, 18]
+    },
+    "GET /api/redesign/panel/ws/widgets/charts/drawings": {
+      "absent anon": [502, 0, 18],
+      "absent bad-token": [502, 0, 18],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 18],
+      "absent all": [502, 1, 18]
+    },
+    "GET /api/redesign/panel/ws/widgets/charts/drawings/": {
+      "absent anon": [502, 0, 18],
+      "absent bad-token": [502, 0, 18],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 18],
+      "absent all": [502, 1, 18]
+    },
+    "GET /api/redesign/sms/margin/22222222-2222-4222-8222-2222222222220/buying_power_impact": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/sms/margin/22222222-2222-4222-8222-2222222222220/buying_power_impact/": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/sms/margin/22222222-2222-4222-8222-2222222222220/intraday_buying_power_state": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/sms/margin/22222222-2222-4222-8222-2222222222220/intraday_buying_power_state/": {
+      "absent anon": [502, 0, 0],
+      "absent bad-token": [502, 0, 0],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 0],
+      "absent all": [502, 1, 0]
+    },
+    "GET /api/redesign/ws/account/futures": {
+      "absent anon": [502, 0, 3],
+      "absent bad-token": [502, 0, 3],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 3],
+      "absent all": [502, 1, 3]
+    },
+    "GET /api/redesign/ws/account/futures/": {
+      "absent anon": [502, 0, 3],
+      "absent bad-token": [502, 0, 3],
+      "absent api-key": [503, 0, 1],
+      "absent no-scope": [502, 0, 3],
+      "absent all": [502, 1, 3]
+    }
+  }
+}

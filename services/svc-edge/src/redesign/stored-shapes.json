@@ -1,0 +1,407 @@
+{
+  "GET /panel/ws/widget/settings": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "widgetSettings": "array"
+    }
+  },
+  "PATCH /panel/ws/widget/settings": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "widgetSettings": "object"
+    }
+  },
+  "GET /panel/ws/widget/type/WIDGET_TYPE_CHART/settings": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "id": "string",
+      "widgetType": "string",
+      "chartWidgetTypeSettings": "object",
+      "appType": "string"
+    }
+  },
+  "GET /panel/ws/widget/type/WIDGET_TYPE_LADDER/settings": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "id": "string",
+      "widgetType": "string",
+      "appType": "string",
+      "ladderWidgetTypeSettings": "object"
+    }
+  },
+  "GET /panel/ws/widgets/charts/drawings": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "drawings": "array"
+    }
+  },
+  "GET /panel/ws/widgets/charts/comparisons": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "assetComparisons": "array"
+    }
+  },
+  "GET /options/positions": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "next": "null",
+      "previous": "null",
+      "results": "array"
+    }
+  },
+  "GET /options/aggregate_positions": {
+    "status": 200,
+    "body": "empty",
+    "fields": {}
+  },
+  "GET /options/aggregate_positions/strategy": {
+    "status": 200,
+    "body": "empty",
+    "fields": {}
+  },
+  "GET /options/orders": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "next": "null",
+      "previous": "null",
+      "results": "array"
+    }
+  },
+  "GET /options/option_settings/{x}": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "account_number": "string",
+      "trading_on_expiration_enabled": "boolean",
+      "trading_on_expiration_state": "string",
+      "default_price": "string",
+      "short_shares_on_option_events_enabled": "boolean",
+      "short_shares_settings_effective_since": "null"
+    }
+  },
+  "GET /accounts/{x}/options_buying_power": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "account_number": "string",
+      "buying_power": "object",
+      "order_to_replace_id": "null",
+      "off_intraday_options_buying_power": "object"
+    }
+  },
+  "GET /options/chains": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "next": "null",
+      "previous": "null",
+      "results": "array"
+    }
+  },
+  "GET /options/instruments": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "next": "null",
+      "previous": "null",
+      "results": "array"
+    }
+  },
+  "GET /marketdata/options": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "results": "array"
+    }
+  },
+  "GET /marketdata/options/chains/stats/v1/{x}": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "status": "string",
+      "data": "object"
+    }
+  },
+  "GET /options-product/simulated-returns/interest-rate-intervals": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "interestRateIntervals": "array"
+    }
+  },
+  "GET /options/should_show_options_upgrade_on_sdp": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "should_show": "boolean",
+      "should_include_null_risk_tolerance": "boolean"
+    }
+  },
+  "GET /instruments": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "next": "null",
+      "previous": "null",
+      "results": "array"
+    }
+  },
+  "GET /instruments/{x}/shorting": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "instrument": "string",
+      "instrument_id": "string",
+      "fee": "string",
+      "fee_timestamp": "string",
+      "inventory_range": "string",
+      "inventory_timestamp": "string",
+      "daily_fee": "string",
+      "created_at": "string",
+      "updated_at": "string"
+    }
+  },
+  "GET /instruments/{x}/v2/warnings": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "instrument_id": "string",
+      "container": "null",
+      "deeplink_labels": "array"
+    }
+  },
+  "GET /marketdata/quotes": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "results": "array"
+    }
+  },
+  "GET /marketdata/token/v1": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "status": "string",
+      "data": "object"
+    }
+  },
+  "GET /marketdata/fundamentals/{x}": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "open": "string",
+      "high": "string",
+      "low": "string",
+      "volume": "string",
+      "overnight_volume": "string",
+      "bounds": "string",
+      "market_date": "string",
+      "average_volume_2_weeks": "string",
+      "average_volume": "string",
+      "average_volume_30_days": "string",
+      "high_52_weeks": "string",
+      "high_52_weeks_date": "string",
+      "dividend_yield": "null",
+      "float": "string",
+      "low_52_weeks": "string",
+      "low_52_weeks_date": "string",
+      "market_cap": "string",
+      "pb_ratio": "string",
+      "pe_ratio": "string",
+      "shares_outstanding": "string",
+      "description": "string",
+      "instrument": "string",
+      "ceo": "string",
+      "headquarters_city": "string",
+      "headquarters_state": "string",
+      "sector": "string",
+      "industry": "string",
+      "num_employees": "number",
+      "year_founded": "number",
+      "payable_date": "null",
+      "ex_dividend_date": "null",
+      "financial_status_indicator": "string",
+      "financial_status_description": "string"
+    }
+  },
+  "GET /marketdata/earnings": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "results": "array"
+    }
+  },
+  "GET /marketdata/equities/ssr/v1": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "status": "string",
+      "data": "array"
+    }
+  },
+  "GET /marketdata/halts": {
+    "status": 200,
+    "body": "empty",
+    "fields": {}
+  },
+  "GET /markets/XNYS/hours/{x}": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "date": "string",
+      "is_open": "boolean",
+      "opens_at": "string",
+      "closes_at": "string",
+      "late_option_closes_at": "string",
+      "extended_opens_at": "string",
+      "extended_closes_at": "string",
+      "all_day_opens_at": "string",
+      "all_day_closes_at": "string",
+      "previous_open_hours": "string",
+      "next_open_hours": "string",
+      "index_option_0dte_closes_at": "string",
+      "index_option_non_0dte_closes_at": "string",
+      "index_options_extended_hours": "object",
+      "equity_options_extended_hours": "object",
+      "fx_opens_at": "string",
+      "fx_closes_at": "string",
+      "fx_is_open": "boolean",
+      "fx_is_open_holiday_inclusive": "boolean",
+      "fx_is_open_weekend_inclusive": "boolean",
+      "fx_next_open_hours": "string",
+      "is_twenty_four_seven_open": "boolean",
+      "twenty_four_seven_opens_at": "string",
+      "twenty_four_seven_closes_at": "string",
+      "previous_twenty_four_seven_market_hours": "string",
+      "next_twenty_four_seven_market_hours": "string"
+    }
+  },
+  "GET /books/v1/futures_account_eligibility/{x}": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "status": "string"
+    }
+  },
+  "GET /futures/{x}/futures_buying_power": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "buying_power": "string",
+      "futures_buying_power": "string",
+      "futures_equity": "string",
+      "futures_margin_requirement": "string",
+      "swaps_buying_power": "string",
+      "swaps_trade_balance": "string",
+      "swaps_margin_requirement": "string",
+      "swaps_market_value": "string",
+      "manually_transferable_to_predict": "null",
+      "manually_transferable_from_predict": "null",
+      "manually_transferable_to_cftc_30_7": "null",
+      "manually_transferable_from_cftc_30_7": "null",
+      "perps_trade_balance": "null",
+      "perps_acd_buying_power": "null"
+    }
+  },
+  "GET /mktdata/v1/futures/contracts": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "results": "array"
+    }
+  },
+  "GET /mktdata/v1/futures/products": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "results": "array"
+    }
+  },
+  "GET /mktdata/v1/futures/margin_requirement": {
+    "status": 200,
+    "body": "unrecorded",
+    "fields": null
+  },
+  "GET /mktdata/v1/futures/trading_sessions/{x}/{x}": {
+    "status": 200,
+    "body": "unrecorded",
+    "fields": null
+  },
+  "GET /ws/account/futures": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "hasFuturesPosition": "boolean",
+      "hasEventContractPosition": "boolean"
+    }
+  },
+  "GET /orders/order_checks/presubmit_data": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "day_trade": "object",
+      "slippage_risk": "object",
+      "should_trigger_suitability_check": "boolean",
+      "threshold_servars": "object",
+      "withhold_percentage_for_immediate_share_based_market_buy": "string",
+      "sessions_kill_switch_servars": "object",
+      "should_check_limit_price_outside_priceband": "boolean",
+      "short_selling_killswitch_servar": "boolean",
+      "equity_oco_killswitch": "boolean"
+    }
+  },
+  "GET /orders/calculate_expiration": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "gtc_expire_datetime": "string"
+    }
+  },
+  "GET /orderbus/ws/orders/recent": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "results": "array",
+      "failedAssetTypes": "array"
+    }
+  },
+  "GET /sms/margin/{x}/intraday_buying_power_state": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "accountNumber": "string",
+      "intradayBuyingPowerState": "object"
+    }
+  },
+  "GET /sms/margin/{x}/buying_power_impact": {
+    "status": 200,
+    "body": "object",
+    "fields": {}
+  },
+  "GET /margin/{x}/eligibility": {
+    "status": 200,
+    "body": "object",
+    "fields": {
+      "account_number": "string",
+      "items": "array",
+      "margin_upgrade_blocked": "null",
+      "skip_min_2k_equity_check": "boolean",
+      "failed_eligibility_check": "null"
+    }
+  },
+  "GET /margin/{x}/upgrade_restrictions": {
+    "status": 400,
+    "body": "object",
+    "fields": {
+      "detail": "string"
+    }
+  }
+}

@@ -53,6 +53,8 @@ import { isS2sPath, resolve, resolveUpstreamBase, UPSTREAMS } from './routes.js'
 import { withEdgeSpan } from './tracing.js';
 import { userCopy } from './user-copy.js';
 import { registerWidgetRampRoute } from './widget-ramp.js';
+import { registerRedesignRoutes } from './redesign/route.js';
+import { REDESIGN_ROUTES } from './redesign/routes.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 // §9 — register the TracerProvider before the first span is created.
@@ -378,6 +380,9 @@ registerAdapterStatusRoute(app, {
 });
 
 registerWidgetRampRoute(app);
+// The redesign's stored routes (`/api/redesign/*`), each answered from the owning service's real read through this door
+// (`src/redesign/route.ts`; intafaced#14385 and its siblings).
+registerRedesignRoutes(app, REDESIGN_ROUTES);
 
 /**
  * The proxy.

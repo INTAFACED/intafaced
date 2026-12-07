@@ -1192,6 +1192,9 @@ importers:
       '@intafaced/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@intafaced/ledger-client':
+        specifier: workspace:*
+        version: link:../../packages/ledger-client
       '@intafaced/quant-honesty':
         specifier: workspace:*
         version: link:../../packages/quant-honesty

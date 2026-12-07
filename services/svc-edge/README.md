@@ -10,14 +10,15 @@ This service is the join between those two halves. It is the only place in the s
 
 ## API contract
 
-| Route            | Purpose                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------- |
-| `GET /health`    | liveness                                                                                          |
-| `GET /ready`     | readiness + the route table, so an operator can see what will be forwarded without reading source |
-| `GET /metrics`   | Prometheus scrape surface (§14.5)                                                                 |
-| `ALL /api/*`     | the proxy                                                                                         |
-| `OPTIONS /api/*` | CORS preflight — answered here and **never forwarded upstream**                                   |
-| `/admin/*`       | operator control plane (§14.6) — **not** a CORS surface; bearer + MFA scopes                      |
+| Route                         | Purpose                                                                                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                 | liveness                                                                                                                                          |
+| `GET /ready`                  | readiness + the route table, so an operator can see what will be forwarded without reading source                                                 |
+| `GET /metrics`                | Prometheus scrape surface (§14.5)                                                                                                                 |
+| `ALL /api/*`                  | the proxy                                                                                                                                         |
+| `OPTIONS /api/*`              | CORS preflight — answered here and **never forwarded upstream**                                                                                   |
+| `GET`/`PATCH /api/redesign/*` | the redesign front end's stored routes, answered here from the owning service's real read through this same door, as the caller (`src/redesign/`) |
+| `/admin/*`                    | operator control plane (§14.6) — **not** a CORS surface; bearer + MFA scopes                                                                      |
 
 ### The route table
 

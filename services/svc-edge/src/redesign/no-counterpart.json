@@ -1,0 +1,88 @@
+{
+  "GET /instruments/{x}/shorting": {
+    "fee": "our venue lends no shares; a short is a perpetual position, so there is no borrow fee",
+    "fee_timestamp": "no borrow fee, so no time it was set",
+    "inventory_range": "no share-lending inventory on our venue",
+    "inventory_timestamp": "no share-lending inventory on our venue",
+    "daily_fee": "no borrow fee on our venue",
+    "created_at": "no shorting record exists to have been created",
+    "updated_at": "no shorting record exists to have been updated"
+  },
+  "GET /marketdata/token/v1": {
+    "status": "our live market data (svc-ws /stream) is public and takes no token, so no token request is made",
+    "data": "no market-data token exists; /api/v1/stream/token mints one only for an API key's private stream, by POST"
+  },
+  "GET /marketdata/fundamentals/{x}": {
+    "overnight_volume": "our venue has no overnight session; it trades one continuous day",
+    "bounds": "our venue has one continuous session, no regular or extended bounds",
+    "pb_ratio": "a coin has no book value",
+    "pe_ratio": "a coin has no earnings",
+    "ceo": "a coin has no company or CEO",
+    "headquarters_city": "a coin has no company headquarters",
+    "headquarters_state": "a coin has no company headquarters",
+    "sector": "a coin has no company sector; no sector read exists",
+    "industry": "a coin has no company industry; no industry read exists",
+    "num_employees": "a coin has no employees",
+    "year_founded": "no founding-year read exists for a coin",
+    "financial_status_indicator": "a stock-listing financial status (deficient, bankrupt) has no counterpart for a coin",
+    "financial_status_description": "a stock-listing financial status has no counterpart for a coin",
+    "market_cap": "null only when the coin-data source does not cover the coin or publishes none (trade.facts.coin unknown)",
+    "float": "null only when the coin-data source does not cover the coin or publishes no circulating supply",
+    "shares_outstanding": "null only when the coin-data source does not cover the coin or publishes no total supply",
+    "description": "null only when the coin-data source does not cover the coin or has no description",
+    "open": "null only when the venue has no daily candle for the market yet",
+    "high": "null only when the venue has no daily candle for the market yet",
+    "low": "null only when the venue has no daily candle for the market yet",
+    "volume": "null only when the venue has no daily candle for the market yet",
+    "market_date": "null only when the venue has no daily candle for the market yet",
+    "average_volume_2_weeks": "null only when the venue has no daily candle for the market yet",
+    "average_volume": "null only when the venue has no daily candle for the market yet",
+    "average_volume_30_days": "null only when the venue has no daily candle for the market yet",
+    "high_52_weeks": "null only when the venue has no daily candle for the market yet",
+    "high_52_weeks_date": "null only when the venue has no daily candle for the market yet",
+    "low_52_weeks": "null only when the venue has no daily candle for the market yet",
+    "low_52_weeks_date": "null only when the venue has no daily candle for the market yet"
+  },
+  "GET /marketdata/earnings": {
+    "results": "null only for a stock perpetual: its company reports earnings but we have no earnings read; a coin answers []"
+  },
+  "GET /markets/XNYS/hours/{x}": {
+    "opens_at": "our venue trades around the clock; a stock exchange's regular session has no counterpart",
+    "closes_at": "our venue trades around the clock; a stock exchange's regular session has no counterpart",
+    "late_option_closes_at": "no late option session on our venue",
+    "extended_opens_at": "no extended-hours session on our venue",
+    "extended_closes_at": "no extended-hours session on our venue",
+    "all_day_opens_at": "no all-day (24/5) session distinct from our around-the-clock trading",
+    "all_day_closes_at": "no all-day (24/5) session distinct from our around-the-clock trading",
+    "index_option_0dte_closes_at": "no index options on our venue",
+    "index_option_non_0dte_closes_at": "no index options on our venue",
+    "index_options_extended_hours": "no index options on our venue",
+    "equity_options_extended_hours": "no equity options session on our venue",
+    "fx_opens_at": "no FX session on our venue",
+    "fx_closes_at": "no FX session on our venue",
+    "fx_is_open": "no FX session on our venue",
+    "fx_is_open_holiday_inclusive": "no FX session on our venue",
+    "fx_is_open_weekend_inclusive": "no FX session on our venue",
+    "fx_next_open_hours": "no FX session on our venue"
+  },
+  "GET /futures/{x}/futures_buying_power": {
+    "buying_power": "null while the owner's TRADE_COLLATERAL_HAIRCUT_BPS is blank (margin-summary names it in missing)",
+    "futures_buying_power": "same as buying_power",
+    "swaps_buying_power": "same as buying_power",
+    "futures_equity": "null when a position's collateral or mark is missing, or positions span several margin assets",
+    "futures_margin_requirement": "null when a position's initial margin is missing, or assets are mixed",
+    "swaps_margin_requirement": "same as futures_margin_requirement",
+    "swaps_trade_balance": "null when the ledger's free balance was not read, or assets are mixed",
+    "swaps_market_value": "null when equity or used margin is null"
+  },
+  "GET /ws/account/futures": {
+    "hasEventContractPosition": "null only once an outcome market is listed: no outcome-holdings read exists yet"
+  },
+  "GET /orders/order_checks/presubmit_data": {
+    "withhold_percentage_for_immediate_share_based_market_buy": "The owner's market price protection (TRADE_MARKET_SLIPPAGE_CAP_BPS) is blank, or the venue door is off: a blank owner value stays blank",
+    "equity_oco_killswitch": "Our venue lists no equities, so there is no equity OCO switch"
+  },
+  "GET /orders/calculate_expiration": {
+    "gtc_expire_datetime": "Our venue's orders do not expire: a GTC order rests until filled or cancelled, so there is no expiry date"
+  }
+}

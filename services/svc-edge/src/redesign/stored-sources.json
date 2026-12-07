@@ -1,0 +1,200 @@
+[
+  {
+    "route": "GET /panel/ws/widget/settings",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_panel_ws_widget_settings_dbd65a8c34.json",
+    "backendTool": "get_panel_ws_widget_settings"
+  },
+  {
+    "route": "PATCH /panel/ws/widget/settings",
+    "standIn": "preview/standin/fixtures/app/api.example.test/patch_panel_ws_widget_settings_b21696eaa3.json",
+    "backendTool": "patch_panel_ws_widget_settings"
+  },
+  {
+    "route": "GET /panel/ws/widget/type/WIDGET_TYPE_CHART/settings",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_panel_ws_widget_type_WIDGET_TYPE_CHART_settings_485bc2478b.json",
+    "backendTool": "get_panel_ws_widget_type_widget_type_chart_settings"
+  },
+  {
+    "route": "GET /panel/ws/widget/type/WIDGET_TYPE_LADDER/settings",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_panel_ws_widget_type_WIDGET_TYPE_LADDER_settings_4d3d83ceea.json",
+    "backendTool": "get_panel_ws_widget_type_widget_type_ladder_settings"
+  },
+  {
+    "route": "GET /panel/ws/widgets/charts/drawings",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_panel_ws_widgets_charts_drawings_95f1a49f24.json",
+    "backendTool": "get_panel_ws_widgets_charts_drawings"
+  },
+  {
+    "route": "GET /panel/ws/widgets/charts/comparisons",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_panel_ws_widgets_charts_comparisons_07aa0b9d2a.json",
+    "backendTool": "get_panel_ws_widgets_charts_comparisons"
+  },
+  {
+    "route": "GET /options/positions",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_options_positions_d9351f6bdd.json",
+    "backendTool": "get_options_positions"
+  },
+  {
+    "route": "GET /options/aggregate_positions",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_options_aggregate_positions_0392bc8b56.json"
+  },
+  {
+    "route": "GET /options/aggregate_positions/strategy",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_options_aggregate_positions_strategy_c95366e2e8.json"
+  },
+  {
+    "route": "GET /options/orders",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_options_orders_6c783a8be1.json",
+    "backendTool": "get_options_orders"
+  },
+  {
+    "route": "GET /options/option_settings/{x}",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_options_option_settings_account_7f960d6f96.json",
+    "backendTool": "get_options_option_settings_acct0001"
+  },
+  {
+    "route": "GET /accounts/{x}/options_buying_power",
+    "standIn": "preview/standin/fixtures/app/notify.example.test/get_accounts_account_options_buying_power_e2c5742731.json"
+  },
+  {
+    "route": "GET /options/chains",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_options_chains_4b86b1cb19.json",
+    "backendTool": "get_options_chains"
+  },
+  {
+    "route": "GET /options/instruments",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_options_instruments_27ec683882.json",
+    "backendTool": "get_options_instruments"
+  },
+  {
+    "route": "GET /marketdata/options",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_marketdata_options_a46a1dfff2.json",
+    "backendTool": "get_marketdata_options"
+  },
+  {
+    "route": "GET /marketdata/options/chains/stats/v1/{x}",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_marketdata_options_chains_stats_v1_uuid_91f6339e75.json",
+    "backendTool": "get_marketdata_options_chains_stats_by_uuid"
+  },
+  {
+    "route": "GET /options-product/simulated-returns/interest-rate-intervals",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_options-product_simulated-returns_interest-rate-intervals_5b9a245f10.json",
+    "backendTool": "get_options_product_simulated_returns_interest_rate_interval"
+  },
+  {
+    "route": "GET /options/should_show_options_upgrade_on_sdp",
+    "standIn": "preview/standin/fixtures/app/notify.example.test/get_options_should_show_options_upgrade_on_sdp_67f5f94c92.json"
+  },
+  {
+    "route": "GET /instruments",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_instruments_17dc9f1342.json",
+    "backendTool": "get_instruments"
+  },
+  {
+    "route": "GET /instruments/{x}/shorting",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_instruments_uuid_shorting_8e04a557fa.json",
+    "backendTool": "get_instruments_shorting_by_uuid"
+  },
+  {
+    "route": "GET /instruments/{x}/v2/warnings",
+    "standIn": "preview/standin/fixtures/app/notify.example.test/get_instruments_uuid_v2_warnings_dae277728d.json"
+  },
+  {
+    "route": "GET /marketdata/quotes",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_marketdata_quotes_c0dfb9994e.json",
+    "backendTool": "get_marketdata_quotes"
+  },
+  {
+    "route": "GET /marketdata/token/v1",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_marketdata_token_v1_d10ac122a5.json",
+    "backendTool": "get_marketdata_token"
+  },
+  {
+    "route": "GET /marketdata/fundamentals/{x}",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_marketdata_fundamentals_uuid_0b8749bc79.json",
+    "backendTool": "get_marketdata_fundamentals_by_uuid"
+  },
+  {
+    "route": "GET /marketdata/earnings",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_marketdata_earnings_485c796fc2.json",
+    "backendTool": "get_marketdata_earnings"
+  },
+  {
+    "route": "GET /marketdata/equities/ssr/v1",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_marketdata_equities_ssr_v1_385b84aadb.json",
+    "backendTool": "get_marketdata_equities_ssr"
+  },
+  {
+    "route": "GET /marketdata/halts",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_marketdata_halts_204a803879.json"
+  },
+  {
+    "route": "GET /markets/XNYS/hours/{x}",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_markets_XNYS_hours_2026-11-27_74d18cab03.json",
+    "backendTool": "get_markets_xnys_hours_by_date"
+  },
+  {
+    "route": "GET /books/v1/futures_account_eligibility/{x}",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_books_v1_futures_account_eligibility_id_8acbdd7454.json",
+    "backendTool": "get_books_futures_account_eligibility_by_id"
+  },
+  {
+    "route": "GET /futures/{x}/futures_buying_power",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_futures_id_futures_buying_power_07d8714eae.json",
+    "backendTool": "get_futures_futures_buying_power_by_id"
+  },
+  {
+    "route": "GET /mktdata/v1/futures/contracts",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_mktdata_v1_futures_contracts_87b9917b8d.json",
+    "backendTool": "get_mktdata_futures_contracts"
+  },
+  {
+    "route": "GET /mktdata/v1/futures/products",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_mktdata_v1_futures_products_63ac2ffc0e.json",
+    "backendTool": "get_mktdata_futures_products"
+  },
+  {
+    "route": "GET /mktdata/v1/futures/margin_requirement",
+    "backendTool": "get_mktdata_futures_margin_requirement"
+  },
+  {
+    "route": "GET /mktdata/v1/futures/trading_sessions/{x}/{x}",
+    "backendTool": "get_mktdata_futures_trading_sessions_by_uuid_date"
+  },
+  {
+    "route": "GET /ws/account/futures",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_ui_account_futures_327a66f3ff.json",
+    "backendTool": "get_ws_account_futures"
+  },
+  {
+    "route": "GET /orders/order_checks/presubmit_data",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_orders_order_checks_presubmit_data_24c84181f2.json",
+    "backendTool": "get_orders_order_checks_presubmit_data"
+  },
+  {
+    "route": "GET /orders/calculate_expiration",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_orders_calculate_expiration_f6baa3a1fc.json"
+  },
+  {
+    "route": "GET /orderbus/ws/orders/recent",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_orderbus_ui_orders_recent_56c1ee7476.json",
+    "backendTool": "get_orderbus_ws_orders_recent"
+  },
+  {
+    "route": "GET /sms/margin/{x}/intraday_buying_power_state",
+    "standIn": "preview/standin/fixtures/app/notify.example.test/get_sms_margin_id_intraday_buying_power_state_5186671e92.json"
+  },
+  {
+    "route": "GET /sms/margin/{x}/buying_power_impact",
+    "standIn": "preview/standin/fixtures/app/notify.example.test/get_sms_margin_id_buying_power_impact_1038149764.json"
+  },
+  {
+    "route": "GET /margin/{x}/eligibility",
+    "standIn": "preview/standin/fixtures/app/notify.example.test/get_margin_id_eligibility_d854e9d656.json"
+  },
+  {
+    "route": "GET /margin/{x}/upgrade_restrictions",
+    "standIn": "preview/standin/fixtures/app/api.example.test/get_margin_id_upgrade_restrictions_ad902db395.json",
+    "backendTool": "get_margin_upgrade_restrictions_by_id"
+  }
+]
