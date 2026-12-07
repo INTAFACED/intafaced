@@ -151,7 +151,7 @@ test.describe('the desk moves as the redesign does', () => {
   test('a toggle’s knob slides over 200ms on the medium curve', async ({ browser }) => {
     const page = await deskPage(browser, 'no-preference');
     expect(await read(page, 'switch', '::after')).toMatchObject({ duration: '0.2s, 0.2s', curve: `${MEDIUM}, ${MEDIUM}` });
-    // The desk's knob moves its transform alone, as the redesign's does (#14507): never its inset or its colour.
+    // The desk's knob moves its transform alone, as the redesign's does: not its inset, not its colour.
     const knob = page.getByTestId('desk-knob');
     const motion = () =>
       knob.evaluate((el) => {
