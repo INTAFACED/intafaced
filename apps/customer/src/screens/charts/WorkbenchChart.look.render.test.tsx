@@ -218,7 +218,7 @@ describe('the full chart draws the account’s chart look', () => {
       setCrosshair.mockClear();
       for (const move of crosshairMoves) move(over(1));
       expect(setCrosshair, 'over the volume or an indicator pane it stays free').not.toHaveBeenCalled();
-      await draw(DEFAULT_CHART_LOOK);
+      await draw(look({ snap: false }));
       for (const move of crosshairMoves) move(over(0));
       expect(setCrosshair).not.toHaveBeenCalled();
     },
