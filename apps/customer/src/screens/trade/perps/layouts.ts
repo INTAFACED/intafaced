@@ -53,6 +53,7 @@ export const PERP_PANEL_TYPES = [
   'closed-trades',
   'option-chain',
   'option-payoff',
+  'social',
 ] as const;
 export type PerpPanelType = (typeof PERP_PANEL_TYPES)[number];
 /**
@@ -66,6 +67,7 @@ export const SPOT_PANEL_TYPES = [
   'orders',
   'watchlist',
   'account',
+  'social',
 ] as const satisfies readonly PerpPanelType[];
 /** The spot desk's presets: it opens on Trade (one chart) and offers Chart focus; no Options, Two charts, Scanner or P&L. */
 export const DESK_SPOT_PRESET_IDS = ['trade', 'chart-focus'] as const satisfies readonly DeskPerpPresetId[];
@@ -297,6 +299,7 @@ const TAB_OF = {
   asset: 'markets',
   'option-chain': 'options',
   'option-payoff': 'options',
+  social: 'markets',
 } as const satisfies Record<PerpPanelType, PhoneTab>;
 const tabOfType = (type: string): PhoneTab => (TAB_OF as Partial<Record<string, PhoneTab>>)[type] ?? 'positions';
 

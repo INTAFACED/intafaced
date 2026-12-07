@@ -245,7 +245,9 @@ describe('the settings dialog', () => {
     expect(dialog.querySelector('h2')!.textContent).toBe('Settings');
     const nav = dialog.querySelector('nav')!;
     expect(nav.getAttribute('aria-label')).toBe('Settings pages');
-    expect(nav.textContent).toBe('AppDisplayOrdersDaily loss limitChartDisplayPriceDataTradingAll settingsReset settings');
+    expect(nav.textContent).toBe(
+      'AppDisplayOrdersDaily loss limitChartDisplayPriceDataTradingSocialPrivacyAccountAll settingsReset settings',
+    );
     expect(testId('perps-settings-tab-display')!.getAttribute('aria-current')).toBe('page');
     expect(testId('perps-settings-display')).not.toBeNull();
     act(() => testId('perps-settings-tab-orders')!.click());
@@ -357,11 +359,11 @@ describe('the settings dialog’s Chart pages', () => {
 
   afterEach(() => localStorage.clear());
 
-  it('lists App and Chart, the chart’s four pages under it, then Reset settings', () => {
+  it('lists App and Chart, the chart’s four pages under it, Social’s two, then Reset settings', () => {
     draw();
     openSettings();
     const nav = q('nav')!;
-    expect([...nav.querySelectorAll('.lo-nav-head')].map((h) => h.textContent)).toEqual(['App', 'Chart', 'All settings']);
+    expect([...nav.querySelectorAll('.lo-nav-head')].map((h) => h.textContent)).toEqual(['App', 'Chart', 'Social', 'All settings']);
     expect([...nav.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       'Display',
       'Orders',
@@ -370,6 +372,8 @@ describe('the settings dialog’s Chart pages', () => {
       'Price',
       'Data',
       'Trading',
+      'Privacy',
+      'Account',
       'Reset settings',
     ]);
   });

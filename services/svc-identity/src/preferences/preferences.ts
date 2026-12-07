@@ -45,6 +45,7 @@ import {
 import { CHART_TEMPLATES_NAMESPACE, parseChartTemplates, type ChartTemplatesValue } from './chart-templates.js';
 import { DESK_SETTINGS_NAMESPACE, parseDeskSettings, type DeskSettingsValue } from './desk-settings.js';
 import { FAVORITES_NAMESPACE, parseFavorites, type FavoritesValue } from './favorites.js';
+import { SOCIAL_SETTINGS_NAMESPACE, parseSocialSettings, type SocialSettingsValue } from './social-settings.js';
 import {
   PREFERENCES_CLIENT_ID_UNSET,
   PREFERENCES_IDEMPOTENCY_CONFLICT,
@@ -74,7 +75,8 @@ export type PreferenceNamespace =
   | typeof DESK_LAYOUTS_NAMESPACE
   | typeof CHART_TEMPLATES_NAMESPACE
   | typeof DESK_SETTINGS_NAMESPACE
-  | typeof FAVORITES_NAMESPACE;
+  | typeof FAVORITES_NAMESPACE
+  | typeof SOCIAL_SETTINGS_NAMESPACE;
 export type PreferenceValue =
   | TradeViewsValue
   | AccountDisplayValue
@@ -125,7 +127,8 @@ export type PreferenceView =
   | { readonly namespace: typeof DESK_LAYOUTS_NAMESPACE; readonly version: number; readonly value: DeskLayoutsValue | null }
   | { readonly namespace: typeof CHART_TEMPLATES_NAMESPACE; readonly version: number; readonly value: ChartTemplatesValue | null }
   | { readonly namespace: typeof DESK_SETTINGS_NAMESPACE; readonly version: number; readonly value: DeskSettingsValue | null }
-  | { readonly namespace: typeof FAVORITES_NAMESPACE; readonly version: number; readonly value: FavoritesValue | null };
+  | { readonly namespace: typeof FAVORITES_NAMESPACE; readonly version: number; readonly value: FavoritesValue | null }
+  | { readonly namespace: typeof SOCIAL_SETTINGS_NAMESPACE; readonly version: number; readonly value: SocialSettingsValue | null };
 
 type StoredResult = {
   outcome: 'stored' | 'conflict';
@@ -180,6 +183,7 @@ const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
   [CHART_TEMPLATES_NAMESPACE]: { shape: (value) => parseChartTemplates(value) },
   [DESK_SETTINGS_NAMESPACE]: { shape: (value) => parseDeskSettings(value) },
   [FAVORITES_NAMESPACE]: { shape: (value) => parseFavorites(value) },
+  [SOCIAL_SETTINGS_NAMESPACE]: { shape: (value) => parseSocialSettings(value) },
 };
 
 /** Every namespace the door stores. The database's `user_preferences_namespace_check` must allow exactly these. */
