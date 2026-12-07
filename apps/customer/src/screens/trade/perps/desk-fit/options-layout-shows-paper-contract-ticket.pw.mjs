@@ -54,6 +54,9 @@ for (const { width, height } of [
     await expect(ticket.getByLabel('Size in contracts')).toHaveValue('1');
     await expect(ticket.getByLabel('Limit price')).toHaveValue('1890');
     await expect(ticket.getByTestId('perps-option-quote')).toHaveText('Mark 1,860 TEST · Ask 1,890 TEST');
+    // It says plainly that options are paper and no live option order is offered.
+    await expect(ticket.getByTestId('perps-option-paper-only')).toHaveText('Options here are paper: no live option order is offered.');
+    await expect(ticket.getByTestId('perps-option-paper-only')).toBeInViewport();
     await ticket.getByRole('button', { name: 'Close the option ticket' }).click();
     await expect(ticket).toBeHidden();
     // Enter on the row, as on a key, opens it too.

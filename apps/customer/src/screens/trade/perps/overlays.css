@@ -159,7 +159,7 @@
   display: block;
   width: fit-content;
   min-width: 6.8571rem;
-  height: 1.7143rem;
+  height: 1.8571rem;
   white-space: nowrap;
   margin: 0;
   padding-block: 0;
@@ -175,6 +175,11 @@
 }
 :where(.pd) .lo-nav-btn.is-active {
   background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
+  color: var(--lo-text);
+}
+/* A page's name reacts as the redesign's (S05): under the pointer and while pressed its words brighten, no layer. */
+.pd .rd .lo-settings-nav .lo-nav-btn.lo-nav-btn:not(:disabled):is(:hover, :active) {
+  background-image: none;
   color: var(--lo-text);
 }
 :where(.pd) .lo-settings-content {
@@ -232,7 +237,7 @@
   margin-block: 1.7143rem;
 }
 :where(.pd) .lo-reset {
-  height: 2.2857rem;
+  height: 2.1429rem;
   padding: 0 0.8571rem;
   border: 1px solid color-mix(in srgb, var(--lit-line-strong) 66%, var(--lit-line));
   border-radius: 0.2857rem;
@@ -240,7 +245,7 @@
   color: var(--lo-text);
   font: inherit;
   font-size: 0.9286rem;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 :where(.pd) .lo-reset-row {
@@ -832,10 +837,20 @@
   inline-size: 1.1429rem;
   block-size: 1.1429rem;
 }
-.pd input.lo-check {
-  inline-size: 1.2857rem;
-  block-size: 1.2857rem;
+.pd input.lo-check,
+.pd .rd input.lo-check.lo-check {
+  inline-size: 1.1429rem;
+  block-size: 1.1429rem;
   transition: none;
+}
+/* A tick box reacts as the redesign's (S05): under the pointer and while pressed its edge brightens, its fill stays. */
+.pd .rd input.lo-check.lo-check:not(:disabled):is(:hover, :active) {
+  background-image: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-text-1) 26%, var(--lit-line-strong));
+}
+.pd .rd input.lo-check.lo-check:is(:checked, :indeterminate):not(:disabled):is(:hover, :active) {
+  background-color: var(--lit-text-1);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-page) 40%, var(--lit-text-1));
 }
 .pd :is(.lo-check, .lo-radio)::before {
   content: none;
@@ -914,7 +929,8 @@
   font-size: 0.9286rem;
 }
 .pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-item {
-  min-block-size: 2.5714rem;
+  min-block-size: 2.2857rem;
+  padding-inline: 0.5714rem;
 }
 .pd .lt-menu:has([data-testid='perps-menu-settings']) :is(.lt-menu-icon, .lo-ico) {
   color: var(--lit-text-1);
@@ -1052,7 +1068,7 @@
   position: relative;
   block-size: 1.7143rem;
   padding-block: 0;
-  padding-inline: 1.2143rem 0.5714rem;
+  padding-inline: 1.1429rem 0.2857rem;
   border: 0;
   background: none;
   color: var(--lo-muted);
@@ -1136,6 +1152,11 @@
 .pd [data-testid='perps-settings-display'] .lo-switch-row > .lo-row-label {
   flex: none;
 }
+/* Display's switches (Accessible colours, Privacy mode, Single keys) name their setting in regular words, as the
+   redesign's app display page does (S05). */
+.pd .lo-settings-content [data-testid='perps-settings-display'] .lo-switch-row > .lo-row-label {
+  font-weight: 400;
+}
 /* A switch's words in the settings head what it turns, as the sections' headings do; tick boxes under a heading sit at its edge. */
 .pd .lo-settings-content .lo-switch-row > .lo-row-label {
   color: var(--lo-text);
@@ -1172,6 +1193,10 @@
   border-radius: 0.2857rem;
   font-size: 0.9286rem;
   transition: none;
+}
+/* Pressed, a list draws the edge it keeps while open (the redesign's S05 Theme list). */
+.pd .lo-select-wrap .lt-select-button:not(:disabled):active {
+  border-color: var(--lit-line-strong);
 }
 /* The redesign's 8 on either side (issue 13828): the words stop short of the chevron drawn at the list's end. */
 .pd .lo-select-wrap .lt-select-button > span:first-child {

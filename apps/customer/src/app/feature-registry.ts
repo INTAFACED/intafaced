@@ -524,6 +524,7 @@ export const features: readonly Feature[] = [
     label: 'Academy, Agents extras, Launch, Market, Prediction, Token, Blueprint, Campaigns',
     paths: [
       '/academy',
+      '/learn',
       '/academy/learning',
       '/academy/certificates',
       '/academy/rooms',
