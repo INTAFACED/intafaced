@@ -3523,6 +3523,58 @@ describe('shared reads across testers: one IP, 1,200 weight a minute (#11028)', 
   });
 });
 
+// Our builder address accrues builder fees only in the mode the venue requires (J-ops-console-28): the console reads the
+// builder's own mode from the venue, fresh, beside that requirement.
+describe("our builder address's account mode (J-ops-console-28)", () => {
+  const BUILDER = '0x00000000000000000000000000000000000000Bd';
+  const withBuilder = (abstraction: unknown) => {
+    const fake = fakeVenue();
+    const asked: unknown[] = [];
+    fake.info.userAbstraction = (b) => {
+      asked.push(b.user);
+      return abstraction;
+    };
+    return { fake, asked };
+  };
+
+  it("reads the builder's own mode as the venue reports it, beside the standard mode the venue requires for builder fees", async () => {
+    for (const abstraction of ['default', 'disabled']) {
+      const { fake, asked } = withBuilder(abstraction);
+      const read = await venueWith(fake).builderAccountMode(BUILDER);
+      expect(read.value).toEqual({
+        builder: BUILDER.toLowerCase(),
+        mode: { known: true, value: 'standard' },
+        required: { known: true, value: 'standard' },
+      });
+      expect(asked).toEqual([BUILDER.toLowerCase()]);
+    }
+    const { fake } = withBuilder('unifiedAccount');
+    expect((await venueWith(fake).builderAccountMode(BUILDER)).value.mode).toEqual({ known: true, value: 'unified' });
+  });
+
+  it('a mode word it does not know is not known, never standard; a venue that cannot answer refuses (the console reads unknown)', async () => {
+    const { fake } = withBuilder('somethingNew');
+    expect((await venueWith(fake).builderAccountMode(BUILDER)).value.mode).toEqual({ known: false });
+    const down = fakeVenue();
+    await expect(venueWith(down).builderAccountMode(BUILDER)).rejects.toBeInstanceOf(VenueRefusalError);
+    await expect(venueWith(fakeVenue()).builderAccountMode('not-an-address')).rejects.toMatchObject({
+      refusal: { code: 'venue_rejected' },
+    });
+  });
+
+  it('reads the venue again each time: the builder moves its mode by its own switch, which this adapter never signs', async () => {
+    const { fake, asked } = withBuilder('default');
+    const venue = venueWith(fake);
+    expect((await venue.builderAccountMode(BUILDER)).value.mode).toEqual({ known: true, value: 'standard' });
+    fake.info.userAbstraction = (b) => {
+      asked.push(b.user);
+      return 'unifiedAccount';
+    };
+    expect((await venue.builderAccountMode(BUILDER)).value.mode).toEqual({ known: true, value: 'unified' });
+    expect(asked).toHaveLength(2);
+  });
+});
+
 // A fresh tester's grant lands in perps (the venue's default mode keeps spot apart), so a spot buy needs a
 // move from perps to spot. The adapter reads the account's mode and signs that move (J-derivatives-29 #1 #2).
 describe('the account mode and a move between spot and perps (J-derivatives-29)', () => {
