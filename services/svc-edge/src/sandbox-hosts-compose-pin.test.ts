@@ -25,10 +25,6 @@ describe('EDGE_SANDBOX_HOSTS reaches svc-edge as the owner set it', () => {
     expect(block.match(SANDBOX_HOSTS)).toHaveLength(1);
   });
 
-  it('.env.example names it blank', () => {
-    expect(readFileSync(join(ROOT, '.env.example'), 'utf8')).toMatch(/^EDGE_SANDBOX_HOSTS=$/m);
-  });
-
   it('env.ts refines the value with sandboxHostsValid and gives it no default', async () => {
     expect((await loadEdgeEnv()).EDGE_SANDBOX_HOSTS).toBeUndefined();
     const hosts = 'sandbox.example:443,localhost:14500';

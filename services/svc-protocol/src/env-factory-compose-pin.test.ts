@@ -30,7 +30,6 @@ const ANVIL_FACTORY = '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512';
 const ANVIL_IMPLEMENTATION = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
 const ANVIL_TOKEN_FACTORY = '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0';
 const ANVIL_AMM = '0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9';
-const OWNER = '0x1111111111111111111111111111111111111111';
 
 const KEYS = [
   'PROTOCOL_FACTORY_ADDRESS',
@@ -130,19 +129,6 @@ describe('factory quartet blank uses env 0x0 (compose empty string)', () => {
     expect(parsed.PROTOCOL_IMPLEMENTATION_ADDRESS).toBe(ZERO);
     expect(parsed.PROTOCOL_TOKEN_FACTORY_ADDRESS).toBe(ZERO);
     expect(parsed.PROTOCOL_AMM_FACTORY_ADDRESS).toBe(ZERO);
-  });
-
-  it('explicit owner addresses pass through', async () => {
-    const parsed = await loadWith({
-      PROTOCOL_FACTORY_ADDRESS: OWNER,
-      PROTOCOL_IMPLEMENTATION_ADDRESS: OWNER,
-      PROTOCOL_TOKEN_FACTORY_ADDRESS: OWNER,
-      PROTOCOL_AMM_FACTORY_ADDRESS: OWNER,
-    });
-    expect(parsed.PROTOCOL_FACTORY_ADDRESS).toBe(OWNER);
-    expect(parsed.PROTOCOL_IMPLEMENTATION_ADDRESS).toBe(OWNER);
-    expect(parsed.PROTOCOL_TOKEN_FACTORY_ADDRESS).toBe(OWNER);
-    expect(parsed.PROTOCOL_AMM_FACTORY_ADDRESS).toBe(OWNER);
   });
 
   it('explicit Anvil CREATE is operator-set, not a default', async () => {

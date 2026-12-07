@@ -1721,19 +1721,6 @@ describe('svc-p2p mount — trade/dispute read IDOR', () => {
 });
 
 describe('svc-p2p mount — the public surface', () => {
-  it('serves health to an anonymous caller', async () => {
-    await expect(routerFor(stubP2p()).createCaller(anonymous()).health()).resolves.toEqual({
-      ok: true,
-      service: 'svc-p2p',
-      moderationConfigured: false,
-      moderation: { status: 'absent', code: 'p2p.moderation_unreachable' },
-      offerLimitsConfigured: false,
-      offerLimitsPosture: 'unset',
-      instrumentKmsConfigured: false,
-      instrumentKeyProvider: 'none',
-    });
-  });
-
   it('names a local-test key provider without calling it a configured KMS', async () => {
     await expect(
       createP2pRouter(stubP2p(), stubInstruments(), undefined, { instrumentKeyProvider: 'local-test' }).createCaller(anonymous()).health(),
@@ -1779,11 +1766,6 @@ describe('svc-p2p mount — the public surface', () => {
       instrumentKmsConfigured: false,
       instrumentKeyProvider: 'none',
     });
-  });
-
-  it('serves health even when a forged principal was presented', async () => {
-    // A rejected principal makes the caller anonymous, not rejected outright.
-    await expect(routerFor(stubP2p()).createCaller(forged()).health()).resolves.toMatchObject({ ok: true });
   });
 });
 

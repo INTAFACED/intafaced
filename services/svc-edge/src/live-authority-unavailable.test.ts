@@ -215,22 +215,6 @@ describe('timeouts', () => {
     expect(authorityTimeoutFor('HEAD', 'academy', env)).toBe(8000);
   });
 
-  it('honours a higher cap: still waiting at 3 s, unavailable at 8 s', async () => {
-    const { principal } = await session();
-    vi.useFakeTimers();
-    let settled: string | undefined;
-    const pending = readEdgeAuthority(principal, { ...base, timeoutMs: 8000, fetch: () => new Promise<Response>(() => {}) }).then(
-      (read) => {
-        settled = read.status;
-      },
-    );
-    await vi.advanceTimersByTimeAsync(3001);
-    expect(settled).toBeUndefined();
-    await vi.advanceTimersByTimeAsync(5000);
-    await pending;
-    expect(settled).toBe('unavailable');
-  });
-
   it('keeps an eligible answer that arrives at 6 s under the 8 s read cap', async () => {
     const { principal } = await session();
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });

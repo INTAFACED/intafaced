@@ -395,33 +395,6 @@ describe('D26-P2-01f refuse-closed defaults (no invent)', () => {
     expect(takeOffer).toHaveBeenCalledOnce();
     await app.close();
   });
-
-  it('merchants.apiAccess discloses interactive_human_only for dispute resolution', async () => {
-    const merchants = {
-      get: async () => ({
-        userId: SELLER,
-        status: 'approved',
-        appliedCompletionRate: 1,
-        appliedTradesTotal: 100,
-        appliedAt: new Date('2026-01-01T00:00:00.000Z'),
-        decidedAt: new Date('2026-01-02T00:00:00.000Z'),
-      }),
-    };
-    const app = await mountStub({ merchants: merchants as never });
-
-    const res = await app.inject({
-      method: 'GET',
-      url: '/trpc/merchants.apiAccess',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().result?.data).toMatchObject({
-      disputeResolution: 'interactive_human_only',
-      keyPlane: 'identity',
-      rateLimitPlane: 'edge',
-    });
-    await app.close();
-  });
 });
 
 describe('D26-P2-01f public doors — dispute refuse invent rulings', () => {

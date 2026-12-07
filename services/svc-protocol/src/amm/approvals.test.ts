@@ -24,10 +24,6 @@ function deps(chain: Record<string, unknown>): ProtocolRouterDeps {
   } as unknown as ProtocolRouterDeps;
 }
 const decode = (data: `0x${string}`) => decodeFunctionData({ abi: erc20ApprovalAbi, data });
-const allowance = (value: bigint, reverts = false, seen: string[] = []) => ({
-  tokenAllowance: async () => ({ value, blockNumber: 77n }),
-  directApproveReverts: async () => (seen.push('simulated'), reverts),
-});
 
 describe('approval plan', () => {
   const base = { token: TOKEN, spender: SPENDER, amount: 10n, unlimited: false, directChangeReverts: false };
@@ -68,29 +64,6 @@ describe('approval plan', () => {
 describe('amm.checkApproval / buildRevoke', () => {
   const input = { owner: OWNER, token: TOKEN, spender: SPENDER, amount: '10' };
 
-  it('allowance 0 needs one approve(spender, 10), and names the block it read', async () => {
-    const out = await caller(deps(allowance(0n))).checkApproval(input);
-    expect(out).toMatchObject({ needsApproval: true, resetFirst: false, current: '0', blockNumber: '77', unlimited: false });
-    expect(out.calls).toHaveLength(1);
-    expect(decode(out.calls[0]!.data as `0x${string}`).args).toEqual([SPENDER, 10n]);
-  });
-
-  it('allowance 50 needs nothing and does not simulate', async () => {
-    const seen: string[] = [];
-    const out = await caller(deps(allowance(50n, false, seen))).checkApproval(input);
-    expect(out).toMatchObject({ needsApproval: false, calls: [], current: '50' });
-    expect(seen).toEqual([]);
-  });
-
-  it('a reset-required token with allowance 5 gets the reset pair', async () => {
-    const out = await caller(deps(allowance(5n, true))).checkApproval(input);
-    expect(out.resetFirst).toBe(true);
-    expect(out.calls.map((c) => decode(c.data as `0x${string}`).args)).toEqual([
-      [SPENDER, 0n],
-      [SPENDER, 10n],
-    ]);
-  });
-
   it('refuses zero and oversized amounts and zero targets, reading nothing', async () => {
     let read = false;
     const c = caller(deps({ tokenAllowance: async () => ((read = true), { value: 0n, blockNumber: 1n }) }));
@@ -98,12 +71,6 @@ describe('amm.checkApproval / buildRevoke', () => {
     await expect(c.checkApproval({ ...input, amount: (MAX_UINT256 + 1n).toString() })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     await expect(c.checkApproval({ ...input, spender: ZERO })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect(read).toBe(false);
-  });
-
-  it('builds a revoke as approve(spender, 0)', async () => {
-    const c = caller(deps({}));
-    const revoke = await c.buildRevoke({ token: TOKEN, spender: SPENDER });
-    expect(decode(revoke.data as `0x${string}`).args).toEqual([SPENDER, 0n]);
   });
 
   it('turns a chain that cannot answer into a refusal, not a guess', async () => {

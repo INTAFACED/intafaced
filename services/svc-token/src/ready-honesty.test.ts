@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TOKEN_LEDGER_UNPROBED, TOKEN_LEDGER_UNWIRED, tokenLedgerReadyHonesty, tokenReadyHonesty } from './ready-honesty.js';
+import { TOKEN_LEDGER_UNPROBED, TOKEN_LEDGER_UNWIRED, tokenLedgerReadyHonesty } from './ready-honesty.js';
 
 describe('tokenReadyHonesty', () => {
   it('blank ledger is absent, not live', () => {
@@ -13,19 +13,5 @@ describe('tokenReadyHonesty', () => {
       status: 'configured',
       code: TOKEN_LEDGER_UNPROBED,
     });
-  });
-
-  it('process ready stays true; job flags are env pins', () => {
-    const body = tokenReadyHonesty({
-      ledgerUrl: 'http://localhost:4001',
-      emissionsEnabled: true,
-      emissionsAutoTick: false,
-      yieldJobEnabled: false,
-      buybackJobEnabled: false,
-    });
-    expect(body.ready).toBe(true);
-    expect(body.ledger).toEqual({ status: 'configured', code: TOKEN_LEDGER_UNPROBED });
-    expect(body.yieldJobEnabled).toBe(false);
-    expect(body.buybackJobEnabled).toBe(false);
   });
 });

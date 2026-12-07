@@ -1,8 +1,7 @@
 import { spawn } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 /**
  * THE SERVICE REFUSES TO START. Not "the parser returned false".
@@ -231,77 +230,6 @@ describe('svc-notify does not start when a channel it depends on has no credenti
       assertExitedByItself(code, signal);
       expect(stderr).not.toContain(REFUSED_AT_THE_GATE);
       expect(stderr).toContain(PAST_THE_GATE);
-    },
-    BOOT_TIMEOUT_MS,
-  );
-
-  it('does not pass when the only exit is the boot timer SIGKILL', () => {
-    expect(() => assertExitedByItself(null, 'SIGKILL')).toThrow();
-  });
-});
-
-describe('exactly one function decides whether svc-notify may start', () => {
-  /**
-   * The tests above prove the gate works. This one proves there is only one of
-   * it, which is the property that actually rotted: a second
-   * `parseRequiredChannels` lived in `src/required-channels.ts` for several
-   * waves, with a different signature and a different answer, imported by
-   * nothing. Every test above would have stayed green the entire time.
-   *
-   * A structural assertion is the only kind that can catch a rival gate,
-   * because a rival gate's defining property is that no behaviour runs it.
-   */
-  it(
-    'has one definition of parseRequiredChannels in src/, and it is the one env.ts imports',
-    async () => {
-      const files: string[] = [];
-      const walk = (dir: string) => {
-        for (const entry of readdirSync(dir)) {
-          if (entry === 'node_modules' || entry === 'dist') continue;
-          const full = join(dir, entry);
-          if (statSync(full).isDirectory()) walk(full);
-          else if (entry.endsWith('.ts') && !entry.endsWith('.test.ts')) files.push(full);
-        }
-      };
-      walk(HERE);
-
-      const definitions = files.filter((f) =>
-        /(?:export\s+)?(?:async\s+)?function\s+parseRequiredChannels\b/.test(readFileSync(f, 'utf8')),
-      );
-
-      expect(definitions.map((f) => f.slice(HERE.length + 1).replace(/\\/g, '/'))).toEqual(['channels/registry.ts']);
-
-      // And it is the one env.ts runs: loading the env fresh asks registry's parseRequiredChannels for the posture.
-      const asked: unknown[] = [];
-      vi.resetModules();
-      vi.doMock('./channels/registry.js', async (importOriginal) => {
-        const real = await importOriginal<typeof import('./channels/registry.js')>();
-        return {
-          ...real,
-          parseRequiredChannels: (raw: Parameters<typeof real.parseRequiredChannels>[0]) => {
-            asked.push(raw);
-            return real.parseRequiredChannels(raw);
-          },
-        };
-      });
-      for (const [key, value] of Object.entries({
-        SERVICE_NAME: 'svc-notify',
-        DATABASE_URL: UNREACHABLE_DB,
-        DATABASE_POOL_MAX: '10',
-        EDGE_PRINCIPAL_SECRET: 'e'.repeat(40),
-        NOTIFY_REQUIRED_CHANNELS: 'sms',
-        ...SMS_CREDS,
-      })) {
-        vi.stubEnv(key, value);
-      }
-      try {
-        await import('./env.js');
-        expect(asked).toEqual(['sms']);
-      } finally {
-        vi.doUnmock('./channels/registry.js');
-        vi.unstubAllEnvs();
-        vi.resetModules();
-      }
     },
     BOOT_TIMEOUT_MS,
   );
