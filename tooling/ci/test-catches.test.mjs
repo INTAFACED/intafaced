@@ -72,9 +72,14 @@ test('newest catch per file wins', () => {
   assert.deepEqual(l, { 'a.test.ts': '2026-11-01T00:00:00Z regression #2 bug #3' });
 });
 
+// A step named inside a title is a journey test too: grid-rest.test.ts's describe('the grid bot public API
+// (J-copy-bots-otc-19 #1, #4)') was freed by a regex that read only titles starting with the step (CI review, #14630).
 test('free: never a listed test, a journey file, a journey-step test or a skipped path', () => {
-  const files = ['a.test.ts', 'b.test.ts', 'c.pw.mjs', 'd.test.ts', 'e.ts', 'f.test.ts'];
-  const text = { 'd.test.ts': "it('J-bank-03 #2 they see the balance', () => {})" };
+  const files = ['a.test.ts', 'b.test.ts', 'c.pw.mjs', 'd.test.ts', 'e.ts', 'f.test.ts', 'g.test.ts'];
+  const text = {
+    'd.test.ts': "it('J-bank-03 #2 they see the balance', () => {})",
+    'g.test.ts': "describe('the grid bot public API (J-copy-bots-otc-19 #1, #4)', () => {})",
+  };
   assert.deepEqual(
     freed(files, { 'a.test.ts': {} }, (p) => text[p] ?? '', new Set(['f.test.ts'])),
     ['b.test.ts'],
