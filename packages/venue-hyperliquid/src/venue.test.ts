@@ -574,6 +574,31 @@ describe('prepare builds exactly what the wallet signs', () => {
     expect(fake.exchangeBodies).toHaveLength(0);
   });
 
+  // J-agents-08 #2 (#14490): the sub-accounts the app offers an agent are the venue's own list of the owner's.
+  it("subAccounts lists the owner's sub-accounts by their venue address and name, none when the venue answers null, on the main account only", async () => {
+    const fake = fakeVenue();
+    const SUB_A = '0x00000000000000000000000000000000000000A1';
+    const SUB_B = '0x00000000000000000000000000000000000000b2';
+    const asked: Record<string, unknown>[] = [];
+    fake.info.subAccounts = (body) => {
+      asked.push(body);
+      return [
+        { name: 'Sub-account A', subAccountUser: SUB_A, master: OWNER, clearinghouseState: {}, spotState: { balances: [] } },
+        { name: 'Sub-account B', subAccountUser: SUB_B, master: OWNER, clearinghouseState: {}, spotState: { balances: [] } },
+      ];
+    };
+    const venue = venueWith(fake);
+    expect((await venue.subAccounts(account)).value).toEqual([
+      { subAccount: SUB_A.toLowerCase(), name: 'Sub-account A' },
+      { subAccount: SUB_B, name: 'Sub-account B' },
+    ]);
+    expect(asked).toEqual([{ type: 'subAccounts', user: OWNER }]);
+    const none = fakeVenue();
+    none.info.subAccounts = () => null;
+    expect((await venueWith(none).subAccounts(account)).value).toEqual([]);
+    await refusedWith(venue.subAccounts({ ...account, subAccount: SUB_B }), 'not_offered');
+  });
+
   // The venue has no revoke: an agent is deregistered by approving another under its name ("Nonces and API wallets").
   it("revoke_agent approves, under the agent's own name, a keyless address new to this revoke that lapses in a day", async () => {
     const fake = fakeVenue();

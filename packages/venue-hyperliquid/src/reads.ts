@@ -9,6 +9,7 @@ import {
   type UserVenueAccountMode,
   type VenueAccountMode,
   type UserVenueAgent,
+  type UserVenueSubAccount,
   type UserVenueAccountSummary,
   type UserVenueAccountHistory,
   type UserVenueHistoryPoint,
@@ -1410,6 +1411,23 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           name: typeof a.name === 'string' ? a.name : '',
           validUntil: typeof a.validUntil === 'number' ? new Date(a.validUntil) : null,
         };
+      }),
+    );
+  }
+
+  /**
+   * The owner's sub-accounts, as the venue lists them (info `subAccounts`): each one's `subAccountUser` is the address an
+   * action on it names as its vault, and is what `UserVenueAccount.subAccount` holds. The venue answers `null` for an
+   * owner with none. Read on the main account, as the venue keys the list by its master.
+   */
+  async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {
+    if (account.subAccount !== null) throw refusal(this.venue.id, 'not_offered', 'sub-accounts are read on the main account');
+    const answer = await this.info({ type: 'subAccounts', user: account.owner.toLowerCase() });
+    const raw = answer === null ? [] : arr(answer, 'subAccounts');
+    return this.asOf(
+      raw.map((entry) => {
+        const s = obj(entry, 'sub-account');
+        return { subAccount: str(s.subAccountUser, 'sub-account user').toLowerCase(), name: str(s.name, 'sub-account name') };
       }),
     );
   }
