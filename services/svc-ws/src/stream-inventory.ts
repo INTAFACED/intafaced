@@ -28,7 +28,7 @@ type StreamProduct = 'spot' | 'derivatives' | 'accounts';
  * positions are derivatives; the drop copy is every fill on the account, so it
  * is the account's, and so is the venue balance stream (J-cex-spot-15 #9). A channel missing here fails `stream-inventory.test.ts`.
  */
-const STREAM_PRODUCTS: Readonly<Record<string, StreamProduct>> = {
+export const STREAM_PRODUCTS: Readonly<Record<string, StreamProduct>> = {
   'market depth': 'spot',
   'market trades': 'spot',
   'mux book': 'spot',
