@@ -20,6 +20,7 @@ const world = vi.hoisted(() => ({
   wrongNetwork: false,
   run: vi.fn(),
   leverageChange: null as unknown,
+  leverageSet: null as unknown,
 }));
 
 // The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
@@ -37,6 +38,8 @@ vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
         failure: null,
         reload: vi.fn(),
       };
+    if (key.startsWith('lev:') && world.leverageSet)
+      return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageSet }, failure: null, reload: vi.fn() };
     if (key.startsWith('levchg:') && world.leverageChange)
       return { data: { asOf: '2026-11-27T00:00:00Z', value: world.leverageChange }, failure: null, reload: vi.fn() };
     return { data: null, failure: null, reload: vi.fn() };
@@ -141,6 +144,7 @@ beforeEach(() => {
   world.wrongNetwork = false;
   world.run.mockReset();
   world.leverageChange = null;
+  world.leverageSet = null;
 });
 
 afterEach(() => {
@@ -381,5 +385,64 @@ describe('the leverage setting beside the order form', () => {
     expect(diff.querySelector('[data-line="margin-after"]')?.textContent).toBe('125.24');
     expect(diff.querySelector('[data-line="difference"]')?.textContent).toBe('Posted from your free balance when you sign: 62.62');
     expect(world.run).not.toHaveBeenCalled();
+  });
+});
+
+// J-derivatives-01 #6, issue 14641: with 20x cross set on the venue, the ticket said "Margin at 20x" while the leverage
+// box below the wallet blocks held 10 and Isolated sat unpicked beside Cross. The ticket now carries the mode and the
+// leverage in force at its head, the box holds that same number until a person types another, and a typed number not
+// yet signed says the order still takes the one in force.
+describe('J-derivatives-01 #6: the leverage in force is one number, in the ticket', () => {
+  const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
+  const margin = () => host.querySelector<HTMLElement>('[data-testid="venue-margin"]')!;
+  const box = () => margin().querySelector<HTMLInputElement>('input[aria-label="Leverage (times)"]')!;
+
+  it('shows the venue’s 20x cross in the ticket, in the box, and in the Margin at line', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
+    render();
+    const head = ticket().querySelector<HTMLElement>('[data-testid="venue-ticket-leverage"]');
+    expect(head?.textContent).toContain('Cross · 20x');
+    expect(head?.dataset.leverage).toBe('20');
+    expect(box().value).toBe('20');
+    const checked = margin().querySelector<HTMLInputElement>('input[type="radio"]:checked');
+    expect(checked?.value).toBe('cross');
+    expect(margin().querySelector('[data-testid="venue-leverage-unsigned"]')).toBeNull();
+
+    for (const [id, value] of [
+      ['perps-ticket-size', '0.01'],
+      ['perps-ticket-price', '62600'],
+    ]) {
+      const field = ticket().querySelector<HTMLInputElement>(`input[data-testid="${id}"], [data-testid="${id}"] input`)!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    const summary = ticket().querySelector('[data-testid="venue-ticket-summary"]')!.textContent;
+    expect(summary).toContain('Margin at 20x');
+    expect(summary).not.toContain('Margin at 10x');
+  });
+
+  it('a typed leverage not yet signed says the order still takes the one in force', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageSet = { symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' };
+    render();
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), '10');
+      box().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(margin().querySelector('[data-testid="venue-leverage-unsigned"]')?.textContent).toBe(
+      'Orders take Cross · 20x until you sign Cross · 10x.',
+    );
+    expect(ticket().querySelector('[data-testid="venue-ticket-leverage"]')?.textContent).toContain('Cross · 20x');
+  });
+
+  it('before the venue answers, the ticket claims no leverage', () => {
+    world.owner = '0x1111111111111111111111111111111111111111';
+    world.leverageSet = null;
+    render();
+    // The venue has not answered: nothing is claimed.
+    expect(ticket().querySelector('[data-testid="venue-ticket-leverage"]')).toBeNull();
   });
 });
