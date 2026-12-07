@@ -186,11 +186,31 @@ async function scaleNow() {
   return { lo: Number(await o.getAttribute('data-price-bottom')), hi: Number(await o.getAttribute('data-price-top')) };
 }
 /**
+ * The scale once the overlay names the same edges on reads more than a second apart: the overlay reads the chart's scale
+ * once a second, so just after the chart switches market it still names the last market's scale, and a price on that one
+ * is not yet on the new market's (issue 13830: a full-height chart opened its drag on the long's wider scale).
+ */
+async function settledScale() {
+  let last = null;
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify(await scaleNow());
+        const still = now === last;
+        last = now;
+        return still;
+      },
+      { message: "the chart's price scale holds still", timeout: 20_000, intervals: [1_200] },
+    )
+    .toBe(true);
+}
+/**
  * The price scale widened by dragging down its axis, as a person does, until `price` is on it: the scale fits the bars
  * and the position's lines, not its liquidation price, so a stop far from the bars is first brought into view. With
  * `inset`, the price must sit that share of the pane's height inside both edges: the chart's own toggles cover its top.
  */
 async function bringOnScale(price, inset = 0) {
+  await settledScale();
   const box = await host().boundingBox();
   const x = box.x + box.width - 20;
   const y = box.y + box.height * 0.3;
