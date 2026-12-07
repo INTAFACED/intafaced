@@ -18,7 +18,8 @@
  *   regression  a test file the merged fix of a bug added, or added a test case to (`it(`/`test(`), read from its squash
  *               commit on main: a pull request that closes an issue labelled bug, regression or main-unknown-red.
  * Runs older than GitHub keeps (90 days for logs) read as nothing, never as a catch. A file renamed since its catch is
- * listed under its old name.
+ * listed under its old name. The list is a lower bound: a test it misses (red on main and fixed later, or fixed by an
+ * unlabelled pull request) still stays when that evidence is shown (REVIEW.md, the d76 entry).
  *
  *   node tooling/ci/test-catches.mjs --repo <owner/name> [--workflow ci.yml] [--days 90] [--now <iso>] [--cache <dir>]
  *        --out <file.json>
