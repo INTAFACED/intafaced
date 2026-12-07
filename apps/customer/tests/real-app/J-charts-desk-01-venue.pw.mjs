@@ -724,7 +724,9 @@ test(`${J} #8 opens a symbol at an interval the feed does not offer on the launc
   const market = await venueMarketOf(SYMBOL);
   expect(market.symbol).toBe(SYMBOL);
   // One workspace (issue 13043): a market's chart is the desk's Chart focus layout, the address `/charts/:symbol` is to
-  // forward to (`chartFocusHref`, places.ts), and it takes `&interval=` as `/charts/:symbol?interval=` did.
+  // forward to (`chartFocusHref`, places.ts), and it takes `&interval=` as `/charts/:symbol?interval=` did. The desk
+  // reads the venue door only for a signed-in person (signed out it draws its Off refusal), so this file's account signs in.
+  await signIn(page, run.read().account);
   await page.goto('/trade/futures?symbol=BTC-PERP&open=chart&interval=3d');
   await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
     'aria-current',
