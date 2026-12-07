@@ -8,6 +8,7 @@ import {
   payrollProblem,
   payrollTotal,
   proposalMatches,
+  proposalOutcome,
   companySpaces,
   ownSpaceName,
   thresholdProblem,
@@ -67,6 +68,11 @@ describe('payment proposal reply', () => {
     expect(proposalMatches({ kind: 'posted', transferId: 't', ledgerTxId: ' ' }, input)).toBe(false);
     expect(proposalMatches({ kind: 'other' }, input)).toBe(false);
     expect(proposalMatches(null, input)).toBe(false);
+  });
+  it('tells the two outcomes apart', () => {
+    expect(proposalOutcome({ kind: 'pending' })).toBe('pending');
+    expect(proposalOutcome({ kind: 'posted' })).toBe('posted');
+    expect(proposalOutcome({ kind: 'x' })).toBeNull();
   });
 });
 

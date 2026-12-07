@@ -44,6 +44,7 @@ const render = async (fees: Resource<ProtocolSwapFees>, choice: FeeChoice = 'nor
     );
   });
 };
+const radios = () => [...host.querySelectorAll('[role="radiogroup"] input[type="radio"]')] as HTMLInputElement[];
 
 describe('Network fee', () => {
   it('says the fee is sponsored only when the service says a paymaster pays it', async () => {
@@ -57,6 +58,13 @@ describe('Network fee', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(
       'That fee is above the fee cap of 100 gwei per gas. Choose a lower one.',
     );
+  });
+
+  it('reports the choice the person makes', async () => {
+    const onChoice = vi.fn();
+    await render({ status: 'ready', data: FEES }, 'normal', '', onChoice);
+    await act(async () => radios()[3]!.click());
+    expect(onChoice).toHaveBeenCalledWith('custom');
   });
 
   it('shows the fee in a token at the oracle rate plus the published markup, with what it covers', async () => {

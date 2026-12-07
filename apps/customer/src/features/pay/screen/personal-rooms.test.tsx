@@ -37,6 +37,7 @@ vi.mock('../../session/session', () => ({
 }));
 import { GlobalCard } from './GlobalCard';
 import { ReceiveCard } from './ReceiveCard';
+import { receivableAssets } from './RequestCard';
 
 beforeAll(() => {
   Object.defineProperty(globalThis, 'location', {
@@ -77,4 +78,22 @@ it('refuses the QR code with its code when no signing key is set, and keeps the 
   expect(out).toContain('identity.qr_key_unset');
   expect(out).not.toContain('data-testid="pay-qr"');
   expect(out).toMatch(/data-testid="receive-link-value"[^>]*>https:\/\/app\.test\/pay\/send\?to=maya_test</);
+});
+
+it('uses the Account ID in the link when the server has no handles', () => {
+  const out = renderToString(<ReceiveCard identity={{ status: 'accountId' }} payQr={SIGNED} />);
+  expect(out).toContain(`https://app.test/pay/send?to=${USER}&amp;qr=`);
+});
+
+it('lets a customer request only assets they have a main space for, dollar coins first', () => {
+  expect(
+    receivableAssets([
+      { assetId: 'ETH', kind: 'primary' },
+      { assetId: 'USDT', kind: 'primary' },
+      { assetId: 'BTC', kind: 'named' },
+      { assetId: 'ETH', kind: 'primary' },
+      { assetId: 'BTC', kind: 'primary' },
+    ]),
+  ).toEqual(['USDT', 'BTC', 'ETH']);
+  expect(receivableAssets([])).toEqual([]);
 });

@@ -1,4 +1,5 @@
 import { renderToString } from 'react-dom/server';
+import { asAssetId } from '@intafaced/contracts/asset-id';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../../shared/preferences')>();
@@ -7,8 +8,9 @@ vi.mock('../../../../../shared/preferences', async (original) => {
 import type { PortalApi } from '../../api';
 import { groups } from '../../home-layout/groups';
 import { bpsPercent, isPlatformAccount, parsePercentToBps } from '../account/model';
-import type { Grant, PermissionEvent, SubMerchant } from '../account/schemas';
-import { noop, ready } from '../account/testing';
+import type { Grant, PermissionEvent, SubMerchant, SubSummary } from '../account/schemas';
+import { noop, plain, ready } from '../account/testing';
+import { NetworkChildView } from './NetworkChild';
 import { NetworkView } from './Network';
 import { PermissionsView } from './Permissions';
 
@@ -25,6 +27,18 @@ const node = (id: string, patch: Partial<SubMerchant> = {}): SubMerchant => ({
   feeBps: 150,
   depth: 1,
   createdAt: '2026-10-01T00:00:00.000Z',
+  ...patch,
+});
+const summary = (patch: Partial<SubSummary> = {}): SubSummary => ({
+  ...node(A),
+  displayName: 'TEST Child Alpha',
+  legalName: null,
+  volume: { window: { preset: 'rolling_30d' }, items: [{ assetCode: 'USDT', volume: '2480.5', count: 31 }] },
+  recentPayments: {
+    items: [{ id: 'p1', status: 'captured', amount: '75', assetId: asAssetId('USDT'), createdAt: '2026-10-16T00:00:00.000Z' }],
+    nextCursor: null,
+  },
+  grants: { items: [{ area: 'payment.refund', granteeMerchantId: B }] },
   ...patch,
 });
 
@@ -55,6 +69,20 @@ describe('network', () => {
     expect(parsePercentToBps('')).toBeNull();
     expect(bpsPercent(5)).toBe('0.05%');
     expect(bpsPercent(10_000)).toBe('100.00%');
+  });
+});
+
+describe('one business in the network', () => {
+  it('shows facts, last-30-day volume per asset, the newest payments and who has access', () => {
+    const out = renderToString(<NetworkChildView node={ready(node(A))} summary={ready(summary())} reload={noop} />);
+    expect(out).toContain('TEST Child Alpha');
+    expect(out).toContain('Last 30 days');
+    expect(out).toContain('2,480.5');
+    expect(out).toContain('USDT');
+    expect(out).toContain('This is not the whole 30 days above.');
+    expect(out).toContain('Payment refund');
+    expect(out).toContain('Manage permissions');
+    plain(out);
   });
 });
 

@@ -1,11 +1,30 @@
 // @vitest-environment happy-dom
 import { mockState, host, root, render, perps, typeInto, setRoot } from '../testing/desk-render.test-util';
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import PerpsScreen from '..';
 import { findRoom, resolveAlias } from '../../../../app/navigation';
 
 describe('the perp desk and its addresses', () => {
+  it('gates on the venue door as /trade/futures: a skeleton while it is read, an honest refusal when it is off', () => {
+    mockState.mode = { mode: 'checking' };
+    render(perps());
+    expect(host.querySelector('[data-palette="lime-a"] [role="status"][aria-busy="true"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="venue-ticket"]')).toBeNull();
+    act(() => root!.unmount());
+    mockState.mode = { mode: 'off' };
+    setRoot(createRoot(host));
+    history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
+    act(() => root!.render(perps()));
+    expect(host.querySelector('[data-state="refused"]')?.textContent).toContain('Perpetuals trade on your own venue account');
+    // Back to the address they are on.
+    expect(host.querySelector('a[href^="/login"]')?.getAttribute('href')).toBe('/login?redirect=%2Ftrade%2Ffutures%3Fsymbol%3DETH-PERP');
+    history.replaceState(null, '', '/');
+    // No house desk: neither the venue ticket nor the old own-book desk.
+    expect(host.querySelector('[data-testid="venue-ticket"], [data-screen="futures"]')).toBeNull();
+  });
+
   // The market on screen gone from the venue's list is said, never swapped silently for another.
   it('a market the venue stops listing is named, the desk shows another, the address is put right and what was typed for it goes (#12925)', () => {
     history.replaceState(null, '', '/trade/perps?symbol=ETH-PERP');

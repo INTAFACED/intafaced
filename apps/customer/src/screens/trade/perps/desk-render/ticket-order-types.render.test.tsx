@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, root, render, perps } from '../testing/desk-render.test-util';
+import { mockState, root, render, perps, labelOf } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import PerpsScreen from '../';
@@ -7,6 +7,28 @@ import { recordedVenueAccount } from '../../../../shared/recorded-venue.testkit'
 import { ticket, button, box, press, types, chooseType, type } from '../testing/ticket.test-util';
 
 describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and Clear key', () => {
+  it('chooses the order type from one Order type list: the venue’s types, and the resting ones it does not offer listed and refused (#12898)', () => {
+    mockState.best = { bid: '59999.9', ask: '60000.1' };
+    render(perps());
+    expect(types().querySelectorAll('button[aria-pressed]')).toHaveLength(0);
+    const list = types().querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    expect(list.getAttribute('aria-label')).toBe('Order type');
+    act(() => list.click());
+    const options = [...types().querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.map((o) => [o.textContent, o.getAttribute('aria-disabled')])).toEqual([
+      ['Limit', null],
+      ['Market', null],
+      ['Stop: not offered by this venue', 'true'],
+      ['Take profit: not offered by this venue', 'true'],
+      ['Trailing stop: not offered by this venue', 'true'],
+    ]);
+    act(() => options[2]!.click());
+    expect(types().dataset.value).toBe('limit');
+    act(() => list.click());
+    chooseType('Market');
+    expect(types().dataset.value).toBe('market');
+  });
+
   it('opens on Limit with the best price it meets filled: the ask to buy, the bid to sell; the size stays blank; a typed price stays (#12898)', () => {
     mockState.best = { bid: '59999.9', ask: '60000.1' };
     render(perps());
@@ -65,6 +87,26 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     type(box('perps-ticket-price'), '60000.05');
     await act(async () => button('Review long')!.click());
     expect(refusal()).toBe('Price must be a multiple of 0.1.');
+    expect(ticket().querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('Clear empties the size, the price, the exits and the label, and keeps the side and the order type; nothing is sent', () => {
+    render(perps());
+    chooseType('Limit');
+    press('Short');
+    type(box('perps-ticket-size'), '0.1');
+    type(box('perps-ticket-price'), '60000');
+    const field = (name: string) => [...ticket().querySelectorAll<HTMLInputElement>('input')].find((el) => labelOf(el).startsWith(name))!;
+    type(field('Stop loss'), '61000');
+    press('More order options');
+    type(field('Label'), 'swing');
+    press('Clear');
+    expect(box('perps-ticket-size').value).toBe('');
+    expect(box('perps-ticket-price').value).toBe('');
+    expect(field('Stop loss').value).toBe('');
+    expect(field('Label').value).toBe('');
+    expect(button('Review short')).toBeDefined();
+    expect(types().dataset.value).toBe('limit');
     expect(ticket().querySelector('[role="dialog"]')).toBeNull();
   });
 });

@@ -19,6 +19,10 @@ describe('stop-limit draft', () => {
     expect(draftSchema.safeParse({ ...base, stopPrice: undefined }).success).toBe(false);
     expect(draftSchema.safeParse({ ...base, price: undefined }).success).toBe(false);
   });
+
+  it('a stop price on any other type is refused', () => {
+    expect(draftSchema.safeParse({ ...base, type: 'limit' }).success).toBe(false);
+  });
 });
 
 describe('stop-market draft', () => {

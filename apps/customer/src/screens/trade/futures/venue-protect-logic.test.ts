@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closingSide, coverage, protectionClientId, sizeToClose, whereItRests } from './venue-protect-logic';
+import { PROTECTION_FIELDS, closingSide, coverage, protectionClientId, sizeToClose, whereItRests } from './venue-protect-logic';
 
 describe('whereItRests', () => {
   const both = ['mark', 'last'] as const;
@@ -41,6 +41,11 @@ describe('coverage', () => {
 });
 
 describe('fields, sides and ids', () => {
+  it('each kind takes only its own price fields', () => {
+    expect(PROTECTION_FIELDS.take_profit).toEqual(['triggerPrice']);
+    expect(PROTECTION_FIELDS.stop_limit).toEqual(['triggerPrice', 'limitPrice']);
+    expect(PROTECTION_FIELDS.trailing_stop).toEqual(['trailingDistance']);
+  });
   it('closes a long with a sell and a short with a buy', () => {
     expect(closingSide('long')).toBe('sell');
     expect(closingSide('short')).toBe('buy');

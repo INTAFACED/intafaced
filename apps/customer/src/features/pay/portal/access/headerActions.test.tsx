@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../shared/preferences', async (original) => {
@@ -7,6 +8,7 @@ vi.mock('../../../../shared/preferences', async (original) => {
 
 import type { ApiClient } from '../../../../shared/api';
 import { createBusinessPayApi, type PayBusinessAuthority } from '../../pay-api';
+import { PortalFrame } from '../MerchantPortal';
 import { allows, type Access } from './resolve';
 import { ROLE_CAPABILITIES } from './capabilities';
 import { headerActionReason } from './headerActions';
@@ -94,5 +96,21 @@ describe('header actions follow the same scope check as the page buttons', () =>
     expect(headerActionReason('refunds', value({ status: 'loading' }), payFor(authority(OWNER_SCOPES)))).toBeTruthy();
     expect(headerActionReason('conversion-new', value({ status: 'loading' }), null)).toBeNull();
     expect(headerActionReason('refund-new', value(ready('viewer')), null)).toBeNull();
+  });
+});
+
+describe('the page header', () => {
+  const draw = (actionReason?: string | null) =>
+    renderToStaticMarkup(
+      <PortalFrame route={{ room: 'refunds' }} actionReason={actionReason}>
+        <p>body</p>
+      </PortalFrame>,
+    );
+  it('shows the action as a disabled button with its reason when it is off', () => {
+    const out = draw('This Business account does not hold pay:refund permission.');
+    expect(out).toContain('does not hold pay:refund permission');
+    expect(out).toContain('Issue a refund');
+    expect(out).not.toContain('href="/pay/refunds/new"');
+    expect(out).toMatch(/<button\b[^>]*\bdisabled\b/);
   });
 });

@@ -18,6 +18,7 @@ import {
   tradeMatchesTake,
   escrowView,
   offerMethodIds,
+  placedNotice,
   roleIn,
   type OfferFormValues,
 } from './p2p-model';
@@ -362,5 +363,13 @@ describe('exceedsAvailable', () => {
     expect(exceedsAvailable('abc', '5')).toBe(false);
     expect(exceedsAvailable('0', '0')).toBe(false);
     expect(exceedsAvailable('1', '0')).toBe(true);
+  });
+});
+
+describe('placedNotice', () => {
+  const trade = { id: 'AAAA', price: '0.92', fiatAmount: '92' };
+  const quote = { price: '0.92', fiatAmount: '92' };
+  it('puts a moved price first when a resend placed it at another price', () => {
+    expect(placedNotice({ heldReference: 'aaaa', trade: { ...trade, price: '0.93' }, quote, placedNow: true })).toBe('moved');
   });
 });

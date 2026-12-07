@@ -96,6 +96,10 @@ describe('reading every page', () => {
     expect(calls).toBe(MAX_PAGES);
     expect(result.ok && result.data.complete).toBe(false);
   });
+  it('passes a refusal straight through', async () => {
+    const result = await readAll<number>(async () => ({ ok: false, reason: 'forbidden', message: 'no', code: '' }) as never);
+    expect(result.ok).toBe(false);
+  });
 });
 
 describe('volume page', () => {

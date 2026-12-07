@@ -80,6 +80,14 @@ describe('cash out to a linked bank account', () => {
     expect(html).not.toContain('WEST');
   });
 
+  it('lists each kept request as not sent, with its amount, rail and reason', () => {
+    const html = renderToStaticMarkup(<RequestRows rows={[request()]} />);
+    expect(html).toContain('Not sent');
+    expect(html).toContain('rail.bank');
+    expect(html).not.toContain('Reference: bank.linked_account_unverified');
+    expect(renderToStaticMarkup(<RequestRows rows={[]} />)).toContain('You have not asked to cash out.');
+  });
+
   it('a usable account shows the partner’s fee and what arrives in its currency, with the TEST label and no reason', () => {
     const html = renderToStaticMarkup(
       <QuoteView

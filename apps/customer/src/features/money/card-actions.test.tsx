@@ -37,6 +37,14 @@ const card = {
 const render = (props: Partial<Parameters<typeof CardActions>[0]>) =>
   renderToStaticMarkup(<CardActions card={card} programme={{ id: 'card-sim', simulated: true }} open={() => undefined} {...props} />);
 
+describe('freeze and close on a card', () => {
+  it('are not offered once the card is closed, and say it cannot be reopened', () => {
+    const html = render({ card: { ...card, status: 'closed' } });
+    expect(html).not.toContain('<button');
+    expect(html).toContain('A closed card cannot be reopened');
+  });
+});
+
 describe('a card from another issuer', () => {
   it('is never frozen or closed under the simulation programme', () => {
     const html = render({ card: { ...card, simulated: false, issuer: 'live-x' } });

@@ -4,11 +4,22 @@
 // desk key acts; and the writes keep every other setting.
 import { afterEach, describe, expect, it } from 'vitest';
 import { savePreferences } from '../../../shared/preferences';
-import { withDefaultKeys, withDeskKey } from './desk-keys';
+import { keyRefusalOf, withDefaultKeys, withDeskKey, type DeskKeys } from './desk-keys';
 
 afterEach(() => {
   savePreferences({ deskKeys: true });
   document.body.replaceChildren();
+});
+
+describe('keyRefusalOf: which key an action may take', () => {
+  it('refuses a key another action holds, naming it, and swaps nothing', () => {
+    expect(keyRefusalOf(undefined, 'settings', { code: 'KeyB', shift: false, alt: false })).toEqual({ kind: 'held', by: 'buyMarket' });
+    const keys: DeskKeys = { bound: { buyMarket: { code: 'KeyV', shift: false, alt: false } } };
+    expect(keyRefusalOf(keys, 'settings', { code: 'KeyB', shift: false, alt: false })).toBeNull();
+    expect(keyRefusalOf(keys, 'settings', { code: 'KeyV', shift: false, alt: false })).toEqual({ kind: 'held', by: 'buyMarket' });
+    // Its own key again is no clash.
+    expect(keyRefusalOf(undefined, 'buyMarket', { code: 'KeyB', shift: false, alt: false })).toBeNull();
+  });
 });
 
 describe('the writes and the names', () => {

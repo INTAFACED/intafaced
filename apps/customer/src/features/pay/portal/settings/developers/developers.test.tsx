@@ -110,6 +110,9 @@ describe('API keys', () => {
     expect((out.match(/Revoke key/g) ?? []).length).toBe(1); // only the active key can be revoked
     expect(out).toContain('Showing 2 of 2 keys');
   });
+  it('does not print a key secret anywhere on the list page', () => {
+    expect(keysView([key()])).not.toMatch(/test_TEST-NOT-A-REAL-KEY/);
+  });
   it('turns the create form off, with the reason, when the person holds no key permission', () => {
     const out = renderToString(<CreateKey api={api} scopes={[]} onCreated={() => {}} />);
     expect(out).toContain('Only the account owner');
@@ -138,6 +141,17 @@ describe('one-time secrets', () => {
 });
 
 describe('signing', () => {
+  it('shows the saved signing posture and selects those choices', () => {
+    const out = renderToString(
+      <SigningSettings api={api} keyId="TEST-key-1" requireSignature requireNonEmptyIpAllowlist={false} onSecret={() => {}} />,
+    );
+    expect(out).toContain('Signed requests required: yes. Allowed address required: no.');
+    expect(out).toContain('Requests with this key need a valid signature, or they are refused.');
+    expect(out).toContain('The key does not need an allowed IP address.');
+    expect(out).not.toContain('ifs_');
+    expect((out.match(/type="radio"/g) ?? []).length).toBe(4);
+    expect((out.match(/checked=""/g) ?? []).length).toBe(2);
+  });
   it('turns "not revoked" into a refusal, and reads "not retried" as the replay of a request already queued', async () => {
     const tools = {
       identityMutateRecord: async () => ({ ok: true, data: { revoked: false } }),

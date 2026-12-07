@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { canAccept } from './breakdown';
+import { canAccept, spreadPercent } from './breakdown';
 
 const good = { inAmount: '2608.05', outAmount: '1', convertSpreadBps: 20 };
+
+describe('spreadPercent', () => {
+  it('builds the percent with integer math', () => {
+    expect(spreadPercent(20)).toBe('0.20%');
+    expect(spreadPercent(5)).toBe('0.05%');
+    expect(spreadPercent(0)).toBe('0.00%');
+    expect(spreadPercent(125)).toBe('1.25%');
+    expect(spreadPercent(10_000)).toBe('100.00%');
+  });
+  it('refuses anything that is not a whole, non-negative number', () => {
+    for (const bad of [NaN, -1, 1.5, Infinity, null, undefined]) expect(spreadPercent(bad as number)).toBeNull();
+  });
+});
 
 describe('canAccept (BEG-0009)', () => {
   it('accepts a complete quote, including a zero spread', () => {

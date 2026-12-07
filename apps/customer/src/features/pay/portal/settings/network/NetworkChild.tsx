@@ -36,7 +36,15 @@ function NetworkChild({ portal, childId, mode }: { portal: PortalApi; childId: s
   );
 }
 
-function NetworkChildView({ node, summary, reload }: { node: Resource<SubMerchant>; summary: Resource<SubSummary>; reload: () => void }) {
+export function NetworkChildView({
+  node,
+  summary,
+  reload,
+}: {
+  node: Resource<SubMerchant>;
+  summary: Resource<SubSummary>;
+  reload: () => void;
+}) {
   const { t } = accountCopy.useCopy();
   const { t: u } = uiCopy.useCopy();
   return (

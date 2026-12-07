@@ -32,6 +32,7 @@ vi.mock('../components', async (original) => {
 import { ApprovalDecision, CancelRequest } from './money/Approvals';
 import { DisputeDetailView } from './payments/Disputes';
 import { Money } from './components';
+import { ExactMoneyScope } from './ui/ExactMoneyScope';
 import { PortalReview } from './ui/PortalReview';
 import type { PortalApi } from './api';
 import type { Approval, DisputeDetail } from './schemas';
@@ -107,6 +108,18 @@ describe('money in a review is exact, wherever it was opened from', () => {
       />,
     );
     expect(out).toContain(AMOUNT);
+  });
+});
+
+describe('money in a list stays compact', () => {
+  it('shows exact inside a review even where the page is a list', () => {
+    const out = renderToString(
+      <ExactMoneyScope>
+        <Money value={AMOUNT} asset="USDT" />
+      </ExactMoneyScope>,
+    );
+    expect(out).toContain(AMOUNT);
+    expect(out).not.toContain('Show exact');
   });
 });
 

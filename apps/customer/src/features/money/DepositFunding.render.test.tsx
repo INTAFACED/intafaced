@@ -151,6 +151,21 @@ describe('deposit address panel', () => {
 });
 
 describe('deposit network picker', () => {
+  it('lists the published networks with none chosen, and is off with the reason when none are published (kept as a needed money test, project-state decision PR #4536)', async () => {
+    await mount(
+      <DepositNetworkPicker asset="USDT" catalogue={ready as never} networkId="" onNetwork={() => undefined} reload={() => undefined} />,
+    );
+    const select = host.querySelector('select')!;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Choose a network', 'Ethereum', 'Tron']);
+    await act(async () =>
+      root!.render(
+        <DepositNetworkPicker asset="BTC" catalogue={ready as never} networkId="" onNetwork={() => undefined} reload={() => undefined} />,
+      ),
+    );
+    expect(host.querySelector('select')!.disabled).toBe(true);
+    expect(host.textContent).toContain('No networks are published for BTC.');
+  });
+
   it('marks each switched-off network option data-halted, and no open one (J-wallet-01-custodial reads the mark)', async () => {
     const withOff = {
       status: 'ready',

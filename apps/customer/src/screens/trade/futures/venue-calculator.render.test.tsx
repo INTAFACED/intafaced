@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe('Calculator', () => {
-  const _calculate = async (fields: Record<string, string>) => {
+  const calculate = async (fields: Record<string, string>) => {
     await act(async () => root.render(<VenueCalculator market={ETH} venueName="TEST venue" builderFeeBps={null} test />));
     for (const [label, value] of Object.entries(fields)) {
       const input = [...host.querySelectorAll('label')].find((l) => l.textContent?.startsWith(label))!.control as HTMLInputElement;
@@ -45,6 +45,12 @@ describe('Calculator', () => {
     const rows = [...host.querySelectorAll('[data-slot="key-value-row"]')];
     return (label: string) => rows.find((r) => r.querySelector('dt')?.textContent === label)?.querySelector('dd')?.textContent;
   };
+
+  it("shows the liquidation price at the market's digits", async () => {
+    // 3899.5 at 17x is a long fraction: 3670.117647058823529411.
+    const value = await calculate({ Size: '0.1', 'Entry price': '3899.5', Leverage: '17' });
+    expect(value('Liquidation price')).toBe('3,670.12 USDC');
+  });
 
   it('waits for the venue’s rates before Calculate, and a rate read after Calculate is shown, never "not published"', async () => {
     const unread: VenueMarket = { ...ETH, takerFeeBps: { known: false } };

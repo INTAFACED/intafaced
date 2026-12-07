@@ -74,6 +74,12 @@ describe('changing the limits on a card', () => {
     expect(spec.validate?.(same)).toBe('Nothing is different from the current limits. Change at least one.');
     expect(spec.validate?.(spec.input(values, requestId))).toBeNull();
   });
+  it('checks each typed figure and says what a good one looks like', () => {
+    const per = spec.fields!.find((field) => field.name === 'perAuthorizationLimit')!;
+    expect(per.validate?.('0')).toBe('Enter an exact amount greater than zero.');
+    expect(per.validate?.('12.5')).toBeNull();
+    expect(spec.fields!.find((field) => field.name === 'dailyLimit')!.validate?.('-1')).toBe('Enter an exact amount greater than zero.');
+  });
   it('builds the same request for the same change, with the request id as the command id', () => {
     const first = spec.input(values, requestId);
     const again = spec.input(values, requestId);

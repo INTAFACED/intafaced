@@ -38,6 +38,9 @@ describe('openingSize and openingShare: only the part that opens needs margin (#
     expect(openingSize({ ...sell, size: '0.5' })).toBe(0n);
     expect(openingShare('3000', { ...sell, size: '0.5' })).toBe('0');
   });
+  it('selling half of it opens nothing either', () => {
+    expect(openingShare('1500', { ...sell, size: '0.25' })).toBe('0');
+  });
   it('selling past it opens only the part past the long: 0.25 of 0.75', () => {
     expect(openingSize({ ...sell, size: '0.75' })).toBe(250_000_000_000_000_000n);
     expect(openingShare('4500', { ...sell, size: '0.75' })).toBe('1500');

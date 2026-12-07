@@ -22,6 +22,17 @@ describe('parseAccountId', () => {
 
 describe('sourcesFrom', () => {
   const now = Date.parse('2026-10-14T00:00:00Z');
+  it('lists only held assets with something to send', () => {
+    const rows = sourcesFrom(
+      [
+        space({ id: 'a', assetId: 'BTC', balance: '0' }),
+        space({ id: 'b', assetId: 'ETH', balance: '0.5' }),
+        space({ id: 'c', assetId: 'USDT' }),
+      ],
+      now,
+    );
+    expect(rows.map((row) => row.asset)).toEqual(['USDT', 'ETH']);
+  });
   it('drops a time-locked space until the lock ends, and a balance that is not a number', () => {
     const rows = sourcesFrom(
       [

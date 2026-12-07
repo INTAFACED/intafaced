@@ -46,4 +46,7 @@ describe('the ticket’s time in force for a limit order', () => {
     expect(limitTimeInForce({}, ['IOC', 'GTC'])).toBe('IOC');
     expect(limitTimeInForce({ timeInForce: 'ALO' }, ['GTC', 'IOC'])).toBe('GTC');
   });
+  it('is good til cancelled when the market names none', () => {
+    expect(limitTimeInForce({ timeInForce: 'ALO' }, [])).toBe('GTC');
+  });
 });

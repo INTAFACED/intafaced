@@ -48,6 +48,28 @@ const input: PostOfferInput = {
 };
 
 describe('OfferSummary', () => {
+  it('lists every field, the frozen-terms note and the terms state, and posts on confirm', async () => {
+    const onConfirm = vi.fn();
+    const page = await render(
+      <OfferSummary
+        input={input}
+        methodLabels={['TEST bank transfer']}
+        termsNote="You accepted advertiser terms TEST-1."
+        failure={null}
+        posting={false}
+        onConfirm={onConfirm}
+        onBack={() => {}}
+      />,
+    );
+    const summary = page.querySelector('[data-testid="offer-summary"]')!;
+    for (const text of ['Sell USDT for EUR', '0.93 EUR', '10 to 100 USDT', '500 USDT', 'TEST bank transfer', 'own-name accounts only'])
+      expect(summary.textContent).toContain(text);
+    expect(summary.textContent).toContain('Orders keep the terms they were placed on');
+    expect(summary.textContent).toContain('You accepted advertiser terms TEST-1.');
+    await act(async () => button('Post ad').click());
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
   it('says a total above the free balance in figures, and an unset owner value in words', async () => {
     const page = await render(
       <OfferSummary
@@ -107,6 +129,27 @@ describe('LevelLimits and a buy ad beyond them', () => {
     }));
     const blank = await render(<LevelLimits pay={{ levelLimits: unset } as unknown as PersonalPayApi} side="sell" />);
     expect(blank.textContent).toContain('has not published per-order limits by level');
+  });
+
+  it('says a buy ad beyond the level with the band to fit', async () => {
+    const page = await render(
+      <OfferSummary
+        input={{ ...input, side: 'buy', maxAmount: '600' }}
+        methodLabels={['TEST bank transfer']}
+        termsNote={null}
+        failure={{
+          ok: false,
+          reason: 'error',
+          message: 'over',
+          code: 'p2p.verification_order_max',
+          p2pLimit: { until: null, min: '0.5', max: '500', currency: 'EUR' },
+        }}
+        posting={false}
+        onConfirm={() => {}}
+        onBack={() => {}}
+      />,
+    );
+    expect(page.textContent).toContain('Each order on this buy ad must be between 0.5 and 500 EUR at your level');
   });
 });
 

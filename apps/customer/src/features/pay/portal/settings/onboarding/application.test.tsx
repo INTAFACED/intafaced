@@ -121,6 +121,24 @@ describe('a draft application', () => {
   it('says when no due date is published, rather than making one up', () => {
     expect(html({ application: ready(application({ dueAt: null })) })).toContain('No due date is set for applications.');
   });
+  it('asks a sole trader for different documents and people than a company', () => {
+    const sole = html({
+      application: ready(
+        application({ entityType: 'sole_proprietorship', missing: ['people', 'documents'] }, ['company_details', 'people', 'documents']),
+      ),
+      checklist: ready(checklist([{ key: 'proof_of_identity', state: 'missing', rejectionReason: null, document: null }])),
+    });
+    expect(sole).toContain('Sole trader');
+    expect(sole).toContain('Proof of identity');
+    expect(sole).not.toContain('Certificate of incorporation');
+    expect(sole).toContain('Proprietor');
+    expect(sole).not.toContain('Beneficial owner');
+    expect(sole).not.toContain('Source of funds');
+    const firm = html();
+    expect(firm).toContain('Certificate of incorporation');
+    expect(firm).toContain('Beneficial owner');
+    expect(firm).toContain('Source of funds');
+  });
 });
 
 describe('documents', () => {

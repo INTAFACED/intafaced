@@ -128,6 +128,12 @@ describe('a deactivate whose answer was lost', () => {
     expect(await settleDeactivate(f.pay, merchantId, linkId)).toBe('failed');
     expect(f.pay.guard.status(f.lockId)).toBe('uncertain');
   });
+  it('reports failure when nothing is held', async () => {
+    const f = await build(true);
+    await f.pay.guard.resolve(f.lockId, f.pay.guard.original(f.lockId)!.raw);
+    expect(await settleDeactivate(f.pay, merchantId, linkId)).toBe('failed');
+    expect(f.reads).toHaveLength(0);
+  });
 });
 
 describe('the check button for a held deactivate', () => {

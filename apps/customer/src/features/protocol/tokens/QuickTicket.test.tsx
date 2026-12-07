@@ -174,4 +174,21 @@ describe('Quick ticket', () => {
     await review();
     expect(alert()).toBe(`You cancelled the rest of the steps. Already sent before that, and not undone: ${HASH}.`);
   });
+
+  it('follows the swap until it is mined, then reads the balance again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await mount();
+      await review();
+      const reads = wallet.call.mock.calls.length;
+      wallet.read.mockResolvedValue({ status: '0x1', blockNumber: '0x5' });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1100);
+      });
+      expect(text()).toContain(`Mined: ${HASH}`);
+      expect(wallet.call.mock.calls.length).toBeGreaterThan(reads);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -34,7 +34,16 @@ async function mount(node: React.ReactNode) {
   const mounted = root;
   await act(async () => mounted.render(node));
 }
+const button = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === name)!;
 const rowOf = (index: number) => host.querySelector(`li[data-address-index="${index}"]`)!;
+const rowButton = (index: number, name: string) => [...rowOf(index).querySelectorAll('button')].find((b) => b.textContent === name)!;
+async function type(input: HTMLInputElement, value: string) {
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    setter.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
 
 // TEST rows and a TEST clock, not published settings.
 const NOW = Date.parse('2026-10-24T12:00:00.000Z');
@@ -108,5 +117,26 @@ describe('DepositAddressesView', () => {
       />,
     );
     expect(host.querySelector('[data-testid="deposit-addresses-cap"]')!.textContent).toContain('have not set how many addresses');
+  });
+
+  it('shows an extra address’s memo with its own copy, and starts each rename from the saved name', async () => {
+    await mount(
+      <DepositAddressesView
+        network={network}
+        list={ready({
+          items: [item({}), item({ addressIndex: 1, label: 'Savings', memo: 'TEST-MEMO-7', expiresAt: '2026-11-23T12:00:00.000Z' })],
+        })}
+        reload={() => undefined}
+        actions={{ create: never, rename: never }}
+        now={NOW}
+      />,
+    );
+    expect(rowOf(1).querySelector('[role="note"]')!.textContent).toContain('TEST-MEMO-7');
+    expect(rowOf(0).querySelector('[role="note"]')).toBeNull();
+    await act(async () => rowButton(1, 'Rename').click());
+    await type(rowOf(1).querySelector('input') as HTMLInputElement, 'Abandoned');
+    await act(async () => button('Cancel').click());
+    await act(async () => rowButton(1, 'Rename').click());
+    expect((rowOf(1).querySelector('input') as HTMLInputElement).value).toBe('Savings');
   });
 });

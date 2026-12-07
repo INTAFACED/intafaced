@@ -7,6 +7,9 @@ describe('monthRange', () => {
     expect(monthRange('2028-02')).toEqual({ from: '2028-02-01T00:00:00.000Z', to: '2028-02-29T23:59:59.999Z' });
     expect(monthRange('2026-12')).toEqual({ from: '2026-12-01T00:00:00.000Z', to: '2026-12-31T23:59:59.999Z' });
   });
+  it('refuses anything that is not a month', () => {
+    for (const bad of ['', '2026-13', '2026-00', '2026-1', 'October', '2026-10-01']) expect(monthRange(bad)).toBeNull();
+  });
 });
 
 describe('lastFullMonth and monthIsOver', () => {

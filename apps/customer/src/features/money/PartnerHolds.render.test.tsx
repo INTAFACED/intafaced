@@ -69,4 +69,22 @@ describe('what the partner holds back, on Withdraw', () => {
     expect(row.querySelector('[data-cell="withdrawable"]')!.textContent).toBe('not reported by the partner');
     expect(host.textContent).not.toContain('holds nothing back');
   });
+
+  it('lists a release once, with when the partner released it', () => {
+    render(
+      held({
+        held: true,
+        label: 'TEST partner bank',
+        reported: true,
+        asOf: '2026-11-11T10:00:00.000Z',
+        balances: [{ assetId: 'USDT', balance: '70', balanceAsOf: '2026-11-11T10:00:00.000Z', heldBack: '0', withdrawable: '70' }],
+        holds: [],
+        released: [{ ...HOLD, releasedAt: '2026-11-11T10:00:00.000Z' }],
+      }),
+    );
+    const released = host.querySelectorAll('[data-testid="partner-release"]');
+    expect(released).toHaveLength(1);
+    expect(released[0]!.textContent).toMatch(/^Released by TEST partner bank: .*20.* from a bank pull purchase, at /);
+    expect(host.querySelector('[data-testid="partner-hold"]')).toBeNull();
+  });
 });

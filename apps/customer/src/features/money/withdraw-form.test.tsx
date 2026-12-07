@@ -26,7 +26,7 @@ vi.mock('../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 import { WithdrawForm } from './WithdrawForm';
-import { AddressTable, readinessWords } from './WithdrawalAddresses';
+import { AddressTable, WithdrawalAddresses, readinessWords } from './WithdrawalAddresses';
 import { withdrawalCopy } from './withdrawal-copy';
 
 const ready = (...assets: Held['assets']): Resource<Held> => ({ status: 'ready', data: { assets, spaces: [], holdings: [] } });
@@ -57,6 +57,29 @@ const saved = (over: Partial<Destination> = {}): Destination => ({
 });
 
 describe('Withdraw leads with the whole form, read from the real catalogue, address book and balances', () => {
+  it('shows asset, the networks the asset list opens with its default chosen, saved address, amount, limit, fee and review', () => {
+    networks = {
+      status: 'ready',
+      data: [
+        {
+          assetId: 'USDT',
+          precision: 6,
+          networks: [
+            { networkId: 'ethereum', label: 'TEST Ethereum' },
+            { networkId: 'base', label: 'TEST Base' },
+          ],
+          defaultNetworkId: 'base',
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(<WithdrawForm />);
+    for (const label of ['Asset', 'Network', 'Saved address', 'Or enter a new address', 'Amount', 'Your limit', 'Fee', 'Review'])
+      expect(html, label).toContain(label);
+    expect(html).toMatch(/<option value="USDT"[^>]*>USDT<\/option>/);
+    expect(html).toMatch(/<option value="BTC"[^>]*>BTC<\/option>/);
+    expect(html).toMatch(/<option value="base" selected="">TEST Base<\/option>/);
+    expect(html).toMatch(/<option value="ethereum">TEST Ethereum<\/option>/);
+  });
   it('states the available balance exactly as the real read gave it', () => {
     const html = renderToStaticMarkup(<WithdrawForm />);
     expect(html).toContain('Available: 569.015372 USDT');
@@ -123,6 +146,14 @@ const row = (over: Partial<Destination> = {}): Destination => ({
 });
 
 describe('Withdrawal addresses: the bank address book, and saving to it with a confirmation', () => {
+  it('lists the rows the read returned on the page', () => {
+    book = { status: 'ready', data: [row()] };
+    const html = renderToStaticMarkup(<WithdrawalAddresses />);
+    expect(html).toContain('Test wallet');
+    expect(html).toContain('0x5290…9EE7');
+    expect(html).toContain('>Remove</button>');
+    expect(html).not.toContain('You have no saved withdrawal addresses.');
+  });
   it('shows an active entry as cooling off until its cooling-off ends', () => {
     const cooling = renderToStaticMarkup(<AddressTable rows={[row({ state: 'active' })]} now={NOW} />);
     expect(cooling).toContain('Cooling off');

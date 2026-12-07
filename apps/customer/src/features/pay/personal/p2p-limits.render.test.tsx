@@ -37,6 +37,22 @@ async function note(failure: Failure) {
 }
 
 describe('take limits in plain words (P-trade-orders-03, P-disputes-security-15)', () => {
+  it('gives the pair bounds and says the limit has no end time', async () => {
+    const shown = await note(refused('p2p.pair_limit_exceeded', { until: null, min: '10', max: '500', currency: 'EUR' }));
+    expect(shown.textContent).toContain('between 10 and 500 EUR');
+    expect(shown.textContent).toContain('no end time');
+  });
+
+  it('gives what is left today and when the daily allowance starts again, with the way to raise it', async () => {
+    const shown = await note(
+      refused('p2p.verification_daily_limit', { until: '2026-10-24T00:00:00.000Z', remaining: '11.6', currency: 'EUR' }),
+    );
+    expect(shown.dataset.kind).toBe('verificationLimit');
+    expect(shown.textContent).toContain('11.6 EUR is left today');
+    expect(shown.textContent).toContain('starts again at');
+    expect(shown.querySelector('a[href="/verification"]')?.textContent).toBe('Raise your verification level');
+  });
+
   it('says by how much a sale into a buy ad falls short of the seller’s free balance, and that nothing was held (J-p2p-02 #2)', async () => {
     const shown = await note(refused('p2p.insufficient_balance', { until: null, available: '30', shortBy: '370' }));
     expect(shown.dataset.kind).toBe('shortBalance');

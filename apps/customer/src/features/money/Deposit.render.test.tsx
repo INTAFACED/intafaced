@@ -154,6 +154,14 @@ describe('deposit room: what the network says', () => {
     root = createRoot(host);
   });
 
+  it('with nothing published shows only the standard wrong-network line and the plain confirmation', async () => {
+    await panel(net('n1', 'Net One'));
+    const notes = host.querySelector('[data-testid="deposit-notes"]')!;
+    expect(notes.textContent).toContain('This address takes USDT on Net One only.');
+    expect(notes.querySelector('section')).toBeNull();
+    expect(host.textContent).toContain('I will send only USDT on Net One. I understand anything else');
+  });
+
   it('shows what the service published as written, and the address waits for the confirmation that names the notes', async () => {
     await panel(
       net('n1', 'Net One', {

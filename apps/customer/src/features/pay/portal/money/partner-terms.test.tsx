@@ -68,4 +68,13 @@ describe("the acquiring partner's terms in the rooms (CUSTODY-DELTA §1.3: unkno
     );
     expect(text(<PartnerReserveLine terms={failed('pay.something_else')} />)).not.toMatch(/not known/);
   });
+
+  it("a known reserve rule and cover read the partner's own words", () => {
+    expect(text(<PartnerReserveLine terms={terms({ reserveRule: { known: true, rollingReserveBps: 500, holdDays: 30 } })} />)).toBe(
+      "Partner's reserve rule: 5.00% of each settlement, for 30 days.",
+    );
+    expect(text(<PartnerShortfallLine terms={terms({ shortfallCover: { known: true, who: 'partner' } })} />)).toBe(
+      'Who covers a shortfall: the partner, under its terms',
+    );
+  });
 });
