@@ -15,6 +15,8 @@ import {
   type UserVenueHistoryRange,
   type UserVenueBalance,
   type UserVenueFill,
+  type UserVenueLiquidation,
+  type UserVenueLiquidationPart,
   type UserVenueFundingPayment,
   type UserVenueIsolatedMargin,
   type UserVenueLeverage,
@@ -1070,17 +1072,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(order, typeof wrapped.statusTimestamp === 'number' ? wrapped.statusTimestamp : undefined);
   }
 
-  /**
-   * Every fill since `since`. The venue caps one answer at `FILLS_PAGE_CAP`
-   * fills (and keeps only the 10000 most recent), so this pages: each next
-   * page starts at the last fill's millisecond, not after it, so fills that
-   * share that millisecond are neither dropped nor counted twice (deduped by
-   * the fill id, `fillIdOf`). It stops on a short page, or a page that adds nothing.
-   * The docs' general pagination note says ranged answers return 500
-   * elements; the per-endpoint 2000 is the one used, and the "adds nothing"
-   * stop keeps a smaller cap from looping.
-   */
-  async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
+  /** The venue's own fill records since `since`, by fill id (`fillIdOf`), paged as `fills` describes. */
+  private async rawFills(account: UserVenueAccount, since: Date): Promise<Map<string, { [key: string]: Json }>> {
     const seen = new Map<string, { [key: string]: Json }>();
     /** Every fill id a page answered, before `since` too: paging stops on a page that adds none. */
     const paged = new Set<string>();
@@ -1110,6 +1103,69 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       }
       startTime = lastTime;
     }
+    return seen;
+  }
+
+  /**
+   * The account's liquidations since `since`, from its own fills (`userFillsByTime`): the venue marks each fill of a
+   * liquidation with `liquidation` (`liquidatedUser`, `markPx`, `method`), and it marks the liquidator's fill the same
+   * way, naming the account it liquidated, so a fill counts here only when it names this account (or names none). The
+   * venue sends a liquidation as one order: its fills are the parts, under the order's id, each with the venue's fee
+   * on it. The venue gives no separate liquidation id, state or clearance fee; a liquidation it reports is done.
+   */
+  async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {
+    const user = this.user(account);
+    const byOrder = new Map<string, { symbol: string; side: 'long' | 'short'; parts: UserVenueLiquidationPart[] }>();
+    for (const [partId, f] of await this.rawFills(account, since)) {
+      if (f.liquidation === undefined || f.liquidation === null) continue;
+      const named = obj(f.liquidation, 'fill liquidation').liquidatedUser;
+      if (typeof named === 'string' && named.toLowerCase() !== user) continue;
+      const coin = str(f.coin, 'fill coin');
+      const liquidationId = `${coin}:${int(f.oid, 'fill oid')}`;
+      const m = await this.marketOfCoin(coin);
+      const entry = byOrder.get(liquidationId) ?? {
+        symbol: m?.symbol ?? coin,
+        // The venue sells to close a long it liquidates, and buys to close a short.
+        side: f.side === 'A' ? ('long' as const) : ('short' as const),
+        parts: [],
+      };
+      entry.parts.push({
+        partId,
+        size: amt(f.sz, 'fill sz'),
+        price: amt(f.px, 'fill px'),
+        fee: amt(f.fee, 'fill fee'),
+        feeAsset: str(f.feeToken, 'feeToken'),
+        liquidatedAt: new Date(int(f.time, 'fill time')),
+      });
+      byOrder.set(liquidationId, entry);
+    }
+    const list: UserVenueLiquidation[] = [];
+    for (const [liquidationId, { symbol, side, parts }] of byOrder) {
+      parts.sort((x, y) => x.liquidatedAt.getTime() - y.liquidatedAt.getTime() || (x.partId < y.partId ? -1 : x.partId > y.partId ? 1 : 0));
+      const [first] = parts;
+      if (first === undefined) continue; // every entry is made with its first part
+      list.push({ liquidationId, symbol, side, state: 'done', parts, startedAt: first.liquidatedAt });
+    }
+    list.sort(
+      (x, y) =>
+        x.startedAt.getTime() - y.startedAt.getTime() ||
+        (x.liquidationId < y.liquidationId ? -1 : x.liquidationId > y.liquidationId ? 1 : 0),
+    );
+    return this.asOf(list);
+  }
+
+  /**
+   * Every fill since `since`. The venue caps one answer at `FILLS_PAGE_CAP`
+   * fills (and keeps only the 10000 most recent), so this pages: each next
+   * page starts at the last fill's millisecond, not after it, so fills that
+   * share that millisecond are neither dropped nor counted twice (deduped by
+   * the fill id, `fillIdOf`). It stops on a short page, or a page that adds nothing.
+   * The docs' general pagination note says ranged answers return 500
+   * elements; the per-endpoint 2000 is the one used, and the "adds nothing"
+   * stop keeps a smaller cap from looping.
+   */
+  async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
+    const seen = await this.rawFills(account, since);
     const list: (UserVenueFill & { readonly tid: string })[] = [];
     for (const [fillId, f] of seen) {
       const coin = str(f.coin, 'fill coin');

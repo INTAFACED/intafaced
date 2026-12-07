@@ -1951,6 +1951,93 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(fills.map((f) => f.positionBefore)).toEqual([ZERO, a('0.5')]);
   });
 
+  it("liquidations: the account's own liquidation fills, one liquidation per venue order with each fill a part (#14484)", async () => {
+    const fake = fakeVenue();
+    const LIQUIDATOR = '0x00000000000000000000000000000000000000c3';
+    const fill = (tid: number, time: number, extra: Record<string, unknown>) => ({
+      coin: 'ETH',
+      px: '1800',
+      sz: '0.2',
+      side: 'A',
+      time,
+      dir: 'Close Long',
+      startPosition: '0.5',
+      closedPnl: '-40',
+      oid: 50,
+      crossed: true,
+      fee: '0.18',
+      tid,
+      feeToken: 'USDC',
+      ...extra,
+    });
+    const asked: Record<string, unknown>[] = [];
+    fake.info.userFillsByTime = (b) => {
+      asked.push(b);
+      return [
+        // Before `since`: left out.
+        fill(1, NOW - 1, { liquidation: { liquidatedUser: OWNER, markPx: '1801', method: 'market' } }),
+        // One liquidation order, two parts; the venue's checksummed address is the account's all the same.
+        fill(3, NOW + 2, { px: '1790', liquidation: { liquidatedUser: ownerKey.address, markPx: '1791', method: 'market' } }),
+        fill(2, NOW + 1, { liquidation: { liquidatedUser: OWNER, markPx: '1801', method: 'market' } }),
+        // A short liquidated by the backstop, its fill naming no account: the account's own.
+        fill(4, NOW + 3, {
+          coin: 'BTC',
+          side: 'B',
+          px: '60000',
+          sz: '0.01',
+          oid: 51,
+          fee: '0',
+          liquidation: { markPx: '60010', method: 'backstop' },
+        }),
+        // This account liquidating another: the liquidator's fill names whom it liquidated, never a liquidation here.
+        fill(5, NOW + 4, { side: 'B', oid: 52, liquidation: { liquidatedUser: LIQUIDATOR, markPx: '1801', method: 'market' } }),
+        // An ordinary close: no liquidation.
+        fill(6, NOW + 5, { oid: 53 }),
+      ];
+    };
+    const venue: UserVenue = venueWith(fake);
+    expect(venue.liquidations).toBeTypeOf('function');
+    const liquidations = venue.liquidations ? (await venue.liquidations(account, new Date(NOW))).value : [];
+    expect(asked).toEqual([{ type: 'userFillsByTime', user: OWNER, startTime: NOW, aggregateByTime: false }]);
+    expect(liquidations).toEqual([
+      {
+        liquidationId: 'ETH:50',
+        symbol: 'ETH-PERP',
+        side: 'long',
+        state: 'done',
+        startedAt: new Date(NOW + 1),
+        parts: [
+          {
+            partId: `${NOW + 1}:ETH:2`,
+            size: a('0.2'),
+            price: a('1800'),
+            fee: a('0.18'),
+            feeAsset: 'USDC',
+            liquidatedAt: new Date(NOW + 1),
+          },
+          {
+            partId: `${NOW + 2}:ETH:3`,
+            size: a('0.2'),
+            price: a('1790'),
+            fee: a('0.18'),
+            feeAsset: 'USDC',
+            liquidatedAt: new Date(NOW + 2),
+          },
+        ],
+      },
+      {
+        liquidationId: 'BTC:51',
+        symbol: 'BTC-PERP',
+        side: 'short',
+        state: 'done',
+        startedAt: new Date(NOW + 3),
+        parts: [
+          { partId: `${NOW + 3}:BTC:4`, size: a('0.01'), price: a('60000'), fee: ZERO, feeAsset: 'USDC', liquidatedAt: new Date(NOW + 3) },
+        ],
+      },
+    ]);
+  });
+
   it('funding payments: each userFunding period as the venue booked it, its side from the signed size, no mark (#12905)', async () => {
     const fake = fakeVenue();
     const asked: Record<string, unknown>[] = [];
