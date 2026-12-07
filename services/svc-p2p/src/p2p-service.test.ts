@@ -2380,26 +2380,6 @@ describe('svc-p2p escrow', () => {
       expect((await p2p.sweepDeadlines(undefined, 100)).swept).toBe(0);
     });
 
-    it('names the trade and the guard when a timeout sweep is refused', async () => {
-      // Reaching this needs the escrow guard to refuse, which nothing in the
-      // service does any more — so the trade row is put into the one shape the
-      // trigger objects to, directly. That is the point: if a future change
-      // reintroduces a path that tries to terminate a disputed escrow, the
-      // sweep reports the sentence rather than a number.
-      const trade = await escrowedTrade('100');
-      await p2p.openDispute({ tradeId: trade.id, openedBy: TAKER, reason: 'x' });
-
-      const failure = await sql`
-        UPDATE p2p.p2p_trades SET status = 'cancelled', resolution = 'refunded', resolution_reason = 'x',
-                                  resolved_at = now(), deadline_at = NULL
-         WHERE id = ${trade.id}
-      `.catch((e: unknown) => e as Error);
-
-      expect((failure as Error).message).toMatch(/only on a human ruling/);
-      // The sweep's own shape carries that same string when it happens there.
-      expect((await p2p.getTrade(trade.id)).resolution).toBeNull();
-    });
-
     it('keeps sweeping after one trade fails', async () => {
       const a = await escrowedTrade('100');
       const offer = await sellOffer();

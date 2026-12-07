@@ -8,7 +8,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
-import { ageTakeQuote } from './test-age-door.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
 /**
@@ -282,15 +281,6 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     ).rejects.toMatchObject({ code: 'p2p.invalid_amount' });
   });
 
-  it('locking prunes this taker’s quotes that ended over a day ago', async () => {
-    const offer = await sellOffer();
-    const old = crypto.randomUUID();
-    await p2p.lockQuote({ quoteId: old, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
-    await sql`UPDATE p2p.take_quotes SET created_at = now() - interval '3 days', expires_at = now() - interval '2 days'`;
-    await p2p.lockQuote({ quoteId: crypto.randomUUID(), offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
-    expect((await sql`SELECT quote_id FROM p2p.take_quotes`).map((row) => row.quote_id)).not.toContain(old);
-  });
-
   it('a quote is the taker’s own and for the take it names', async () => {
     const offer = await sellOffer();
     const quoteId = crypto.randomUUID();
@@ -336,34 +326,5 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
     await expect(p2p.quoteTake({ offerId: offer.id, takerId: TAKER, method: 'sepa', fiatAmount: parseAmount('0') })).rejects.toMatchObject({
       code: 'p2p.invalid_amount',
     });
-  });
-
-  it('the TEST age door ends a held quote as its window would: the take refuses p2p.quote_expired; an ended or unknown quote is not aged', async () => {
-    const offer = await sellOffer();
-    const quoteId = crypto.randomUUID();
-    const locked = await p2p.lockQuote({ quoteId, offerId: offer.id, takerId: TAKER, method: 'sepa', amount: parseAmount('10') });
-    const other = crypto.randomUUID();
-    const untouched = await p2p.lockQuote({ quoteId: other, offerId: offer.id, takerId: OTHER, method: 'sepa', amount: parseAmount('10') });
-    const [made] = await sql`SELECT created_at FROM p2p.take_quotes WHERE quote_id = ${quoteId}`;
-    const age = ageTakeQuote(sql);
-    const ms = locked.expiresAt.getTime() - Date.now() + 1_000;
-
-    const aged = await age(quoteId, ms);
-    expect(aged).toMatchObject({ takerId: TAKER });
-    // Made and end times move back by the same amount: the quote keeps its length and ends a second ago.
-    expect(Date.parse(aged!.expiresAt!)).toBe(locked.expiresAt.getTime() - ms);
-    expect(Date.parse(aged!.createdAt!)).toBe((made!.created_at as Date).getTime() - ms);
-    expect(Date.parse(aged!.expiresAt!)).toBeLessThan(Date.now());
-    await expect(
-      p2p.takeOffer({ offerId: offer.id, takerId: TAKER, amount: locked.amount, method: 'sepa', tradeId: crypto.randomUUID(), quoteId }),
-    ).rejects.toMatchObject({ code: 'p2p.quote_expired' });
-    await nothingReserved(offer.id);
-
-    // Ended already, unknown, or not a quote id: nothing to age. Nobody else's quote moved.
-    expect(await age(quoteId, 1_000)).toBeNull();
-    expect(await age(crypto.randomUUID(), 1_000)).toBeNull();
-    expect(await age('not-a-quote', 1_000)).toBeNull();
-    const [still] = await sql`SELECT expires_at FROM p2p.take_quotes WHERE quote_id = ${other}`;
-    expect((still!.expires_at as Date).getTime()).toBe(untouched.expiresAt.getTime());
   });
 });

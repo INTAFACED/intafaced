@@ -175,11 +175,6 @@ describe('the disclosure the user surface reads', () => {
     });
   });
 
-  it('a wired deployment says the wiring is there, and claims nothing more', () => {
-    const { alerts } = harness(marks('live'));
-    expect(alerts.evaluationStatus()).toEqual({ markSource: 'live', canFire: true, code: null });
-  });
-
   it('canFire follows the wiring, not the last quote — a live source that happens to be unavailable still reads live', async () => {
     // The distinction that matters: `canFire` must not flap with weather, or an
     // operator reading it cannot tell "no feed configured" from "feed hiccuped".

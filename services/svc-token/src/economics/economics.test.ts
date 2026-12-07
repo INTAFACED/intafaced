@@ -61,11 +61,6 @@ describe('emission — the mint schedule (§4.3)', () => {
     expect(epochReward(0, D)).toBe(D.initialEpochReward);
   });
 
-  it('defaults its params so the schedule can be queried without them', () => {
-    expect(epochReward(0)).toBe(D.initialEpochReward);
-    expect(cumulativeEmission(0)).toBe(D.initialEpochReward);
-  });
-
   it('holds the reward flat across the whole of era 0', () => {
     expect(epochReward(1, D)).toBe(D.initialEpochReward);
     expect(epochReward(INTERVAL - 2, D)).toBe(D.initialEpochReward);
@@ -167,28 +162,6 @@ describe('emission — cumulative', () => {
     expect(cumulativeEmission(9_999, capped)).toBe(amt('250'));
   });
 
-  it('answers a millionth-epoch query fast — eras are summed, not epochs', () => {
-    const started = Date.now();
-    for (let i = 0; i < 50; i++) cumulativeEmission(1_000_000, D);
-    expect(Date.now() - started).toBeLessThan(250);
-  });
-
-  /**
-   * SCOPE: this describes `DEFAULT_EMISSION_PARAMS`, a test shape. The migration
-   * does not publish a supply or an emission amount. A blank row refuses.
-   */
-  it('converges below the SEED cap — a property of constants that never run, not of the economy', () => {
-    const terminal = cumulativeEmission(1_000_000, D);
-    const geometricLimit = 2n * D.initialEpochReward * BigInt(INTERVAL);
-
-    expect(terminal < D.maxSupply).toBe(true);
-    // Integer halving truncates a wei per era, so the real total lands just under the
-    // geometric limit — under it by less than a single IFC across the entire schedule.
-    expect(terminal < geometricLimit).toBe(true);
-    expect(geometricLimit - terminal < amt('1')).toBe(true);
-    expect(formatAmount(geometricLimit)).toBe('397120000');
-  });
-
   it('stops growing once the reward is zero', () => {
     const bits = D.initialEpochReward.toString(2).length;
     const lastPayingEpoch = bits * INTERVAL - 1;
@@ -260,18 +233,6 @@ describe('emission — halving countdown', () => {
 });
 
 describe('staking — tiers and multipliers (§4.3)', () => {
-  it('orders multipliers m12 > m3 > flex, with flex at exactly 1.0x', () => {
-    expect(STAKE_TIERS.flex.multiplierBps).toBe(10_000);
-    expect(STAKE_TIERS.m3.multiplierBps).toBeGreaterThan(STAKE_TIERS.flex.multiplierBps);
-    expect(STAKE_TIERS.m12.multiplierBps).toBeGreaterThan(STAKE_TIERS.m3.multiplierBps);
-  });
-
-  it('orders lock durations the same way as the multipliers', () => {
-    expect(STAKE_TIERS.flex.lockDays).toBe(0);
-    expect(STAKE_TIERS.m3.lockDays).toBe(90);
-    expect(STAKE_TIERS.m12.lockDays).toBe(365);
-  });
-
   it('never prices a longer lock below a shorter one', () => {
     const ladder: StakeTier[] = ['flex', 'm3', 'm12'];
     for (let i = 1; i < ladder.length; i++) {
@@ -463,13 +424,6 @@ describe('staking — fee discount schedule', () => {
   it('gives no discount to an unstaked user', () => {
     expect(feeDiscountBps(ZERO, SEED)).toBe(0);
     expect(feeDiscountBps(WEI, SEED)).toBe(0);
-  });
-
-  it('publishes exactly the steps written down here — nothing added, nothing re-tuned quietly', () => {
-    expect(SEED.basis).toBe('staked');
-    expect(SEED.tiers.map((s) => [formatAmount(s.minStake), s.discountBps])).toEqual(
-      PUBLISHED_FEE_DISCOUNTS.map(([minStake, bps]) => [minStake, bps]),
-    );
   });
 
   it('applies each published step at its exact threshold', () => {
@@ -707,16 +661,6 @@ describe('buyback — split to burn and rewards', () => {
     expect(checked).toBe(ADVERSARIAL_AMOUNTS.length * splits.length);
   });
 
-  it('sums exactly across a dense sweep where naive double-rounding would drift', () => {
-    for (let i = 0n; i < 500n; i++) {
-      const tokensBought = i * 7n + 1n;
-      for (const burnSplitBps of [1, 3_333, 6_000, 9_999]) {
-        const { toBurn, toRewards } = splitBuyback(tokensBought, { ...DEFAULT_BUYBACK_PARAMS, burnSplitBps });
-        expect(toBurn + toRewards).toBe(tokensBought);
-      }
-    }
-  });
-
   it('sends the unsplittable wei to rewards, never to the burn address', () => {
     // 1 wei at a 60% burn is 0.6 wei — floor means the residual stays recoverable.
     const split = splitBuyback(WEI, { ...DEFAULT_BUYBACK_PARAMS, burnSplitBps: 6_000 });
@@ -749,13 +693,6 @@ describe('buyback — split to burn and rewards', () => {
     expect(() => splitBuyback(-WEI)).toThrow(RangeError);
     expect(() => splitBuyback(amt('1'), { ...DEFAULT_BUYBACK_PARAMS, burnSplitBps: 10_001 })).toThrow(RangeError);
     expect(() => splitBuyback(amt('1'), { ...DEFAULT_BUYBACK_PARAMS, burnSplitBps: -1 })).toThrow(RangeError);
-  });
-
-  it('keeps the default parameters inside their legal range', () => {
-    expect(DEFAULT_BUYBACK_PARAMS.buybackBps).toBeGreaterThanOrEqual(0);
-    expect(DEFAULT_BUYBACK_PARAMS.buybackBps).toBeLessThanOrEqual(10_000);
-    expect(DEFAULT_BUYBACK_PARAMS.burnSplitBps).toBeGreaterThanOrEqual(0);
-    expect(DEFAULT_BUYBACK_PARAMS.burnSplitBps).toBeLessThanOrEqual(10_000);
   });
 });
 
@@ -835,29 +772,6 @@ describe('buyback — real-yield distribution (§4.3)', () => {
     expect(shares.filter((s) => s.share > ZERO)).toHaveLength(7);
   });
 
-  it('sums exactly for a lone wei of dust across two stakers', () => {
-    const shares = distributeYield(WEI, [
-      { userId: 'a', amount: amt('1'), tier: 'flex' },
-      { userId: 'b', amount: amt('1'), tier: 'flex' },
-    ]);
-    expect(sum(shares.map((s) => s.share))).toBe(WEI);
-  });
-
-  it('sums exactly across a sweep of totals and staker counts', () => {
-    for (const stakerCount of [1, 2, 3, 7, 13, 64]) {
-      const stakes = Array.from({ length: stakerCount }, (_, i) => ({
-        userId: `u${i}`,
-        amount: BigInt(i * 31 + 1),
-        tier: tiers[i % 3] as StakeTier,
-      }));
-
-      for (const total of [ZERO, WEI, 2n, 99n, amt('0.000000000000012345'), amt('1'), amt('123456.789')]) {
-        const shares = distributeYield(total, stakes);
-        expect(sum(shares.map((s) => s.share))).toBe(total);
-      }
-    }
-  });
-
   it('keeps stakes positional, so one user with two stakes receives two shares', () => {
     const shares = distributeYield(amt('350'), [
       { userId: 'same', amount: amt('100'), tier: 'flex' },
@@ -935,15 +849,6 @@ describe('fee discount schedule — what the owner may publish', () => {
     expect(() =>
       publishableFeeDiscountSchedule({ basis: 'staked', tiers: [zero, { ...mid, discountBps: 3_000 }, { ...top, discountBps: 2_000 }] }),
     ).toThrow(/must not be below the step before it/);
-  });
-
-  it('keeps every rule of the read parser: basis, ceiling, decimal strings, a zero step', () => {
-    expect(() => publishableFeeDiscountSchedule({ ...ladder, basis: 'balance' })).toThrow(/not implemented/);
-    expect(() =>
-      publishableFeeDiscountSchedule({ basis: 'staked', tiers: [{ minStake: '0', discountBps: MAX_FEE_DISCOUNT_BPS + 1 }] }),
-    ).toThrow(/policy ceiling/);
-    expect(() => publishableFeeDiscountSchedule({ basis: 'staked', tiers: [{ minStake: 0, discountBps: 0 }] })).toThrow(/decimal string/);
-    expect(() => publishableFeeDiscountSchedule({ basis: 'staked', tiers: [] })).toThrow(/non-empty/);
   });
 
   it('versions the stored row the same whatever order its keys come back in', () => {

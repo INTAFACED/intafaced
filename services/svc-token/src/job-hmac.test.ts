@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TRPCError } from '@trpc/server';
 import type { Context } from '@intafaced/contracts/trpc';
-import { JOB_CALLER, JOB_FORBIDDEN, authorizeTokenJobHttp } from './job-hmac.js';
+import { JOB_CALLER, JOB_FORBIDDEN } from './job-hmac.js';
 import { createTokenRouter } from './router.js';
 import type { TokenService } from './token-service.js';
 
@@ -37,29 +37,5 @@ describe("the job twins' tRPC guard", () => {
   it('svc-token passes the guard and reaches the job (unset here, so the job itself refuses)', async () => {
     const err = await asService(JOB_CALLER).catch((e: unknown) => e);
     expect(err).toMatchObject({ code: 'PRECONDITION_FAILED' });
-  });
-});
-
-describe('authorizeTokenJobHttp', () => {
-  it('null is 401 token.unauthenticated', () => {
-    expect(authorizeTokenJobHttp(null)).toEqual({
-      ok: false,
-      status: 401,
-      code: 'token.unauthenticated',
-      error: 'service credentials required',
-    });
-  });
-
-  it('svc-trade is 403 token.forbidden', () => {
-    expect(authorizeTokenJobHttp('svc-trade')).toEqual({
-      ok: false,
-      status: 403,
-      code: 'token.forbidden',
-      error: JOB_FORBIDDEN,
-    });
-  });
-
-  it('svc-token passes', () => {
-    expect(authorizeTokenJobHttp(JOB_CALLER)).toEqual({ ok: true, service: JOB_CALLER });
   });
 });

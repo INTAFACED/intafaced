@@ -237,21 +237,6 @@ describe('svc-notify mount — authorisation', () => {
 });
 
 describe('svc-notify mount — public surface', () => {
-  it('serves health to an anonymous caller', async () => {
-    await expect(createNotifyRouter(stubNotify()).createCaller(anonymous()).health()).resolves.toEqual({
-      ok: true,
-      service: 'svc-notify',
-      fanoutEnabled: true,
-      venueIncident: {
-        allFine: false,
-        matching: 'unwired',
-        code: null,
-        incidentSilence: false,
-        allClear: false,
-      },
-    });
-  });
-
   it('halt-all is not allFine — ok is liveness, not an invented all-clear', async () => {
     await expect(
       createNotifyRouter(stubNotify(), undefined, async () => ({

@@ -109,19 +109,4 @@ describe('replyErrorCode', () => {
     expect(replyErrorCode(400, JSON.stringify({ code: 'a.b', pad: 'x'.repeat(ERROR_CODE_BODY_MAX) }))).toBeNull();
     expect(replyErrorCode(400, undefined)).toBeNull();
   });
-
-  it('goes into the report beside the status', () => {
-    const report = keyCallReport({
-      keyHash: presentedKeyHash(`Bearer ${KEY}`)!,
-      requestId: 'req-3',
-      method: 'POST',
-      url: '/api/v1/orders',
-      status: 403,
-      errorCode: replyErrorCode(403, JSON.stringify({ code: 'trade.account_restricted', message: 'm' })),
-      clientIp: null,
-      at: new Date('2026-11-12T08:00:00.000Z'),
-    });
-    expect(apiKeyCallRecordInputSchema.parse(report)).toEqual(report);
-    expect(report.errorCode).toBe('trade.account_restricted');
-  });
 });

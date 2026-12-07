@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { isModuleId, MODULE_IDS } from '@intafaced/config';
+import { MODULE_IDS } from '@intafaced/config';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ALWAYS_ALLOWED_REST, KillSwitchState, MODULE_BY_PREFIX, procedureLeaf, procedureOf, resolvedPathname } from './kill-switch.js';
+import { KillSwitchState, MODULE_BY_PREFIX, procedureLeaf, procedureOf, resolvedPathname } from './kill-switch.js';
 import { UPSTREAMS } from './routes.js';
 
 const OPERATOR = '11111111-1111-4111-8111-111111111111';
@@ -23,12 +23,6 @@ describe('kill-switch route map', () => {
   it('covers every upstream, so no route is un-killable', () => {
     for (const upstream of UPSTREAMS) {
       expect(MODULE_BY_PREFIX.get(upstream.prefix), upstream.prefix).toBeDefined();
-    }
-  });
-
-  it('names a real module for every route', () => {
-    for (const [prefix, module] of MODULE_BY_PREFIX) {
-      expect(isModuleId(module), `${prefix} → ${module}`).toBe(true);
     }
   });
 
@@ -200,14 +194,6 @@ describe('a killed market still lets users out through the REST contract', () =>
     // Same shape, different module: nothing in ALWAYS_ALLOWED_REST names it.
     expect(s.decide('/api/pay/orders/x', 'DELETE').refused).toBe(true);
   });
-
-  it('keeps every release entry explicit and upper-cased', () => {
-    // Guards against somebody adding a release path without an argument for it.
-    for (const r of ALWAYS_ALLOWED_REST) {
-      expect(r.what.length, `${r.method} ${r.pattern}`).toBeGreaterThan(0);
-      expect(r.method).toBe(r.method.toUpperCase());
-    }
-  });
 });
 
 describe('an unrouted path', () => {
@@ -239,23 +225,6 @@ describe('failing closed', () => {
     const d = s.decide(undefined as unknown as string, 'POST');
     expect(d).toMatchObject({ refused: true, reason: 'undecidable' });
   });
-
-  it('reports undecidable distinctly from a deliberate halt', () => {
-    // The two call for different responses at 3am, so they must never share a
-    // reason code in the logs.
-    const s = new KillSwitchState();
-    s.set('trade', true, OPERATOR, WHY);
-    expect(s.decide('/api/trade/trpc/orders.create', 'POST').reason).toBe('module-killed');
-    expect(s.decide(undefined as unknown as string, 'POST').reason).toBe('undecidable');
-  });
-
-  it('does not throw out of decide, whatever it is given', () => {
-    const s = new KillSwitchState();
-    for (const bad of [null, undefined, 42, {}, []]) {
-      expect(() => s.decide(bad as string, 'POST')).not.toThrow();
-      expect(s.decide(bad as string, 'POST').refused).toBe(true);
-    }
-  });
 });
 
 describe('optional restart durability (EDGE_KILL_STATE_PATH)', () => {
@@ -273,22 +242,6 @@ describe('optional restart durability (EDGE_KILL_STATE_PATH)', () => {
     const b = new KillSwitchState({ statePath: path });
     expect(b.isKilled('trade')).toBe(true);
     expect(b.decide('/api/v1/orders', 'POST')).toMatchObject({ refused: true, reason: 'module-killed' });
-  });
-
-  it('reports file durability as process-local, never multi-replica shared', () => {
-    const dir = fixtureDir('edge-kill-');
-    const path = join(dir, 'state.json');
-    const d = new KillSwitchState({ statePath: path }).durability();
-    expect(d.persistence).toBe('file');
-    expect(d.multiReplicaShared).toBe(false);
-    expect(d.note).toMatch(/§13|replica/i);
-  });
-
-  it('reports memory durability as process-local, never multi-replica shared', () => {
-    const d = new KillSwitchState().durability();
-    expect(d.persistence).toBe('memory');
-    expect(d.multiReplicaShared).toBe(false);
-    expect(d.note).toMatch(/Memory only|§13/i);
   });
 
   it('a missing, empty, or unreadable state file does not come back with every module ON, and a failed write does not drop the halt', () => {

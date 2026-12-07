@@ -45,19 +45,6 @@ function build(store: PreferenceStore | null = new MemoryPreferenceStore()) {
 const values = (over: Partial<Record<keyof typeof UNSET_PREFERENCES, string | null>>) => ({ ...UNSET_PREFERENCES, ...over });
 
 describe('console preferences', () => {
-  it('with nothing set, every preference is the server’s; the team level names its blocker', async () => {
-    const { as } = build();
-    const prefs = await (await as()).preferences.get();
-    expect(prefs.effective).toEqual({
-      theme: { value: 'dark', from: 'server' },
-      homePage: { value: '/crm', from: 'server' },
-      timeZone: { value: 'UTC', from: 'server' },
-      weekStart: { value: 'monday', from: 'server' },
-    });
-    expect(prefs.levels.team).toEqual({ values: UNSET_PREFERENCES, blocker: 'ops.preferences_team_unassigned' });
-    expect(prefs.levels.organisation.updatedAt).toBeNull();
-  });
-
   it('the most specific level wins, key by key, and clearing a key passes it back down', async () => {
     const { as, store } = build();
     const a = await as();

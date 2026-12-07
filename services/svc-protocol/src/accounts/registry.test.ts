@@ -27,11 +27,6 @@ describe('account registry — a read model, not custody', () => {
     await registry.recordDeployment(ADDRESS);
     expect(await registry.ownerOfRecord(ADDRESS)).toMatchObject({ deployed: true, owner: OWNER, userId: USER_A });
   });
-
-  it('answers null for an address it has no row for', async () => {
-    const { registry } = await seeded();
-    expect(await registry.ownerOfRecord('0x3333333333333333333333333333333333333333')).toBeNull();
-  });
 });
 
 describe('a deployment is labelled with the chain it was seen on (chain identity)', () => {

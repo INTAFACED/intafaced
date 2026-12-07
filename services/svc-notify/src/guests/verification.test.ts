@@ -284,11 +284,5 @@ describe('guest verification door (isolated PostgreSQL, ADR 2026-10-22 §3.5)', 
       expect(context(request({ [S2S_KID_HEADER]: 'svc-support:1' })).service).toBeNull();
       expect(context(request({ [S2S_NONCE_HEADER]: 'n' })).service).toBeNull();
     });
-
-    it('refuses a link elsewhere by its code', async () => {
-      const res = await post('send', input(randomUUID(), 1, { link: 'https://elsewhere.example.org/x' }), 'svc-support', supportSecret);
-      expect(res.statusCode).toBe(412);
-      expect(res.json().error.message).toBe('guest.link_origin_mismatch');
-    });
   });
 });

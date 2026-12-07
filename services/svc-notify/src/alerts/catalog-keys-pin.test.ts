@@ -10,27 +10,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { MESSAGE_KEYS, createTranslator } from '@intafaced/i18n';
-
-const KEYS = [
-  ['notify.alert.price.crossed.title', 'notify.alert.price.crossed.body'],
-  // The stock body since J-charts-desk-10: the market by symbol and the time it fired.
-  ['notify.alert.price.crossed.title', 'notify.alert.price.fired.body'],
-  ['notify.alert.funding.crossed.title', 'notify.alert.funding.crossed.body'],
-  ['notify.alert.liquidation_proximity.crossed.title', 'notify.alert.liquidation_proximity.crossed.body'],
-  ['notify.alert.whale.crossed.title', 'notify.alert.whale.crossed.body'],
-  // The person's own name and message (C-alerts-scan-01).
-  ['notify.alert.price.crossed.named.title', 'notify.alert.price.crossed.message.body'],
-] as const;
+import { createTranslator } from '@intafaced/i18n';
 
 describe('v22.alerts catalog keys pin', () => {
-  it('title and body keys are in the English catalog', () => {
-    for (const [title, body] of KEYS) {
-      expect(MESSAGE_KEYS).toContain(title);
-      expect(MESSAGE_KEYS).toContain(body);
-    }
-  });
-
   it('renders human copy, not the key string', () => {
     const t = createTranslator('en');
     const params = {

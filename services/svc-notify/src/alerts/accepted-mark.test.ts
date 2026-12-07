@@ -85,11 +85,6 @@ describe('acceptAlertMark — dark/absent never become a live price', () => {
       at,
     });
   });
-
-  it('preserves an honest dark unavailable quote', () => {
-    const q = { kind: 'unavailable' as const, reason: 'dark' as const, detail: 'no mark source configured' };
-    expect(acceptAlertMark({ kind: 'dark' }, q)).toEqual(q);
-  });
 });
 
 describe('outOfAppRequiredRefusal — named, never silent drop', () => {

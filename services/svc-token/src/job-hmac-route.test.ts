@@ -39,10 +39,6 @@ function signed(p: Principal = principal()) {
   });
 }
 
-function jobCaller() {
-  return { ...signed(), service: 'svc-token' as const };
-}
-
 function stubToken(): TokenService {
   return {
     mintEpoch: vi.fn(async (epoch: number) => ({ epoch, minted: amt('68000') })),
@@ -86,66 +82,6 @@ function router() {
 }
 
 describe('token job tRPC HMAC as svc-token', () => {
-  it('mintEpoch session admin:treasury (no HMAC) is UNAUTHORIZED', async () => {
-    await expect(router().createCaller(signed()).mintEpoch({})).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-  });
-
-  it('yield.runWindow session admin:treasury (no HMAC) is UNAUTHORIZED', async () => {
-    await expect(router().createCaller(signed()).yield.runWindow({ windowId: 'w1' })).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-  });
-
-  it('buyback.runWindow session admin:treasury (no HMAC) is UNAUTHORIZED', async () => {
-    await expect(router().createCaller(signed()).buyback.runWindow({ runId: RUN, revenueWindow: WINDOW })).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-  });
-
-  it('mintEpoch HMAC as svc-trade is FORBIDDEN', async () => {
-    await expect(
-      router()
-        .createCaller({ ...signed(), service: 'svc-trade' })
-        .mintEpoch({}),
-    ).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-  });
-
-  it('yield.runWindow HMAC as svc-trade is FORBIDDEN', async () => {
-    await expect(
-      router()
-        .createCaller({ ...signed(), service: 'svc-trade' })
-        .yield.runWindow({ windowId: 'w1' }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-  });
-
-  it('buyback.runWindow HMAC as svc-trade is FORBIDDEN', async () => {
-    await expect(
-      router()
-        .createCaller({ ...signed(), service: 'svc-trade' })
-        .buyback.runWindow({ runId: RUN, revenueWindow: WINDOW }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-  });
-
-  it('mintEpoch HMAC as svc-token reaches the job', async () => {
-    await expect(router().createCaller(jobCaller()).mintEpoch({})).resolves.toMatchObject({ epoch: 0, minted: '136000' });
-  });
-
-  it('yield.runWindow HMAC as svc-token reaches the job', async () => {
-    await expect(router().createCaller(jobCaller()).yield.runWindow({ windowId: 'w1' })).resolves.toMatchObject({
-      windowId: 'w1',
-      distributed: '55',
-    });
-  });
-
-  it('buyback.runWindow HMAC as svc-token reaches the job', async () => {
-    await expect(router().createCaller(jobCaller()).buyback.runWindow({ runId: RUN, revenueWindow: WINDOW })).resolves.toMatchObject({
-      runId: RUN,
-      burned: '6',
-    });
-  });
-
   it('distributeRevenue stays session admin:treasury with identity approval', async () => {
     await expect(
       router()

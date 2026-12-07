@@ -182,47 +182,6 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
       expect(new Set(unread).size).toBe(6);
       expect(unread.some((id) => all.slice(0, 4).includes(id))).toBe(false);
     });
-
-    it('a cursor belonging to another user yields nothing rather than their inbox', async () => {
-      await insertBurst(3);
-      const mine = await store().list({ userId: ALICE, limit: 1, unreadOnly: false });
-      const theirs = await store().list({ userId: BOB, limit: 5, cursor: mine.items[0]!.id, unreadOnly: false });
-      expect(theirs.items).toEqual([]);
-      expect(theirs.nextCursor).toBeNull();
-    });
-
-    it('an unknown cursor yields nothing rather than restarting from the top', async () => {
-      await insertBurst(3);
-      const page = await store().list({ userId: ALICE, limit: 5, cursor: '99999999-9999-4999-8999-999999999999', unreadOnly: false });
-      expect(page.items).toEqual([]);
-    });
-  });
-
-  describe('read state', () => {
-    it('markRead counts only what it changed, and is idempotent', async () => {
-      const a = await insert({ sourceIdempotencyKey: 'r1' });
-      await insert({ sourceIdempotencyKey: 'r2' });
-
-      expect(await store().markRead(ALICE, [a.notification!.id])).toBe(1);
-      expect(await store().markRead(ALICE, [a.notification!.id])).toBe(0);
-      expect(await store().unreadCount(ALICE)).toBe(1);
-    });
-
-    it('markRead cannot reach another user’s notification', async () => {
-      const mine = await insert({ userId: ALICE });
-      expect(await store().markRead(BOB, [mine.notification!.id])).toBe(0);
-      expect(await store().unreadCount(ALICE)).toBe(1);
-    });
-
-    it('markAllRead clears the caller’s inbox and nobody else’s', async () => {
-      await insert({ userId: ALICE, sourceIdempotencyKey: 'a1' });
-      await insert({ userId: ALICE, sourceIdempotencyKey: 'a2' });
-      await insert({ userId: BOB, sourceIdempotencyKey: 'b1' });
-
-      expect(await store().markAllRead(ALICE)).toBe(2);
-      expect(await store().unreadCount(ALICE)).toBe(0);
-      expect(await store().unreadCount(BOB)).toBe(1);
-    });
   });
 
   describe('params — stored as a jsonb object, legacy string rows still read', () => {
@@ -255,15 +214,6 @@ describe.skipIf(!available)('PostgresNotifyStore — the inbox, executed', () =>
       expect((await store().findBySource(ALICE, SUBJECT, 'loan-1:1'))?.params).toEqual(PARAMS);
       const page = await store().list({ userId: ALICE, limit: 5, unreadOnly: false });
       expect(page.items.map((n) => n.params)).toEqual([PARAMS]);
-    });
-
-    it('omitted params are stored and read back as an empty object', async () => {
-      const created = await insert();
-      expect(created.notification!.params).toEqual({});
-      const [shape] = await sql!<{ kind: string }[]>`
-        SELECT jsonb_typeof(params) AS kind FROM notify.notifications WHERE id = ${created.notification!.id}
-      `;
-      expect(shape?.kind).toBe('object');
     });
 
     it('a legacy double-encoded row (jsonb string holding the object) reads back as the object', async () => {

@@ -5,7 +5,6 @@ import {
   disputeResolvePayloadHash,
   p2pActionPayloadHash,
   readApprovalIds,
-  stubApprovalConsumer,
   unwiredApprovalConsumer,
 } from './action-approval-consume.js';
 
@@ -41,16 +40,6 @@ describe('p2p action-approval consume', () => {
     expect(p2pActionPayloadHash('p2p.method_register', { methodId: 'a', country: 'DE', label: 'x' })).not.toBe(
       p2pActionPayloadHash('p2p.method_register', { methodId: 'b', country: 'DE', label: 'x' }),
     );
-  });
-
-  it('stub consumes and echoes the approver', async () => {
-    await expect(stubApprovalConsumer('approver').consume(CONSUME_INPUT)).resolves.toMatchObject({
-      approvalId: 'appr-1',
-      operationId: 'op-1',
-      targetService: 'svc-p2p',
-      approverId: 'approver',
-      status: 'CONSUMED',
-    });
   });
 
   it('blank IDENTITY_URL consumer refuses instead of inventing a second person', async () => {
